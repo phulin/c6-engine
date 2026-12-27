@@ -487,3 +487,52 @@ fn special_session_spacing_scales_but_proposal_fee_and_last_day_stay_fixed() {
         assert_eq!((e.start, e.end), (41, 41 + duration + 1));
     }
 }
+
+#[test]
+fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
+    let sim = step(&passed(), 32);
+    let city = sim.state().players().get(C).unwrap().capital;
+    let kind = sim
+        .rules()
+        .projects
+        .iter()
+        .find(|p| p.aid_score == 200)
+        .unwrap()
+        .kind;
+    let item = ProductionItem::Project(kind);
+    let mut sim = branch(&sim, C, |w| {
+        w.edit_congress(|c| {
+            let mut other = c.emergencies[0].clone();
+            other.key.kind = EmergencyKind::DisasterAid;
+            other.end = 63;
+            c.emergencies.push(other);
+        })
+    });
+    sim.execute(C, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    let sim = branch(&sim, C, |w| {
+        assert_eq!(
+            economy::credit_production(sim.rules(), w, sim.runtime(), city, 1000),
+            None
+        );
+    });
+    let sim = step(&sim, 62);
+    assert!(sim.state().congress().emergency(KEY).unwrap().success);
+    assert!(sim.state().congress().can_send_aid(C));
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().queue[0].progress,
+        1000
+    );
+    let sim = step(&sim, 63);
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(!c.queue.iter().chain(&c.suspended).any(|o| o.item == item));
+    assert!(!sim.state().congress().can_send_aid(C));
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(C)
+            .unwrap()
+            .diplomatic_victory_points,
+        0
+    );
+}

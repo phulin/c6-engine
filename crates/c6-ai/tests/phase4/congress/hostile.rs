@@ -387,3 +387,47 @@ fn an_emergency_target_teammate_is_a_defender_without_a_ballot() {
     assert!(s.diplomacy().get(C, B).shared_emergency);
     assert!(!s.diplomacy().get(C, D).shared_emergency);
 }
+
+#[test]
+fn duplicate_betrayal_discussions_keep_only_the_first_sender_without_refunding_the_fee() {
+    let kind = Kind::Betrayal;
+    let mut sim = branch(&betrayal(320), B, |_| {});
+    sim.execute(B, proposal(kind)).unwrap();
+    let mut sim = branch(&sim, C, |_| {});
+    sim.execute(C, proposal(kind)).unwrap();
+    for actor in [B, C] {
+        assert_eq!(
+            sim.state().players().get(actor).unwrap().diplomatic_favor,
+            70
+        );
+    }
+    let sim = step(&sim, 31);
+    assert_eq!(sim.state().congress().proposals, [(B, key(kind))]);
+    assert_eq!(sim.state().congress().agenda, [Issue::Emergency(key(kind))]);
+}
+
+#[test]
+fn returned_objective_closes_the_incident_even_on_special_session_cooldown() {
+    let sim = branch(&betrayal(320), D, |w| {
+        w.edit_congress(|c| {
+            c.last_special_session = Some(29);
+            let e = &mut c.emergencies[0];
+            e.key = key(Kind::Military);
+            e.objective = Some(plot(9));
+        });
+    });
+    let sim = step(&sim, 31);
+    let event = sim
+        .state()
+        .congress()
+        .emergency(key(Kind::Military))
+        .unwrap();
+    assert_eq!((event.stage, event.end), (Stage::Rejected, 30));
+    assert!(
+        step(&sim, 32)
+            .state()
+            .congress()
+            .emergency(key(Kind::Military))
+            .is_none()
+    );
+}

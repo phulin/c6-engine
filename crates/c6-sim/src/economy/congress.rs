@@ -109,3 +109,51 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
         }
     }
 }
+
+/// RemoveSpecialAllowedProject clears the entire progress account when
+/// the final grant lapses, before the city's next production tick. Aid
+/// requests share a single project, independent of the beneficiary.
+pub(crate) fn revoke_projects(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    player: PlayerId,
+    competition: Option<c6_rules::CompetitionKind>,
+) {
+    let lost = |order: &c6_state::ProductionOrder| {
+        let ProductionItem::Project(kind) = order.item else {
+            return false;
+        };
+        let def = rules.project(kind);
+        match competition {
+            Some(event) => def.competition.is_some_and(|(k, _)| k == event),
+            None => def.aid_score != 0,
+        }
+    };
+    let s = w.state();
+    let cities: Vec<_> = s
+        .players()
+        .get(player)
+        .unwrap()
+        .cities
+        .iter()
+        .copied()
+        .filter(|&id| {
+            let city = s.cities().get(id).unwrap();
+            city.queue.iter().chain(&city.suspended).any(lost)
+        })
+        .collect();
+    for id in cities {
+        if w.state()
+            .cities()
+            .get(id)
+            .unwrap()
+            .active_order()
+            .is_some_and(lost)
+        {
+            super::stockpile::remove_front(rules, w, id);
+        }
+        if super::queue::retain_orders(w, id, |o| !lost(o)) {
+            super::queue::activate_front(rules, w, id);
+        }
+    }
+}

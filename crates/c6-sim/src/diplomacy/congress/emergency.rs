@@ -45,6 +45,8 @@ fn qualify(
         return;
     }
     let entrants = invitees(s, key, objective, victim);
+    // XP2 StartEmergency requires more than one member. HasMet(self)
+    // is false even for aid, so the target's vote never qualifies a Duel.
     if entrants.len() < 2 {
         return;
     }
@@ -142,6 +144,36 @@ pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = Emergen
         .map(|e| e.key)
 }
 
+/// FindDiscussionOptions closes an invalid incident even while special
+/// sessions are on cooldown. Do this on activation, keeping views read-only.
+pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
+    let s = w.state();
+    if s.congress().emergencies.is_empty() || !major(s, actor) {
+        return;
+    }
+    let invalid: Vec<_> = s
+        .congress()
+        .emergencies
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| {
+            (e.stage == Stage::Proposed
+                && (actor == e.key.target || s.diplomacy().has_met(actor, e.key.target))
+                && !hostile::valid(s, e))
+            .then_some(i)
+        })
+        .collect();
+    if !invalid.is_empty() {
+        w.edit_congress(|c| {
+            for i in invalid {
+                let event = &mut c.emergencies[i];
+                event.stage = Stage::Rejected;
+                event.end = event.start;
+            }
+        });
+    }
+}
+
 pub(crate) fn submit(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -164,6 +196,19 @@ pub(super) fn open(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
         return false;
     }
     let turn = w.state().turn();
+    // Stage two retains the first sender for each target/discussion pair.
+    if w.state().congress().proposals.len() > 1 {
+        w.edit_congress(|c| {
+            let mut seen = Vec::new();
+            c.proposals.retain(|&(_, key)| {
+                if seen.contains(&key) {
+                    return false;
+                }
+                seen.push(key);
+                true
+            });
+        });
+    }
     for index in 0..w.state().congress().proposals.len() {
         let s = w.state();
         let (_, key) = s.congress().proposals[index];
@@ -321,6 +366,9 @@ pub(crate) fn settle(
         if !success && !forced && turn < e.end && !e.entrants.is_empty() {
             continue;
         }
+        // Scored aid reaching its deadline is successful even when no
+        // positive score earns an award. Losing the last donor is a failure.
+        let success = success || (key.kind.aid() && !forced && turn >= e.end);
         w.edit_congress(|c| {
             let e = &mut c.emergencies[index];
             e.stage = Stage::Completed;
@@ -331,7 +379,14 @@ pub(crate) fn settle(
         events.push(GameEvent::EmergencyCompleted(key));
         let entrants = w.state().congress().emergencies[index].entrants.clone();
         if key.kind.aid() {
-            super::rewards::aid(w, &entrants)
+            for member in &entrants {
+                if !w.state().congress().can_send_aid(member.player) {
+                    crate::economy::congress::revoke_projects(rules, w, member.player, None);
+                }
+            }
+            if success {
+                super::rewards::aid(w, &entrants)
+            }
         } else {
             access |= key.kind.armed();
             hostile::reward(rules, w, key, entrants, success);

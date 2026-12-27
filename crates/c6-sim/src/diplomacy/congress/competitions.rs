@@ -124,6 +124,9 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
             w.edit_congress(|c| {
                 *c.competitions.iter_mut().find(|e| e.kind == kind).unwrap() = completed.clone()
             });
+            for member in &completed.entrants {
+                crate::economy::congress::revoke_projects(r, w, member.player, Some(kind));
+            }
             super::rewards::grant(r, w, &completed);
             events.push(GameEvent::CompetitionCompleted(kind));
         } else if c.stage == Stage::Approved && turn == c.start + 1 {

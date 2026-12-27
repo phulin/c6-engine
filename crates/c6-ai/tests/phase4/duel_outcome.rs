@@ -3,6 +3,8 @@
 mod congress_duel;
 #[path = "duel_outcome/score.rs"]
 mod score;
+#[path = "duel_outcome/sessions.rs"]
+mod sessions;
 use super::*;
 use c6_rules::{CityState, Era, Leader};
 use c6_sim::{MatchConfig, diplomacy::congress};
