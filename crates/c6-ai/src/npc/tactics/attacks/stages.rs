@@ -4,7 +4,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Opening {
-    Nearby,
+    Retaliate,
     Pillage,
     Siege,
     Support,
@@ -65,7 +65,7 @@ impl Stages {
                 ],
             },
             PlayerKind::FreeCities => Self {
-                opening: &[Pillage, Nearby, Siege],
+                opening: &[Retaliate],
                 contests: &[Shelter(Priority::Safety), LowOccupation],
             },
             _ => Self {
@@ -138,7 +138,7 @@ impl MinorSeat {
         let stages = Stages::for_player(v.player().kind);
         for stage in stages.opening {
             let cmd = match stage {
-                Opening::Nearby => self.assault_units(v, targets, q),
+                Opening::Retaliate => self.retaliate(v, targets, q),
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
                 Opening::Siege => self.activation.volley.siege.next(
                     v,
@@ -196,13 +196,6 @@ impl MinorSeat {
             .volley
             .plan(v, Some(&field.recruits), field.shots, field.priority);
         self.fire(v, targets, q)
-            .or_else(|| {
-                if v.player().kind == PlayerKind::FreeCities {
-                    self.operation_pillage(v, targets, q, true)
-                } else {
-                    None
-                }
-            })
             .or_else(|| self.issue_deferred(v, field.deferred?))
     }
 
@@ -334,7 +327,12 @@ impl MinorSeat {
                 || minor && !refuge::tactical(v, u) && !self.defense_reserved(v, id)
                 || matches!(
                     order,
-                    Some(EscortCaptive { .. } | Scout { .. } | RaidCity { .. })
+                    Some(
+                        EscortCaptive { .. }
+                            | Scout { .. }
+                            | RaidCity { .. }
+                            | FreeCityAssault { .. }
+                    )
                 )
             {
                 continue;

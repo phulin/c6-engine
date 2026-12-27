@@ -366,6 +366,19 @@ impl Simulator {
             actor,
         );
         self.state.world_mut(&mut self.deltas).clear_contacts(actor);
+        if self
+            .state
+            .players()
+            .get(actor)
+            .is_some_and(|p| !p.training_reports.is_empty())
+        {
+            self.state
+                .world_mut(&mut self.deltas)
+                .player_mut(actor)
+                .unwrap()
+                .training_reports_mut()
+                .clear();
+        }
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {
             return;

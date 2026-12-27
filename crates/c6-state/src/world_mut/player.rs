@@ -573,6 +573,7 @@ player_fields! {
         strategic_stock_mut: strategic_stock: Vec<i32>,
         tech_boosts_mut: tech_boosts: BitMask128,
         tech_progress_mut: tech_progress: Vec<i32>,
+        training_reports_mut: training_reports: Vec<(CityId, c6_core::UnitKind, c6_core::UnitId)>,
         trading_post_reports_mut: trading_post_reports: Vec<(CityId, PlotId)>,
         tourism_mut: tourism: crate::entities::TourismProgress,
         unique_buildings_mut: unique_buildings: BitMask128,

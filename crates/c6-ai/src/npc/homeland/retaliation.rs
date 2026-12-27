@@ -98,7 +98,19 @@ pub(super) fn recruit(
             })
             .count(),
     );
-    for (_, home) in v.owned_cities() {
+    // Control::Manager filters the entire player roster by controller,
+    // not by the city index used for spawning and disbanding defenders.
+    troops.retain(|u| {
+        !v.owned_cities().any(|(_, c)| {
+            c.identity
+                .independent
+                .as_ref()
+                .and_then(|f| f.retaliation.as_ref())
+                .and_then(|r| r.members.as_ref())
+                .is_some_and(|m| m.contains(&u.id))
+        })
+    });
+    for (_, home) in v.cities_in_slot_order() {
         let Some(f) = home.identity.independent.as_deref() else {
             continue;
         };
@@ -120,10 +132,7 @@ pub(super) fn recruit(
             let mut candidates: Vec<_> = troops
                 .iter()
                 .copied()
-                .filter(|u| {
-                    f.roster.contains(&u.id)
-                        && v.player().can_recruit_assault(v.rules().unit(u.kind))
-                })
+                .filter(|u| v.player().can_recruit_assault(v.rules().unit(u.kind)))
                 .collect();
             if candidates.len() < 2 {
                 continue;
@@ -131,7 +140,9 @@ pub(super) fn recruit(
             candidates.sort_by_key(|u| v.distance(home.plot, u.plot));
             let required = resistance(v, raid.plot, memory, cities);
             let mut recruited = 0;
-            for u in candidates.into_iter().take(6) {
+            // MaxNumber compares against existing team members once,
+            // before the strength pass selects from the candidate list.
+            for u in candidates {
                 if units.len() >= 2 && recruited >= required {
                     break;
                 }
@@ -146,10 +157,18 @@ pub(super) fn recruit(
             openings -= 1;
         }
         troops.retain(|u| !units.contains(&u.id));
-        let at_target=raid.members.is_some() && previous.iter().any(|op|
-            matches!(op,FreeCityAssault{home_city,target_city,at_target:true,..} if *home_city==home.id && *target_city==raid.city))
-            || units.iter().filter_map(|&id|v.own_unit(id)).filter(|u|raid.members.is_none() || !v.rules().unit(u.kind).flags.paradrop).min_by_key(|u|v.distance(u.plot,raid.plot))
-            .is_some_and(|u|v.distance(u.plot,raid.plot)<=2 || raid.members.is_some() && q.can_reach_ring_with_moves(u.id,raid.plot,2));
+        let arrived = raid.members.is_some() && previous.iter().any(|op|
+            matches!(op,FreeCityAssault{home_city,target_city,at_target:true,..} if *home_city==home.id && *target_city==raid.city));
+        let nearest = units
+            .iter()
+            .filter_map(|&id| v.own_unit(id))
+            .filter(|u| raid.members.is_none() || !v.rules().unit(u.kind).flags.paradrop)
+            .min_by_key(|u| v.distance(u.plot, raid.plot));
+        let at_target = arrived
+            || nearest.is_some_and(|u| {
+                v.distance(u.plot, raid.plot) <= 2
+                    || raid.members.is_some() && q.can_reach_ring_with_moves(u.id, raid.plot, 2)
+            });
         ops.push(FreeCityAssault {
             home_city: home.id,
             target_city: raid.city,
@@ -157,5 +176,55 @@ pub(super) fn recruit(
             at_target,
             units,
         });
+    }
+}
+
+impl crate::npc::MinorSeat {
+    pub(in crate::npc) fn review_retaliation(&mut self, v: &PlayerView<'_>) {
+        // The controller may lose its target or a member between commands.
+        // Revalidate before pending movement, siege and pillage continuations.
+        self.operations.retain_mut(|op| match op {
+            FreeCityAssault {
+                home_city,
+                target_city,
+                units,
+                ..
+            } => {
+                let Some(raid) = v
+                    .own_city(*home_city)
+                    .and_then(|c| c.identity.independent.as_ref())
+                    .and_then(|f| f.retaliation.as_ref())
+                else {
+                    return false;
+                };
+                units.retain(|&id| {
+                    v.own_unit(id).is_some()
+                        && raid.members.as_ref().is_none_or(|m| m.contains(&id))
+                });
+                *target_city == raid.city
+                    && v.is_at_war(raid.attacker)
+                    && if raid.members.is_some() {
+                        !units.is_empty()
+                    } else {
+                        units.len() >= 2
+                    }
+            }
+            Garrison { home_plot, unit } => {
+                v.own_unit(*unit).is_some() && v.owned_cities().any(|(_, c)| c.plot == *home_plot)
+            }
+            Relief {
+                home_plot, units, ..
+            }
+            | DefendHome { home_plot, units } => {
+                units.retain(|&id| v.own_unit(id).is_some());
+                !units.is_empty() && v.owned_cities().any(|(_, c)| c.plot == *home_plot)
+            }
+            Assault(_) => false,
+        });
+        // A removed operation shifts later indices. The authoritative
+        // mobilized roster is the completion marker for each city.
+        if let crate::npc::tactics::Progress::Mobilize(cursor) = &mut self.activation.progress {
+            *cursor = 0;
+        }
     }
 }

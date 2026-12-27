@@ -83,6 +83,9 @@ enum Decision {
 impl NpcDriver {
     pub fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         self.targets.influence.begin_decision();
+        // A checkpoint can resume after a change to the observed board
+        // even if our last command was a research or production order.
+        self.targets.invalidate();
         let seat = self.state.seat_mut(v.actor());
         if seat.activation.turn != Some(v.turn()) {
             seat.activation = Activation::new(v.turn());
@@ -93,6 +96,8 @@ impl NpcDriver {
         }
         if v.player().kind == PlayerKind::CityState {
             seat.check_assaults(v);
+        } else if v.player().kind == PlayerKind::FreeCities {
+            seat.review_retaliation(v);
         }
         let scratch = if v.player().kind == PlayerKind::Barbarian {
             &mut self.barbarian

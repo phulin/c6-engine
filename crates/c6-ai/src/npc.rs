@@ -109,7 +109,8 @@ pub struct Contracts {
     workers: Vec<tactics::workers::Contract>,
     districts: Vec<production::DistrictGoal>,
     orders: Vec<production::OrderGoal>,
-    assaults: Vec<(CityId, c6_core::UnitKind, i32)>,
+    assaults: Vec<production::Request>,
+    training: Vec<production::Training>,
 }
 
 #[derive(Debug, Default)]

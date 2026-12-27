@@ -1,7 +1,9 @@
 //! Coordinate visible targets and occupied or reachable firing positions.
 //! Each order is checked again against the observer's current view.
 mod city;
+mod independent;
 pub(super) use city::Pass as AssaultPass;
+pub(super) use independent::IndependentPass;
 mod assault;
 mod camps;
 mod raiders;
@@ -421,79 +423,6 @@ impl MinorSeat {
     // Free Cities Assault runs nearby attacks before siege deployment.
     // The threat-conditional node and the unconditional attack both use
     // Nearby. The attack node gives it precedence over AlongLineOfMarch.
-    fn assault_units(
-        &mut self,
-        v: &PlayerView<'_>,
-        targets: &mut Targets,
-        q: &mut SpatialQueries<'_>,
-    ) -> Option<Command> {
-        if targets.enemies.is_empty() {
-            return None;
-        }
-        let mut shots = Vec::new();
-        let mut tier = Priority::Low;
-        for op in TacticalOrder::groups(v, &self.operations) {
-            let Some(units) = nearby_group(&op).filter(|_| self.activation.battle.engaged(&op))
-            else {
-                continue;
-            };
-            for &id in units {
-                let Some(u) = v.own_unit(id) else { continue };
-                if u.attacks_remaining == 0
-                    || !self.activation.available(id)
-                    || !assault_fighter(v, u)
-                {
-                    continue;
-                }
-                if self.activation.can_reposition() {
-                    volley::collect(
-                        v,
-                        &self.activation.battle,
-                        targets,
-                        q,
-                        u,
-                        &self.operations,
-                        &mut shots,
-                        &mut tier,
-                        volley::Scope::Nearby,
-                    );
-                } else if targets.in_range(v, u) {
-                    let role = TacticalOrder::for_unit(v, &self.operations, id);
-                    for attack in v.iter_attacks_matching(id, |p| {
-                        matches!(p.target, CombatTarget::Unit(_))
-                            && eligible(
-                                v,
-                                &self.activation.battle,
-                                u,
-                                role.as_ref(),
-                                p.target,
-                                p.target_plot,
-                            )
-                    }) {
-                        if let Some(shot) =
-                            evaluate(v, targets, u, role.as_ref(), attack, u.plot, false)
-                            && shot.priority <= tier
-                        {
-                            tier = shot.priority;
-                            shots.push(shot);
-                        }
-                    }
-                }
-            }
-        }
-        if shots.is_empty() {
-            return None;
-        }
-        self.activation.volley.plan(v, None, shots, tier);
-        self.activation.volley.next(
-            v,
-            &self.activation.battle,
-            targets,
-            &self.operations,
-            q,
-            &mut self.activation.done,
-        )
-    }
 }
 
 fn defense_nearby(v: &PlayerView<'_>, team: &[UnitId], plot: PlotId) -> bool {

@@ -625,7 +625,7 @@ pub(super) fn mobilize(
     ops: &[NpcOperation],
     cursor: &mut usize,
 ) -> Option<c6_sim::RaidOrder> {
-    ops[*cursor..].iter().find_map(|op| {
+    ops.iter().skip(*cursor).find_map(|op| {
         *cursor += 1;
         let FreeCityAssault {
             home_city, units, ..

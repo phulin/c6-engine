@@ -1,0 +1,134 @@
+//! Each Free Cities Assault owns its volley, siege and deployment.
+//! A command suspends the current child, including during a checkpoint.
+use super::*;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Node {
+    Districts,
+    Units,
+    Siege,
+    City,
+    Improvements,
+    Move,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc::tactics) struct IndependentPass {
+    pending: Option<Vec<(Mission, Node)>>,
+}
+
+impl IndependentPass {
+    pub(in crate::npc::tactics) fn active(&self) -> Option<Mission> {
+        self.pending.as_ref()?.last().map(|item| item.0)
+    }
+}
+
+impl MinorSeat {
+    pub(super) fn retaliate(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        use Node::*;
+        if self.activation.independent.pending.is_none() {
+            let mut tasks = Vec::new();
+            for op in TacticalOrder::groups(v, &self.operations).rev() {
+                let FreeCityAssault { at_target, .. } = op else {
+                    continue;
+                };
+                let key = op.key()?;
+                let sequence: &[_] = if at_target {
+                    &[Districts, Units, Siege, City, Improvements, Move]
+                } else {
+                    &[Units, Move]
+                };
+                tasks.extend(sequence.iter().rev().map(|&node| (key, node)));
+            }
+            self.activation.independent.pending = Some(tasks);
+        }
+        while let Some(&(key, node)) = self.activation.independent.pending.as_ref()?.last() {
+            if let Some(FreeCityAssault { units, .. }) =
+                TacticalOrder::for_mission(v, &self.operations, key)
+            {
+                match node {
+                    Districts | Improvements => {
+                        if let Some(cmd) =
+                            self.operation_pillage(v, targets, q, node == Improvements)
+                        {
+                            return Some(cmd);
+                        }
+                    }
+                    Siege => {
+                        if let Some(cmd) = self.activation.volley.siege.next(
+                            v,
+                            &self.operations,
+                            q,
+                            None,
+                            &self.activation.done,
+                            Some(key),
+                        ) {
+                            return Some(cmd);
+                        }
+                    }
+                    Move => {
+                        if let Some(&unit) = units.iter().find(|&&id| {
+                            v.own_unit(id).is_some_and(|u| u.has_pending_operation())
+                                && v.can_cancel(id)
+                        }) {
+                            return Some(Command::Movement(MovementOrder::Cancel { unit }));
+                        }
+                        if self.activation.movement().orders.is_none() {
+                            self.routes.prune(v);
+                            self.activation.movement().orders = Some(Vec::new());
+                            self.plan_expeditions(v, q, &mut Vec::new(), &mut targets.influence);
+                            self.assign_steps(v);
+                            self.finish_batch();
+                        }
+                        if let Some(cmd) = self.next_move(v) {
+                            return Some(cmd);
+                        }
+                    }
+                    Units | City => {
+                        let mut shots = Vec::new();
+                        for &id in units {
+                            let Some(u) = v.own_unit(id) else { continue };
+                            if !self.activation.available(id)
+                                || u.attacks_remaining == 0
+                                || u.movement.is_zero()
+                                || node == Units && !assault_fighter(v, u)
+                            {
+                                continue;
+                            }
+                            volley::collect(
+                                v,
+                                &self.activation.battle,
+                                targets,
+                                q,
+                                u,
+                                &self.operations,
+                                &mut shots,
+                                &mut Priority::Low,
+                                if node == Units {
+                                    volley::Scope::Nearby
+                                } else {
+                                    volley::Scope::Districts
+                                },
+                            );
+                        }
+                        self.activation.volley.plan_raid(v, shots);
+                    }
+                }
+            }
+            self.activation.independent.pending.as_mut()?.pop();
+            if node == Move {
+                self.activation.volley = Default::default();
+                self.activation.defense.movement = Default::default();
+            }
+            if let Some(cmd) = self.fire(v, targets, q) {
+                return Some(cmd);
+            }
+        }
+        None
+    }
+}

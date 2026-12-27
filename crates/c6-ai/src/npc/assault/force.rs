@@ -21,7 +21,7 @@ pub struct AssaultForce {
     pub home: CityId,
     pub units: Vec<UnitId>,
     pub stage: AssaultStage,
-    request: Option<UnitKind>,
+    pub(in crate::npc) request: Option<UnitKind>,
     waiting: u8,
     pub(super) backup: Option<AssaultProposal>,
     pub(super) last_power: i32,
@@ -347,7 +347,12 @@ impl AssaultForce {
         self.roles(v).minimums(siege) == [0; 4] && self.power(v, Domain::Land) >= required(false)
     }
 
-    fn request_unit(&mut self, v: &PlayerView<'_>, military: &Military) -> bool {
+    fn request_unit(
+        &mut self,
+        v: &PlayerView<'_>,
+        military: &Military,
+        contracts: &crate::npc::Contracts,
+    ) -> bool {
         let siege = self.proposal.operation.siege();
         let counts = self.roles(v);
         let needs = counts.minimums(siege);
@@ -371,11 +376,10 @@ impl AssaultForce {
             }
             Some(siege && counts.artillery > 0 && r.support > 0)
         };
-        let home = v.own_city(self.home).unwrap();
         let old = self.request;
         self.request = military.reinforcement(v, self.proposal.enemy, old, preference);
         let Some(k) = self.request else { return false };
-        if old != self.request || home.active_order().and_then(|o| o.item.unit()) == Some(k) {
+        if old != self.request || contracts.working(self.slot, k) {
             self.waiting = 0
         } else if self.waiting >= if siege { 10 } else { 8 } {
             return false;
@@ -435,11 +439,7 @@ impl MinorSeat {
             selected.push(f.proposal.plot);
             true
         });
-        self.development.assaults.retain(|&(home, k, _)| {
-            self.operations
-                .iter()
-                .any(|o| matches!(o,NpcOperation::Assault(f) if f.home==home && f.request==Some(k)))
-        });
+        self.review_training(v);
     }
 
     pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
@@ -584,13 +584,15 @@ impl MinorSeat {
                         &self.observations,
                         self.activation.efficiency_techs,
                     );
-                    if !f.request_unit(v, &military) {
+                    if !f.request_unit(v, &military, &self.development) {
                         return false;
                     }
                     let k = f.request.unwrap();
                     let bid =
                         (p.value_q8 >> 8) * 256 * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
-                    self.development.assaults.push((f.home, k, bid));
+                    self.development
+                        .assaults
+                        .push(crate::npc::production::Request { slot, kind: k, bid });
                 } else if paired
                     && f.units
                         .iter()

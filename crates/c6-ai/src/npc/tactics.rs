@@ -50,6 +50,7 @@ pub struct Activation {
     pub(super) completed: Vec<super::schedule::Job>,
     tribal_moves: progress::MovementBatch,
     assaults: attacks::AssaultPass,
+    independent: attacks::IndependentPass,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
     pub(super) defense: defense::Pass,
@@ -301,11 +302,13 @@ impl MinorSeat {
             travel,
         }) = self.activation.movement().orders.as_mut()?.pop()
         {
-            if v.player().kind != c6_state::PlayerKind::FreeCities
-                && TacticalOrder::for_unit(v, &self.operations, unit).and_then(|o| o.key())
-                    != assignment
+            if TacticalOrder::for_unit(v, &self.operations, unit).and_then(|o| o.key())
+                != assignment
             {
-                if matches!(self.activation.progress, Progress::Economy(_)) {
+                if matches!(
+                    self.activation.progress,
+                    Progress::Economy(_) | Progress::Combat(_)
+                ) {
                     // Operation Move keeps the other members' orders.
                     continue;
                 }
@@ -364,9 +367,6 @@ impl MinorSeat {
         }
         self.activation.movement().orders = Some(Vec::new());
         let mut reserved = Vec::new();
-        if v.player().kind == c6_state::PlayerKind::FreeCities {
-            self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
-        }
         for (id, u) in v.units_in_slot_order() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -444,9 +444,7 @@ impl MinorSeat {
             }
         }
         *scratch = q.into_scratch(None);
-        if v.player().kind == c6_state::PlayerKind::CityState {
-            self.assign_steps(v);
-        }
+        self.assign_steps(v);
         self.finish_batch();
         None
     }
@@ -462,7 +460,7 @@ impl MinorSeat {
 }
 impl Activation {
     pub(super) fn movement(&mut self) -> &mut progress::MovementBatch {
-        if matches!(self.progress, Progress::Economy(_)) {
+        if matches!(self.progress, Progress::Economy(_) | Progress::Combat(_)) {
             return &mut self.defense.movement;
         }
         if matches!(self.progress, Progress::Tribe) {

@@ -111,6 +111,7 @@ impl MinorSeat {
                 self.activation.formations.clear_siege();
             }
             let Some(slot) = self.activation.assaults.slots.as_mut()?.pop() else {
+                self.review_training(v);
                 self.controllers.finish(&self.operations);
                 return None;
             };

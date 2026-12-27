@@ -155,7 +155,43 @@ pub(crate) fn activate(
     rt: &crate::SimRuntime,
     actor: PlayerId,
 ) {
-    for id in w.state().players().get(actor).unwrap().cities.clone() {
+    // A retaliation controller can recruit across the player's cities.
+    // Resolve losses before counting idle units at ANY source city.
+    let cities = w.state().players().get(actor).unwrap().cities.clone();
+    let mut deployed = Vec::new();
+    for &id in &cities {
+        let s = w.state();
+        let Some(raid) = s
+            .cities()
+            .get(id)
+            .and_then(|c| c.identity.independent.as_ref())
+            .and_then(|f| f.retaliation.as_ref())
+        else {
+            continue;
+        };
+        let Some(members) = &raid.members else {
+            continue;
+        };
+        let live = members
+            .iter()
+            .copied()
+            .filter(|&uid| s.units().get(uid).is_some_and(|u| u.owner == actor))
+            .collect::<Vec<_>>();
+        deployed.extend_from_slice(&live);
+        if members.len() != live.len() {
+            w.edit_city(id, |c| {
+                c.identity
+                    .independent
+                    .as_mut()
+                    .unwrap()
+                    .retaliation
+                    .as_mut()
+                    .unwrap()
+                    .members = Some(live)
+            });
+        }
+    }
+    for id in cities {
         let Some(mut f) = w
             .state()
             .cities()
@@ -167,27 +203,13 @@ pub(crate) fn activate(
         let s = w.state();
         f.roster
             .retain(|&uid| s.units().get(uid).is_some_and(|u| u.owner == actor));
-        if let Some(raid) = &mut f.retaliation {
-            if s.cities()
-                .get(raid.city)
-                .is_none_or(|c| c.owner != raid.attacker)
-            {
-                raid.members = Some(Vec::new());
-            } else if let Some(members) = &mut raid.members {
-                members.retain(|u| f.roster.contains(u));
-            }
-        }
         // The native post-increment compares with 4 before resetting.
         f.turns_since_unit = f.turns_since_unit.saturating_add(1);
         if f.turns_since_unit > 4 {
             let mut builder = false;
             let mut idle = 0;
             for &uid in &f.roster {
-                if f.retaliation
-                    .as_ref()
-                    .and_then(|raid| raid.members.as_ref())
-                    .is_some_and(|m| m.contains(&uid))
-                {
+                if deployed.contains(&uid) {
                     continue;
                 }
                 if s.units().get(uid).unwrap().charges > 0 {
@@ -253,10 +275,16 @@ pub(crate) fn can_mobilize(
         && s.cities()
             .get(raid.city)
             .is_some_and(|c| c.owner == raid.attacker)
-        && (2..=6).contains(&units.len())
+        && units.len() >= 2
         && units.iter().enumerate().all(|(i, &id)| {
-            f.roster.contains(&id)
-                && !units[..i].contains(&id)
+            !p.cities.iter().any(|&city| {
+                s.cities()
+                    .get(city)
+                    .and_then(|c| c.identity.independent.as_ref())
+                    .and_then(|f| f.retaliation.as_ref())
+                    .and_then(|r| r.members.as_ref())
+                    .is_some_and(|m| m.contains(&id))
+            }) && !units[..i].contains(&id)
                 && s.units().get(id).is_some_and(|u| {
                     u.owner == actor && !u.embarked && p.can_recruit_assault(r.unit(u.kind))
                 })

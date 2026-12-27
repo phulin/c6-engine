@@ -345,7 +345,19 @@ pub(super) fn apply_production(
         if let Some(kind) = item.unit() {
             trained_yields(rules, world, city_id, kind);
         }
-        super::construction::finish_order(rules, world, runtime, city_id, item, turn);
+        let trained = super::construction::finish_order(rules, world, runtime, city_id, item, turn);
+        let report = |world: &mut WorldMut<'_>, trained| {
+            if let (Some(kind), Some(id)) = (item.unit(), trained)
+                && let Some(city) = world.state().cities().get(city_id)
+            {
+                world
+                    .player_mut(city.owner)
+                    .unwrap()
+                    .training_reports_mut()
+                    .push((city_id, kind, id));
+            }
+        };
+        report(world, trained);
         // CheckIfDistrictFinished wins the river race. Immediate
         // CreateDistrict (a purchased district) skips this step.
         if let ProductionItem::District { kind, plot } = item
@@ -365,7 +377,9 @@ pub(super) fn apply_production(
             )
         {
             trained_yields(rules, world, city_id, kind);
-            super::construction::grant_formation(rules, world, city_id, kind, item.rank());
+            let copy =
+                super::construction::grant_formation(rules, world, city_id, kind, item.rank());
+            report(world, copy);
         }
     }
     finished

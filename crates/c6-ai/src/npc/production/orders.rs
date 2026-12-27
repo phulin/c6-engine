@@ -99,7 +99,8 @@ impl Contracts {
         if let Some(index) = self.orders.iter().position(|g| g.city == city.id) {
             let g = &mut self.orders[index];
             let (tech, civic) = g.unlock(v);
-            let underway = city.active_order().is_some_and(|o| g.matches(o.item));
+            let underway = !self.training.iter().any(|t| t.city == city.id)
+                && city.active_order().is_some_and(|o| g.matches(o.item));
             let (stage, progress) = if tech.is_some() || civic.is_some() {
                 (
                     Research,

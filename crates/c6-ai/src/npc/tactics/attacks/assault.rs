@@ -72,7 +72,7 @@ impl Deployment {
                     continue;
                 }
                 let Some(idx) = op.key() else { continue };
-                if matches!(op, CityAssault(_)) && Some(idx) != mission {
+                if matches!(op, CityAssault(_) | FreeCityAssault { .. }) && Some(idx) != mission {
                     continue;
                 }
                 let Some((goal, members)) = siege(&op) else {

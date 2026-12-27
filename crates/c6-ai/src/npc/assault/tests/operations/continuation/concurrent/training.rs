@@ -1,0 +1,225 @@
+use super::*;
+use crate::npc::{
+    production::{EconomicActivation, Request},
+    tactics::Progress,
+};
+use c6_sim::CityOrder;
+use c6_state::ProductionItem;
+
+#[test]
+fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, _) = concurrent(&start, actor);
+        let city = sim.state().players().get(actor).unwrap().capital;
+        let kind = sim.stock_ids().warrior;
+        let mut sim = edit(&sim, |w| {
+            w.edit_city(city, |c| {
+                c.queue.clear();
+                c.production_overflow = 3900;
+            });
+            w.player_mut(actor).unwrap().set_gold(0);
+        });
+        let seat = npc.state.seat_mut(actor);
+        seat.activation = crate::npc::Activation::new(sim.state().turn());
+        seat.activation.progress = Progress::Economy(EconomicActivation::Fill(0));
+        for op in &mut seat.operations {
+            if let NpcOperation::Assault(f) = op {
+                f.stage = AssaultStage::Assemble;
+                f.request = Some(kind);
+                seat.development.assaults.push(Request {
+                    slot: f.slot,
+                    kind,
+                    bid: (100000 + f.slot as i32) * 256,
+                });
+            }
+        }
+        seat.development.assaults.sort_by_key(|r| r.slot);
+        let winner = seat.development.assaults[1].slot;
+        let mut rng = sim.state().rng().policy;
+        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(
+            cmd,
+            Command::City(CityOrder::SetProduction {
+                city,
+                item: ProductionItem::Unit(kind)
+            })
+        );
+        sim.execute(actor, cmd).unwrap();
+        assert!(
+            npc.state().seats[actor.index()]
+                .development
+                .working(winner, kind)
+        );
+        let mut copy = resume(&npc);
+        let delivered = edit(&sim, |w| {
+            let mut grant = *sim
+                .state()
+                .units()
+                .get(teams(&npc, actor)[0].units[0])
+                .unwrap();
+            grant.kind = kind;
+            w.spawn_unit(grant);
+            assert_eq!(
+                economy::credit_production(sim.rules(), w, sim.runtime(), city, 100000),
+                Some(ProductionItem::Unit(kind))
+            );
+        });
+        let reports = &delivered
+            .state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .training_reports;
+        let &(origin, trained, id) = reports.last().unwrap();
+        assert_eq!((origin, trained), (city, kind));
+        let lost = edit(&delivered, |w| {
+            w.remove_unit(id);
+        });
+        let mut casualty = resume(&npc);
+        casualty
+            .state
+            .seat_mut(actor)
+            .check_assaults(&PlayerView::from_simulator(&lost, actor).unwrap());
+        assert!(
+            teams(&casualty, actor)
+                .iter()
+                .all(|f| !f.units.contains(&id))
+        );
+        let v = PlayerView::from_simulator(&delivered, actor).unwrap();
+        for driver in [&mut npc, &mut copy] {
+            let seat = driver.state.seat_mut(actor);
+            seat.check_assaults(&v);
+            seat.check_assaults(&v);
+            assert_eq!(seat.development.assaults.len(), 1);
+            assert_ne!(seat.development.assaults[0].slot, winner);
+            assert!(!seat.development.working(winner, kind));
+            for f in teams(driver, actor) {
+                assert_eq!(
+                    f.units.iter().filter(|&&unit| unit == id).count(),
+                    usize::from(f.slot == winner)
+                );
+            }
+        }
+        assert_eq!(npc.state(), copy.state());
+    }
+}
+
+#[test]
+fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation() {
+    use c6_state::Player;
+    let start = duel();
+    let s = start.state();
+    let barb = s
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    let rules = start.rules();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let home = s
+            .cities()
+            .get(s.players().get(actor).unwrap().capital)
+            .unwrap()
+            .plot;
+        let b = s.board();
+        let plots = b
+            .geometry()
+            .neighborhood(home, 3)
+            .filter(|&p| {
+                b.is_passable_land(p)
+                    && b.district(p).is_none()
+                    && !s.units().iter().any(|(_, u)| u.plot == p)
+            })
+            .take(7)
+            .collect::<Vec<_>>();
+        let mut intruder = UnitId::NONE;
+        let mut sim = edit(&start, |w| {
+            let free = w.add_player(Player::new(
+                PlayerId::NONE,
+                "Independent".into(),
+                PlayerKind::FreeCities,
+                b.plot_count(),
+                rules.techs.len(),
+                rules.civics.len(),
+                rules.units.len(),
+                rules.resources.len(),
+                start.stock_ids().chiefdom,
+            ));
+            w.set_active_player(actor);
+            w.set_war(actor, free, true);
+            let mut troop = *s
+                .units()
+                .iter()
+                .find(|(_, u)| u.kind == start.stock_ids().warrior)
+                .unwrap()
+                .1;
+            troop.has_moved = false;
+            troop.movement = MovementPoints::from_whole(2);
+            troop.attacks_remaining = 1;
+            for (i, owner) in [barb, free, barb, actor, actor, actor]
+                .into_iter()
+                .enumerate()
+            {
+                troop.owner = owner;
+                troop.plot = plots[i];
+                troop.kind = if i < 3 {
+                    start.stock_ids().catapult
+                } else {
+                    start.stock_ids().archer
+                };
+                let id = w.spawn_unit(troop);
+                if owner == free {
+                    intruder = id
+                }
+            }
+            let mut rt = c6_sim::SimRuntime::rebuild(w.state());
+            c6_sim::visibility::refresh_all(rules, w, &mut rt);
+        });
+        let mut npc = NpcDriver::new();
+        let mut rng = sim.state().rng().policy;
+        let mut checkpoint: Option<(NpcDriver, Rng)> = None;
+        let mut finished = false;
+        for _ in 0..96 {
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            if let Some((copy, seed)) = &mut checkpoint {
+                assert_eq!(cmd, copy.choose_from_simulator(&sim, seed));
+                assert_eq!(npc.state(), copy.state());
+                assert_eq!(rng, *seed);
+            }
+            if cmd == Command::EndTurn {
+                finished = true;
+                break;
+            }
+            let field = matches!(cmd, Command::Combat(_) | Command::Movement(_));
+            sim.execute(actor, cmd).unwrap();
+            if field && checkpoint.is_none() {
+                let seat = &npc.state().seats[actor.index()];
+                assert!(seat.observations.iter().any(|s| s.owner() == barb));
+                assert!(seat.observations.iter().any(|s| s.unit() == intruder));
+                let casualty = seat
+                    .operations
+                    .iter()
+                    .find_map(|o| match o {
+                        NpcOperation::Relief { units, .. } => units
+                            .iter()
+                            .copied()
+                            .find(|&id| sim.state().units().get(id).is_some()),
+                        _ => None,
+                    })
+                    .unwrap();
+                checkpoint = Some((resume(&npc), rng));
+                sim = edit(&sim, |w| {
+                    w.remove_unit(casualty);
+                    if w.state().units().get(intruder).is_some() {
+                        w.move_unit(intruder, plots[6]);
+                    }
+                    let mut rt = c6_sim::SimRuntime::rebuild(w.state());
+                    c6_sim::visibility::refresh_all(rules, w, &mut rt);
+                });
+            }
+        }
+        assert!(finished && checkpoint.is_some());
+    }
+}

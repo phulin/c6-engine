@@ -105,7 +105,7 @@ pub(super) fn collect(
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
     let raid = matches!(order, Some(RaidCity { .. }));
-    let full_team = raid || matches!(order, Some(CityAssault(_)));
+    let full_team = raid || matches!(order, Some(CityAssault(_) | FreeCityAssault { .. }));
     let cities_only = matches!(scope, Scope::Districts)
         || !units_only
             && (order.and_then(nearby_group).is_some()

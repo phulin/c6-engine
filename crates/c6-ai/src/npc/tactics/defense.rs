@@ -159,8 +159,11 @@ impl MinorSeat {
             let mut lethal = Vec::new();
             let mut active = false;
             for (id, u) in members.clone() {
-                let threatened =
-                    team::in_area(v, targets, u) && protection::endangered(v, targets, u, q);
+                // FindBattleLinesAgainst precedes recruitment. New units
+                // participate in recovery but have no endangered entry.
+                let threatened = on_team(previous, home, id)
+                    && team::in_area(v, targets, u)
+                    && protection::endangered(v, targets, u, q);
                 if threatened {
                     lethal.push(id);
                 }
@@ -365,7 +368,10 @@ impl MinorSeat {
                     if v.rules().unit(u.kind).domain != domain || !self.activation.available(unit) {
                         continue;
                     }
-                    if team::in_area(v, targets, u) && protection::endangered(v, targets, u, q) {
+                    if previous.contains(&unit)
+                        && team::in_area(v, targets, u)
+                        && protection::endangered(v, targets, u, q)
+                    {
                         self.activation.defense.work.push(Task {
                             home,
                             unit,

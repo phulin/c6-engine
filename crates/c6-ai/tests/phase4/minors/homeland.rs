@@ -193,7 +193,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
 }
 
 #[test]
-fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
+fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
     let ids = stock_rules().1;
     for (n, attacked, expected) in [(1, true, 0), (2, false, 0), (2, true, 2), (7, true, 2)] {
         let (mut sim, target) = scenario(&[Major, Major, FreeCities], |w| {
@@ -269,7 +269,9 @@ fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
 #[test]
 fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_restore() {
     let ids = stock_rules().1;
-    for (visible, expected) in [(false, 2), (true, 6)] {
+    // Seven warriors can be selected at once. MaxNumber is checked
+    // against the roster before RecruitmentToStrength, not after each pick.
+    for (visible, expected) in [(false, 2), (true, 7)] {
         let (mut sim, (home, target, scout)) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 3);
             found(w, B, 22);
@@ -771,4 +773,86 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
         }
     }
     panic!("worker did not improve the luxury");
+}
+
+#[test]
+fn competing_free_cities_share_available_fighters_and_end_a_transferred_objective() {
+    use c6_state::entities::FreeCity;
+    let i = stock_rules().1;
+    let (mut sim, (a, first, second, units)) = scenario(&[Major, Major, FreeCities], |w| {
+        let a = found(w, A, 1);
+        found(w, B, 22);
+        let first = found(w, C, 8);
+        let second = found(w, C, 16);
+        let units = [8, 9, 15, 16].map(|x| spawn(w, C, i.warrior, x));
+        w.set_active_player(C);
+        for (city, roster) in [(first, vec![units[0]]), (second, units[1..].to_vec())] {
+            w.edit_city(city, |c| {
+                c.identity.independent = Some(Box::new(FreeCity {
+                    roster,
+                    ..Default::default()
+                }))
+            });
+        }
+        w.record_aggressor(plot(8), A);
+        w.record_aggressor(plot(16), B);
+        (a, first, second, units)
+    });
+    let mut ai = NpcDriver::new();
+    loop {
+        let cmd = npc_order(&sim, &mut ai);
+        if let Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
+            city,
+            units: ref team,
+        }) = cmd
+        {
+            assert_eq!(city, first);
+            assert_eq!(team, &units[..2]);
+            sim.execute(C, cmd).unwrap();
+            break;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    let duplicate = Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
+        city: second,
+        units: vec![units[1], units[2]],
+    });
+    assert!(sim.execute(C, duplicate).is_err());
+    let mut copy = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.transfer_city(a, B);
+    w.transfer_city(a, A);
+    w.remove_unit(units[0]);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut second_started = false;
+    for _ in 0..64 {
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(cmd, npc_order(&sim, &mut copy));
+        assert_eq!(ai.state(), copy.state());
+        assert!(
+            !ai.state().seats[C.index()]
+                .operations
+                .iter()
+                .any(|op| matches!(op,FreeCityAssault{home_city,..} if *home_city==first))
+        );
+        if let Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
+            city,
+            units: ref team,
+        }) = cmd
+        {
+            assert_eq!(city, second);
+            assert_eq!(team, &units[2..]);
+            second_started = true;
+        }
+        if cmd == Command::EndTurn {
+            break;
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+    assert!(second_started);
 }

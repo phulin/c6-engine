@@ -29,7 +29,14 @@ pub(super) fn endangered(
     if !v.own_layer_support(u.id) {
         for enemy in &targets.enemies {
             let d = v.distance(u.plot, enemy.plot);
-            if d > horizon || !v.rules().unit(enemy.kind).is_combat() {
+            // FindBattleLinesAgainst walks the target list. A covered
+            // support or another combatant on the same plot is not a
+            // second independent attacker.
+            if d > horizon
+                || !v.rules().unit(enemy.kind).is_combat()
+                || v.visible_target(AttackMode::Melee, enemy.plot)
+                    != Some(CombatTarget::Unit(enemy.id))
+            {
                 continue;
             }
             let Some(t) = v.visible_threat(enemy.id) else {
@@ -64,10 +71,12 @@ pub(super) fn endangered(
     }
     if !def.is_combat() {
         return u.escort.is_none()
+            && !v.owned_units().any(|(id, a)| {
+                id != u.id && a.plot == u.plot && v.rules().unit(a.kind).on_primary_layer()
+            })
             && !v
-                .owned_units()
-                .any(|(id, a)| id != u.id && a.plot == u.plot)
-            && !v.iter_visible_foreign_units().any(|a| a.plot == u.plot);
+                .iter_visible_foreign_units()
+                .any(|a| a.plot == u.plot && v.rules().unit(a.kind).on_primary_layer());
     }
     true
 }

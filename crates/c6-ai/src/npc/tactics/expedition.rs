@@ -215,6 +215,9 @@ impl MinorSeat {
                     at_target,
                     ..
                 } => {
+                    if order.key() != self.activation.independent.active() {
+                        continue;
+                    }
                     // The Free Cities tree leaves Move To unset in both
                     // nodes. Update tests the target, but Execute defaults
                     // to the rally point (the independent city).

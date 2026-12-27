@@ -410,3 +410,5 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
         assert!(attacked, "{actor:?} {:?}", teams(&npc, actor));
     }
 }
+
+mod training;

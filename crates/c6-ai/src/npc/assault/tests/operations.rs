@@ -365,7 +365,11 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         assert_eq!(f.stage, AssaultStage::Assemble);
         assert_eq!(
             npc.state().seats[actor.index()].development.assaults,
-            [(f.home, ids.battering_ram, (f.proposal.value_q8 >> 8) * 256)]
+            [crate::npc::production::Request {
+                slot: f.slot,
+                kind: ids.battering_ram,
+                bid: (f.proposal.value_q8 >> 8) * 256
+            }]
         );
         let mut other = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),

@@ -90,6 +90,9 @@ impl MinorSeat {
                 continue;
             }
             let free = matches!(op, FreeCityAssault { .. });
+            if free && op.key() != self.activation.independent.active() {
+                continue;
+            }
             let (city, units) = match op {
                 RaidCity {
                     target_city,
