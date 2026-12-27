@@ -222,11 +222,9 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         return match ob {
             Obligation::ChooseTech => science(v),
             Obligation::ChooseCivic => culture(v),
-            Obligation::ChooseProduction(city) => production(
-                v,
-                city,
-                society && launch_site.is_some() && p.space.space_stage >= 2,
-            ),
+            Obligation::ChooseProduction(city) => {
+                production(v, city, society && launch_site.is_some())
+            }
             Obligation::ConsiderGovernment => {
                 [i.communism, i.merchant_republic, i.classical_republic]
                     .into_iter()
@@ -293,7 +291,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         for (city, c) in v.owned_cities() {
             let focus = c6_state::CitizenFocus::Science;
             if city != capital
-                && c.population >= 7
+                && (c.population >= 7 || launch_site.is_some() && c.population >= 4)
                 && c.citizen_focus != focus
                 && c.has_building(i.university)
             {
@@ -375,12 +373,7 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             }));
         }
     }
-    if let Some(cmd) = units(
-        sim,
-        v,
-        acted,
-        launch_site.filter(|_| society && p.space.space_stage >= 2),
-    ) {
+    if let Some(cmd) = units(sim, v, acted, launch_site.filter(|_| society)) {
         return Some(cmd);
     }
     if rome && p.gold > 10000 {
@@ -395,16 +388,20 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 if item == Unit(i.trader) && (city != capital || p.cities.len() < 2) {
                     continue;
                 }
-                if item == Unit(i.builder)
-                    && (v
-                        .owned_units()
+                if item == Unit(i.builder) {
+                    // Stockpile a Royal Society crew at Rome, even after
+                    // all workable plots have improvements.
+                    let space_crew = city == capital && society && launch_site.is_some();
+                    if v.owned_units()
                         .any(|(_, u)| u.kind == i.builder && v.distance(u.plot, c.plot) < 4)
-                        || !v.worker_plots(city).into_iter().any(|q| {
-                            sim.state().board().improvement(q).is_none()
-                                && !v.worker_improvements_at(q).is_empty()
-                        }))
-                {
-                    continue;
+                        || !space_crew
+                            && !v.worker_plots(city).into_iter().any(|q| {
+                                sim.state().board().improvement(q).is_none()
+                                    && !v.worker_improvements_at(q).is_empty()
+                            })
+                    {
+                        continue;
+                    }
                 }
                 let cmd = Command::City(CityOrder::PurchaseGold { city, item });
                 if valid(&cmd) {
@@ -558,7 +555,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
                 && builders
                 && v.owned_units().filter(|(_, u)| u.kind == k).count() < 7 =>
         {
-            799
+            835
         }
         Building(k) if r.building(k).key == "stock_exchange" => 739,
         Building(k) if [i.market, i.bank].contains(&k) => 810,
