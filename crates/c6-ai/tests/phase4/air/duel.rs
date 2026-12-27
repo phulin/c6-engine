@@ -588,3 +588,6 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
 
 #[path = "duel/nuclear.rs"]
 mod nuclear;
+
+#[path = "duel/fleet.rs"]
+mod fleet;

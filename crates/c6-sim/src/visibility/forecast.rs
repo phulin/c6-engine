@@ -2,7 +2,7 @@
 //! unexplored part of the board participates in the ray comparisons.
 use super::*;
 
-/// Visit each hex in a projected ordinary (no feature piercing) sight
+/// Visit each hex in the unit’s projected sight
 /// footprint once. Unknown tiles contribute no known elevation. Callers
 /// must not use this forecast as a visibility or attack permission.
 pub fn projected_sight(
@@ -24,6 +24,12 @@ pub fn projected_sight(
         return;
     }
     let range = sight_range(r, s, u);
+    if r.unit(u.kind).flags.unobstructed_view {
+        for (tile, _) in b.geometry().in_radius(origin, range) {
+            visit(tile);
+        }
+        return;
+    }
     visit(origin);
     if range == 0 {
         return;
@@ -44,6 +50,7 @@ pub fn projected_sight(
         || m.district_kind.is_some()
             && m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
             && r.district(m.district_kind).defensible;
+    let through = through_features(r, s, u);
     rays::scan::<true>(
         b,
         origin,
@@ -54,7 +61,7 @@ pub fn projected_sight(
                 return 0;
             }
             let m = p.remembered[tile.index()];
-            rays::height(m.terrain, m.hills, m.feature, b.landmark(tile), false)
+            rays::height(m.terrain, m.hills, m.feature, b.landmark(tile), through)
         },
         &mut |i| visit(PlotId::from_index(i)),
     );

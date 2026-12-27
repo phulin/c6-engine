@@ -105,6 +105,7 @@ pub(crate) fn install(r: &mut Ruleset) {
          [$($flag:ident),*] $(, $rebel:ident)?) => {{
             let flags = UnitFlags {
                 bypass_combat: $key == "spec_ops" || matches!(Domain::$domain, Domain::Air),
+                unobstructed_view: matches!(Domain::$domain, Domain::Air) || matches!($key, "observation_balloon" | "drone"),
                 ordu_ranged_cavalry: $key=="mongolian_keshig",
                 chariot_only: $key=="sumerian_war_cart",
                 ranged_cavalry: matches!($key, "barbarian_horse_archer" | "scythian_horse_archer" | "egyptian_chariot_archer" | "mongolian_keshig"),

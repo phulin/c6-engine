@@ -313,6 +313,8 @@ pub struct BeliefDef {
 pub struct UnitFlags {
     pub paradrop: bool,
     pub bypass_combat: bool,
+    /// CLASS_AIRCRAFT and CLASS_OBSERVATION see through features and terrain.
+    pub unobstructed_view: bool,
     pub unique: bool,
     pub untrainable: bool,
     pub faith_purchase: bool,

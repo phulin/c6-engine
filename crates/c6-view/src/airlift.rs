@@ -3,6 +3,24 @@
 use super::*;
 
 impl PlayerView<'_> {
+    /// Occupied and total slots, including deployed patrols.
+    pub fn carrier_capacity(&self, carrier: UnitId) -> Option<(i32, i32)> {
+        combat::air::carrier_capacity(self.rules, self.state, self.actor, carrier)
+    }
+
+    /// The stock picker checks the departure district for occupation.
+    /// Use can_order_aircraft to check an explicit order before issuing it.
+    pub fn iter_rebase_targets(
+        &self,
+        unit: UnitId,
+    ) -> impl Iterator<Item = c6_state::air::Base> + '_ {
+        combat::air::rebase_targets(self.rules, self.state, self.actor, unit)
+    }
+
+    pub fn iter_patrol_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        combat::air::patrol_targets(self.rules, self.state, self.actor, unit)
+    }
+
     pub fn can_airlift(&self, unit: UnitId, to: PlotId) -> bool {
         movement::airlift::Flight::Airlift.can_land(
             self.rules,

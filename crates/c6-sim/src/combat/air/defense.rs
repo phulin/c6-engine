@@ -16,6 +16,27 @@ pub struct Defense {
     pub anti_air: Option<UnitId>,
 }
 
+impl Defense {
+    /// Support participates in the exchange even outside the attacker's sight.
+    pub fn visible_to(
+        self,
+        rules: &CompiledRules,
+        state: &GameState,
+        observer: &c6_state::Player,
+    ) -> Self {
+        let visible = |id: &UnitId| {
+            state
+                .units()
+                .get(*id)
+                .is_some_and(|v| crate::visibility::sees_unit(rules, state, observer, v))
+        };
+        Self {
+            interceptor: self.interceptor.filter(visible),
+            anti_air: self.anti_air.filter(visible),
+        }
+    }
+}
+
 fn patrols<'a>(
     state: &'a GameState,
     runtime: &'a SimRuntime,

@@ -202,14 +202,12 @@ pub(crate) fn check_attack_readiness(
     unit: &Unit,
     mode: AttackMode,
 ) -> Result<(), CombatError> {
-    let attacker_id = unit.id;
     if unit.hp <= 0 || unit.attacks_remaining == 0 || unit.movement.is_zero() {
         return Err(CombatError::CannotAttack);
     }
     let def = rules.unit(unit.kind);
-    if def.domain == Domain::Air && state.flight(attacker_id).is_none() {
-        return Err(CombatError::CannotAttack);
-    }
+    // AirAttack uses the aircraft's current position. An ownership
+    // transfer may have left it unpaired, which only prevents deployment.
     if !def.supports_attack_mode(mode) {
         return Err(CombatError::UnsupportedMode);
     }
@@ -887,7 +885,9 @@ pub fn apply_unit_attack(
     let claimed_village = advance.resolve(rules, world, runtime, advance_won);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
-        if plan.priority {
+        // ResolveAirUnitVsUnitCombat finishes movement even with a
+        // spare attack. District and location missions use normal spending.
+        if plan.priority || is_air && matches!(plan.target, CombatTarget::Unit(_)) {
             world.edit_unit(plan.attacker, |u| u.movement = MovementPoints::ZERO);
         }
         if let Some((defender, to)) = retreat {

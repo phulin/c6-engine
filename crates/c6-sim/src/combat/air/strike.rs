@@ -298,19 +298,10 @@ pub fn forecast(
     let (combat, exchange) = simulate(rules, state, runtime, plan, || {
         crate::combat::COMBAT_FORECAST_ROLL
     });
-    let visible = |id: &UnitId| {
-        state
-            .units()
-            .get(*id)
-            .is_some_and(|v| crate::visibility::sees_unit(rules, state, observer, v))
-    };
     Some(Forecast {
         target: plan.target,
         combat,
-        visible_defense: Defense {
-            interceptor: plan.defense.interceptor.filter(visible),
-            anti_air: plan.defense.anti_air.filter(visible),
-        },
+        visible_defense: plan.defense.visible_to(rules, state, observer),
         from_interceptor: exchange.from_interceptor,
         from_anti_air: exchange.from_anti_air,
         to_interceptor: exchange.interceptor_damage,

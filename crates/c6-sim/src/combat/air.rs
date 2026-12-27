@@ -44,9 +44,25 @@ pub fn aerodrome_capacity(
         if state.fallout(plot) > 0 || fields::occupied(rules, state, c.owner, plot) {
             return None;
         }
-        let used = state.flights().iter().filter(|f| f.base == base).count() as i32;
-        Some((used, slots))
+        Some((used_slots(state, base), slots))
     })
+}
+
+fn used_slots(state: &GameState, base: Base) -> i32 {
+    state.flights().iter().filter(|f| f.base == base).count() as i32
+}
+
+/// Deployed aircraft retain a slot even when another player can see
+/// their patrol and the carrier is out of sight.
+pub fn carrier_capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    carrier: UnitId,
+) -> Option<(i32, i32)> {
+    let base = Base::Carrier(carrier);
+    let (_, slots) = base_capacity(rules, state, actor, base, None)?;
+    Some((used_slots(state, base), slots))
 }
 
 fn base_slot(
@@ -57,15 +73,10 @@ fn base_slot(
     returning: Option<UnitId>,
 ) -> Option<PlotId> {
     let (plot, slots) = base_capacity(rules, state, actor, base, returning)?;
-    let used = state
-        .flights()
-        .iter()
-        .filter(|f| f.base == base && Some(f.unit) != returning)
-        .count() as i32;
     let reserved = returning
         .and_then(|id| state.flight(id))
         .is_some_and(|f| f.base == base);
-    (slots > 0 && (reserved || used < slots)).then_some(plot)
+    (slots > 0 && (reserved || used_slots(state, base) < slots)).then_some(plot)
 }
 
 // The center's air slot belongs to the district. A nuclear strike can
@@ -188,6 +199,35 @@ pub(crate) fn carrier_moved(
     }
 }
 
+pub fn patrol_targets<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> impl Iterator<Item = PlotId> + 'a {
+    state
+        .units()
+        .get(unit)
+        .into_iter()
+        .filter(move |u| {
+            u.owner == actor
+                && rules.unit(u.kind).class == UnitClass::AirFighter
+                && !u.movement.is_zero()
+        })
+        .flat_map(move |u| {
+            let range = crate::movement::allowance(rules, state, u, u.plot, false).q8() / 256;
+            state
+                .board()
+                .geometry()
+                .in_radius(u.plot, range)
+                .filter_map(move |(plot, _)| {
+                    prepare(rules, state, actor, Order::Patrol { unit, plot })
+                        .ok()
+                        .map(|_| plot)
+                })
+        })
+}
+
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
@@ -203,7 +243,7 @@ pub fn prepare(
         .filter(|u| u.owner == actor)
         .ok_or("unavailable aircraft")?;
     let def = rules.unit(u.kind);
-    if def.domain != Domain::Air || u.movement.is_zero() || u.acted_this_turn {
+    if def.domain != Domain::Air || u.movement.is_zero() {
         return Err("aircraft unavailable");
     }
     let current = position(rules, state, u);
@@ -300,7 +340,8 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
     world.edit_unit(unit, |u| {
         u.acted_this_turn = true;
         u.movement = MovementPoints::ZERO;
-        u.attacks_remaining = 0;
+        // Deploy and ReBaseUnit finish movement without spending an attack.
+        u.has_moved = true;
         u.standing_order = StandingOrder::None;
     });
 }
@@ -324,4 +365,5 @@ pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit)
 }
 
 mod fields;
+pub use fields::rebase_targets;
 pub(crate) use fields::{annexed, blocked_destination, evacuate_city, expel, opening};

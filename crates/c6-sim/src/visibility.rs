@@ -241,6 +241,14 @@ fn unit_sight(
     source: &c6_rules::UnitDef,
     mut visit: impl FnMut(usize, bool),
 ) {
+    // The two Unobstructed View modifiers suppress both inputs to
+    // sight height. Detection still only extends through the first ring.
+    if source.flags.unobstructed_view {
+        for (p, distance) in board.geometry().in_radius(origin, sight) {
+            visit(p.index(), distance <= 1);
+        }
+        return;
+    }
     visit_levels(
         board,
         origin,

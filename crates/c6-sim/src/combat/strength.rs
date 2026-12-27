@@ -700,16 +700,11 @@ pub(super) fn matchup(
     if attacking {
         if method == AttackMode::Ranged
             && ((opp_is_site && def.domain != Domain::Sea)
-                || (def.class == UnitClass::Ranged
-                    && def.domain == Domain::Land
-                    && opp_def.is_some_and(|d| d.domain == Domain::Sea)))
+                || (def.domain == Domain::Land && opp_def.is_some_and(|d| d.domain == Domain::Sea)))
         {
             total -= 17;
         }
-        if method == AttackMode::Bombard
-            && (def.class == UnitClass::Siege || def.domain == Domain::Air)
-            && opp_def.is_some_and(|d| d.domain == Domain::Land)
-        {
+        if method == AttackMode::Bombard && opp_def.is_some_and(|d| d.domain == Domain::Land) {
             total -= 17;
         }
     }

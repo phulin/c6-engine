@@ -53,7 +53,7 @@ impl<'a> PlayerView<'a> {
         })
     }
 
-    /// Explore the ordinary sight footprint from a known tile using only
+    /// Explore the unit’s sight footprint from a known tile using only
     /// remembered obstructions. This does not reveal or update any plots.
     pub fn projected_sight(&self, unit: UnitId, from: PlotId, visit: impl FnMut(PlotId)) {
         c6_sim::visibility::projected_sight(self.rules, self.state, self.actor, unit, from, visit)
@@ -477,7 +477,16 @@ impl<'a> PlayerView<'a> {
                                 plot,
                             )
                             .ok()?;
-                            if !accept(&plan) {
+                            // Keep the full plan for damage, but the caller may
+                            // only inspect support it can currently observe.
+                            if !accept(&combat::AttackPlan {
+                                defense: plan.defense.visible_to(
+                                    self.rules,
+                                    self.state,
+                                    self.player,
+                                ),
+                                ..plan
+                            }) {
                                 return None;
                             }
                             let target_hp = match plan.target {

@@ -58,10 +58,42 @@ fn destination(
 ) -> Option<(Base, PlotId)> {
     let player = s.players().get(u.owner)?;
 
+    destinations(r, s, u, player, origin, exclude).next()
+}
+
+/// GetReBaseLocations lists districts, carriers and visible intact
+/// improvements in that order. Explicit ReBase validation separately
+/// checks occupation at the receiving district.
+pub fn rebase_targets<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> impl Iterator<Item = Base> + 'a {
+    s.units()
+        .get(unit)
+        .filter(move |u| {
+            u.owner == actor && r.unit(u.kind).domain == Domain::Air && !u.movement.is_zero()
+        })
+        .into_iter()
+        .flat_map(move |u| {
+            destinations(r, s, u, s.players().get(actor).unwrap(), u.plot, None)
+                .map(|(base, _)| base)
+        })
+}
+
+fn destinations<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    u: &'a Unit,
+    player: &'a c6_state::Player,
+    origin: PlotId,
+    exclude: Option<CityId>,
+) -> impl Iterator<Item = (Base, PlotId)> + 'a {
     let current = position(r, s, u);
     let map = s.board().geometry();
     let range = 2 * (crate::movement::allowance(r, s, u, current, false).q8() / 256);
-    let attempt = |base| {
+    let attempt = move |base| {
         let p = base_slot(r, s, u.owner, base, Some(u.id))?;
         if matches!(base, Base::Airstrip(_)) && s.board().is_improvement_pillaged(p) {
             return None;
@@ -75,33 +107,24 @@ fn destination(
     };
     // The forced relocation path checks the *current* base for an
     // occupying enemy before listing district destinations.
-    if !occupied(r, s, u.owner, origin) {
-        for (_, d) in s.districts().iter() {
-            let base = match r.district(d.kind).role {
-                DistrictRole::Center => Base::Center(d.city),
-                DistrictRole::Aerodrome => Base::Aerodrome(d.id),
-                _ => continue,
-            };
-            if let Some(found) = attempt(base) {
-                return Some(found);
-            }
-        }
-    }
-    for &id in &player.units {
-        if let Some(found) = attempt(Base::Carrier(id)) {
-            return Some(found);
-        }
-    }
-    map.in_radius(origin, range).find_map(|(p, _)| {
+    let districts = (!occupied(r, s, u.owner, origin))
+        .then_some(())
+        .into_iter()
+        .flat_map(move |_| s.districts().iter())
+        .filter_map(move |(_, d)| match r.district(d.kind).role {
+            DistrictRole::Center => Some(Base::Center(d.city)),
+            DistrictRole::Aerodrome => Some(Base::Aerodrome(d.id)),
+            _ => None,
+        });
+    let carriers = player.units.iter().copied().map(Base::Carrier);
+    let strips = map.in_radius(origin, range).filter_map(move |(p, _)| {
         let base = Base::Airstrip(p);
-        if !player.visible.contains(p.index())
-            || !is_strip(r, s, u.owner, p)
-            || blocked_destination(r, s, u.owner, base, p)
-        {
-            return None;
-        }
-        attempt(base)
-    })
+        (player.visible.contains(p.index())
+            && is_strip(r, s, u.owner, p)
+            && !blocked_destination(r, s, u.owner, base, p))
+        .then_some(base)
+    });
+    districts.chain(carriers).chain(strips).filter_map(attempt)
 }
 
 fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<CityId>) {
