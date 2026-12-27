@@ -340,6 +340,19 @@ pub fn predicate_matches(
             .combat
             .and_then(|c| c.opponent_era)
             .is_some_and(|e| e >= *era),
+        Predicate::CombatInFriendlyTerritory => ctx.combat.is_some_and(|c| {
+            use crate::movement::borders::{Territory, territory_of};
+            let owner = if let Some(observer) = c.observer.and_then(|id| state.players().get(id)) {
+                observer
+                    .discovered
+                    .contains(c.defender_plot.index())
+                    .then(|| observer.remembered[c.defender_plot.index()].owner())
+                    .flatten()
+            } else {
+                state.board().owner(c.defender_plot)
+            };
+            territory_of(state, ctx.player, owner) == Territory::Friendly
+        }),
         Predicate::CombatNearOwned(radius) => ctx.combat.is_some_and(|c| {
             state
                 .board()
@@ -633,6 +646,10 @@ pub fn predicate_matches(
             .unit
             .and_then(|id| state.units().get(id))
             .is_some_and(|u| u.formation == *rank),
+        // Site replacement checks the old type even when pillaged.
+        Predicate::ReplacingImprovement(kind) => {
+            ctx.plot.and_then(|p| state.board().improvement(p)) == Some(*kind)
+        }
         Predicate::Improvement(kind) => ctx.plot.is_some_and(|plot| {
             state.board().improvement(plot) == Some(*kind)
                 && !state.board().is_improvement_pillaged(plot)

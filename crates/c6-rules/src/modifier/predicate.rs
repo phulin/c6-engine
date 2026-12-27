@@ -158,4 +158,6 @@ pub enum Predicate {
     CityStateOfCategory(crate::CityStateCategory),
     CombatUnitsAtLeast(u8),
     ProducingDistrictType(DistrictKind),
+    ReplacingImprovement(c6_core::ImprovementKind),
+    CombatInFriendlyTerritory,
 }

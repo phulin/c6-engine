@@ -153,7 +153,11 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
         }
         "praetorium" => vec![effect(City, LoyaltyPerTurn, HasGovernor, Add(2))],
         "limitanei" => vec![effect(City, GarrisonLoyalty, Always, Add(2))],
-        "martial_law" => vec![effect(City, GarrisonLoyalty, Always, Add(4))],
+        // XP2 updates the garrison amount and retains the Base Overall row.
+        "martial_law" => vec![
+            effect(City, GarrisonLoyalty, Always, Add(4)),
+            effect(Player, WearinessPercent, Always, AddPercent(-25)),
+        ],
         "colonial_offices" => vec![
             effect(City, GrowthPercent, ForeignContinentCity, AddPercent(15)),
             effect(City, LoyaltyPerTurn, ForeignContinentCity, Add(3)),

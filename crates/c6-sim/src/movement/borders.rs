@@ -19,7 +19,7 @@ pub(crate) fn territory(s: &GameState, actor: PlayerId, plot: PlotId) -> Territo
     territory_of(s, actor, s.board().owner(plot))
 }
 
-pub(super) fn territory_of(s: &GameState, actor: PlayerId, owner: Option<PlayerId>) -> Territory {
+pub(crate) fn territory_of(s: &GameState, actor: PlayerId, owner: Option<PlayerId>) -> Territory {
     match owner {
         None => Territory::Neutral,
         Some(owner)

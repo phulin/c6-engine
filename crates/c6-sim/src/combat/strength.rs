@@ -525,9 +525,13 @@ pub(super) fn observed_strength_q8(
             method: (role != StrengthRole::SupportComparison).then_some(method),
             opponent_owner: opp_owner,
             opponent_class: opp_class,
-            opponent_era: opp_def
-                .zip(opp_owner)
-                .map(|(d, owner)| unit_era(state, owner, d)),
+            // OpponentEraAtLeast uses prerequisites, including neither
+            // the player's current era nor a fallback for free units.
+            opponent_era: opp_def.and_then(|d| {
+                d.prereq_tech
+                    .map(|t| rules.tech(t).era)
+                    .max(d.prereq_civic.map(|c| rules.civic(c).era))
+            }),
             opponent_domain: opp_def.map(|d| d.domain),
             opponent_anti_air: opp_def.is_some_and(|d| d.flags.anti_air_class),
             opponent_fortified: attacking && turns > 0,

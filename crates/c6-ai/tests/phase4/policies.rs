@@ -4,6 +4,8 @@ use super::*;
 use c6_rules::{PolicyRestriction, PolicySlotKind};
 use c6_sim::{CityOrder, CultureOrder, ProgressionOrder, ReligionOrder, UnitOrder};
 
+#[path = "policies/attachments.rs"]
+mod attachments;
 #[path = "policies/government.rs"]
 mod government;
 #[path = "policies/government_effects.rs"]

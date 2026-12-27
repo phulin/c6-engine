@@ -366,9 +366,32 @@ pub(super) fn attach(r: &mut Ruleset) {
         "second_strike_capability",
         vec![m(Player, WeaponMaintenanceDiscount, Always, AddPercent(50))],
     );
+    // Expansion1 restores the placement award after RemoveData. The
+    // Expansion2 district yields apply separately once the site opens.
     add(
         "public_transport",
         vec![
+            m(
+                City,
+                DistrictPlacementGoldPerAppeal,
+                All(vec![
+                    ProducingDistrictType(
+                        r.districts
+                            .iter()
+                            .find(|d| d.key == "neighborhood")
+                            .unwrap()
+                            .kind,
+                    ),
+                    ReplacingImprovement(
+                        r.improvements
+                            .iter()
+                            .find(|i| i.key == "farm")
+                            .unwrap()
+                            .kind,
+                    ),
+                ]),
+                Add(100),
+            ),
             m(
                 City,
                 DistrictYieldFlat,
@@ -538,16 +561,19 @@ pub(super) fn attach(r: &mut Ruleset) {
             4,
         )],
     );
+    // These grants select class tags. The generic melee combat role
+    // also includes Warrior Monks and GDRs, which have separate tags.
     let melee = || {
         Any([
             U::Melee,
+            U::Nihang,
             U::Recon,
             U::AntiCavalry,
             U::LightCavalry,
             U::HeavyCavalry,
             U::NavalMelee,
         ]
-        .map(UnitClass)
+        .map(PromotionClass)
         .into())
     };
     let military = || {
@@ -579,7 +605,10 @@ pub(super) fn attach(r: &mut Ruleset) {
     );
     add(
         "future_counter_domination",
-        vec![combat(All(vec![ground_sea(), CombatNearOwned(0)]), 7)],
+        vec![combat(
+            All(vec![ground_sea(), CombatInFriendlyTerritory]),
+            7,
+        )],
     );
     add(
         "cyber_warfare",

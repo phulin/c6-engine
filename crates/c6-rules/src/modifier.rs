@@ -253,6 +253,7 @@ pub enum Channel {
     TradeRouteBonus,
     LoyaltyGrowthPercent,
     ClearTerrainStartMovement,
+    DistrictPlacementGoldPerAppeal,
 }
 }
 

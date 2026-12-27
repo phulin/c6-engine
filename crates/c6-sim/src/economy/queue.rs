@@ -33,6 +33,18 @@ pub(super) fn reserve_district(
     } else {
         0
     };
+    // Test the original improvement before clearing it. Returning to a
+    // suspended site takes the existing-district path above.
+    let mut ctx = crate::modifiers::EvalContext::for_city(owner, city);
+    ctx.plot = Some(plot);
+    ctx.production = Some(ProductionItem::District { kind, plot });
+    let per_appeal = crate::modifiers::sum_i32(
+        rules,
+        world.state(),
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::DistrictPlacementGoldPerAppeal,
+        &ctx,
+    );
     super::placement::clear_site(
         rules,
         world,
@@ -70,6 +82,15 @@ pub(super) fn reserve_district(
         outer_hp: outer,
         outer_max_hp: outer,
     });
+    if per_appeal != 0 {
+        let appeal = crate::progression::parks::appeal(rules, world.state(), plot);
+        if appeal > 0 {
+            world
+                .player_mut(owner)
+                .unwrap()
+                .change_gold(i64::from(per_appeal) * i64::from(appeal) * 100);
+        }
+    }
     super::district_cost::refresh_type(rules, world, owner, kind);
     super::reassign_citizens(rules, world, city);
     id
