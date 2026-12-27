@@ -89,7 +89,7 @@ fn first_contact_in_slot_order_only_rewards_the_first_major_and_surveys_under_fo
 }
 
 #[test]
-fn shared_survey_does_not_relay_contact_or_stack_on_existing_tokens() {
+fn shared_capital_survey_meets_the_owner_without_stacking_on_existing_tokens() {
     let (r, _) = stock_rules();
     let mut s = setup(1);
     let mut log = DeltaLog::new();
@@ -109,7 +109,7 @@ fn shared_survey_does_not_relay_contact_or_stack_on_existing_tokens() {
     w.add_envoys(B, M, 1);
     progression::boosts::met(r, &mut w, M, B);
     assert_eq!(w.state().effective_envoys(B, M), 1);
-    assert!(!w.state().diplomacy().has_met(A, M));
+    assert!(w.state().diplomacy().has_met(A, M));
     assert!(
         w.state()
             .players()
@@ -118,7 +118,7 @@ fn shared_survey_does_not_relay_contact_or_stack_on_existing_tokens() {
             .discovered
             .contains(CAPITAL.index())
     );
-    assert!(w.state().quest(A, M).is_none());
+    assert!(w.state().quest(A, M).is_some());
     w.player_mut(B).unwrap().set_alive(false);
     progression::boosts::met(r, &mut w, A, M);
     assert_eq!(w.state().effective_envoys(A, M), 0);

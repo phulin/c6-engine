@@ -483,9 +483,8 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn diplomatic_visibility(&self, other: PlayerId) -> Option<u8> {
-        self.has_met(other).then(|| {
-            c6_sim::diplomacy::intelligence::visibility(self.rules, self.state, self.actor, other)
-        })
+        self.diplomatic_sources(other)
+            .map(|sources| sources.level())
     }
 
     pub fn is_at_war(&self, other: PlayerId) -> bool {

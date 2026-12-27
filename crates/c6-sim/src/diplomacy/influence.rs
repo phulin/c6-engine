@@ -89,6 +89,9 @@ impl Influence {
                 w.remember_moment(first, key);
             }
         }
+        if let Some(patron) = current {
+            crate::visibility::grant_map(r, w, minor, patron);
+        }
         if let Some(old) = previous
             && old != actor
         {

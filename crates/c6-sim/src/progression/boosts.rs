@@ -83,7 +83,12 @@ pub(crate) fn government(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerI
 }
 
 pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
-    if w.state().diplomacy().has_met(a, b) {
+    if a == b
+        || w.state().diplomacy().has_met(a, b)
+        || [a, b]
+            .into_iter()
+            .any(|id| !w.state().players().get(id).is_some_and(|p| p.alive))
+    {
         return;
     }
     w.set_met(a, b);

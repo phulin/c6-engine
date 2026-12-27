@@ -187,7 +187,9 @@ pub(super) fn access(r: &CompiledRules, w: &mut WorldMut<'_>) {
                     && e.score(b).is_some()
             });
             if open != s.diplomacy().get(a, b).shared_emergency {
+                let shared = crate::visibility::allied_sight(r, s, a, b);
                 w.set_emergency_access(a, b, open);
+                crate::visibility::grant_pair(r, w, a, b, shared);
                 if !open {
                     crate::movement::borders::closed(r, w, a, b);
                     crate::movement::borders::closed(r, w, b, a);

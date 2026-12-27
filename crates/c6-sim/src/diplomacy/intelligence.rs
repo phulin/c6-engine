@@ -24,8 +24,8 @@ pub fn sources(
         || !s
             .players()
             .get(target)
-            .is_some_and(|p| p.kind == PlayerKind::Major)
-        || s.players().get(observer).is_none()
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        || !s.players().get(observer).is_some_and(|p| p.alive)
     {
         return active;
     }

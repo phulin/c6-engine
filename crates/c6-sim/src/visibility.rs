@@ -107,42 +107,8 @@ pub fn snapshot_plot_for_player(
     )
 }
 
-/// XP2 first contact changes visibility count by zero. Update only new
-/// discoveries, including recipients of this player's direct shared sight.
-pub(crate) fn reveal_capital(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    center: PlotId,
-) {
-    let mut targets = shares_with(rules, world.state(), actor);
-    targets.insert(actor.index());
-    for i in targets.iter_ones() {
-        let pid = PlayerId::from_index(i);
-        let mut discoveries = Discoveries::start(world.state(), pid);
-        let mut changed = false;
-        world.update_player_sight(pid, |p, b, districts| {
-            for plot in b.geometry().neighborhood(center, 1) {
-                let i = plot.index();
-                if p.discovered.contains(i) {
-                    continue;
-                }
-                if let Some(found) = &mut discoveries {
-                    found.visit(p.discovered, b, i, false);
-                }
-                p.discovered.insert(i);
-                p.remembered[i] = snapshot(rules, b, districts, Some(p.resources), plot);
-                changed = true;
-            }
-        });
-        if changed {
-            if let Some(found) = discoveries {
-                found.finish(rules, world, pid);
-            }
-            world.mark_map_surveyed(pid);
-        }
-    }
-}
+mod survey;
+pub(crate) use survey::{grant_map, grant_pair, reveal_capital};
 
 /// Orbit reveals the terrain once. It does not keep foreign units visible.
 pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
@@ -457,7 +423,12 @@ pub fn sees_unit(r: &CompiledRules, s: &GameState, p: &Player, u: &c6_state::Uni
                 .any(|d| s.board().geometry().distance(d.plot, u.plot) <= 1))
 }
 
-fn allied_sight(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+pub(crate) fn allied_sight(
+    rules: &CompiledRules,
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+) -> bool {
     let rel = state.diplomacy().get(a, b);
     rel.permanent_alliance
         || rel.shared_emergency
@@ -644,27 +615,20 @@ fn detect_contacts(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerI
     let visible = &observer.visible;
     let mut contacts = BitMask64::EMPTY;
     for (owner, other) in state.players().iter() {
-        if known.contains(owner.index()) {
+        if !other.alive || known.contains(owner.index()) {
             continue;
         }
-        // Contact is bilateral even when the stationary observer has
-        // greater range. Its own sight counts need no recomputation.
-        let seen_by_other = other.alive
-            && state
-                .players()
-                .get(pid)
-                .unwrap()
+        // XP2 ViewPlotContents and UnitMoved check plot visibility. A
+        // concealed unit can introduce its owner without becoming a target.
+        let on_screen = |player: &Player, screen: &BitSet| {
+            player
                 .units
                 .iter()
                 .filter_map(|&id| state.units().get(id))
-                .any(|u| sees_unit(rules, state, other, u));
-        if seen_by_other
-            || other.units.iter().any(|&id| {
-                state
-                    .units()
-                    .get(id)
-                    .is_some_and(|u| sees_unit(rules, state, observer, u))
-            })
+                .any(|u| screen.contains(u.plot.index()))
+        };
+        if on_screen(observer, &other.visible)
+            || on_screen(other, visible)
             || other
                 .cities
                 .iter()
@@ -836,21 +800,15 @@ pub(crate) fn verify_sight(
         for j in expected.iter_ones() {
             assert!(player.discovered.contains(j));
             let plot = PlotId::from_index(j);
-            for owner in
-                state
-                    .board()
-                    .owner(plot)
-                    .into_iter()
-                    .chain(runtime.units_at(plot).filter_map(|id| {
-                        state
-                            .units()
-                            .get(id)
-                            .filter(|u| sees_unit(rules, state, player, u))
-                            .map(|u| u.owner)
-                    }))
-            {
+            for owner in state.board().owner(plot).into_iter().chain(
+                runtime
+                    .units_at(plot)
+                    .filter_map(|id| state.units().get(id).map(|u| u.owner)),
+            ) {
                 assert!(
-                    owner == pid || state.diplomacy().has_met(pid, owner),
+                    owner == pid
+                        || !state.players().get(owner).is_some_and(|p| p.alive)
+                        || state.diplomacy().has_met(pid, owner),
                     "missed contact"
                 );
             }

@@ -395,3 +395,5 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
 
 #[path = "duel_minors/rounds.rs"]
 mod rounds;
+#[path = "duel_minors/sight.rs"]
+mod sight;

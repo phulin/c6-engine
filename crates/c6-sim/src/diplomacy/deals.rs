@@ -394,6 +394,7 @@ pub(crate) fn apply(
             || t.give.gold_per_turn != 0
             || t.request.gold_per_turn != 0;
         if t.alliance.is_some() || t.friendship {
+            let shared = crate::visibility::allied_sight(rules, world.state(), from, to);
             notify(
                 world,
                 if t.alliance.is_some() {
@@ -426,6 +427,7 @@ pub(crate) fn apply(
                 ..d
             });
             if t.alliance.is_some() {
+                crate::visibility::grant_pair(rules, world, from, to, shared);
                 for owner in [d.from, d.to] {
                     crate::progression::boost_civic(rules, world, owner, ids.c_diplomatic_service);
                 }

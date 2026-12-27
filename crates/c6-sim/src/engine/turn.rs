@@ -109,8 +109,7 @@ impl Simulator {
         self.resolve_arrivals();
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-        self.publish_sight();
-        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.publish_contact_effects(events);
         self.state
             .world_mut(&mut self.deltas)
             .invalidate_waypoints();
@@ -145,7 +144,32 @@ impl Simulator {
         self.deltas.clear();
     }
 
-    fn align_minor_changes(&mut self, since: usize, eliminated: bool, events: &mut Vec<GameEvent>) {
+    /// A discovery can finish an envoy quest (including Writing on
+    /// first contact). Resolve the resulting wars, levies and imports
+    /// before returning control or crossing the world era boundary.
+    fn publish_contact_effects(&mut self, events: &mut Vec<GameEvent>) {
+        loop {
+            let since = self.deltas.entries().len();
+            self.publish_sight();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            if !self.align_minor_changes(since, false, events) {
+                break;
+            }
+            economy::reconcile_luxury_amenities(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+            );
+            self.resolve_arrivals();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        }
+    }
+
+    fn align_minor_changes(
+        &mut self,
+        since: usize,
+        eliminated: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
         // Envoys, governor assignments, and elimination can all change the
         // suzerain of a city-state without a declaration of war.
         let minor_diplomacy = |delta: &c6_state::Delta| {
@@ -165,7 +189,9 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 events,
             );
+            return true;
         }
+        false
     }
 
     fn publish_claim(&mut self, events: &mut Vec<GameEvent>) {

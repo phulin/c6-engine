@@ -16,7 +16,7 @@ impl Simulator {
             self.align_minor_changes(0, false, events);
             self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            self.publish_sight();
+            self.publish_contact_effects(events);
         }
 
         let after_claims = self.deltas.entries().len();
@@ -30,10 +30,21 @@ impl Simulator {
         income::report_progress(&mut world, events);
         crate::climate::advance_events(&self.rules, &mut world, events);
         income::report_progress(&mut world, events);
+        // Climate events can alter sight while the old treaty is still
+        // active. Publish them before the diplomacy component removes it.
+        self.align_minor_changes(after_claims, false, events);
+        self.resolve_arrivals();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.publish_contact_effects(events);
+        let before_deals = self.deltas.entries().len();
+        let mut world = self.state.world_mut(&mut self.deltas);
         diplomacy::deals::start_round(&self.rules, self.stock_ids, &mut world, events);
         // Alliance boosts can complete an envoy quest after cleanup.
         // Inherited wars must cancel opposing quests before era refresh.
-        self.align_minor_changes(after_claims, false, events);
+        self.align_minor_changes(before_deals, false, events);
+        self.resolve_arrivals();
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.publish_contact_effects(events);
         self.settle_round_boundary(events);
     }
 

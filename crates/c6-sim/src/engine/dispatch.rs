@@ -120,12 +120,18 @@ impl Simulator {
             self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            super::turn::income::report_progress(
-                &mut self.state.world_mut(&mut self.deltas),
-                &mut events,
-            );
-            self.deltas.clear();
+            if self.deltas.dirty().has(c6_state::DirtyMask::AMENITIES) {
+                // Sight callbacks crossed into diplomacy, research or
+                // ownership. Finish the same settlement as a cold move.
+                self.settle_after_action(&mut events);
+            } else {
+                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                super::turn::income::report_progress(
+                    &mut self.state.world_mut(&mut self.deltas),
+                    &mut events,
+                );
+                self.deltas.clear();
+            }
         } else {
             self.settle_after_action(&mut events);
         }

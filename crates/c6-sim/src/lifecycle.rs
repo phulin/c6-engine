@@ -361,7 +361,36 @@ fn lose_seat(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, m
 }
 
 fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+    // A defeated major can break an envoy tie or leave a new incumbent.
+    // Count the old patron before removing the seat from suzerain eligibility.
+    let mut contested = c6_core::BitMask64::EMPTY;
+    if world
+        .state()
+        .players()
+        .get(pid)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        for (id, p) in world.state().players().iter() {
+            if p.alive
+                && p.kind == PlayerKind::CityState
+                && world.state().effective_envoys(pid, id) >= 3
+                && world.state().suzerain(id).is_none_or(|owner| owner == pid)
+            {
+                contested.insert(id.index());
+            }
+        }
+    }
     world.mark_defeated(pid);
+    world.update_player_sight(pid, |p, _, _| {
+        p.visible.clear();
+        p.detection.clear();
+    });
+    for i in contested.iter_ones() {
+        let minor = PlayerId::from_index(i);
+        if let Some(patron) = world.state().suzerain(minor) {
+            crate::visibility::grant_map(rules, world, minor, patron);
+        }
+    }
     // Recall borrowed forces before destroying the defeated player's army.
     crate::diplomacy::levy::recall_for(rules, world, pid);
     crate::diplomacy::statements::destroyed(world, pid);

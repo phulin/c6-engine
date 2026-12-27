@@ -89,6 +89,7 @@ pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>
         }
         let old = s.diplomacy().get(a, b);
         let points = old.alliance_points + points_per_turn(rules, s, a, b);
+        let shared = crate::visibility::allied_sight(rules, s, a, b);
         w.set_alliance_points(a, b, points);
         let level = w
             .state()
@@ -96,6 +97,7 @@ pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>
             .get(a, b)
             .alliance_level(w.state().game_speed());
         if level != old.alliance_level(w.state().game_speed()) {
+            crate::visibility::grant_pair(rules, w, a, b, shared);
             check_chemistry(rules, ids, w, a, b);
         }
         if kind == Alliance::Research
