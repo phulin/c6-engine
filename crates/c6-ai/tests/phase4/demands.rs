@@ -223,7 +223,7 @@ fn mixed_tribute_checks_each_stock_then_keeps_only_recurring_resources() {
     )
     .unwrap();
     let mut stale = grant(&s, B, |w| {
-        w.player_mut(B).unwrap().strategic_stock_mut()[i.horses.index()] = 8
+        w.player_mut(B).unwrap().free_luxuries_mut().clear()
     });
     reject(&mut stale, B, accept());
     let mut stale = grant(&s, B, |w| {

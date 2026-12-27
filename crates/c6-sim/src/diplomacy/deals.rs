@@ -1,9 +1,11 @@
 //! Bilateral consent and settlement. A proposal never reserves assets.
+mod resources;
 use crate::GameEvent;
 use c6_core::PlayerId;
-use c6_rules::{CompiledRules, ResourceClass, StockIds};
+use c6_rules::{CompiledRules, StockIds};
 use c6_state::diplomacy::{Deal, Payment, Terms};
 use c6_state::{GameState, PlayerKind, WorldMut};
+pub use resources::tradable_resources;
 use serde::{Deserialize, Serialize};
 
 /// Luxury resources and gold use a fixed 30 turns even when treaties scale.
@@ -121,60 +123,24 @@ fn check_payment(
         return Err("insufficient recurring gold income");
     }
 
-    // A proposal cannot be used to probe the partner's private stocks or free
-    // capacity. Both sides are rechecked together before any item is moved.
-    let mut inventory = None;
-    let mut seen = c6_core::BitMask64::EMPTY;
-    for &(kind, n) in &payment.resources {
-        let class = rules
-            .resources
-            .get(kind.index())
-            .ok_or("unknown resource")?
-            .class;
-        if n == 0 || seen.contains(kind.index()) {
-            return Err("empty or duplicate resource shipment");
-        }
-        seen.insert(kind.index());
-        let amount = i32::from(n);
-        let linked: i32 = terms
-            .attachments
-            .iter()
-            .filter_map(|a| match *a {
-                c6_state::diplomacy::Attachment::Resource {
-                    city,
-                    kind: k,
-                    amount,
-                } if k == kind && state.cities().get(city).is_some_and(|c| c.owner == from) => {
-                    Some(amount)
-                }
-                _ => None,
-            })
-            .sum();
-        match class {
-            ResourceClass::Luxury => {
-                if check_balance {
-                    let stock = inventory.get_or_insert_with(|| {
-                        crate::economy::luxuries::inventory(rules, state, payer)
-                    });
-                    if stock[kind.index()].available() < amount + linked {
-                        return Err("insufficient domestic luxury copies");
-                    }
-                }
-            }
-            ResourceClass::Strategic => {
-                use crate::economy::stockpile::{available, capacity};
-                if (check_balance
-                    && amount + linked > available(payer, kind).min(capacity(rules, state, payer)))
-                    || ((accepting || actor == to)
-                        && available(payee, kind) + amount > capacity(rules, state, payee))
-                {
-                    return Err("invalid stockpile balance");
-                }
-            }
-            _ => return Err("resource cannot be traded"),
-        }
-    }
-    Ok(())
+    resources::check(rules, state, payer, payee, terms, payment, accepting)
+}
+
+/// Full turn and item checks for the observing player, including replies
+/// to a proposal whose participants' balances may have changed.
+pub fn can_order(
+    rules: &CompiledRules,
+    ids: StockIds,
+    s: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> bool {
+    s.active_player() == actor
+        && s.phase() != c6_state::Phase::Finished
+        && s.players().get(actor).is_some_and(|p| p.alive)
+        && s.pending_capture().is_none()
+        && s.congress().pending(actor).next().is_none()
+        && prepare(rules, ids, s, actor, order).is_ok()
 }
 
 pub fn can_offer_treaty(

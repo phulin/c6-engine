@@ -137,10 +137,8 @@ fn proposals_recheck_both_sides_and_reject_oversubscribed_copies_atomically() {
     assert_eq!(supply(&sim, A, ids.toys).available(), 1);
     assert_eq!(supply(&sim, C, ids.toys).imported, 1);
     let (mut sim, ()) = setup(|_| {});
-    // Offer validation cannot disclose the recipient's private inventory.
-    sim.execute(A, offer(B, &[], &[(ids.toys, 1)])).unwrap();
-    let mut sim = reload(&sim, B, 1);
-    assert!(sim.execute(B, Command::Deal(Accept { from: A })).is_err());
+    // XP2 lists tradable copies on both sides of the negotiating table.
+    assert!(sim.execute(A, offer(B, &[], &[(ids.toys, 1)])).is_err());
 }
 
 #[test]

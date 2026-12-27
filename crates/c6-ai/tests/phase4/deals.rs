@@ -2,6 +2,8 @@
 mod demands;
 #[path = "duel_payments.rs"]
 mod duel_payments;
+#[path = "duel_shipments.rs"]
+mod duel_shipments;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy::deals::{self, Order::*};

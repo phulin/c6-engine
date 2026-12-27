@@ -44,6 +44,12 @@ impl<'a> PlayerView<'a> {
             .filter(|d| d.partner(self.actor).is_some())
     }
 
+    /// Checks a complete order, including locked city items and the current
+    /// stockpile room for each side of an incoming proposal.
+    pub fn can_order_deal(&self, order: diplomacy::deals::Order) -> bool {
+        diplomacy::deals::can_order(self.rules, self.stock_ids, self.state, self.actor, order)
+    }
+
     /// Whether this direction of access can be added to an exchange.
     pub fn can_trade_borders(&self, from: PlayerId, to: PlayerId) -> bool {
         [from, to].contains(&self.actor)
@@ -216,6 +222,8 @@ impl<'a> PlayerView<'a> {
 /// needs compatible receiving slots after accounting for the other items.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DealAssets {
+    /// Maximum amounts for direct shipments before adding cities.
+    pub resources: Vec<(c6_core::ResourceKind, u16)>,
     pub cities: Vec<c6_core::CityId>,
     pub works: Vec<c6_state::works::WorkIdentity>,
     pub captives: Vec<u16>,
@@ -252,6 +260,9 @@ impl PlayerView<'_> {
             .collect();
         let captives = recipient.captives_held_by(from).collect();
         Some(DealAssets {
+            resources: diplomacy::deals::tradable_resources(
+                self.rules, self.state, payer, recipient,
+            ),
             cities,
             works,
             captives,

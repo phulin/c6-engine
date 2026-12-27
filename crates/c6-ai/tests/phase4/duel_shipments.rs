@@ -1,0 +1,261 @@
+//! XP2 Resources::GetMaxAmount and IsValid have different purposes.
+use super::*;
+use c6_core::ResourceKind;
+use c6_rules::Leader;
+use c6_state::diplomacy::{Deal, Exchange};
+
+fn view(s: &Simulator, actor: PlayerId) -> PlayerView<'_> {
+    PlayerView::from_simulator(s, actor).unwrap()
+}
+
+fn change(s: &Simulator, actor: PlayerId, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+    let mut state = s.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(actor);
+    edit(&mut w);
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+fn duel() -> Simulator {
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let i = sim.stock_ids();
+    assert!(view(&sim, A).deal_assets(B, A).is_none());
+    change(&sim, A, |w| {
+        w.set_met(A, B);
+        let mut rome = w.player_mut(A).unwrap();
+        rome.strategic_stock_mut()[i.iron.index()] = 12;
+        rome.change_reserved_resource(i.iron, 2);
+        rome.free_luxuries_mut().push((i.silk, 2));
+        let mut qin = w.player_mut(B).unwrap();
+        qin.strategic_stock_mut()[i.iron.index()] = 50;
+        qin.change_reserved_resource(i.iron, 8);
+        qin.strategic_stock_mut()[i.horses.index()] = 54;
+    })
+}
+
+fn pending(sim: &Simulator) -> Box<Deal> {
+    Box::new(
+        view(sim, A)
+            .iter_deals()
+            .find(|d| !d.active)
+            .unwrap()
+            .clone(),
+    )
+}
+
+fn payment(resources: &[(ResourceKind, u16)]) -> Payment {
+    Payment {
+        resources: resources.to_vec(),
+        ..Default::default()
+    }
+}
+
+fn check(sim: &mut Simulator, order: deals::Order, legal: bool) {
+    let actor = sim.state().active_player();
+    let before = sim.snapshot();
+    assert_eq!(view(sim, actor).can_order_deal(order.clone()), legal);
+    let command = Command::Deal(order);
+    assert_eq!(sim.validate(actor, &command).is_ok(), legal);
+    assert!(sim.state() == &before);
+    let mut copy = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(&before).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let result = sim.execute(actor, command.clone());
+    assert_eq!(result.is_ok(), legal, "{command:?}: {result:?}");
+    assert_eq!(
+        result,
+        copy.execute(
+            actor,
+            bincode::deserialize(&bincode::serialize(&command).unwrap()).unwrap()
+        )
+    );
+    assert!(sim.state() == copy.state());
+    if !legal {
+        assert!(sim.state() == &before);
+    }
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}
+
+#[test]
+fn quotes_use_both_free_balances_without_map_reveal_or_third_party_access() {
+    let mut s = duel();
+    let i = s.stock_ids();
+    assert!(
+        !view(&s, A)
+            .player()
+            .sees_resource(s.rules().resource(i.iron))
+    );
+    for actor in [A, B] {
+        let v = view(&s, actor);
+        let give = v.deal_assets(A, B).unwrap().resources;
+        assert!(give.contains(&(i.iron, 8)));
+        assert!(give.contains(&(i.silk, 2)));
+        assert!(
+            v.deal_assets(B, A)
+                .unwrap()
+                .resources
+                .contains(&(i.horses, 50))
+        );
+    }
+    assert!(view(&s, C).deal_assets(A, B).is_none());
+    assert!(view(&s, A).deal_assets(A, C).is_none());
+    for (iron, horses, ok) in [(9, 50, false), (8, 51, false), (8, 50, true)] {
+        check(
+            &mut s,
+            Offer {
+                to: B,
+                terms: Terms {
+                    give: payment(&[(i.iron, iron)]),
+                    request: payment(&[(i.horses, horses)]),
+                    ..Default::default()
+                },
+            },
+            ok,
+        );
+    }
+    let first = pending(&s);
+    let mut s = change(&s, B, |w| {
+        w.player_mut(A).unwrap().change_reserved_resource(i.iron, 5)
+    });
+    let counter = |n| Counter {
+        proposal: first.clone(),
+        terms: Terms {
+            request: payment(&[(i.iron, n)]),
+            ..Default::default()
+        },
+    };
+    check(&mut s, counter(6), false);
+    check(&mut s, counter(5), true);
+    check(&mut s, AcceptOffer { proposal: first }, false);
+    let reply = pending(&s);
+    let mut late = change(&s, A, |w| w.set_turn(reply.expires));
+    check(
+        &mut late,
+        AcceptOffer {
+            proposal: reply.clone(),
+        },
+        false,
+    );
+    let mut s = change(&s, A, |_| {});
+    check(&mut s, AcceptOffer { proposal: reply }, true);
+    assert_eq!(view(&s, B).player().strategic_amount(i.iron), 55);
+}
+
+#[test]
+fn demand_rechecks_each_destination_then_delivers_the_entire_negotiated_quantity() {
+    let mut s = duel();
+    let i = s.stock_ids();
+    let demand = |n| Demand {
+        to: B,
+        request: payment(&[(i.horses, 50), (i.iron, n)]),
+    };
+    check(&mut s, demand(41), false);
+    check(&mut s, demand(40), true);
+    let accept = AcceptOffer {
+        proposal: pending(&s),
+    };
+    let mut full = change(&s, B, |w| {
+        w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 52;
+    });
+    check(&mut full, accept.clone(), false);
+    let mut s = change(&full, B, |w| {
+        w.player_mut(A).unwrap().change_reserved_resource(i.iron, 1);
+        w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 3;
+    });
+    check(&mut s, accept, true);
+    assert_eq!(view(&s, A).player().strategic_amount(i.iron), 92);
+    assert_eq!(view(&s, A).player().strategic_amount(i.horses), 50);
+    assert_eq!(view(&s, B).player().strategic_amount(i.iron), 0);
+    assert_eq!(view(&s, B).player().strategic_amount(i.horses), 4);
+    assert_eq!(view(&s, A).demand_opinion_of_me(B).unwrap().value, -5);
+    assert!(view(&s, A).iter_deals().next().is_none());
+}
+
+#[test]
+fn opposite_shipments_debit_in_exchange_order_without_netting_or_reserving() {
+    let s = duel();
+    let i = s.stock_ids();
+    for (first, expected) in [(true, 5), (false, 0)] {
+        let mut s = change(&s, A, |_| {});
+        let mut order = vec![Exchange::GiveResource, Exchange::RequestResource];
+        if !first {
+            order.reverse();
+        }
+        check(
+            &mut s,
+            Offer {
+                to: B,
+                terms: Terms {
+                    give: payment(&[(i.iron, 8)]),
+                    request: payment(&[(i.iron, 5)]),
+                    exchange_order: order,
+                    ..Default::default()
+                },
+            },
+            true,
+        );
+        let mut s = change(&s, B, |w| {
+            w.player_mut(A).unwrap().strategic_stock_mut()[i.iron.index()] = 1
+        });
+        check(&mut s, Accept { from: A }, true);
+        assert_eq!(view(&s, A).player().strategic_amount(i.iron), expected);
+        assert_eq!(view(&s, B).player().strategic_amount(i.iron), 53);
+    }
+}
+
+#[test]
+fn two_exports_compete_with_city_yields_until_their_individual_expiry_dates() {
+    let (r, i) = stock_rules();
+    let (mut s, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 3);
+        found(w, B, 17);
+        w.set_met(A, B);
+        let city = found(w, A, 9);
+        w.set_resource(plot(9), i.silk);
+        w.player_mut(A)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((i.silk, 2));
+        economy::reconcile_luxury_amenities(r, w);
+        city
+    });
+    let export = |concede| Offer {
+        to: B,
+        terms: Terms {
+            give: Payment {
+                cities: if concede { vec![city] } else { vec![] },
+                ..payment(&[(i.silk, 1)])
+            },
+            ..Default::default()
+        },
+    };
+    for turn in [1, 2] {
+        s = change(&s, A, |w| w.set_turn(turn));
+        check(&mut s, export(false), true);
+        s = change(&s, B, |_| {});
+        check(&mut s, Accept { from: A }, true);
+    }
+    let mut s = change(&s, A, |_| {});
+    check(&mut s, export(true), false);
+    for (turn, remaining) in [(31, 1), (32, 0)] {
+        s = change(&s, A, |w| {
+            w.set_turn(turn);
+            deals::settle(w, &mut vec![]);
+        });
+        assert_eq!(
+            view(&s, B).luxury_supply(i.silk).unwrap().imported,
+            remaining
+        );
+        assert!(view(&s, A).can_order_deal(export(true)));
+    }
+    check(&mut s, export(true), true);
+    let mut s = change(&s, B, |_| {});
+    check(&mut s, Accept { from: A }, true);
+    assert_eq!(s.state().cities().get(city).unwrap().owner, B);
+    assert_eq!(view(&s, B).luxury_supply(i.silk).unwrap().imported, 1);
+}
