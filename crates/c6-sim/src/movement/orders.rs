@@ -1,5 +1,6 @@
 //! A queued operation belongs to its issuer. Activity (waiting, awake)
 //! and the remaining movement of a formation are independent of its queue.
+pub use crate::engine::healing::recovery;
 use c6_core::{PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
@@ -345,26 +346,25 @@ pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
     });
 }
 
-pub(crate) fn fortify(u: &mut Unit) {
-    if u.movement.is_zero() {
-        u.standing_order = StandingOrder::HeldFortify;
-        return;
-    }
-    u.standing_order = StandingOrder::Fortify;
-    if !u.has_moved {
-        u.fortified_turns = u
-            .fortified_turns
-            .saturating_add(1)
-            .min(Unit::MAX_FORTIFY_TURNS);
-    }
-}
-pub(crate) fn heal(u: &mut Unit) {
-    fortify(u);
-    u.standing_order = if u.movement.is_zero() {
-        StandingOrder::HeldHeal
-    } else {
-        StandingOrder::FortifyUntilHealed
-    };
+/// HasMoved compares the current balance with the live maximum. This
+/// includes acquiring a commander aura after the unit was activated.
+pub(crate) fn fortify(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, healing: bool) {
+    let u = w.state().units().get(id).unwrap();
+    let moved = u.movement < super::allowance(r, w.state(), u, u.plot, u.embarked);
+    w.edit_unit(id, |u| {
+        if !moved && !u.movement.is_zero() && defensible(r, u) {
+            u.fortified_turns = u
+                .fortified_turns
+                .saturating_add(1)
+                .min(Unit::MAX_FORTIFY_TURNS);
+        }
+        u.standing_order = match (healing, u.movement.is_zero()) {
+            (true, true) => StandingOrder::HeldHeal,
+            (true, false) => StandingOrder::FortifyUntilHealed,
+            (false, true) => StandingOrder::HeldFortify,
+            (false, false) => StandingOrder::Fortify,
+        };
+    });
 }
 
 /// ResolveCombat clears the defender's queue. It also wakes a sentry

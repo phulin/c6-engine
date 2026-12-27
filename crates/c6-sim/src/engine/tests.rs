@@ -164,6 +164,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
+            eligible_to_heal: true,
             religion: None,
         };
         let u0 = w.spawn_unit(mk(p0, p_atk));

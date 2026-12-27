@@ -538,26 +538,11 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 continue;
             }
-            if u.hp >= Unit::MAX_HP
-                || ((u.acted_this_turn
-                    || self.state.flight(uid).is_some_and(|f| f.patrol.is_some()))
-                    && !modifiers::has_ability(
-                        &self.rules,
-                        &self.state,
-                        u,
-                        c6_rules::RuleFlag::HealAfterAction,
-                    ))
-            {
-                continue;
-            }
-            if !super::healing::resource_available(&self.rules, &self.state, u) {
-                continue;
-            }
-            let heal = super::healing::rate(&self.rules, &self.state, &self.runtime, u);
+            let heal = super::healing::recovery(&self.rules, &self.state, &self.runtime, u);
             if heal > 0 {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_unit(uid, |u| {
-                    u.hp = (u.hp + heal).min(Unit::MAX_HP);
+                    u.hp += heal;
                 });
             }
         }

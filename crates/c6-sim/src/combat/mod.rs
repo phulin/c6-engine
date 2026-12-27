@@ -11,7 +11,7 @@ pub use capture::CapturePreview;
 mod conquest;
 mod experience;
 pub(crate) mod history;
-pub use experience::{influence_strength, weapon_strength};
+pub use experience::{forecast_experience, influence_strength, weapon_strength};
 mod observation;
 pub(crate) use observation::Reach;
 pub use observation::{attack_range, observed_range};
@@ -546,7 +546,9 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
         unit,
         c6_rules::RuleFlag::MoveAfterAttack,
     );
+    let eligible = crate::engine::healing::after_action(rules, world.state(), unit);
     world.edit_unit(attacker, |u| {
+        u.eligible_to_heal = eligible;
         u.attacks_remaining = u.attacks_remaining.saturating_sub(1);
         u.acted_this_turn = true;
         u.standing_order = StandingOrder::None;
@@ -582,6 +584,7 @@ pub fn apply_unit_attack(
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;
+    let (atk_xp, def_xp) = experience::primary(rules, world.state(), plan, &nums, &exchange);
     // RangedAttackInto forfeits stealth after generating results. Priority
     // targets, air strikes and melee use different entry points. A recon
     // unit can still earn Camouflage after firing with Guerrilla.
@@ -658,24 +661,6 @@ pub fn apply_unit_attack(
                 // Blocked retreat can turn a surviving hit into a capture.
                 nums.capture = capture::preview(rules, s, attacker, defender);
             }
-            let (atk_xp, def_xp) = if is_air {
-                (exchange.attacker_xp, exchange.defender_xp)
-            } else {
-                (
-                    experience::versus_unit(
-                        rules, s, attacker, defender, plan.mode, true, defeated,
-                    ),
-                    experience::versus_unit(
-                        rules,
-                        s,
-                        defender,
-                        attacker,
-                        plan.mode,
-                        false,
-                        defeated && plan.mode == AttackMode::Melee,
-                    ),
-                )
-            };
             let def_remaining_hp = {
                 let mut rem = 0i16;
 
@@ -827,7 +812,6 @@ pub fn apply_unit_attack(
             if !matches!(plan.target, CombatTarget::Location(_)) {
                 world.record_aggressor(plan.target_plot, attacker_owner);
             }
-            let xp = exchange.attacker_xp;
             match plan.target {
                 CombatTarget::City(_) | CombatTarget::District(_) => {
                     district::apply(world, plan.target, &nums)
@@ -855,7 +839,7 @@ pub fn apply_unit_attack(
                 rules,
                 world,
                 plan.attacker,
-                xp,
+                atk_xp,
                 share_with,
                 plan.target_plot,
             );

@@ -94,6 +94,58 @@ pub(super) fn versus_unit(
     modified(r, s, unit, raw, attacking).min(8)
 }
 
+/// Use the original strike, before a blocked retreat can replace its
+/// damage. Air and district exchanges already resolved their weapon mode.
+pub(super) fn primary(
+    r: &CompiledRules,
+    s: &GameState,
+    plan: AttackPlan,
+    nums: &CombatForecast,
+    exchange: &air::Exchange,
+) -> (u16, u16) {
+    let attacker = s.units().get(plan.attacker).unwrap();
+    let CombatTarget::Unit(id) = plan.target else {
+        return (exchange.attacker_xp, 0);
+    };
+    if !plan.priority && r.unit(attacker.kind).domain == Domain::Air {
+        return (exchange.attacker_xp, exchange.defender_xp);
+    }
+    let defender = s.units().get(id).unwrap();
+    if plan.mode == AttackMode::Melee && !r.unit(defender.kind).is_combat() {
+        return (0, 0);
+    }
+    let defeated = nums.defender_damage >= i32::from(defender.hp);
+    (
+        versus_unit(r, s, attacker, defender, plan.mode, true, defeated),
+        versus_unit(
+            r,
+            s,
+            defender,
+            attacker,
+            plan.mode,
+            false,
+            defeated && plan.mode == AttackMode::Melee,
+        ),
+    )
+}
+
+/// Expected credit to the initiating unit at the forecast damage roll.
+/// Joint-war awards are independent and use the unclipped award.
+pub fn forecast_experience(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    plan: AttackPlan,
+) -> u16 {
+    let (nums, exchange) = simulate(r, s, rt, plan, || COMBAT_FORECAST_ROLL);
+    let attacker = s.units().get(plan.attacker).unwrap();
+    if nums.attacker_damage >= i32::from(attacker.hp) {
+        return 0;
+    }
+    let (xp, _) = primary(r, s, plan, &nums, &exchange);
+    crate::progression::experience::credited(s, attacker, xp)
+}
+
 pub(super) fn award(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,

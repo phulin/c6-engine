@@ -601,6 +601,18 @@ pub fn apply_step(
     runtime: &SimRuntime,
     plan: StepPlan,
 ) -> StepOutcome {
+    resolve_step(rules, world, runtime, plan, true)
+}
+
+/// Airlift and Paradrop use placement followed by FinishMoves. Ordinary
+/// steps and Jump also update healing eligibility.
+pub(crate) fn resolve_step(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    plan: StepPlan,
+    charge_formation: bool,
+) -> StepOutcome {
     if plan.parked {
         for ship in world.state().escort_group(plan.unit).others(plan.unit) {
             if rules
@@ -646,7 +658,7 @@ pub fn apply_step(
             plan.parked,
         );
     }
-    spend_move(rules, world, plan);
+    spend_move(rules, world, plan, charge_formation);
     let mut outcome = StepOutcome {
         captured_civilians,
         ..Default::default()
@@ -658,7 +670,7 @@ pub fn apply_step(
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     enter_plot(rules, world, plan);
-    spend_move(rules, world, plan);
+    spend_move(rules, world, plan, true);
 }
 
 fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
@@ -672,7 +684,12 @@ fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     }
 }
 
-fn spend_move(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
+fn spend_move(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    plan: StepPlan,
+    charge_formation: bool,
+) {
     let group = world.state().escort_group(plan.unit);
     let arrival = world
         .state()
@@ -696,11 +713,19 @@ fn spend_move(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
         });
         u.exit_cost = plan.exit_cost;
     };
-    world.edit_unit(plan.unit, spend);
-    for id in group.others(plan.unit) {
+    for id in group.members() {
+        let u = world.state().units().get(id).unwrap();
+        let eligible = if charge_formation {
+            crate::engine::healing::after_action(rules, world.state(), u)
+        } else {
+            u.eligible_to_heal
+        };
         world.edit_unit(id, |u| {
             spend(u);
-            u.standing_order = StandingOrder::None;
+            u.eligible_to_heal = eligible;
+            if id != plan.unit {
+                u.standing_order = StandingOrder::None;
+            }
         });
     }
 }

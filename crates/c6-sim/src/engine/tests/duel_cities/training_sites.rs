@@ -379,3 +379,32 @@ fn arsenal_records_both_copies_and_reevaluates_the_coastal_center() {
         assert!(s.unit_grants(id).training.has(Training::Lighthouse));
     }
 }
+
+#[test]
+fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() {
+    let (r, i) = stock_rules();
+    let (mut s, city, _, _, _) = stage(i.encampment);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_city_building(city, i.barracks);
+    w.player_mut(ROME).unwrap().set_government(i.oligarchy);
+    assert!(economy::construction::grant_in_city(
+        r, &mut w, city, i.warrior
+    ));
+    let id = last(w.state(), ROME);
+    w.edit_unit(id, |u| u.hp = 55);
+    // 1% carried by Upgrade, 10% Prince, 20% Oligarchy, 25% Barracks.
+    // Aggregating the percentages before Q8 conversion gives 399 instead.
+    w.edit_unit_grants(id, |g| g.experience_percent = 1);
+    let sim = checkpoint(s);
+    let u = sim.state().units().get(id).unwrap();
+    assert_eq!(
+        crate::progression::experience::multiplier_q8(r, sim.state(), u, false),
+        256 + 2 + 25 + 51 + 64
+    );
+    assert!(!u.eligible_to_heal);
+    assert_eq!(
+        crate::movement::orders::recovery(r, sim.state(), sim.runtime(), u),
+        0
+    );
+}

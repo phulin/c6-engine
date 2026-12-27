@@ -52,6 +52,13 @@ impl Simulator {
         };
         let max_mp = movement::allowance(&self.rules, &self.state, u, u.plot, u.embarked);
         let attacks = crate::combat::attacks_per_turn(&self.rules, &self.state, u);
+        let eligible = self
+            .state
+            .players()
+            .get(u.owner)
+            .is_some_and(|p| p.kind != c6_state::PlayerKind::Barbarian)
+            && (self.state.flight(id).is_none_or(|f| f.patrol.is_none())
+                || super::super::healing::after_action(&self.rules, &self.state, u));
         let wake = match u.standing_order {
             StandingOrder::HeldHeal
             | StandingOrder::FortifyUntilHealed
@@ -72,6 +79,7 @@ impl Simulator {
             u.has_moved = false;
             u.attacks_remaining = attacks;
             u.acted_this_turn = false;
+            u.eligible_to_heal = eligible;
             // CheckPromoteNotification only advertises existing offers.
             // Neither XP nor pending choices are refreshed by activation.
             if wake {
@@ -167,14 +175,20 @@ impl Simulator {
                         .edit_unit(id, movement::orders::rest_repair);
                 }
                 StandingOrder::HeldHeal | StandingOrder::FortifyUntilHealed => {
-                    self.state
-                        .world_mut(&mut self.deltas)
-                        .edit_unit(id, movement::orders::heal);
+                    movement::orders::fortify(
+                        &self.rules,
+                        &mut self.state.world_mut(&mut self.deltas),
+                        id,
+                        true,
+                    );
                 }
                 StandingOrder::HeldFortify | StandingOrder::Fortify => {
-                    self.state
-                        .world_mut(&mut self.deltas)
-                        .edit_unit(id, movement::orders::fortify);
+                    movement::orders::fortify(
+                        &self.rules,
+                        &mut self.state.world_mut(&mut self.deltas),
+                        id,
+                        false,
+                    );
                 }
                 _ => {}
             }

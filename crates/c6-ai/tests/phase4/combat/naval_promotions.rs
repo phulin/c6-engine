@@ -205,6 +205,7 @@ fn naval_healing_uses_territory_and_crew_promotions_restore_active_units() {
             w.edit_unit(u, |u| {
                 u.hp = 50;
                 u.acted_this_turn = acted;
+                u.eligible_to_heal = !acted || matches!(key, "deck_crews" | "ground_crews");
             });
             units.push((u, key, hp));
         }

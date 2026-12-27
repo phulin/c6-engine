@@ -55,6 +55,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                     );
                     u.has_moved = true;
                     u.acted_this_turn = true;
+                    u.eligible_to_heal = false;
                     u.movement = MovementPoints::ONE;
                     u.standing_order = StandingOrder::MoveTo {
                         destination: plot(5),

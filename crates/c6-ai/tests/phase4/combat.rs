@@ -305,3 +305,6 @@ mod deactivation;
 
 #[path = "combat/observation.rs"]
 mod observation;
+
+#[path = "combat/duel_recovery.rs"]
+mod duel_recovery;

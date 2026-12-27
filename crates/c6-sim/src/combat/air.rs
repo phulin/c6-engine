@@ -410,7 +410,13 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan)
         }
     };
     arrival(rules, world, unit, from);
+    let eligible = crate::engine::healing::after_action(
+        rules,
+        world.state(),
+        world.state().units().get(unit).unwrap(),
+    );
     world.edit_unit(unit, |u| {
+        u.eligible_to_heal = eligible;
         u.acted_this_turn = true;
         u.movement = MovementPoints::ZERO;
         // Deploy and ReBaseUnit finish movement without spending an attack.

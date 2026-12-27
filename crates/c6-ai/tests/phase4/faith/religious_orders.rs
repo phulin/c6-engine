@@ -105,6 +105,7 @@ fn orders_finish_moves_but_only_movement_prevents_site_recovery() {
             let missionary = religious(w, A, i.missionary, EAST, ours, 10);
             w.edit_unit(missionary, |u| {
                 u.acted_this_turn = true;
+                u.eligible_to_heal = false;
                 u.has_moved = true;
             });
             let inq = religious(w, A, purge, PlotId::new(697), ours, 10);

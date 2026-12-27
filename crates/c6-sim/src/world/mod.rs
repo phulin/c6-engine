@@ -528,6 +528,7 @@ pub(crate) fn fresh_unit(
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
         acted_this_turn: false,
+        eligible_to_heal: false,
         religion: None,
     }
 }

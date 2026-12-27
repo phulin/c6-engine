@@ -97,6 +97,7 @@ pub(in crate::engine) enum Plan {
     DisperseStacks,
     FinishMoves(UnitId),
     Jump(crate::movement::StepPlan),
+    Flight(movement::StepPlan, movement::airlift::Flight),
     Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
     Move(movement::StepPlan),
@@ -125,6 +126,7 @@ impl Plan {
             Self::FinishMoves(_)
                 | Self::Transfer(_)
                 | Self::Jump(_)
+                | Self::Flight(..)
                 | Self::Move(_)
                 | Self::MoveTo { .. }
                 | Self::Sleep(_)
@@ -324,11 +326,7 @@ impl Simulator {
                     .prepare(&self.rules, &self.state, &self.runtime, actor, *unit, *to)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 // A drop, like Jump, detaches just its issuer.
-                Ok(if lift {
-                    Plan::Move(step)
-                } else {
-                    Plan::Jump(step)
-                })
+                Ok(Plan::Flight(step, kind))
             }
             MovementOrder::Jump { unit, to } => {
                 movement::prepare_jump(&self.rules, &self.state, &self.runtime, actor, *unit, *to)
@@ -397,14 +395,23 @@ impl Simulator {
                     to: plan.to,
                 });
             }
-            Plan::Move(step) | Plan::Jump(step) => {
+            Plan::Move(step) | Plan::Jump(step) | Plan::Flight(step, _) => {
                 let outcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    if matches!(plan, Plan::Jump(_)) {
+                    if matches!(
+                        plan,
+                        Plan::Jump(_) | Plan::Flight(_, movement::airlift::Flight::Paradrop)
+                    ) {
                         world.break_escort(step.unit);
                     }
                     world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
-                    movement::apply_step(&self.rules, &mut world, &self.runtime, step)
+                    movement::resolve_step(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        step,
+                        !matches!(plan, Plan::Flight(..)),
+                    )
                 };
                 events.push(GameEvent::UnitMoved {
                     unit: step.unit,
@@ -467,9 +474,12 @@ impl Simulator {
                     .edit_unit(unit, movement::orders::rest_repair);
             }
             Plan::Heal(unit) => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .edit_unit(unit, movement::orders::heal);
+                movement::orders::fortify(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                    true,
+                );
             }
             Plan::AutomateExplore(unit) => {
                 self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
@@ -487,9 +497,12 @@ impl Simulator {
                     .edit_unit(unit, |u| movement::orders::alert(&self.rules, u));
             }
             Plan::Fortify(unit) => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .edit_unit(unit, movement::orders::fortify);
+                movement::orders::fortify(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                    false,
+                );
             }
             Plan::Skip(unit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

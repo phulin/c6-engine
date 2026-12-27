@@ -192,8 +192,12 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     let mut w = s.world_mut(&mut log);
     w.edit_unit(archer, |u| u.hp = 51);
     let other = spawn_unit(r, &mut w, ROME, i.archer, plots[1], None);
-    // A resting unit heals on the wrap before Stats reads its HP.
-    w.edit_unit(other, |u| u.hp = 51);
+    // Place an already activated resting unit beside the fresh upgrade.
+    // Only the resting unit heals on the wrap before Stats reads its HP.
+    w.edit_unit(other, |u| {
+        u.hp = 51;
+        u.eligible_to_heal = true;
+    });
     let water = (0..w.state().board().plot_count())
         .map(|i| PlotId::new(i as u32))
         .find(|&p| w.state().board().is_navigable_water(p))

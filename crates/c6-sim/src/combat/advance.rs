@@ -108,10 +108,16 @@ impl Advance {
             return movement::villages::enter(r, w, to, attacker);
         }
         for id in group.members() {
-            if id == attacker || !matches!(target, CombatTarget::Unit(_)) {
+            // A captured combat prize stops placement only after the
+            // formation has paid for its approach.
+            if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
+                let eligible = crate::engine::healing::after_action(
+                    r,
+                    w.state(),
+                    w.state().units().get(id).unwrap(),
+                );
                 w.edit_unit(id, |u| {
-                    // A district approach charges the formation, which
-                    // also clears healing eligibility for its escorts.
+                    u.eligible_to_heal = eligible;
                     u.acted_this_turn = true;
                     u.movement = u.movement.spend(self.cost);
                     // HasMoved includes a melee approach that spent movement

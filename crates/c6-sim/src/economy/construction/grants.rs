@@ -220,6 +220,7 @@ fn grant_at_origin(
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
         acted_this_turn: false,
+        eligible_to_heal: false,
         religion: unit_religion,
     };
     let unit = world.spawn_unit(recruit);

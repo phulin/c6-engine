@@ -169,6 +169,7 @@ fn stationary_corps_inherits_spent_reinforcement_without_losing_fortification_or
         w.edit_unit(b, |u| {
             u.movement = MovementPoints::ZERO;
             u.acted_this_turn = true;
+            u.eligible_to_heal = false;
             u.hp = 61;
             u.xp = 45;
             u.level = 1;

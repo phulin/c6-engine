@@ -1,0 +1,177 @@
+use super::*;
+use PlayerKind::{Barbarian, FreeCities, Major};
+use c6_rules::{Leader, training::Training};
+use duel_promotions::{duel, kind, veteran};
+
+fn view(game: &Simulator) -> PlayerView<'_> {
+    PlayerView::from_simulator(game, A).unwrap()
+}
+fn resume(game: &Simulator) -> Simulator {
+    let bytes = bincode::serialize(game.state()).unwrap();
+    Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap()).with_runtime_verification(true)
+}
+
+#[test]
+fn prince_duel_credits_the_last_point_once_and_a_spent_archer_waits_to_promote() {
+    let i = stock_rules().1;
+    let (mut game, (archer, target)) = duel(|w, [p, _, q]| {
+        let archer = spawn_at(w, A, i.archer, p);
+        w.edit_unit(archer, |u| u.xp = 14);
+        spawn_at(w, B, i.warrior, q);
+        (archer, q)
+    });
+    assert_eq!(
+        view(&game).attack_experience(archer, AttackMode::Ranged, target),
+        Some(1)
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&game, B)
+            .unwrap()
+            .attack_experience(archer, AttackMode::Ranged, target),
+        None
+    );
+    let mut copy = resume(&game);
+    for sim in [&mut game, &mut copy] {
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::Attack {
+                attacker: archer,
+                mode: AttackMode::Ranged,
+                plot: target,
+            }),
+        )
+        .unwrap();
+        assert_eq!(view(sim).own_unit(archer).unwrap().xp, 15);
+        assert!(view(sim).legal_promotions(archer).is_empty());
+        assert_eq!(
+            view(sim).attack_experience(archer, AttackMode::Ranged, target),
+            None
+        );
+    }
+    assert_eq!(game.state(), copy.state());
+}
+
+#[test]
+fn promoted_unit_soft_cap_precedes_training_but_free_city_district_still_multiplies() {
+    let i = stock_rules().1;
+    for (owner, city, expected) in [
+        (Barbarian, false, 1),
+        (FreeCities, false, 1),
+        (FreeCities, true, 2),
+        (Major, true, 5),
+    ] {
+        let (mut sim, a) = scenario(&[Major, owner], |w| {
+            found(w, A, 2);
+            if city {
+                found(w, B, 8);
+            } else {
+                spawn(w, B, i.warrior, 8);
+            }
+            w.set_war(A, B, true);
+            let a = spawn(w, A, i.archer, 6);
+            veteran(w, a, &["volley"]);
+            w.edit_unit_grants(a, |g| {
+                g.training.insert(Training::Barracks);
+                g.training.insert(Training::Armory);
+            });
+            a
+        });
+        let cmd = Command::Combat(CombatOrder::Attack {
+            attacker: a,
+            mode: AttackMode::Ranged,
+            plot: plot(8),
+        });
+        assert_eq!(
+            view(&sim).attack_experience(a, AttackMode::Ranged, plot(8)),
+            Some(expected)
+        );
+        let mut copy = resume(&sim);
+        sim.execute(A, cmd.clone()).unwrap();
+        copy.execute(A, cmd).unwrap();
+        assert_eq!(sim.state(), copy.state());
+        assert_eq!(view(&sim).own_unit(a).unwrap().xp, 15 + expected);
+    }
+}
+
+#[test]
+fn building_a_roman_fort_spends_the_charge_but_preserves_the_legions_prior_eligibility() {
+    let (r, i) = stock_rules();
+    let legion = kind("roman_legion");
+    let improvement = r
+        .improvements
+        .iter()
+        .find(|d| d.key == "roman_fort")
+        .unwrap()
+        .kind;
+    for moved in [false, true] {
+        let (mut sim, unit) = scenario(&[Major; 2], |w| {
+            let mut p = w.player_mut(A).unwrap();
+            p.set_leader(Some(Leader::Trajan));
+            p.unique_units_mut().insert(legion.index());
+            p.strategic_stock_mut()[i.iron.index()] = 20;
+            p.set_gold(100000);
+            found(w, A, 2);
+            found(w, B, 19);
+            let unit = spawn(w, A, legion, if moved { 2 } else { 3 });
+            w.edit_unit(unit, |u| u.hp = 55);
+            unit
+        });
+        if moved {
+            sim.execute(
+                A,
+                Command::Movement(MovementOrder::MoveUnit { unit, to: plot(3) }),
+            )
+            .unwrap();
+        }
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::ImproveTile {
+                builder: unit,
+                improvement,
+            }),
+        )
+        .unwrap();
+        let mut game = resume(&sim);
+        let u = view(&game).own_unit(unit).unwrap();
+        assert!(u.acted_this_turn && u.movement.is_zero() && u.charges == 0);
+        assert_eq!(
+            view(&game).unit_recovery(unit),
+            Some(if moved { 0 } else { 15 })
+        );
+        game.execute(A, Command::ForceEndTurn).unwrap();
+        crate::finish_recovery_round(&mut game);
+        assert_eq!(
+            view(&game).own_unit(unit).unwrap().hp,
+            if moved { 55 } else { 70 }
+        );
+    }
+}
+
+#[test]
+fn live_movement_allowance_gates_fortification_separately_from_the_heal_order() {
+    let i = stock_rules().1;
+    let (mut sim, unit) = scenario(&[Major; 2], |w| {
+        spawn(w, A, i.settler, 1);
+        spawn(w, B, i.settler, 20);
+        let id = spawn(w, A, i.warrior, 7);
+        veteran(w, id, &["battlecry", "commando"]);
+        w.edit_unit(id, |u| u.hp = 55);
+        id
+    });
+    assert_eq!(
+        view(&sim).movement_allowance(unit),
+        Some(MovementPoints::from_whole(3))
+    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::FortifyUntilHealed { unit }),
+    )
+    .unwrap();
+    let mut game = resume(&sim);
+    assert_eq!(view(&game).own_unit(unit).unwrap().fortified_turns, 0);
+    assert_eq!(view(&game).unit_recovery(unit), Some(10));
+    game.execute(A, Command::EndTurn).unwrap();
+    crate::finish_recovery_round(&mut game);
+    let u = view(&game).own_unit(unit).unwrap();
+    assert_eq!((u.hp, u.fortified_turns), (65, 1));
+}

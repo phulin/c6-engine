@@ -47,6 +47,7 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
         acted_this_turn: false,
+        eligible_to_heal: true,
         religion: None,
     })
 }

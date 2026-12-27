@@ -60,6 +60,7 @@ fn held_repair_does_not_undo_an_action_and_only_spends_its_own_moves() {
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
             u.acted_this_turn = true;
+            u.eligible_to_heal = false;
         });
         (unit, guard)
     });

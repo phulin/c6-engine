@@ -7,6 +7,29 @@ use c6_core::{EntityId, PlotId};
 use c6_rules::{Channel, CompiledRules, DistrictRole, Domain, GovernorPromotion, TargetKind};
 use c6_state::{GameState, Unit};
 
+/// Formation::ChangeMovesRemaining and combat sample the ability as
+/// the action resolves. A promotion later in the turn cannot undo it.
+pub(crate) fn after_action(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    modifiers::has_ability(r, s, u, c6_rules::RuleFlag::HealAfterAction)
+}
+
+/// Health restored at the current position if no more orders or changes
+/// to territory, support, fallout or resources intervene this round.
+pub fn recovery(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) -> i16 {
+    if !u.eligible_to_heal
+        || u.hp <= 0
+        || u.hp >= Unit::MAX_HP
+        || s.players()
+            .get(u.owner)
+            .is_none_or(|p| p.kind == c6_state::PlayerKind::Barbarian)
+        || (s.has_fallout() && s.fallout(u.plot) > 0)
+        || !resource_available(r, s, u)
+    {
+        return 0;
+    }
+    rate(r, s, rt, u).clamp(0, Unit::MAX_HP - u.hp)
+}
+
 fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
     s.board()
         .geometry()

@@ -727,6 +727,7 @@ fn grant(
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
         acted_this_turn: false,
+        eligible_to_heal: false,
         religion: None,
     });
     super::unit_created(rules, world, unit);

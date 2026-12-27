@@ -214,6 +214,7 @@ fn phase2_pantheon_upgrade_pillage_and_governor_mechanics() {
             fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
+            eligible_to_heal: true,
             religion: None,
         };
         let set0 = w.spawn_unit(mk(p0, ids.settler, s0));
@@ -387,6 +388,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
+            eligible_to_heal: true,
             religion: None,
         };
         let set0 = w.spawn_unit(mk(p0, ids.settler, s0, 1));

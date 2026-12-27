@@ -4,8 +4,8 @@
 use crate::board::RememberedPlot;
 use c6_core::{
     BeliefId, BitMask64, BitMask128, BitMask192, BitSet, BuildingKind, CityId, CivicKind,
-    DistrictId, DistrictKind, GovernmentKind, MovementPoints, PlayerId, PlotId, PolicyKind,
-    ProjectKind, ReligionId, ResourceKind, TechKind, UnitId, UnitKind, WonderKind,
+    DistrictId, DistrictKind, GovernmentKind, PlayerId, PlotId, PolicyKind, ProjectKind,
+    ReligionId, ResourceKind, TechKind, UnitId, UnitKind, WonderKind,
 };
 use c6_rules::{Era, GovernorKind, GreatPersonClass};
 use serde::{Deserialize, Serialize};
@@ -896,62 +896,8 @@ pub struct District {
     pub outer_max_hp: i16,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Unit {
-    #[serde(default)]
-    pub tribe: Option<c6_core::TribeId>,
-    pub id: UnitId,
-    pub owner: PlayerId,
-    pub kind: UnitKind,
-    pub plot: PlotId,
-    pub hp: i16,
-    pub movement: MovementPoints,
-    pub movement_start: MovementPoints,
-    /// Extra cost paid when leaving a domain transition tile this turn.
-    #[serde(default)]
-    pub exit_cost: MovementPoints,
-    #[serde(default)]
-    pub escort: Option<c6_core::EscortId>,
-    pub has_moved: bool,
-    pub attacks_remaining: u8,
-    pub charges: u8,
-    pub xp: u16,
-    pub level: u8,
-    pub promotions: c6_core::BitMask192,
-    #[serde(default)]
-    pub promotion_choices: Option<[c6_core::PromotionKind; 3]>,
-    #[serde(default)]
-    pub formation: c6_rules::MilitaryFormation,
-    pub fortified_turns: u8,
-    pub embarked: bool,
-    /// Combat strength lost to this unit's fuel deficit at activation.
-    pub fuel_penalty: i32,
-    pub standing_order: StandingOrder,
-    pub acted_this_turn: bool,
-    /// Religion carried by religious units (Missionary/Apostle).
-    pub religion: Option<ReligionId>,
-}
-
-impl Unit {
-    pub const MAX_HP: i16 = 100;
-
-    #[inline]
-    pub fn has_promotion(&self, kind: c6_core::PromotionKind) -> bool {
-        self.promotions.contains(kind.index())
-    }
-
-    #[inline]
-    pub fn xp_for_next_level(&self) -> u16 {
-        // Civ VI standard promotion thresholds: 15, 45, 90, 150, ... (15 * n*(n+1)/2)
-        let next = self.level as u16 + 1;
-        15u16.saturating_mul(next).saturating_mul(next + 1) / 2
-    }
-
-    #[inline]
-    pub fn can_promote(&self) -> bool {
-        self.xp >= self.xp_for_next_level()
-    }
-}
+mod unit;
+pub use unit::Unit;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Itinerary {

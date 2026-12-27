@@ -266,6 +266,16 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_rest_repair(self.rules, self.state, self.runtime, self.actor, unit)
     }
 
+    /// Project this unit's end-of-round healing under current conditions.
+    pub fn unit_recovery(&self, unit: UnitId) -> Option<i16> {
+        Some(movement::orders::recovery(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.own_unit(unit)?,
+        ))
+    }
+
     pub fn can_heal(&self, unit: UnitId) -> bool {
         movement::orders::can_heal(self.rules, self.state, self.runtime, self.actor, unit)
     }
@@ -424,6 +434,29 @@ impl<'a> PlayerView<'a> {
     /// Plot-level military target before the weapon's domain restrictions.
     pub fn visible_field_target(&self, plot: PlotId) -> Option<combat::CombatTarget> {
         combat::field_target(self.rules, self.state, self.runtime, self.actor, plot)
+    }
+
+    /// XP the acting unit keeps at forecast damage, up to its next promotion.
+    pub fn attack_experience(&self, unit: UnitId, mode: AttackMode, plot: PlotId) -> Option<u16> {
+        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
+            return None;
+        }
+        let plan = combat::prepare_unit_attack(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+            mode,
+            plot,
+        )
+        .ok()?;
+        Some(combat::forecast_experience(
+            self.rules,
+            self.state,
+            self.runtime,
+            plan,
+        ))
     }
 
     /// A single attack legality check, without computing damage forecasts.

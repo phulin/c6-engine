@@ -573,6 +573,7 @@ fn hold_expires_at_round_end_even_without_healing_except_for_fortified_ai() {
         w.edit_unit(unit, |u| {
             u.hp = 60;
             u.acted_this_turn = unit == spent;
+            u.eligible_to_heal = unit != spent;
             u.fortified_turns = u8::from(unit == sentry);
         });
     }

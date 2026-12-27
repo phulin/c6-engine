@@ -82,6 +82,7 @@ fn main() {
             fuel_penalty: 0,
             standing_order: StandingOrder::None,
             acted_this_turn: false,
+            eligible_to_heal: true,
             religion: None,
         })
     };

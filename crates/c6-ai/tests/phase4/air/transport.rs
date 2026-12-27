@@ -316,3 +316,59 @@ fn aircraft_priority_command_uses_direct_weapon_instead_of_an_air_mission() {
         assert_eq!(sim.state().units().get(attacker).unwrap().hp, 100);
     }
 }
+
+#[test]
+fn airlift_preserves_individual_recovery_and_paradrop_preserves_the_issuers() {
+    let i = stock_rules().1;
+    let (mut game, (guard, builder, recon)) = scenario(&[PlayerKind::Major; 2], |w| {
+        airport(w, 3, false);
+        airport(w, 14, false);
+        found(w, B, 21);
+        let guard = spawn(w, A, i.warrior, 2);
+        let builder = spawn(w, A, i.builder, 2);
+        w.link_escort(guard, builder);
+        let recon = spawn(w, A, spec_ops(), 3);
+        spawn(w, A, i.scout, 7);
+        for id in [guard, builder, recon] {
+            w.edit_unit(id, |u| {
+                u.hp = 55;
+                if id == builder {
+                    u.movement = MovementPoints::ONE;
+                    u.has_moved = true;
+                    u.acted_this_turn = true;
+                    u.eligible_to_heal = false;
+                }
+            });
+        }
+        (guard, builder, recon)
+    });
+    game.execute(
+        A,
+        Command::Movement(MovementOrder::Airlift {
+            unit: builder,
+            to: plot(13),
+        }),
+    )
+    .unwrap();
+    game.execute(
+        A,
+        Command::Movement(MovementOrder::Paradrop {
+            unit: recon,
+            to: plot(6),
+        }),
+    )
+    .unwrap();
+    let mut game = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(game.state()).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let v = PlayerView::from_simulator(&game, A).unwrap();
+    assert_eq!(v.unit_recovery(guard), Some(15));
+    assert_eq!(v.unit_recovery(builder), Some(0));
+    assert_eq!(v.unit_recovery(recon), Some(10));
+    game.execute(A, Command::ForceEndTurn).unwrap();
+    crate::finish_recovery_round(&mut game);
+    for (id, hp) in [(guard, 70), (builder, 55), (recon, 65)] {
+        assert_eq!(game.state().units().get(id).unwrap().hp, hp);
+    }
+}

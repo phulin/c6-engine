@@ -27,7 +27,8 @@ fn fortify_and_skip_preserve_activity_and_only_resting_guards_heal() {
                 let uid = spawn(w, C, stock_rules().1.warrior, 10);
                 w.edit_unit(uid, |u| {
                     u.hp = 60;
-                    u.acted_this_turn = acted
+                    u.acted_this_turn = acted;
+                    u.eligible_to_heal = !acted;
                 });
                 uid
             });

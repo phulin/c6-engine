@@ -363,3 +363,49 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
 
 #[path = "sustainment.rs"]
 mod sustainment;
+
+#[test]
+fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration() {
+    let (r, i) = stock_rules();
+    let (mut game, (fighter, sector)) = duel(|w, rome, _| {
+        let (deck, sector, _) = fleet::offshore(w.state(), rome);
+        let carrier = spawn_at(w, A, i.aircraft_carrier, deck);
+        let fighter = plane(w, A, i.fighter, Base::Carrier(carrier));
+        promote(w, fighter, "interceptor");
+        w.edit_unit(fighter, |u| {
+            u.hp = 10;
+            u.level = 2;
+            u.xp = u.xp_for_next_level();
+        });
+        (fighter, sector)
+    });
+    issue(
+        &mut game,
+        Command::Air(Order::Patrol {
+            unit: fighter,
+            plot: sector,
+        }),
+    );
+    assert_eq!(view(&game).unit_recovery(fighter), Some(0));
+    pass_to(&mut game, A);
+    let promotion = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "ground_crews")
+        .unwrap()
+        .kind;
+    issue(
+        &mut game,
+        Command::Unit(UnitOrder::PromoteUnit {
+            unit: fighter,
+            promotion,
+        }),
+    );
+    assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 60);
+    assert_eq!(view(&game).unit_recovery(fighter), Some(0));
+    pass_to(&mut game, A);
+    assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 60);
+    assert_eq!(view(&game).unit_recovery(fighter), Some(10));
+    pass_to(&mut game, A);
+    assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 70);
+}
