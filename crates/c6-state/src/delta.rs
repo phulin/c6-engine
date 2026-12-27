@@ -229,6 +229,7 @@ pub struct DeltaLog {
     entries: Vec<Delta>,
     spatial_cursor: usize,
     sight_cursor: usize,
+    departed: Vec<(UnitId, PlayerId, c6_core::UnitKind, c6_core::BitMask192)>,
     arrival_cursor: usize,
     first_progress: Option<usize>,
     dirty: DirtyMask,
@@ -356,11 +357,30 @@ impl DeltaLog {
         &self.entries[self.sight_cursor..]
     }
 
+    /// A displaced source may leave play before sight is published.
+    /// Keep just its sight inputs, without widening every delta.
+    pub(crate) fn depart(&mut self, u: &crate::Unit) {
+        self.departed.push((u.id, u.owner, u.kind, u.promotions));
+    }
+
+    pub fn departed_sight(
+        &self,
+        id: UnitId,
+        owner: PlayerId,
+    ) -> Option<(c6_core::UnitKind, c6_core::BitMask192)> {
+        self.departed
+            .iter()
+            .find_map(|&(unit, player, kind, promotions)| {
+                (unit == id && player == owner).then_some((kind, promotions))
+            })
+    }
+
     /// A command can publish several intermediate footprints. Retain all
     /// deltas for spatial, waypoint and settlement consumers.
     #[inline]
     pub fn mark_sight_published(&mut self) {
         self.sight_cursor = self.entries.len();
+        self.departed.clear();
     }
 
     #[inline]
@@ -378,6 +398,7 @@ impl DeltaLog {
         self.entries.clear();
         self.spatial_cursor = 0;
         self.sight_cursor = 0;
+        self.departed.clear();
         self.arrival_cursor = 0;
         self.first_progress = None;
         self.dirty.clear();

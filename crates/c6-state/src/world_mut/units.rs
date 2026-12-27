@@ -104,6 +104,9 @@ impl WorldMut<'_> {
             } else {
                 None
             };
+            if old != new_owner {
+                self.deltas.depart(u);
+            }
             u.owner = new_owner;
             (old, u.plot, tribe)
         };
@@ -168,6 +171,7 @@ impl WorldMut<'_> {
     fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
         self.break_escort(id);
         let unit = self.state.units.remove(id)?;
+        self.deltas.depart(&unit);
         self.clear_unit_grants(id);
         self.release_archaeologist(id);
         self.forget_capture(id);

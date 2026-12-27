@@ -528,16 +528,19 @@ fn rebuild_paths(
             {
                 batch.view(donor, source, i, order[donor.index()]);
             }
-            if let (Some(found), Some(id)) = (&mut discoveries, unit)
+            if let Some(found) = &mut discoveries
                 && paths[i].visible == 0
                 && !player.visible.contains(i)
             {
-                found.unit_sight(
-                    state.board(),
-                    PlotId::from_index(i),
-                    id,
-                    !player.discovered.contains(i),
-                );
+                if let Some(id) = unit {
+                    found.unit_sight(
+                        state.board(),
+                        PlotId::from_index(i),
+                        id,
+                        !player.discovered.contains(i),
+                    );
+                }
+                found.visit(&player.discovered, state.board(), i, true);
             }
             paths[i].visible += 1;
             visible.insert(i);
@@ -682,7 +685,7 @@ pub(crate) fn refresh_changed(
         paths.resize(plots, SightCount::default());
         let visible = &mut runtime.scratch.sight_buf;
         let detection = &mut runtime.scratch.detection_buf;
-        let mut discoveries = rebuild_paths(
+        let discoveries = rebuild_paths(
             rules,
             world.state(),
             player,
@@ -692,18 +695,16 @@ pub(crate) fn refresh_changed(
             Some(&mut runtime.unit_sight),
             Some(&mut runtime.scratch.introductions),
         );
-        runtime.scratch.introductions.collect(world.state(), pid);
+        runtime
+            .scratch
+            .introductions
+            .collect(world.state(), pid, &[]);
         world.update_player_sight(pid, |p, b, districts| {
             if p.detection.len() != plots {
                 *p.detection = BitSet::new(plots);
             }
             p.detection.clear();
             p.detection.union_with(detection);
-            if let Some(found) = &mut discoveries {
-                for i in visible.difference(p.visible) {
-                    found.visit(p.discovered, b, i, true);
-                }
-            }
             p.discovered.union_with(visible);
             if all {
                 p.visible.clear();

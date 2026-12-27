@@ -87,8 +87,8 @@ pub(crate) fn plan(
             | Delta::CampsChanged => continue,
             _ => return false,
         };
-        // Transfers are a removal followed by a spawn, and a displacement can
-        // cover several steps. Only the first and final positions contribute.
+        // Preflight needs only the published source and final owner.
+        // Stage expands multiple placements after this check.
         if changes.iter().any(|c| c.id == id) {
             continue;
         }
@@ -151,6 +151,140 @@ pub(crate) fn plan(
     true
 }
 
+/// For each moving target the next departure tells us where it is now.
+/// A later spawn has no earlier occupant. Include targets that will be
+/// removed before the batch is published, even if their slot is gone.
+pub(super) fn occupants(
+    s: &GameState,
+    plot: PlotId,
+    future: &[Change],
+    mut meet: impl FnMut(PlayerId),
+) {
+    for (id, u) in s.units().iter() {
+        if u.plot == plot && !future.iter().any(|c| c.id == id) {
+            meet(u.owner);
+        }
+    }
+    for (index, ch) in future.iter().enumerate() {
+        if let Some(src) = ch.before
+            && src.plot == plot
+            && !future[..index].iter().any(|c| c.id == ch.id)
+        {
+            meet(src.owner);
+        }
+    }
+}
+
+/// Preserve every placement, including transient sources. A lone change
+/// needs no replay and can use the usual incremental or rebuild path.
+pub(crate) fn stage(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &mut SimRuntime,
+    log: &c6_state::DeltaLog,
+    incremental: bool,
+) -> bool {
+    let mut steps = log.pending_sight().iter().filter_map(|&d| match d {
+        Delta::UnitMoved {
+            id,
+            owner,
+            from,
+            to,
+        } => Some((id, owner, Some(from), Some(to))),
+        Delta::UnitSpawned { id, owner, plot } => Some((id, owner, None, Some(plot))),
+        Delta::UnitRemoved { id, owner, plot } => Some((id, owner, Some(plot), None)),
+        _ => None,
+    });
+    let Some(first) = steps.next() else {
+        return false;
+    };
+    if steps.clone().next().is_none() {
+        if let Some(plot) = first.3 {
+            rt.scratch.introductions.arrival(first.1, plot);
+        }
+        return false;
+    }
+    let changes = &mut rt.scratch.sight_changes;
+    changes.clear();
+    for (id, owner, from, to) in std::iter::once(first).chain(steps) {
+        if !s.players().get(owner).is_some_and(|p| p.alive) {
+            continue;
+        }
+        let source = |plot| {
+            let mut u = if let Some(u) = s.units().get(id).filter(|u| u.owner == owner) {
+                *u
+            } else {
+                let (kind, promotions) = log.departed_sight(id, owner).expect("departed source");
+                let mut u = crate::world::fresh_unit(r, s, owner, kind, plot, None);
+                u.id = id;
+                u.promotions = promotions;
+                u
+            };
+            u.plot = plot;
+            Source::resolve(r, s, &u)
+        };
+        let before = from.map(|p| {
+            if incremental && !changes.iter().any(|ch| ch.id == id) {
+                rt.unit_sight[id.index()].expect("validated source")
+            } else {
+                source(p)
+            }
+        });
+        let after = to.map(source);
+        let viewers = recipients(r, s, BitMask64::bit(owner.index()));
+        changes.push(Change {
+            id,
+            before,
+            after,
+            from: viewers,
+            to: viewers,
+        });
+    }
+    true
+}
+
+/// A restored runtime has no path counts. Start from the final roster and
+/// undo each placement in reverse. The published masks still reflect the
+/// previous positions. Structural edits are reconciled by refresh_changed.
+pub(crate) fn rewind(r: &CompiledRules, s: &GameState, rt: &mut SimRuntime, targets: BitMask64) {
+    rt.sight_paths
+        .resize_with(s.players().slot_count(), Vec::new);
+    for i in targets.iter_ones() {
+        let Some(p) = s.players().get(PlayerId::from_index(i)).filter(|p| p.alive) else {
+            continue;
+        };
+        let paths = &mut rt.sight_paths[i];
+        paths.resize(s.board().plot_count(), SightCount::default());
+        rebuild_paths(
+            r,
+            s,
+            p,
+            paths,
+            &mut rt.scratch.sight_buf,
+            &mut rt.scratch.detection_buf,
+            None,
+            None,
+        );
+        for ch in rt.scratch.sight_changes.iter().rev() {
+            if !ch.to.contains(i) {
+                continue;
+            }
+            if let Some(src) = ch.after {
+                src.visit(r, s.board(), s.districts(), |j, d| {
+                    paths[j].visible -= 1;
+                    paths[j].detected -= u32::from(d);
+                });
+            }
+            if let Some(src) = ch.before {
+                src.visit(r, s.board(), s.districts(), |j, d| {
+                    paths[j].visible += 1;
+                    paths[j].detected += u32::from(d);
+                });
+            }
+        }
+    }
+}
+
 pub(crate) fn publish(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -160,16 +294,16 @@ pub(crate) fn publish(
     let changes = &rt.scratch.sight_changes;
     rt.unit_sight
         .resize(world.state().units().slot_count(), None);
-    for ch in changes {
+    for (index, ch) in changes.iter().enumerate() {
         rt.unit_sight[ch.id.index()] = ch.after;
-    }
-    for i in targets.iter_ones() {
-        let paths = &mut rt.sight_paths[i];
-        let mut order = [0usize; 64];
-        let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
-        world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
-            // Add the entire batch first so overlaps never lose visibility.
-            for ch in changes {
+        let viewers = BitMask64((ch.from.0 | ch.to.0) & targets.0);
+        for i in viewers.iter_ones() {
+            let paths = &mut rt.sight_paths[i];
+            let mut order = [0usize; 64];
+            let mut discoveries = super::Discoveries::start(world.state(), PlayerId::from_index(i));
+            world.update_player_sight(PlayerId::from_index(i), |p, b, districts| {
+                // Add before removing this unit’s old footprint. Other units
+                // can subsequently lose and reacquire visibility.
                 if ch.to.contains(i)
                     && let Some(src) = ch.after
                 {
@@ -182,7 +316,7 @@ pub(crate) fn publish(
                             }
                         }
                         paths[i].visible += 1;
-                        if paths[i].visible == 1 {
+                        if !p.visible.contains(i) {
                             rt.scratch.introductions.view(
                                 src.owner,
                                 src.plot,
@@ -207,8 +341,6 @@ pub(crate) fn publish(
                         }
                     });
                 }
-            }
-            for ch in changes {
                 if ch.from.contains(i)
                     && let Some(src) = ch.before
                 {
@@ -225,14 +357,19 @@ pub(crate) fn publish(
                         }
                     });
                 }
+            });
+            rt.scratch.introductions.collect(
+                world.state(),
+                PlayerId::from_index(i),
+                &changes[index + 1..],
+            );
+            if let Some(found) = discoveries {
+                found.finish(rules, world, PlayerId::from_index(i));
             }
-        });
-        rt.scratch
-            .introductions
-            .collect(world.state(), PlayerId::from_index(i));
-        if let Some(found) = discoveries {
-            found.finish(rules, world, PlayerId::from_index(i));
+        }
+        if let Some(src) = ch.after {
+            rt.scratch.introductions.arrival(src.owner, src.plot);
+            rt.scratch.introductions.finish(rules, world, viewers);
         }
     }
-    rt.scratch.introductions.finish(rules, world, targets);
 }

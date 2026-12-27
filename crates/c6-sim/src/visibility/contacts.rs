@@ -1,7 +1,6 @@
 //! XP2 calls ViewPlotContents on a transition into sight, then UnitMoved
 //! after the moving unit's footprint. A rebuild alone triggers neither.
 use super::*;
-use c6_core::UnitId;
 
 #[derive(Clone, Copy, Debug)]
 struct View {
@@ -13,38 +12,22 @@ struct View {
 
 #[derive(Clone, Copy, Debug)]
 struct Meeting {
-    // Placement sequence, source player, sight order, direct before shared.
-    order: (usize, usize, usize, bool),
+    // Source player, sight order, direct before shared.
+    order: (usize, usize, bool),
     first: PlayerId,
     second: PlayerId,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Batch {
-    placements: Vec<(UnitId, PlayerId, PlotId)>,
+    arrival: Option<(PlayerId, PlotId)>,
     views: Vec<View>,
     meetings: Vec<Meeting>,
 }
 
 impl Batch {
-    pub(crate) fn placements(&mut self, deltas: &[Delta]) {
-        self.placements.clear();
-        for &d in deltas {
-            match d {
-                Delta::UnitMoved {
-                    id,
-                    owner,
-                    to: plot,
-                    ..
-                }
-                | Delta::UnitSpawned { id, owner, plot } => {
-                    self.placements.retain(|&(unit, _, _)| unit != id);
-                    self.placements.push((id, owner, plot));
-                }
-                Delta::UnitRemoved { id, .. } => self.placements.retain(|&(unit, _, _)| unit != id),
-                _ => {}
-            }
-        }
+    pub(crate) fn arrival(&mut self, owner: PlayerId, plot: PlotId) {
+        self.arrival = Some((owner, plot));
     }
 
     pub(super) fn view(&mut self, donor: PlayerId, source: PlotId, i: usize, order: usize) {
@@ -56,20 +39,9 @@ impl Batch {
         });
     }
 
-    pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId) {
+    pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId, future: &[units::Change]) {
         let mut known = s.diplomacy().met_mask(viewer);
         known.insert(viewer.index());
-        let rank = |view: &View| {
-            self.placements
-                .iter()
-                .position(|&(_, owner, plot)| owner == view.donor && plot == view.source)
-                .unwrap_or(usize::MAX)
-        };
-        // Full refresh walks the player's roster. Multiple placements in
-        // one action still have the same order as the incremental path.
-        if self.placements.len() > 1 {
-            self.views.sort_by_key(rank);
-        }
         for view in self.views.drain(..) {
             if known.count() as usize == s.players().slot_count() {
                 break;
@@ -88,12 +60,7 @@ impl Batch {
                 known.insert(id.index());
                 let (first, second) = if human { (id, viewer) } else { (viewer, id) };
                 self.meetings.push(Meeting {
-                    order: (
-                        rank(&view),
-                        view.donor.index(),
-                        view.order,
-                        view.donor != viewer,
-                    ),
+                    order: (view.donor.index(), view.order, view.donor != viewer),
                     first,
                     second,
                 });
@@ -102,61 +69,65 @@ impl Batch {
             if let Some(owner) = s.board().owner(view.plot) {
                 meet(owner);
             }
-            for (_, unit) in s.units().iter() {
-                if unit.plot == view.plot {
-                    meet(unit.owner);
-                }
-            }
+            units::occupants(s, view.plot, future, meet);
         }
     }
 
-    pub(super) fn finish(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>, targets: BitMask64) {
-        // A stationary observer can see a new arrival without gaining sight.
-        // Only a human observer can make this introduction for a human mover.
-        let s = w.state();
+    /// Standalone refreshes have no placement log. Visible computer
+    /// units always imply contact, even on an already visible tile.
+    fn reconcile(&mut self, s: &GameState, targets: BitMask64) {
         for (owner, p) in s.players().iter() {
-            if !p.alive || !targets.contains(owner.index()) {
+            if !p.alive || !targets.contains(owner.index()) || p.human_difficulty.is_some() {
                 continue;
             }
             for (viewer, other) in s.players().iter() {
-                if owner == viewer
-                    || !other.alive
-                    || s.diplomacy().has_met(owner, viewer)
-                    || p.human_difficulty.is_some() && other.human_difficulty.is_none()
-                {
-                    continue;
-                }
-                let arrival = self
-                    .placements
-                    .iter()
-                    .position(|&(_, id, at)| id == owner && other.visible.contains(at.index()));
-                // Standalone full refreshes can also be called without a
-                // delta log. Visible computer units always imply contact.
-                if arrival.is_some()
-                    || p.human_difficulty.is_none()
-                        && p.units.iter().any(|&id| {
-                            s.units()
-                                .get(id)
-                                .is_some_and(|u| other.visible.contains(u.plot.index()))
-                        })
+                if owner != viewer
+                    && other.alive
+                    && !s.diplomacy().has_met(owner, viewer)
+                    && p.units.iter().any(|&id| {
+                        s.units()
+                            .get(id)
+                            .is_some_and(|u| other.visible.contains(u.plot.index()))
+                    })
                 {
                     self.meetings.push(Meeting {
-                        order: (
-                            arrival.unwrap_or(usize::MAX),
-                            owner.index(),
-                            usize::MAX,
-                            false,
-                        ),
+                        order: (owner.index(), usize::MAX, false),
                         first: viewer,
                         second: owner,
                     });
                 }
             }
         }
-        self.placements.clear();
+    }
+
+    pub(super) fn finish(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>, targets: BitMask64) {
+        let s = w.state();
+        let arrival = self.arrival.take();
+        if arrival.is_none() {
+            self.reconcile(s, targets);
+        }
         self.meetings.sort_by_key(|m| m.order);
         for meeting in self.meetings.drain(..) {
             crate::progression::boosts::met(r, w, meeting.first, meeting.second);
+        }
+        // UnitMoved follows the entire footprint. Only a human observer
+        // can make this introduction for a human mover.
+        if let Some((owner, plot)) = arrival
+            && let Some(p) = w.state().players().get(owner).filter(|p| p.alive)
+        {
+            let human = p.human_difficulty.is_some();
+            for i in 0..w.state().players().slot_count() {
+                let viewer = PlayerId::from_index(i);
+                if viewer != owner
+                    && w.state().players().get(viewer).is_some_and(|other| {
+                        other.alive
+                            && (!human || other.human_difficulty.is_some())
+                            && other.visible.contains(plot.index())
+                    })
+                {
+                    crate::progression::boosts::met(r, w, viewer, owner);
+                }
+            }
         }
     }
 }

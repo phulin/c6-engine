@@ -1,0 +1,329 @@
+use super::*;
+use crate::{Command, MovementOrder};
+use c6_core::{MovementPoints, UnitId};
+use c6_state::StandingOrder;
+
+fn execute(sim: &mut Simulator, actor: PlayerId, order: Command) {
+    let mut restored = replay(sim);
+    let report = sim.execute(actor, order.clone()).unwrap();
+    assert_eq!(report, restored.execute(actor, order).unwrap());
+    assert_eq!(sim.state, restored.state);
+    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
+}
+
+fn visible(sim: &Simulator, id: UnitId) -> bool {
+    visibility::sees_unit(
+        sim.rules(),
+        sim.state(),
+        sim.state.players().get(ROME).unwrap(),
+        sim.state.units().get(id).unwrap(),
+    )
+}
+
+#[test]
+fn moving_target_contact_matches_one_publication_per_placement() {
+    let (r, ids) = stock_rules();
+    for depart_first in [false, true] {
+        let (mut sim, at) = field();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, -3), None);
+        let rival = spawn_unit(r, &mut w, CHINA, ids.warrior, shift(at, 2), None);
+        publish(&mut sim);
+        let mut cold = replay(&sim);
+        let mut reference = replay(&sim);
+        let steps = if depart_first {
+            [(rival, shift(at, 4)), (scout, at)]
+        } else {
+            [(scout, at), (rival, shift(at, 4))]
+        };
+        for (unit, to) in steps {
+            for game in [&mut sim, &mut cold, &mut reference] {
+                game.state.world_mut(&mut game.deltas).move_unit(unit, to);
+            }
+            publish(&mut reference);
+        }
+        for game in [&mut sim, &mut cold] {
+            publish(game);
+            assert_eq!(game.state.diplomacy().has_met(ROME, CHINA), !depart_first);
+            assert!(!visible(game, rival));
+            assert_eq!(game.state, reference.state);
+        }
+    }
+}
+
+#[test]
+fn first_envoy_survives_loss_of_the_moving_source_before_publication() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    spawn_unit(r, &mut w, BOLOGNA, ids.warrior, at, None);
+    let first = spawn_unit(r, &mut w, CHINA, ids.scout, shift(at, 4), None);
+    let second = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -4), None);
+    publish(&mut sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.move_unit(first, shift(at, 2));
+        w.remove_unit(first);
+        w.move_unit(second, shift(at, -2));
+        publish(game);
+        assert_eq!(game.state.effective_envoys(CHINA, BOLOGNA), 1);
+        assert_eq!(game.state.effective_envoys(ROME, BOLOGNA), 0);
+        let p = game.state.players().get(CHINA).unwrap();
+        assert!(p.discovered.contains(at.index()));
+        assert!(!p.visible.contains(at.index()));
+        assert!(!p.detection.contains(at.index()));
+        assert_eq!(p.remembered[at.index()].terrain, Terrain::Grassland);
+    }
+    assert_eq!(sim.state, cold.state);
+}
+
+#[test]
+fn swap_reacquires_the_vacated_outer_ring_after_a_source_free_survey() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    human(&mut w, CHINA);
+    spawn_unit(r, &mut w, CHINA, ids.warrior, shift(at, -3), None);
+    publish(&mut sim);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let first = spawn_unit(r, &mut w, ROME, ids.settler, at, None);
+    let second = spawn_unit(r, &mut w, ROME, ids.settler, shift(at, 1), None);
+    publish(&mut sim);
+    assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
+    visibility::reveal_capital(r, &mut sim.state.world_mut(&mut sim.deltas), CHINA, at);
+    assert!(!sim.state.diplomacy().has_met(ROME, CHINA));
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::SwapUnits { first, second }),
+    );
+    assert!(sim.state.diplomacy().has_met(ROME, CHINA));
+    writing(&sim.state);
+}
+
+#[test]
+fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit() {
+    let (r, ids) = stock_rules();
+    let raider = r
+        .units
+        .iter()
+        .find(|d| d.flags.concealed && d.sight == 2 && d.flags.detects_concealed)
+        .unwrap()
+        .kind;
+    for hostile in [false, true] {
+        let (mut sim, at) = field();
+        let g = sim.state.board().geometry();
+        let target = shift(at, 2);
+        let mut outside = g
+            .neighbors_raw(at)
+            .into_iter()
+            .filter(|&p| g.distance(p, target) == 3);
+        let start = outside.next().unwrap();
+        let stop = outside.next().unwrap();
+        let end = g
+            .neighbors_raw(stop)
+            .into_iter()
+            .find(|&p| g.distance(p, at) == 2 && g.distance(p, target) == 4)
+            .unwrap();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        human(&mut w, ROME);
+        if hostile {
+            w.set_war(ROME, CHINA, true);
+        }
+        for p in [at, target, start, stop, end, shift(at, 1)] {
+            w.set_terrain(p, Terrain::Coast, false);
+        }
+        spawn_unit(r, &mut w, ROME, ids.galley, at, None);
+        let rival = spawn_unit(r, &mut w, CHINA, raider, target, None);
+        let unit = spawn_unit(r, &mut w, ROME, raider, start, None);
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+        publish(&mut sim);
+        assert!(!visible(&sim, rival));
+        assert!(
+            sim.state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .visible
+                .contains(target.index())
+        );
+        execute(
+            &mut sim,
+            ROME,
+            Command::Movement(MovementOrder::MoveVia {
+                unit,
+                via: vec![at, stop],
+                destination: end,
+            }),
+        );
+        assert!(matches!(
+            sim.state.units().get(unit).unwrap().standing_order,
+            StandingOrder::HeldMoveTo { .. }
+        ));
+        let previous = sim
+            .state
+            .players()
+            .iter()
+            .find(|(_, p)| p.kind == PlayerKind::Barbarian)
+            .unwrap()
+            .0;
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .set_active_player(previous);
+        execute(&mut sim, previous, Command::EndTurn);
+        let mover = sim.state.units().get(unit).unwrap();
+        assert_eq!(mover.plot, if hostile { stop } else { end });
+        assert_eq!(mover.standing_order, StandingOrder::None);
+        assert!(!mover.movement.is_zero());
+        assert!(!visible(&sim, rival));
+    }
+}
+
+#[test]
+fn human_auto_exploration_pauses_after_a_new_promotion_then_completes_on_activation() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let tiles = sim
+        .state
+        .board()
+        .geometry()
+        .neighborhood(at, 2)
+        .collect::<Vec<_>>();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    human(&mut w, ROME);
+    // The east hex is the only reachable, surveyed land destination.
+    let next = shift(at, 1);
+    for p in tiles {
+        if p != at && p != next {
+            w.set_terrain(p, Terrain::Coast, false);
+        }
+    }
+    let wonder = c6_core::NaturalWonderKind::new(0);
+    w.set_natural_wonder(shift(at, 3), wonder);
+    let unit = spawn_unit(r, &mut w, ROME, ids.scout, at, None);
+    w.edit_unit(unit, |u| u.xp = u.xp_for_next_level() - 1);
+    publish(&mut sim);
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::AutomateExplore { unit }),
+    );
+    let scout = sim.state.units().get(unit).unwrap();
+    assert_eq!(scout.plot, next);
+    assert!(scout.can_promote() && !scout.movement.is_zero());
+    assert_eq!(scout.standing_order, StandingOrder::AutomateExploration);
+    let previous = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_active_player(previous);
+    execute(&mut sim, previous, Command::EndTurn);
+    let scout = sim.state.units().get(unit).unwrap();
+    assert_eq!(scout.plot, next);
+    assert_eq!(scout.standing_order, StandingOrder::None);
+}
+
+#[test]
+fn escort_witness_is_the_first_member_to_place_even_when_roster_order_differs() {
+    let (r, ids) = stock_rules();
+    for guard_first in [true, false] {
+        let (mut sim, at) = field();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let wonder = c6_core::NaturalWonderKind::new(0);
+        w.set_natural_wonder(shift(at, 3), wonder);
+        let charge = spawn_unit(r, &mut w, ROME, ids.builder, at, None);
+        let guard = spawn_unit(r, &mut w, ROME, ids.scout, at, None);
+        if guard_first {
+            w.link_escort(guard, charge);
+        } else {
+            w.link_escort(charge, guard);
+        }
+        publish(&mut sim);
+        execute(
+            &mut sim,
+            ROME,
+            Command::Movement(MovementOrder::MoveTo {
+                unit: charge,
+                destination: shift(at, 1),
+            }),
+        );
+        for member in [guard, charge] {
+            assert_eq!(sim.state.units().get(member).unwrap().plot, shift(at, 1));
+        }
+        assert_eq!(
+            sim.state.units().get(guard).unwrap().xp,
+            if guard_first { 10 } else { 0 }
+        );
+    }
+}
+
+#[test]
+fn later_sentry_checks_the_detector_after_its_queued_move() {
+    let (r, ids) = stock_rules();
+    let raider = r
+        .units
+        .iter()
+        .find(|d| d.flags.concealed && d.sight == 2 && d.flags.detects_concealed)
+        .unwrap()
+        .kind;
+    let (mut sim, at) = field();
+    let g = sim.state.board().geometry();
+    let target = shift(at, 2);
+    let mut flanks = g
+        .neighbors_raw(at)
+        .into_iter()
+        .filter(|&p| g.distance(p, target) == 2);
+    let near = flanks.next().unwrap();
+    let far = flanks.next().unwrap();
+    let start = shift(at, -1);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_war(ROME, CHINA, true);
+    for p in [at, target, start, shift(at, 1)] {
+        w.set_terrain(p, Terrain::Coast, false);
+    }
+    let enemy = spawn_unit(r, &mut w, CHINA, raider, target, None);
+    let first = spawn_unit(r, &mut w, ROME, ids.warrior, near, None);
+    let detector = spawn_unit(r, &mut w, ROME, raider, start, None);
+    let last = spawn_unit(r, &mut w, ROME, ids.warrior, far, None);
+    w.edit_unit(detector, |u| u.movement = MovementPoints::ZERO);
+    publish(&mut sim);
+    assert!(!visible(&sim, enemy));
+    for unit in [first, last] {
+        execute(
+            &mut sim,
+            ROME,
+            Command::Movement(MovementOrder::Alert { unit }),
+        );
+    }
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::MoveTo {
+            unit: detector,
+            destination: at,
+        }),
+    );
+    let previous = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_active_player(previous);
+    execute(&mut sim, previous, Command::EndTurn);
+    assert!(visible(&sim, enemy));
+    let early = sim.state.units().get(first).unwrap();
+    let late = sim.state.units().get(last).unwrap();
+    assert_eq!(early.standing_order, StandingOrder::Alert);
+    assert_eq!(late.standing_order, StandingOrder::None);
+    assert_eq!((early.fortified_turns, late.fortified_turns), (2, 2));
+}

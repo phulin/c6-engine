@@ -177,10 +177,11 @@ impl Simulator {
                 u,
                 &forbidden,
             ) else {
-                // No first destination completes the operation. Running
-                // out of local options after progress ends this segment.
-                let done = forbidden.is_empty()
-                    || u.can_promote()
+                // XP2 completes only if no target was attempted. After
+                // progress, danger or promotion pauses the operation with
+                // movement left. Exhausting local choices spends the rest.
+                let done = forbidden.is_empty();
+                let paused = u.can_promote()
                     || u.escort.is_some()
                     || movement::SpatialQueries::new(
                         &self.rules,
@@ -193,7 +194,7 @@ impl Simulator {
                 self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
                     if done {
                         u.standing_order = StandingOrder::None;
-                    } else {
+                    } else if !paused {
                         u.movement = MovementPoints::ZERO;
                     }
                 });
@@ -232,10 +233,6 @@ impl Simulator {
         }
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
-        spotted.clear();
-        if !exploring {
-            spotted.extend(self.visible_enemies(actor));
-        }
         let mut retry = false;
         let mut complete = false;
         loop {
@@ -345,6 +342,10 @@ impl Simulator {
                         }
                     });
                 }
+                if !exploring && !interrupted {
+                    spotted.clear();
+                    spotted.extend(self.visible_enemies(actor));
+                }
                 let outcome = movement::apply_step(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
@@ -355,10 +356,9 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 // Reveal every crossed footprint, including transit-only
                 // friendly stacks. Never strand a formation on a stack.
-                self.publish_sight();
-                interrupted |=
-                    !exploring && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
-                self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                self.publish_contact_effects(events);
+                interrupted = interrupted
+                    || !exploring && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
                 events.push(GameEvent::UnitMoved {
                     unit,
                     from: step.from,
@@ -376,6 +376,16 @@ impl Simulator {
                         plot: step.to,
                     });
                 }
+                // A forced relocation (including Bermuda) clears the
+                // operation. Never replay the remaining waypoints from
+                // the exit or put them back on the cleared queue.
+                if self.state.units().get(unit).is_none_or(|u| {
+                    u.owner != actor || u.plot != step.to || !u.has_pending_operation()
+                }) {
+                    steps.clear();
+                    interrupted = true;
+                    break;
+                }
             }
             // The naval route may have assumed water in unexplored territory.
             // Replan from the actual landing with the remaining members.
@@ -391,7 +401,13 @@ impl Simulator {
         self.runtime.scratch.segment = segment;
         let mut world = self.state.world_mut(&mut self.deltas);
         // Exploration goals are local to this update.
-        if exploring {
+        if exploring
+            || world
+                .state()
+                .units()
+                .get(unit)
+                .is_none_or(|u| u.owner != actor)
+        {
             return;
         }
         if complete {

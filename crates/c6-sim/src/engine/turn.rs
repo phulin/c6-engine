@@ -147,7 +147,7 @@ impl Simulator {
     /// A discovery can finish an envoy quest (including Writing on
     /// first contact). Resolve the resulting wars, levies and imports
     /// before returning control or crossing the world era boundary.
-    fn publish_contact_effects(&mut self, events: &mut Vec<GameEvent>) {
+    pub(super) fn publish_contact_effects(&mut self, events: &mut Vec<GameEvent>) {
         loop {
             let since = self.deltas.entries().len();
             self.publish_sight();
@@ -298,18 +298,24 @@ impl Simulator {
                 }
             }
         }
-        if !dirty_vis.is_empty() {
-            self.runtime
-                .scratch
-                .introductions
-                .placements(self.deltas.pending_sight());
+        let ordered = !dirty_vis.is_empty()
+            && visibility::units::stage(
+                &self.rules,
+                &self.state,
+                &mut self.runtime,
+                &self.deltas,
+                incremental,
+            );
+        if ordered && !incremental {
+            visibility::units::rewind(&self.rules, &self.state, &mut self.runtime, dirty_vis);
         }
         // Consume only the input batch. The callbacks below append their own deltas.
         self.deltas.mark_sight_published();
         let mut world = self.state.world_mut(&mut self.deltas);
-        if incremental {
+        if incremental || ordered {
             visibility::units::publish(&self.rules, &mut world, &mut self.runtime, dirty_vis);
-        } else if !dirty_vis.is_empty() {
+        }
+        if !incremental && !dirty_vis.is_empty() {
             visibility::refresh_changed(
                 &self.rules,
                 &mut world,

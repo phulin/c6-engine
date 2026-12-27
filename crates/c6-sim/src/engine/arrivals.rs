@@ -226,4 +226,53 @@ mod tests {
                 .has(Training::MysteriousCurrents)
         );
     }
+    #[test]
+    fn bermuda_publishes_both_ends_and_discards_the_remaining_route() {
+        use crate::{Command, MovementOrder};
+        let (r, ids) = stock_rules();
+        let mut sim = fixture().with_runtime_verification(true);
+        let g = sim.state.board().geometry();
+        let start = PlotId::new(11);
+        let distant = g
+            .neighborhood(ENTRY, 2)
+            .find(|&p| g.distance(p, start) == 3)
+            .unwrap();
+        let destination = START;
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_active_player(A);
+        w.set_terrain(start, Terrain::Coast, false);
+        crate::world::spawn_unit(r, &mut w, B, ids.warrior, distant, None);
+        crate::world::spawn_unit(r, &mut w, B, ids.settler, PlotId::new(0), None);
+        crate::world::spawn_unit(r, &mut w, A, ids.settler, PlotId::new(95), None);
+        let ship = spawn(&mut sim, start);
+        sim.state.world_mut(&mut sim.deltas).edit_unit(ship, |u| {
+            u.movement = c6_core::MovementPoints::from_whole(1)
+        });
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.publish_sight();
+        assert!(!sim.state.diplomacy().has_met(A, B));
+        let mut restored = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+        let command = Command::Movement(MovementOrder::MoveVia {
+            unit: ship,
+            via: vec![ENTRY],
+            destination,
+        });
+        let report = sim.execute(A, command.clone()).unwrap();
+        assert_eq!(report, restored.execute(A, command).unwrap());
+        assert_eq!(sim.state, restored.state);
+        assert!(sim.state.diplomacy().has_met(A, B));
+        let player = sim.state.players().get(A).unwrap();
+        assert!(player.discovered.contains(distant.index()));
+        assert!(!player.visible.contains(distant.index()));
+        assert!(player.visible.contains(EXIT.index()));
+        let u = sim.state.units().get(ship).unwrap();
+        assert_eq!(u.plot, EXIT);
+        assert_eq!(u.standing_order, c6_state::StandingOrder::None);
+        assert!(
+            sim.state
+                .world_mut(&mut sim.deltas)
+                .take_waypoints(ship)
+                .is_empty()
+        );
+    }
 }

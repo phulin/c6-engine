@@ -112,7 +112,12 @@ impl Simulator {
                 continue;
             };
             match u.standing_order {
-                StandingOrder::MoveTo { .. } => self.advance_unit_move_to(actor, id, true, events),
+                StandingOrder::MoveTo { .. } => {
+                    self.advance_unit_move_to(actor, id, true, events);
+                    // An attack can finish the route without taking a
+                    // normal step. Publish it before the next operation.
+                    self.publish_unit_arrivals();
+                }
                 StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
                     // A later mission can reveal an enemy after TurnStartCheck.
