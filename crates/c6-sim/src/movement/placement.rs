@@ -174,7 +174,7 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
 pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
     let s = w.state();
     let member = Member::resolve(r, s, u).ok()?;
-    let seen = crate::visibility::units::placement_discoveries(r, w, u.owner);
+    let seen = crate::visibility::units::placement_discoveries(r, s, w.pending_changes(), u.owner);
     alternate_within(r, s, u, &member, 1, &seen, |_| false)
 }
 
@@ -183,6 +183,7 @@ pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> 
 pub(super) fn alternate_for(
     r: &CompiledRules,
     s: &GameState,
+    log: &c6_state::DeltaLog,
     u: &Unit,
     member: &Member,
     range: i32,
@@ -193,17 +194,22 @@ pub(super) fn alternate_for(
         u,
         member,
         range,
-        &s.players().get(u.owner)?.discovered,
+        &crate::visibility::units::placement_discoveries(r, s, log, u.owner),
         |p| p == u.plot,
     )
 }
 
-pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<PlotId> {
+pub(crate) fn recruit_location(
+    r: &CompiledRules,
+    s: &GameState,
+    log: &c6_state::DeltaLog,
+    u: &Unit,
+) -> Option<PlotId> {
     let member = Member::resolve(r, s, u).ok()?;
     if initial(r, s, u, &member) {
         return Some(u.plot);
     }
-    alternate_for(r, s, u, &member, 2)
+    alternate_for(r, s, log, u, &member, 2)
 }
 
 fn alternate_within(

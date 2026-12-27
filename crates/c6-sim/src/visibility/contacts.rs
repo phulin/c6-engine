@@ -99,7 +99,7 @@ impl Batch {
             };
             // Territory precedes every unit, including concealed units.
             if needs_contact {
-                if let Some(owner) = s.board().owner(view.plot) {
+                if let Some(owner) = units::territory(s.board(), view.plot, future) {
                     meet(owner, false);
                 }
                 units::occupants(s, view.plot, future, |owner| meet(owner, true));
@@ -139,11 +139,14 @@ impl Batch {
     }
 
     pub(super) fn finish(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>, targets: BitMask64) {
-        let s = w.state();
-        let arrival = self.arrival.take();
-        if arrival.is_none() {
-            self.reconcile(s, targets);
+        if self.arrival.is_none() {
+            self.reconcile(w.state(), targets);
         }
+        self.finish_step(r, w);
+    }
+
+    pub(super) fn finish_step(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+        let arrival = self.arrival.take();
         self.events.sort_by_key(|m| m.order);
         for event in self.events.drain(..) {
             event.event.apply(r, w);

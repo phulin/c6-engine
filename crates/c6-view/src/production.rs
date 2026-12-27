@@ -303,7 +303,7 @@ impl<'a> PlayerView<'a> {
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)?;
-        combat::air::aerodrome_capacity(self.rules, self.state, city)
+        combat::air::observed_aerodrome_capacity(self.rules, self.state, city)
     }
     pub fn trained_copies(&self, city: CityId, kind: c6_core::UnitKind) -> Option<i32> {
         self.state

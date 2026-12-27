@@ -34,7 +34,7 @@ impl Plan {
             Order::Rebase { unit, .. } | Order::Return { unit } => {
                 let u = s.units().get(unit).unwrap();
                 (
-                    receiver(r, s, u, self.destination, false, true)
+                    receiver(r, s, u, self.destination, None, true)
                         .expect("validated rebase destination"),
                     false,
                 )
@@ -54,7 +54,7 @@ pub fn forecast_order(
     actor: PlayerId,
     order: Order,
 ) -> Option<Placement> {
-    Some(prepare(r, s, actor, order).ok()?.placement(r, s))
+    Some(plan(r, s, actor, order, true).ok()?.placement(r, s))
 }
 
 pub fn available_base(
@@ -77,11 +77,30 @@ pub fn aerodrome_capacity(
     state: &GameState,
     city: CityId,
 ) -> Option<(i32, i32)> {
+    capacity(rules, state, city, false)
+}
+
+pub fn observed_aerodrome_capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+) -> Option<(i32, i32)> {
+    capacity(rules, state, city, true)
+}
+
+fn capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    observed: bool,
+) -> Option<(i32, i32)> {
     let c = state.cities().get(city)?;
     c.districts.iter().find_map(|&id| {
         let base = Base::Aerodrome(id);
         let (plot, slots) = base_capacity(rules, state, c.owner, base, None)?;
-        if state.fallout(plot) > 0 || fields::occupied(rules, state, c.owner, plot) {
+        if state.fallout(plot) > 0
+            || fields::check_occupation(rules, state, c.owner, plot, observed)
+        {
             return None;
         }
         Some((used_slots(state, c.owner, base), slots))
@@ -291,7 +310,7 @@ pub fn patrol_targets<'a>(
                 .geometry()
                 .in_radius(u.plot, range)
                 .filter_map(move |(plot, _)| {
-                    prepare(rules, state, actor, Order::Patrol { unit, plot })
+                    plan(rules, state, actor, Order::Patrol { unit, plot }, true)
                         .ok()
                         .map(|_| plot)
                 })
@@ -303,6 +322,16 @@ pub fn prepare(
     state: &GameState,
     actor: PlayerId,
     order: Order,
+) -> Result<Plan, &'static str> {
+    plan(rules, state, actor, order, false)
+}
+
+fn plan(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    order: Order,
+    observed: bool,
 ) -> Result<Plan, &'static str> {
     let id = match order {
         Order::Rebase { unit, .. } | Order::Patrol { unit, .. } | Order::Return { unit } => unit,
@@ -330,7 +359,7 @@ pub fn prepare(
         let (destination, _) =
             base_capacity(rules, state, actor, base, Some(id)).ok_or("invalid base")?;
         let patrolling = flight.is_some_and(|f| f.patrol.is_some());
-        if receiver(rules, state, u, destination, true, patrolling).is_none() {
+        if receiver(rules, state, u, destination, Some(observed), patrolling).is_none() {
             return Err("no available slot");
         }
         if destination == current && flight.is_none_or(|f| f.patrol.is_none()) {
@@ -368,6 +397,14 @@ pub fn prepare(
                         && rules.unit(v.kind).layer_mask() == def.layer_mask()
                         && (v.owner != actor || rules.unit(v.kind).formation == def.formation)
                         && position(rules, state, v) == plot
+                        && (!observed
+                            || v.owner == actor
+                            || crate::visibility::sees_unit(
+                                rules,
+                                state,
+                                state.players().get(actor).unwrap(),
+                                v,
+                            ))
                 })
             {
                 return Err("invalid deployment site");
@@ -390,7 +427,7 @@ fn receiver(
     state: &GameState,
     u: &Unit,
     plot: PlotId,
-    explicit: bool,
+    explicit: Option<bool>,
     allow_return: bool,
 ) -> Option<Base> {
     let can_receive = |base| {
@@ -398,7 +435,9 @@ fn receiver(
             return false;
         }
         base_slot(rules, state, u.owner, base, Some(u.id)).is_some()
-            && (!explicit || !fields::blocked_destination(rules, state, u.owner, base, plot))
+            && explicit.is_none_or(|observed| {
+                !fields::blocked_destination(rules, state, u.owner, base, plot, observed)
+            })
     };
     if let Some(d) = state
         .board()

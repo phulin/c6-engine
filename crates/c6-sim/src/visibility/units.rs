@@ -27,8 +27,11 @@ impl Source {
         r: &CompiledRules,
         b: &Board,
         districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-        add: impl FnMut(usize, bool),
+        mut add: impl FnMut(usize, bool),
     ) {
+        if self.kind.is_none() {
+            return visit_sight(b, self.plot, 1, false, |i, _| add(i, false));
+        }
         unit_sight(
             b,
             self.plot,
@@ -44,6 +47,7 @@ impl Source {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Change {
     id: UnitId,
+    previous_territory: PlayerId,
     before: Option<Source>,
     after: Option<Source>,
     from: BitMask64,
@@ -113,6 +117,7 @@ pub(crate) fn plan(
         };
         changes.push(Change {
             id,
+            previous_territory: PlayerId::NONE,
             before,
             after,
             from,
@@ -151,6 +156,22 @@ pub(crate) fn plan(
     true
 }
 
+/// The next first-ring change on a tile records who owned it when
+/// this sightline opened, even if the border later grew over the tile.
+pub(super) fn territory(board: &Board, plot: PlotId, future: &[Change]) -> Option<PlayerId> {
+    for change in future {
+        if change.id.is_none()
+            && change
+                .before
+                .or(change.after)
+                .is_some_and(|src| src.plot == plot)
+        {
+            return change.previous_territory.into_option();
+        }
+    }
+    board.owner(plot)
+}
+
 /// For each moving target the next departure tells us where it is now.
 /// A later spawn has no earlier occupant. Include targets that will be
 /// removed before the batch is published, even if their slot is gone.
@@ -166,7 +187,8 @@ pub(super) fn occupants(
         }
     }
     for (index, ch) in future.iter().enumerate() {
-        if let Some(src) = ch.before
+        if ch.id.is_some()
+            && let Some(src) = ch.before
             && src.plot == plot
             && !future[..index].iter().any(|c| c.id == ch.id)
         {
@@ -196,30 +218,81 @@ fn placement_source(
     Source::resolve(r, s, &u)
 }
 
-/// Set updates map sight before the next placement searches. Include those
-/// discoveries without publishing contacts or mutating the observer's fog
-/// before the usual command boundary. Spawns have separate initialization.
+/// Placement validates against discoveries as of this step, including
+/// earlier sources that have already left the map. Defer fog, contacts and
+/// discovery rewards to normal ordered publication.
 pub(crate) fn placement_discoveries<'a>(
     r: &CompiledRules,
-    w: &'a WorldMut<'_>,
+    s: &'a GameState,
+    log: &c6_state::DeltaLog,
     observer: PlayerId,
 ) -> std::borrow::Cow<'a, BitSet> {
-    let s = w.state();
-    let log = w.pending_changes();
     let mut seen = std::borrow::Cow::Borrowed(&s.players().get(observer).unwrap().discovered);
-    for &d in log.pending_sight() {
-        let Delta::UnitMoved { id, owner, to, .. } = d else {
-            continue;
-        };
-        if owner != observer && !shares_with(r, s, owner).contains(observer.index()) {
-            continue;
+    let mut reveal = |i: usize, _: bool| {
+        if !seen.contains(i) {
+            seen.to_mut().insert(i);
         }
-        let source = placement_source(r, s, log, id, owner, to);
-        source.visit(r, s.board(), s.districts(), |i, _| {
-            if !seen.contains(i) {
-                seen.to_mut().insert(i);
+    };
+    let receives =
+        |owner: PlayerId| owner == observer || shares_with(r, s, owner).contains(observer.index());
+    let mut changed = BitMask64::EMPTY;
+    let mut sharing = false;
+    let mut geometry = false;
+    let b = s.board();
+    for &d in log.pending_sight() {
+        match d {
+            Delta::UnitMoved {
+                id,
+                owner,
+                to: plot,
+                ..
             }
-        });
+            | Delta::UnitSpawned { id, owner, plot }
+                if receives(owner) =>
+            {
+                placement_source(r, s, log, id, owner, plot).visit(
+                    r,
+                    b,
+                    s.districts(),
+                    &mut reveal,
+                );
+            }
+            Delta::PlotSightChanged {
+                plot,
+                owner,
+                added: true,
+                ..
+            } if receives(owner) => {
+                visit_sight(b, plot, 1, false, &mut reveal);
+            }
+            Delta::SightOriginChanged { plot } => {
+                for (_, u) in s.units().iter() {
+                    if u.plot == plot && receives(u.owner) {
+                        Source::resolve(r, s, u).visit(r, b, s.districts(), &mut reveal);
+                    }
+                }
+            }
+            Delta::SightChanged { owner } | Delta::EspionageChanged { player: owner } => {
+                changed.insert(owner.index());
+            }
+            Delta::DiplomacyChanged { .. } => sharing = true,
+            Delta::SightGeometryChanged | Delta::FullRebuild => geometry = true,
+            _ => {}
+        }
+    }
+    // A new donor can contribute stationary sources with no placement
+    // deltas. Only inspect direct donors of the searching player.
+    if sharing || geometry || !changed.is_empty() {
+        for (owner, player) in s.players().iter() {
+            if player.alive
+                && (geometry || changed.contains(owner.index()) || sharing && owner != observer)
+                && receives(owner)
+            {
+                add_sources(r, s, player, None, &mut |i, detect, _, _, _| {
+                    reveal(i, detect)
+                });
+            }
+        }
     }
     seen
 }
@@ -239,27 +312,57 @@ pub(crate) fn stage(
             owner,
             from,
             to,
-        } => Some((id, owner, Some(from), Some(to))),
-        Delta::UnitSpawned { id, owner, plot } => Some((id, owner, None, Some(plot))),
-        Delta::UnitRemoved { id, owner, plot } => Some((id, owner, Some(plot), None)),
+        } => Some((id, owner, Some(from), Some(to), PlayerId::NONE)),
+        Delta::UnitSpawned { id, owner, plot } => {
+            Some((id, owner, None, Some(plot), PlayerId::NONE))
+        }
+        Delta::UnitRemoved { id, owner, plot } => {
+            Some((id, owner, Some(plot), None, PlayerId::NONE))
+        }
+        Delta::PlotSightChanged {
+            plot,
+            owner,
+            added,
+            previous_territory,
+        } => Some((
+            UnitId::NONE,
+            owner,
+            (!added).then_some(plot),
+            added.then_some(plot),
+            previous_territory,
+        )),
         _ => None,
     });
     let Some(first) = steps.next() else {
         return false;
     };
     if steps.clone().next().is_none() {
-        if let Some(plot) = first.3 {
+        if first.0.is_some()
+            && let Some(plot) = first.3
+        {
             rt.scratch.introductions.arrival(first.1, plot);
         }
         return false;
     }
     let changes = &mut rt.scratch.sight_changes;
     changes.clear();
-    for (id, owner, from, to) in std::iter::once(first).chain(steps) {
+    for (id, owner, from, to, previous_territory) in std::iter::once(first).chain(steps) {
         if !s.players().get(owner).is_some_and(|p| p.alive) {
             continue;
         }
-        let source = |plot| placement_source(r, s, log, id, owner, plot);
+        let source = |plot| {
+            if id.is_none() {
+                Source {
+                    owner,
+                    plot,
+                    kind: UnitKind::NONE,
+                    range: 1,
+                    through: false,
+                }
+            } else {
+                placement_source(r, s, log, id, owner, plot)
+            }
+        };
         let before = from.map(|p| {
             if incremental && !changes.iter().any(|ch| ch.id == id) {
                 rt.unit_sight[id.index()].expect("validated source")
@@ -271,6 +374,7 @@ pub(crate) fn stage(
         let viewers = recipients(r, s, BitMask64::bit(owner.index()));
         changes.push(Change {
             id,
+            previous_territory,
             before,
             after,
             from: viewers,
@@ -332,7 +436,9 @@ pub(crate) fn publish(
     rt.unit_sight
         .resize(world.state().units().slot_count(), None);
     for (index, ch) in changes.iter().enumerate() {
-        rt.unit_sight[ch.id.index()] = ch.after;
+        if ch.id.is_some() {
+            rt.unit_sight[ch.id.index()] = ch.after;
+        }
         let viewers = BitMask64((ch.from.0 | ch.to.0) & targets.0);
         for i in viewers.iter_ones() {
             let paths = &mut rt.sight_paths[i];
@@ -361,25 +467,34 @@ pub(crate) fn publish(
                                     b,
                                     i,
                                     true,
-                                    (src.owner == p.id).then_some(ch.id),
+                                    (ch.id.is_some() && src.owner == p.id).then_some(ch.id),
                                 )
                             });
                             rt.scratch.introductions.view(
                                 src.owner,
-                                src.plot,
+                                if ch.id.is_some() {
+                                    src.plot
+                                } else {
+                                    PlotId::from_index(i)
+                                },
                                 i,
                                 order[src.owner.index()],
                                 discovery,
                             );
                             p.visible.insert(i);
-                            if src.owner == p.id
+                            if ch.id.is_some()
+                                && src.owner == p.id
                                 && let Some(d) = b.district(PlotId::from_index(i))
                             {
                                 districts_seen.push(d);
                             }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
-                            let memory = snapshot(rules, b, districts, Some(p.resources), plot);
+                            let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
+                            // The observer can depart before a later claim.
+                            // Persist only the territory seen at this step.
+                            memory.owner_slot = territory(b, plot, &changes[index + 1..])
+                                .map_or(RememberedPlot::NONE_OWNER, |id| id.raw() as u8);
                             if p.remembered[i] != memory {
                                 rt.terrain.changed(p.id, plot);
                                 p.remembered[i] = memory;
@@ -417,8 +532,10 @@ pub(crate) fn publish(
             }
         }
         if let Some(src) = ch.after {
-            rt.scratch.introductions.arrival(src.owner, src.plot);
-            rt.scratch.introductions.finish(rules, world, viewers);
+            if ch.id.is_some() {
+                rt.scratch.introductions.arrival(src.owner, src.plot);
+            }
+            rt.scratch.introductions.finish_step(rules, world);
         }
     }
 }

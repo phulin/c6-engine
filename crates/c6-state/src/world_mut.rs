@@ -291,12 +291,10 @@ impl<'a> WorldMut<'a> {
         let inserted = self.state.cities.insert(city);
         debug_assert_eq!(id, inserted);
         for p in territory {
-            if let Some(old) = self.state.board.improvement_owner(p)
-                && old != owner
-            {
-                self.deltas.push(Delta::SightChanged { owner: old });
-            }
+            let before = self.state.board.sight_owners(p);
             self.state.board.annex(p, owner);
+            self.deltas
+                .plot_sight(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
@@ -373,12 +371,10 @@ impl<'a> WorldMut<'a> {
             return;
         };
         let owner = city.owner;
-        if let Some(old) = self.state.board.improvement_owner(plot)
-            && old != owner
-        {
-            self.deltas.push(Delta::SightChanged { owner: old });
-        }
+        let before = self.state.board.sight_owners(plot);
         self.state.board.annex(plot, owner);
+        self.deltas
+            .plot_sight(plot, before, self.state.board.sight_owners(plot));
         self.state.board.city_owner[plot.index()] = city_id;
         if !city.territory.contains(&plot) {
             city.next_culture_plot = None;
@@ -457,6 +453,16 @@ impl<'a> WorldMut<'a> {
     /// During liberation the city is created before OnCityLiberated
     /// restores the recipient and registers its victory requirements.
     pub fn reassign_city(&mut self, city_id: CityId, new_owner: PlayerId) {
+        self.assign_territory(city_id, new_owner, false);
+    }
+
+    /// The recipient's outer plots enter sight only as rebuild_territory
+    /// annexes the first ring and then restores earlier purchases.
+    pub fn begin_city_replacement(&mut self, city_id: CityId, new_owner: PlayerId) {
+        self.assign_territory(city_id, new_owner, true);
+    }
+
+    fn assign_territory(&mut self, city_id: CityId, new_owner: PlayerId, rebuilding: bool) {
         let (old_owner, plot, territory) = {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
@@ -513,16 +519,20 @@ impl<'a> WorldMut<'a> {
         self.end_assignments(city_id, None);
         for p in territory {
             let b = &mut self.state.board;
+            let before = b.sight_owners(p);
             b.owner[p.index()] = new_owner;
             // City transfers preserve the previous owner's pillage flags.
             if b.improvement_owner(p) == Some(old_owner) {
                 b.assign_improvement(p, new_owner);
             } else if b.improvement(p).is_some() {
-                if let Some(owner) = b.improvement_owner(p) {
-                    self.deltas.push(Delta::SightChanged { owner });
-                }
                 b.clear_improvement(p);
             }
+            let after = if rebuilding && p != plot {
+                [PlayerId::NONE; 2]
+            } else {
+                b.sight_owners(p)
+            };
+            self.deltas.plot_sight(p, before, after);
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         self.detach_city(city_id, old_owner, true);
@@ -573,14 +583,8 @@ impl<'a> WorldMut<'a> {
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
             if self.state.board.city_owner[p.index()] == city_id {
-                if let Some(owner) = self
-                    .state
-                    .board
-                    .improvement_owner(p)
-                    .filter(|&p| p != city.owner)
-                {
-                    self.deltas.push(Delta::SightChanged { owner });
-                }
+                self.deltas
+                    .plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
                 self.state.board.owner[p.index()] = PlayerId::NONE;
                 self.state.board.clear_improvement(p);
                 self.state.board.villages.remove(p.index());

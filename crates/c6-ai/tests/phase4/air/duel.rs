@@ -668,3 +668,33 @@ mod missions;
 
 #[path = "duel/projections.rs"]
 mod projections;
+
+#[test]
+fn concealed_scout_blocks_rebasing_only_when_resolving_the_order() {
+    let i = stock_rules().1;
+    let (sim, (unit, base, guard, plot)) = duel(|w, rome, _| {
+        let base = Base::Center(rome);
+        let plot = base.plot(w.state()).unwrap();
+        let site = strip_site(w.state(), plot, 4, 6);
+        let field = strip(w, A, site);
+        let unit = plane(w, A, i.fighter, field);
+        let guard = spawn_at(w, B, i.scout, plot);
+        promote(w, guard, "camouflage");
+        (unit, base, guard, plot)
+    });
+    let order = Order::Rebase { unit, base };
+    for mut game in [checkpoint(&sim), sim] {
+        let v = view(&game);
+        assert!(v.is_visible(plot));
+        assert!(!v.iter_visible_foreign_units().any(|u| u.id == guard));
+        assert!(v.iter_rebase_targets(unit).any(|b| b == base));
+        assert!(v.can_order_aircraft(order));
+        assert_eq!(v.forecast_air_order(order).unwrap().base, base);
+        assert!(v.iter_patrol_targets(unit).any(|p| p == plot));
+        let before = game.snapshot();
+        for attempt in [order, Order::Patrol { unit, plot }] {
+            assert!(game.execute(A, Command::Air(attempt)).is_err());
+            assert_eq!(game.state(), &before);
+        }
+    }
+}

@@ -304,6 +304,7 @@ impl SimRuntime {
                 | Delta::CityRemoved { owner, .. }
                 | Delta::CityTerritoryChanged { owner, .. }
                 | Delta::CityBuildingsChanged { owner, .. }
+                | Delta::PlotSightChanged { owner, .. }
                 | Delta::SightChanged { owner }
                 | Delta::EspionageChanged { player: owner } => {
                     if owner.is_some() {

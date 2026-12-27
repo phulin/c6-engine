@@ -87,7 +87,23 @@ fn elevated(
         || board
             .district(p)
             .and_then(|id| districts.get(id))
-            .is_some_and(|d| d.completed && rules.district(d.kind).defensible)
+            .is_some_and(|d| {
+                let def = rules.district(d.kind);
+                def.role == c6_rules::DistrictRole::Center
+                    || def.defensible && d.completed && !d.pillaged && d.max_hp > 0
+            })
+}
+
+fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> bool {
+    m.hills
+        || m.district_kind.is_some() && {
+            let def = r.district(m.district_kind);
+            def.role == c6_rules::DistrictRole::Center
+                || def.defensible
+                    && m.navigation
+                        & (RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON)
+                        == RememberedPlot::DISTRICT_ACTIVE
+        }
 }
 
 /// Snapshot a live plot into a compact `RememberedPlot` with strategic
@@ -338,11 +354,7 @@ pub(crate) fn fire_arc(
     let high = if observer.visible.contains(i) {
         elevated(r, b, s.districts(), origin)
     } else {
-        let m = observer.remembered[i];
-        m.hills
-            || (m.district_kind.is_some()
-                && m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
-                && r.district(m.district_kind).defensible)
+        remembered_elevation(r, &observer.remembered[i])
     };
     visit_levels(
         b,
@@ -737,14 +749,25 @@ pub(crate) fn refresh_changed(
 
 /// ViewPlot runs when sight is gained. Another player's border can expand
 /// into uninterrupted sight without introducing its new owner.
-pub(crate) fn verify_territory_contacts(state: &GameState, before: &[(PlayerId, BitSet)]) {
+pub(crate) fn verify_territory_contacts(
+    state: &GameState,
+    before: &[(PlayerId, BitSet)],
+    changes: &[Delta],
+) {
     for (viewer, previous) in before {
         let Some(p) = state.players().get(*viewer).filter(|p| p.alive) else {
             continue;
         };
         for i in p.visible.difference(previous) {
             let plot = PlotId::from_index(i);
-            if let Some(owner) = state.board().owner(plot) {
+            // If the owner changed during this batch, the view can
+            // precede the claim. Final masks alone cannot imply contact.
+            if let Some(owner) = state.board().owner(plot)
+                && !changes.iter().any(|d| {
+                    matches!(*d, Delta::PlotSightChanged { plot: p, previous_territory, .. }
+                        if plot == p && previous_territory != owner)
+                })
+            {
                 verify_contact(state, *viewer, owner, plot);
             }
         }

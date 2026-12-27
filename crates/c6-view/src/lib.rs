@@ -396,7 +396,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn can_order_aircraft(&self, order: combat::air::Order) -> bool {
-        combat::air::prepare(self.rules, self.state, self.actor, order).is_ok()
+        self.forecast_air_order(order).is_some()
     }
 
     pub fn iter_park_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {

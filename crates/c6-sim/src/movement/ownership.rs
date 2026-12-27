@@ -6,7 +6,7 @@ use super::{
 };
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
-use c6_state::{GameState, Unit, WorldMut};
+use c6_state::{Unit, WorldMut};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Source {
@@ -18,11 +18,12 @@ pub(crate) enum Source {
 
 fn destination(
     r: &CompiledRules,
-    s: &GameState,
+    w: &WorldMut<'_>,
     u: &Unit,
     original: PlayerId,
     source: Source,
 ) -> Option<PlotId> {
+    let s = w.state();
     // ChangeOwner sets the original owner before validating either location.
     let member = Member::resolve_from(r, s, u, Some(original)).ok()?;
     // XP2 checks the location before the new unit has a map layer. Its
@@ -35,7 +36,7 @@ fn destination(
     if source == Source::GreatPerson {
         return None;
     }
-    placement::alternate_for(r, s, u, &member, 10)
+    placement::alternate_for(r, s, w.pending_changes(), u, &member, 10)
 }
 
 pub(crate) fn change(
@@ -53,13 +54,17 @@ pub(crate) fn change(
     // encounter their IDs later in the frozen list of eligible units.
     let old = crate::lifecycle::destroy_unit(r, w, id)?;
     let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
-    let location = destination(r, w.state(), &replacement, original, source);
+    let location = destination(r, w, &replacement, original, source);
     if let Some(plot) = location {
         replacement.plot = plot;
         replacement.embarked = r.unit(old.kind).domain == c6_rules::Domain::Land
             && !TileNav::live(r, w.state(), plot).land();
     }
-    let new = w.spawn_placed(r, replacement);
+    let new = if location.is_some() {
+        w.spawn_placed(r, replacement)
+    } else {
+        w.spawn_unplaced(replacement)
+    };
     if original != recipient {
         w.record_capture(new, original);
     }

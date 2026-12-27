@@ -7,16 +7,33 @@ use c6_state::PlayerKind;
 mod improvements;
 
 pub(super) fn occupied(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
-    s.players()
+    check_occupation(r, s, actor, p, false)
+}
+
+// IsOccupiedByEnemy inspects the full primary layer. An order preview
+// may only rule out a base using known occupants.
+pub(super) fn check_occupation(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    p: PlotId,
+    observed: bool,
+) -> bool {
+    let Some(player) = s
+        .players()
         .get(actor)
-        .is_some_and(|player| player.kind == PlayerKind::Major)
-        && s.units().iter().any(|(_, u)| {
-            u.hp > 0
-                && s.is_at_war(actor, u.owner)
-                && r.unit(u.kind).on_primary_layer()
-                && r.unit(u.kind).is_combat()
-                && position(r, s, u) == p
-        })
+        .filter(|p| p.kind == PlayerKind::Major)
+    else {
+        return false;
+    };
+    s.units().iter().any(|(_, u)| {
+        u.hp > 0
+            && s.is_at_war(actor, u.owner)
+            && r.unit(u.kind).on_primary_layer()
+            && r.unit(u.kind).is_combat()
+            && position(r, s, u) == p
+            && (!observed || crate::visibility::sees_unit(r, s, player, u))
+    })
 }
 
 fn is_strip(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
@@ -34,6 +51,7 @@ pub(crate) fn blocked_destination(
     actor: PlayerId,
     base: Base,
     p: PlotId,
+    observed: bool,
 ) -> bool {
     match base {
         Base::Carrier(_) => false,
@@ -45,9 +63,9 @@ pub(crate) fn blocked_destination(
             let check = PlotId::new(k.index() as u32);
             check.index() < b.plot_count()
                 && b.improvement_owner(check) == Some(actor)
-                && occupied(r, s, actor, check)
+                && check_occupation(r, s, actor, check, observed)
         }
-        _ => occupied(r, s, actor, p),
+        _ => check_occupation(r, s, actor, p, observed),
     }
 }
 
@@ -79,7 +97,7 @@ fn destination(
 ) -> Option<(Base, PlotId)> {
     let player = s.players().get(u.owner)?;
 
-    destinations(r, s, u, player, origin, exclude).next()
+    destinations(r, s, u, player, origin, exclude, false).next()
 }
 
 /// GetReBaseLocations lists districts, carriers and visible intact
@@ -98,7 +116,7 @@ pub fn rebase_targets<'a>(
         })
         .into_iter()
         .flat_map(move |u| {
-            destinations(r, s, u, s.players().get(actor).unwrap(), u.plot, None)
+            destinations(r, s, u, s.players().get(actor).unwrap(), u.plot, None, true)
                 .map(|(base, _)| base)
         })
 }
@@ -110,6 +128,7 @@ fn destinations<'a>(
     player: &'a c6_state::Player,
     origin: PlotId,
     exclude: Option<Loss>,
+    observed: bool,
 ) -> impl Iterator<Item = (Base, PlotId)> + 'a {
     let current = position(r, s, u);
     let map = s.board().geometry();
@@ -126,7 +145,7 @@ fn destinations<'a>(
     };
     // The forced relocation path checks the *current* base for an
     // occupying enemy before listing district destinations.
-    let districts = (!occupied(r, s, u.owner, origin))
+    let districts = (!check_occupation(r, s, u.owner, origin, observed))
         .then_some(())
         .into_iter()
         .flat_map(move |_| player.districts_in_slot_order())
@@ -137,7 +156,7 @@ fn destinations<'a>(
         let base = Base::Airstrip(p);
         (player.visible.contains(p.index())
             && is_strip(r, s, u.owner, p)
-            && !blocked_destination(r, s, u.owner, base, p))
+            && !blocked_destination(r, s, u.owner, base, p, observed))
         .then_some(base)
     });
     districts.chain(carriers).chain(strips).filter_map(attempt)

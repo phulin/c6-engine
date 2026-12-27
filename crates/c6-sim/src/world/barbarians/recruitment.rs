@@ -146,7 +146,12 @@ impl Activation<'_> {
                     return None;
                 }
                 recruit.plot = plot;
-                crate::movement::placement::recruit_location(self.rules, self.state, &recruit)
+                crate::movement::placement::recruit_location(
+                    self.rules,
+                    self.state,
+                    self.deltas,
+                    &recruit,
+                )
             })?;
         let id = self
             .state

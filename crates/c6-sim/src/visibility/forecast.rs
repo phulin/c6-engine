@@ -45,11 +45,7 @@ pub fn projected_sight(
     if range == 1 {
         return;
     }
-    let m = p.remembered[origin.index()];
-    let high = m.hills
-        || m.district_kind.is_some()
-            && m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
-            && r.district(m.district_kind).defensible;
+    let high = remembered_elevation(r, &p.remembered[origin.index()]);
     let through = through_features(r, s, u);
     rays::scan::<true>(
         b,

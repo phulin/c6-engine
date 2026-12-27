@@ -21,6 +21,7 @@ impl Flight {
         actor: PlayerId,
         location: PlotId,
         listed_from: Option<PlotId>,
+        observed: bool,
     ) -> bool {
         let b = s.board();
         b.geometry().in_radius(location, 1).any(|(p, _)| {
@@ -54,7 +55,14 @@ impl Flight {
                 && !b.is_improvement_pillaged(p)
                 && b.improvement(p)
                     .is_some_and(|k| r.improvement(k).air_slots > 0)
-                && !crate::combat::air::blocked_destination(r, s, actor, Base::Airstrip(p), p)
+                && !crate::combat::air::blocked_destination(
+                    r,
+                    s,
+                    actor,
+                    Base::Airstrip(p),
+                    p,
+                    observed,
+                )
         })
     }
 
@@ -100,7 +108,9 @@ impl Flight {
         }
         match self {
             Self::Airlift => {
-                if !self.field(r, s, actor, u.plot, None) || !self.field(r, s, actor, to, None) {
+                if !self.field(r, s, actor, u.plot, None, observed)
+                    || !self.field(r, s, actor, to, None, observed)
+                {
                     return Err("airlift requires two airport locations");
                 }
             }
@@ -111,7 +121,7 @@ impl Flight {
                 {
                     return Err("paradrop requires full movement outside enemy control");
                 }
-                let range = if self.field(r, s, actor, u.plot, None) {
+                let range = if self.field(r, s, actor, u.plot, None, observed) {
                     LONG_RANGE
                 } else if borders::territory(s, actor, u.plot) == borders::Territory::Friendly {
                     SHORT_RANGE
@@ -158,6 +168,6 @@ impl Flight {
             return false;
         };
         self.can_land(r, s, rt, actor, id, to)
-            && (self != Self::Airlift || self.field(r, s, actor, to, Some(u.plot)))
+            && (self != Self::Airlift || self.field(r, s, actor, to, Some(u.plot), true))
     }
 }

@@ -162,11 +162,11 @@ impl Placements {
     #[inline]
     pub(crate) fn arrive(&mut self, id: UnitId) {
         self.serial += 1;
-        if id.index() == self.arrivals.len() {
-            self.arrivals.push(self.serial);
-        } else {
-            self.arrivals[id.index()] = self.serial;
+        // Rejected initial placements consume unit IDs without arriving.
+        if id.index() >= self.arrivals.len() {
+            self.arrivals.resize(id.index() + 1, 0);
         }
+        self.arrivals[id.index()] = self.serial;
     }
 }
 

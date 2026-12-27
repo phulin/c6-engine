@@ -597,7 +597,12 @@ impl Simulator {
                 s,
                 u,
                 from,
-                &s.players().get(actor).unwrap().discovered,
+                &crate::visibility::units::placement_discoveries(
+                    &self.rules,
+                    s,
+                    &self.deltas,
+                    actor,
+                ),
                 |_| false,
             ) else {
                 stranded.push(unit);

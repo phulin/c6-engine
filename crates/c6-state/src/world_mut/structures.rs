@@ -88,13 +88,7 @@ impl WorldMut<'_> {
         let i = plot.index();
         let b = &mut self.state.board;
         b.record_mountain_transition(plot, kind.is_some().then_some(kind));
-        let territory = b.owner(plot);
-        if let Some(old) = b.improvement_owner(plot).filter(|&p| Some(p) != territory) {
-            self.deltas.push(Delta::SightChanged { owner: old });
-        }
-        if let Some(owner) = builder.filter(|&p| kind.is_some() && Some(p) != territory) {
-            self.deltas.push(Delta::SightChanged { owner });
-        }
+        let before = b.sight_owners(plot);
         b.assign_improvement(
             plot,
             if kind.is_some() {
@@ -104,6 +98,7 @@ impl WorldMut<'_> {
             },
         );
         b.improvement[i] = kind;
+        self.deltas.plot_sight(plot, before, b.sight_owners(plot));
         self.state.board.improvement_pillaged.remove(i);
         self.deltas.push(Delta::PlotChanged { plot });
     }
@@ -357,9 +352,9 @@ impl WorldMut<'_> {
             let city = d.city;
             let plot = d.plot;
             let damaged = d.pillaged;
-            let height = (d.kind, d.completed);
+            let height = (d.kind, d.completed && !d.pillaged && d.max_hp > 0);
             f(d);
-            if height != (d.kind, d.completed) {
+            if height != (d.kind, d.completed && !d.pillaged && d.max_hp > 0) {
                 self.deltas.push(Delta::SightOriginChanged { plot });
             }
             if d.pillaged {
@@ -421,6 +416,7 @@ impl WorldMut<'_> {
         let b = &mut self.state.board;
         for (p, district, wonder, improvement, builder, pillaged) in sites {
             let i = p.index();
+            let before = b.sight_owners(p);
             if b.city_owner(p) != Some(id) {
                 city.territory.push(p);
                 b.owner[i] = owner;
@@ -430,6 +426,7 @@ impl WorldMut<'_> {
             b.wonder[i] = wonder;
             b.improvement[i] = improvement;
             b.improvement_owner[i] = builder;
+            self.deltas.plot_sight(p, before, b.sight_owners(p));
             if pillaged {
                 b.improvement_pillaged.insert(i);
             }

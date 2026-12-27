@@ -100,6 +100,13 @@ pub enum Delta {
     },
     ClimateChanged,
     CongressChanged,
+    /// First-ring source added or removed by annexation or improvement control.
+    PlotSightChanged {
+        plot: PlotId,
+        owner: PlayerId,
+        added: bool,
+        previous_territory: PlayerId,
+    },
     SightChanged {
         owner: PlayerId,
     },
@@ -306,6 +313,7 @@ impl DeltaLog {
             | Delta::UnitRemoved { .. }
             | Delta::SightOriginChanged { .. }
             | Delta::SightGeometryChanged
+            | Delta::PlotSightChanged { .. }
             | Delta::SightChanged { .. }
             | Delta::PlayerResearchChanged { .. }
             | Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
@@ -322,6 +330,23 @@ impl DeltaLog {
             | Delta::FullRebuild => self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES),
         }
         self.entries.push(delta);
+    }
+
+    /// Preserve the sequence of border and independent improvement sight
+    /// relative to arrivals. Annexing one's own outpost is continuous sight.
+    pub(crate) fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
+        for (old, new, added) in [(before, after, false), (after, before, true)] {
+            for owner in old {
+                if owner.is_some() && !new.contains(&owner) {
+                    self.push(Delta::PlotSightChanged {
+                        plot,
+                        owner,
+                        added,
+                        previous_territory: before[0],
+                    });
+                }
+            }
+        }
     }
 
     /// Returns only the entries not yet consumed by `SimRuntime::sync_spatial`

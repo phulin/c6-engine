@@ -9,22 +9,37 @@ impl WorldMut<'_> {
         self.spawn_placed(c6_rules::stock_rules().0, unit)
     }
 
-    pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, mut unit: Unit) -> UnitId {
+    pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, unit: Unit) -> UnitId {
         self.state
             .placements
             .register(rules.unit(unit.kind).layer_mask());
+        self.insert_unit(unit)
+    }
+
+    /// An ownership replacement can fail validation after initialization.
+    /// It occupies a roster slot until killed, but never enters a map layer.
+    pub fn spawn_unplaced(&mut self, mut unit: Unit) -> UnitId {
+        unit.plot = PlotId::NONE;
+        self.insert_unit(unit)
+    }
+
+    fn insert_unit(&mut self, mut unit: Unit) -> UnitId {
         let id = UnitId::from_index(self.state.units.slot_count());
         unit.id = id;
         let owner = unit.owner;
         let plot = unit.plot;
         let inserted = self.state.units.insert(unit);
-        self.state.placements.arrive(id);
         debug_assert_eq!(id, inserted);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.attach_unit(id);
             self.state.had_units.insert(owner.index());
         }
-        self.deltas.push(Delta::UnitSpawned { id, owner, plot });
+        if plot.is_some() {
+            self.state.placements.arrive(id);
+            self.deltas.push(Delta::UnitSpawned { id, owner, plot });
+        } else {
+            self.deltas.push(Delta::PlayerChanged { player: owner });
+        }
         id
     }
 
@@ -214,7 +229,9 @@ impl WorldMut<'_> {
         self.break_escort(id);
         self.clear_displacement(id);
         let unit = self.state.units.remove(id)?;
-        self.deltas.depart(&unit);
+        if unit.plot.is_some() {
+            self.deltas.depart(&unit);
+        }
         let pending = delayed.then(|| {
             (
                 unit.kind,
@@ -251,11 +268,16 @@ impl WorldMut<'_> {
             p.detach_unit(id, pending);
             p.tourism.bands.retain(|b| b.unit != id);
         }
-        self.deltas.push(Delta::UnitRemoved {
-            id,
-            owner: unit.owner,
-            plot: unit.plot,
-        });
+        if unit.plot.is_some() {
+            self.deltas.push(Delta::UnitRemoved {
+                id,
+                owner: unit.owner,
+                plot: unit.plot,
+            });
+        } else {
+            self.deltas
+                .push(Delta::PlayerChanged { player: unit.owner });
+        }
         Some(unit)
     }
 }

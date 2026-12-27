@@ -60,7 +60,8 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     }
     // Rank for the first invalid member alone. An unplaceable member
     // prevents checking the rest, even if the group has a different captain.
-    let seen = crate::visibility::units::placement_discoveries(r, w, first.owner);
+    let seen =
+        crate::visibility::units::placement_discoveries(r, s, w.pending_changes(), first.owner);
     let Some(to) = placement::alternate_for_member(r, s, first, plot, &seen, |p| {
         cause.excludes(r, s, first, p)
     }) else {

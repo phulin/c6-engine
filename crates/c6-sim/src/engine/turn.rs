@@ -259,9 +259,15 @@ impl Simulator {
                     })
                     .collect::<Vec<_>>()
             });
+            let end = self.deltas.entries().len();
+            let start = end - self.deltas.pending_sight().len();
             self.publish_sight_batch(dirty, memory);
             if let Some(before) = before {
-                visibility::verify_territory_contacts(&self.state, &before);
+                visibility::verify_territory_contacts(
+                    &self.state,
+                    &before,
+                    &self.deltas.entries()[start..end],
+                );
             }
         }
         if self.verify_runtime && !touched.is_empty() {
