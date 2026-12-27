@@ -47,13 +47,7 @@ impl MinorSeat {
     // Tactical::PlotSupportFormationMoves cannot borrow a guard from
     // another controller. A routine stationary guard can still assist.
     pub(in crate::npc) fn defense_reserved(&self, v: &PlayerView<'_>, id: UnitId) -> bool {
-        match TacticalOrder::for_unit(v, &self.operations, id) {
-            Some(Relief { .. }) => true,
-            Some(Garrison { home_plot }) => self.operations.iter().any(|op| {
-                matches!(op, crate::npc::NpcOperation::Relief { home_plot: p, .. } if *p == home_plot)
-            }),
-            _ => false,
-        }
+        v.own_unit(id).is_some() && crate::npc::NpcOperation::defender(&self.operations, id)
     }
 
     pub(super) fn support(

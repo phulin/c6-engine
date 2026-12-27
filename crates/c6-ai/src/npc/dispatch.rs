@@ -193,6 +193,9 @@ impl MinorSeat {
                     {
                         return cmd;
                     }
+                    if kind == PlayerKind::CityState {
+                        self.activation.defense.remember(&self.operations);
+                    }
                     self.plan(v, scratch);
                     if matches!(kind, PlayerKind::Barbarian | PlayerKind::FreeCities) {
                         self.find_battle_lines(v, targets, scratch);
@@ -234,6 +237,15 @@ impl MinorSeat {
                     }
                     FreeProduction(0)
                 }
+                Economy(production::EconomicActivation::Defense) => {
+                    if let Some(cmd) = self.defend(v, targets, scratch) {
+                        return cmd;
+                    }
+                    Economy(production::EconomicActivation::after_defense(
+                        v,
+                        &mut self.savings,
+                    ))
+                }
                 Economy(_) => {
                     if let Some(cmd) = production::choose(
                         v,
@@ -246,6 +258,13 @@ impl MinorSeat {
                     ) {
                         return cmd;
                     }
+                    if matches!(
+                        self.activation.progress,
+                        Economy(production::EconomicActivation::Defense)
+                    ) {
+                        continue;
+                    }
+                    self.prune_roster(v);
                     Garrison(0)
                 }
                 FreeProduction(cursor) => {
@@ -302,15 +321,6 @@ impl MinorSeat {
                     let reposition = *reposition;
                     if let Some(cmd) = self.fortify(v) {
                         return cmd;
-                    }
-                    // Defense recruits include explorers, who would otherwise
-                    // qualify for Homeland even after the operation moved.
-                    if kind == PlayerKind::CityState {
-                        for (id, _) in v.owned_units() {
-                            if self.activation.available(id) && self.defense_reserved(v, id) {
-                                self.activation.done.push(id);
-                            }
-                        }
                     }
                     Workers {
                         pass: Default::default(),

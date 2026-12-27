@@ -112,7 +112,7 @@ pub(super) fn safest_plot(
     danger: &[u16],
     used: &[PlotId],
 ) -> Option<PlotId> {
-    safest_towards(v, u, q, danger, used, None)
+    safest_towards(v, u, q, danger, used, None, false)
 }
 
 pub(super) fn safest_towards(
@@ -122,6 +122,7 @@ pub(super) fn safest_towards(
     danger: &[u16],
     used: &[PlotId],
     goal: Option<PlotId>,
+    retain_move: bool,
 ) -> Option<PlotId> {
     let fighter = v.observed_weapon(u.id, AttackMode::Melee).unwrap_or(0) > 0;
     let unguarded = u.escort.is_none() && v.rules().unit(u.kind).melee == 0;
@@ -129,6 +130,7 @@ pub(super) fn safest_towards(
     for &arrival in q.reach(u.id, 1) {
         let p = arrival.plot;
         if p == u.plot
+            || retain_move && arrival.remaining < c6_core::MovementPoints::ONE
             || used.contains(&p)
             || arrival.turn != 0
             || !arrival.can_stop

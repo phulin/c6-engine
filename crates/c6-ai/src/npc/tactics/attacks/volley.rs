@@ -78,6 +78,7 @@ pub(super) fn same_controller(
 pub(super) enum Scope<'a> {
     Field(&'a mut Recruitment),
     Nearby,
+    Defense(&'a [UnitId]),
     Districts,
 }
 
@@ -92,7 +93,8 @@ pub(super) fn collect(
     tier: &mut Priority,
     mut scope: Scope<'_>,
 ) {
-    let units_only = matches!(scope, Scope::Nearby);
+    let defense = matches!(scope, Scope::Defense(_));
+    let units_only = matches!(scope, Scope::Nearby | Scope::Defense(_));
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
@@ -135,6 +137,11 @@ pub(super) fn collect(
             })
             .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
         for (p, expect) in units.chain(sites.map(|p| (p, None))) {
+            if let Scope::Defense(team) = &scope
+                && !super::defense_nearby(v, team, p)
+            {
+                continue;
+            }
             if v.distance(u.plot, p) > radius {
                 continue;
             }
@@ -165,7 +172,7 @@ pub(super) fn collect(
             };
             for pos in origins {
                 let origin = pos.plot;
-                let Some(shot) = evaluate(v, targets, u, order, attack, origin) else {
+                let Some(shot) = evaluate(v, targets, u, order, attack, origin, defense) else {
                     continue;
                 };
                 if !raid && shot.priority > *tier {
@@ -180,7 +187,8 @@ pub(super) fn collect(
                 {
                     continue;
                 }
-                if matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
+                if !defense
+                    && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
                     || matches!(order,Some(Garrison{..}) if origin!=u.plot)
                 {
                     continue;
@@ -597,7 +605,8 @@ impl Volley {
 
 impl Aim {
     fn raid_entry(self, v: &PlayerView<'_>, targets: &Targets) -> bool {
-        matches!(self.mission, Some(Mission::Tribe(..)))
+        matches!(self.mission, Some(Mission::Tribe(..) | Mission::Relief(..)))
+            && (v.player().kind != PlayerKind::FreeCities)
             && targets.enemies.iter().any(|e| {
                 self.defender == CombatTarget::Unit(e.id)
                     && self.target == e.plot
@@ -646,6 +655,18 @@ impl Aim {
             return true;
         }
         v.projected_attack(self.unit, self.mode, self.target)
-            .is_some_and(|a| evaluate(v, targets, u, order, a, self.origin).is_some())
+            .is_some_and(|a| {
+                evaluate(
+                    v,
+                    targets,
+                    u,
+                    order,
+                    a,
+                    self.origin,
+                    v.player().kind == PlayerKind::CityState
+                        && NpcOperation::defender(ops, self.unit),
+                )
+                .is_some()
+            })
     }
 }

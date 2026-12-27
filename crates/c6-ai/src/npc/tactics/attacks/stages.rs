@@ -182,7 +182,7 @@ impl MinorSeat {
             .or_else(|| self.issue_deferred(v, field.deferred?))
     }
 
-    fn fire(
+    pub(in crate::npc::tactics) fn fire(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
@@ -326,7 +326,7 @@ impl MinorSeat {
                         })
                     })
                 });
-                field.consider(id, Priority::Formation, || field::merge(v, u));
+                field.consider(id, Priority::Formation, || field::merge(v, u, self));
             }
             self.collect_source(v, targets, q, u, order, &mut field);
         }
@@ -386,7 +386,7 @@ impl MinorSeat {
                         p.target_plot,
                     )
             }) {
-                if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
+                if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot, false)
                     && shot.priority <= *priority
                 {
                     if !shot.guard

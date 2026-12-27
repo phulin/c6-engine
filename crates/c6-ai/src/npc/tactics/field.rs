@@ -75,13 +75,15 @@ impl MinorSeat {
     }
 }
 
-pub(super) fn merge(v: &PlayerView<'_>, u: &Unit) -> Option<Command> {
+pub(super) fn merge(v: &PlayerView<'_>, u: &Unit, seat: &MinorSeat) -> Option<Command> {
     let primary = u.id;
     for p in v.neighbors(u.plot) {
         if let Some((reinforcement, _)) = v.owned_units().find(|(id, a)| {
             a.plot == p
                 && a.kind == u.kind
                 && a.formation == MilitaryFormation::Single
+                && !seat.defense_reserved(v, *id)
+                && seat.activation.available(*id)
                 && v.can_merge_units(primary, *id)
         }) {
             return Some(Command::Unit(UnitOrder::MergeUnits {
@@ -94,6 +96,53 @@ pub(super) fn merge(v: &PlayerView<'_>, u: &Unit) -> Option<Command> {
 }
 
 impl MinorSeat {
+    /// Tactical healing is decided after field attacks and before chase.
+    /// A safe casualty finishes here, even when already fortified.
+    pub(super) fn heal(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        targets: &mut Targets,
+    ) -> Option<Command> {
+        if v.player().kind != PlayerKind::CityState {
+            return None;
+        }
+        for (id, u) in v.owned_units() {
+            if u.hp == Unit::MAX_HP
+                || u.embarked
+                || u.movement.is_zero()
+                || !self.activation.available(id)
+                || !refuge::tactical(v, u)
+                || targets.influence.get(q)[u.plot.index()] != 0
+            {
+                continue;
+            }
+            self.activation.done.push(id);
+            if v.rules().unit(u.kind).domain == Domain::Sea
+                && v.remembered_plot(u.plot).and_then(|p| p.owner()) != Some(v.actor())
+            {
+                // ExecuteHealMoves requests a return only for INVALID_LOCATION.
+                // Both a usable port and a valid alternate process the ship in place.
+                if let Some((city, c)) = v
+                    .owned_cities()
+                    .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
+                    && q.alternate_by_city(id, city, 10).is_none()
+                    && v.can_queue_move_to(id, c.plot)
+                {
+                    return Some(Command::Movement(MovementOrder::MoveTo {
+                        unit: id,
+                        destination: c.plot,
+                    }));
+                }
+                continue;
+            }
+            if let Some(order) = rest(v, u) {
+                return Some(Command::Movement(order));
+            }
+        }
+        None
+    }
+
     /// Chase follows healing but precedes every wander draw. Execute one
     /// order at a time so the next recruit sees the new stacking situation.
     pub(super) fn chase(
@@ -113,11 +162,7 @@ impl MinorSeat {
                 || u.movement.is_zero()
                 || !self.activation.available(id)
                 || self.activation.formations.linked(id)
-                || minor
-                    && (!refuge::tactical(v, u)
-                        || u.hp < Unit::MAX_HP
-                            && !u.embarked
-                            && targets.influence.get(q)[u.plot.index()] == 0)
+                || minor && !refuge::tactical(v, u)
             {
                 continue;
             }

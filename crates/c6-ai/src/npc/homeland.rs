@@ -334,8 +334,20 @@ pub(super) fn plan(
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
-    let previous = std::mem::take(ops);
     observe(v, memory, true);
+    retaliation::observe_cities(v, defenses);
+    allocate(v, ops, memory, defenses, activation, scratch);
+}
+
+pub(super) fn allocate(
+    v: &PlayerView<'_>,
+    ops: &mut Vec<NpcOperation>,
+    memory: &[Sighting],
+    defenses: &[KnownCity],
+    activation: &super::Activation,
+    scratch: &mut SpatialScratch,
+) {
+    let previous = std::mem::take(ops);
     let mut homes: Vec<_> = v
         .owned_cities()
         .map(|(_, c)| assess(v, c, memory))
@@ -349,7 +361,6 @@ pub(super) fn plan(
         .owned_units()
         .filter_map(|(_, u)| (!u.movement.is_zero() && activation.available(u.id)).then_some(u))
         .collect();
-    retaliation::observe_cities(v, defenses);
     if v.player().kind == PlayerKind::CityState {
         defense::allocate(
             v,
@@ -436,7 +447,13 @@ pub(super) fn garrison_move(
     scratch: &mut SpatialScratch,
     activation: &mut super::Activation,
 ) -> Option<MovementOrder> {
-    while let super::tactics::Progress::Garrison(cursor) = &mut activation.progress {
+    loop {
+        let defense = matches!(activation.progress, super::tactics::Progress::Economy(_));
+        let cursor = if let super::tactics::Progress::Garrison(cursor) = &mut activation.progress {
+            cursor
+        } else {
+            &mut activation.defense.garrison
+        };
         let op = ops.get(*cursor)?;
         *cursor += 1;
         let &Garrison { home_plot, unit } = op else {
@@ -445,6 +462,11 @@ pub(super) fn garrison_move(
         let Some(u) = v.own_unit(unit) else {
             continue;
         };
+        if defense
+            != (v.player().kind == PlayerKind::CityState && NpcOperation::defender(ops, unit))
+        {
+            continue;
+        }
         if u.movement.is_zero()
             || u.plot == home_plot
             || !activation.available(unit)
@@ -503,7 +525,6 @@ pub(super) fn garrison_move(
             });
         }
     }
-    None
 }
 
 pub(super) fn mobilize(

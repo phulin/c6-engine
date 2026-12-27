@@ -11,8 +11,10 @@ pub(super) fn entry(
     order: Option<&TacticalOrder<'_>>,
     e: &VisibleUnit,
 ) -> bool {
-    let Some(RaidCity { tribe, .. }) = order else {
-        return false;
+    let tribe = match order {
+        Some(RaidCity { tribe, .. }) => Some(*tribe),
+        Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => None,
+        _ => return false,
     };
     let d = v.rules().unit(e.kind);
     let civilian = d.formation == c6_rules::FormationClass::Civilian;
@@ -21,8 +23,8 @@ pub(super) fn entry(
         && !d.is_combat()
         && (civilian
             || support::is_support(v, e.kind)
-                && !v
-                    .own_tribe(*tribe)
+                && !tribe
+                    .and_then(|id| v.own_tribe(id))
                     .and_then(|t| t.expedition.as_ref())
                     .is_some_and(|op| op.assault && op.target.owner != e.owner))
         && attacker.can_capture_on_entry()
@@ -33,7 +35,7 @@ pub(super) fn entry(
 // Planning::Instance records the parent of the last edge for civilians,
 // including when the captor has a ranged weapon. Entering the target is
 // a movement order and does not require an attack against a defender.
-fn entries(
+pub(super) fn entries(
     v: &PlayerView<'_>,
     battle: &team::BattleLines,
     targets: &Targets,
@@ -42,13 +44,16 @@ fn entries(
     order: &TacticalOrder<'_>,
     reposition: bool,
     shots: &mut Vec<Shot>,
+    defense: Option<&[UnitId]>,
 ) {
     let guard = u
         .tribe
         .and_then(|t| v.own_tribe(t))
         .is_some_and(|t| t.defender == u.id);
     for e in &targets.enemies {
-        if !entry(v, battle, targets, u, Some(order), e) {
+        if defense.is_some_and(|team| !defense_nearby(v, team, e.plot))
+            || !entry(v, battle, targets, u, Some(order), e)
+        {
             continue;
         }
         let Some(path) = q.route(u.id, e.plot) else {
@@ -169,6 +174,7 @@ impl MinorSeat {
                             &op,
                             reposition,
                             &mut shots,
+                            None,
                         );
                     }
                     if reposition {
@@ -212,7 +218,9 @@ impl MinorSeat {
                                     p.target_plot,
                                 )
                         }) {
-                            if let Some(shot) = evaluate(v, targets, u, Some(&op), attack, u.plot) {
+                            if let Some(shot) =
+                                evaluate(v, targets, u, Some(&op), attack, u.plot, false)
+                            {
                                 shots.push(shot)
                             }
                         }

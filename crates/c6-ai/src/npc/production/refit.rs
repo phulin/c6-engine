@@ -109,7 +109,11 @@ impl Pass {
         if self.recruits.is_empty() {
             self.recruits.extend(
                 v.owned_units()
-                    .filter(|(id, _)| !done.contains(id) && v.upgrade_target(*id).is_some())
+                    .filter(|(id, u)| {
+                        !u.movement.is_zero()
+                            && !done.contains(id)
+                            && v.upgrade_target(*id).is_some()
+                    })
                     .map(|(id, u)| (id, goal(v, u))),
             );
             // All nodes update before any command is executed. The move

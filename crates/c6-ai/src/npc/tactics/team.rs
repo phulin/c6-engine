@@ -150,7 +150,7 @@ pub(super) fn horizon(v: &PlayerView<'_>, u: &Unit) -> u32 {
     2 * v.base_moves(u.id).expect("own operation member")
 }
 
-fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
+pub(super) fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
     let radius = horizon(v, u);
     if targets.enemies.iter().any(|e| {
         if v.distance(u.plot, e.plot) > radius {

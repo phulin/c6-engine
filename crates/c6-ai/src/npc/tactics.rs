@@ -2,6 +2,7 @@
 //! the live view between orders, including after a unit changes position.
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
+mod defense;
 mod field;
 mod formations;
 mod influence;
@@ -50,6 +51,7 @@ pub struct Activation {
     tribal_moves: progress::MovementBatch,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
+    pub(super) defense: defense::Pass,
     volley: attacks::Volley,
     field_orders: attacks::FieldOrders,
     pending: Option<PendingStep>,
@@ -331,7 +333,10 @@ impl MinorSeat {
     ) -> Option<Command> {
         self.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        if let Some(cmd) = self.chase(v, &mut q, targets) {
+        if let Some(cmd) = self
+            .heal(v, &mut q, targets)
+            .or_else(|| self.chase(v, &mut q, targets))
+        {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
@@ -339,8 +344,6 @@ impl MinorSeat {
         let mut reserved = Vec::new();
         if v.player().kind == c6_state::PlayerKind::FreeCities {
             self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
-        } else if v.player().kind == c6_state::PlayerKind::CityState {
-            self.deploy_defenders(v, &mut q, &mut reserved, &mut targets.influence);
         }
         for (id, u) in v.owned_units() {
             let def = v.rules().unit(u.kind);
@@ -403,33 +406,6 @@ impl MinorSeat {
                             rng.below(256),
                         )
                     })
-            } else if v.player().kind == c6_state::PlayerKind::CityState
-                && u.hp < Unit::MAX_HP
-                && !u.embarked
-                && targets.influence.get(&mut q)[u.plot.index()] == 0
-            {
-                if def.domain != Domain::Sea
-                    || v.remembered_plot(u.plot)
-                        .is_some_and(|m| m.owner() == Some(v.actor()))
-                {
-                    continue;
-                }
-                // ExecuteHealMoves only issues a return order for INVALID_LOCATION.
-                // Both a usable port and a valid alternate process the ship in place.
-                let goal = v
-                    .owned_cities()
-                    .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
-                    .filter(|(city, _)| q.alternate_by_city(id, *city, 10).is_none())
-                    .and_then(|(_, nearest)| q.route(id, nearest.plot))
-                    .and_then(|path| {
-                        path.iter()
-                            .rfind(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
-                    })
-                    .map(|a| a.plot);
-                if goal.is_none() {
-                    self.activation.done.push(id);
-                }
-                goal
             } else if let Some(Relief { threat, .. }) = order {
                 approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
             } else if let Some(Garrison { home_plot, .. }) = order {
@@ -443,13 +419,16 @@ impl MinorSeat {
         }
         *scratch = q.into_scratch(None);
         if v.player().kind == c6_state::PlayerKind::CityState {
-            for step in self.activation.steps() {
-                step.assignment =
-                    TacticalOrder::for_unit(v, &self.operations, step.unit).and_then(|o| o.key());
-            }
+            self.assign_steps(v);
         }
         self.finish_batch();
         None
+    }
+    fn assign_steps(&mut self, v: &PlayerView<'_>) {
+        for step in self.activation.steps() {
+            step.assignment =
+                TacticalOrder::for_unit(v, &self.operations, step.unit).and_then(|o| o.key());
+        }
     }
     pub(super) fn finish_batch(&mut self) {
         self.activation.steps().reverse();
@@ -457,6 +436,9 @@ impl MinorSeat {
 }
 impl Activation {
     pub(super) fn movement(&mut self) -> &mut progress::MovementBatch {
+        if matches!(self.progress, Progress::Economy(_)) {
+            return &mut self.defense.movement;
+        }
         if matches!(self.progress, Progress::Tribe) {
             return &mut self.tribal_moves;
         }

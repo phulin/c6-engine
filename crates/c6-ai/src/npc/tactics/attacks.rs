@@ -205,6 +205,7 @@ fn evaluate(
     order: Option<&TacticalOrder<'_>>,
     attack: AttackOption,
     origin: PlotId,
+    defense: bool,
 ) -> Option<Shot> {
     let guard = matches!(order, Some(Garrison { .. }))
         || u.tribe
@@ -268,7 +269,9 @@ fn evaluate(
                     .is_none(),
                 _ => true,
             };
-            if equal_required && loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
+            if !defense && equal_required && loss > damage + counter.attacker_damage
+                || loss > i32::from(u.hp)
+            {
                 return None;
             }
         }
@@ -352,6 +355,9 @@ fn eligible(
                 ..
             },
         ) => false,
+        Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => {
+            matches!(target, CombatTarget::Unit(_))
+        }
         Some(
             DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
         ) => matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4,
@@ -431,7 +437,8 @@ impl MinorSeat {
                                 p.target_plot,
                             )
                     }) {
-                        if let Some(shot) = evaluate(v, targets, u, role.as_ref(), attack, u.plot)
+                        if let Some(shot) =
+                            evaluate(v, targets, u, role.as_ref(), attack, u.plot, false)
                             && shot.priority <= tier
                         {
                             tier = shot.priority;
@@ -453,5 +460,66 @@ impl MinorSeat {
             q,
             &mut self.activation.done,
         )
+    }
+}
+
+fn defense_nearby(v: &PlayerView<'_>, team: &[UnitId], plot: PlotId) -> bool {
+    team.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+        !u.movement.is_zero()
+            && u.escort.is_none()
+            && v.distance(u.plot, plot) <= (u.movement.q8() / 256).max(2)
+    })
+}
+
+impl MinorSeat {
+    // Simple City Defense passes all nearby targets to one team, including
+    // bombard units at a friendly city. Allow Unequal Attacks is enabled.
+    pub(super) fn defense_volley(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        members: &[UnitId],
+    ) -> Option<Command> {
+        let mut shots = Vec::new();
+        for &id in members {
+            let Some(u) = v.own_unit(id) else { continue };
+            if u.movement.is_zero()
+                || u.attacks_remaining == 0
+                || u.escort.is_some()
+                || !self.activation.available(id)
+                || !self.defense_reserved(v, id)
+                || !v.rules().unit(u.kind).is_combat()
+            {
+                continue;
+            }
+            if let Some(role @ Relief { .. }) = TacticalOrder::for_unit(v, &self.operations, id) {
+                raiders::entries(
+                    v,
+                    &self.activation.battle,
+                    targets,
+                    q,
+                    u,
+                    &role,
+                    true,
+                    &mut shots,
+                    Some(members),
+                );
+            }
+            let mut tier = Priority::Low;
+            volley::collect(
+                v,
+                &self.activation.battle,
+                targets,
+                q,
+                u,
+                &self.operations,
+                &mut shots,
+                &mut tier,
+                volley::Scope::Defense(members),
+            );
+        }
+        self.activation.volley.plan_raid(v, shots);
+        self.fire(v, targets, q)
     }
 }

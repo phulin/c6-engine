@@ -27,6 +27,7 @@ pub(super) enum EconomicActivation {
     Maintenance(i64),
     Trade(usize),
     Upgrade,
+    Defense,
     Refit(refit::Pass),
     Focus(usize),
     Review(usize),
@@ -35,6 +36,16 @@ pub(super) enum EconomicActivation {
     // issues one idle order per city, even if the queue remains empty.
     Ordered(usize),
     Complete,
+}
+
+impl EconomicActivation {
+    pub(super) fn after_defense(v: &PlayerView<'_>, budget: &mut Savings) -> Self {
+        if budget.refits.triggered(v) {
+            Self::Refit(Default::default())
+        } else {
+            Self::Focus(0)
+        }
+    }
 }
 
 pub(super) fn choose(
@@ -54,7 +65,7 @@ pub(super) fn choose(
     let mut inputs = None;
     loop {
         let index = match *step {
-            Complete => return None,
+            Complete | Defense => return None,
             Allocate => {
                 if v.player().cities.is_empty() {
                     *step = Complete;
@@ -86,11 +97,7 @@ pub(super) fn choose(
                 continue;
             }
             Upgrade => {
-                *step = if budget.refits.triggered(v) {
-                    Refit(Default::default())
-                } else {
-                    Focus(0)
-                };
+                *step = Defense;
                 if let Some(order) = military::upgrade(v, budget, memory, prior_techs) {
                     return Some(Command::Unit(order));
                 }

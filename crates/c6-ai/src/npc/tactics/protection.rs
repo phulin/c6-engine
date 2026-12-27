@@ -89,12 +89,13 @@ impl Activation {
             return None;
         }
         let power = danger.get(q);
-        let to = workers::safest_towards(v, u, q, power, &[], Some(target))?;
+        // Processing is unconditional, even with no legal retreat.
+        self.done.push(id);
+        let to = workers::safest_towards(v, u, q, power, &[], Some(target), false)?;
         let cmd = movement(v, u, q.take_path_to(id, to)?)?;
         // A prior route or volley may include this unit or its old
         // neighbors. Recompute against the post-move board next step.
         self.replan();
-        self.done.push(id);
         self.queue(PendingStep::Retreat {
             unit: PendingActor::for_unit(v, operations, id),
             to,

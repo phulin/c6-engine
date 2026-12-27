@@ -727,3 +727,6 @@ mod independence;
 
 #[path = "minors/defense.rs"]
 mod defense;
+
+#[path = "minors/protection.rs"]
+mod protection;

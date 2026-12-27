@@ -152,3 +152,38 @@ impl MinorSeat {
         }
     }
 }
+
+impl NpcOperation {
+    /// A routine garrison is available to lower-priority controllers.
+    /// Only an active City Defense operation owns the guard and relief.
+    fn defender(ops: &[Self], id: UnitId) -> bool {
+        ops.iter().any(|op| match op {
+            Self::Relief {
+                home_plot, units, ..
+            } => units.contains(&id)
+                || ops.iter().any(
+                    |g| matches!(g, Self::Garrison{home_plot:p,unit} if p==home_plot && *unit==id),
+                ),
+            _ => false,
+        })
+    }
+}
+
+impl MinorSeat {
+    // A triggered upgrade or deletion retires the old ID. Never infer
+    // continuity from a replacement occupying the same tile.
+    fn prune_roster(&mut self, v: &PlayerView<'_>) {
+        self.operations.retain_mut(|op| match op {
+            NpcOperation::Garrison { unit, .. } => v.own_unit(*unit).is_some(),
+            NpcOperation::DefendHome { units, .. } => {
+                units.retain(|&id| v.own_unit(id).is_some());
+                !units.is_empty()
+            }
+            NpcOperation::Relief { units, .. } => {
+                units.retain(|&id| v.own_unit(id).is_some());
+                true
+            }
+            NpcOperation::FreeCityAssault { .. } => true,
+        });
+    }
+}
