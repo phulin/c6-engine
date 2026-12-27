@@ -752,6 +752,7 @@ impl Simulator {
                     &mut world,
                     actor,
                 );
+                economy::allocate_luxuries(&self.rules, &mut world, actor);
             }
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
@@ -767,14 +768,18 @@ impl Simulator {
             progression::activate_era(&self.rules, &mut world, actor);
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-            // 5. Settle production, growth and citizen assignments before loyalty.
+            // 5. Settle production, growth, borders, loyalty and citizen assignments.
             let mut rebellions = Vec::new();
-            for (cid, opening) in cities.drain(..) {
-                let before = self
-                    .state
-                    .cities()
-                    .get(cid)
-                    .map(|c| (c.population, c.territory.len(), c.worked_plots.is_empty()));
+            for (cid, _) in cities.drain(..) {
+                // Cities see redistributed luxuries and earlier cities' completions.
+                let yields = |s: &c6_state::GameState| {
+                    economy::opening_yields(&mut modifiers::YieldBatch::new(&self.rules, s), cid)
+                };
+                let changes = |c: &c6_state::City| {
+                    (c.population, c.territory.len(), c.worked_plots.is_empty())
+                };
+                let opening = yields(&self.state);
+                let before = self.state.cities().get(cid).map(changes);
                 let completed = {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     economy::settle_opening(&self.rules, &mut world, &self.runtime, cid, opening)
@@ -784,20 +789,13 @@ impl Simulator {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
-                let yields =
-                    if completed.is_some()
-                        || before
-                            != world.state().cities().get(cid).map(|c| {
-                                (c.population, c.territory.len(), c.worked_plots.is_empty())
-                            })
-                    {
-                        economy::opening_yields(
-                            &mut modifiers::YieldBatch::new(&self.rules, world.state()),
-                            cid,
-                        )
-                    } else {
-                        opening
-                    };
+                let yields = if completed.is_some()
+                    || before != world.state().cities().get(cid).map(changes)
+                {
+                    yields(world.state())
+                } else {
+                    opening
+                };
                 if let Some(target) =
                     diplomacy::loyalty::settle(&self.rules, &mut world, &self.runtime, cid, yields)
                 {

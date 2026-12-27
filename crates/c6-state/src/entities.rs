@@ -715,6 +715,8 @@ pub struct City {
     pub population: u16,
     /// Food stored toward next citizen in hundredths.
     pub food_stored: i32,
+    /// Remainder in 1/64 of a hundredth, preserving Q8 growth between turns.
+    pub food_fraction: u8,
     /// Culture stored toward next border tile in hundredths.
     pub culture_stored: i32,
     /// Count of tiles expanded via culture (for border expansion curve).

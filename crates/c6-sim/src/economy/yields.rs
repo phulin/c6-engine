@@ -275,7 +275,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     // Operating buildings.
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
-            hundredths += rules.buildings[bi].housing * 100;
+            hundredths += rules.buildings[bi].housing.max(0) * 100;
         }
     }
     // Operating districts.
@@ -329,7 +329,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     let ctx = EvalContext::for_city(city.owner, city_id);
     hundredths += modifiers::sum_i32(rules, state, TargetKind::City, Channel::Housing, &ctx) * 100;
 
-    hundredths / 100
+    hundredths.max(0) / 100
 }
 
 pub(crate) fn garrisoned(rules: &CompiledRules, state: &GameState, city: &c6_state::City) -> bool {

@@ -154,7 +154,7 @@ pub(super) fn install(r: &mut Ruleset) {
     {
         for (channel, percent) in [
             (Channel::YieldPercent, yield_pct),
-            (Channel::GrowthPercent, growth_pct),
+            (Channel::LoyaltyGrowthPercent, growth_pct),
         ] {
             r.global_modifiers.push(ModifierDef {
                 target: TargetKind::City,

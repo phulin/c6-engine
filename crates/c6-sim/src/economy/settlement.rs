@@ -53,7 +53,7 @@ pub fn settle_city_activation(
     completed
 }
 
-/// Use the same pre-research yields that were credited to the empire.
+/// Start with the yields at the beginning of this city’s activation.
 /// Completed production can still change housing and population before growth.
 pub(crate) fn settle_opening(
     rules: &CompiledRules,
@@ -67,6 +67,7 @@ pub(crate) fn settle_opening(
 
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
+    let projects = city.project_yields_q8;
     if city.used_project_charge || city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
         world.edit_city(city_id, |c| {
             c.used_project_charge = false;
@@ -88,53 +89,37 @@ pub(crate) fn settle_opening(
         },
     );
 
-    // (b) Growth (re-read housing/amenities after any building completion).
-    let (pop, housing, net_amen) = {
-        let c = world.state().cities().get(city_id)?;
-        (
-            c.population,
-            city_housing(rules, world.state(), city_id),
-            if completed_item.is_some() {
-                city_net_amenities(rules, world.state(), city_id)
-            } else {
-                opening.amenities
-            },
+    // Growth reads the live food yield after production. A completed
+    // granary contributes food as well as housing on its first turn.
+    // DoBuilds also replaces the previous activation's project credit,
+    // even if the current order is still in progress.
+    let c = world.state().cities().get(city_id)?;
+    let growth = if completed_item.is_some() || projects != c.project_yields_q8 {
+        super::opening_yields(
+            &mut modifiers::YieldBatch::new(rules, world.state()),
+            city_id,
         )
-    };
-    let surplus = yields.food - (pop as i32) * 200;
-    let delta_food = if surplus > 0 {
-        let (amen_g, _) = amenity_modifiers(net_amen);
-        let house_g = housing_growth_percent(housing, pop);
-        let after_amen = ((surplus as i64) * (100 + amen_g as i64).max(0)) / 100;
-        let growth = modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::City,
-            Channel::GrowthPercent,
-            &EvalContext::for_city(owner, city_id),
-        );
-        let growth = growth
-            + match world
-                .state()
-                .congress()
-                .outcome(c6_state::congress::Target::Migration(owner))
-            {
-                Some(true) => 20,
-                Some(false) => -20,
-                None => 0,
-            };
-        let era = world.state().start_era().opening();
-        // XP2 stores the era growth rate in Q8, converted from float.
-        let era_q8 = (era.growth as f32 * 0.01 * 256.0) as i64;
-        let factor = ((100 + i64::from(growth)) * 256 + era_q8 * 100).max(0);
-        ((after_amen * house_g as i64 * factor) / 2_560_000) as i32
     } else {
-        surplus
+        opening
     };
-    credit_food_with_rules(rules, world, city_id, delta_food);
+    let surplus = growth.yields.food - i32::from(c.population) * 200;
+    let delta = if surplus > 0 {
+        let factor = growth_q8(rules, world.state(), c, growth.amenities);
+        let food_q8 = i64::from(surplus) * 256 / 100;
+        (food_q8 * i64::from(factor) >> 8) * TICK
+    } else {
+        i64::from(surplus) * CENT
+    };
+    let changed = change_food(rules, world, city_id, delta);
 
-    // (c) Border expansion.
-    super::borders::activate(rules, world, city_id, owner, yields.culture);
+    // City::Culture reads the post-growth population, assignments and
+    // happiness, even when the empire already received its opening yield.
+    let culture = if changed {
+        super::city_yields(rules, world.state(), city_id).culture
+    } else {
+        growth.yields.culture
+    };
+    super::borders::activate(rules, world, city_id, owner, culture);
 
     // (d) The engine reallocates after loyalty, even on turns with no growth.
     // (e) Combat readiness restore.
@@ -352,27 +337,78 @@ pub(super) fn credit_food_with_rules(
     city_id: CityId,
     delta_food: i32,
 ) -> bool {
+    change_food(rules, world, city_id, i64::from(delta_food) * CENT)
+}
+
+fn growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City, net: i32) -> i32 {
+    let ctx = EvalContext::for_city(c.owner, c.id);
+    let (happiness, _) = amenity_modifiers(net);
+    let migration = match state
+        .congress()
+        .outcome(c6_state::congress::Target::Migration(c.owner))
+    {
+        Some(true) => 20,
+        Some(false) => -20,
+        None => 0,
+    };
+    let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
+    // Each growth effect adds its own fixed-point fraction. Housing and
+    // loyalty then multiply the combined rate, truncating at each step.
+    let other =
+        modifiers::matching_modifiers(rules, state, TargetKind::City, Channel::GrowthPercent, &ctx)
+            .map(|m| match m.def.op {
+                c6_rules::ModifierOp::AddPercent(pct) => pct * 256 / 100,
+                _ => 0,
+            })
+            .sum::<i32>();
+    let base = (256 + happiness * 256 / 100 + migration * 256 / 100 + era + other).max(0);
+    let housing = housing_growth_percent(city_housing(rules, state, c.id), c.population);
+    let loyalty = 100
+        + modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::LoyaltyGrowthPercent,
+            &ctx,
+        );
+    base * housing / 100 * loyalty / 100
+}
+
+// Shared precision for externally credited hundredths and Q8 turn growth.
+const CENT: i64 = 64;
+const TICK: i64 = 25;
+
+fn change_food(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city_id: CityId,
+    delta: i64,
+) -> bool {
     let speed = world.state().game_speed();
+    let threshold = |pop| i64::from(food_threshold_at_speed(pop, speed)) * CENT;
     let mut pop_changed = false;
     crate::progression::religion::benefits::change(rules, world, city_id, |c| {
-        c.food_stored = c.food_stored.saturating_add(delta_food);
-        let thresh = food_threshold_at_speed(c.population, speed);
-        if c.food_stored >= thresh {
-            c.food_stored -= thresh;
+        let mut food = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction) + delta;
+        if food >= threshold(c.population) {
+            food -= threshold(c.population);
             c.population = c.population.saturating_add(1);
-            let next_thresh = food_threshold_at_speed(c.population, speed);
-            c.food_stored = c.food_stored.min(next_thresh - 1);
+            let next = threshold(c.population);
+            if food > next {
+                food = next - 100 * CENT;
+            }
             pop_changed = true;
-        } else if c.food_stored < 0 {
+        } else if food < 0 {
             if c.population > 1 {
                 c.population -= 1;
-                let prev_thresh = food_threshold_at_speed(c.population, speed);
-                c.food_stored = (prev_thresh + c.food_stored).max(0);
+                // AddGrowth charges this turn's entire deficit to the new bar.
+                food = (threshold(c.population) + delta).max(0);
                 pop_changed = true;
             } else {
-                c.food_stored = 0;
+                food = 0;
             }
         }
+        c.food_stored = (food / CENT) as i32;
+        c.food_fraction = (food % CENT) as u8;
     });
 
     pop_changed

@@ -151,6 +151,7 @@ pub fn apply_found_city(
         plot,
         population,
         food_stored: 0,
+        food_fraction: 0,
         culture_stored: 0,
         culture_border_count: 0,
         next_culture_plot: None,
@@ -253,7 +254,7 @@ pub fn apply_found_city(
     crate::world::activate_site(rules, world, plot, None);
     crate::world::founding(rules, ids, world, actor, city_id);
     if is_first_city {
-        world.add_city_building(city_id, ids.palace);
+        economy::create_building(rules, world, city_id, ids.palace);
     }
 
     economy::district_cost::refresh_all(rules, world, actor);

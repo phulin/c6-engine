@@ -183,6 +183,22 @@ fn transfer_with_identity(
 
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
+        // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
+        // transfer. The territory and surviving buildings are restored
+        // separately, without the former owner's progress or assignments.
+        c.food_stored = 0;
+        c.food_fraction = 0;
+        c.culture_stored = 0;
+        c.culture_border_count = 0;
+        c.next_culture_plot = None;
+        c.citizen_focus = c6_state::CitizenFocus::Balanced;
+        c.locked_plots.clear();
+        c.worked_plots.clear();
+        c.luxury_amenities = 0;
+        c.weariness_amenities = 0;
+        c.project_yields_q8 = [0; 4];
+        c.used_project_charge = false;
+        c.ranged_attack_used = false;
         c.power_supplied = 0;
         c.queue.clear();
         c.suspended.clear();

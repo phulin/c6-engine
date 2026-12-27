@@ -249,6 +249,7 @@ pub enum Channel {
     InfluencePercent,
     FriendlyNavalHealing,
     TradeRouteBonus,
+    LoyaltyGrowthPercent,
 }
 }
 
@@ -277,6 +278,7 @@ impl Channel {
             | PlotCostPercent
             | PurchaseDiscountPercent
             | GrowthPercent
+            | LoyaltyGrowthPercent
             | CitizenPressurePercent
             | EurekaPercent
             | InspirationPercent

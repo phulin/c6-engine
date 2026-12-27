@@ -184,7 +184,7 @@ fn palaces(
                 .get(capital)
                 .is_some_and(|c| !c.has_building(palace))
         {
-            w.add_city_building(capital, palace);
+            crate::economy::create_building(rules, w, capital, palace);
         }
         if pid == old && lost_capital {
             relocate(rules, w, city, palace, &[capital]);
