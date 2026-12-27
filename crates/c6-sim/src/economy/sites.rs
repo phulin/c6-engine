@@ -218,6 +218,7 @@ fn wonder_check<'a>(
     city: &'a City,
     player: &'a Player,
     kind: WonderKind,
+    check: OrderCheck,
 ) -> Result<impl Fn(PlotId) -> Result<(), &'static str> + 'a, &'static str> {
     let leader = rules.leader(player.leader);
     let has_building = |b| {
@@ -248,10 +249,23 @@ fn wonder_check<'a>(
         return Err("missing prerequisite civic");
     }
 
-    let placed = if let Some(site) = super::wonder_construction::started(state, player, kind) {
-        if site.city != city.id {
-            return Err("wonder already placed elsewhere");
-        }
+    // HasBeenPlaced and HasProductionProgress are separate XP2 tests.
+    // A reservation survives a queue edit even before the first investment.
+    let placed = super::wonder_construction::started(state, player, kind);
+    if placed.is_some_and(|site| site.city != city.id) {
+        return Err("wonder already placed elsewhere");
+    }
+    let invested = placed.is_some_and(|site| {
+        let item = ProductionItem::Wonder {
+            kind,
+            plot: site.plot,
+        };
+        city.queue
+            .iter()
+            .chain(&city.suspended)
+            .any(|o| o.item == item && o.has_progress())
+    });
+    if let Some(site) = placed.filter(|_| invested) {
         if state.board().is_flooded(site.plot)
             || state.fallout(site.plot) > 0
             || super::wonder_sites::occupied(rules, state, player.id, site.plot)
@@ -264,7 +278,6 @@ fn wonder_check<'a>(
         }) {
             return Err("prerequisite building pillaged");
         }
-        Some(site.plot)
     } else {
         if def.requires_religion && player.religion.is_none() {
             return Err("must have founded a religion");
@@ -275,17 +288,25 @@ fn wonder_check<'a>(
         if let Some(required) = def.adjacent_district {
             super::wonder_sites::district_ready(rules, state, city, player, required)?;
         }
-        None
-    };
+    }
     Ok(move |plot| {
         if state.in_park(plot) {
             return Err("protected national park");
         }
         if let Some(reserved) = placed {
-            if plot != reserved {
+            if plot != reserved.plot {
                 return Err("wonder already placed elsewhere");
             }
-            return Ok(());
+            // AddProgress checks city requirements only. OnNewFrontBuilding
+            // rechecks the actual plot too, even with work already invested.
+            if check == OrderCheck::Continuing
+                || (check == OrderCheck::New
+                    && city
+                        .active_order()
+                        .is_some_and(|o| o.item == ProductionItem::Wonder { kind, plot }))
+            {
+                return Ok(());
+            }
         }
         super::wonder_sites::valid(rules, state, city, player, def, plot)
     })
@@ -298,8 +319,9 @@ pub(super) fn wonder(
     player: &Player,
     kind: WonderKind,
     plot: PlotId,
+    check: OrderCheck,
 ) -> Result<(), &'static str> {
-    wonder_check(rules, state, city, player, kind)?(plot)
+    wonder_check(rules, state, city, player, kind, check)?(plot)
 }
 
 /// The XP2 placement list starts northeast and follows each ring clockwise.
@@ -311,7 +333,7 @@ pub fn wonder_plots<'a>(
     player: &'a Player,
     kind: WonderKind,
 ) -> impl Iterator<Item = PlotId> + 'a {
-    wonder_check(rules, state, city, player, kind)
+    wonder_check(rules, state, city, player, kind, OrderCheck::New)
         .into_iter()
         .flat_map(move |check| {
             state

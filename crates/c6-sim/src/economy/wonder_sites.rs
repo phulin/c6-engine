@@ -20,7 +20,7 @@ pub(super) fn occupied(
 }
 
 /// BuildQueue tests the district type across the host city. This is
-/// separate from the specific touching plot and only runs on new sites.
+/// separate from the touching plot and applies until the first investment.
 pub(super) fn district_ready(
     rules: &CompiledRules,
     state: &GameState,
@@ -74,7 +74,12 @@ pub(super) fn valid(
         || b.is_flooded(plot)
         || b.feature(plot) == c6_rules::Feature::Ice
         || b.natural_wonder(plot).is_some()
-        || b.has_structure(plot)
+        || b.district(plot).is_some()
+        || b.wonder(plot).is_some()
+        || b.wonder_site(plot)
+            .is_some_and(|s| s.city != city.id || s.kind != def.kind)
+        || b.improvement(plot)
+            .is_some_and(|i| !rules.improvement(i).removable)
         || state.fallout(plot) > 0
     {
         return Err("invalid wonder plot");

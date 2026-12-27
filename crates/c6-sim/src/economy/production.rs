@@ -314,6 +314,8 @@ pub fn production_turns_q8(
 
 pub(super) enum Credit {
     Yield(i32),
+    /// GrantProductionInCity supplies whole production without overflow.
+    Grant(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
         production_q8: i64,
@@ -354,6 +356,7 @@ pub(super) fn invest(
             production_q8,
             overflow_cap_q8,
         } => (production_q8.max(0) * TICK, overflow_cap_q8.max(0) * TICK),
+        Credit::Grant(amount) => (i64::from(amount.max(0)) * ONE * TICK, 0),
         Credit::Yield(cents) => {
             let value = value(cents.max(0), 0);
             (value, value)

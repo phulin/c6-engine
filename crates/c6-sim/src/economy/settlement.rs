@@ -77,7 +77,6 @@ pub(crate) fn settle_opening(
                 .saturating_add(std::mem::take(&mut c.production_salvage));
         });
     }
-    discard_invalid_orders(rules, world, city_id);
     let completed_item = apply_production(
         rules,
         world,
@@ -232,7 +231,6 @@ pub fn credit_production(
     city_id: CityId,
     gain: i32,
 ) -> Option<ProductionItem> {
-    discard_invalid_orders(rules, world, city_id);
     apply_production(rules, world, runtime, city_id, Credit::Yield(gain))
 }
 
@@ -246,16 +244,7 @@ pub(crate) fn grant_production(
     city_id: CityId,
     amount: i32,
 ) -> Option<ProductionItem> {
-    apply_production(
-        rules,
-        world,
-        runtime,
-        city_id,
-        Credit::Turn {
-            production_q8: i64::from(amount) * 256,
-            overflow_cap_q8: 0,
-        },
-    )
+    apply_production(rules, world, runtime, city_id, Credit::Grant(amount))
 }
 
 fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
@@ -296,6 +285,26 @@ pub(super) fn apply_production(
     city_id: CityId,
     gain: Credit,
 ) -> Option<ProductionItem> {
+    // AddProgress checks the building before *every* credit, including
+    // unit commands and instant production. If it pops the order, the next
+    // item receives the credit with the original overflow cap.
+    if matches!(gain, Credit::Yield(_) | Credit::Turn { .. })
+        || world
+            .state()
+            .cities()
+            .get(city_id)?
+            .active_order()
+            .is_some_and(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Wonder { .. }
+                        | ProductionItem::Building(_)
+                        | ProductionItem::RepairBuilding(_)
+                )
+            })
+    {
+        discard_invalid_orders(rules, world, city_id);
+    }
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
         if let Some(kind) = item.unit() {

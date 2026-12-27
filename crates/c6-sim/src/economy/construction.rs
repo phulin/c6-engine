@@ -117,7 +117,7 @@ pub(super) fn check_item(
             super::sites::district(rules, state, city, player, kind, Some(plot), check).map(|_| ())
         }
         ProductionItem::Wonder { kind, plot } => {
-            super::sites::wonder(rules, state, city, player, kind, plot)
+            super::sites::wonder(rules, state, city, player, kind, plot, check)
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);

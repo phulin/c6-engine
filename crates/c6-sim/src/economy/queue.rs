@@ -315,18 +315,19 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
     {
         resume_front(w, city, order);
         if let ProductionItem::Wonder { kind, plot } = order.item {
-            if w.state()
-                .board()
-                .wonder_site(plot)
-                .is_some_and(|site| site.kind == kind && site.city == city)
-            {
-                super::reassign_citizens(rules, w, city);
+            use super::construction::{OrderCheck, check_item};
+            if check_item(rules, w.state(), city, order.item, OrderCheck::Front).is_ok() {
+                if w.state().board().wonder_site(plot).is_some() {
+                    super::reassign_citizens(rules, w, city);
+                } else {
+                    super::wonder_construction::start(rules, w, city, kind, plot);
+                }
                 return;
             }
-            if super::can_produce(rules, w.state(), city, order.item).is_ok() {
-                super::wonder_construction::start(rules, w, city, kind, plot);
-                return;
-            }
+            // A blocked restart drops the node, not the plot or investment.
+            // resume_front may just have moved progress into this node.
+            let front = w.state().cities().get(city).unwrap().queue[0];
+            suspend(w, city, front);
         } else if admit_front(rules, w, city, order.item) {
             match order.item {
                 ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {

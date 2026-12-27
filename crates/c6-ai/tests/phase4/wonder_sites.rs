@@ -671,3 +671,6 @@ fn coastal_wonders_require_access_to_passable_nonlake_water() {
 
 #[path = "wonder_sites/frontier.rs"]
 mod frontier;
+
+#[path = "wonder_sites/duel.rs"]
+mod duel;
