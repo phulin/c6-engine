@@ -215,8 +215,15 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
     });
     let mut rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(r, &mut w, &mut rt);
+    let has_free_cities = |s: &GameState| {
+        s.players()
+            .iter()
+            .any(|(_, p)| p.kind == c6_state::PlayerKind::FreeCities)
+    };
+    assert!(!has_free_cities(&s));
     let known = visible(&s);
     let prediction = predict(&known, None);
+    assert!(!has_free_cities(&known));
     assert!(prediction.activation[0].rebelled);
     assert_eq!(prediction.activation[1].before_production.city, other);
     assert_eq!(prediction.cities.len(), 1);
@@ -233,6 +240,7 @@ fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_befo
             .any(|e| matches!(e,GameEvent::CityRebelled{city,..} if *city==home))
     );
     let after = sim.state();
+    assert!(has_free_cities(after));
     assert_eq!(capital(after, CHINA), other);
     assert_eq!(
         power::CityPower::current(r, after, other).unwrap(),

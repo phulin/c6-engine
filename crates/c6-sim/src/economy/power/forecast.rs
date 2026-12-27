@@ -495,8 +495,10 @@ fn check_projection(
             }
             Delta::DiplomacyChanged { a, b } if a == actor || b == actor => {
                 let minor = if a == actor { b } else { a };
-                let host = before.players().get(minor)?;
-                if host.kind == PlayerKind::CityState {
+                // The first rebellion can create a Free Cities seat during
+                // projection. Only city-states need a pre-turn survey.
+                if w.state().players().get(minor)?.kind == PlayerKind::CityState {
+                    let host = before.players().get(minor)?;
                     let owner = before.players().get(actor)?;
                     // The met city-state panel discloses totals and imports.
                     // A new patron also receives the minor's private survey
