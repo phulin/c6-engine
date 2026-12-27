@@ -29,6 +29,21 @@ pub(super) fn policy_percent(
     modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx)
 }
 
+// CalculateYieldFromOwnedBuilding adds elapsed world eras before policy
+// percentages. New construction and repairs start in the current era.
+pub(super) fn intrinsic(s: &GameState, city: &c6_state::City, b: &BuildingDef) -> Yields {
+    let mut y = b.yields;
+    if b.faith_per_era > 0 && city.has_operating_building(b.kind) {
+        let built = city
+            .building_eras
+            .iter()
+            .find(|(k, _)| *k == b.kind)
+            .map_or(0, |(_, era)| *era as i32);
+        y.faith += 100 * b.faith_per_era * (s.world_era() as i32 - built).max(0);
+    }
+    y
+}
+
 // ApplyYieldModifiers includes power and regular building changes before
 // percentages. The normal city modifier pass already credits these once.
 fn base(
@@ -38,17 +53,13 @@ fn base(
     b: &BuildingDef,
     powered: Option<bool>,
 ) -> Yields {
-    let mut base = b.yields;
+    let mut base = ctx
+        .city
+        .and_then(|id| s.cities().get(id))
+        .map_or(b.yields, |city| intrinsic(s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City
-            && matches!(
-                m.predicate,
-                Predicate::CityPowered
-                    | Predicate::Retired(_)
-                    | Predicate::Always
-                    | Predicate::EstablishedPromotion(_)
-            )
             && let ModifierOp::AddYields(v) = m.op
             && match (m.predicate == Predicate::CityPowered, powered) {
                 (true, Some(value)) => value,
@@ -110,8 +121,7 @@ pub fn building_output(
         });
     let powered = b.power_demand > 0 && crate::economy::power::covers(r, s, c, demand);
     let role = r.district(b.district).role;
-    let district =
-        crate::economy::construction::buildings::district(r, s, c, kind).filter(|d| !d.pillaged);
+    let district = crate::economy::construction::buildings::district(r, s, c, kind);
     let mut y = if b.regional.is_some() {
         crate::economy::regional::output(r, s, c, b, district, true, powered)
     } else {
@@ -145,7 +155,11 @@ pub fn building_output(
     }
     if let Some(d) = district {
         ctx.plot = Some(d.plot);
-        let (raw, adj) = super::districts::output(&mut modifiers::YieldBatch::new(r, s), d, ctx);
+        let (raw, adj) = if d.pillaged {
+            (Yields::ZERO, Yields::ZERO)
+        } else {
+            super::districts::output(&mut modifiers::YieldBatch::new(r, s), d, ctx)
+        };
         let boost = policy_percent(r, s, ctx, role, raw);
         if boost != 0 {
             y += multiply(r, b, y, boost);

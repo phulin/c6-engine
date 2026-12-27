@@ -165,7 +165,8 @@ pub(super) fn distribute(history: &mut [TourismLocation], visitors: i32) {
     if total <= 0 || visitors <= 0 {
         return;
     }
-    history.sort_by_key(|row| std::cmp::Reverse(row.lifetime));
+    // The previous distribution leaves the ledger in its new order.
+    super::super::ranking::descending(history, |row| row.lifetime);
     let mut left = visitors;
     for row in history.iter_mut() {
         let share = row.lifetime.wrapping_mul(visitors).wrapping_add(total / 2) / total;
@@ -247,4 +248,26 @@ fn negative_alliance_share_borrows_from_whole_tourism() {
         (399, 205)
     );
     assert_eq!(visiting_tourists(w.state(), a), 0);
+}
+
+#[test]
+fn a_large_ledger_repartitions_tied_places_on_each_distribution() {
+    let mut rows = (0..29)
+        .map(|i| TourismLocation {
+            plot: PlotId::new(i),
+            lifetime: 2,
+            visitors: 0,
+        })
+        .collect::<Vec<_>>();
+    distribute(&mut rows[..28], 1);
+    assert_eq!(rows[0].plot, PlotId::new(0));
+    distribute(&mut rows, 2);
+    assert_eq!(
+        (rows[0].plot, rows[1].plot),
+        (PlotId::new(28), PlotId::new(27))
+    );
+    assert_eq!(rows[0].visitors + rows[1].visitors, 2);
+    distribute(&mut rows, 1);
+    assert_eq!((rows[0].plot, rows[0].visitors), (PlotId::new(0), 1));
+    assert!(rows[1..].iter().all(|row| row.visitors == 0));
 }

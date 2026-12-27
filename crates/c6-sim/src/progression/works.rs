@@ -213,7 +213,7 @@ pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
                 let Some(subtype) = art(work) else {
                     return false;
                 };
-                if form.is_some_and(|f| f != subtype) || duplicate_artist(rules, city, work) {
+                if form.is_some_and(|f| f != subtype) || duplicate_artist(rules, city, work, None) {
                     return false;
                 }
                 form = Some(subtype);
@@ -224,7 +224,16 @@ pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
     }
 }
 
-fn duplicate_artist(rules: &CompiledRules, city: &City, work: &Work) -> bool {
+fn heritage(congress: Option<&c6_state::congress::Congress>, work: &Work) -> Option<bool> {
+    congress?.outcome(c6_state::congress::Target::Heritage(object_type(work)?))
+}
+
+fn duplicate_artist(
+    rules: &CompiledRules,
+    city: &City,
+    work: &Work,
+    congress: Option<&c6_state::congress::Congress>,
+) -> bool {
     let Some(artist) = work.authorship.map(|a| a.id.person) else {
         return false;
     };
@@ -234,6 +243,7 @@ fn duplicate_artist(rules: &CompiledRules, city: &City, work: &Work) -> bool {
             && other.slot.index / size == work.slot.index / size
             && other.slot.index < work.slot.index
             && other.authorship.is_some_and(|a| a.id.person == artist)
+            && heritage(congress, other) != Some(false)
     })
 }
 
@@ -324,7 +334,7 @@ fn output_with_theme(
         if automatic(work.slot.venue) || themed(rules, city, work.slot.venue) {
             y += y;
             scale += 100;
-        } else if work.kind == WorkKind::Art && duplicate_artist(rules, city, work) {
+        } else if work.kind == WorkKind::Art && duplicate_artist(rules, city, work, None) {
             // Non-unique artist yields use the venue's first slot definition.
             let (culture, tourism) = match (work.slot.venue, collection(rules, work.slot.venue)) {
                 (Venue::Wonder(_), Collection::Dedicated(WorkKind::Art)) => (3, 2),
@@ -334,16 +344,16 @@ fn output_with_theme(
                 _ => (0, 0),
             };
             y.culture = culture * 100 + flat.culture;
-            t = tourism;
-        }
-        if let Some(c) = congress
-            && let Some(obj) = object_type(work)
-        {
-            match c.outcome(c6_state::congress::Target::Heritage(obj)) {
-                Some(true) => scale += 100,
-                Some(false) => t = 0,
-                None => {}
+            // GetBuildingTourismFromGreatWorks skips prohibited objects
+            // before remembering creators. Culture still sees every slot.
+            if congress.is_none() || duplicate_artist(rules, city, work, congress) {
+                t = tourism;
             }
+        }
+        match heritage(congress, work) {
+            Some(true) => scale += 100,
+            Some(false) => t = 0,
+            None => {}
         }
         t = t * scale / 100;
         record(work.slot.venue, t);

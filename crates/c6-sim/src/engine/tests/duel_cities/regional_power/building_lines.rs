@@ -1,0 +1,104 @@
+use super::*;
+use c6_rules::Era;
+
+fn neutral(w: &mut WorldMut<'_>, city: CityId) {
+    let net = economy::city_net_amenities(stock_rules().0, w.state(), city);
+    w.edit_city(city, |c| c.luxury_amenities -= net as i16);
+}
+
+#[test]
+fn worship_age_precedes_simultaneum_and_belongs_to_the_building_after_transfer() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = district(&mut w, city, i.holy_site);
+    let k = building("dar_e_mehr");
+    w.set_world_era(Era::Classical);
+    w.edit_city(city, |c| c.population = 15);
+    neutral(&mut w, city);
+    economy::create_building(r, &mut w, city, k);
+    policy(&mut w, "simultaneum");
+    // Damage to the district suppresses adjacency. The operating building
+    // still receives the population-based half of the policy.
+    w.edit_district(site, |d| d.pillaged = true);
+    let faith = |s: &GameState| economy::city_yields(r, s, city).faith;
+    let preview = |s: &GameState| economy::building_output(r, s, city, k).unwrap().faith;
+    // Prince adds 8% for China after Simultaneum. 4.5 becomes
+    // 1,244 Q8 ticks and 7.5 becomes 2,073. Rome has the same bonus without the policy.
+    let start = faith(w.state());
+    assert_eq!(preview(w.state()), 485);
+    w.set_world_era(Era::Renaissance);
+    assert_eq!(faith(w.state()) - start, 324);
+    assert_eq!(preview(w.state()), 809);
+    w.edit_district(site, |d| d.pillaged = false);
+    w.transfer_city(city, ROME);
+    neutral(&mut w, city);
+    assert_eq!(preview(w.state()), 539);
+    let old = faith(w.state());
+    w.remove_city_building(city, k);
+    assert!(old > faith(w.state()));
+    assert_eq!(preview(w.state()), 323);
+    economy::create_building(r, &mut w, city, k);
+    assert_eq!(preview(w.state()), 323);
+}
+
+#[test]
+fn preview_of_monument_checks_loyalty_before_purchase_and_repair() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let preview = |s: &GameState| {
+        economy::building_output(r, s, city, i.monument)
+            .unwrap()
+            .culture
+    };
+    assert_eq!(preview(w.state()), 215);
+    economy::create_building(r, &mut w, city, i.monument);
+    w.pillage_building(city, i.monument);
+    assert_eq!(preview(w.state()), 215);
+    w.edit_city(city, |c| c.set_loyalty_q8(100 * 256 - 1));
+    assert_eq!(preview(w.state()), 107);
+}
+
+#[test]
+fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let camp = district(&mut w, city, i.encampment);
+    let armory = building("armory");
+    let academy = building("military_academy");
+    let status = |s: &GameState| {
+        (
+            economy::stockpile::capacity(r, s, s.players().get(CHINA).unwrap()),
+            economy::city_housing(r, s, city),
+        )
+    };
+    let (cap, housing) = status(w.state());
+    for k in [i.barracks, armory, academy] {
+        economy::create_building(r, &mut w, city, k);
+    }
+    assert_eq!(status(w.state()), (cap + 30, housing + 2));
+    let unit = economy::grant_formation(
+        r,
+        &mut w,
+        city,
+        i.warrior,
+        c6_rules::MilitaryFormation::Single,
+    )
+    .unwrap();
+    w.pillage_building(city, academy);
+    assert_eq!(status(w.state()), (cap + 20, housing + 1));
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, &mut w, &rt, city, RepairBuilding(academy));
+    assert_eq!(status(w.state()), (cap + 30, housing + 2));
+    economy::district_loss::submerged(r, &mut w, camp);
+    assert_eq!(status(w.state()), (cap, housing));
+    assert_eq!(w.state().unit_grants(unit).training.xp_bonus(), 75);
+}

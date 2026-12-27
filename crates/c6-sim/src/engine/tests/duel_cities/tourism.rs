@@ -421,3 +421,4 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     let sim = checkpoint(w.state());
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
+mod buildings;

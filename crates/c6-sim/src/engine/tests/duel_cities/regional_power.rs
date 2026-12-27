@@ -451,4 +451,5 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
     assert!(restored.net_yields.production > pulse.net_yields.production);
 }
 
+mod building_lines;
 mod openings;

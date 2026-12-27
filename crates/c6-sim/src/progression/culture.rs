@@ -117,6 +117,9 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
             }
         }
     }
+    // RecordTourismFromWonders visits the building collection. Catalog
+    // IDs have a different order, which changes who wins visitor ties.
+    wonders.sort_unstable_by_key(|&(_, kind, _)| r.wonder(kind).collection_index);
     for id in player.cities_in_slot_order() {
         let Some(city) = s.cities().get(id) else {
             continue;

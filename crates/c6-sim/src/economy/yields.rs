@@ -628,32 +628,26 @@ pub(super) fn opening_for_workers(
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
-                let def = &rules.buildings[bi];
-                y += def.yields;
-                if def.faith_per_era > 0 {
-                    let built = city
-                        .building_eras
-                        .iter()
-                        .find(|(b, _)| *b == def.kind)
-                        .map_or(0, |(_, era)| *era as i32);
-                    y.faith += 100 * def.faith_per_era * (state.world_era() as i32 - built).max(0);
-                }
+                y += buildings::intrinsic(state, city, &rules.buildings[bi]);
             }
         }
     }
 
     let mut plant_copy = 0;
     let mut specialties = 0;
-    // Completed unpillaged districts adjacency.
+    // The population policy adjusts buildings independently of district
+    // damage. A pillaged district supplies no adjacency for the second tier.
     for &did in &city.districts {
         if let Some(d) = state.districts().get(did)
             && d.completed
-            && !d.pillaged
         {
             let mut ctx = EvalContext::for_city(city.owner, city_id);
             ctx.plot = Some(d.plot);
-            let (raw, mut adj) = districts::output(batch, d, ctx);
-            specialties += i32::from(rules.district(d.kind).specialty);
+            let (raw, mut adj) = if d.pillaged {
+                (Yields::ZERO, Yields::ZERO)
+            } else {
+                districts::output(batch, d, ctx)
+            };
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
             let boost = buildings::policy_percent(rules, state, ctx, role, raw);
@@ -669,6 +663,10 @@ pub(super) fn opening_for_workers(
                     }
                 }
             }
+            if d.pillaged {
+                continue;
+            }
+            specialties += i32::from(rules.district(d.kind).specialty);
             // Buildings::GetYieldChange copies the full operating district
             // yield (base plus modified adjacency), before city modifiers.
             if matches!(role, Campus | IndustrialZone | Harbor) {
