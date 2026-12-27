@@ -6,6 +6,15 @@ use c6_state::{
     congress::{Issue, Target, UnitCost, WorkObject},
 };
 
+pub(super) fn map_luxuries<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+) -> impl Iterator<Item = c6_core::ResourceKind> + 'a {
+    r.congress_luxuries().filter(|&k| {
+        (0..s.board().plot_count()).any(|i| s.board().resource(PlotId::from_index(i)) == Some(k))
+    })
+}
+
 pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target> {
     use Issue::*;
     let era = s.world_era();
@@ -27,14 +36,10 @@ pub(super) fn all(r: &CompiledRules, s: &GameState, issue: Issue) -> Vec<Target>
                 .filter_map(|(id, _)| super::major(s, id).then_some(wrap(id)))
                 .collect()
         }
-        Luxury => r
-            .congress_luxuries()
-            .filter(|&k| {
-                (0..s.board().plot_count())
-                    .any(|i| s.board().resource(PlotId::from_index(i)) == Some(k))
-            })
-            .map(Target::Luxury)
-            .collect(),
+        Luxury => match &s.congress().luxury_targets {
+            Some(kinds) => kinds.iter().copied().map(Target::Luxury).collect(),
+            None => map_luxuries(r, s).map(Target::Luxury).collect(),
+        },
         WorldReligion => s
             .religions()
             .iter()

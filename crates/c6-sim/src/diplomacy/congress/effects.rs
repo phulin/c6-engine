@@ -75,6 +75,13 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, winner: Resolution)
         _ => {}
     }
     w.edit_congress(|session| session.resolutions.push(winner));
+    // Promote the next order against the laws in force at this point
+    // in the agenda. A later district ban does not interrupt it.
+    if let Target::PowerPlant(plant) = winner.target
+        && winner.support
+    {
+        crate::economy::congress::ban_plant(r, w, plant);
+    }
     for layout in old {
         layout.rebuild(r, w);
     }

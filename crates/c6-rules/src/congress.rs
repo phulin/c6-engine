@@ -5,6 +5,7 @@ impl Ruleset {
     pub fn congress_luxuries(&self) -> impl Iterator<Item = ResourceKind> + '_ {
         self.distribution
             .iter()
+            .filter(|d| d.frequency > 0 || d.sea_frequency > 0)
             .map(|d| d.kind)
             .filter(|&k| self.resources[k.index()].class == crate::ResourceClass::Luxury)
     }

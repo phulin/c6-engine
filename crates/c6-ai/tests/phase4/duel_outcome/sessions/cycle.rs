@@ -1,0 +1,208 @@
+//! Stock ballot collection and removal effects on the two-seat map.
+use super::*;
+use c6_core::{EntityId, ResourceKind};
+
+fn submit(sim: &mut Simulator, id: PlayerId) {
+    checkpoint(sim, id, Command::Congress(SubmitTurn));
+    checkpoint(sim, id, Command::EndTurn);
+}
+
+fn strip(s: &mut GameState, kind: ResourceKind) {
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for index in 0..w.state().board().plot_count() {
+        let plot = PlotId::from_index(index);
+        if w.state().board().resource(plot) == Some(kind) {
+            w.set_resource(plot, ResourceKind::NONE);
+        }
+    }
+}
+
+fn open(mut s: GameState, turn: u32, seed: u64) -> Simulator {
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(turn);
+    *w.gameplay_rng() = StockRng::from_seed(seed);
+    congress::advance(&mut w, &mut vec![]);
+    assert_eq!(w.state().rng().gameplay.call_count(), 3);
+    restore(&s)
+}
+
+#[test]
+fn luxury_defaults_and_ties_keep_the_first_ballot_order_but_a_proposal_requires_live_resources() {
+    let r = stock_rules().0;
+    let mut s = opening();
+    let kinds: Vec<_> = r
+        .congress_luxuries()
+        .filter(|&k| {
+            (0..s.board().plot_count())
+                .any(|i| s.board().resource(PlotId::from_index(i)) == Some(k))
+        })
+        .collect();
+    assert!(kinds.len() >= 3);
+    // The first regular draw omits Luxury. Its validator has not run yet.
+    let mut sim = open(s, 121, 1);
+    assert!(!sim.state().congress().agenda.contains(&Issue::Luxury));
+    for actor in [A, B] {
+        submit(&mut sim, actor);
+    }
+    s = sim.snapshot();
+    strip(&mut s, kinds[0]);
+    let mut sim = open(s, 151, 0);
+    let targets: Vec<_> = kinds[1..].iter().copied().map(Target::Luxury).collect();
+    assert_eq!(view(&sim, A).congress_targets(Issue::Luxury), targets);
+    for actor in [A, B] {
+        submit(&mut sim, actor);
+    }
+    assert_eq!(sim.state().congress().outcome(targets[0]), Some(true));
+
+    // The last copy disappears before the repeat. The second draw can
+    // repeat the previous issue, and Qin can still vote for the lost kind.
+    s = sim.snapshot();
+    strip(&mut s, kinds[1]);
+    let mut sim = open(s, 181, 3);
+    assert_eq!(view(&sim, B).congress_targets(Issue::Luxury), targets);
+    assert!(
+        sim.validate(A, &ballot(Target::Luxury(kinds[0]), true))
+            .is_err()
+    );
+    for (actor, target) in [(A, targets[1]), (B, targets[0])] {
+        checkpoint(
+            &mut sim,
+            actor,
+            Command::Congress(VoteResolution {
+                choice: Resolution {
+                    target,
+                    support: false,
+                },
+                votes: 2,
+            }),
+        );
+        submit(&mut sim, actor);
+    }
+    assert_eq!(sim.state().congress().outcome(targets[0]), Some(false));
+    let decision = view(&sim, A)
+        .congress_review()
+        .find(|d| d.outcome.target == targets[0])
+        .unwrap();
+    assert_eq!(decision.totals(), (0, 4));
+    s = sim.snapshot();
+    for &kind in &kinds[2..] {
+        strip(&mut s, kind);
+    }
+    let mut sim = open(s, 211, 3);
+    assert!(!sim.state().congress().agenda.contains(&Issue::Luxury));
+    for actor in [A, B] {
+        submit(&mut sim, actor);
+    }
+    assert_eq!(sim.state().congress().outcome(targets[0]), None);
+}
+
+#[test]
+fn plant_ban_discards_build_and_repair_credit_and_promotes_the_next_order_in_agenda_order() {
+    let (r, i) = stock_rules();
+    for repair in [false, true] {
+        let mut s = opening();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_world_era(Era::Modern);
+        w.set_turn(300);
+        w.set_active_player(B);
+        let city = capital(w.state(), B);
+        let plot = nearby(w.state(), city, 1, 1);
+        let rt = SimRuntime::rebuild(w.state());
+        for item in [
+            ProductionItem::District {
+                kind: i.industrial_zone,
+                plot,
+            },
+            ProductionItem::Building(i.workshop),
+            ProductionItem::Building(i.factory),
+        ] {
+            economy::complete_item(r, &mut w, &rt, city, item);
+        }
+        let build = ProductionItem::Building(i.coal_plant);
+        let item = if repair {
+            economy::complete_item(r, &mut w, &rt, city, build);
+            w.pillage_building(city, i.coal_plant);
+            ProductionItem::RepairBuilding(i.coal_plant)
+        } else {
+            build
+        };
+        w.player_mut(B)
+            .unwrap()
+            .insert_tech(r.building(i.coal_plant).prereq_tech.unwrap());
+        let mut sim = restore(&s);
+        checkpoint(
+            &mut sim,
+            B,
+            Command::City(CityOrder::SetProduction { city, item }),
+        );
+        let monument = ProductionItem::Building(i.monument);
+        checkpoint(
+            &mut sim,
+            B,
+            Command::City(CityOrder::QueueProduction {
+                city,
+                item: monument,
+            }),
+        );
+        let mut s = sim.snapshot();
+        let mut w = s.world_mut(&mut log);
+        w.edit_city(city, |c| {
+            c.queue[0].progress = 123;
+            c.queue[0].fraction = 12;
+        });
+        assert_eq!(
+            w.state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .construction_plot(i.coal_plant),
+            Some(plot)
+        );
+        w.set_active_player(A);
+        w.set_turn(301);
+        w.edit_congress(|c| c.agenda = vec![Issue::GlobalEnergyTreaty, Issue::UrbanDevelopment]);
+        let mut sim = restore(&s);
+        for actor in [A, B] {
+            checkpoint(
+                &mut sim,
+                actor,
+                ballot(Target::PowerPlant(i.coal_plant), true),
+            );
+            checkpoint(
+                &mut sim,
+                actor,
+                ballot(Target::District(i.city_center), false),
+            );
+        }
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(c.queue[0].item, monument);
+        assert_eq!(c.construction_plot(i.coal_plant), None);
+        assert_eq!(c.has_building(i.coal_plant), repair);
+        assert!(!c.suspended.iter().any(|o| o.item == item));
+        assert!(economy::can_produce(r, sim.state(), city, item).is_err());
+
+        let mut s = sim.snapshot();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(331);
+        w.edit_congress(|c| c.agenda = vec![Issue::TradeTreaty]);
+        let mut sim = restore(&s);
+        for actor in [A, B] {
+            submit(&mut sim, actor);
+        }
+        let mut s = sim.snapshot();
+        s.world_mut(&mut log).set_active_player(B);
+        let mut sim = restore(&s);
+        checkpoint(
+            &mut sim,
+            B,
+            Command::City(CityOrder::SetProduction { city, item }),
+        );
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(c.queue[0].cost, r.building(i.coal_plant).cost * 100);
+        assert!(!c.queue[0].has_progress());
+        assert_eq!(c.construction_plot(i.coal_plant), Some(plot));
+    }
+}

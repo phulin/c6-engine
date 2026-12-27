@@ -226,3 +226,6 @@ fn selections_stay_out_of_the_tally_and_remain_editable_until_the_segment_ends()
         (2, 0)
     );
 }
+
+#[path = "cycle.rs"]
+mod cycle;

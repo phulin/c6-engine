@@ -228,6 +228,10 @@ pub(crate) fn advance_with_rules(
     }
     let mut selection = agenda::select(rules, world);
     selection.extend(competitions::propose(rules, world));
+    if selection.contains(&Issue::Luxury) && world.state().congress().luxury_targets.is_none() {
+        let kinds = targets::map_luxuries(rules, world.state()).collect();
+        world.edit_congress(|session| session.luxury_targets = Some(kinds));
+    }
     world.edit_congress(|session| {
         // Regular stage one removes old, failed and completed discussions.
         // A still-running proposal continues to reserve the sender/target pair.

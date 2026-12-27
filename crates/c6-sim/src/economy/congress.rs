@@ -65,18 +65,41 @@ pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: Product
     }
 }
 
-/// The individual building ban interrupts ongoing construction. A change
-/// to the favored production yield reprices units, preserving invested work.
+/// XP2 SetCityProductionBanned only visits cities constructing this
+/// building now. RemoveBuilding clears the site and the entire progress
+/// account, including the initial repair credit on a pillaged plant.
+pub(crate) fn ban_plant(r: &CompiledRules, w: &mut WorldMut<'_>, plant: BuildingKind) {
+    let matches_plant = |item| matches!(item, ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) if k == plant);
+    let cities: Vec<_> = w
+        .state()
+        .cities()
+        .iter()
+        .filter_map(|(id, c)| {
+            (c.active_order().is_some_and(|o| matches_plant(o.item))
+                && banned(r, w.state(), c.owner, plant))
+            .then_some(id)
+        })
+        .collect();
+    for id in cities {
+        w.edit_city(id, |c| {
+            if c.has_building(plant) {
+                c.repair_plots.retain(|&(k, _)| k != plant);
+                c.full_cost_repairs.insert(plant.index());
+            } else {
+                c.building_plots.retain(|&(k, _)| k != plant);
+            }
+        });
+        super::queue::retain_orders(w, id, |o| !matches_plant(o.item));
+        super::queue::activate_front(r, w, id);
+    }
+}
+
+/// A change to the favored production yield reprices units, preserving invested work.
 pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &[Resolution]) {
     let changed = previous
         .iter()
         .chain(&w.state().congress().resolutions)
-        .any(|x| {
-            matches!(
-                x.target,
-                Target::Cost(UnitCost::Production) | Target::PowerPlant(_)
-            )
-        });
+        .any(|x| matches!(x.target, Target::Cost(UnitCost::Production)));
     if !changed {
         return;
     }
@@ -88,8 +111,6 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
         .collect();
     for id in cities {
         let city = w.state().cities().get(id).unwrap();
-        let owner = city.owner;
-        let front = city.queue[0];
         let mut prices = Vec::new();
         for (index, o) in city.queue.iter().enumerate() {
             if o.item.unit().is_some() {
@@ -105,16 +126,6 @@ pub(crate) fn update_orders(r: &CompiledRules, w: &mut WorldMut<'_>, previous: &
                     c.queue[i].cost = cost;
                 }
             });
-        }
-        if let ProductionItem::Building(b) = front.item
-            && w.state().congress().outcome(Target::PowerPlant(b)) == Some(true)
-            && banned(r, w.state(), owner, b)
-        {
-            super::queue::suspend(w, id, front);
-            w.edit_city(id, |c| {
-                c.queue.remove(0);
-            });
-            super::queue::activate_front(r, w, id);
         }
     }
 }

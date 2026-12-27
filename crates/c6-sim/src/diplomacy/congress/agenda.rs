@@ -28,7 +28,15 @@ pub(super) fn select(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Issue> {
         (MilitaryAdvisory, Medieval, Atomic),
     ];
     possible.retain(|&(issue, lo, hi)| {
-        era >= lo && era <= hi && !super::targets::all(r, w.state(), issue).is_empty()
+        // CanUseResolutions filters the draw before the individual
+        // validators populate targets for the selected issues.
+        era >= lo
+            && era <= hi
+            && match issue {
+                Luxury => super::targets::map_luxuries(r, w.state()).next().is_some(),
+                WorldReligion => !w.state().religions().is_empty(),
+                _ => true,
+            }
     });
     let count = possible.len().min(3);
     let mut agenda = Vec::with_capacity(3);

@@ -150,6 +150,9 @@ pub struct Congress {
     pub review: Review,
     pub next_session: u32,
     pub agenda: Vec<Issue>,
+    /// Stock Luxury validation remembers the map on its first appearance.
+    /// Later sessions still check the live map for proposal eligibility.
+    pub luxury_targets: Option<Vec<c6_core::ResourceKind>>,
     pub ballots: Vec<(PlayerId, Vote)>,
     pub resolutions: Vec<Resolution>,
     pub competitions: Vec<Competition>,
