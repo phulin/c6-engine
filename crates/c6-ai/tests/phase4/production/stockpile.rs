@@ -417,3 +417,44 @@ fn upgrade_requires_iron_for_each_member_of_the_formation() {
 
 #[path = "strategic.rs"]
 mod strategic;
+
+#[test]
+fn keshig_requires_mongolian_unlock_stirrups_and_ten_horses_then_reserves_at_the_front() {
+    let (r, i) = stock_rules();
+    let k = r
+        .units
+        .iter()
+        .find(|u| u.key == "mongolian_keshig")
+        .unwrap()
+        .kind;
+    let item = Train(k);
+    for (own, tech, horses, legal) in [
+        (false, true, 10, false),
+        (true, false, 10, false),
+        (true, true, 9, false),
+        (true, true, 10, true),
+    ] {
+        let (mut sim, city) = setup(|w, _| {
+            let mut p = w.player_mut(A).unwrap();
+            if own {
+                p.set_leader(Some(c6_rules::Leader::GenghisKhan));
+                p.unique_units_mut().insert(k.index());
+            }
+            if tech {
+                p.insert_tech(i.stirrups);
+            }
+            p.strategic_stock_mut()[i.horses.index()] = horses;
+            p.set_gold(100_000);
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.producible_items(city).contains(&item), legal);
+        assert_eq!(v.gold_purchase_cost(city, item).is_some(), legal);
+        let cmd = Command::City(CityOrder::SetProduction { city, item });
+        assert_eq!(sim.execute(A, cmd).is_ok(), legal);
+        if legal {
+            assert_eq!(balance(&sim, i.horses), (10, 0));
+            assert_eq!(credit(&mut sim, city, 100), None);
+            assert_eq!(balance(&sim, i.horses), (0, 0));
+        }
+    }
+}

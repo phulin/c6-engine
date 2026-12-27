@@ -195,6 +195,20 @@ fn siege_support_is_class_and_wall_tier_specific_in_forecast_and_execution() {
     }
 }
 
+pub(super) fn capture_seed(mode: AttackMode, roll: u32) -> c6_core::StockRng {
+    (1..=10000)
+        .map(c6_core::StockRng::from_seed)
+        .find(|&seed| {
+            let mut rng = seed;
+            rng.below(12);
+            if mode == AttackMode::Melee {
+                rng.below(12);
+            }
+            rng.below(100) == roll
+        })
+        .unwrap()
+}
+
 #[path = "combat/england.rs"]
 mod england;
 #[path = "combat/ground.rs"]
@@ -215,6 +229,8 @@ mod land_promotions;
 #[path = "combat/suzerains.rs"]
 mod suzerains;
 
+#[path = "combat/mongolia.rs"]
+mod mongolia;
 #[path = "combat/naval_promotions.rs"]
 mod naval_promotions;
 

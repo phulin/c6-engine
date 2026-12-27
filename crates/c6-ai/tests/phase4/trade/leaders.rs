@@ -361,3 +361,36 @@ fn eleanor_gets_dockyard_training_and_foreign_base_yields_without_victoria_grant
         );
     });
 }
+
+#[test]
+fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
+    let (mut sim, (dest, trader)) = scenario(&[PlayerKind::Major; 3], |w| {
+        choose(w, Leader::GenghisKhan);
+        let (_, dest, trader) = setup(w, 8);
+        found(w, B, 13);
+        found(w, C, 20);
+        w.set_met(A, C);
+        (dest, trader)
+    });
+    send(&mut sim, trader, dest);
+    let mut s = sim.snapshot();
+    let scores = |s: &GameState| {
+        [B, C].map(|target| {
+            c6_sim::diplomacy::intelligence::visibility(stock_rules().0, s, A, target)
+        })
+    };
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    economy::trade::cancel_routes_between(&mut w, A, B);
+    assert_eq!(scores(w.state()), [1, 0]);
+    w.transfer_city(dest, C);
+    assert_eq!(scores(w.state()), [0, 1]);
+    let second = found(&mut w, C, 16);
+    w.edit_city(second, |city| {
+        city.trading_posts.insert(A.index());
+    });
+    assert_eq!(scores(w.state()), [0, 1]);
+    w.transfer_city(dest, B);
+    let saved = serde_json::to_vec(w.state()).unwrap();
+    assert_eq!(scores(&serde_json::from_slice(&saved).unwrap()), [1, 1]);
+}

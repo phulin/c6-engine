@@ -1,5 +1,4 @@
 use super::*;
-use c6_core::StockRng;
 use c6_rules::MilitaryFormation::{Army, Corps, Single};
 use c6_sim::combat::CapturePreview;
 
@@ -55,17 +54,6 @@ fn preview(sim: &Simulator, a: UnitId) -> Option<CapturePreview> {
         .capture
 }
 
-fn seed_for(roll: u32) -> StockRng {
-    (1..=10000)
-        .map(StockRng::from_seed)
-        .find(|&seed| {
-            let mut rng = seed;
-            rng.below(12);
-            rng.below(100) == roll
-        })
-        .unwrap()
-}
-
 #[test]
 fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll() {
     // A Sea Dog has 40 melee and 55 ranged, a Frigate has 45 melee and 55 ranged.
@@ -96,7 +84,7 @@ fn prize_ships_uses_the_strongest_weapon_against_melee_with_inclusive_stock_roll
             },
         );
         let mut state = sim.snapshot();
-        let seed = seed_for(roll);
+        let seed = capture_seed(AttackMode::Ranged, roll);
         *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = seed;
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         assert_eq!(
@@ -141,7 +129,7 @@ fn surviving_nau_charges_transfer_to_the_new_prize_without_its_owner_unlock() {
         w.edit_unit(b, |u| u.charges = 1)
     });
     let mut s = sim.snapshot();
-    *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = seed_for(50);
+    *s.world_mut(&mut DeltaLog::new()).gameplay_rng() = capture_seed(AttackMode::Ranged, 50);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     sim.execute(A, fire(a)).unwrap();
     let s = sim.state();

@@ -7,6 +7,7 @@ pub(crate) fn populate(
     def: &mut LeaderDef,
     ids: StockIds,
     building: impl Fn(&str) -> c6_core::BuildingKind,
+    unit: impl Fn(&str) -> c6_core::UnitKind,
 ) {
     let grants = match def.leader {
         Leader::Victoria => vec![
@@ -76,7 +77,6 @@ pub(crate) fn populate(
     let production = Y::whole(0, 1, 0, 0, 0, 0);
     let gold = Y::whole(0, 0, 1, 0, 0, 0);
     let food = Y::whole(1, 0, 0, 0, 0, 0);
-    let cavalry = Any(vec![UnitClass(U::HeavyCavalry), UnitClass(U::LightCavalry)]);
     def.civilization_abilities = match def.civilization {
         C::Macedon => vec![
             ModifierDef::grant(CaptureEureka, HasDistrict(ids.encampment)),
@@ -622,7 +622,19 @@ pub(crate) fn populate(
             ]),
             10,
         )],
-        Leader::GenghisKhan => vec![combat(cavalry, 3)],
+        Leader::GenghisKhan => {
+            let cavalry = Any(vec![
+                PromotionClass(U::LightCavalry),
+                PromotionClass(U::HeavyCavalry),
+                UnitType(unit("mongolian_keshig")),
+            ]);
+            // Capture is attached directly. The strength modifier first grants
+            // an ability, so the recipient must also have a matching tag.
+            vec![
+                combat(All(vec![cavalry.clone(), CavalryAbilityClass]), 3),
+                ModifierDef::flag(crate::RuleFlag::CaptureCavalry, cavalry),
+            ]
+        }
         Leader::Matthias => vec![
             player(LeviedUpgradeDiscount, 75),
             combat(Levied, 5),

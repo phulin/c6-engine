@@ -398,6 +398,7 @@ pub enum RuleFlag {
     FirstDistrictReward,
     NoForeignLandTrade,
     TraderEmbark,
+    CaptureCavalry,
 }
 }
 

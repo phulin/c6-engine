@@ -1,5 +1,5 @@
 use super::*;
-use c6_core::{StockRng, Yields};
+use c6_core::Yields;
 use c6_rules::{GreatPersonClass, Leader};
 use c6_state::ProductionItem::{self, Building, District};
 
@@ -208,19 +208,6 @@ fn only_active_sites_allow_production_and_trait_precedes_engineer_restrictions()
     }
 }
 
-fn seed_with_capture_roll(value: u32) -> StockRng {
-    for seed in 1..=10000 {
-        let rng = StockRng::from_seed(seed);
-        let mut test = rng;
-        test.below(12);
-        test.below(12);
-        if test.below(100) == value {
-            return rng;
-        }
-    }
-    panic!("roll not found");
-}
-
 #[test]
 fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants() {
     let ids = stock_rules().1;
@@ -252,7 +239,8 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
         });
         // Let the research and recruitment shuffles finish before selecting the combat draw.
         let mut state = sim.snapshot();
-        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = seed_with_capture_roll(roll);
+        *state.world_mut(&mut DeltaLog::new()).gameplay_rng() =
+            super::combat::capture_seed(AttackMode::Melee, roll);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
         let mut rng = sim.state().rng().gameplay;
         rng.below(12);

@@ -533,7 +533,7 @@ pub fn apply_unit_attack(
         // An air pillage sets the location but has no defending combat member.
         CombatTarget::Location(_) => None,
     };
-    let mut victory = false;
+    let mut advance_won = false;
     let advance = advance::Advance::new(rules, world.state(), runtime, plan);
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
@@ -566,6 +566,10 @@ pub fn apply_unit_attack(
             let attacker = s.units().get(plan.attacker).unwrap();
             let defender = s.units().get(def_id).unwrap();
             let defeated = primary_hit >= i32::from(defender.hp);
+            if !defeated && nums.defender_damage >= i32::from(defender.hp) {
+                // Blocked retreat can turn a surviving hit into a capture.
+                nums.capture = capture::preview(rules, s, attacker, defender);
+            }
             let (atk_xp, def_xp) = if is_air {
                 (exchange.attacker_xp, exchange.defender_xp)
             } else {
@@ -683,6 +687,7 @@ pub fn apply_unit_attack(
                     plan.attacker,
                 );
             }
+            advance_won = defeated;
             if def_remaining_hp <= 0 {
                 crate::progression::ages::quests::kill(
                     rules,
@@ -693,7 +698,18 @@ pub fn apply_unit_attack(
                 );
                 if let Some(kind) = capture::roll(rules, world, plan.attacker, def_id, nums.capture)
                 {
-                    crate::movement::capture::convert(rules, world, plan.attacker, def_id, kind);
+                    let placed = crate::movement::capture::convert(
+                        rules,
+                        world,
+                        plan.attacker,
+                        def_id,
+                        kind,
+                    );
+                    // A captured combat unit occupies the destination before
+                    // advance. A Builder conversion leaves room for the winner.
+                    if placed.is_some() && rules.unit(kind).is_combat() {
+                        advance_won = false;
+                    }
                 } else {
                     world.remove_unit(def_id);
                 }
@@ -708,7 +724,6 @@ pub fn apply_unit_attack(
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }
-            victory = defeated;
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot).unwrap();
@@ -794,7 +809,7 @@ pub fn apply_unit_attack(
                 && let CombatTarget::District(id) = plan.target
             {
                 conquest::take_district(rules, world, runtime, plan.attacker, id);
-                victory = true;
+                advance_won = true;
             }
             if plan.mode == AttackMode::Melee
                 && !attacker_killed
@@ -802,7 +817,7 @@ pub fn apply_unit_attack(
                 && world.state().cities().get(city_id).unwrap().hp <= 0
             {
                 city_captured = conquest::take_city(rules, world, runtime, plan.attacker, city_id);
-                victory = city_captured.is_some()
+                advance_won = city_captured.is_some()
                     || rules
                         .unit(world.state().units().get(plan.attacker).unwrap().kind)
                         .domain
@@ -811,7 +826,7 @@ pub fn apply_unit_attack(
         }
     }
 
-    let claimed_village = advance.resolve(rules, world, runtime, victory);
+    let claimed_village = advance.resolve(rules, world, runtime, advance_won);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
         if let Some((defender, to)) = retreat {

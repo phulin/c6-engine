@@ -76,6 +76,7 @@ pub enum Predicate {
     Settler,
     MilitaryUnit,
     MilitaryAbilityClass,
+    CavalryAbilityClass,
     HasGovernor,
     EstablishedTitles(u8),
     EstablishedGovernor(crate::GovernorKind),

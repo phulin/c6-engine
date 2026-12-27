@@ -47,12 +47,14 @@ pub(crate) fn convert(
     captor: UnitId,
     captive: UnitId,
     kind: c6_core::UnitKind,
-) {
+) -> Option<UnitId> {
     let id = replace_as(r, w, captor, captive, Some(kind), |_, _| {});
     let u = w.state().units().get(id).unwrap();
     if !super::placement::valid_at(r, w.state(), u, u.plot) {
         w.remove_unit(id);
+        return None;
     }
+    Some(id)
 }
 
 fn replace_as(

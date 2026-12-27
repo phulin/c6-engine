@@ -429,7 +429,9 @@ pub(super) fn unit_strength_q8(
     total += matchup(def, opp_def, site_penalty, attacking, method);
     // Hold the Line attaches the same cavalry counter to adjacent friendly
     // units outside the anti-cavalry promotion class.
-    if def.promotion_class != UnitClass::AntiCavalry && opp_def.is_some_and(cavalry_tag) {
+    if def.promotion_class != UnitClass::AntiCavalry
+        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_opponent)
+    {
         for p in state
             .board()
             .geometry()
@@ -600,11 +602,6 @@ pub(super) fn strike_bonus(rules: &CompiledRules, state: &GameState, city_id: Ci
     )
 }
 
-fn cavalry_tag(def: &c6_rules::UnitDef) -> bool {
-    def.flags.ranged_cavalry
-        || matches!(def.class, UnitClass::LightCavalry | UnitClass::HeavyCavalry)
-}
-
 /// Unit-only strength modifiers also apply in neutral combat comparisons.
 pub(super) fn matchup(
     def: &c6_rules::UnitDef,
@@ -614,7 +611,9 @@ pub(super) fn matchup(
     method: AttackMode,
 ) -> i32 {
     let mut total = 0;
-    if def.class == UnitClass::AntiCavalry && opp_def.is_some_and(cavalry_tag) {
+    if def.class == UnitClass::AntiCavalry
+        && opp_def.is_some_and(c6_rules::UnitDef::cavalry_opponent)
+    {
         total += 10;
     }
     if matches!(def.promotion_class, UnitClass::Melee | UnitClass::Nihang)

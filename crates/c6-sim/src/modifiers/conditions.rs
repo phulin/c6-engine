@@ -632,14 +632,20 @@ pub fn predicate_matches(
                                 .is_some_and(|p| state.sees_resource(p, res)))
                 })
         }),
-        Predicate::MilitaryAbilityClass => ctx
+        Predicate::CavalryAbilityClass | Predicate::MilitaryAbilityClass => ctx
             .target_unit_kind
             .or_else(|| {
                 ctx.unit
                     .and_then(|id| state.units().get(id))
                     .map(|u| u.kind)
             })
-            .is_some_and(|k| rules.unit(k).military_ability_class()),
+            .is_some_and(|k| {
+                if matches!(pred, Predicate::CavalryAbilityClass) {
+                    rules.unit(k).cavalry_ability_class()
+                } else {
+                    rules.unit(k).military_ability_class()
+                }
+            }),
         // AdjustCityAllMilitaryUnitsProduction excludes only civilian
         // formations. Support units qualify even with zero combat strength.
         Predicate::MilitaryUnit => ctx

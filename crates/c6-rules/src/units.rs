@@ -4,6 +4,21 @@ use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags}
 use c6_core::UnitKind;
 
 impl UnitDef {
+    /// OPPONENT_IS_CAVALRY_UNIT_REQUIREMENTS uses promotion classes for
+    /// mounted melee and a tag for ranged cavalry, including other civs' units.
+    pub fn cavalry_opponent(&self) -> bool {
+        self.flags.ranged_cavalry
+            || matches!(
+                self.promotion_class,
+                UnitClass::LightCavalry | UnitClass::HeavyCavalry
+            )
+    }
+
+    /// Ability grants check unit tags, unlike a promotion-class test.
+    pub fn cavalry_ability_class(&self) -> bool {
+        self.cavalry_opponent() && !self.flags.chariot_only
+    }
+
     /// Unit::Manager::GetEra uses the prerequisite's collection index, but
     /// falls back to the one-based start chronology as a zero-based index.
     pub fn training_era(&self, start: Era) -> Era {
@@ -266,7 +281,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(102, "korean_hwacha", "Korean Hwacha", Land, LandCombat, Ranged, Tech("gunpowder"), 250, 2, 2, 3, 45, 60, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "machine_gun", [can_attack_after_moving, unique], Ranged);
     unit!(103, "scottish_highlander", "Scottish Highlander", Land, LandCombat, Recon, Tech("rifling"), 380, 3, 2, 5, 50, 65, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "spec_ops", [exerts_zoc, can_attack_after_moving, unique], Ranged);
     unit!(104, "de_zeven_provincien", "De Zeven Provincien", Sea, Naval, NavalRanged, Tech("square_rigging"), 280, 4, 2, 5, 50, 60, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "lasers", "battleship", [exerts_zoc, can_attack_after_moving, can_enter_ocean, unique]);
-    unit!(105, "mongolian_keshig", "Mongolian Keshig", Land, LandCombat, Ranged, Tech("stirrups"), 160, 4, 2, 3, 35, 45, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
+    unit!(105, "mongolian_keshig", "Mongolian Keshig", Land, LandCombat, Ranged, Tech("stirrups"), 160, 4, 2, 3, 35, 45, 0, 2, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
     unit!(106, "georgian_khevsureti", "Georgian Khevsureti", Land, LandCombat, Melee, Tech("military_tactics"), 160, 2, 2, 3, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "replaceable_parts", "musketman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(107, "mapuche_malon_raider", "Mapuche Malon Raider", Land, LandCombat, LightCavalry, Tech("gunpowder"), 230, 4, 2, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "cavalry", [advanced_pillaging, exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!(108, "cree_okihtcitaw", "Cree Okihtcitaw", Land, LandCombat, Recon, Start, 40, 3, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "ranger", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
@@ -317,8 +332,8 @@ pub(crate) fn install(r: &mut Ruleset) {
             "english_seadog" => Some(crate::CombatCapture::Original),
             _ => None,
         };
-        // ABILITY_IGNORE_ZOC covers CLASS_NAVAL_RAIDER and CLASS_LONGSHIP.
-        if unit.promotion_class == UnitClass::NavalRaider || unit.key == "norwegian_longship" {
+        // All ranged cavalry share ABILITY_IGNORE_ZOC, including the Keshig.
+        if unit.flags.ranged_cavalry || unit.promotion_class == UnitClass::NavalRaider || unit.key == "norwegian_longship" {
             unit.flags.ignores_zoc = true;
         }
         if unit.key=="macedonian_hypaspist" {

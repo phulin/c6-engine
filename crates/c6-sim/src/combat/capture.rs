@@ -23,9 +23,15 @@ pub(super) fn preview(
     a: &Unit,
     b: &Unit,
 ) -> Option<CapturePreview> {
-    let kind = match r.unit(a.kind).combat_capture? {
-        c6_rules::CombatCapture::Original => b.kind,
-        c6_rules::CombatCapture::Replace(kind) => kind,
+    let kind = match r.unit(a.kind).combat_capture {
+        Some(c6_rules::CombatCapture::Original) => b.kind,
+        Some(c6_rules::CombatCapture::Replace(kind)) => kind,
+        None if r.unit(b.kind).cavalry_opponent()
+            && modifiers::has_ability(r, s, a, c6_rules::RuleFlag::CaptureCavalry) =>
+        {
+            b.kind
+        }
+        None => return None,
     };
     if r.unit(a.kind).domain != r.unit(b.kind).domain
         || !r.unit(b.kind).is_combat()

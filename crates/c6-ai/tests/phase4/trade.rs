@@ -319,13 +319,23 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
             .set_leader(Some(c6_rules::Leader::GenghisKhan));
         setup(w, 8)
     });
+    let visibility = |sim: &Simulator| {
+        PlayerView::from_simulator(sim, A)
+            .unwrap()
+            .diplomatic_visibility(B)
+    };
+    assert_eq!(visibility(&sim), Some(0));
     send(&mut sim, trader, dest);
     assert_eq!(income(&sim, start).gold, 400);
+    assert_eq!(visibility(&sim), Some(2));
     sim.execute(
         A,
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
     )
     .unwrap();
+    // War recalls the Trader but the inactive destination post still
+    // supplies Mongolian intelligence.
+    assert_eq!(visibility(&sim), Some(1));
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 5);
     assert!(
         sim.state()
