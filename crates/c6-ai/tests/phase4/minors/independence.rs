@@ -205,7 +205,9 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
         let target = found(w, A, 3);
         found(w, B, 21);
         let home = found(w, C, 8);
-        spawn(w, A, ids.builder, 7);
+        // Keep sight of the Free City without offering its marching
+        // swordsmen a nearby capture before the city attack node.
+        spawn(w, A, ids.builder, 9);
         let force = c6_state::entities::FreeCity {
             roster: vec![spawn(w, C, ids.swordsman, 4), spawn(w, C, ids.swordsman, 5)],
             walls: vec![ids.ancient_walls],

@@ -364,7 +364,7 @@ impl MinorSeat {
                     true,
                 )
             } else {
-                let Some(path) = q.route(id, order.destination) else {
+                let Some(path) = q.ordered_route(id, order.destination) else {
                     continue;
                 };
                 let Some(stop) = path.last() else { continue };

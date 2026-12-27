@@ -117,18 +117,12 @@ fn chase_uses_last_reachable_map_target_and_fortifies_in_weapon_range() {
         let expected = if ranged {
             MovementOrder::FortifyUnit { unit }
         } else {
-            // The first open reachable space can be off-axis. Pick by
-            // planner order rather than assuming a straight-line advance.
-            let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let destination = v
-                .spatial_queries()
-                .reach(unit, 1)
-                .iter()
-                .find(|a| a.can_stop && v.distance(a.plot, plot(12)) == 1)
-                .unwrap()
-                .plot;
-            assert!(v.distance(destination, plot(8)) > 1);
-            MovementOrder::AttackMove { unit, destination }
+            // The east neighbor is already in range for one movement
+            // point. The two-step flank cannot precede it in PathCost order.
+            MovementOrder::AttackMove {
+                unit,
+                destination: plot(11),
+            }
         };
         assert_eq!(command, Command::Movement(expected));
         sim.execute(C, command).unwrap();

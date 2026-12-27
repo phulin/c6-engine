@@ -93,9 +93,12 @@ impl MinorSeat {
                     plot,
                 }));
             } else if goal == Objective::Attack {
-                command = advance(&mut self.routes, v, q, u, mode, range, plot);
-                if let Some(from) = command.as_ref().and_then(PendingStep::destination) {
+                command = advance(v, q, u, mode, range, plot);
+                if let Some(from) = command.as_ref().and_then(PendingStep::destination)
+                    && let Some(target) = v.visible_target(mode, plot)
+                {
                     self.activation.queue(PendingStep::RampageAttack {
+                        target,
                         unit: PendingActor::for_unit(v, &self.operations, id),
                         from,
                         plot,
@@ -107,12 +110,7 @@ impl MinorSeat {
                     command = act_on_tile(v, targets, id, target);
                 }
             } else {
-                let in_reach = q.reach(id, 2).iter().any(|a| a.plot == plot && a.can_stop);
-                let path = if in_reach {
-                    q.take_path_to(id, plot)
-                } else {
-                    self.routes.path(q, u, Some(plot))
-                };
+                let path = q.ordered_route(id, plot);
                 if let Some(path) = path {
                     command = movement(v, u, path);
                     if command.is_some()
@@ -233,12 +231,11 @@ fn select(
         let available = match goal {
             Objective::Attack => {
                 (d <= range && v.can_attack(u.id, mode, p))
-                    || !q.attack_origins(u.id, mode, p, 2).is_empty()
+                    || !q.planned_positions(u.id, mode, p, false).is_empty()
             }
             Objective::PassiveDistrict => false,
-            Objective::Capture | Objective::Occupy(_) => {
-                d == 0 || q.reach(u.id, 2).iter().any(|a| a.plot == p && a.can_stop)
-            }
+            Objective::Capture => !q.planned_positions(u.id, mode, p, true).is_empty(),
+            Objective::Occupy(_) => d == 0 || q.planner_can_reach(u.id, p, 2, 0, false),
         };
         let key = (!available, d, p);
         if best.is_none_or(|(old, _)| key < old) {
@@ -249,7 +246,6 @@ fn select(
 }
 
 fn advance(
-    routes: &mut routes::Routes,
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
@@ -258,39 +254,28 @@ fn advance(
     plot: PlotId,
 ) -> Option<Command> {
     if mode == AttackMode::Melee {
-        let origins = q.attack_origins(u.id, mode, plot, 2);
-        let mut candidates = [PlotId::NONE; 6];
-        candidates[..origins.len()].copy_from_slice(origins);
-        let stop = q
-            .reach(u.id, 2)
-            .iter()
-            .filter(|a| a.can_stop && candidates.contains(&a.plot))
-            .min_by_key(|a| {
-                (
-                    a.turn,
-                    std::cmp::Reverse(a.remaining),
-                    v.distance(u.plot, a.plot),
-                )
-            })
-            .map(|a| a.plot)
-            .or_else(|| approach(routes, v, q, u, plot, &[]))?;
-        return movement(v, u, q.take_path_to(u.id, stop)?);
+        // MoveTo(0x10) picks the approach with the actual destination's
+        // control exemption. Split off combat to revalidate after movement.
+        let (_, prefix) = q.attack_route(u.id, plot)?.split_last()?;
+        return movement(v, u, prefix);
     }
     // ExecuteAttack only repositions a ranged attacker outside weapon range.
     if v.distance(u.plot, plot) <= range {
         return None;
     }
     if let Some(stop) = q
-        .reach(u.id, 1)
+        .planning_reach(u.id)
         .iter()
-        .find(|a| a.can_stop && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range)
+        .find(|a| {
+            a.turn == 0 && a.can_stop && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range
+        })
         .map(|a| a.plot)
     {
-        return movement(v, u, q.take_path_to(u.id, stop)?);
+        return movement(v, u, q.ordered_route(u.id, stop)?);
     }
     for p in v.ring(plot, range.max(1) as u16) {
         if v.is_discovered(p)
-            && let Some(path) = q.route(u.id, p)
+            && let Some(path) = q.ordered_route(u.id, p)
         {
             return movement(v, u, path);
         }

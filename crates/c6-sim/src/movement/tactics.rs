@@ -7,6 +7,7 @@ mod routing;
 pub use reach::ReachPlan;
 pub use routing::ObservedStop;
 mod occupation;
+mod planning;
 use super::{
     Arrival, NavView,
     frontier::{Frontiers, borders_fog},
@@ -17,6 +18,7 @@ use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
 use c6_state::{GameState, Unit};
+pub use planning::PlannedPosition;
 
 /// The occupant must vacate the firing position or participate in a legal
 /// swap before the attacker can fire. Recheck after every command.
@@ -36,6 +38,7 @@ pub struct SpatialScratch {
     frontiers: Frontiers,
     origins: Vec<PlotId>,
     positions: Vec<AttackPosition>,
+    planned: Vec<PlannedPosition>,
     danger: Vec<u16>,
     attackers: Vec<u32>,
     threats: Vec<(PlayerId, UnitId)>,
@@ -55,6 +58,7 @@ pub struct SpatialQueries<'a> {
     actor: PlayerId,
     scratch: SpatialScratch,
     last_path: Option<UnitId>,
+    planned: Option<(UnitId, u32)>,
     indexed_reach: bool,
     last_reach: Option<(UnitId, u32)>,
     next_activation: bool,
@@ -89,6 +93,7 @@ impl<'a> SpatialQueries<'a> {
             actor,
             scratch,
             last_path: None,
+            planned: None,
             indexed_reach: false,
             last_reach: None,
             next_activation: false,

@@ -305,3 +305,6 @@ fn civilian_capture_beyond_one_step_uses_the_attack_enabled_destination() {
     assert!(sim.state().units().get(victim).is_none());
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(8));
 }
+
+#[path = "pursuit.rs"]
+mod pursuit;

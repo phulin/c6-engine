@@ -1,0 +1,195 @@
+//! The combat planner uses formation movement with a two-turn budget and
+//! attack placement. Its discovery order is independent of MoveTo routes.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+pub struct PlannedPosition {
+    pub plot: PlotId,
+    /// One-based, including a possible delay after a second-turn move.
+    pub turn: u32,
+    pub occupant: Option<UnitId>,
+}
+
+impl SpatialQueries<'_> {
+    fn plan(&mut self, u: &Unit) -> bool {
+        self.indexed_reach = false;
+        self.last_path = None;
+        self.last_reach = None;
+        if self.planned == Some((u.id, self.scratch.paths.generation)) {
+            return true;
+        }
+        self.observe();
+        if self.rules.unit(u.kind).domain == Domain::Air
+            || !search::run::<false>(
+                self.rules,
+                self.state,
+                &mut self.scratch.nav,
+                &mut self.scratch.paths,
+                u,
+                NavView::Observed(self.actor),
+                Target::Plan,
+                usize::MAX,
+            )
+        {
+            return false;
+        }
+        self.planned = Some((u.id, self.scratch.paths.generation));
+        true
+    }
+
+    /// Planning::Instance's available locations include the source and
+    /// attackable enemies. They cannot be used as executable move paths.
+    pub fn planning_reach(&mut self, unit: UnitId) -> &[Arrival] {
+        let Some(u) = self.own(unit) else { return &[] };
+        if !self.plan(u) {
+            return &[];
+        }
+        let radius = self.scratch.paths.results[0].remaining.q8() / 256 * 2;
+        let capacity = 1 + 3 * u64::from(radius) * u64::from(radius + 1);
+        let stops = &self.scratch.paths.results;
+        &stops[..stops.len().min(capacity as usize)]
+    }
+
+    pub fn planner_can_reach(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        turns: u32,
+        distance: u32,
+        needs_moves: bool,
+    ) -> bool {
+        if goal.index() >= self.state.board().plot_count() {
+            return false;
+        }
+        let g = self.state.board().geometry();
+        self.planning_reach(unit).iter().any(|a| {
+            a.turn < turns
+                && (distance == 0 || a.can_stop)
+                && (!needs_moves || !a.remaining.is_zero())
+                && g.distance(a.plot, goal) == distance
+        })
+    }
+
+    /// Civilian captures reserve the incoming edge's parent even for an
+    /// archer. Military attacks reserve that parent only for melee.
+    pub fn planned_positions(
+        &mut self,
+        unit: UnitId,
+        mode: AttackMode,
+        target: PlotId,
+        capture: bool,
+    ) -> &[PlannedPosition] {
+        let Some(u) = self.own(unit) else { return &[] };
+        if target.index() >= self.state.board().plot_count()
+            || !self
+                .state
+                .players()
+                .get(self.actor)
+                .is_some_and(|p| p.visible.contains(target.index()))
+            || !self.plan(u)
+        {
+            return &[];
+        }
+        let def = self.rules.unit(u.kind);
+        let map = self.state.board().geometry();
+        let melee = mode == AttackMode::Melee;
+        let range = if melee {
+            0
+        } else {
+            combat::observed_range(self.rules, self.state, self.runtime, u, mode, self.actor)
+        };
+        let radius = 2 * (self.scratch.paths.results[0].remaining.q8() / 256) + range;
+        if map.distance(u.plot, target) > radius
+            || !def.is_combat()
+            || capture && !def.can_capture_on_entry()
+        {
+            return &[];
+        }
+        let can_move_fire = combat::can_attack_after_moving(self.rules, self.state, u);
+        let paths = &self.scratch.paths;
+        let positions = &mut self.scratch.planned;
+        positions.clear();
+        for visit in &paths.visits {
+            let at = visit.at;
+            let (plot, delay) = if melee || capture {
+                if at.plot != target || at.embarked || visit.parent == target {
+                    continue;
+                }
+                (visit.parent, false)
+            } else {
+                if !visit.first
+                    || visit.defended
+                    || at.plot == target
+                    || at.embarked
+                    || map.distance(at.plot, target) > range
+                {
+                    continue;
+                }
+                (
+                    at.plot,
+                    at.remaining.is_zero() || at.plot != u.plot && !can_move_fire,
+                )
+            };
+            let Some(source) = paths.arrival(plot) else {
+                continue;
+            };
+            if source.unit_remaining.is_none() {
+                continue;
+            }
+            let occupant = if plot == u.plot {
+                None
+            } else {
+                self.runtime.units_at(plot).find(|&id| {
+                    self.state.units().get(id).is_some_and(|friend| {
+                        friend.owner == self.actor
+                            && self.rules.unit(friend.kind).formation == def.formation
+                    })
+                })
+            };
+            if occupant.is_some_and(|id| self.state.units().get(id).unwrap().movement.is_zero()) {
+                continue;
+            }
+            if !capture {
+                let mut preview = *u;
+                preview.plot = plot;
+                preview.embarked = source.embarked;
+                preview.has_moved = false;
+                preview.movement = super::super::allowance_in(
+                    self.rules,
+                    self.state,
+                    &preview,
+                    plot,
+                    source.embarked,
+                    NavView::Observed(self.actor),
+                );
+                preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
+                let approach =
+                    if u.escort.is_some() && source.land_remaining.is_none() && plot != u.plot {
+                        combat::Approach::Landed
+                    } else {
+                        combat::Approach::Projected
+                    };
+                if combat::prepare_attack_from(
+                    self.rules,
+                    self.state,
+                    self.runtime,
+                    self.actor,
+                    &preview,
+                    mode,
+                    target,
+                    approach,
+                )
+                .is_err()
+                {
+                    continue;
+                }
+            }
+            positions.push(PlannedPosition {
+                plot,
+                turn: at.turn + 1 + u32::from(delay),
+                occupant,
+            });
+        }
+        positions
+    }
+}

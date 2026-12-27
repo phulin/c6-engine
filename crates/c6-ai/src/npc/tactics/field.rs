@@ -214,7 +214,6 @@ fn chase_destination(
     // FindNearbyTarget overwrites the candidate on every successful two-
     // turn check. Targets are built in map order, independent of unit IDs.
     let mut best = None;
-    let mut bound = None;
     for enemy in &targets.enemies {
         let plot = enemy.plot;
         let distance = v.distance(u.plot, plot);
@@ -227,9 +226,7 @@ fn chase_destination(
         if distance == 0 {
             return Some(u.plot);
         }
-        if distance <= *bound.get_or_insert_with(|| q.step_bound(u.id, 2))
-            && q.can_reach_defender(u.id, plot, 2)
-        {
+        if q.can_reach_defender(u.id, plot, 2) {
             best = Some(plot);
         }
     }
@@ -243,7 +240,7 @@ fn chase_destination(
     if v.distance(u.plot, goal) <= range {
         return Some(u.plot);
     }
-    q.reach(u.id, 1)
+    q.planning_reach(u.id)
         .iter()
         .find(|a| a.can_stop && a.turn == 0 && v.distance(a.plot, goal) <= range)
         .map(|a| a.plot)

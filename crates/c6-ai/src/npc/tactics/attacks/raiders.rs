@@ -60,46 +60,43 @@ pub(super) fn entries(
         {
             continue;
         }
-        let Some(path) = q.route(u.id, e.plot) else {
-            continue;
-        };
-        let Some((end, prefix)) = path.split_last() else {
-            continue;
-        };
-        let origin = prefix.last().map_or(u.plot, |a| a.plot);
-        let next_turn = end.turn > 0;
-        if end.turn > 1
-            || end.embarked
-            || prefix.last().is_some_and(|a| !a.can_stop)
-            || origin == u.plot && next_turn
-            || origin != u.plot && (guard || !reposition || !next_turn && u.has_moved)
-        {
-            continue;
+        for pos in q.planned_positions(u.id, AttackMode::Melee, e.plot, true) {
+            let origin = pos.plot;
+            let next_turn = pos.turn > 1;
+            if pos.occupant.is_some_and(|id| match order {
+                RaidCity { units, .. } | FreeCityAssault { units, .. } => !units.contains(&id),
+                Relief { .. } => defense.is_none_or(|team| !team.contains(&id)),
+                _ => true,
+            }) || origin == u.plot && next_turn
+                || origin != u.plot && (guard || !reposition || !next_turn && u.has_moved)
+            {
+                continue;
+            }
+            let civilian = v.rules().unit(e.kind).formation == c6_rules::FormationClass::Civilian;
+            shots.push(Shot {
+                can_anchor: true,
+                mission: order.key(),
+                attack_turn: pos.turn,
+                occupant: pos.occupant,
+                guard,
+                max_hp: Unit::MAX_HP,
+                start: u.plot,
+                origin,
+                unit: u.id,
+                hp: u.hp,
+                target: CombatTarget::Unit(e.id),
+                target_plot: e.plot,
+                target_hp: e.hp,
+                mode: AttackMode::Melee,
+                damage: if civilian { 150 } else { i32::from(e.hp) },
+                barbarian: false,
+                priority: if civilian {
+                    Priority::BarbarianCapture
+                } else {
+                    Priority::Low
+                },
+            });
         }
-        let civilian = v.rules().unit(e.kind).formation == c6_rules::FormationClass::Civilian;
-        shots.push(Shot {
-            can_anchor: true,
-            mission: order.key(),
-            next_turn,
-            occupant: None,
-            guard,
-            max_hp: Unit::MAX_HP,
-            start: u.plot,
-            origin,
-            unit: u.id,
-            hp: u.hp,
-            target: CombatTarget::Unit(e.id),
-            target_plot: e.plot,
-            target_hp: e.hp,
-            mode: AttackMode::Melee,
-            damage: if civilian { 150 } else { i32::from(e.hp) },
-            barbarian: false,
-            priority: if civilian {
-                Priority::BarbarianCapture
-            } else {
-                Priority::Low
-            },
-        });
     }
 }
 

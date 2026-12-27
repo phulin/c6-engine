@@ -6,6 +6,7 @@ use std::cmp::Reverse;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Aim {
+    formation: pending::Formation,
     mission: Option<Mission>,
     unit: UnitId,
     start: PlotId,
@@ -17,9 +18,10 @@ struct Aim {
     occupant: Option<UnitId>,
 }
 
-impl From<&Shot> for Aim {
-    fn from(s: &Shot) -> Self {
+impl Aim {
+    fn new(v: &PlayerView<'_>, s: &Shot) -> Self {
         Self {
+            formation: pending::Formation::current(v, s.unit).expect("planned own unit"),
             unit: s.unit,
             mission: s.mission,
             start: s.start,
@@ -27,7 +29,7 @@ impl From<&Shot> for Aim {
             target: s.target_plot,
             defender: s.target,
             mode: s.mode,
-            next_turn: s.next_turn,
+            next_turn: s.attack_turn > 1,
             occupant: s.occupant,
         }
     }
@@ -81,7 +83,7 @@ pub(super) fn same_controller(
 }
 
 pub(super) enum Scope<'a> {
-    Field(&'a mut Recruitment),
+    Field,
     Nearby,
     Defense(&'a [UnitId]),
     Assault(&'a [UnitId]),
@@ -97,7 +99,7 @@ pub(super) fn collect(
     ops: &[NpcOperation],
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
-    mut scope: Scope<'_>,
+    scope: Scope<'_>,
 ) {
     let defense = matches!(scope, Scope::Defense(_));
     let units_only = matches!(scope, Scope::Nearby | Scope::Defense(_) | Scope::Assault(_));
@@ -173,17 +175,9 @@ pub(super) fn collect(
             {
                 continue;
             }
-            let origins = q.attack_positions(u.id, mode, p);
+            let origins = q.planned_positions(u.id, mode, p, false);
             if origins.is_empty() {
                 continue;
-            }
-            if !expedition
-                && def.range == 0
-                && let Scope::Field(r) = &mut scope
-            {
-                // Even poor odds can recruit a melee responder against a
-                // nearby second target. Preserve that fact before scoring.
-                r.0.push((u.id, p));
             }
             let Some(attack) = v.projected_attack(u.id, mode, p) else {
                 continue;
@@ -196,8 +190,8 @@ pub(super) fn collect(
                 if !full_team && shot.priority > *tier {
                     continue;
                 }
-                if pos.next_turn && origin == u.plot
-                    || !pos.next_turn && origin != u.plot && u.has_moved
+                if pos.turn > 1 && origin == u.plot
+                    || pos.turn == 1 && origin != u.plot && u.has_moved
                     || shot.guard && origin != u.plot
                     || pos
                         .occupant
@@ -217,7 +211,7 @@ pub(super) fn collect(
                 }
                 shots.push(Shot {
                     origin,
-                    next_turn: pos.next_turn,
+                    attack_turn: pos.turn,
                     occupant: pos.occupant,
                     ..shot
                 });
@@ -229,7 +223,7 @@ pub(super) fn collect(
 fn amount(shot: &Shot, selected: &[Shot]) -> i32 {
     selected
         .iter()
-        .filter(|s| !s.next_turn && s.target == shot.target)
+        .filter(|s| s.attack_turn == 1 && s.target == shot.target)
         .map(|s| s.damage)
         .sum()
 }
@@ -240,7 +234,7 @@ fn threshold(s: &Shot) -> i32 {
 }
 
 fn value(s: &Shot, selected: &[Shot]) -> i32 {
-    let damage = if s.next_turn { s.damage / 2 } else { s.damage };
+    let damage = s.damage / s.attack_turn as i32;
     let assigned = amount(s, selected);
     let over = assigned - threshold(s);
     if selected
@@ -337,14 +331,12 @@ impl Recruitment {
         }
         let def = v.rules().unit(u.kind);
         let range = occupation::weapon_range(v, u);
-        let ranged = range > 0 && def.domain != Domain::Air;
+        let ground = def.domain != Domain::Air;
         let start = self.0.len();
-        if ranged {
+        if ground {
             // CanReach requires a stop exactly at weapon range. A closer
             // firing position alone doesn't recruit the source. Bombard
             // units may finish the move with no points remaining.
-            let mut indexed = false;
-            let mut bound = None;
             for e in &targets.enemies {
                 let enemy = v.rules().unit(e.kind);
                 if !enemy.on_primary_layer()
@@ -352,26 +344,14 @@ impl Recruitment {
                 {
                     continue;
                 }
-                let gap = v.distance(u.plot, e.plot).abs_diff(range);
-                if gap > 0 {
-                    if gap > *bound.get_or_insert_with(|| q.step_bound(u.id, 2)) {
-                        continue;
-                    }
-                    if !indexed {
-                        // The preceding position queries left this source's
-                        // two-turn labels in place. Reopen the arrival index.
-                        q.reach(u.id, 2);
-                        indexed = true;
-                    }
-                    if !support::reachable(v, q, e.plot, range, def.ranged != 0) {
-                        continue;
-                    }
+                if !q.planner_can_reach(u.id, e.plot, 2, range, def.ranged != 0) {
+                    continue;
                 }
                 self.0.push((u.id, e.plot));
             }
         }
         for s in shots {
-            if ranged {
+            if ground {
                 s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
             } else if self.0.last() != Some(&(s.unit, s.target_plot)) {
                 self.0.push((s.unit, s.target_plot));
@@ -432,13 +412,9 @@ fn assign(
             });
         }
     }
-    shots.sort_by_key(|s| {
-        (
-            s.target_plot.index(),
-            s.unit.index(),
-            v.distance(s.start, s.origin),
-        )
-    });
+    // Within each source, PlanCombatMoves retains the planner's child
+    // notification order. Distance only sorts already assigned orders.
+    shots.sort_by_key(|s| (s.target_plot.index(), s.unit.index()));
     assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value)
 }
 
@@ -521,7 +497,7 @@ impl Volley {
     // Each operation passes one team's full target list to PlanCombatMoves.
     // The field's priority pass and six-hex cluster do not apply here.
     pub(super) fn plan_raid(&mut self, v: &PlayerView<'_>, mut shots: Vec<Shot>) {
-        shots.sort_by_key(|s| (s.target_plot, s.unit, v.distance(s.start, s.origin)));
+        shots.sort_by_key(|s| (s.target_plot, s.unit));
         let selected = assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value);
         self.enqueue(v, selected);
     }
@@ -534,7 +510,7 @@ impl Volley {
                 .iter()
                 .rev()
                 .filter(|s| s.start != s.origin)
-                .map(Aim::from),
+                .map(|s| Aim::new(v, s)),
         );
         selected.sort_by_key(|s| match s.mode {
             AttackMode::Bombard => 0,
@@ -545,8 +521,8 @@ impl Volley {
             selected
                 .iter()
                 .rev()
-                .filter(|s| !s.next_turn)
-                .map(Aim::from),
+                .filter(|s| s.attack_turn == 1)
+                .map(|s| Aim::new(v, s)),
         );
     }
 
@@ -569,39 +545,20 @@ impl Volley {
             {
                 continue;
             }
-            if aim.raid_entry(v, targets) {
-                let Some(path) = q.route(aim.unit, aim.target) else {
-                    continue;
-                };
-                let Some((end, approach)) = path.split_last() else {
-                    continue;
-                };
-                if approach.last().is_none_or(|a| a.plot != aim.origin)
-                    || (!aim.next_turn && end.turn > 0)
-                {
-                    continue;
-                }
-                if let Some(cmd) = super::super::movement(v, u, approach) {
-                    if aim.next_turn {
-                        done.push(aim.unit)
-                    }
-                    return Some(cmd);
-                }
-                continue;
-            }
             let entry = aim.support_entry(targets);
-            let positions = if entry {
+            let occupant = if entry {
                 q.occupation_positions(aim.unit, aim.target)
+                    .iter()
+                    .find(|p| p.plot == aim.origin && (aim.next_turn || !p.next_turn))
+                    .map(|p| p.occupant)
             } else {
-                q.attack_positions(aim.unit, aim.mode, aim.target)
+                q.planned_positions(aim.unit, aim.mode, aim.target, aim.raid_entry(v, targets))
+                    .iter()
+                    .find(|p| p.plot == aim.origin && (aim.next_turn || p.turn == 1))
+                    .map(|p| p.occupant)
             };
-            let Some(pos) = positions
-                .iter()
-                .find(|p| p.plot == aim.origin && (aim.next_turn || !p.next_turn))
-            else {
-                continue;
-            };
-            let cmd = if let Some(other) = pos.occupant {
+            let Some(occupant) = occupant else { continue };
+            let cmd = if let Some(other) = occupant {
                 if Some(other) != aim.occupant
                     || !same_controller(v, ops, aim.unit, other)
                     || !v.can_swap_units(aim.unit, other)
@@ -619,7 +576,7 @@ impl Volley {
                     first: aim.unit,
                     second: other,
                 })
-            } else if let Some(path) = q.take_path_to(aim.unit, aim.origin)
+            } else if let Some(path) = q.ordered_route(aim.unit, aim.origin)
                 && let Some(cmd) = super::super::movement(v, u, path)
             {
                 cmd
@@ -730,7 +687,9 @@ impl Aim {
     ) -> bool {
         let role = TacticalOrder::for_unit(v, ops, self.unit);
         let order = role.as_ref();
-        if order.and_then(TacticalOrder::key) != self.mission {
+        if order.and_then(TacticalOrder::key) != self.mission
+            || pending::Formation::current(v, self.unit) != Some(self.formation)
+        {
             return false;
         }
         if self.raid_entry(v, targets) {

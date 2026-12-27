@@ -3,18 +3,38 @@
 use super::*;
 use crate::npc::NpcOperation;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Formation {
+    kind: c6_core::UnitKind,
+    strength: c6_rules::MilitaryFormation,
+    group: c6_state::world_mut::escorts::EscortGroup,
+}
+
+impl Formation {
+    pub(super) fn current(v: &PlayerView<'_>, id: UnitId) -> Option<Self> {
+        let u = v.own_unit(id)?;
+        Some(Self {
+            kind: u.kind,
+            strength: u.formation,
+            group: v.own_group(id)?,
+        })
+    }
+}
+
 /// The same unit may reach the expected plot under a different mission.
 /// Only the original assignment can finish the action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct PendingActor {
     id: UnitId,
     mission: Option<Mission>,
+    formation: Option<Formation>,
 }
 
 impl PendingActor {
     pub(super) fn for_unit(v: &PlayerView<'_>, operations: &[NpcOperation], id: UnitId) -> Self {
         Self {
             id,
+            formation: Formation::current(v, id),
             mission: TacticalOrder::for_unit(v, operations, id).and_then(|o| o.key()),
         }
     }
@@ -29,6 +49,7 @@ pub(super) enum PendingStep {
         guard: UnitId,
     },
     RampageAttack {
+        target: CombatTarget,
         unit: PendingActor,
         from: PlotId,
         plot: PlotId,
@@ -213,7 +234,14 @@ impl Activation {
             CampAttack {
                 camp, plot, target, ..
             } => attacks::camp_strike(v, targets, u, camp, plot, target),
-            RampageAttack { plot, mode, .. } => rampage::attack(v, targets, u, mode, plot),
+            RampageAttack {
+                plot, mode, target, ..
+            } => {
+                if v.visible_target(mode, plot) != Some(target) {
+                    return None;
+                }
+                rampage::attack(v, targets, u, mode, plot)
+            }
             RampageOccupy { target, .. } => rampage::act_on_tile(v, targets, unit, target),
             Occupy { target, .. } => attacks::act(v, targets, unit, target),
             Pillage { plot, site, .. } => (attacks::site(v, targets, plot) == Some(site)
@@ -279,5 +307,56 @@ mod tests {
             );
             assert!(a.pending.is_none());
         }
+    }
+
+    #[test]
+    fn restored_actor_requires_the_same_members_even_when_the_group_slot_is_reused() {
+        let sim = Simulator::new_stock(Default::default());
+        let actor = PlayerId::new(0);
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        let (guard, u) = v
+            .owned_units()
+            .find(|(_, u)| v.rules().unit(u.kind).is_combat())
+            .unwrap();
+        let (charge, settler) = v
+            .owned_units()
+            .find(|(_, u)| !v.rules().unit(u.kind).is_combat())
+            .unwrap();
+        let mut state = sim.snapshot();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.move_unit(charge, u.plot);
+        w.link_escort(guard, charge);
+        let saved = Simulator::from_snapshot(state);
+        let v = PlayerView::from_simulator(&saved, actor).unwrap();
+        let mut a = Activation::default();
+        a.done.push(guard);
+        a.queue(PendingStep::FinishMoves {
+            unit: PendingActor::for_unit(&v, &[], guard),
+        });
+        let mut restored: Activation =
+            bincode::deserialize(&bincode::serialize(&a).unwrap()).unwrap();
+        let mut changed = saved.snapshot();
+        let mut w = changed.world_mut(&mut log);
+        w.break_escort(guard);
+        let replacement = w.spawn_unit(Unit {
+            id: UnitId::NONE,
+            plot: u.plot,
+            ..*settler
+        });
+        w.link_escort(guard, replacement);
+        let other = Simulator::from_snapshot(changed);
+        let view = PlayerView::from_simulator(&other, actor).unwrap();
+        assert_eq!(
+            v.own_unit(guard).unwrap().escort,
+            view.own_unit(guard).unwrap().escort
+        );
+        assert!(
+            restored
+                .next_pending(&view, &mut Targets::default(), &[])
+                .is_none()
+        );
+        assert!(restored.available(guard));
+        assert!(restored.pending.is_none());
     }
 }

@@ -14,7 +14,7 @@ pub(super) struct Projection<'a> {
 pub(super) struct Attack<'a> {
     pub r: &'a CompiledRules,
     pub state: &'a GameState,
-    pub runtime: Option<&'a SimRuntime>,
+    pub runtime: &'a SimRuntime,
     pub u: &'a Unit,
 }
 
@@ -23,11 +23,6 @@ impl Attack<'_> {
     /// supplied the formation's ability to attack. A spent attacker can
     /// approach for next turn, but cannot strike with a partner's points.
     pub fn valid(self, from: Arrival, to: PlotId, refill: Option<Mp>) -> bool {
-        // Planning::AddReachablePosition checks ALLOW_ATTACK placement
-        // only. A ranged pursuer can reach a defender for planning purposes.
-        let Some(runtime) = self.runtime else {
-            return true;
-        };
         let Some(pool) = from.unit_remaining else {
             return false;
         };
@@ -51,7 +46,7 @@ impl Attack<'_> {
         crate::combat::prepare_attack_from(
             self.r,
             self.state,
-            runtime,
+            self.runtime,
             preview.owner,
             &preview,
             mode,
@@ -90,9 +85,21 @@ impl Projection<'_> {
         if !district && !theology && !edge.occupants.enemy(profile.formations) {
             return ordinary();
         }
+        // TestAttackInto can fail against an exposed civilian. MoveTo
+        // still tries normal entry when IsEnemyAt finds no defender.
+        if self.attack.is_some()
+            && q.goal == Some(to)
+            && !district
+            && !theology
+            && !edge.occupants.defender(profile.formations)
+        {
+            return ordinary();
+        }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
-        if !(self.future || self.attack.is_some() && q.goal == Some(to) && edge.dir != 6)
+        if !(q.planning()
+            || self.future
+            || self.attack.is_some() && q.goal == Some(to) && edge.dir != 6)
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
@@ -103,7 +110,8 @@ impl Projection<'_> {
         }
         // PathValid walks back from a visible enemy city or defender
         // and validates the preceding node as a stop even on this turn.
-        if from != self.origin
+        if !q.planning()
+            && from != self.origin
             && (district || edge.occupants.defender(profile.formations) || theology)
             && q.nav.conflict(profile, from)
         {
@@ -116,6 +124,6 @@ impl Projection<'_> {
         edge.occupants.without_enemy();
         let mut step = profile.step(edge, embarked)?;
         step.triggers_zoc = q.nav.in_control_zone(profile, to, step.next_embarked);
-        Some((step, self.attack.is_none()))
+        Some((step, self.attack.is_none() && !q.planning()))
     }
 }

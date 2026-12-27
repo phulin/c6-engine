@@ -182,11 +182,11 @@ fn select(
             && v.visible_field_target(e.plot) == Some(a.target)
         {
             for p in q
-                .attack_positions(u.id, mode, e.plot)
+                .planned_positions(u.id, mode, e.plot, false)
                 .iter()
-                .filter(|p| p.occupant.is_none())
+                .filter(|p| p.occupant.is_none() && p.turn <= 2)
             {
-                if let Some(candidate) = exchange(v, u, a, p.plot, p.next_turn) {
+                if let Some(candidate) = exchange(v, u, a, p.plot, p.turn > 1) {
                     exchanges.push(candidate)
                 }
             }
@@ -316,7 +316,7 @@ impl MinorSeat {
                         return Some(cmd);
                     }
                 } else if let Some(cmd) = q
-                    .take_path_to(unit, a.origin)
+                    .ordered_route(unit, a.origin)
                     .and_then(|p| super::super::movement(v, u, p))
                 {
                     self.activation.done.push(unit);

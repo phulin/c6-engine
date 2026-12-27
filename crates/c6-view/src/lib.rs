@@ -287,6 +287,13 @@ impl<'a> PlayerView<'a> {
         c6_sim::world::tribe_rallied(self.rules, self.state, self.actor, id)
     }
 
+    /// Ordered membership is stable when a different escort's removal
+    /// renumbers this group in the arena.
+    pub fn own_group(&self, id: UnitId) -> Option<c6_state::world_mut::escorts::EscortGroup> {
+        self.own_unit(id)?;
+        Some(self.state.escort_group(id))
+    }
+
     pub fn own_unit(&self, id: UnitId) -> Option<&'a Unit> {
         self.state.units().get(id).filter(|u| u.owner == self.actor)
     }

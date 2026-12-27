@@ -26,8 +26,8 @@ impl Node {
     }
 }
 
-#[derive(Default)]
-struct Queue {
+#[derive(Clone, Debug, Default)]
+pub(super) struct Queue {
     nodes: Vec<Node>,
     // Most expensive first so removal at the head is constant time.
     open: Vec<u32>,
@@ -80,7 +80,7 @@ fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
             if q.nav.territory(p) != 1 {
                 extras += 3;
             }
-            if q.nav.conflict(&q.profile, p) {
+            if !q.planning() && q.nav.conflict(&q.profile, p) {
                 extras += 1_000_000;
             }
         }
@@ -106,7 +106,19 @@ fn add(cost: u32, extra: u32) -> u32 {
 
 pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mode<'_>) -> bool {
     s.reset(q.geom.plot_count(), None, Mp::ZERO);
-    let mut queue = Queue::default();
+    let queue = &mut s.ordered;
+    queue.nodes.clear();
+    queue.open.clear();
+    let planning = q.planning();
+    s.visits.clear();
+    if planning {
+        s.visits.push(Visit {
+            at: origin,
+            parent: origin.plot,
+            first: true,
+            defended: false,
+        });
+    }
     queue.push(Node {
         at: origin,
         parent: NONE,
@@ -125,6 +137,23 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             s.results.reverse();
             return true;
         }
+        // The planner lists stops when removed from the weighted open
+        // list. Combat positions instead arrive during LinkChild, even
+        // when another path already reached that tile more cheaply.
+        if planning {
+            s.positions[p.index()] = s.results.len() as u32;
+            s.results.push(Arrival {
+                can_stop: node.parent == NONE || !q.nav.conflict(&q.profile, p),
+                ..node.at
+            });
+            s.emitted[p.index()] = s.generation;
+            if node.parent != NONE && q.nav.edge(p, p, 0).occupants.defender(q.profile.formations) {
+                continue;
+            }
+        }
+        let controlled = planning
+            && node.parent != NONE
+            && q.nav.in_control_zone(&q.profile, p, node.at.embarked);
         let from = q.nav.tile(p);
         if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.territory(p) == 2
         {
@@ -146,33 +175,57 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
             let edge = q.nav.edge_tiles(from, tile, to, dir);
-            q.traverse::<false, false, true>(node.at, node.parent == NONE, to, edge, |at, cost| {
-                if Some(to) == q.goal && !at.can_stop {
-                    return;
-                }
-                let known = add(node.known, edge_score(q, mode, at, cost));
-                let child = Node {
-                    at,
-                    parent: id,
-                    known,
-                    total: known,
-                    open: true,
-                };
-                if slot.0 == s.generation {
-                    if known < queue.nodes[slot.1 as usize].known {
-                        queue.improve(slot.1, child);
+            let defended = planning
+                && (edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations));
+            if controlled && !defended {
+                continue;
+            }
+            q.traverse::<false, false, true>(
+                node.at,
+                node.parent == NONE,
+                to,
+                edge,
+                |mut at, mut cost| {
+                    if planning {
+                        if defended {
+                            cost = cost + at.remaining;
+                            at.remaining = Mp::ZERO;
+                            at.exit_cost = Mp::ZERO;
+                        }
+                        s.visits.push(Visit {
+                            at,
+                            parent: p,
+                            first: slot.0 != s.generation,
+                            defended,
+                        });
                     }
-                    return;
-                }
-                *slot = (s.generation, queue.push(child));
-                if at.can_stop && !at.remaining.is_zero() && Some(to) != q.goal {
-                    let mut partial = child;
-                    partial.known = add(known, at.remaining.q8().saturating_mul(1000));
-                    partial.at.remaining = Mp::ZERO;
-                    queue.push(partial);
-                }
-            });
+                    if Some(to) == q.goal && !at.can_stop {
+                        return;
+                    }
+                    let known = add(node.known, edge_score(q, mode, at, cost));
+                    let child = Node {
+                        at,
+                        parent: id,
+                        known,
+                        total: known,
+                        open: true,
+                    };
+                    if slot.0 == s.generation {
+                        if known < queue.nodes[slot.1 as usize].known {
+                            queue.improve(slot.1, child);
+                        }
+                        return;
+                    }
+                    *slot = (s.generation, queue.push(child));
+                    if !planning && at.can_stop && !at.remaining.is_zero() && Some(to) != q.goal {
+                        let mut partial = child;
+                        partial.known = add(known, at.remaining.q8().saturating_mul(1000));
+                        partial.at.remaining = Mp::ZERO;
+                        queue.push(partial);
+                    }
+                },
+            );
         }
     }
-    false
+    planning
 }

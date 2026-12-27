@@ -355,11 +355,6 @@ impl MinorSeat {
             if !def.can_capture_on_entry() || !eligible_unit(v, u, &self.operations) {
                 continue;
             }
-            let Some(mut plan) = q.prepare_reach(id, 2) else {
-                continue;
-            };
-            let mut bound = None;
-            let mut searched = false;
             for (index, e) in unguarded.iter().enumerate() {
                 if self
                     .activation
@@ -369,17 +364,7 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                if !searched {
-                    let distance = v.distance(u.plot, e.plot);
-                    if distance > 1 && distance > *bound.get_or_insert_with(|| plan.bound()) {
-                        continue;
-                    }
-                    // One indexed reach answers all remaining goals, even
-                    // if the first one is blocked or requires waiting.
-                    searched = true;
-                }
-                let q = plan.reach();
-                if !q.arrival(e.plot).is_some_and(|a| a.can_stop) || !q.can_begin_path(e.plot) {
+                if !q.planner_can_reach(id, e.plot, 2, 0, false) {
                     continue;
                 }
                 // PlotCivilianAttackMoves requests the target with 0x10.
@@ -390,6 +375,13 @@ impl MinorSeat {
                         to: e.plot,
                     })
                 } else {
+                    if !v.can_queue_move_to(id, e.plot)
+                        || !q
+                            .attack_route(id, e.plot)
+                            .is_some_and(|path| path.iter().any(|a| a.turn == 0 && a.can_stop))
+                    {
+                        continue;
+                    }
                     Command::Movement(MovementOrder::AttackMove {
                         unit: id,
                         destination: e.plot,

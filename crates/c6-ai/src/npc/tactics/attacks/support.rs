@@ -123,7 +123,7 @@ pub(super) fn collect(
             shots.push(Shot {
                 can_anchor: true,
                 mission: role.and_then(|o| o.key()),
-                next_turn: pos.next_turn,
+                attack_turn: if pos.next_turn { 2 } else { 1 },
                 occupant: pos.occupant,
                 guard,
                 max_hp: Unit::MAX_HP,

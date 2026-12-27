@@ -143,7 +143,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 pub(super) struct Shot {
     can_anchor: bool,
     mission: Option<Mission>,
-    next_turn: bool,
+    attack_turn: u32,
     occupant: Option<UnitId>,
     guard: bool,
     max_hp: i16,
@@ -332,7 +332,7 @@ fn evaluate(
     (damage > 0).then_some(Shot {
         can_anchor: true,
         mission: order.and_then(TacticalOrder::key),
-        next_turn: false,
+        attack_turn: 1,
         occupant: None,
         guard,
         max_hp,
@@ -492,7 +492,7 @@ impl MinorSeat {
                 .into_iter()
                 .filter(|&mode| {
                     def.supports_attack_mode(mode)
-                        && !q.attack_positions(id, mode, city.plot).is_empty()
+                        && !q.planned_positions(id, mode, city.plot, false).is_empty()
                 })
                 .filter_map(|mode| v.projected_attack(id, mode, city.plot))
                 .map(|a| a.forecast.defender_damage.max(a.forecast.wall_damage))

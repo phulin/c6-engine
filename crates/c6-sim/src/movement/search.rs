@@ -55,6 +55,16 @@ pub(crate) struct PathScratch {
     stride: usize,
     pub(super) results: Vec<Arrival>,
     positions: Vec<u32>,
+    ordered: ordered::Queue,
+    pub(super) visits: Vec<Visit>,
+}
+/// A planning child notification, before any decrease-key or rejection.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Visit {
+    pub at: Arrival,
+    pub parent: PlotId,
+    pub first: bool,
+    pub defended: bool,
 }
 impl PathScratch {
     fn reset(&mut self, n: usize, bound: Option<u32>, maximum: Mp) {
@@ -233,13 +243,15 @@ impl PathScratch {
 }
 
 pub(super) enum Target<'a> {
+    Plan,
+    MoveTo(PlotId),
     Reach(u32),
     ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    Attack(PlotId, Option<&'a SimRuntime>),
+    Attack(PlotId, &'a SimRuntime),
     Projected(PlotId, Option<(&'a [u16], bool)>),
     Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
@@ -276,6 +288,10 @@ struct Query<'a> {
 }
 
 impl Query<'_> {
+    fn planning(&self) -> bool {
+        self.bound.is_some() && self.projection.is_some()
+    }
+
     /// Formation node validation reads danger only under current sight.
     /// The destination test compares the two map axes independently.
     #[inline]
@@ -435,6 +451,13 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         current = start;
         &mut current
     };
+    if matches!(target, Target::Plan) {
+        let mut cursor = prepared.cursor;
+        cursor.has_moved = false;
+        cursor.movement = super::formation_allowance(r, state, u, u.embarked, view);
+        cursor.movement_start = cursor.movement;
+        *prepared = Start::restored(r, state, cursor, view);
+    }
     let start = prepared.cursor.plot;
     let (goal, bound, fields) = match target {
         Target::Candidate {
@@ -443,9 +466,21 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Attack(p, _) | Target::Projected(p, _) | Target::Explore(p, ..) => {
+        Target::Plan
+        | Target::MoveTo(_)
+        | Target::Attack(..)
+        | Target::Projected(..)
+        | Target::Explore(..) => {
+            let goal = match target {
+                Target::Plan => None,
+                Target::MoveTo(p)
+                | Target::Attack(p, _)
+                | Target::Projected(p, _)
+                | Target::Explore(p, ..) => Some(p),
+                _ => unreachable!(),
+            };
             let (explore, avoid_hostile, future) = match target {
-                Target::Attack(..) => (false, false, false),
+                Target::Plan | Target::MoveTo(_) | Target::Attack(..) => (false, false, false),
                 Target::Projected(_, exposure) => {
                     avoid = exposure;
                     (false, false, true)
@@ -462,7 +497,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             let Some(player) = state.players().get(u.owner) else {
                 return false;
             };
-            projection = Some(Projection {
+            projection = (!matches!(target, Target::MoveTo(_))).then_some(Projection {
                 attack: match target {
                     Target::Attack(_, runtime) => Some(projection::Attack {
                         r,
@@ -484,7 +519,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     && (r.unit(u.kind).domain == c6_rules::Domain::Land
                         || prepared.land_remaining.is_some()),
             });
-            (Some(p), None, None)
+            (goal, goal.is_none().then_some(2), None)
         }
         Target::Restricted(p, levels, water_only) => {
             if levels.len() != state.board().plot_count() {

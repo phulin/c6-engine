@@ -47,7 +47,7 @@ impl Query<'_> {
             return;
         }
         let embarked = if split { !edge.from.land() } else { a.embarked };
-        let can_stop = !edge.occupants.conflict(active.formations);
+        let can_stop = ORDERED && self.planning() || !edge.occupants.conflict(active.formations);
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return;
         }
@@ -60,6 +60,13 @@ impl Query<'_> {
         }) else {
             return;
         };
+        // Planning's 0x800 keeps the normal edge price in a control
+        // zone. BreadthFirstPathValid instead restricts the next child
+        // to a forced combat stop. Refill still checks the original zone.
+        let slowed = step.triggers_zoc;
+        if ORDERED && self.planning() {
+            step.triggers_zoc = false;
+        }
         // The pathfinder can price the approach to its destination at
         // normal cost. Live placement still sets a movement lock, which
         // the final attack operation tests only after attempting combat.
@@ -93,7 +100,7 @@ impl Query<'_> {
             && self.goal == Some(to)
             && !tunnel
             && (edge.guarded == Some(true)
-                || edge.occupants.enemy(active.formations)
+                || edge.occupants.defender(active.formations)
                 || active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
         if attack {
@@ -218,7 +225,9 @@ impl Query<'_> {
             }
             return;
         }
-        let refill = if split {
+        let refill = if ORDERED && self.planning() && !slowed {
+            self.allowance::<SOLO>(a.plot, self.water::<SOLO>(to, step.next_embarked), detached)
+        } else if split {
             self.allowance::<SOLO>(a.plot, embarked, true)
         } else {
             self.refill::<SOLO>(a)

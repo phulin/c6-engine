@@ -170,6 +170,12 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
+    /// Formation MoveTo(0) uses the weighted queue with the live movement
+    /// balance, without an attack or future-blocker exemption.
+    pub fn ordered_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
+        self.route_with_policy(unit, Target::MoveTo(goal))
+    }
+
     /// Attack-enabled MoveTo. Only the visible destination can be entered
     /// through a hostile formation. The final edge still needs a live attack.
     pub fn attack_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
@@ -178,7 +184,7 @@ impl<'a> SpatialQueries<'a> {
         {
             return None;
         }
-        self.route_with_policy(unit, Target::Attack(goal, Some(self.runtime)))
+        self.route_with_policy(unit, Target::Attack(goal, self.runtime))
     }
 
     /// Planning::CanReach includes visible occupied targets under
@@ -193,9 +199,7 @@ impl<'a> SpatialQueries<'a> {
         {
             return false;
         }
-        self.route_with_policy(unit, Target::Attack(goal, None))
-            .and_then(|path| path.last())
-            .is_some_and(|a| a.plot == goal && a.turn < turns)
+        self.planner_can_reach(unit, goal, turns, 0, false)
     }
 
     /// Formation exploration (0x40). Unknown terrain uses the actor's

@@ -411,7 +411,7 @@ impl MinorSeat {
                 &self.operations,
                 shots,
                 priority,
-                volley::Scope::Field(recruits),
+                volley::Scope::Field,
             );
         } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
             for attack in v.iter_attacks_matching(id, |p| {
