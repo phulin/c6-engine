@@ -86,9 +86,12 @@ impl PathScratch {
             .all(|&(stamp, _)| stamp != self.generation)
     }
 
-    pub(super) fn arrival(&self, p: PlotId) -> Option<Arrival> {
+    pub(super) fn arrival_index(&self, p: PlotId) -> Option<usize> {
         let i = p.index();
-        (self.emitted[i] == self.generation).then(|| self.results[self.positions[i] as usize])
+        (*self.emitted.get(i)? == self.generation).then(|| self.positions[i] as usize)
+    }
+    pub(super) fn arrival(&self, p: PlotId) -> Option<Arrival> {
+        Some(self.results[self.arrival_index(p)?])
     }
     /// Transit labels are normally omitted from reach results. A tactical
     /// assignment can depend on a friendly unit vacating this plot first.
@@ -168,18 +171,37 @@ impl PathScratch {
 
     /// Reuse the exact parent chain that produced a tactical stop. Materializing
     /// a path replaces the result buffer, consuming the reach query.
-    pub(super) fn path_to_stop(&mut self, goal: PlotId) -> bool {
-        let Some(at) = self.arrival(goal) else {
-            return false;
-        };
+    fn stop_label(&self, goal: PlotId) -> Option<u32> {
+        let at = self.arrival(goal)?;
         let mut id = self.heads[goal.index() * 2 + at.embarked as usize].1;
         while id != NONE {
             let label = self.labels[id as usize];
             if label.at == at {
-                self.path(id);
-                return true;
+                return Some(id);
             }
             id = label.prior;
+        }
+        None
+    }
+
+    pub(super) fn path_to_stop(&mut self, goal: PlotId) -> bool {
+        let Some(id) = self.stop_label(goal) else {
+            return false;
+        };
+        self.path(id);
+        true
+    }
+
+    pub(super) fn can_begin_path(&self, goal: PlotId) -> bool {
+        let Some(mut id) = self.stop_label(goal) else {
+            return false;
+        };
+        while self.labels[id as usize].parent != NONE {
+            let label = self.labels[id as usize];
+            if label.at.turn == 0 && label.at.can_stop {
+                return true;
+            }
+            id = label.parent;
         }
         false
     }
@@ -467,6 +489,40 @@ impl Query<'_> {
     }
 }
 
+pub(super) fn commanders<'a>(
+    r: &'a CompiledRules,
+    state: &'a GameState,
+    u: &'a Unit,
+    view: NavView,
+) -> impl Iterator<Item = (usize, Option<PlotId>, u32)> + 'a {
+    std::iter::once(u)
+        .chain(
+            state
+                .escort_group(u.id)
+                .others(u.id)
+                .filter_map(move |id| state.units().get(id)),
+        )
+        .enumerate()
+        .flat_map(move |(index, m)| {
+            crate::progression::great_people::military::commanders(r, state, m)
+                .map(move |source| (index, source, 2))
+                .chain(
+                    crate::progression::religion::guru::sources(r, state, m)
+                        .filter(move |source| {
+                            source.is_none_or(|p| {
+                                view.observer().is_none_or(|viewer| {
+                                    state
+                                        .players()
+                                        .get(viewer)
+                                        .is_some_and(|player| player.visible.contains(p.index()))
+                                })
+                            })
+                        })
+                        .map(move |source| (index, source, 1)),
+                )
+        })
+}
+
 pub(super) fn run<const SINGLE: bool>(
     r: &CompiledRules,
     state: &GameState,
@@ -516,33 +572,7 @@ pub(super) fn run<const SINGLE: bool>(
     };
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
-    let commanders: Vec<_> = std::iter::once(u)
-        .chain(
-            state
-                .escort_group(u.id)
-                .others(u.id)
-                .filter_map(|id| state.units().get(id)),
-        )
-        .enumerate()
-        .flat_map(|(index, m)| {
-            crate::progression::great_people::military::commanders(r, state, m)
-                .map(move |source| (index, source, 2))
-                .chain(
-                    crate::progression::religion::guru::sources(r, state, m)
-                        .filter(move |source| {
-                            source.is_none_or(|p| {
-                                view.observer().is_none_or(|viewer| {
-                                    state
-                                        .players()
-                                        .get(viewer)
-                                        .is_some_and(|player| player.visible.contains(p.index()))
-                                })
-                            })
-                        })
-                        .map(move |source| (index, source, 1)),
-                )
-        })
-        .collect();
+    let commanders: Vec<_> = commanders(r, state, u, view).collect();
     let maximum = profile
         .maximum()
         .max(landing.as_deref().map_or(Mp::ZERO, |v| v.0.maximum()))

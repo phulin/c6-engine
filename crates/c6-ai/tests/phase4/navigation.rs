@@ -329,6 +329,7 @@ fn tunnel_path_is_executable_and_disappears_after_pillaging() {
     let path = route(r, sim.state(), &mut rt, unit, plot(7), NavView::Actual, 100).unwrap();
     assert_eq!(path.len(), 1);
     assert!(path[0].tunnel);
+    bounds::compare(&sim, unit);
     assert!(path[0].remaining.is_zero());
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -931,3 +932,6 @@ fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
         scratch = q.into_scratch(None);
     }
 }
+
+#[path = "navigation/bounds.rs"]
+mod bounds;

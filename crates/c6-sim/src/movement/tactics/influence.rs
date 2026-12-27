@@ -23,6 +23,7 @@ impl SpatialQueries<'_> {
     }
 
     pub fn observed_influence_into(&mut self, out: &mut Vec<u16>) {
+        self.indexed_reach = false;
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let g = s.board().geometry();
         out.clear();
