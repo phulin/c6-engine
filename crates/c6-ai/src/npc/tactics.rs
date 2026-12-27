@@ -3,6 +3,8 @@
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
 mod field;
+mod influence;
+use influence::Influence;
 mod promotions;
 pub(super) use attacks::defensive_strike;
 mod captives;
@@ -102,7 +104,7 @@ pub(super) struct Targets {
     foreign_religious: Vec<PlotId>,
     support: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
-    influence: Vec<u16>,
+    pub(super) influence: Influence,
 }
 
 impl Targets {
@@ -297,7 +299,7 @@ impl MinorSeat {
                         Exploration
                     }
                     MovementBatch::PlanExploration => {
-                        if self.explore(v, scratch) {
+                        if self.explore(v, scratch, &mut targets.influence) {
                             self.activation.batch = MovementBatch::Scout;
                             Exploration
                         } else {
@@ -403,9 +405,8 @@ impl MinorSeat {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
-        q.observed_influence_into(&mut targets.influence);
         let mut reserved = Vec::new();
-        self.plan_expeditions(v, &mut q, &mut reserved, &targets.influence);
+        self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
         for (id, u) in v.owned_units() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -435,9 +436,9 @@ impl MinorSeat {
             if def.is_combat() && home == Some(u.plot) {
                 continue;
             }
-            let risk = &targets.influence;
             let goal =
                 if def.flags.can_improve && v.player().kind != c6_state::PlayerKind::CityState {
+                    let risk = targets.influence.get(&mut q);
                     q.reach(id, 1)
                         .iter()
                         .map(|a| a.plot)
@@ -460,7 +461,7 @@ impl MinorSeat {
                 } else if v.player().kind == c6_state::PlayerKind::CityState
                     && u.hp < Unit::MAX_HP
                     && !u.embarked
-                    && risk[u.plot.index()] == 0
+                    && targets.influence.get(&mut q)[u.plot.index()] == 0
                 {
                     if def.domain != Domain::Sea
                         || v.remembered_plot(u.plot)

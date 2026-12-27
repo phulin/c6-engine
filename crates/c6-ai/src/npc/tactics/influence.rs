@@ -1,0 +1,226 @@
+//! Several phases may run before the driver issues a command. Their spatial
+//! queries all borrow the same immutable PlayerView and project the same
+//! observed military influence, including friendly cover and visible cities.
+use super::SpatialQueries;
+
+#[derive(Default, Debug)]
+pub(in crate::npc) struct Influence {
+    values: Vec<u16>,
+    #[cfg(test)]
+    builds: usize,
+}
+
+impl Influence {
+    /// Movement can alter blockers and firing sites without changing the
+    /// visible enemy roster. Only storage survives a decision boundary.
+    pub(in crate::npc) fn begin_decision(&mut self) {
+        self.values.clear();
+    }
+
+    pub(in crate::npc) fn get(&mut self, q: &mut SpatialQueries<'_>) -> &[u16] {
+        if self.values.is_empty() {
+            q.observed_influence_into(&mut self.values);
+            #[cfg(test)]
+            {
+                self.builds += 1;
+            }
+        }
+        &self.values
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::*;
+    use crate::npc::{ActivationPhase, NpcDriver};
+    use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    use c6_rules::{Terrain, stock_rules};
+    use c6_sim::{RaidOrder, Simulator};
+    use c6_sim::{SimRuntime, lifecycle, visibility};
+    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+    fn plot(x: u32) -> PlotId {
+        PlotId::new(3 * 24 + x)
+    }
+
+    fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
+        let def = stock_rules().0.unit(kind);
+        let mp = MovementPoints::from_whole(def.base_movement as u32);
+        w.spawn_unit(Unit {
+            id: UnitId::NONE,
+            tribe: None,
+            owner,
+            kind,
+            plot: plot(x),
+            hp: 100,
+            movement: mp,
+            movement_start: mp,
+            has_moved: false,
+            attacks_remaining: 1,
+            charges: def.charges,
+            xp: 0,
+            level: 0,
+            promotions: Default::default(),
+            promotion_choices: None,
+            formation: Default::default(),
+            exit_cost: Default::default(),
+            escort: None,
+            fortified_turns: 0,
+            embarked: false,
+            fuel_penalty: 0,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+            religion: None,
+        })
+    }
+
+    const BARB: PlayerId = PlayerId::new(1);
+    fn position() -> (GameState, UnitId, UnitId) {
+        let (r, ids) = stock_rules();
+        let mut s = GameState::new(
+            7,
+            7,
+            200,
+            Board::new(24, 8, false, Terrain::Grassland),
+            r.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let [enemy, barb] = [PlayerKind::Major, PlayerKind::Barbarian].map(|kind| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                format!("{kind:?}"),
+                kind,
+                192,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                ids.chiefdom,
+            ))
+        });
+        w.set_active_player(barb);
+        let city = lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            enemy,
+            UnitId::NONE,
+            plot(18),
+            "Base".into(),
+        );
+        w.set_war(enemy, barb, true);
+        spawn(&mut w, enemy, ids.warrior, 8);
+        let guard = spawn(&mut w, barb, ids.warrior, 9);
+        let worker = spawn(&mut w, barb, ids.builder, 10);
+        w.place_camp(plot(2), 1);
+        let tribe = w
+            .start_tribe(
+                plot(2),
+                TribeName {
+                    kind: TribeKind::Melee,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = spawn(&mut w, barb, ids.scout, 3);
+        w.edit_unit(scout, |u| {
+            u.tribe = Some(tribe);
+            u.hp = 70;
+        });
+        w.edit_tribe(tribe, |t| {
+            t.scout = scout;
+            t.report = Some(c6_state::ScoutReport {
+                city,
+                plot: plot(18),
+                owner: enemy,
+                difficulty: c6_rules::Difficulty::Prince,
+            });
+        });
+        (s, guard, worker)
+    }
+
+    fn restore(mut state: GameState) -> Simulator {
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let mut rt = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        Simulator::from_snapshot(
+            bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+        )
+    }
+
+    #[test]
+    fn tribal_response_and_shelter_share_the_direct_observed_projection() {
+        let (mut s, guard, _) = position();
+        s.world_mut(&mut DeltaLog::new()).move_unit(guard, plot(13));
+        let sim = restore(s);
+        let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+        let expected = v.spatial_queries().observed_influence();
+        let mut scratch = SpatialScratch::default();
+        let mut targets = Targets::default();
+        let mut seat = MinorSeat::default();
+        targets.observe(&v);
+        assert_eq!(targets.influence.values.capacity(), 0);
+        assert!(matches!(
+            seat.tribe_command(&v, &mut scratch, &mut targets),
+            Some(Command::Raid(RaidOrder::DeliverScoutReport { .. }))
+        ));
+        assert_eq!(targets.influence.values, expected);
+        assert_eq!(targets.influence.builds, 1);
+        let mut cold = Targets::default();
+        cold.observe(&v);
+        let reference = seat
+            .clone()
+            .shelter(&v, &mut cold, &mut v.spatial_queries());
+        let shared = seat.shelter(
+            &v,
+            &mut targets,
+            &mut v.spatial_queries_with_scratch(scratch),
+        );
+        assert_eq!(shared, reference);
+        assert_eq!(cold.influence.values, expected);
+        assert_eq!(targets.influence.builds, 1);
+    }
+
+    #[test]
+    fn every_decision_rechecks_friendly_blockers_fog_and_visible_city_fire_after_restore() {
+        let (mut s, guard, worker) = position();
+        let mut driver = NpcDriver::new();
+        let seat = driver.state.seat_mut(BARB);
+        seat.activation = Activation::new(s.turn());
+        seat.activation.phase = ActivationPhase::Tribe;
+        let mut rng = Rng::from_seed(7);
+        // Same actor, turn and enemy warrior. Only the first position
+        // prevents the warrior reaching striking distance of the builder.
+        for (index, (guard_x, worker_x, exposed, city)) in [
+            (9, 10, false, false),
+            (13, 10, true, false),
+            (13, 17, false, true),
+            (13, 13, false, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.move_unit(guard, plot(guard_x));
+            w.move_unit(worker, plot(worker_x));
+            let sim = restore(s);
+            let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+            let expected = v.spatial_queries().observed_influence();
+            assert_eq!(expected[plot(10).index()] > 0, exposed);
+            assert_eq!(expected[plot(17).index()] > 0, city);
+            let mut fresh = driver.clone();
+            let command = driver.choose_command(&v, &mut rng);
+            assert_eq!(command, fresh.choose_command(&v, &mut Rng::from_seed(7)));
+            assert!(matches!(
+                command,
+                Command::Raid(RaidOrder::DeliverScoutReport { .. })
+            ));
+            assert_eq!(driver.targets.influence.values, expected);
+            assert_eq!(driver.targets.influence.builds, index + 1);
+            s = sim.snapshot();
+        }
+    }
+}

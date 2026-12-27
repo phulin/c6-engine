@@ -57,7 +57,6 @@ impl MinorSeat {
     ) {
         let lines = &mut self.activation.battle;
         let mut queries = None;
-        let mut influence = None;
         for order in TacticalOrder::groups(v, &self.operations) {
             let Some(team) = Team::of(&order) else {
                 continue;
@@ -97,7 +96,6 @@ impl MinorSeat {
                         queries.get_or_insert_with(|| {
                             v.spatial_queries_with_scratch(std::mem::take(scratch))
                         }),
-                        &mut influence,
                     )
                 {
                     lines.endangered.push((tribe, u.id));
@@ -108,7 +106,7 @@ impl MinorSeat {
             }
         }
         if let Some(q) = queries {
-            *scratch = q.into_scratch(influence);
+            *scratch = q.into_scratch(None);
         }
     }
 }

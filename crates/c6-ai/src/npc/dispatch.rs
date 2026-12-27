@@ -71,6 +71,7 @@ impl Activation {
 }
 impl NpcDriver {
     pub fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+        self.targets.influence.begin_decision();
         let seat = self.state.seat_mut(v.actor());
         if seat.activation.turn != Some(v.turn()) {
             seat.activation = Activation::new(v.turn());

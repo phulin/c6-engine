@@ -6,10 +6,9 @@ use c6_state::Expedition;
 
 pub(super) fn endangered(
     v: &PlayerView<'_>,
-    targets: &Targets,
+    targets: &mut Targets,
     u: &Unit,
     q: &mut SpatialQueries<'_>,
-    danger: &mut Option<Vec<u16>>,
 ) -> bool {
     let def = v.rules().unit(u.kind);
     let horizon = team::horizon(v, u);
@@ -60,8 +59,7 @@ pub(super) fn endangered(
     }
     let threshold = if def.is_combat() { i32::from(u.hp) } else { 0 };
     if incoming <= threshold
-        && (incoming + conditional <= threshold
-            || danger.get_or_insert_with(|| q.take_observed_influence())[u.plot.index()] == 0)
+        && (incoming + conditional <= threshold || targets.influence.get(q)[u.plot.index()] == 0)
     {
         return false;
     }
@@ -82,7 +80,7 @@ impl MinorSeat {
         u: &Unit,
         e: &Expedition,
         q: &mut SpatialQueries<'_>,
-        danger: &mut Option<Vec<u16>>,
+        danger: &mut Influence,
     ) -> Option<Command> {
         let id = u.id;
         if v.owned_cities().any(|(_, c)| c.plot == u.plot)
@@ -90,7 +88,7 @@ impl MinorSeat {
         {
             return None;
         }
-        let power = danger.get_or_insert_with(|| q.take_observed_influence());
+        let power = danger.get(q);
         let to = workers::safest_towards(v, u, q, power, &[], Some(e.target.plot))?;
         let cmd = movement(v, u, q.take_path_to(id, to)?)?;
         // A prior route or volley may include this unit or its old

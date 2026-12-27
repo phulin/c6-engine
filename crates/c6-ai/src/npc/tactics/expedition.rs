@@ -59,7 +59,7 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
-        influence: &[u16],
+        influence: &mut Influence,
     ) {
         for (id, t) in v.own_tribes() {
             if t.report.is_none() || !t.alive {
@@ -155,7 +155,7 @@ impl Activation {
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
-        influence: &[u16],
+        influence: &mut Influence,
         members: &[UnitId],
         phase: RaidPhase,
         goal: PlotId,
@@ -279,7 +279,8 @@ impl Activation {
                     .any(|m| v.rules().unit(m.kind).formation == c6_rules::FormationClass::Naval);
             // CanReach chooses the deployment station. MoveTo then plans
             // the route independently with its exposure and occupancy flags.
-            let exposure = (solo_support || exposed_land).then_some((influence, !solo_support));
+            let exposure =
+                (solo_support || exposed_land).then(|| (influence.get(q), !solo_support));
             let Some(path) = routes.projected(q, u, to, exposure) else {
                 continue;
             };
@@ -302,12 +303,12 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         reporters: &[UnitId],
         q: &mut SpatialQueries<'_>,
-        danger: &mut Option<Vec<u16>>,
+        danger: &mut Influence,
     ) -> Option<Command> {
         if reporters.is_empty() {
             return None;
         }
-        let danger = danger.get_or_insert_with(|| q.take_observed_influence());
+        let danger = danger.get(q);
         let result = reporters
             .iter()
             .filter_map(|&id| v.own_unit(id))

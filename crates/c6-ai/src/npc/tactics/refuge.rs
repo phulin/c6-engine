@@ -65,16 +65,14 @@ impl MinorSeat {
             {
                 continue;
             }
-            let q = queries.get_or_insert_with(|| {
-                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-                q.observed_influence_into(&mut targets.influence);
-                q
-            });
-            if !exposed(v, u, targets.influence[u.plot.index()]) {
+            let q = queries
+                .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
+            let power = targets.influence.get(q);
+            if !exposed(v, u, power[u.plot.index()]) {
                 continue;
             }
             self.development.release_worker(unit);
-            if let Some(to) = workers::safest_plot(v, u, q, &targets.influence, &used) {
+            if let Some(to) = workers::safest_plot(v, u, q, power, &used) {
                 orders.push(Evacuation {
                     unit,
                     from: u.plot,

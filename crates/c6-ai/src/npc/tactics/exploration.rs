@@ -127,7 +127,12 @@ fn destination(
 }
 
 impl MinorSeat {
-    pub(super) fn explore(&mut self, v: &PlayerView<'_>, scratch: &mut SpatialScratch) -> bool {
+    pub(super) fn explore(
+        &mut self,
+        v: &PlayerView<'_>,
+        scratch: &mut SpatialScratch,
+        influence: &mut Influence,
+    ) -> bool {
         if v.player().kind != c6_state::PlayerKind::Barbarian
             || self.activation.exploration.pass >= 3
         {
@@ -146,7 +151,6 @@ impl MinorSeat {
             return false;
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let danger = q.take_observed_influence();
         let occupied = v
             .owned_units()
             .map(|(_, u)| u.plot)
@@ -157,15 +161,8 @@ impl MinorSeat {
             if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
-            let goal = destination(
-                v,
-                u,
-                &mut q,
-                &mut self.routes,
-                &reserved,
-                &danger,
-                &occupied,
-            );
+            let danger = influence.get(&mut q);
+            let goal = destination(v, u, &mut q, &mut self.routes, &reserved, danger, &occupied);
             reserved.forbidden.push(u.plot);
             if let Some(to) = goal
                 && let Some(path) = q.take_path_to(id, to)
@@ -174,7 +171,7 @@ impl MinorSeat {
                     .queue_arrivals(v, u, path, &mut reserved.forbidden);
             }
         }
-        *scratch = q.into_scratch(Some(danger));
+        *scratch = q.into_scratch(None);
         let queued = !self.activation.steps.is_empty();
         reserved.pass = if queued { reserved.pass + 1 } else { 3 };
         self.activation.exploration = reserved;

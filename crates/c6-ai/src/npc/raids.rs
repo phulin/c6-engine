@@ -86,7 +86,7 @@ impl MinorSeat {
         work.assaults.clear();
         let mut order = None;
         let mut queries = None;
-        let mut danger = None;
+        let danger = &mut targets.influence;
         for (id, t) in v.own_tribes() {
             if t.report.is_some()
                 && let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id))
@@ -101,13 +101,9 @@ impl MinorSeat {
                     && t.last_delivery != Some(v.turn())
                     && v.distance(u.plot, t.camp) <= 1
                     && (!Tribe::vulnerable_scout(u)
-                        || danger.get_or_insert_with(|| {
-                            queries
-                                .get_or_insert_with(|| {
-                                    v.spatial_queries_with_scratch(std::mem::take(scratch))
-                                })
-                                .take_observed_influence()
-                        })[u.plot.index()]
+                        || danger.get(queries.get_or_insert_with(|| {
+                            v.spatial_queries_with_scratch(std::mem::take(scratch))
+                        }))[u.plot.index()]
                             == 0)
                 {
                     order = Some(Event::Issue(Command::Raid(RaidOrder::DeliverScoutReport {
@@ -152,7 +148,7 @@ impl MinorSeat {
             let mut q =
                 queries.unwrap_or_else(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
             let response = self
-                .protect_report(v, &work.couriers, &mut q, &mut danger)
+                .protect_report(v, &work.couriers, &mut q, danger)
                 .or_else(|| {
                     if captives {
                         self.escort_captives(v, &mut q)
@@ -168,9 +164,9 @@ impl MinorSeat {
                         let t = v.own_tribe(id)?;
                         Some((id, t, t.expedition.as_ref()?))
                     });
-                    self.protect_teams(v, teams, &mut q, &mut danger)
+                    self.protect_teams(v, teams, &mut q, danger)
                 });
-            *scratch = q.into_scratch(danger);
+            *scratch = q.into_scratch(None);
             if response.is_some() {
                 return response;
             }

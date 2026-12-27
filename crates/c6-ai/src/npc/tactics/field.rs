@@ -62,7 +62,6 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         let barbarian = v.player().kind == PlayerKind::Barbarian;
-        let mut computed = false;
         for (unit, u) in v.owned_units() {
             let d = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -95,11 +94,8 @@ impl MinorSeat {
             } else {
                 false
             };
-            if !computed {
-                q.observed_influence_into(&mut targets.influence);
-                computed = true
-            }
-            let danger = targets.influence[u.plot.index()];
+            let power = targets.influence.get(q);
+            let danger = power[u.plot.index()];
             if danger == 0
                 || !flee
                     && i32::from(danger)
@@ -110,8 +106,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            if let Some(to) =
-                workers::safest_plot(v, u, q, &targets.influence, &self.activation.sheltered)
+            if let Some(to) = workers::safest_plot(v, u, q, power, &self.activation.sheltered)
                 && let Some(path) = q.take_path_to(unit, to)
                 && let Some(cmd) = movement(v, u, path)
             {
@@ -184,7 +179,7 @@ pub(super) fn wander(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
-    targets: &Targets,
+    targets: &mut Targets,
     reserved: &[PlotId],
     rng: &mut Rng,
 ) -> Option<PlotId> {
@@ -208,6 +203,7 @@ pub(super) fn wander(
         }
         _ => return None,
     };
+    let danger = (!minor).then(|| targets.influence.get(q));
     let formation = v.rules().unit(u.kind).formation;
     let mut options = Vec::new();
     let mut total = 0;
@@ -228,8 +224,8 @@ pub(super) fn wander(
         }
         // Wander Near City uses ChooseAtRandom, not a weighted draw.
         let mut weight = 1;
-        if !minor {
-            weight += u32::from(targets.influence[p.index()] == 0);
+        if let Some(danger) = danger {
+            weight += u32::from(danger[p.index()] == 0);
             if !v.is_discovered(p) {
                 weight *= 2;
             }
