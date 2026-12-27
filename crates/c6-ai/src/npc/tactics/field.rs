@@ -13,6 +13,7 @@ impl MinorSeat {
         for (charge, u) in v.owned_units() {
             let d = v.rules().unit(u.kind);
             if d.formation != FormationClass::Support
+                || d.build_charges
                 || u.escort.is_some()
                 || !self.activation.available(charge)
             {
@@ -117,6 +118,7 @@ impl MinorSeat {
             if u.movement.is_zero()
                 || !self.activation.available(unit)
                 || d.domain == Domain::Air
+                || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
                 || matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
                     Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. } | Garrison { .. })
@@ -148,7 +150,14 @@ impl MinorSeat {
                 computed = true
             }
             let danger = targets.influence[u.plot.index()];
-            if danger == 0 || !flee && danger <= d.melee.max(d.ranged) as u16 + 20 {
+            if danger == 0
+                || !flee
+                    && i32::from(danger)
+                        <= v.observed_weapon(unit, AttackMode::Melee)
+                            .max(v.observed_weapon(unit, AttackMode::Ranged))
+                            .unwrap_or(0)
+                            + 20
+            {
                 continue;
             }
             if let Some(to) =
@@ -206,7 +215,10 @@ pub(super) fn chase(
             && attacks::low_priority(v, targets, e.id)
             && !q.attack_origins(u.id, mode, e.plot, 2).is_empty()
     })?;
-    let range = u32::from(d.range).max(1);
+    let range = v.attack_range(u.id, mode).unwrap_or(1).max(1);
+    if v.player().kind == PlayerKind::CityState && v.distance(u.plot, t.plot) <= range {
+        return Some(u.plot);
+    }
     q.reach(u.id, 1)
         .iter()
         .find(|a| {
@@ -264,20 +276,23 @@ pub(super) fn wander(
         {
             continue;
         }
-        let occupied = minor
-            && (v.owned_units().any(|(_, other)| {
-                other.plot == p && v.rules().unit(other.kind).on_primary_layer()
-            }) || v
-                .iter_visible_foreign_units()
-                .any(|e| e.plot == p && v.rules().unit(e.kind).on_primary_layer()));
-        let mut weight = 1 + u32::from(targets.influence[p.index()] == 0) + 3 * u32::from(occupied);
-        if !v.is_discovered(p) || occupied {
-            weight *= 2
+        // Wander Near City uses ChooseAtRandom, not a weighted draw.
+        let mut weight = 1;
+        if !minor {
+            weight += u32::from(targets.influence[p.index()] == 0);
+            if !v.is_discovered(p) {
+                weight *= 2;
+            }
         }
         total += weight;
         options.push((p, total));
     }
     if total == 0 {
+        let home = if minor {
+            q.alternate_by_city(u.id, v.owned_cities().next()?.0, 3)?
+        } else {
+            home
+        };
         if u.plot == home {
             return None;
         }
@@ -287,6 +302,9 @@ pub(super) fn wander(
             .rev()
             .find(|a| a.can_stop && a.turn == 0 && !reserved.contains(&a.plot))
             .map(|a| a.plot);
+    }
+    if minor {
+        return Some(options[rng.draw_index(options.len())].0);
     }
     let roll = rng.below(total);
     options

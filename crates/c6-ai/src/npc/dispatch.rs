@@ -15,10 +15,10 @@ pub enum ActivationPhase {
     Strike,
     Rampage,
     Combat,
-    Workers,
     Movement,
     Exploration,
     Fortify,
+    Workers,
     End,
 }
 
@@ -200,12 +200,9 @@ impl MinorSeat {
                     Garrison
                 }
                 Garrison => {
-                    if let Some(order) = homeland::garrison_move(
-                        v,
-                        &self.operations,
-                        scratch,
-                        &mut self.activation.cursor,
-                    ) {
+                    if let Some(order) =
+                        homeland::garrison_move(v, &self.operations, scratch, &mut self.activation)
+                    {
                         return Command::Movement(order);
                     }
                     self.activation.cursor = 0;

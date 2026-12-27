@@ -56,6 +56,7 @@ pub(in crate::npc::tactics) fn site(
 fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&TacticalOrder<'_>>) -> bool {
     let def = v.rules().unit(u.kind);
     def.is_combat()
+        && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
         && def.domain != Domain::Air
         && !u.movement.is_zero()
         && !matches!(

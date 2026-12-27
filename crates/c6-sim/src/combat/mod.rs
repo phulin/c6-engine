@@ -9,7 +9,7 @@ pub mod air;
 mod capture;
 mod conquest;
 mod experience;
-pub use experience::weapon_strength;
+pub use experience::{influence_strength, weapon_strength};
 mod retreat;
 
 pub mod formations;

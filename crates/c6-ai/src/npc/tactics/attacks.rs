@@ -471,8 +471,7 @@ impl MinorSeat {
             }
             let def = v.rules().unit(u.kind);
             if def.flags.can_improve
-                && !(v.player().kind == c6_state::PlayerKind::CityState
-                    && u.kind == v.stock_ids().builder)
+                && !minor
                 && alternative.is_none()
                 && let Some(&improvement) = v.legal_improvements(id).first()
             {
@@ -487,6 +486,7 @@ impl MinorSeat {
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
             if !def.is_combat()
+                || minor && !refuge::tactical(v, u)
                 || matches!(
                     order,
                     Some(

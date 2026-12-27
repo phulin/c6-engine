@@ -24,6 +24,9 @@ fn step(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
             return cmd;
         }
         sim.execute(C, cmd.clone()).unwrap();
+        if matches!(cmd, Command::Movement(MovementOrder::SkipUnit { .. })) {
+            continue;
+        }
         if matches!(cmd, Command::Movement(_) | Command::Unit(_)) {
             return cmd;
         }

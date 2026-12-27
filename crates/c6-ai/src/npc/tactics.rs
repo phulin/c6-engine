@@ -12,6 +12,7 @@ mod operations;
 mod pending;
 mod protection;
 mod rampage;
+mod refuge;
 use pending::{PendingActor, PendingStep};
 pub(super) mod routes;
 pub(crate) mod workers;
@@ -43,6 +44,7 @@ pub struct Activation {
     pub(super) done: Vec<UnitId>,
     pub(super) settlers: Option<Vec<super::settlement::Order>>,
     sheltered: Vec<PlotId>,
+    evacuations: Option<Vec<refuge::Evacuation>>,
     volley: attacks::Volley,
     camps: attacks::CampPass,
     exploration: exploration::Exploration,
@@ -220,7 +222,7 @@ impl MinorSeat {
         let phase = self.activation.phase;
         // A restored driver starts without observation caches. The cache
         // determines only what to rebuild, never which phases to run.
-        if phase < Fortify || review {
+        if phase < Fortify || phase == Workers || review {
             targets.observe(v);
         }
         // Completing a stationary camp fortification cannot reveal a
@@ -250,22 +252,6 @@ impl MinorSeat {
                 }
                 Combat => {
                     if let Some(cmd) = self.choose_action(v, targets, scratch) {
-                        return cmd;
-                    }
-                    Workers
-                }
-                Workers => {
-                    if v.player().kind == c6_state::PlayerKind::CityState
-                        && let Some(cmd) = self.activation.settle(v, rng, scratch)
-                    {
-                        return cmd;
-                    }
-
-                    if v.player().kind == c6_state::PlayerKind::CityState
-                        && let Some(cmd) =
-                            self.development
-                                .choose_worker(&mut self.activation, v, scratch)
-                    {
                         return cmd;
                     }
                     Movement
@@ -308,9 +294,33 @@ impl MinorSeat {
                             && self.activation.available(unit)
                             && u.standing_order != StandingOrder::Fortify
                             && v.rules().unit(u.kind).is_combat()
+                            && (v.player().kind != c6_state::PlayerKind::CityState
+                                || refuge::tactical(v, u)
+                                || matches!(
+                                    TacticalOrder::for_unit(v, &self.operations, unit),
+                                    Some(TacticalOrder::Garrison { .. })
+                                ))
                         {
                             self.activation.done.push(unit);
+                            if v.player().kind == c6_state::PlayerKind::CityState
+                                && v.rules().unit(u.kind).domain != Domain::Land
+                            {
+                                return Command::Movement(MovementOrder::SkipUnit { unit });
+                            }
                             return Command::Movement(MovementOrder::FortifyUnit { unit });
+                        }
+                    }
+                    // Control priorities run in descending order. Tactical
+                    // movement (1) finishes before ordinary Homeland (0).
+                    Workers
+                }
+                Workers => {
+                    if v.player().kind == c6_state::PlayerKind::CityState {
+                        if let Some(cmd) = self.activation.settle(v, rng, scratch) {
+                            return cmd;
+                        }
+                        if let Some(cmd) = self.homeland_action(v, targets, scratch) {
+                            return cmd;
                         }
                     }
                     if v.player().kind != c6_state::PlayerKind::Barbarian {
@@ -380,8 +390,7 @@ impl MinorSeat {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
                 || self.activation.done.contains(&id)
-                || (v.player().kind == c6_state::PlayerKind::CityState
-                    && u.kind == v.stock_ids().builder)
+                || (v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u))
                 || def.domain == Domain::Air
                 || (!def.is_combat() && !def.flags.can_improve)
             {
@@ -407,54 +416,63 @@ impl MinorSeat {
                 continue;
             }
             let risk = &targets.influence;
-            let goal = if def.flags.can_improve {
-                q.reach(id, 1)
-                    .iter()
-                    .map(|a| a.plot)
-                    .filter(|p| !reserved.contains(p))
-                    .filter(|&p| {
-                        risk[p.index()] == 0
-                            && v.remembered_plot(p).is_some_and(|m| {
-                                m.owner() == Some(v.actor())
-                                    && m.improvement.is_none()
-                                    && m.district_kind.is_none()
-                                    && !m.terrain.is_water()
-                            })
-                    })
-                    .max_by_key(|&p| {
-                        (
-                            v.remembered_plot(p).unwrap().resource.is_some(),
-                            rng.below(256),
-                        )
-                    })
-            } else if v.player().kind == c6_state::PlayerKind::CityState
-                && u.hp < Unit::MAX_HP
-                && !u.embarked
-                && risk[u.plot.index()] == 0
-            {
-                if def.domain != Domain::Sea
-                    || v.remembered_plot(u.plot)
-                        .is_some_and(|m| m.owner() == Some(v.actor()))
+            let goal =
+                if def.flags.can_improve && v.player().kind != c6_state::PlayerKind::CityState {
+                    q.reach(id, 1)
+                        .iter()
+                        .map(|a| a.plot)
+                        .filter(|p| !reserved.contains(p))
+                        .filter(|&p| {
+                            risk[p.index()] == 0
+                                && v.remembered_plot(p).is_some_and(|m| {
+                                    m.owner() == Some(v.actor())
+                                        && m.improvement.is_none()
+                                        && m.district_kind.is_none()
+                                        && !m.terrain.is_water()
+                                })
+                        })
+                        .max_by_key(|&p| {
+                            (
+                                v.remembered_plot(p).unwrap().resource.is_some(),
+                                rng.below(256),
+                            )
+                        })
+                } else if v.player().kind == c6_state::PlayerKind::CityState
+                    && u.hp < Unit::MAX_HP
+                    && !u.embarked
+                    && risk[u.plot.index()] == 0
                 {
-                    continue;
-                }
-                v.owned_cities()
-                    .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
-                    .and_then(|(_, c)| q.route(id, c.plot))
-                    .and_then(|path| {
-                        path.iter()
-                            .rev()
-                            .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
-                    })
-                    .map(|a| a.plot)
-            } else if let Some(Relief { threat, .. }) = order {
-                approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
-            } else if let Some(Garrison { home_plot, .. }) = order {
-                approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
-            } else {
-                field::chase(v, &mut q, u, targets, &reserved)
-                    .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))
-            };
+                    if def.domain != Domain::Sea
+                        || v.remembered_plot(u.plot)
+                            .is_some_and(|m| m.owner() == Some(v.actor()))
+                    {
+                        continue;
+                    }
+                    // ExecuteHealMoves only issues a return order for INVALID_LOCATION.
+                    // Both a usable port and a valid alternate process the ship in place.
+                    let goal = v
+                        .owned_cities()
+                        .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
+                        .filter(|(city, _)| q.alternate_by_city(id, *city, 10).is_none())
+                        .and_then(|(_, nearest)| q.route(id, nearest.plot))
+                        .and_then(|path| {
+                            path.iter()
+                                .rfind(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+                        })
+                        .map(|a| a.plot);
+                    if goal.is_none() {
+                        self.activation.done.push(id);
+                    }
+                    goal
+                } else if let Some(Relief { threat, .. }) = order {
+                    approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
+                } else if let Some(Garrison { home_plot, .. }) = order {
+                    approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
+                } else {
+                    field::chase(v, &mut q, u, targets, &reserved)
+                        .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))
+                        .filter(|&to| to != u.plot)
+                };
             if let Some(to) = goal {
                 self.activation.queue_path(v, &mut q, u, to, &mut reserved);
             }

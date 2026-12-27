@@ -202,3 +202,273 @@ fn independent_cities_mobilize_separate_rosters_against_their_own_attackers() {
         );
     }
 }
+
+#[test]
+fn homeland_plans_one_refuge_per_plot_before_moving_the_stack() {
+    let ids = stock_rules().1;
+    let (mut sim, (builder, engineer, trader)) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        w.set_active_player(C);
+        w.set_war(A, C, true);
+        for p in w
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(plot(9), 2)
+            .collect::<Vec<_>>()
+        {
+            w.claim_plot_for_city(city, p);
+        }
+        spawn(w, A, ids.warrior, 8);
+        (
+            spawn(w, C, ids.builder, 9),
+            spawn(w, C, ids.military_engineer, 9),
+            spawn(w, C, ids.trader, 9),
+        )
+    });
+    let mut ai = NpcDriver::new();
+    let first = tactical(&mut sim, &mut ai);
+    assert_eq!(
+        first,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: builder,
+            to: plot(10)
+        })
+    );
+    sim.execute(C, first).unwrap();
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let second = npc_order(&sim, &mut ai);
+    assert_eq!(second, npc_order(&sim, &mut restored));
+    assert!(
+        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==engineer),
+        "{second:?}"
+    );
+    sim.execute(C, second).unwrap();
+    let stop = sim.state().units().get(engineer).unwrap().plot;
+    assert_ne!(stop, plot(9));
+    assert_ne!(stop, plot(10));
+    assert_eq!(sim.state().units().get(trader).unwrap().plot, plot(9));
+    assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
+}
+
+#[test]
+fn homeland_scout_uses_quarter_damage_and_strict_strength_plus_fifteen() {
+    let ids = stock_rules().1;
+    for (hp, formation, flee) in [
+        (75, MilitaryFormation::Single, true),
+        (76, MilitaryFormation::Single, false),
+        (100, MilitaryFormation::Single, false),
+        (100, MilitaryFormation::Corps, true),
+    ] {
+        let (mut sim, scout) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            found(w, C, 10);
+            w.set_active_player(C);
+            w.set_war(A, C, true);
+            let archer = spawn(w, A, ids.archer, 16);
+            w.edit_unit(archer, |u| u.formation = formation);
+            let scout = spawn(w, C, ids.scout, 14);
+            w.edit_unit(scout, |u| {
+                u.hp = hp;
+                u.xp = 15;
+            });
+            scout
+        });
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(
+            view.spatial_queries().observed_influence()[plot(14).index()],
+            if formation == MilitaryFormation::Corps {
+                35
+            } else {
+                25
+            }
+        );
+        let cmd = tactical(&mut sim, &mut NpcDriver::new());
+        if flee {
+            assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==scout),
+                "{hp} {cmd:?}"
+            );
+        } else {
+            assert!(
+                matches!(cmd,Command::Unit(UnitOrder::PromoteUnit{unit,..}) if unit==scout),
+                "{hp} {cmd:?}"
+            );
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, archer)) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        (spawn(w, C, ids.warrior, 10), spawn(w, C, ids.archer, 12))
+    });
+    let mut ai = NpcDriver::new();
+    let approach = tactical(&mut sim, &mut ai);
+    assert_eq!(
+        approach,
+        Command::Movement(MovementOrder::MoveTo {
+            unit: archer,
+            destination: plot(11)
+        })
+    );
+    sim.execute(C, approach).unwrap();
+    let mut restored = NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+    );
+    let order = npc_order(&sim, &mut restored);
+    assert_eq!(order, npc_order(&sim, &mut ai));
+    assert_eq!(
+        order,
+        Command::Movement(MovementOrder::SwapUnits {
+            first: archer,
+            second: guard
+        })
+    );
+    sim.execute(C, order).unwrap();
+    assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
+}
+
+#[test]
+fn first_melee_guard_is_not_replaced_by_a_later_stronger_candidate() {
+    let ids = stock_rules().1;
+    let (mut sim, guard) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        let guard = spawn(w, C, ids.warrior, 11);
+        spawn(w, C, ids.swordsman, 9);
+        guard
+    });
+    let order = tactical(&mut sim, &mut NpcDriver::new());
+    assert_eq!(
+        order,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: guard,
+            to: plot(10)
+        })
+    );
+    sim.execute(C, order).unwrap();
+}
+
+#[test]
+fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
+    let ids = stock_rules().1;
+    for own in [false, true] {
+        let (mut sim, ship) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 1);
+            found(w, B, 21);
+            for x in 11..15 {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+            }
+            let city = found(w, C, 10);
+            w.set_active_player(C);
+            if own {
+                w.claim_plot_for_city(city, plot(13));
+            }
+            let ship = spawn(w, C, ids.galley, 13);
+            w.edit_unit(ship, |u| u.hp = 79);
+            ship
+        });
+        let order = tactical(&mut sim, &mut NpcDriver::new());
+        if own {
+            assert_eq!(
+                order,
+                Command::Movement(MovementOrder::SkipUnit { unit: ship })
+            );
+            sim.execute(C, order).unwrap();
+        } else {
+            assert_eq!(order, Command::EndTurn);
+        }
+        assert_eq!(sim.state().units().get(ship).unwrap().plot, plot(13));
+    }
+}
+
+#[test]
+fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
+    use c6_core::Rng;
+    let ids = stock_rules().1;
+    for single in [true, false] {
+        let (mut sim, reserve) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 1);
+            found(w, B, 21);
+            if single {
+                for p in w
+                    .state()
+                    .board()
+                    .geometry()
+                    .neighborhood(plot(11), 2)
+                    .collect::<Vec<_>>()
+                {
+                    if ![plot(10), plot(11), plot(12)].contains(&p) {
+                        w.set_terrain(p, Terrain::Mountain, false);
+                    }
+                }
+            }
+            found(w, C, 10);
+            w.set_active_player(C);
+            spawn(w, C, ids.warrior, 10);
+            spawn(w, C, ids.trader, 12);
+            spawn(w, C, ids.warrior, 11)
+        });
+        let mut driver = NpcDriver::new();
+        let mut rng = Rng::from_seed(65);
+        let mut moved = false;
+        for _ in 0..16 {
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            let mut expected = rng;
+            let cmd = driver.choose_command(&v, &mut rng);
+            if let Command::Movement(
+                MovementOrder::MoveUnit { unit, to }
+                | MovementOrder::MoveVia {
+                    unit,
+                    destination: to,
+                    ..
+                },
+            ) = cmd
+                && unit == reserve
+            {
+                let mut q = v.spatial_queries();
+                let options = q
+                    .reach(reserve, 1)
+                    .iter()
+                    .filter(|a| a.can_stop && a.plot != plot(10) && a.plot != plot(11))
+                    .map(|a| a.plot)
+                    .collect::<Vec<_>>();
+                assert_eq!(options.len() == 1, single);
+                let destination = options[expected.draw_index(options.len())];
+                let first = if v.can_step(reserve, destination) {
+                    destination
+                } else {
+                    q.take_path_to(reserve, destination)
+                        .unwrap()
+                        .iter()
+                        .find(|a| a.can_stop)
+                        .unwrap()
+                        .plot
+                };
+                assert_eq!(to, first);
+                assert_eq!(rng, expected);
+                moved = true;
+            }
+            assert_ne!(cmd, Command::EndTurn);
+            sim.execute(C, cmd).unwrap();
+            if moved {
+                break;
+            }
+        }
+        assert!(moved);
+    }
+}

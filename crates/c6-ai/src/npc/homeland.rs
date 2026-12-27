@@ -2,7 +2,7 @@
 //! sightings persist between turns. Targets are checked again before action.
 use super::{NpcOperation, NpcOperation::*};
 use c6_core::{PlayerId, PlotId, UnitId, UnitKind};
-use c6_rules::{Domain, UnitClass};
+use c6_rules::{AttackMode, Domain, UnitClass};
 use c6_sim::MovementOrder;
 use c6_sim::movement::{SpatialQueries, SpatialScratch};
 use c6_state::{City, PlayerKind, Unit};
@@ -204,6 +204,35 @@ fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a>
     home
 }
 
+// Planning::CanReach(target, 1, true, 1) accepts a stop on the
+// adjacent ring only when some movement remains for the swap.
+fn swap_approach(
+    v: &PlayerView<'_>,
+    q: &mut SpatialQueries<'_>,
+    u: &Unit,
+    guard: &Unit,
+) -> Option<PlotId> {
+    if u.escort.is_some()
+        || guard.escort.is_some()
+        || guard.movement.is_zero()
+        || u.movement.is_zero()
+    {
+        return None;
+    }
+    if v.distance(guard.plot, u.plot) == 1 {
+        return v.can_swap_units(u.id, guard.id).then_some(u.plot);
+    }
+    q.reach(u.id, 1)
+        .iter()
+        .find(|a| {
+            a.can_stop
+                && !a.remaining.is_zero()
+                && v.distance(a.plot, guard.plot) == 1
+                && v.can_step(guard.id, a.plot)
+        })
+        .map(|a| a.plot)
+}
+
 fn reserve_garrison(
     v: &PlayerView<'_>,
     home_plot: PlotId,
@@ -211,25 +240,55 @@ fn reserve_garrison(
     ops: &mut Vec<NpcOperation>,
     q: &mut SpatialQueries<'_>,
 ) {
-    let guard = available.iter().find(|u| u.plot == home_plot).map(|u| u.id);
+    let guard = available.iter().position(|u| u.plot == home_plot);
+    let (mut incumbent_melee, mut incumbent_ranged) = (0, 0);
+    let (mut melee, mut ranged) = (0, 0);
     let mut best = None;
-    let mut rating = None;
     for (i, u) in available.iter().enumerate() {
-        let d = v.rules().unit(u.kind);
-        let rank = (d.ranged.max(d.bombard - 5), d.melee, u.plot == home_plot);
-        if rating.is_some_and(|r| r >= rank) {
+        let weapon = |mode| v.observed_weapon(u.id, mode).unwrap_or(0);
+        let strength = weapon(AttackMode::Melee);
+        let shot = weapon(AttackMode::Ranged);
+        let bombard = weapon(AttackMode::Bombard) - 5;
+        if Some(i) == guard {
+            incumbent_melee = strength;
+            incumbent_ranged = shot.max(bombard);
             continue;
         }
-        if u.plot == home_plot
-            || !u.movement.is_zero()
-                && guard.map_or_else(
-                    || q.reach(u.id, 1).iter().any(|a| a.plot == home_plot),
-                    |id| v.can_swap_units(u.id, id),
-                )
-        {
-            best = Some(i);
-            rating = Some(rank);
+        let direct = shot > ranged && shot > incumbent_ranged;
+        let siege = bombard > ranged && incumbent_ranged == 0;
+        let stronger = strength > melee && strength > incumbent_melee;
+        if !(direct || siege || stronger) || u.movement.is_zero() {
+            continue;
         }
+        if let Some(j) = guard {
+            if swap_approach(v, q, u, available[j]).is_none() {
+                continue;
+            }
+        } else if !q
+            .reach(u.id, 1)
+            .iter()
+            .any(|a| a.can_stop && a.plot == home_plot)
+        {
+            continue;
+        }
+        if direct || siege {
+            ranged = if direct { shot } else { bombard };
+            best = Some(i);
+        }
+        // Record the strongest challenger, but the first eligible melee
+        // unit keeps its assignment until a ranged weapon displaces it.
+        if stronger {
+            melee = strength;
+            if best.is_none() && ranged == 0 && incumbent_ranged == 0 {
+                best = Some(i);
+            }
+        }
+    }
+    if guard.is_some()
+        && incumbent_ranged >= ranged
+        && (incumbent_ranged > 0 || incumbent_melee >= melee)
+    {
+        best = guard;
     }
     if let Some(index) = best {
         let unit = available.remove(index).id;
@@ -330,10 +389,10 @@ pub(super) fn garrison_move(
     v: &PlayerView<'_>,
     ops: &[NpcOperation],
     scratch: &mut SpatialScratch,
-    cursor: &mut usize,
+    activation: &mut super::Activation,
 ) -> Option<MovementOrder> {
-    while let Some(op) = ops.get(*cursor) {
-        *cursor += 1;
+    while let Some(op) = ops.get(activation.cursor) {
+        activation.cursor += 1;
         let &Garrison { home_plot, unit } = op else {
             continue;
         };
@@ -343,14 +402,28 @@ pub(super) fn garrison_move(
         if u.movement.is_zero() || u.plot == home_plot {
             continue;
         }
-        if let Some((second, _)) = v
-            .owned_units()
-            .find(|(_, other)| other.plot == home_plot && v.can_swap_units(unit, other.id))
-        {
-            return Some(MovementOrder::SwapUnits {
-                first: unit,
-                second,
-            });
+        if let Some((second, guard)) = v.owned_units().find(|(_, other)| {
+            other.plot == home_plot
+                && v.rules().unit(other.kind).stack_bit() == v.rules().unit(u.kind).stack_bit()
+        }) {
+            if v.can_swap_units(unit, second) {
+                activation.done.extend([unit, second]);
+                return Some(MovementOrder::SwapUnits {
+                    first: unit,
+                    second,
+                });
+            }
+            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let stop = swap_approach(v, &mut q, u, guard);
+            *scratch = q.into_scratch(None);
+            if let Some(to) = stop {
+                activation.approach_garrison(v, ops, unit, to, guard);
+                return Some(MovementOrder::MoveTo {
+                    unit,
+                    destination: to,
+                });
+            }
+            continue;
         }
         if v.can_step(unit, home_plot) {
             return Some(MovementOrder::MoveUnit {

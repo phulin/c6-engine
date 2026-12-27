@@ -670,6 +670,15 @@ impl PlayerView<'_> {
             .then(|| combat::weapon_strength(self.rules, self.state, u, method))
     }
 
+    /// Strength used to evaluate local danger for an owned unit.
+    pub fn influence_strength(&self, id: UnitId) -> Option<i32> {
+        Some(combat::influence_strength(
+            self.rules,
+            self.state,
+            self.own_unit(id)?,
+        ))
+    }
+
     /// Current wall batteries in range of an owned unit. A prediction
     /// for the next attack ignores line of fire and spent shots.
     pub fn threatening_batteries(&self, id: UnitId) -> impl Iterator<Item = i32> + '_ {

@@ -43,6 +43,18 @@ pub fn weapon_strength(r: &CompiledRules, s: &GameState, a: &Unit, method: Attac
     }
 }
 
+/// Unit influence and Homeland both evaluate bombard against a unit.
+/// Tactical retreat instead compares only melee and ranged weapons.
+pub fn influence_strength(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
+    let bombard = weapon_strength(r, s, u, AttackMode::Bombard);
+    let against_unit = if bombard > 0 {
+        bombard - 17
+    } else {
+        weapon_strength(r, s, u, AttackMode::Ranged)
+    };
+    weapon_strength(r, s, u, AttackMode::Melee).max(against_unit)
+}
+
 pub(super) fn versus_unit(
     r: &CompiledRules,
     s: &GameState,

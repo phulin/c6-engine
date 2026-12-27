@@ -77,15 +77,6 @@ impl Shelter {
     }
 }
 
-fn flee(
-    v: &PlayerView<'_>,
-    u: &Unit,
-    q: &mut SpatialQueries<'_>,
-    danger: &[u16],
-) -> Option<Command> {
-    let goal = safest_plot(v, u, q, danger, &[])?;
-    movement(v, u, q.take_path_to(u.id, goal)?)
-}
 pub(super) fn safest_plot(
     v: &PlayerView<'_>,
     u: &Unit,
@@ -305,6 +296,11 @@ impl Contracts {
         Some(score)
     }
 
+    pub(super) fn release_worker(&mut self, unit: UnitId) {
+        self.workers
+            .retain(|contract| contract.builder != Some(unit));
+    }
+
     pub(super) fn choose_worker(
         &mut self,
         activation: &mut Activation,
@@ -312,7 +308,7 @@ impl Contracts {
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         self.workers.retain(|contract| contract.active(v));
-        let mut builders: Vec<_> = v
+        let builders: Vec<_> = v
             .owned_units()
             .filter_map(|(id, u)| {
                 (u.kind == v.stock_ids().builder
@@ -327,7 +323,7 @@ impl Contracts {
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         let danger = q.take_movement_danger_for(|u| u.kind == v.stock_ids().builder);
-        let result = self.assign(activation, v, &mut builders, &mut q, &danger);
+        let result = self.assign(activation, v, &builders, &mut q, &danger);
         *scratch = q.into_scratch(Some(danger));
         result
     }
@@ -336,24 +332,10 @@ impl Contracts {
         &mut self,
         activation: &mut Activation,
         v: &PlayerView<'_>,
-        builders: &mut Vec<&Unit>,
+        builders: &[&Unit],
         q: &mut SpatialQueries<'_>,
         danger: &[u16],
     ) -> Option<Command> {
-        // Re-read observed threats before retaining the last turn's goal.
-        for &u in builders.iter() {
-            if danger[u.plot.index()] > 0 {
-                self.workers.retain(|c| c.builder != Some(u.id));
-                activation.done.push(u.id);
-                if let Some(cmd) = flee(v, u, q, danger) {
-                    return Some(cmd);
-                }
-            }
-        }
-        builders.retain(|u| activation.available(u.id));
-        if builders.is_empty() {
-            return None;
-        }
         for (city, _) in v.owned_cities() {
             let existing = self.workers.iter().position(|c| c.city == city);
             let mut contract = if let Some(index) = existing {
@@ -423,21 +405,43 @@ impl Contracts {
             self.workers.push(contract);
             return Some(cmd);
         }
-        for &u in builders.iter() {
-            if self.workers.iter().any(|c| c.builder == Some(u.id)) {
+        None
+    }
+
+    // Homeland's resource search checks build charges, including engineers.
+    // City construction contracts retain their own unit until released.
+    pub(super) fn outside_order(
+        &self,
+        activation: &mut Activation,
+        v: &PlayerView<'_>,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
+        for (unit, u) in v.owned_units() {
+            if !activation.available(unit)
+                || u.movement.is_zero()
+                || u.charges == 0
+                || !v.rules().unit(u.kind).build_charges
+                || !refuge::homeland(v, u)
+                || self.workers.iter().any(|c| c.builder == Some(unit))
+            {
                 continue;
             }
-            activation.done.push(u.id);
             let Some(plot) = outside(v, u) else { continue };
-            let cmd = if plot == u.plot {
-                v.worker_improvements_at(plot)
-                    .first()
-                    .and_then(|&k| work(v, u, k, None))
+            activation.done.push(unit);
+            if plot == u.plot {
+                if let Some(&improvement) = v.legal_improvements(unit).first() {
+                    return Some(Command::Unit(UnitOrder::ImproveTile {
+                        builder: unit,
+                        improvement,
+                    }));
+                }
             } else {
-                q.route(u.id, plot).and_then(|path| movement(v, u, path))
-            };
-            if cmd.is_some() {
-                return cmd;
+                let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+                let cmd = q.route(unit, plot).and_then(|path| movement(v, u, path));
+                *scratch = q.into_scratch(None);
+                if cmd.is_some() {
+                    return cmd;
+                }
             }
         }
         None

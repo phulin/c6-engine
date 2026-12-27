@@ -38,14 +38,7 @@ impl SpatialQueries<'_> {
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
                 continue;
             }
-            let power = d
-                .melee
-                .max(if d.bombard > 0 {
-                    d.bombard - 17
-                } else {
-                    d.ranged
-                })
-                .max(0) as u16;
+            let power = combat::influence_strength(r, s, unit).max(0) as u16;
             let range = combat::attack_range(r, s, unit, AttackMode::Ranged);
             let mut u = *unit;
             u.plot = plot;

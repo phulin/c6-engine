@@ -22,6 +22,12 @@ impl PendingActor {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum PendingStep {
+    SwapGarrison {
+        unit: PendingActor,
+        from: PlotId,
+        home: PlotId,
+        guard: UnitId,
+    },
     RampageAttack {
         unit: PendingActor,
         from: PlotId,
@@ -68,7 +74,8 @@ pub(super) enum PendingStep {
 impl PendingStep {
     fn actor_and_origin(self) -> (PendingActor, PlotId) {
         match self {
-            Self::RampageAttack { unit, from, .. }
+            Self::SwapGarrison { unit, from, .. }
+            | Self::RampageAttack { unit, from, .. }
             | Self::CampAttack { unit, from, .. }
             | Self::CoastalRaid { unit, from, .. } => (unit, from),
             Self::RampageOccupy { unit, plot, .. }
@@ -91,6 +98,22 @@ impl PendingStep {
     }
 }
 impl Activation {
+    pub(in crate::npc) fn approach_garrison(
+        &mut self,
+        v: &PlayerView<'_>,
+        ops: &[NpcOperation],
+        unit: UnitId,
+        from: PlotId,
+        guard: &Unit,
+    ) {
+        self.queue(PendingStep::SwapGarrison {
+            unit: PendingActor::for_unit(v, ops, unit),
+            from,
+            home: guard.plot,
+            guard: guard.id,
+        });
+    }
+
     pub(super) fn queue(&mut self, step: PendingStep) {
         assert!(
             self.pending.is_none(),
@@ -127,6 +150,16 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
+            SwapGarrison { home, guard, .. } => {
+                if v.own_unit(guard)?.plot != home || !v.can_swap_units(unit, guard) {
+                    return None;
+                }
+                self.done.extend([unit, guard]);
+                Some(Command::Movement(MovementOrder::SwapUnits {
+                    first: unit,
+                    second: guard,
+                }))
+            }
             CoastalRaid { plot, .. } => v
                 .iter_coastal_raid_targets(unit)
                 .any(|p| p == plot)
