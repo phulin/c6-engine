@@ -22,7 +22,10 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
-        seat.activation.progress = Progress::Economy(EconomicActivation::Fill(0));
+        seat.activation.progress = Progress::Economy(EconomicActivation::Cities {
+            pending: vec![city],
+            stage: Default::default(),
+        });
         for op in &mut seat.operations {
             if let NpcOperation::Assault(f) = op {
                 f.stage = AssaultStage::Assemble;
@@ -221,5 +224,71 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
             }
         }
         assert!(finished && checkpoint.is_some());
+    }
+}
+
+#[test]
+fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_unit() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, _) = concurrent(&start, actor);
+        let city = sim.state().players().get(actor).unwrap().capital;
+        let center = sim.state().cities().get(city).unwrap().plot;
+        let kind = sim.stock_ids().warrior;
+        let mut sim = edit(&sim, |w| {
+            for (uid, _) in sim.state().units().iter().filter(|(_, u)| u.plot == center) {
+                w.remove_unit(uid);
+            }
+            w.edit_city(city, |c| c.queue.clear());
+            w.player_mut(actor).unwrap().set_gold(100000);
+        });
+        let seat = npc.state.seat_mut(actor);
+        seat.activation = crate::npc::Activation::new(sim.state().turn());
+        seat.activation.progress = Progress::Economy(EconomicActivation::Allocate);
+        seat.development.assaults.clear();
+        let slot = seat
+            .operations
+            .iter_mut()
+            .find_map(|op| {
+                if let NpcOperation::Assault(f) = op {
+                    f.stage = AssaultStage::Assemble;
+                    f.request = Some(kind);
+                    Some(f.slot)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        seat.development.assaults.push(Request {
+            slot,
+            kind,
+            bid: 100000 * 256,
+        });
+        let mut rng = sim.state().rng().policy;
+        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(
+            cmd,
+            Command::City(CityOrder::PurchaseGold {
+                city,
+                item: ProductionItem::Unit(kind)
+            })
+        );
+        sim.execute(actor, cmd).unwrap();
+        let mut cold = resume(&npc);
+        let mut cold_rng = rng;
+        let next = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(next, cold.choose_from_simulator(&sim, &mut cold_rng));
+        assert_eq!(npc.state(), cold.state());
+        assert!(
+            !npc.state().seats[actor.index()]
+                .development
+                .working(slot, kind)
+        );
+        assert!(
+            teams(&npc, actor)
+                .iter()
+                .all(|f| f.slot != slot || f.request.is_none())
+        );
+        sim.execute(actor, next).unwrap();
     }
 }

@@ -2,7 +2,7 @@
 //! preserves discovery order before ranking all available offers.
 mod ranking;
 use super::*;
-use c6_core::PlayerId;
+use c6_core::{PlayerId, UnitId};
 use c6_sim::UnitOrder;
 use serde::{Deserialize, Serialize};
 
@@ -184,8 +184,15 @@ impl Trade {
     pub(super) fn best(&self, v: &PlayerView<'_>) -> i32 {
         self.origins
             .iter()
+            .filter(|row| v.own_city(row.city).is_some())
             .flat_map(|city| city.paths.iter())
-            .filter(|q| q.destination.owner == v.actor() || !v.is_at_war(q.destination.owner))
+            .filter(|q| {
+                if q.destination.owner == v.actor() {
+                    v.own_city(q.destination.city).is_some()
+                } else {
+                    !v.is_at_war(q.destination.owner)
+                }
+            })
             .map(|q| q.base)
             .max()
             .unwrap_or(0)
@@ -202,19 +209,19 @@ impl Trade {
         }
     }
 
-    /// The list of units is stable until the Upgrade phase. No purchase
-    /// or production completion occurs between Trader commands.
-    pub(super) fn dispatch(&self, v: &PlayerView<'_>, cursor: &mut usize) -> Option<UnitOrder> {
-        // GetMyUnits walks the recycled owner slots, including holes left
-        // by delayed destruction. Resume from the next slot after dispatch.
-        while let Some((slot, member)) = v.player().next_unit_instance(*cursor) {
-            *cursor = slot + 1;
-            let c6_state::UnitInstance::Unit(trader) = member else {
-                continue;
-            };
+    pub(super) fn dispatch(
+        &self,
+        v: &PlayerView<'_>,
+        units: &mut Vec<UnitId>,
+        done: &mut Vec<UnitId>,
+    ) -> Option<UnitOrder> {
+        while let Some(trader) = units.pop() {
             let Some(origin) = v.idle_trader_origin(trader) else {
                 continue;
             };
+            // ManageTradeRoutes processes an idle unit in a city even
+            // when every candidate is illegal. Do not spend its moves.
+            done.push(trader);
             let Some(city) = self.origins.iter().find(|o| o.city == origin) else {
                 continue;
             };
@@ -255,4 +262,17 @@ impl Trade {
         }
         None
     }
+}
+
+/// GetMyUnits freezes owner-slot order at recruitment. A replacement
+/// inserted into a released slot does not inherit the old unit's turn.
+pub(super) fn recruit(v: &PlayerView<'_>, done: &[UnitId]) -> Vec<UnitId> {
+    let mut units: Vec<_> = v
+        .units_in_slot_order()
+        .filter_map(|(id, _)| {
+            (!done.contains(&id) && v.idle_trader_origin(id).is_some()).then_some(id)
+        })
+        .collect();
+    units.reverse();
+    units
 }

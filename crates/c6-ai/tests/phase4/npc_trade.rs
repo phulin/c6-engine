@@ -538,3 +538,93 @@ fn replacement_trader_in_the_first_slot_dispatches_before_an_older_recruit() {
         })
     );
 }
+
+#[test]
+fn trader_recruits_are_fixed_across_replacement_and_recheck_next_turn() {
+    let ids = stock_rules().1;
+    let (mut sim, (first, later)) = scenario(MINOR, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        found(w, C, 9);
+        found(w, C, 15);
+        activate(w, 2);
+        (spawn(w, C, ids.trader, 9), spawn(w, C, ids.trader, 15))
+    });
+    let mut ai = NpcDriver::new();
+    let start = choose(&sim, &mut ai);
+    assert!(
+        matches!(start,Command::Unit(UnitOrder::EstablishTradeRoute{trader,..}) if trader==first)
+    );
+    sim.execute(C, start).unwrap();
+    let mut replacement = UnitId::NONE;
+    let changed = edit(&sim, 0, |w| {
+        w.remove_unit(later);
+        replacement = spawn(w, C, ids.trader, 15);
+    });
+    let mut cold = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let command = choose(&changed, &mut ai);
+    assert_eq!(command, choose(&changed, &mut cold));
+    assert!(!matches!(
+        command,
+        Command::Unit(UnitOrder::EstablishTradeRoute { .. })
+    ));
+    let resumed = edit(&changed, 1, |_| {});
+    assert!(
+        matches!(choose(&resumed,&mut cold),Command::Unit(UnitOrder::EstablishTradeRoute{trader,..}) if trader==replacement)
+    );
+}
+
+#[test]
+fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital() {
+    let ids = stock_rules().1;
+    let (sim, (lost, home, target, trader)) = scenario(MINOR, |w| {
+        found(w, A, 1);
+        let target = found(w, B, 21);
+        let lost = found(w, C, 8);
+        let home = found(w, C, 14);
+        activate(w, 1);
+        spawn(w, C, ids.warrior, 20);
+        let trader = spawn(w, C, ids.trader, 8);
+        w.add_trade_route(c6_state::TradeRoute {
+            owner: C,
+            origin: lost,
+            destination: home,
+            trader_unit: trader,
+            path: (8..=14).map(plot).collect(),
+            started_turn: 1,
+            turns_remaining: 20,
+        });
+        (lost, home, target, trader)
+    });
+    let mut ai = NpcDriver::new();
+    let recalled = edit(&sim, 0, |w| {
+        w.transfer_city(lost, A);
+        w.set_war(C, A, true);
+    });
+    let v = PlayerView::from_simulator(&recalled, C).unwrap();
+    assert_eq!(v.player().capital, home);
+    assert_eq!(v.own_unit(trader).unwrap().plot, plot(14));
+    assert!(v.idle_trader_origin(trader).is_none());
+    assert!(!matches!(
+        choose(&recalled, &mut ai),
+        Command::Unit(UnitOrder::EstablishTradeRoute { .. })
+    ));
+    let mut cold = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let mut ready = edit(&recalled, 1, |w| {
+        w.edit_unit(trader, |u| u.movement = u.movement_start)
+    });
+    let cmd = choose(&ready, &mut cold);
+    assert_eq!(cmd, choose(&ready, &mut ai));
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination: target
+        })
+    );
+    ready.execute(C, cmd).unwrap();
+}

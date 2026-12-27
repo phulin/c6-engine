@@ -257,6 +257,11 @@ impl Contract {
     }
 }
 impl Contracts {
+    pub(in crate::npc) fn review_sites(&mut self, v: &PlayerView<'_>) {
+        self.workers.retain_mut(|c| c.refresh(v));
+        self.review_cities(v);
+    }
+
     pub fn worker_goals(&self, v: &PlayerView<'_>) -> Vec<(ImprovementKind, PlotId, i32)> {
         self.workers
             .iter()
@@ -319,7 +324,20 @@ impl Contracts {
         }
     }
 
+    // Build City Improvement nodes 13 and 23 do not set Required City.
+    // A city may train a builder for a different city's reserved site.
+    pub(in crate::npc) fn best_builder_request(&self, v: &PlayerView<'_>) -> Option<i32> {
+        self.workers
+            .iter()
+            .filter_map(|c| self.builder_request(v, c.city))
+            .max()
+    }
+
     pub(in crate::npc) fn builder_request(&self, v: &PlayerView<'_>, city: CityId) -> Option<i32> {
+        let task = self.workers.iter().find(|task| task.city == city)?;
+        if !task.ready(v) {
+            return None;
+        }
         let (_, score) = self.reservation(v, city)?;
         let builder = v.stock_ids().builder;
         if v.units_in_slot_order().any(|(id, u)| {
@@ -329,10 +347,10 @@ impl Contracts {
                     .workers
                     .iter()
                     .any(|c| c.city != city && c.builder == Some(id))
-        }) || v
-            .owned_cities()
-            .any(|(_, c)| c.queue.iter().any(|o| o.item.unit() == Some(builder)))
-        {
+        }) || v.owned_cities().any(|(_, c)| {
+            c.active_order()
+                .is_some_and(|o| o.item.unit() == Some(builder))
+        }) {
             return None;
         }
         Some(score)
@@ -351,7 +369,7 @@ impl Contracts {
     ) -> Option<Command> {
         self.workers.retain_mut(|contract| contract.refresh(v));
         let builders: Vec<_> = v
-            .owned_units()
+            .units_in_slot_order()
             .filter_map(|(_, u)| {
                 (u.kind == v.stock_ids().builder
                     && u.charges > 0
@@ -377,7 +395,7 @@ impl Contracts {
         q: &mut SpatialQueries<'_>,
         danger: &[u16],
     ) -> Option<Command> {
-        for (city, _) in v.owned_cities() {
+        for city in v.player().cities_in_slot_order() {
             let existing = self.workers.iter().position(|c| c.city == city);
             let mut contract = if let Some(index) = existing {
                 if self.workers[index].finished.is_some() {

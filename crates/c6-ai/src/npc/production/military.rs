@@ -22,11 +22,14 @@ pub(in crate::npc) struct Military {
 /// The economic controller precedes tactical recruitment. Choose among
 /// paying units in roster order, then test the winner's Delete command.
 /// A veto (for example, damage) stops the pass rather than skipping ahead.
-pub(super) fn reduce_maintenance(v: &PlayerView<'_>) -> Option<(c6_sim::UnitOrder, i64)> {
+pub(super) fn reduce_maintenance(
+    v: &PlayerView<'_>,
+    claimed: impl Fn(c6_core::UnitId) -> bool,
+) -> Option<(c6_sim::UnitOrder, i64)> {
     let discount = v.unit_maintenance_discount();
     let (unit, u) = v
-        .owned_units()
-        .filter(|(_, u)| v.rules().unit(u.kind).maintenance > discount)
+        .units_in_slot_order()
+        .filter(|(id, u)| !claimed(*id) && v.rules().unit(u.kind).maintenance > discount)
         .min_by_key(|&(id, u)| {
             (
                 u.promotions.count(),
@@ -37,6 +40,36 @@ pub(super) fn reduce_maintenance(v: &PlayerView<'_>) -> Option<(c6_sim::UnitOrde
     let saved = v.rules().unit(u.kind).maintenance - discount;
     v.can_delete(unit)
         .then_some((c6_sim::UnitOrder::Delete { unit }, i64::from(saved) * 256))
+}
+
+/// CityBuild::DoTurn repeats the highest ranked purchase while it succeeds.
+/// A blocked spawn or unaffordable winner ends the loop for this city.
+pub(super) fn emergency(
+    v: &PlayerView<'_>,
+    city: &City,
+    memory: &[Sighting],
+    prior: c6_core::BitMask128,
+    budget: &mut Savings,
+) -> Option<CityOrder> {
+    if v.player().gold <= 0 {
+        return None;
+    }
+    let military = Military::assess(v, city, memory, prior);
+    military.threat?;
+    let (_, item) = v
+        .iter_city_construction(city.id)
+        .filter_map(|item| {
+            let ProductionItem::Unit(kind) = item else {
+                return None;
+            };
+            let d = v.rules().unit(kind);
+            if !d.is_combat() || d.build_charges {
+                return None;
+            }
+            Some((military.city_rank(v, city.id, d)?, item))
+        })
+        .max_by_key(|&(rank, _)| rank)?;
+    buy(v, budget, city.id, item, true)
 }
 
 fn strength(u: &UnitDef) -> i32 {
@@ -65,7 +98,7 @@ pub(super) fn upgrade(
     let mut gain = 0;
     let (_, city) = v.owned_cities().next()?;
     let mut analysis = None;
-    for (unit, u) in v.owned_units() {
+    for (unit, u) in v.units_in_slot_order() {
         let Some((target, price)) = v.upgrade_quote(unit) else {
             continue;
         };

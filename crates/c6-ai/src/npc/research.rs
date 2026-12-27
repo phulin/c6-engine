@@ -121,6 +121,7 @@ impl MinorSeat {
             research,
             &outputs,
             self.activation.efficiency_techs,
+            self.savings.best_trade(v),
         );
         let mut requests: Vec<_> = self.development.order_goals(v).collect();
         for (kind, _, bid) in self.development.worker_goals(v) {

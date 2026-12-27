@@ -19,145 +19,8 @@ pub(super) use military::Military;
 pub use savings::Savings;
 pub(super) use values::Evaluation;
 
-/// A seat resumes at its pending city after every returned command. The city
-/// list is stable through production, including purchases and queue changes.
-/// Keep balances in Savings and retire this cursor at activation reset.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub(super) enum EconomicActivation {
-    #[default]
-    Allocate,
-    Maintenance(i64),
-    Trade(usize),
-    Upgrade,
-    Defense,
-    Refit(refit::Pass),
-    Focus(usize),
-    Review(usize),
-    Fill(usize),
-    // CanTrain may allow a unit that OnNewFrontUnit discards. CityBuild
-    // issues one idle order per city, even if the queue remains empty.
-    Ordered(usize),
-    Complete,
-}
-
-impl EconomicActivation {
-    pub(super) fn after_defense(v: &PlayerView<'_>, budget: &mut Savings) -> Self {
-        if budget.refits.triggered(v) {
-            Self::Refit(Default::default())
-        } else {
-            Self::Focus(0)
-        }
-    }
-}
-
-pub(super) fn choose(
-    v: &PlayerView<'_>,
-    active: &mut Contracts,
-    budget: &mut Savings,
-    memory: &[Sighting],
-    activation: &mut super::Activation,
-    scratch: &mut c6_sim::movement::SpatialScratch,
-    targets: &mut super::tactics::Targets,
-) -> Option<Command> {
-    use EconomicActivation::*;
-    let super::tactics::Progress::Economy(step) = &mut activation.progress else {
-        unreachable!()
-    };
-    let prior_techs = activation.efficiency_techs;
-    let mut inputs = None;
-    loop {
-        let index = match *step {
-            Complete | Defense => return None,
-            Allocate => {
-                if v.player().cities.is_empty() {
-                    *step = Complete;
-                    return None;
-                }
-                // Control::Manager activates Economic before Military. An
-                // upgrade consumes that single opportunity even on restore.
-                *step =
-                    Maintenance(budget.allocate(v.player().gold, v.has_great_people_available()));
-                continue;
-            }
-            Maintenance(need) => {
-                if need > 0
-                    && let Some((order, saved)) = military::reduce_maintenance(v)
-                {
-                    *step = Maintenance(need - saved);
-                    return Some(Command::Unit(order));
-                }
-                budget.trade.observe(v);
-                *step = Trade(0);
-                continue;
-            }
-            Trade(mut cursor) => {
-                if let Some(order) = budget.trade.dispatch(v, &mut cursor) {
-                    *step = Trade(cursor);
-                    return Some(Command::Unit(order));
-                }
-                *step = Upgrade;
-                continue;
-            }
-            Upgrade => {
-                *step = Defense;
-                if let Some(order) = military::upgrade(v, budget, memory, prior_techs) {
-                    return Some(Command::Unit(order));
-                }
-                continue;
-            }
-            Refit(ref mut pass) => {
-                if let Some(cmd) = pass.choose(v, budget, &mut activation.done, scratch, targets) {
-                    return Some(cmd);
-                }
-                *step = Focus(0);
-                continue;
-            }
-            Focus(i) | Review(i) | Fill(i) | Ordered(i) => i,
-        };
-        let Some(&city) = v.player().cities.get(index) else {
-            *step = Complete;
-            return None;
-        };
-        let (research, outputs) = inputs.get_or_insert_with(|| Research::forecasts(v));
-        let Some(&forecast) = outputs
-            .get(index)
-            .filter(|f| f.city().id == city)
-            .or_else(|| outputs.iter().find(|f| f.city().id == city))
-        else {
-            *step = Focus(index + 1);
-            continue;
-        };
-        let c = forecast.city();
-        if matches!(*step, Focus(_)) {
-            // Reassignment can immediately reverse the surplus comparison.
-            *step = Review(index);
-            if let Some(focus) = growth(v, c, forecast.yields().food) {
-                return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
-            }
-        }
-        // An emptied queue must be refilled. Never defensively cancel the
-        // replacement, but keep testing purchases after a successful order.
-        if c.queue.is_empty() && !matches!(*step, Ordered(_)) {
-            *step = Fill(index);
-        }
-        let military = Military::assess(v, c, memory, prior_techs);
-        let eval = Evaluation::new(
-            v,
-            forecast,
-            outputs,
-            *research,
-            military,
-            budget.trade.best(v),
-        );
-        if let Some(order) = city_order(v, c, step, budget, eval, active) {
-            if matches!(order, CityOrder::SetProduction { .. }) {
-                *step = Ordered(index);
-            }
-            return Some(Command::City(order));
-        }
-        *step = Focus(index + 1);
-    }
-}
+mod activation;
+pub(super) use activation::EconomicActivation;
 
 fn growth(v: &PlayerView<'_>, c: &City, food: i32) -> Option<CitizenFocus> {
     let (mut favored, mut disfavored) = c.citizen_focus.masks();
@@ -191,19 +54,30 @@ fn buy(
 fn city_order(
     v: &PlayerView<'_>,
     c: &City,
-    step: &EconomicActivation,
-    budget: &mut Savings,
+    step: &mut activation::Stage,
     eval: Evaluation<'_>,
     active: &mut Contracts,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
-    let review_queue = matches!(step, EconomicActivation::Review(_));
-    let idle = c.queue.is_empty() && !matches!(step, EconomicActivation::Ordered(_));
     let military = &eval.military;
     let buildings = BuildingBids::new(&eval);
+    if !c.queue.is_empty() {
+        // RemoveAll is one decision. A reaction between cancellations
+        // cannot switch targets or turn the tail into the active order.
+        if *step == activation::Stage::Clear
+            || (military.defensive && must_clear(v, c, &eval, &buildings, active))
+        {
+            *step = activation::Stage::Clear;
+            active.training.retain(|t| t.city != city);
+            return Some(CityOrder::CancelProduction {
+                city,
+                index: c.queue.len() - 1,
+            });
+        }
+        return None;
+    }
     let mut worker = None;
-    let mut defense = None;
     let mut selected = None;
     let mut unit_value = i32::MIN;
     let mut project_value = if military.defensive { 0 } else { i32::MIN };
@@ -212,14 +86,13 @@ fn city_order(
         match item {
             Unit(k) if k == v.stock_ids().builder => {
                 if !military.defensive
-                    && let Some(score) = active.builder_request(v, city)
+                    && let Some(score) = active.best_builder_request(v)
                 {
                     worker = Some((score, item));
                 }
             }
             Unit(k) if v.rules().unit(k).flags.is_trader => {
-                if idle
-                    && !military.defensive
+                if !military.defensive
                     && let Some(score) = eval.unit(k)
                 {
                     unit_value = unit_value.max(score);
@@ -237,12 +110,6 @@ fn city_order(
                 if !def.is_combat() || def.build_charges {
                     continue;
                 }
-                if military.threat.is_some()
-                    && let Some(key) = military.city_rank(v, city, def)
-                    && defense.is_none_or(|(score, _)| key > score)
-                {
-                    defense = Some((key, item));
-                }
                 // MinorCivUnitBuilds gives Recon and Carrier zero production
                 // preference. Emergency purchases use combat rankings instead.
                 if matches!(
@@ -251,7 +118,7 @@ fn city_order(
                 ) {
                     continue;
                 }
-                if idle && let Some(score) = eval.unit(k) {
+                if let Some(score) = eval.unit(k) {
                     unit_value = unit_value.max(score);
                     select(
                         &mut selected,
@@ -263,9 +130,6 @@ fn city_order(
                 }
             }
             Building(k) | RepairBuilding(k) => {
-                if !idle {
-                    continue;
-                }
                 let def = v.rules().building(k);
                 if c.queue.iter().any(|q| q.item == item)
                     || (military.defensive && def.defense <= 0 && def.outer_defense_hp <= 0)
@@ -278,34 +142,6 @@ fn city_order(
             }
             _ => {}
         }
-    }
-    // CityBuild::DoTurn permits spending the entire balance on defenders.
-    if let Some((_, item)) = defense
-        && let Some(order) = buy(v, budget, city, item, true)
-    {
-        return Some(order);
-    }
-    if let Some((_, item)) = worker
-        && let Some(order) = buy(v, budget, city, item, false)
-    {
-        return Some(order);
-    }
-    if v.player().gold > 0
-        && let Some(order) = active.purchase(v, city, budget, &buildings, military.threat.is_some())
-    {
-        return Some(order);
-    }
-    if !idle {
-        if review_queue && military.defensive && must_clear(v, c, &eval, &buildings, active) {
-            // RemoveAll is represented by canceling from the tail, so no
-            // successor can become current between individual orders.
-            active.training.retain(|t| t.city != city);
-            return Some(CityOrder::CancelProduction {
-                city,
-                index: c.queue.len() - 1,
-            });
-        }
-        return None;
     }
     if !military.defensive {
         for item in v.iter_city_projects(city) {
@@ -547,6 +383,11 @@ impl DistrictGoal {
 }
 
 impl Contracts {
+    pub(in crate::npc) fn review_cities(&mut self, v: &PlayerView<'_>) {
+        self.orders.retain(|g| v.own_city(g.city).is_some());
+        self.districts.retain(|g| v.own_city(g.city).is_some());
+    }
+
     pub fn district_goals(&self, v: &PlayerView<'_>) -> Vec<(DistrictKind, PlotId, i32)> {
         self.districts
             .iter()
@@ -596,6 +437,7 @@ pub(super) fn plan(
     active: &mut Contracts,
     memory: &[Sighting],
     prior: c6_core::BitMask128,
+    best_trade: i32,
     rng: &mut Rng,
 ) {
     let mut expired = Vec::new();
@@ -615,7 +457,7 @@ pub(super) fn plan(
         let c = forecast.city();
         let city = c.id;
         let military = Military::assess(v, c, memory, prior);
-        let eval = Evaluation::new(v, forecast, &outputs, research, military, 0);
+        let eval = Evaluation::new(v, forecast, &outputs, research, military, best_trade);
         let buildings = BuildingBids::new(&eval);
         active.plan_order(v, c, &eval, &buildings);
         let site = if let Some(g) = active.districts.iter().find(|g| g.city == city) {
@@ -751,7 +593,7 @@ fn must_clear(
             && r.bid >= required
             && eval.assault_bid(r.kind, r.bid).is_some()
     }) || active
-        .builder_request(v, c.id)
+        .best_builder_request(v)
         .is_some_and(|score| score >= required)
         || active.districts.iter().any(|g| {
             let item = g.item(v);
@@ -765,7 +607,13 @@ fn must_clear(
             Building(k) if item != order.item => {
                 buildings.score(k).is_some_and(|score| score >= required)
             }
-            Unit(k) => eval.unit(k).is_some_and(|score| score > required),
+            Unit(k) => {
+                let d = v.rules().unit(k);
+                d.melee > 0
+                    && !d.build_charges
+                    && d.promotion_class != UnitClass::Recon
+                    && eval.unit(k).is_some_and(|score| score > required)
+            }
             _ => false,
         })
 }

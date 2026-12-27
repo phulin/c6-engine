@@ -212,13 +212,8 @@ impl MinorSeat {
                         self.find_battle_lines(v, targets, scratch);
                     }
                     if kind == PlayerKind::CityState {
-                        production::plan(
-                            v,
-                            &mut self.development,
-                            &self.observations,
-                            self.activation.efficiency_techs,
-                            rng,
-                        )
+                        self.savings.observe_markets(v);
+                        self.development.review_sites(v);
                     }
                     if kind == PlayerKind::Barbarian {
                         Tribe
@@ -248,35 +243,9 @@ impl MinorSeat {
                     }
                     FreeProduction(0)
                 }
-                Economy(production::EconomicActivation::Defense) => {
-                    if let Some(cmd) = self.defend(v, targets, scratch) {
-                        return cmd;
-                    }
-                    if let Some(cmd) = self.attack_cities(v, targets, scratch) {
-                        return cmd;
-                    }
-                    Economy(production::EconomicActivation::after_defense(
-                        v,
-                        &mut self.savings,
-                    ))
-                }
                 Economy(_) => {
-                    if let Some(cmd) = production::choose(
-                        v,
-                        &mut self.development,
-                        &mut self.savings,
-                        &self.observations,
-                        &mut self.activation,
-                        scratch,
-                        targets,
-                    ) {
+                    if let Some(cmd) = self.economy(v, rng, scratch, targets) {
                         return cmd;
-                    }
-                    if matches!(
-                        self.activation.progress,
-                        Economy(production::EconomicActivation::Defense)
-                    ) {
-                        continue;
                     }
                     self.prune_roster(v);
                     Garrison(0)

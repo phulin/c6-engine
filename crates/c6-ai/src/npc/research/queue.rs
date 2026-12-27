@@ -312,7 +312,7 @@ mod tests {
             if proposed {
                 prior.insert(tech.index());
             }
-            let scores = Scores::new(&v, &[], research, &cities, prior);
+            let scores = Scores::new(&v, &[], research, &cities, prior, 0);
             let income = Military::assess(&v, city, &[], prior)
                 .unit_income(&v, city, archer)
                 .unwrap();

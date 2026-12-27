@@ -259,7 +259,14 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         let mut log = DeltaLog::new();
         let mut w = s.state.world_mut(&mut log);
         w.set_active_player(actor);
-        for &id in &minor.units {
+        // UpgradeUnits iterates recycled slots. Return the first slot
+        // last so the city guard wins the equal-efficiency tie.
+        for id in minor
+            .units_in_slot_order()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
             w.remove_unit(id);
         }
         let old = spawn_at(&mut w, actor, i.slinger, home);
@@ -341,8 +348,12 @@ fn garrison_swap_retains_both_recruits_until_the_last_report_expires() {
         policy_rng: sim.state().rng().policy,
     };
     let (mut next, cmds) = replay(save, C);
-    assert_eq!(
+    assert!(matches!(
         cmds[0],
+        Command::City(CityOrder::SetProduction { .. })
+    ));
+    assert_eq!(
+        cmds[1],
         Command::Movement(MovementOrder::SwapUnits {
             first: slinger,
             second: guard

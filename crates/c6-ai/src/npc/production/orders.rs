@@ -74,6 +74,12 @@ impl OrderGoal {
 }
 
 impl Contracts {
+    pub(super) fn accepted(&self, city: CityId) -> bool {
+        self.orders
+            .iter()
+            .any(|g| g.city == city && g.stage == RequestStage::Accepted)
+    }
+
     pub(in crate::npc) fn order_goals<'a>(
         &'a self,
         v: &'a PlayerView<'_>,
@@ -168,7 +174,7 @@ impl Contracts {
     ) -> Option<CityOrder> {
         let index = self.orders.iter().position(|g| g.city == city)?;
         let goal = self.orders[index];
-        if goal.stage == RequestStage::Working || goal.unlock(v) != (None, None) {
+        if goal.stage != RequestStage::Accepted || goal.unlock(v) != (None, None) {
             return None;
         }
         let emergency = match goal.item {

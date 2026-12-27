@@ -28,6 +28,7 @@ impl<'a> Scores<'a> {
         research: Research<'a>,
         outputs: &'a [c6_view::ProductionForecast<'a>],
         prior_techs: c6_core::BitMask128,
+        best_trade: i32,
     ) -> Self {
         Self {
             horizon: v.game_speed().adjust(100),
@@ -36,7 +37,7 @@ impl<'a> Scores<'a> {
                 .iter()
                 .map(|&forecast| {
                     let military = Military::assess(v, forecast.city(), memory, prior_techs);
-                    Evaluation::new(v, forecast, outputs, research, military, 0)
+                    Evaluation::new(v, forecast, outputs, research, military, best_trade)
                 })
                 .collect(),
         }

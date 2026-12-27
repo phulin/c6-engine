@@ -38,6 +38,14 @@ enum Action {
 }
 
 impl Pass {
+    // Economic visits units before this turn's new defense recruitment.
+    pub(in crate::npc) fn claimed(&self, unit: UnitId) -> bool {
+        self.previous
+            .iter()
+            .flatten()
+            .any(|op| op.members().contains(&unit))
+    }
+
     pub(super) fn reset_orders(&mut self) {
         self.work.clear();
         self.movement = Default::default();
