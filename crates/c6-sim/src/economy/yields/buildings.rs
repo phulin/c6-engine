@@ -44,7 +44,10 @@ fn base(
             && m.target == City
             && matches!(
                 m.predicate,
-                Predicate::CityPowered | Predicate::Retired(_) | Predicate::Always
+                Predicate::CityPowered
+                    | Predicate::Retired(_)
+                    | Predicate::Always
+                    | Predicate::EstablishedPromotion(_)
             )
             && let ModifierOp::AddYields(v) = m.op
             && match (m.predicate == Predicate::CityPowered, powered) {
@@ -114,21 +117,30 @@ pub fn building_output(
     } else {
         base(r, s, &ctx, b, Some(powered))
     };
-    // Choral Music and Feed the World change the building's own output.
-    // The city pass already pays these through YieldFlat. In a preview,
-    // test the prospective building even before construction or repair.
-    if let Some(religion) = c.majority_religion().and_then(|id| s.religions().get(id))
-        && let Some(follower) = r.beliefs.get(religion.follower_belief.index())
-    {
-        for m in &follower.modifiers {
-            if m.target == City
-                && m.channel == YieldFlat
-                && let Predicate::HasBuilding(required) = m.predicate
-                && (required == kind || b.replaces == Some(required))
-                && let ModifierOp::AddYields(extra) = m.op
-            {
-                y += extra;
-            }
+    // Policies like Third Alternative change the building's own yields.
+    // The city pass already credits YieldFlat once. Include the prospective
+    // building here even before it exists or its repair finishes.
+    let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if *k == kind || b.replaces == Some(*k));
+    let policies = s
+        .players()
+        .get(c.owner)?
+        .active_policies
+        .iter()
+        .flat_map(|&k| &r.policy(k).modifiers);
+    let follower = c
+        .majority_religion()
+        .and_then(|id| s.religions().get(id))
+        .and_then(|rel| r.beliefs.get(rel.follower_belief.index()))
+        .into_iter()
+        .flat_map(|f| &f.modifiers);
+    for m in policies.chain(follower) {
+        if m.target == City
+            && m.channel == YieldFlat
+            && let ModifierOp::AddYields(extra) = m.op
+            && (grants(&m.predicate)
+                || matches!(&m.predicate, Predicate::Any(options) if options.iter().any(grants)))
+        {
+            y += extra;
         }
     }
     if let Some(d) = district {

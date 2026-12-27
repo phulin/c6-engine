@@ -409,19 +409,7 @@ pub(super) fn invest(
     } else {
         ((available / TICK) * scale / ONE) * TICK
     };
-    // Conversion uses this credit including overflow before production
-    // bonuses, capped by the entire project price, even on the final turn.
-    let conversion = city
-        .district_activity(rules)
-        .and_then(|a| a.conversion)
-        .map(|(kind, pct)| {
-            let usable = available.min(value(cost, 0)) / TICK;
-            let rate = i64::from(pct) * ONE / 100;
-            (
-                kind,
-                (usable * rate / ONE).clamp(0, i64::from(i32::MAX)) as i32,
-            )
-        });
+    let conversion = project_conversion(rules, city, available, cost);
     let progress = value(order.progress, order.fraction);
     let remaining = (value(cost, 0) - progress).max(0);
     let owner = city.owner;
@@ -508,4 +496,52 @@ pub(super) fn invest(
     } else {
         None
     }
+}
+
+fn project_conversion(
+    rules: &CompiledRules,
+    city: &City,
+    available: i64,
+    cost: i32,
+) -> Option<(c6_rules::ProjectYield, i32)> {
+    // Conversion uses this credit including overflow before production
+    // bonuses, capped by the entire project price, even on the final turn.
+    city.district_activity(rules)
+        .and_then(|a| a.conversion)
+        .map(|(kind, pct)| {
+            let usable = available.min(value(cost, 0)) / TICK;
+            let rate = i64::from(pct) * ONE / 100;
+            (
+                kind,
+                (usable * rate / ONE).clamp(0, i64::from(i32::MAX)) as i32,
+            )
+        })
+}
+
+/// A continuing project's previous yield is replaced during DoBuilds.
+/// Include stored overflow and salvaged production just as settlement does.
+pub(super) fn continuing_project(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    production_q8: i64,
+) -> [i32; 4] {
+    let mut credits = [0; 4];
+    if city
+        .district_activity(rules)
+        .is_some_and(|a| a.conversion.is_some())
+    {
+        let order = city.active_order().unwrap();
+        let cost = super::city_production_cost_hundredths(rules, state, city, order.item);
+        let available = production_q8.max(0) * TICK
+            + value(
+                city.production_overflow
+                    .saturating_add(city.production_salvage),
+                city.overflow_fraction,
+            );
+        if let Some((kind, amount)) = project_conversion(rules, city, available, cost) {
+            credits[kind as usize] = amount;
+        }
+    }
+    credits
 }

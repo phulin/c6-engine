@@ -393,6 +393,9 @@ pub(crate) fn install(r: &mut Ruleset) {
                     predicate:Predicate::CityPowered, op:ModifierOp::AddYields($bonus)});
             }
             if $key == "hydroelectric_dam" {
+                modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::YieldFlat,
+                    predicate:Predicate::EstablishedPromotion(GovernorPromotion::RenewableEnergy),
+                    op:ModifierOp::AddYields(Yields::whole(0,0,2,0,0,0))});
                 for (predicate, power) in [(Predicate::Always,6), (Predicate::EstablishedPromotion(GovernorPromotion::RenewableEnergy),2)] {
                     modifiers.push(ModifierDef {target:TargetKind::City,channel:Channel::CityPower,predicate,op:ModifierOp::Add(power)});
                 }

@@ -84,8 +84,10 @@ impl PlayerView<'_> {
     }
 
     /// One dispatch with current cities, ongoing projects and reservations.
-    /// Pass a legal power or recapture order to replace the front and simulate
-    /// its completion before dispatch. See PowerForecast for timing details.
+    /// Pass a legal regional building, power or recapture order to replace
+    /// the front and complete it on the host city's production step. The
+    /// forecast separates opening income, each city's production and the
+    /// rates after dispatch. See PowerForecast for assumptions.
     pub fn power_forecast(
         &self,
         order: Option<(CityId, c6_state::ProductionItem)>,

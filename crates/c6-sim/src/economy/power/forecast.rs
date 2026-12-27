@@ -13,6 +13,7 @@ use c6_state::{
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct CityPower {
     pub city: CityId,
+    pub amenities: i32,
     pub required: u16,
     pub free: u16,
     pub temporary: u16,
@@ -29,7 +30,7 @@ impl CityPower {
         s: &GameState,
         c: &c6_state::City,
         free: u16,
-        yields: Yields,
+        output: economy::OpeningYields,
     ) -> Self {
         let by_project = c.powered_by_project(r);
         let required = c.required_power(r);
@@ -52,7 +53,8 @@ impl CityPower {
                 .iter()
                 .find(|site| site.city == c.id)
                 .copied(),
-            yields,
+            amenities: output.amenities,
+            yields: output.yields,
         }
     }
 
@@ -64,8 +66,23 @@ impl CityPower {
             return None;
         }
         let free = super::free_power(r, s, c).max(0) as u16;
-        Some(Self::read(r, s, c, free, economy::city_yields(r, s, city)))
+        Some(Self::read(
+            r,
+            s,
+            c,
+            free,
+            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city),
+        ))
     }
+}
+
+/// The city's production step uses last dispatch's temporary power, live
+/// renewables, and the results of any earlier city's projected completion.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct CityActivation {
+    pub before_production: CityPower,
+    /// Q8 production before overflow and order-specific bonuses.
+    pub production_q8: i64,
 }
 
 /// One activation at today's extraction rates. Stock is capped before
@@ -75,6 +92,12 @@ impl CityPower {
 /// aging are projected. Compare with the no-order case for marginal changes.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
+    /// Gross opening income before construction and fuel dispatch.
+    pub opening_income_q8: economy::IncomeQ8,
+    /// Opening gold after maintenance and siphoning in 1/6400 units.
+    pub opening_net_gold_precise: i64,
+    pub activation: Vec<CityActivation>,
+    /// Rates after dispatch, in the same order as activation.
     pub cities: Vec<CityPower>,
     pub deliveries: Vec<Delivery>,
     pub fuel: Vec<(ResourceKind, i32)>,
@@ -89,7 +112,7 @@ pub struct PowerForecast {
     /// all other players' actions at the next world turn.
     pub project_favor: i32,
     pub project_accords_points: i32,
-    /// Empire rates in hundredths. Gold includes maintenance and siphoning.
+    /// Post-dispatch empire rates in hundredths. Gold includes maintenance and siphoning.
     pub net_yields: Yields,
 }
 
@@ -113,6 +136,7 @@ pub fn forecast(
             ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
                 let b = r.building(k);
                 if b.power_demand == 0
+                    && b.regional.is_none()
                     && b.plant.is_none()
                     && !b
                         .modifiers
@@ -123,7 +147,12 @@ pub fn forecast(
                 }
             }
             ProductionItem::Project(k)
-                if r.project(k).plant.is_some() || r.project(k).recapture.is_some() => {}
+                if r.project(k).plant.is_some()
+                    || r.project(k).recapture.is_some()
+                    || r.project(k)
+                        .activity
+                        .as_ref()
+                        .is_some_and(|a| a.fully_powered) => {}
             _ => return None,
         }
     }
@@ -149,6 +178,8 @@ pub fn forecast(
             false,
         );
     }
+    let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
+    let opening = treasury::budget(r, ids, w.state(), actor, |id, _| roster.push(id));
     stockpile::trim(r, &mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
@@ -157,16 +188,37 @@ pub fn forecast(
     // Local promotions become effective after collection, before construction
     // and regional dispatch. Do not advance foreign turns or diplomacy.
     w.advance_governors(actor);
-    if let Some((city, item)) = order {
-        if w.state().cities().get(city)?.active_order()?.item != item {
-            return None;
-        }
-        w.edit_city(city, |c| {
-            c.queue.remove(0);
-            c.project_yields_q8 = [0; 4];
+    let mut activation = Vec::with_capacity(roster.len());
+    for city in roster {
+        let s = w.state();
+        let c = s.cities().get(city)?;
+        let output = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city);
+        activation.push(CityActivation {
+            before_production: CityPower::read(
+                r,
+                s,
+                c,
+                super::free_power(r, s, c).max(0) as u16,
+                output,
+            ),
+            production_q8: output.production_q8,
         });
-        economy::construction::finish_funded(r, &mut w, runtime, city, item);
-        economy::queue::activate_front(r, &mut w, city);
+        if let Some((_, item)) = order.filter(|(id, _)| *id == city) {
+            if c.active_order()?.item != item {
+                return None;
+            }
+            w.edit_city(city, |c| {
+                c.queue.remove(0);
+                c.project_yields_q8 = [0; 4];
+            });
+            economy::construction::finish_funded(r, &mut w, runtime, city, item);
+            economy::queue::activate_front(r, &mut w, city);
+        } else {
+            let credits = economy::production::continuing_project(r, s, c, output.production_q8);
+            if c.project_yields_q8 != credits {
+                w.edit_city(city, |c| c.project_yields_q8 = credits);
+            }
+        }
     }
     let deliveries = dispatch(r, &mut w, actor, Some(extracted));
     let s = w.state();
@@ -174,13 +226,7 @@ pub fn forecast(
     let mut cities = Vec::with_capacity(p.cities.len());
     let budget = treasury::budget(r, ids, s, actor, |city, opening| {
         let c = s.cities().get(city).unwrap();
-        cities.push(CityPower::read(
-            r,
-            s,
-            c,
-            c.free_power_at_dispatch,
-            opening.yields,
-        ));
+        cities.push(CityPower::read(r, s, c, c.free_power_at_dispatch, opening));
     });
     let mut net_yields = budget.total.research();
     net_yields.gold = budget.gold.net() as i32;
@@ -196,6 +242,9 @@ pub fn forecast(
             .unwrap_or(0)
     };
     Some(PowerForecast {
+        opening_income_q8: opening.total,
+        opening_net_gold_precise: opening.net_precise(),
+        activation,
         owner_co2: s
             .climate()
             .account(actor)
