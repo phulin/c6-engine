@@ -3,7 +3,7 @@ use c6_sim::movement::{NavView, prepare_step, reachable_plots, route};
 use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
-fn embarkation_charges_excess_on_exit_including_after_restore() {
+fn embarkation_exit_cost_is_local_to_the_search_even_after_restore() {
     let (r, ids) = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
@@ -29,7 +29,6 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.movement.q8(), 769);
-    assert_eq!(u.exit_cost.q8(), 513);
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert_eq!(
@@ -37,7 +36,7 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
             .unwrap()
             .cost
             .q8(),
-        769
+        256
     );
     sim.execute(
         A,
@@ -45,7 +44,7 @@ fn embarkation_charges_excess_on_exit_including_after_restore() {
     )
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
-    assert!(u.movement.is_zero() && u.exit_cost.is_zero());
+    assert_eq!(u.movement.q8(), 513);
     assert_eq!(
         serde_json::from_str::<MovementPoints>("4").unwrap(),
         MovementPoints::ONE
@@ -336,7 +335,7 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
 }
 
 #[test]
-fn intact_harbor_waives_both_shore_surcharges_in_live_and_observed_queries() {
+fn completed_harbor_waives_both_shore_surcharges_even_when_pillaged() {
     let (r, ids) = stock_rules();
     for entering in [true, false] {
         for active in [true, false] {
@@ -364,14 +363,11 @@ fn intact_harbor_waives_both_shore_surcharges_in_live_and_observed_queries() {
             });
             let dest = plot(if entering { 5 } else { 4 });
             let step = prepare_step(r, sim.state(), sim.runtime(), A, unit, dest).unwrap();
-            assert_eq!(
-                step.cost,
-                MovementPoints::from_whole(if active { 1 } else { 3 })
-            );
+            assert_eq!(step.cost, MovementPoints::ONE);
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let mut q = v.spatial_queries();
             let arrival = q.reach(unit, 1).iter().find(|a| a.plot == dest).unwrap();
-            assert_eq!(arrival.remaining.is_zero(), !active);
+            assert_eq!(arrival.remaining, MovementPoints::ONE);
             assert_eq!(arrival.embarked, entering);
         }
     }

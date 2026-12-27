@@ -41,7 +41,6 @@ fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId)
         promotions: Default::default(),
         promotion_choices: None,
         formation: Default::default(),
-        exit_cost: Default::default(),
         escort: None,
         fortified_turns: 0,
         embarked: false,

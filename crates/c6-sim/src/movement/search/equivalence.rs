@@ -69,7 +69,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                     fresh: mp == profile.maximum().q8(),
                     pack_tie: mp <= u16::MAX as u32,
                     attack_reach: false,
-                    landing_start: (false, Mp::ZERO),
+                    landing_start: false,
                 };
                 let origin = Arrival {
                     plot: u.plot,

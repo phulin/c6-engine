@@ -25,7 +25,6 @@ impl Transfer {
         super::orders::clear(world, self.unit, true);
         world.edit_unit(self.unit, |u| {
             u.movement = MovementPoints::ZERO;
-            u.exit_cost = MovementPoints::ZERO;
             u.has_moved = true;
             u.acted_this_turn = true;
             u.fortified_turns = 0;

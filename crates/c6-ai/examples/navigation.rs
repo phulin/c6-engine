@@ -76,7 +76,6 @@ fn main() {
             promotions: Default::default(),
             promotion_choices: None,
             formation: Default::default(),
-            exit_cost: Default::default(),
             escort: None,
             fortified_turns: 0,
             embarked: false,

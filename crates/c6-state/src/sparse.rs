@@ -66,7 +66,8 @@ impl Sparse for RememberedPlot {
             self.pillaged_route,
             self.owner_slot as u32
                 | ((self.navigation as u32) << 8)
-                | (u32::from(self.wonder_pillaged) << 24),
+                | (u32::from(self.wonder_pillaged) << 24)
+                | (u32::from(self.district_complete) << 25),
             self.hills,
             self.improvement_pillaged,
             self.resource.0.wrapping_add(1),
@@ -99,6 +100,7 @@ impl Sparse for RememberedPlot {
             pillaged_route,
             owner_slot: owner_slot as u8,
             navigation: (owner_slot >> 8) as u16,
+            district_complete: owner_slot & (1 << 25) != 0,
             wonder_pillaged: owner_slot & (1 << 24) != 0,
             hills,
             improvement_pillaged,

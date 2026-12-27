@@ -39,7 +39,7 @@ impl SpatialQueries<'_> {
         self.observe();
         // A projected activation already has its restored formation
         // balance. Re-reading the live escorts would reapply last turn's
-        // expenses, attack lock and embarkation exit cost.
+        // expenses and attack lock.
         let mut fresh = next.then(|| {
             search::Start::restored(self.rules, self.state, *u, NavView::Observed(self.actor))
         });

@@ -153,7 +153,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
         }
         let controlled = planning
             && node.parent != NONE
-            && q.nav.in_control_zone(&q.profile, p, node.at.embarked);
+            && q.nav.in_control_zone(&q.profile, p, origin.embarked);
         let from = q.nav.tile(p);
         if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.territory(p) == 2
         {

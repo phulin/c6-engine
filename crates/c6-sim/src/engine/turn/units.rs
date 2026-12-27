@@ -2,7 +2,7 @@
 //! readiness. Operation updates run separately once formations are ready.
 use super::{GameEvent, Simulator, StandingOrder, Unit};
 use crate::movement;
-use c6_core::{MovementPoints, PlayerId, UnitId};
+use c6_core::{PlayerId, UnitId};
 use c6_state::UnitInstance;
 
 impl Simulator {
@@ -75,7 +75,6 @@ impl Simulator {
         self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
             u.movement = max_mp;
             u.movement_start = max_mp;
-            u.exit_cost = MovementPoints::ZERO;
             u.has_moved = false;
             u.moved_into_zoc = false;
             u.attacks_remaining = attacks;

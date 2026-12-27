@@ -297,13 +297,22 @@ fn queued_moves_cross_stacks_and_resume_a_saved_route() {
     }
     assert_eq!(sim.state(), restored.state());
 
-    let mut s: GameState = serde_json::from_value(saved).unwrap();
-    let mut log = DeltaLog::new();
-    spawn(&mut s.world_mut(&mut log), B, ids.warrior, 6);
-    let mut blocked = Simulator::from_snapshot(s);
-    blocked.execute(A, Command::EndTurn).unwrap();
-    blocked.execute(B, Command::EndTurn).unwrap();
-    assert_eq!(blocked.state().units().get(unit).unwrap().plot, plot(5));
+    // A peaceful foreign primary unit occupies every formation
+    // slot for stopping, but permits transit. A defender at war blocks it.
+    for hostile in [false, true] {
+        let mut s: GameState = serde_json::from_value(saved.clone()).unwrap();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let other = spawn(&mut w, B, ids.warrior, 6);
+        w.set_met(A, B);
+        w.set_war(A, B, hostile);
+        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        branch.execute(A, Command::EndTurn).unwrap();
+        branch.execute(B, Command::EndTurn).unwrap();
+        let u = branch.state().units().get(unit).unwrap();
+        assert_eq!(u.plot, plot(if hostile { 5 } else { 7 }));
+        assert_eq!(branch.state().units().get(other).unwrap().hp, 100);
+    }
 }
 
 #[test]

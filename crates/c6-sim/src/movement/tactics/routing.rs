@@ -50,7 +50,7 @@ impl<'a> SpatialQueries<'a> {
             return false;
         };
         cursor.movement.can_enter(
-            step.cost + cursor.exit_cost,
+            step.cost,
             if cursor.has_moved {
                 MovementPoints::MAX
             } else {

@@ -99,7 +99,6 @@ impl Advance {
                 parked: false,
                 next_embarked: false,
                 triggers_zoc: zoc,
-                exit_cost: MovementPoints::ZERO,
             };
             movement::move_and_spend(r, w, plan);
             if crate::world::barbarians::enter_camp(r, w, to, attacker) {

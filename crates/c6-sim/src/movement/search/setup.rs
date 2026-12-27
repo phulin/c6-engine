@@ -5,7 +5,7 @@ use super::*;
 pub(in crate::movement) struct Start {
     pub cursor: Unit,
     pub land_remaining: Option<Mp>,
-    pub landing_start: (bool, Mp),
+    pub landing_start: bool,
     refill: Option<Refill>,
 }
 pub(super) struct Refill {
@@ -23,7 +23,6 @@ impl Start {
         mut cursor: Unit,
         view: NavView,
     ) -> Self {
-        cursor.exit_cost = Mp::ZERO;
         cursor.moved_into_zoc = false;
         if cursor.escort.is_some() {
             cursor.movement =
@@ -37,7 +36,7 @@ impl Start {
         Self {
             cursor,
             land_remaining,
-            landing_start: (true, Mp::ZERO),
+            landing_start: true,
             refill: None,
         }
     }
@@ -53,9 +52,7 @@ impl Start {
         Some(Self {
             cursor,
             land_remaining: land.map(|m| m.movement),
-            landing_start: land.map_or((false, Mp::ZERO), |m| {
-                (!m.has_moved && m.movement == m.movement_start, m.exit_cost)
-            }),
+            landing_start: land.is_some_and(|m| !m.has_moved && m.movement == m.movement_start),
             refill: None,
         })
     }

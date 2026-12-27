@@ -241,7 +241,6 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     world.move_unit(trader, to);
     world.edit_unit(trader, |u| {
         u.movement = MovementPoints::ZERO;
-        u.exit_cost = MovementPoints::ZERO;
         u.has_moved = true;
         u.fortified_turns = fortification;
         u.acted_this_turn = true;

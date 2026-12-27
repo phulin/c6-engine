@@ -45,12 +45,11 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             }
         });
         let mut nav = Navigation::default();
-        for (mp, exit) in [(256, 0), (257, 0), (512, 0), (768, 32), (1024, 256)] {
+        for mp in [256, 257, 512, 768, 1024] {
             w.edit_unit(id, |u| {
                 u.kind = ids.scout;
                 u.movement = Mp::from_q8(mp);
                 u.movement_start = Mp::from_q8(768);
-                u.exit_cost = Mp::from_q8(exit);
             });
             let s = w.state();
             let unit = s.units().get(id).unwrap();
@@ -72,7 +71,7 @@ fn attack_reach_equals_full_reach_filtered_after_search() {
             assert_eq!(
                 collect(Target::AttackReach),
                 expected,
-                "seed {seed}, mp {mp}, exit {exit}"
+                "seed {seed}, mp {mp}"
             );
         }
     }

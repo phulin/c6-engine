@@ -63,6 +63,19 @@ impl Query<'_> {
         // Planning's 0x800 keeps the normal edge price in a control
         // zone. BreadthFirstPathValid instead restricts the next child
         // to a forced combat stop. Refill still checks the original zone.
+        // The weighted pathfinder caches the formation domain at
+        // PathInitialize. Live placement later checks the arrival domain.
+        let initial_water = self.profile.lead.started_embarked;
+        if ORDERED {
+            step.triggers_zoc = self.nav.in_control_zone(&self.profile, to, initial_water);
+        }
+        // Ordinary reach predicts both the action balance and the lock.
+        // The former uses pre-placement control, the latter arrival control.
+        let controlled_price = if !ORDERED && embarked != step.next_embarked {
+            self.nav.in_control_zone(active, to, embarked)
+        } else {
+            step.triggers_zoc
+        };
         let slowed = step.triggers_zoc;
         if ORDERED && self.planning() {
             step.triggers_zoc = false;
@@ -74,17 +87,21 @@ impl Query<'_> {
             && step.triggers_zoc
             && self.goal.is_some_and(|goal| {
                 self.nav
-                    .destination_exempts(self.geom, active, to, step.next_embarked, goal)
+                    .destination_exempts(self.geom, &self.profile, to, initial_water, goal)
             })
         {
             step.triggers_zoc = false;
         }
+        let exhaust = (if ORDERED {
+            step.triggers_zoc
+        } else {
+            controlled_price
+        }) && !active.moving_members().any(|m| m.projects_attack);
         // The first landing detaches ships before charging the edge.
-        // A newly joined ship may already have moved or owe an exit cost.
-        let (fresh, exit) = if split && initial {
+        let fresh = if split && initial {
             self.landing_start
         } else {
-            (self.fresh, a.exit_cost)
+            self.fresh
         };
         let full = initial && fresh;
         let mut available = if split {
@@ -103,15 +120,9 @@ impl Query<'_> {
                 || edge.occupants.defender(active.formations)
                 || active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
-        // CalculateMovementPoints starts a new path with zero exit
-        // cost. Only an approach earlier in this route contributes an
-        // exit charge to the attack node. Resolution prices the edge
-        // separately, without moving through the ordinary step handler.
-        let cost = if attack && initial {
-            step.cost
-        } else {
-            step.cost + exit
-        };
+        // XP2 charges the parent's exit cost only inside this search.
+        // MoveTo prices actual placement independently, even on cached paths.
+        let cost = step.cost + a.exit_cost;
         if attack {
             let order = self.projection.unwrap().attack.unwrap();
             if initial && available.is_zero() {
@@ -145,20 +156,17 @@ impl Query<'_> {
         }
         let can_stop = can_stop || self.ignore_future() && a.turn > 0;
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
-            let remaining = if step.triggers_zoc {
+            let remaining = if step.triggers_zoc || exhaust {
                 Mp::ZERO
             } else {
                 mp - cost
             };
             let exit_cost = if !remaining.is_zero()
+                && edge.from.water() != edge.to.water()
                 && self.water::<SOLO>(a.plot, a.embarked)
                     != self.water::<SOLO>(to, step.next_embarked)
             {
-                mp - self.allowance::<SOLO>(
-                    a.plot,
-                    self.water::<SOLO>(to, step.next_embarked),
-                    detached,
-                )
+                mp - self.profile.path_base(edge.to.water())
             } else {
                 Mp::ZERO
             };
@@ -166,26 +174,22 @@ impl Query<'_> {
                 plot: to,
                 turn,
                 remaining,
-                unit_remaining: if SOLO {
-                    Some(if step.triggers_zoc && active.lead.projects_attack {
-                        mp - cost
-                    } else {
-                        remaining
-                    })
-                } else if split && self.profile.naval_lead() {
+                unit_remaining: if split && self.profile.naval_lead() {
                     None
                 } else {
                     a.unit_remaining.map(|balance| {
-                        if step.triggers_zoc && !active.moving_members().any(|m| m.projects_attack)
-                        {
-                            return Mp::ZERO;
-                        }
                         let pool = if turn == a.turn {
                             balance
                         } else {
                             self.lead_refill(a)
                         };
-                        pool - cost
+                        // MoveTo prices the step again. A parent's exit
+                        // cost affects path timing but never personal MP.
+                        pool - if exhaust {
+                            step.cost.max(mp)
+                        } else {
+                            step.cost
+                        }
                     })
                 },
                 exit_cost,
@@ -237,7 +241,15 @@ impl Query<'_> {
             }
             return;
         }
-        let refill = if ORDERED && self.planning() && !slowed {
+        let refill = if ORDERED && edge.from.water() != edge.to.water() {
+            // CalculateMovementPoints refills in the destination domain,
+            // except when a control zone slows this crossing.
+            self.profile.path_base(if slowed {
+                edge.from.water()
+            } else {
+                edge.to.water()
+            })
+        } else if ORDERED && self.planning() && !slowed {
             self.allowance::<SOLO>(a.plot, self.water::<SOLO>(to, step.next_embarked), detached)
         } else if split {
             self.allowance::<SOLO>(a.plot, embarked, true)
@@ -256,14 +268,17 @@ impl Query<'_> {
         {
             return;
         }
-        let next = arrive(a.turn + 1, refill, step.cost);
+        // XP2 partial nodes copy the parent's exit cost. A new
+        // activation's independent tactical query has no parent.
+        let price = if ORDERED { cost } else { step.cost };
+        let next = arrive(a.turn + 1, refill, price);
         if next.can_stop || next.remaining > next.exit_cost {
             accept(
                 next,
                 if step.triggers_zoc {
                     refill
                 } else {
-                    step.cost.min(refill)
+                    price.min(refill)
                 },
             );
         }

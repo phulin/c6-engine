@@ -254,7 +254,6 @@ pub(super) fn approach(
         parked: false,
         next_embarked: edge.next_embarked,
         triggers_zoc: false,
-        exit_cost: c6_core::MovementPoints::ZERO,
     };
     crate::movement::move_and_spend(r, w, step);
 }

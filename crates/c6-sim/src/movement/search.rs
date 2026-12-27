@@ -25,6 +25,7 @@ pub struct Arrival {
     pub remaining: Mp,
     /// Individual action budget of the queried unit, absent if it stayed behind.
     pub unit_remaining: Option<Mp>,
+    /// Added to the next edge of this path only. Never stored on a unit.
     pub exit_cost: Mp,
     pub embarked: bool,
     pub tunnel: bool,
@@ -282,7 +283,7 @@ struct Query<'a> {
     max_mp: u32,
     min_edge: u32,
     fresh: bool,
-    landing_start: (bool, Mp),
+    landing_start: bool,
     pack_tie: bool,
     attack_reach: bool,
 }
@@ -655,7 +656,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         turn: 0,
         remaining,
         unit_remaining: Some(u.movement),
-        exit_cost: cursor.exit_cost,
+        exit_cost: Mp::ZERO,
         embarked: u.embarked,
         tunnel: false,
         can_stop: true,
@@ -792,7 +793,11 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         if q.avoid_hostile && nav.territory(a.plot) == 2 {
             continue;
         }
-        if SINGLE && q.attack_reach && SOLO && a.remaining <= Mp::from_q8(q.min_edge) + a.exit_cost
+        if SINGLE
+            && q.attack_reach
+            && SOLO
+            && a.unit_remaining
+                .is_none_or(|mp| mp <= Mp::from_q8(q.min_edge))
         {
             continue;
         }

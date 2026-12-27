@@ -361,8 +361,12 @@ impl Simulator {
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {
+                    // SwapUnits::Start wakes and clears both formations,
+                    // including ships that detach during the exchange.
+                    for member in world.state().escort_group(step.unit).members() {
+                        movement::orders::clear(&mut world, member, true);
+                    }
                     let result = movement::apply_step(&self.rules, &mut world, &self.runtime, step);
-                    world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
                     events.push(GameEvent::UnitMoved {
                         unit: step.unit,
                         from: step.from,
@@ -399,7 +403,13 @@ impl Simulator {
                     ) {
                         world.break_escort(step.unit);
                     }
-                    world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+                    if matches!(plan, Plan::Move(_)) {
+                        for id in world.state().escort_group(step.unit).members() {
+                            movement::orders::clear(&mut world, id, true);
+                        }
+                    } else {
+                        world.edit_unit(step.unit, |u| u.standing_order = StandingOrder::None);
+                    }
                     movement::resolve_step(
                         &self.rules,
                         &mut world,

@@ -125,7 +125,6 @@ pub(super) fn landing(
             u.movement
         },
         triggers_zoc: false,
-        exit_cost: MovementPoints::ZERO,
         next_embarked: b.terrain(to).is_water() && !infrastructure::bridge(r, s, to),
     })
 }

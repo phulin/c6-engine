@@ -191,6 +191,7 @@ fn snapshot(
             .improvement(plot)
             .unwrap_or(c6_core::ImprovementKind::NONE),
         district_kind,
+        district_complete: district.is_some_and(|d| d.completed),
         district_city: district.map(|d| d.city),
         wonder_pillaged: b.wonder(plot).is_some_and(|k| b.wonder_pillaged(k)),
         wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),

@@ -266,7 +266,6 @@ impl WorldMut<'_> {
             self.move_unit(trader, to);
             self.edit_unit(trader, |u| {
                 u.movement = MovementPoints::ZERO;
-                u.exit_cost = MovementPoints::ZERO;
                 u.embarked = false;
                 u.fortified_turns = 0;
                 u.standing_order = StandingOrder::None;

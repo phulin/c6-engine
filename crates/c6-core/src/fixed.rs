@@ -240,7 +240,7 @@ impl RouteTier {
         };
         match tier {
             Self::None => None,
-            Self::Ancient if crosses_river => Some(MovementPoints::from_whole(3)),
+            Self::Ancient if crosses_river => None,
             Self::Ancient | Self::Classical => Some(MovementPoints::ONE),
             Self::Industrial => Some(MovementPoints::THREE_QUARTERS),
             Self::Modern => Some(MovementPoints::HALF),

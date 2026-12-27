@@ -437,3 +437,6 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
         assert!(!view(&sim).own_unit(ship).unwrap().movement.is_zero());
     }
 }
+
+#[path = "duel/crossings.rs"]
+mod crossings;

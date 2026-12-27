@@ -214,7 +214,7 @@ pub(crate) fn allowance_in(
 ) -> MovementPoints {
     let unit_id = u.id;
     let def = rules.unit(u.kind);
-    let base = if embarked {
+    let base = if embarked && !def.flags.fights_embarked {
         embarked_base(rules, state, u)
     } else {
         def.base_movement as u32
@@ -504,39 +504,12 @@ fn group_step(
 #[derive(Clone, Copy, Debug)]
 pub struct StepPlan {
     pub parked: bool,
-    pub exit_cost: MovementPoints,
     pub unit: UnitId,
     pub from: PlotId,
     pub to: PlotId,
     pub cost: MovementPoints,
     pub triggers_zoc: bool,
     pub next_embarked: bool,
-}
-
-/// Crossing to a slower domain leaves a one-step exit charge. Admission
-/// still uses the cost of entering the tile before that charge applies.
-fn transition_exit(
-    rules: &CompiledRules,
-    state: &GameState,
-    unit: &c6_state::Unit,
-    to: PlotId,
-    step: StepCost,
-    available: MovementPoints,
-    parked: bool,
-) -> MovementPoints {
-    let (from_water, to_water) = if naval_lead(rules, unit) {
-        (
-            !profile::TileNav::live(rules, state, unit.plot).land(),
-            !profile::TileNav::live(rules, state, to).land(),
-        )
-    } else {
-        (unit.embarked, step.next_embarked)
-    };
-    if to_water != from_water && !step.triggers_zoc && step.cost < available {
-        available - formation_moves(rules, state, unit, to_water, parked, NavView::Actual)
-    } else {
-        MovementPoints::ZERO
-    }
 }
 
 pub fn prepare_step(
@@ -617,8 +590,30 @@ pub(crate) fn prepare_from(
         tunnel,
         false,
     )?;
-    step.cost = step.cost + unit.exit_cost;
-    let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement, parked);
+    // MoveTo charges control in the formation's departure domain.
+    // Placement recomputes the movement lock in the arrival domain.
+    let price_control = if unit.embarked == step.next_embarked {
+        step.triggers_zoc
+    } else {
+        group_zoc(
+            rules,
+            state,
+            runtime,
+            unit_id,
+            to,
+            unit.embarked,
+            parked,
+            false,
+        )
+    };
+    if price_control
+        && !state.escort_group(unit_id).members().any(|id| {
+            let d = rules.unit(state.units().get(id).unwrap().kind);
+            !(parked && d.domain == Domain::Sea) && (d.is_combat() || d.flags.theological_attack)
+        })
+    {
+        step.cost = step.cost.max(unit.movement);
+    }
     // Civ VI minimum 1-tile move rule: unmoved unit with full starting MP can enter any adjacent passable tile.
     let allowance = if !unit.has_moved {
         unit.movement_start
@@ -630,7 +625,6 @@ pub(crate) fn prepare_from(
     }
     Ok(StepPlan {
         parked,
-        exit_cost,
         unit: unit_id,
         from: unit.plot,
         to,
@@ -680,7 +674,6 @@ pub(crate) fn resolve_step(
         }
     }
     let mut plan = plan;
-    let before = *world.state().units().get(plan.unit).unwrap();
     enter_plot(rules, world, plan);
     // MoveTo places the moving formation before resolving occupants.
     // The first arriving member, not a subsequent captive, gets the site.
@@ -689,7 +682,6 @@ pub(crate) fn resolve_step(
     let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
-    let charged_control = plan.triggers_zoc;
     plan.triggers_zoc = is_in_enemy_zoc(
         rules,
         world.state(),
@@ -698,33 +690,7 @@ pub(crate) fn resolve_step(
         plan.to,
         plan.next_embarked,
     );
-    if charged_control && !plan.triggers_zoc {
-        let step = StepCost {
-            cost: plan.cost,
-            triggers_zoc: false,
-            next_embarked: plan.next_embarked,
-        };
-        plan.exit_cost = transition_exit(
-            rules,
-            world.state(),
-            &before,
-            plan.to,
-            step,
-            before.movement,
-            plan.parked,
-        );
-    }
-    let attack_capable = world.state().escort_group(plan.unit).members().any(|id| {
-        let d = rules.unit(world.state().units().get(id).unwrap().kind);
-        d.is_combat() || d.flags.theological_attack
-    });
-    spend_move(
-        rules,
-        world,
-        plan,
-        charge_formation,
-        charged_control && !attack_capable,
-    );
+    spend_move(rules, world, plan, charge_formation, false);
     StepOutcome {
         captured_civilians,
         cleared_camp,
@@ -792,7 +758,6 @@ fn spend_move(
         u.embarked = arrival.map_or(plan.next_embarked, |tile| {
             rules.unit(u.kind).domain == Domain::Land && !tile.land()
         });
-        u.exit_cost = plan.exit_cost;
     };
     for id in group.members() {
         let u = world.state().units().get(id).unwrap();

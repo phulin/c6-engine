@@ -82,7 +82,7 @@ impl SpatialQueries<'_> {
                     continue;
                 }
                 let exit = if plot == u.plot {
-                    u.exit_cost
+                    MovementPoints::ZERO
                 } else {
                     paths
                         .arrival(plot)

@@ -14,9 +14,6 @@ pub struct Unit {
     pub hp: i16,
     pub movement: MovementPoints,
     pub movement_start: MovementPoints,
-    /// Extra cost paid when leaving a domain transition tile this turn.
-    #[serde(default)]
-    pub exit_cost: MovementPoints,
     #[serde(default)]
     pub escort: Option<c6_core::EscortId>,
     pub has_moved: bool,

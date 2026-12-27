@@ -157,7 +157,6 @@ pub(super) fn balance_in(
         remaining.add(movement_remaining(r, s, member), shares);
         start.add(member.movement_start, shares);
         unit.has_moved |= member.has_moved || member.movement != member.movement_start;
-        unit.exit_cost = unit.exit_cost.max(member.exit_cost);
     }
     unit.movement = remaining.get();
     unit.movement_start = start.get();
@@ -179,7 +178,6 @@ pub(super) fn landing_in(
     let mut leader = None;
     let mut remaining = Budget::new();
     let mut start = Budget::new();
-    let mut exit = Mp::ZERO;
     let mut moved = false;
     for id in members(r, s, &unit, view) {
         let m = s.units().get(id)?;
@@ -194,7 +192,6 @@ pub(super) fn landing_in(
         remaining.add(movement_remaining(r, s, m), shares);
         start.add(m.movement_start, shares);
         moved |= m.has_moved || m.movement != m.movement_start;
-        exit = exit.max(m.exit_cost);
     }
     let mut land = leader?;
     if view.observer().is_none_or(|p| p == unit.owner) {
@@ -205,7 +202,6 @@ pub(super) fn landing_in(
     land.movement = remaining.get();
     land.movement_start = start.get();
     land.has_moved = moved;
-    land.exit_cost = exit;
     ship.then_some(land)
 }
 
@@ -250,7 +246,6 @@ impl Cursor {
         let advance = |u: &mut Unit, embarked: bool| {
             u.movement = u.movement - step.cost;
             u.plot = step.to;
-            u.exit_cost = step.exit_cost;
             u.embarked = embarked;
             u.has_moved = true;
         };

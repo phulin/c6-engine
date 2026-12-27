@@ -21,9 +21,11 @@ const CITY: u8 = 128;
 // Edges only use bits 0..6 of the two masks.
 const BRIDGE: u8 = 64;
 const CANAL: u8 = 128;
-// Stored in the spare bits of the cliff mask.
+// A teleporting landmark cannot host a district. Encode these mutually
+// exclusive sites in the two spare bits of the cliff mask.
 const FREE_EMBARK: u8 = 64;
-const NO_TRANSIT: u8 = 128;
+const PAID_EMBARK: u8 = 128;
+const NO_TRANSIT: u8 = FREE_EMBARK | PAID_EMBARK;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct TileNav {
@@ -56,7 +58,7 @@ impl TileNav {
         (rivers, cliffs): (u8, u8),
         bridge: bool,
         canal: bool,
-        free_embark: bool,
+        district_shores: Option<bool>,
     ) -> Self {
         let feature = match f {
             Feature::Woods | Feature::Rainforest => WOODS,
@@ -75,7 +77,12 @@ impl TileNav {
             bits,
             route,
             rivers: rivers | (bridge as u8) * BRIDGE | (canal as u8) * CANAL,
-            cliffs: cliffs | (free_embark as u8) * FREE_EMBARK,
+            cliffs: cliffs
+                | match district_shores {
+                    Some(true) => FREE_EMBARK,
+                    Some(false) => PAID_EMBARK,
+                    None => 0,
+                },
         }
     }
     pub fn live(r: &CompiledRules, s: &GameState, p: PlotId) -> Self {
@@ -91,7 +98,8 @@ impl TileNav {
             infrastructure::dual_domain(r, s, p),
             b.district(p)
                 .and_then(|id| s.districts().get(id))
-                .is_some_and(|d| d.completed && !d.pillaged && r.district(d.kind).free_embark),
+                .filter(|d| d.completed)
+                .map(|d| r.district(d.kind).free_embark),
         )
         .with_landmark(b.landmark(p))
     }
@@ -124,10 +132,14 @@ impl TileNav {
         self.bits & FEATURE == BURNING
     }
     pub fn no_transit(self) -> bool {
-        self.cliffs & NO_TRANSIT != 0
+        self.cliffs & NO_TRANSIT == NO_TRANSIT
     }
-    fn free_embark(self) -> bool {
-        self.city() || self.cliffs & FREE_EMBARK != 0
+    fn district_shores(self) -> Option<bool> {
+        match self.cliffs & NO_TRANSIT {
+            FREE_EMBARK => Some(true),
+            PAID_EMBARK => Some(false),
+            _ => self.city().then_some(true),
+        }
     }
     pub fn city(self) -> bool {
         self.bits & CITY != 0
@@ -496,22 +508,16 @@ impl Member {
         let bridge = self.domain == Domain::Land && to.bridge();
         let water = to.water() && !bridge;
         let transition = self.domain == Domain::Land && next_embarked != embarked;
-        let river = !self.exemptions.has(Exemptions::RIVERS)
-            && !water
+        // A unit exemption waives CrossingRiver, but cannot turn an
+        // unbridged route into a discount. City edges never cross a river.
+        let river = dir != 6
             && !from.water()
-            && dir != 6
+            && !to.water()
+            && !from.city()
+            && !to.city()
             && from.river(dir);
         let cost = if bridge {
             Mp::HALF
-        } else if to.city() {
-            if dir == 6 {
-                from.route
-                    .edge_cost(to.route, false)
-                    .unwrap_or(Mp::ONE)
-                    .min(Mp::ONE)
-            } else {
-                Mp::ONE
-            }
         } else {
             let mut whole = 1;
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
@@ -520,26 +526,31 @@ impl Member {
                     && !(self.exemptions.has(Exemptions::WOODS) && to.bits & FEATURE == WOODS))
                     as u32;
             }
-            // CrossingPortal adds two regular MP before the route cap.
-            if river || dir == 6 {
+            if dir == 6 || river && !self.exemptions.has(Exemptions::RIVERS) {
                 whole += 2;
             }
+            // Embarking and Disembarking both inspect physical water.
+            // Neither charges between two water plots at a bridge.
+            // A completed destination district replaces the source's flag.
             if transition
+                && from.water() != to.water()
                 && !self.exemptions.has(Exemptions::SHORES)
-                && !from.free_embark()
-                && !to.free_embark()
+                && !to
+                    .district_shores()
+                    .or_else(|| from.district_shores())
+                    .unwrap_or(false)
             {
                 whole += 2;
             }
-            let regular = Mp::from_whole(whole);
-            if !water && !transition {
-                from.route
-                    .edge_cost(to.route, river)
-                    .unwrap_or(regular)
-                    .min(regular)
+            let regular = if to.city() {
+                Mp::ONE
             } else {
-                regular
-            }
+                Mp::from_whole(whole)
+            };
+            from.route
+                .edge_cost(to.route, river)
+                .unwrap_or(regular)
+                .min(regular)
         };
         Ok(StepCost {
             cost,
@@ -574,6 +585,7 @@ pub(super) struct UnitMoveProfile {
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
     allowances: [[[Mp; 2]; 3]; CAPACITY],
     clear_start: [i32; CAPACITY],
+    path_base: [Mp; 2],
     exemptions: Exemptions,
 }
 
@@ -591,6 +603,7 @@ impl UnitMoveProfile {
         let mut formations = lead.stack;
         let mut zoc = !lead.ignores_zoc;
         let mut clear_start = [0; CAPACITY];
+        let mut path_base = [Mp::MAX; 2];
         let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
         let mut escort = [None; CAPACITY - 1];
 
@@ -609,12 +622,23 @@ impl UnitMoveProfile {
             clear_start[index] =
                 modifiers::unit_bonus(r, s, member, c6_rules::Channel::ClearTerrainStartMovement);
             let bonuses = modifiers::movement_bonuses(r, s, member);
-            let water = if r.unit(member.kind).domain == Domain::Land {
+            let water = if r.unit(member.kind).domain == Domain::Land
+                && !r.unit(member.kind).flags.fights_embarked
+            {
                 super::embarked_base(r, s, member)
             } else {
                 base
             };
 
+            // PathInitialize caches the minimum GetBaseMoves for each
+            // domain before activation bonuses or shared mobility.
+            let land = if r.unit(member.kind).domain == Domain::Sea {
+                0
+            } else {
+                base
+            };
+            path_base[0] = path_base[0].min(Mp::from_whole(land));
+            path_base[1] = path_base[1].min(Mp::from_whole(water));
             for (i, bonus) in bonuses.into_iter().enumerate() {
                 for (j, whole) in [base, water].into_iter().enumerate() {
                     let moves = Mp::from_whole(whole).add_signed_whole(bonus);
@@ -629,6 +653,7 @@ impl UnitMoveProfile {
             zoc,
             allowances,
             clear_start,
+            path_base,
             exemptions: Exemptions::for_group(
                 std::iter::once(lead).chain(escort.iter().flatten().copied()),
             ),
@@ -753,6 +778,10 @@ impl UnitMoveProfile {
             )
             .is_ok()
         })
+    }
+
+    pub fn path_base(&self, water: bool) -> Mp {
+        self.path_base[water as usize]
     }
 
     pub fn naval_lead(&self) -> bool {

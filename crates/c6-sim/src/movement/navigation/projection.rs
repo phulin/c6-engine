@@ -305,7 +305,9 @@ fn remembered<'a>(
         m.edge_masks(),
         wonder.is_some_and(|w| w.bridge && !m.wonder_pillaged),
         canal,
-        active.is_some_and(|d| d.free_embark),
+        district
+            .filter(|_| m.district_complete)
+            .map(|d| d.free_embark),
     );
     (tile, active)
 }
