@@ -58,9 +58,9 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
                     Unit(u) if u == a.archaeologist => 1,
                     District { kind, .. } if kind == i.theater_square => 2,
                     Building(b) if [i.monument, i.amphitheater, a.museum].contains(&b) => 3,
-                    Building(b) if b == i.granary || b == i.market => 4,
-                    District { kind, .. } if kind == i.commercial_hub && v.turn() > 140 => 4,
-                    Unit(k) if k == i.trader && v.turn() > 140 => 4,
+                    Building(b) if [i.granary, i.market, i.ancient_walls].contains(&b) => 4,
+                    District { kind, .. } if kind == i.commercial_hub => 4,
+                    Unit(k) if k == i.trader && v.owned_units().all(|(_, u)| u.kind != k) => 4,
                     Project(k) if v.rules().project(k).key == "theater_square_festival" => 5,
                     Project(_) => 6,
                     Unit(u) if u == i.warrior => 7,
@@ -71,6 +71,10 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
         }
         Some(_) => return direct(v, rng, center, marched),
         None => {}
+    }
+    // Keep the museum and the trade routes funding the expedition defended.
+    if let Some(target) = v.iter_legal_city_strikes(city).next() {
+        return Command::Combat(c6_sim::CombatOrder::CityStrike { city, target });
     }
     if !marched
         && v.turn() > 30
@@ -85,7 +89,17 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng, center: PlotId, marched: bool) -> C
     if let Some((trader, destination)) = v
         .owned_units()
         .filter(|(_, u)| u.kind == i.trader)
-        .find_map(|(unit, _)| Some((unit, *v.legal_trade_destinations(unit).first()?)))
+        .find_map(|(unit, _)| {
+            let origin = v.idle_trader_origin(unit)?;
+            let destination = v
+                .legal_trade_destinations(unit)
+                .into_iter()
+                .max_by_key(|&id| {
+                    v.trade_offer(origin, id, &[])
+                        .map(|offer| offer.dispatched_gold_q8)
+                })?;
+            Some((unit, destination))
+        })
     {
         return Command::Unit(UnitOrder::EstablishTradeRoute {
             trader,
