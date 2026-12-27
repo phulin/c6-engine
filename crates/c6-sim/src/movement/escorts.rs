@@ -42,7 +42,9 @@ pub fn can_escort(
     if guard == charge
         || a.owner != actor
         || b.owner != actor
-        || a.plot != b.plot
+        || a.plot != s.units().get(s.escort_group(charge).first()).unwrap().plot
+        || b.escort.is_none()
+            && b.plot != s.units().get(s.escort_group(guard).first()).unwrap().plot
         || (a.escort.is_some() && a.escort == b.escort)
     {
         return false;
@@ -122,6 +124,9 @@ pub(super) fn cursor_in(
     mut unit: Unit,
     view: super::NavView,
 ) -> Result<Unit, MoveError> {
+    if view.observer().is_none_or(|p| p == unit.owner) {
+        unit.plot = s.formation_plot(&unit);
+    }
     if unit.escort.is_none() {
         unit.movement = if unit.moved_into_zoc {
             Mp::ZERO
@@ -129,9 +134,6 @@ pub(super) fn cursor_in(
             movement_remaining(r, s, &unit)
         };
         return Ok(unit);
-    }
-    if view.observer().is_none_or(|p| p == unit.owner) {
-        unit.plot = s.formation_plot(&unit);
     }
     let mut remaining = Budget::new();
     let mut start = Budget::new();
@@ -251,4 +253,21 @@ impl Cursor {
             advance(land, !super::profile::TileNav::live(r, s, step.to).land());
         }
     }
+}
+
+// PathInitialize derives its unknown-terrain domain from the entire
+// formation, even when the operation belongs to the land member.
+pub(crate) fn exploration_view(r: &CompiledRules, s: &GameState, u: &Unit) -> super::NavView {
+    let naval = s.escort_group(u.id).members().any(|id| {
+        let m = s.units().get(id).unwrap();
+        m.embarked || r.unit(m.kind).domain == Domain::Sea
+    });
+    super::NavView::Explore(
+        u.owner,
+        if naval {
+            Domain::Sea
+        } else {
+            r.unit(u.kind).domain
+        },
+    )
 }

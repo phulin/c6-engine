@@ -164,7 +164,7 @@ impl<'a> SpatialQueries<'a> {
             &mut Navigation::default(),
             &mut self.scratch.paths,
             u,
-            NavView::Explore(self.actor, self.rules.unit(u.kind).domain),
+            crate::movement::exploration_view(self.rules, self.state, u),
             Target::Plot(goal),
             usize::MAX,
         )
@@ -250,7 +250,7 @@ impl<'a> SpatialQueries<'a> {
             exploration = Navigation::default();
             (
                 &mut exploration,
-                NavView::Explore(self.actor, self.rules.unit(u.kind).domain),
+                crate::movement::exploration_view(self.rules, self.state, u),
             )
         } else {
             (&mut self.scratch.nav, NavView::Observed(self.actor))

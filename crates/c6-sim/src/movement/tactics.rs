@@ -255,7 +255,7 @@ impl<'a> SpatialQueries<'a> {
             NavView::Observed(self.actor),
         )
         .is_some()
-            && nav.in_control_zone(&profile, u.plot, u.embarked)
+            && nav.in_control_zone(&profile, self.state.formation_plot(u), u.embarked)
     }
 
     /// Upper bound on hex displacement of any stop in reach(unit, turns).
@@ -536,7 +536,21 @@ impl<'a> SpatialQueries<'a> {
                         })
                     })
                 });
-                let other = blockers.next()?;
+                // Placement order may put a support ahead of its guard.
+                // A reciprocal order names the same class as the issuer.
+                let first = blockers.next()?;
+                let other = self
+                    .state
+                    .escort_group(first)
+                    .members()
+                    .find(|&id| {
+                        self.own(id).is_some_and(|b| {
+                            b.plot == plot
+                                && self.rules.unit(b.kind).stack_bit()
+                                    == self.rules.unit(u.kind).stack_bit()
+                        })
+                    })
+                    .unwrap_or(first);
                 if self.own(other)?.movement.is_zero()
                     || blockers.any(|id| !self.state.escort_group(other).members().any(|m| m == id))
                 {

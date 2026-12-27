@@ -149,6 +149,7 @@ fn clear_disposes_the_shared_path_but_only_the_issuer_loses_its_destination() {
             w.set_waypoints(
                 unit,
                 vec![Waypoint {
+                    unseen: false,
                     plot: plot(x),
                     turn: 2,
                     tunnel: false,

@@ -42,6 +42,13 @@ impl WorldMut<'_> {
             u.plot = to;
             (u.owner, from)
         };
+        if self.state.units.get(id).unwrap().escort.is_some() {
+            for member in self.state.escort_group(id).members() {
+                self.set_formation_plot(member, to);
+            }
+        } else if !self.state.displaced.is_empty() {
+            self.clear_displacement(id);
+        }
         if from != to {
             if !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);
@@ -98,6 +105,7 @@ impl WorldMut<'_> {
 
     pub fn transfer_unit(&mut self, id: UnitId, new_owner: PlayerId) {
         self.break_escort(id);
+        self.clear_displacement(id);
         let (old_owner, plot, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let old = u.owner;
@@ -173,6 +181,7 @@ impl WorldMut<'_> {
 
     fn remove_from_play(&mut self, id: UnitId, delayed: bool) -> Option<Unit> {
         self.break_escort(id);
+        self.clear_displacement(id);
         let unit = self.state.units.remove(id)?;
         self.deltas.depart(&unit);
         let pending = delayed.then(|| {

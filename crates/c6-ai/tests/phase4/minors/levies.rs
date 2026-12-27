@@ -98,6 +98,7 @@ fn levy_rebuilds_units_without_training_or_orders_and_ticks_on_provider_turn_aft
         w.set_waypoints(
             old,
             vec![Waypoint {
+                unseen: false,
                 plot: plot(9),
                 turn: 2,
                 tunnel: false,

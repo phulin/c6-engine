@@ -345,3 +345,6 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
     assert!(sim.validate(A, &transfer(p.beach)).is_err());
     assert_eq!(view(&sim).iter_transfer_destinations(admiral).count(), 0);
 }
+
+#[path = "transitions.rs"]
+mod transitions;

@@ -256,6 +256,7 @@ impl Simulator {
                             return Err(CommandError::Rule("invalid waypoint".into()));
                         }
                         steps.push(c6_state::game::Waypoint {
+                            unseen: false,
                             plot,
                             turn: self.state.turn(),
                             tunnel: !g.is_adjacent(from, plot),

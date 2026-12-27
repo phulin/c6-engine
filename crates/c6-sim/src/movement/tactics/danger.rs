@@ -91,13 +91,19 @@ impl SpatialQueries<'_> {
                     .interests
                     .extend(player.units.iter().filter_map(|&id| {
                         let u = self.state.units().get(id)?;
-                        if u.movement.is_zero() || !include(u) {
+                        if !include(u) {
+                            return None;
+                        }
+                        let cursor =
+                            super::super::formation_cursor(self.rules, self.state, *u).ok()?;
+                        if cursor.movement.is_zero() {
                             return None;
                         }
                         // The first step of a fresh activation can exhaust the pool.
                         Some((
-                            u.plot,
-                            nav.step_bound(g, u.plot, u.movement.q8(), cost).max(1),
+                            cursor.plot,
+                            nav.step_bound(g, cursor.plot, cursor.movement.q8(), cost)
+                                .max(1),
                         ))
                     }));
             }

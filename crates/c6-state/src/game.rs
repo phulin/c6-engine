@@ -21,6 +21,8 @@ pub struct Waypoint {
     pub plot: PlotId,
     pub turn: u32,
     pub tunnel: bool,
+    /// The first unseen step or an unseen destination at path generation.
+    pub unseen: bool,
 }
 
 /// City regions acquired during play. Not part of an observer's player
@@ -32,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 196;
+pub const SNAPSHOT_VERSION: u32 = 197;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -204,6 +206,8 @@ pub struct GameState {
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) placements: Placements,
+    /// Members left behind by partial placement, including a sole survivor.
+    pub(crate) displaced: Vec<(UnitId, PlotId)>,
     pub(crate) escorts: Vec<crate::world_mut::escorts::EscortGroup>,
     /// Custom veterans only. Bands and agents carry names in their own records.
     pub(crate) veteran_names: Vec<(UnitId, String)>,
@@ -323,6 +327,7 @@ impl GameState {
             waypoints: Vec::new(),
             units: EntityStore::new(),
             placements: Placements::default(),
+            displaced: Vec::new(),
             escorts: Vec::new(),
             veteran_names: Vec::new(),
             unit_grants: Vec::new(),

@@ -6,7 +6,7 @@ pub(crate) mod capture;
 mod escorts;
 pub mod exploration;
 pub use escorts::can_escort;
-pub(crate) use escorts::{Cursor, formation_cursor};
+pub(crate) use escorts::{Cursor, exploration_view, formation_cursor};
 pub mod airlift;
 mod frontier;
 mod jump;
@@ -87,7 +87,20 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
     let Some(u) = state.units().get(unit_id) else {
         return MovementPoints::ZERO;
     };
-    formation_allowance(rules, state, u, u.embarked, NavView::Actual)
+    if u.escort.is_none() {
+        return allowance(rules, state, u, u.plot, u.embarked);
+    }
+    // GetMaxMoves reads each member at its own placement. A partial
+    // expulsion can leave just the land unit on shore.
+    let mut budget = escorts::Budget::new();
+    for id in state.escort_group(unit_id).members() {
+        let m = state.units().get(id).unwrap();
+        budget.add(
+            allowance(rules, state, m, m.plot, m.embarked),
+            shares_mobility(rules, state, m),
+        );
+    }
+    budget.get()
 }
 
 /// Maximum for an identified foreign unit. Exclude unseen escorts and
@@ -537,44 +550,8 @@ pub fn prepare_step(
     prepare_directed_step(rules, state, runtime, actor, unit_id, to, false)
 }
 
-/// Both halves must be legal before the first unit moves.
-pub fn prepare_swap(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    actor: PlayerId,
-    first: UnitId,
-    second: UnitId,
-) -> Result<[StepPlan; 2], MoveError> {
-    let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
-    let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;
-    if a.owner != actor || b.owner != actor {
-        return Err(MoveError::NotOwned);
-    }
-    if a.escort.is_some() || b.escort.is_some() {
-        return Err(MoveError::InvalidEscort);
-    }
-    if a.plot == b.plot || rules.unit(a.kind).stack_bit() != rules.unit(b.kind).stack_bit() {
-        return Err(MoveError::InvalidSwap);
-    }
-    for (id, u) in [(first, a), (second, b)] {
-        if has_friendly_formation_conflict(
-            rules,
-            state,
-            runtime,
-            actor,
-            rules.unit(u.kind),
-            u.plot,
-            Some(id),
-        ) {
-            return Err(MoveError::BlockedByFriendlyStack);
-        }
-    }
-    Ok([
-        prepare_directed_step(rules, state, runtime, actor, first, b.plot, true)?,
-        prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?,
-    ])
-}
+mod swap;
+pub use swap::prepare_swap;
 
 fn prepare_directed_step(
     rules: &CompiledRules,

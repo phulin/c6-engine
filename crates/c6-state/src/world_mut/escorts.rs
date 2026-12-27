@@ -1,7 +1,7 @@
 //! Ordered formation membership. A group exists only while at least
 //! two units belong to it. The index is local to the current snapshot.
 use super::{GameState, UnitId, WorldMut};
-use c6_core::{EntityId, EscortId};
+use c6_core::{EntityId, EscortId, PlotId};
 use serde::{Deserialize, Serialize};
 
 /// One naval unit, one land combat unit, a support and a civilian.
@@ -28,18 +28,13 @@ impl EscortGroup {
 }
 
 impl GameState {
-    /// Placement updates the formation location for each successful Set.
-    /// A partial expulsion moves a prefix, while retreat can move just the
-    /// civilian. Arrival order records which placement happened last.
-    pub fn formation_plot(&self, unit: &crate::Unit) -> c6_core::PlotId {
-        unit.escort
-            .and_then(|key| {
-                self.escorts[key.index()]
-                    .members()
-                    .max_by_key(|&id| self.arrival_order(id))
-            })
-            .and_then(|id| self.units().get(id))
-            .map_or(unit.plot, |u| u.plot)
+    /// Placement writes the formation location. Membership changes leave it
+    /// intact even if the member that made the last placement dies or exits.
+    pub fn formation_plot(&self, unit: &crate::Unit) -> PlotId {
+        self.displaced
+            .iter()
+            .find(|(id, _)| *id == unit.id)
+            .map_or(unit.plot, |&(_, plot)| plot)
     }
 
     #[inline]
@@ -52,6 +47,20 @@ impl GameState {
 }
 
 impl WorldMut<'_> {
+    pub(super) fn clear_displacement(&mut self, id: UnitId) {
+        if let Some(i) = self.state.displaced.iter().position(|&(uid, _)| uid == id) {
+            self.state.displaced.swap_remove(i);
+        }
+    }
+
+    pub(super) fn set_formation_plot(&mut self, id: UnitId, to: PlotId) {
+        self.clear_displacement(id);
+        let u = self.state.units.get(id).unwrap();
+        if u.plot != to {
+            self.state.displaced.push((id, to));
+        }
+    }
+
     pub fn break_escort(&mut self, id: UnitId) {
         let Some(key) = self.state.units.get(id).and_then(|u| u.escort) else {
             return;
@@ -66,7 +75,14 @@ impl WorldMut<'_> {
         group.0.copy_within(i + 1.., i);
         group.0[CAPACITY - 1] = UnitId::NONE;
         let remaining = *group;
-        self.edit_unit(id, |u| u.escort = None);
+        self.clear_displacement(id);
+        self.take_waypoints(id);
+        // The departing member gets a new formation. The old formation
+        // retains its zone-of-control lock, even when reduced to one unit.
+        self.edit_unit(id, |u| {
+            u.escort = None;
+            u.moved_into_zoc = false;
+        });
         if remaining.0[1].is_none() {
             self.edit_unit(remaining.first(), |u| u.escort = None);
             self.state.escorts.swap_remove(slot);
@@ -92,22 +108,36 @@ impl WorldMut<'_> {
         };
         if first == second
             || a.owner != b.owner
-            || a.plot != b.plot
+            || a.plot
+                != self
+                    .state
+                    .units
+                    .get(self.state.escort_group(second).first())
+                    .unwrap()
+                    .plot
             || a.escort.is_some() && a.escort == b.escort
         {
             return;
         }
+        let clear_path = a.has_pending_operation() || b.has_pending_operation();
         let (anchor, joining) = if b.escort.is_some() {
             (second, first)
         } else {
             (first, second)
         };
         let mut group = self.state.escort_group(anchor);
-        let Some(slot) = group.0.iter_mut().find(|id| id.is_none()) else {
+        let Some(slot) = group.0.iter().position(|id| id.is_none()) else {
             return;
         };
-        *slot = joining;
+        let leader = self.state.units.get(group.first()).unwrap();
+        if leader.plot != self.state.units.get(joining).unwrap().plot {
+            return;
+        }
+        let location = self.state.formation_plot(leader);
+        let locked = leader.moved_into_zoc;
+        group.0[slot] = joining;
         self.break_escort(joining);
+        self.set_formation_plot(joining, location);
         // Removal may have moved the destination in the dense table.
         let key = if let Some(key) = self.state.units.get(anchor).unwrap().escort {
             self.state.escorts[key.index()] = group;
@@ -118,8 +148,14 @@ impl WorldMut<'_> {
             key
         };
         for id in group.members() {
+            // EnterFormation clears the two participants' operations,
+            // invalidating the shared path even for a third member.
+            if clear_path {
+                self.take_waypoints(id);
+            }
             self.edit_unit(id, |u| {
                 u.escort = Some(key);
+                u.moved_into_zoc = locked;
                 if id == first || id == second {
                     u.standing_order = crate::StandingOrder::None;
                 }

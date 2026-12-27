@@ -65,6 +65,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
                 w.set_waypoints(
                     old,
                     vec![Waypoint {
+                        unseen: false,
                         plot: plot(5),
                         turn: 2,
                         tunnel: false,

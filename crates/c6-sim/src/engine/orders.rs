@@ -1,7 +1,7 @@
 //! Persistent movement orders. Only the chosen waypoints survive a checkpoint.
 //! Validate one legal stop at a time, including every intervening friendly stack.
 use super::{GameEvent, Simulator};
-use crate::movement::{self, MoveError, NavView, StepPlan};
+use crate::movement::{self, MoveError, StepPlan};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
 use c6_state::{StandingOrder, Unit, game::Waypoint};
@@ -271,6 +271,40 @@ impl Simulator {
             {
                 break;
             }
+            // UpdatePathCache first retries a newly visible destination.
+            // At the old visibility boundary try this turn's stop, then
+            // fall back to the original goal if that stop became illegal.
+            let visible = &self.state.players().get(actor).unwrap().visible;
+            if steps
+                .first()
+                .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
+            {
+                steps.clear();
+            } else if steps
+                .last()
+                .is_some_and(|p| p.unseen && p.turn <= self.state.turn())
+            {
+                let stop = steps
+                    .iter()
+                    .find(|p| p.turn <= self.state.turn())
+                    .unwrap()
+                    .plot;
+                steps.clear();
+                if stop != destination && !exploring && !attacking {
+                    let view = movement::exploration_view(&self.rules, &self.state, &cursor);
+                    if let Some(path) = movement::route(
+                        &self.rules,
+                        &self.state,
+                        &mut self.runtime,
+                        unit,
+                        stop,
+                        view,
+                        usize::MAX,
+                    ) {
+                        cache_route(&mut steps, path, self.state.turn(), visible);
+                    }
+                }
+            }
             if steps.is_empty() {
                 // A rejected live step may reveal a nearby obstacle. Refresh
                 // this observer before replanning, without exposing a distant
@@ -299,7 +333,7 @@ impl Simulator {
                         query.exploration_route(unit, destination, true, true)
                     }
                 } else {
-                    let view = NavView::Explore(actor, self.rules.unit(cursor.kind).domain);
+                    let view = movement::exploration_view(&self.rules, &self.state, &cursor);
                     movement::route(
                         &self.rules,
                         &self.state,
@@ -314,11 +348,12 @@ impl Simulator {
                     complete = true;
                     break;
                 };
-                steps.extend(path.iter().rev().map(|a| Waypoint {
-                    plot: a.plot,
-                    turn: turn.saturating_add(a.turn),
-                    tunnel: a.tunnel,
-                }));
+                cache_route(
+                    &mut steps,
+                    path,
+                    turn,
+                    &self.state.players().get(actor).unwrap().visible,
+                );
             }
             if steps.last().is_some_and(|p| p.turn > self.state.turn()) {
                 break;
@@ -439,4 +474,19 @@ impl Simulator {
             world.set_waypoints(unit, steps);
         }
     }
+}
+
+fn cache_route(
+    steps: &mut Vec<Waypoint>,
+    path: &[movement::Arrival],
+    turn: u32,
+    visible: &c6_core::BitSet,
+) {
+    let boundary = path.iter().position(|a| !visible.contains(a.plot.index()));
+    steps.extend(path.iter().enumerate().rev().map(|(i, a)| Waypoint {
+        plot: a.plot,
+        turn: turn.saturating_add(a.turn),
+        tunnel: a.tunnel,
+        unseen: Some(i) == boundary || i + 1 == path.len() && !visible.contains(a.plot.index()),
+    }));
 }

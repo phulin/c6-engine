@@ -99,7 +99,8 @@ impl SpatialQueries<'_> {
             combat::observed_range(self.rules, self.state, self.runtime, u, mode, self.actor)
         };
         let radius = 2 * (self.scratch.paths.results[0].remaining.q8() / 256) + range;
-        if map.distance(u.plot, target) > radius
+        if map.distance(self.state.formation_plot(u), target) > radius
+            && map.distance(u.plot, target) > range
             || !def.is_combat()
             || capture && !def.can_capture_on_entry()
         {
