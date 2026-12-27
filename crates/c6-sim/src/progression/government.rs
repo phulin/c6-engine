@@ -28,31 +28,43 @@ pub fn policy_available(
 }
 
 pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
-    policy_available(p, s.world_era(), def)
+    (!matches!(def.restriction, c6_rules::PolicyRestriction::DarkAge(..))
+        || s.world_era() != s.start_era())
+        && policy_available(p, s.world_era(), def)
         && def
             .requires_available_person
             .is_none_or(|class| super::great_people::can_earn_class(r, s, p.id, class))
 }
 
-pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+/// DoCulture and GrantRandomCivics expire cards after completing their
+/// respective batches. Losing a card makes refilling free via the open
+/// position alone. It neither grants a government switch nor resets its price history.
+pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) -> bool {
     let Some(p) = w.state().players().get(actor) else {
-        return;
+        return false;
     };
     let mut dropped = false;
     for i in (0..p.active_policies.len()).rev() {
         let s = w.state();
         let p = s.players().get(actor).unwrap();
-        if !eligible(r, s, p, r.policy(p.active_policies[i])) {
+        let def = r.policy(p.active_policies[i]);
+        let age_expired = matches!(def.restriction, c6_rules::PolicyRestriction::DarkAge(_, max)
+            if p.ages.age != c6_rules::Age::Dark || s.world_era() > max);
+        if age_expired
+            || def.obsolete_civic.is_some_and(|c| p.has_civic(c))
+            || def.alternate_obsolete_civic.is_some_and(|c| p.has_civic(c))
+            || def
+                .requires_available_person
+                .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class))
+        {
             w.player_mut(actor).unwrap().remove_policy(i);
             dropped = true;
         }
     }
     if dropped {
-        let mut p = w.player_mut(actor).unwrap();
-        p.set_last_policy_change(None);
-        p.set_policy_unlocked_this_turn(true);
         crate::movement::borders::policies(r, w, actor);
     }
+    dropped
 }
 
 pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
@@ -258,7 +270,12 @@ fn enact(
     w.player_mut(actor)
         .unwrap()
         .change_government(gov, turn, None);
-    Layout { actor, previous }.rebuild(r, w);
+    Layout {
+        actor,
+        previous,
+        wonder_slots: None,
+    }
+    .rebuild(r, w);
     crate::diplomacy::check_envoys(r, w, actor);
     gossip::notify(w, Gossip::Government(gov), actor, None);
     let tier = r.government(gov).tier;
@@ -269,16 +286,27 @@ fn enact(
 pub(crate) struct Layout {
     actor: PlayerId,
     previous: Vec<(Slot, PolicyKind)>,
+    wonder_slots: Option<[u8; 4]>,
 }
 impl Layout {
     pub(crate) fn before(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
+        let mut layout = Self::before_resolution(r, s, actor);
+        layout.wonder_slots = Some(policy_slots(r, s, s.players().get(actor).unwrap()));
+        layout
+    }
+    pub(crate) fn before_resolution(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
         Self {
             actor,
             previous: assignments(r, s, s.players().get(actor).unwrap()),
+            wonder_slots: None,
         }
     }
     pub(crate) fn rebuild(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
-        let Self { actor, previous } = self;
+        let Self {
+            actor,
+            previous,
+            wonder_slots,
+        } = self;
         // BuildSlots restores cards in their former slot class, leaving at
         // least one opening even when every previous card would still fit.
         let s = w.state();
@@ -286,7 +314,14 @@ impl Layout {
         let slots = policy_slots(r, s, p);
         let total = capacity(slots);
         let mut cards = Vec::new();
+        let mut lost_slot = false;
         for (slot, n) in slots.into_iter().enumerate() {
+            // RemoveModifiedPolicySlot clears the entire affected class
+            // before copying the other classes back into the same government.
+            if wonder_slots.is_some_and(|old| old[slot] > n) {
+                lost_slot = true;
+                continue;
+            }
             for (index, &(kind, card)) in previous
                 .iter()
                 .filter(|(kind, _)| *kind as usize == slot)
@@ -311,7 +346,9 @@ impl Layout {
             let mut p = w.player_mut(actor).unwrap();
             p.set_policy_slots(&cards);
             p.set_last_policy_change(None);
-            p.set_policy_unlocked_this_turn(true);
+            if !lost_slot {
+                p.set_policy_unlocked_this_turn(true);
+            }
         }
         crate::movement::borders::policies(r, w, actor);
     }

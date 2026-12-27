@@ -138,17 +138,11 @@ impl Simulator {
         player: &c6_state::Player,
         loadout: Loadout<'_>,
     ) -> Result<Plan, CommandError> {
-        let Some(next) = government::prepare(&self.rules, &self.state, player, loadout)
+        let Some((next, price)) = government::prepare(&self.rules, &self.state, player, loadout)
             .map_err(|e| CommandError::Rule(e.into()))?
         else {
             return Ok(Plan::Unchanged);
         };
-        let price = progression::policy_unlock_cost(&self.rules, &self.state, player.id);
-        if price > 0 && player.gold < price {
-            return Err(CommandError::Rule(
-                "insufficient gold to unlock policies".into(),
-            ));
-        }
         Ok(Plan::SetPolicies(next, price))
     }
 

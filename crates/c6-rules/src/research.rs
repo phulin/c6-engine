@@ -274,11 +274,13 @@ pub(crate) fn install(r: &mut Ruleset) {
             enables_embassies: n.key == "diplomatic_service",
             unlocks_flanking: n.key == "military_tradition",
             envoy_grant: match n.key {
-                "mysticism" | "military_tradition" | "theology" | "naval_tradition"
+                "mysticism" | "military_training" | "theology" | "naval_tradition"
                 | "mercenaries" => 1,
-                "colonialism" | "natural_history" | "conservation" | "capitalism"
-                | "nuclear_program" => 2,
-                "near_future_governance" | "global_warming_mitigation" => 3,
+                "colonialism" | "opera_ballet" | "scorched_earth" | "natural_history" => 2,
+                "conservation"
+                | "cultural_heritage"
+                | "near_future_governance"
+                | "global_warming_mitigation" => 3,
                 _ => 0,
             },
             trade_routes: u8::from(n.key == "foreign_trade"),

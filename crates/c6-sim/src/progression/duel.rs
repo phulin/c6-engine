@@ -201,3 +201,6 @@ fn opening_uses_the_higher_of_both_trees_and_does_not_repeat_a_completed_grant()
     assert_eq!(p.era, Era::Medieval);
     assert_eq!(p.science_overflow, 7);
 }
+
+#[path = "duel_government.rs"]
+mod government_lifecycle;

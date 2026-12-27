@@ -59,6 +59,6 @@ pub(super) fn previous_layouts(
                     || next.iter().any(|n| n.target == target)))
             .then_some(id)
         })
-        .map(|id| crate::progression::government::Layout::before(r, w.state(), id))
+        .map(|id| crate::progression::government::Layout::before_resolution(r, w.state(), id))
         .collect()
 }

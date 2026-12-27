@@ -178,6 +178,7 @@ fn grant_research(
             let c = pool.remove(w.gameplay_rng().draw_index(pool.len()));
             progression::grant_civic(r, w, owner, c.kind);
         }
+        progression::expire_policies(r, w, owner);
     } else {
         progression::grant_random_technologies(r, w, owner, count, |_| {});
     }

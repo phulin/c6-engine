@@ -225,7 +225,7 @@ fn record_civic(
             GovernmentReview::None
         });
     }
-    p.set_last_policy_change(None);
+    // A completion waives the price but leaves the last actual swap intact.
     p.set_policy_unlocked_this_turn(true);
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
@@ -563,7 +563,6 @@ fn set_culture(
     });
     boosts::cultured(rules, world, actor, civic);
     crate::economy::district_cost::refresh_all(rules, world, actor);
-    expire_policies(rules, world, actor);
     if def.enables_embassies {
         crate::diplomacy::missions::expire(world, actor);
     }

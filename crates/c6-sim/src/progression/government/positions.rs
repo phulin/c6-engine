@@ -56,7 +56,7 @@ pub(crate) fn prepare(
     s: &GameState,
     p: &Player,
     loadout: Loadout<'_>,
-) -> Result<Option<Vec<PolicyPlacement>>, &'static str> {
+) -> Result<Option<(Vec<PolicyPlacement>, i64)>, &'static str> {
     if p.government.is_none() {
         return Err("no government");
     }
@@ -99,7 +99,11 @@ pub(crate) fn prepare(
     if p.last_policy_change == Some(s.turn()) && p.active_policies.len() >= capacity(limits) {
         return Err("policies already changed this turn");
     }
-    Ok(Some(next))
+    let price = policy_unlock_cost(r, s, p.id);
+    if price > 0 && p.gold < price {
+        return Err("insufficient gold to unlock policies");
+    }
+    Ok(Some((next, price)))
 }
 
 pub fn validate_policies(

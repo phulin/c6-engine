@@ -1,5 +1,6 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
+mod income;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
@@ -517,7 +518,6 @@ impl Simulator {
         diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         let mut world = self.state.world_mut(&mut self.deltas);
         for (player, age) in progression::ages::begin_round(&self.rules, &mut world) {
-            progression::expire_policies(&self.rules, &mut world, player);
             events.push(GameEvent::AgeStarted {
                 player,
                 age,
@@ -632,114 +632,7 @@ impl Simulator {
                 economy::power::settle(&self.rules, &mut world, actor);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
-            cities.clear();
-            let economy::treasury::OpeningBudget {
-                total,
-                unit_disc,
-                has_siphon,
-                maintenance,
-            } = economy::treasury::budget(
-                &self.rules,
-                self.stock_ids,
-                &self.state,
-                actor,
-                |cid, opening| cities.push((cid, opening)),
-            );
-            // 1. Science.
-            let completed_tech = {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                progression::credit_science(&self.rules, &mut world, actor, total.science)
-            };
-            if let Some(tech) = completed_tech {
-                events.push(GameEvent::TechCompleted {
-                    player: actor,
-                    tech,
-                });
-            }
-
-            // 2. Gold treasury & maintenance.
-            {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let losses = if has_siphon {
-                    economy::treasury::apply_siphon_losses(&mut world, &cities)
-                } else {
-                    0
-                };
-                let income = if world
-                    .state()
-                    .players()
-                    .get(actor)
-                    .unwrap()
-                    .anarchy
-                    .is_some()
-                {
-                    0
-                } else {
-                    i64::from(total.gold)
-                        + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
-                };
-                let net_gold = income - losses - maintenance;
-                economy::treasury::settle(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    net_gold,
-                    unit_disc,
-                    events,
-                );
-            }
-
-            // 3. Culture (Civics).
-            let completed_civic = {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let first_era_turn = world.state().turn() == world.state().era_start_turn();
-                if let Some(mut p) = world.player_mut(actor)
-                    && (p.current_civic.is_none()
-                        || first_era_turn && p.ages.age != c6_rules::Age::Normal)
-                {
-                    p.set_policy_unlocked_this_turn(true);
-                }
-                // DoCulture restores the government before culture and faith.
-                // Tax and research have already settled without their yields.
-                let yields = if progression::government::restore(&self.rules, &mut world, actor) {
-                    cities.clear();
-                    economy::treasury::budget(
-                        &self.rules,
-                        self.stock_ids,
-                        world.state(),
-                        actor,
-                        |city, opening| cities.push((city, opening)),
-                    )
-                    .total
-                } else {
-                    total
-                };
-                let completed =
-                    progression::credit_culture(&self.rules, &mut world, actor, yields.culture);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.set_faith(p.faith.saturating_add(yields.faith.max(0) as i64));
-                }
-                if completed.is_none()
-                    && world
-                        .state()
-                        .players()
-                        .get(actor)
-                        .unwrap()
-                        .active_policies
-                        .iter()
-                        .any(|&c| self.rules.policy(c).requires_available_person.is_some())
-                {
-                    progression::expire_policies(&self.rules, &mut world, actor);
-                }
-                progression::culture::settle_tourism(&self.rules, &mut world, actor);
-                completed
-            };
-            if let Some(civic) = completed_civic {
-                events.push(GameEvent::CivicCompleted {
-                    player: actor,
-                    civic,
-                });
-            }
+            self.opening_income(actor, &mut cities, events);
 
             // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
             {
