@@ -849,12 +849,26 @@ impl Simulator {
             .get(actor)
             .map(|p| p.units.clone())
             .unwrap_or_default();
+        if units
+            .iter()
+            .any(|id| self.state.units().get(*id).is_some_and(Unit::is_on_alert))
+        {
+            // City production and territorial changes precede TurnStartCheck.
+            self.resolve_arrivals();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        }
         let human = self
             .state
             .players()
             .get(actor)
             .is_some_and(|p| p.human_difficulty.is_some());
         for uid in &units {
+            let wake_alert = self.state.units().get(*uid).is_some_and(|u| {
+                u.is_on_alert()
+                    && movement::orders::enemy_in_sight(&self.rules, &self.state, &self.runtime, u)
+            });
             let stop_healing = self.state.units().get(*uid).is_some_and(|u| {
                 matches!(
                     u.standing_order,
@@ -881,6 +895,15 @@ impl Simulator {
                 u.attacks_remaining = attacks;
                 u.acted_this_turn = false;
                 match u.standing_order {
+                    StandingOrder::Alert
+                    | StandingOrder::HeldAlert
+                    | StandingOrder::AlertSentry => {
+                        if wake_alert {
+                            u.standing_order = StandingOrder::None;
+                        } else {
+                            movement::orders::alert(&self.rules, u);
+                        }
+                    }
                     StandingOrder::HeldMoveTo {
                         destination,
                         allow_attack,

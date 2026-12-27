@@ -157,7 +157,7 @@ pub fn ready_to_move(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
 
 pub(crate) fn clear(w: &mut WorldMut<'_>, id: UnitId, wake: bool) {
     let u = w.state().units().get(id).unwrap();
-    let held = u.is_waiting();
+    let held = u.is_waiting() && u.standing_order != StandingOrder::AlertSentry;
     if u.has_pending_operation() {
         // Manager::Clear also drops the formation's cached path. Other
         // members retain their own destinations and replan if necessary.
@@ -193,5 +193,82 @@ pub(crate) fn heal(u: &mut Unit) {
         StandingOrder::HeldHeal
     } else {
         StandingOrder::FortifyUntilHealed
+    };
+}
+
+/// ResolveCombat clears the defender's queue. It also wakes a sentry
+/// whose ordinary fortification has already completed. Timed holds and
+/// sleep are activities, not operations, and survive a hit.
+pub(crate) fn attacked(w: &mut WorldMut<'_>, id: UnitId) {
+    let Some(u) = w.state().units().get(id) else {
+        return;
+    };
+    if u.has_pending_operation() {
+        clear(w, id, false);
+    } else if u.standing_order == StandingOrder::Fortify {
+        clear(w, id, true);
+    }
+}
+
+/// Only the source unit's sight plots participate. An allied scout or
+/// city can detect a concealed unit there, but cannot extend the radius.
+pub(crate) fn enemy_in_sight(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    u: &Unit,
+) -> bool {
+    let Some(observer) = s.players().get(u.owner) else {
+        return false;
+    };
+    let mut found = false;
+    crate::visibility::units::Source::resolve(r, s, u).visit(
+        r,
+        s.board(),
+        s.districts(),
+        |i, _| {
+            if !found && observer.visible.contains(i) {
+                found = rt.units_at(c6_core::PlotId::new(i as u32)).any(|id| {
+                    s.units().get(id).is_some_and(|other| {
+                        other.hp > 0
+                            && u.owner != other.owner
+                            && s.is_at_war(u.owner, other.owner)
+                            && r.unit(other.kind).on_primary_layer()
+                            && crate::visibility::sees_unit(r, s, observer, other)
+                    })
+                });
+            }
+        },
+    );
+    found
+}
+
+pub fn can_alert(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+) -> bool {
+    interruptible(s, actor, id).is_some_and(|u| {
+        r.unit(u.kind).is_combat()
+            && !u.embarked
+            && (u.fortified_turns > 0 || !human(s, actor) || !crowded(r, s, rt, u))
+            && !enemy_in_sight(r, s, rt, u)
+    })
+}
+
+/// Alert fortifies even after a move, and only enters sentry if the
+/// defender was at the cap before this update.
+pub(crate) fn alert(r: &CompiledRules, u: &mut Unit) {
+    u.standing_order = if u.movement.is_zero() {
+        StandingOrder::HeldAlert
+    } else if !defensible(r, u) {
+        StandingOrder::Alert
+    } else if u.fortified_turns < Unit::MAX_FORTIFY_TURNS {
+        u.fortified_turns += 1;
+        StandingOrder::Alert
+    } else {
+        StandingOrder::AlertSentry
     };
 }

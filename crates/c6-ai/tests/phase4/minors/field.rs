@@ -472,3 +472,17 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
         assert!(moved);
     }
 }
+
+#[test]
+fn idle_garrison_keeps_alert_without_fortify_or_skip_reissue() {
+    let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        spawn(w, C, stock_rules().1.warrior, 10)
+    });
+    sim.execute(C, Command::Movement(MovementOrder::Alert { unit }))
+        .unwrap();
+    assert_eq!(tactical(&mut sim, &mut NpcDriver::new()), Command::EndTurn);
+}

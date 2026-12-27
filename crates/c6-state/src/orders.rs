@@ -22,15 +22,34 @@ pub enum StandingOrder {
     },
     HeldFortify,
     HeldHeal,
+    Alert,
+    HeldAlert,
+    /// Reaching full fortification and entering sentry are separate
+    /// updates for Alert. Both still leave the operation on the queue.
+    AlertSentry,
 }
 
 impl Unit {
     pub const MAX_FORTIFY_TURNS: u8 = 2;
 
+    pub fn is_on_alert(&self) -> bool {
+        matches!(
+            self.standing_order,
+            StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry
+        )
+    }
+
     pub fn has_pending_operation(&self) -> bool {
         use StandingOrder::*;
         match self.standing_order {
-            MoveTo { .. } | HeldMoveTo { .. } | HeldFortify | HeldHeal | FortifyUntilHealed => true,
+            MoveTo { .. }
+            | HeldMoveTo { .. }
+            | HeldFortify
+            | HeldHeal
+            | FortifyUntilHealed
+            | Alert
+            | HeldAlert
+            | AlertSentry => true,
             Fortify => self.fortified_turns < Self::MAX_FORTIFY_TURNS,
             _ => false,
         }
@@ -39,7 +58,9 @@ impl Unit {
     pub fn is_waiting(&self) -> bool {
         use StandingOrder::*;
         match self.standing_order {
-            Skip | Sleep | HeldMoveTo { .. } | HeldFortify | HeldHeal => true,
+            Skip | Sleep | HeldMoveTo { .. } | HeldFortify | HeldHeal | HeldAlert | AlertSentry => {
+                true
+            }
             Fortify => self.fortified_turns >= Self::MAX_FORTIFY_TURNS,
             _ => false,
         }

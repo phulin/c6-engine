@@ -63,6 +63,9 @@ pub enum MovementOrder {
     FortifyUntilHealed {
         unit: UnitId,
     },
+    Alert {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -82,6 +85,7 @@ pub(in crate::engine) enum Plan {
     Wake(UnitId),
     Sleep(UnitId),
     Heal(UnitId),
+    Alert(UnitId),
 }
 
 impl Plan {
@@ -94,6 +98,7 @@ impl Plan {
                 | Self::MoveTo { .. }
                 | Self::Sleep(_)
                 | Self::Heal(_)
+                | Self::Alert(_)
                 | Self::Cancel(_)
                 | Self::Wake(_)
                 | Self::Skip(_)
@@ -109,15 +114,14 @@ impl Simulator {
         actor: PlayerId,
         command: &MovementOrder,
     ) -> Result<Plan, CommandError> {
-        let rest = |unit,
-                    check: fn(
+        type Test = fn(
             &c6_rules::CompiledRules,
             &c6_state::GameState,
             &crate::SimRuntime,
             PlayerId,
             UnitId,
-        ) -> bool,
-                    plan: Plan| {
+        ) -> bool;
+        let rest = |unit, check: Test, plan: Plan| {
             check(&self.rules, &self.state, &self.runtime, actor, unit)
                 .then_some(plan)
                 .ok_or_else(|| CommandError::Rule("unit cannot take this order".into()))
@@ -229,6 +233,9 @@ impl Simulator {
                     return Err(CommandError::Rule("unit is not waiting".into()));
                 }
                 Ok(Plan::Wake(*unit))
+            }
+            MovementOrder::Alert { unit } => {
+                rest(*unit, movement::orders::can_alert, Plan::Alert(*unit))
             }
             MovementOrder::FortifyUnit { unit } => {
                 rest(*unit, movement::orders::can_fortify, Plan::Fortify(*unit))
@@ -370,6 +377,11 @@ impl Simulator {
                 self.state
                     .world_mut(&mut self.deltas)
                     .edit_unit(unit, movement::orders::heal);
+            }
+            Plan::Alert(unit) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(unit, |u| movement::orders::alert(&self.rules, u));
             }
             Plan::Fortify(unit) => {
                 self.state

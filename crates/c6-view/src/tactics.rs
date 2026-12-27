@@ -223,6 +223,10 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_sleep(self.rules, self.state, self.runtime, self.actor, unit)
     }
 
+    pub fn can_alert(&self, unit: UnitId) -> bool {
+        movement::orders::can_alert(self.rules, self.state, self.runtime, self.actor, unit)
+    }
+
     pub fn can_fortify(&self, unit: UnitId) -> bool {
         movement::orders::can_fortify(self.rules, self.state, self.runtime, self.actor, unit)
     }

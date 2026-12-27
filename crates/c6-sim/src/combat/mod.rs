@@ -687,6 +687,8 @@ pub fn apply_unit_attack(
                     world.remove_unit(def_id);
                 }
                 defender_killed = true;
+            } else {
+                crate::movement::orders::attacked(world, def_id);
             }
             if atk_remaining_hp <= 0 {
                 if let Some(defender) = opponent {

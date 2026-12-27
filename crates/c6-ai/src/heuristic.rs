@@ -349,7 +349,10 @@ impl Policy for HeuristicPolicy {
             // Heal if badly wounded.
             if u.hp < 40 && def.is_combat() {
                 self.acted_units.push(uid);
-                if view.can_fortify(uid) && u.standing_order != c6_state::StandingOrder::Fortify {
+                if !u.is_on_alert()
+                    && view.can_fortify(uid)
+                    && u.standing_order != c6_state::StandingOrder::Fortify
+                {
                     return Command::Movement(MovementOrder::FortifyUnit { unit: uid });
                 }
                 continue;

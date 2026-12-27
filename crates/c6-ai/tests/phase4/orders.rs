@@ -279,3 +279,6 @@ fn cancellation_unlocks_sight_promotion_only_after_the_order_is_cleared() {
             .contains(plot(8).index())
     );
 }
+
+#[path = "orders/alert.rs"]
+mod alert;

@@ -206,6 +206,7 @@ fn tactical_promotion_clears_the_operation_once_and_revalidates_on_restore() {
             allow_attack: false,
         },
         StandingOrder::Fortify,
+        StandingOrder::Alert,
     ] {
         let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
             found(w, A, 2);

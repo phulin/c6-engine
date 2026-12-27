@@ -218,7 +218,7 @@ impl Targets {
 /// Waiting never spends moves. Do not reissue the operation on an
 /// already resting unit, even after the dispatch cursor is restored.
 fn rest(v: &PlayerView<'_>, u: &Unit) -> Option<MovementOrder> {
-    if u.is_waiting() || u.standing_order == StandingOrder::Fortify {
+    if u.is_waiting() || u.is_on_alert() || u.standing_order == StandingOrder::Fortify {
         return None;
     }
     let unit = u.id;
