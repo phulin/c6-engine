@@ -16,6 +16,9 @@ pub enum Delta {
     CityChanged {
         city: CityId,
     },
+    PlayerEliminated {
+        player: PlayerId,
+    },
     PlayerAdded {
         player: PlayerId,
     },
@@ -235,6 +238,7 @@ impl DeltaLog {
             | Delta::CampsChanged
             | Delta::CityChanged { .. }
             | Delta::PlayerChanged { .. }
+            | Delta::PlayerEliminated { .. }
             | Delta::PlayerAdded { .. }
             | Delta::TradeRoutesChanged
             | Delta::ResearchTreeChanged

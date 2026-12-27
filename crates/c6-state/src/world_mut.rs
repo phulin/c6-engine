@@ -595,6 +595,13 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
+        self.reassign_city(city_id, new_owner);
+        self.revive(new_owner);
+    }
+
+    /// During liberation the city is created before OnCityLiberated
+    /// restores the recipient and registers its victory requirements.
+    pub fn reassign_city(&mut self, city_id: CityId, new_owner: PlayerId) {
         let (old_owner, plot, territory) = {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
@@ -637,12 +644,10 @@ impl<'a> WorldMut<'a> {
         }
         self.detach_city(city_id, old_owner, true);
         self.check_occupation_claim(old_owner, new_owner);
-        self.register_return(new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
             self.state.had_cities.insert(new_owner.index());
-            new_p.alive = true;
             if new_p.cities.len() == 1 {
                 new_p.home_continent = Some(self.state.board.continent(plot));
                 if new_p.kind != crate::PlayerKind::FreeCities {

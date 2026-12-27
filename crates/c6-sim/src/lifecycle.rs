@@ -299,38 +299,58 @@ pub(crate) fn defeats(
                 !survives(rules, world.state(), p)
             })
         {
-            // Recall borrowed forces before destroying the defeated player's army.
-            crate::diplomacy::levy::recall_for(rules, world, pid);
-            crate::diplomacy::statements::destroyed(world, pid);
-            crate::diplomacy::congress::emergency::destroyed(rules, world, pid);
-            crate::diplomacy::congress::competitions::destroyed(world, pid);
-            let p = world.state().players().get(pid).unwrap();
-            // Remove all remaining units of the defeated player.
-            let units = p.units.clone();
-            for uid in units {
-                world.remove_unit(uid);
-            }
-            if let Some(mut pm) = world.player_mut(pid) {
-                pm.set_alive(false);
-            }
-            crate::diplomacy::influence::destroyed(world, pid);
-            world.edit_quests(|q| q.cancel_for(pid));
-            world.forget_army(pid);
-            crate::espionage::defeated(world, pid);
-            ownership::reset_occupation(world, pid, None);
-            // OnPlayerDestroyed resets the war-change turn even for
-            // peaceful pairs. A liberated player inherits that truce.
-            // This is not a negotiated peace or weariness reduction.
-            for other in 0..world.state().players().slot_count() {
-                let other = PlayerId::from_index(other);
-                if other != pid {
-                    world.end_war(other, pid, true);
-                }
-            }
+            eliminate(rules, world, pid);
             defeated.push(pid);
         }
     }
     defeated
+}
+
+/// Cities::Destroy marks the outgoing city for delayed death before
+/// destroying its components. It still belongs to this seat, but cannot
+/// prevent PlayerDefaultDefeat, including during a transfer.
+pub(crate) fn losing_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+    let owner = world.state().cities().get(city).unwrap().owner;
+    let p = world.state().players().get(owner).unwrap();
+    if p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState) && p.cities == [city]
+    {
+        let major = p.kind == PlayerKind::Major;
+        eliminate(rules, world, owner);
+        // OnPlayerDestroyed runs while the old city still exists. Only
+        // living capital holders count, even if a minor will receive it.
+        if let Some(v) = victory::action_victory(world.state(), major) {
+            world.claim_victory(v);
+        }
+    }
+}
+
+fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
+    world.mark_defeated(pid);
+    // Recall borrowed forces before destroying the defeated player's army.
+    crate::diplomacy::levy::recall_for(rules, world, pid);
+    crate::diplomacy::statements::destroyed(world, pid);
+    crate::diplomacy::congress::emergency::destroyed(rules, world, pid);
+    crate::diplomacy::congress::competitions::destroyed(world, pid);
+    let p = world.state().players().get(pid).unwrap();
+    // Remove all remaining units of the defeated player.
+    let units = p.units.clone();
+    for uid in units {
+        world.remove_unit(uid);
+    }
+    crate::diplomacy::influence::destroyed(world, pid);
+    world.edit_quests(|q| q.cancel_for(pid));
+    world.forget_army(pid);
+    crate::espionage::defeated(world, pid);
+    ownership::reset_occupation(world, pid, None);
+    // OnPlayerDestroyed resets the war-change turn even for
+    // peaceful pairs. A liberated player inherits that truce.
+    // This is not a negotiated peace or weariness reduction.
+    for other in 0..world.state().players().slot_count() {
+        let other = PlayerId::from_index(other);
+        if other != pid {
+            world.end_war(other, pid, true);
+        }
+    }
 }
 
 mod victory;

@@ -104,7 +104,7 @@ fn liberation_clears_visiting_posts_and_protects_against_the_liberators_emissary
         assert!(p.governors.sites.is_empty());
         assert_eq!(w.state().effective_envoys(actor, BOLOGNA), 0);
     }
-    w.player_mut(BOLOGNA).unwrap().set_alive(false);
+    assert!(!w.state().players().get(BOLOGNA).unwrap().alive);
     w.assign_governor(CHINA, Amani, city);
     ownership::transfer(r, &mut w, city, ROME, 50);
     w.set_pending_capture(Some(c6_state::PendingCapture {

@@ -153,6 +153,7 @@ fn transfer_with_identity(
     // Placement refreshes prices before the transferred sites are restored.
     economy::district_cost::refresh_all(rules, world, recipient);
     economy::wonder_construction::abandon(rules, world, city);
+    super::losing_city(rules, world, city);
     crate::combat::air::evacuate_city(rules, world, city);
     crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
     let layouts = city_slots(rules, world.state(), city)
@@ -166,7 +167,7 @@ fn transfer_with_identity(
     }
     economy::stockpile::remove_front(rules, world, city);
     let first_acquisition = !world.state().ever_had_city(recipient);
-    world.transfer_city(city, recipient);
+    world.reassign_city(city, recipient);
     super::victory::city_acquired(world);
     let center = world.state().cities().get(city).unwrap().plot;
     movement::placement::lost_trade_center(rules, world, old, center);
@@ -293,6 +294,7 @@ pub(crate) fn resolve(
             let previous = predecessor(world.state(), world.state().cities().get(city).unwrap());
             gossip::notify(world, Gossip::Razed, actor, Some(previous));
             conquest::capture(rules, world, city, previous, true);
+            super::losing_city(rules, world, city);
             crate::combat::air::evacuate_city(rules, world, city);
             crate::progression::great_people::transfer_wonders(rules, world, city, None);
             let layout = city_slots(rules, world.state(), city)
@@ -317,6 +319,12 @@ pub(crate) fn resolve(
                 c.identity.liberator = Some(actor);
                 c.owner_before_occupation = Some(recipient);
             });
+            if !world.state().players().get(recipient).unwrap().alive {
+                world.revive(recipient);
+                if let Some(palace) = rules.buildings.iter().find(|b| b.palace) {
+                    economy::create_building(rules, world, city, palace.kind);
+                }
+            }
             crate::progression::boosts::met(rules, world, actor, recipient);
             movement::borders::liberated(rules, world, city, actor);
             gossip::notify(world, Gossip::Liberated(city), actor, Some(recipient));

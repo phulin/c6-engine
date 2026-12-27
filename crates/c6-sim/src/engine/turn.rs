@@ -58,13 +58,17 @@ impl Simulator {
         // 1. Sync spatial index from command deltas.
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-        // 2. Defeat check (e.g. last city captured or last settler taken).
-        // PlayerDefaultDefeat observes the outgoing city's delayed death
-        // even during transfer. The captor's disposition is a later order.
-        let defeated = {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            lifecycle::reconcile_defeats(&self.rules, &mut world)
-        };
+        // 2. A city loss has already run defeat callbacks. Reconcile
+        // remaining losses (notably the last Settler), then report both.
+        let defeated =
+            lifecycle::reconcile_defeats(&self.rules, &mut self.state.world_mut(&mut self.deltas));
+        let mut eliminated = false;
+        for delta in self.deltas.entries() {
+            if let c6_state::Delta::PlayerEliminated { player } = *delta {
+                eliminated = true;
+                events.push(GameEvent::PlayerEliminated { player });
+            }
+        }
         // Envoys, governor assignments, and elimination can all change the
         // suzerain of a city-state without a declaration of war.
         let minor_diplomacy = |delta: &c6_state::Delta| {
@@ -78,7 +82,7 @@ impl Simulator {
                     .is_some_and(|p| p.kind == PlayerKind::CityState)
             })
         };
-        if !defeated.is_empty() || self.deltas.entries().iter().any(minor_diplomacy) {
+        if eliminated || self.deltas.entries().iter().any(minor_diplomacy) {
             diplomacy::war::align_minors(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
@@ -91,9 +95,6 @@ impl Simulator {
                 .get(pid)
                 .is_some_and(|p| p.kind == PlayerKind::Major)
         });
-        for pid in defeated {
-            events.push(GameEvent::PlayerEliminated { player: pid });
-        }
 
         if !self.state.diplomacy().levies().is_empty() {
             let mut world = self.state.world_mut(&mut self.deltas);
@@ -355,12 +356,13 @@ impl Simulator {
             if self.state.phase() == Phase::Finished {
                 return;
             }
-            if let Some(voter) = diplomacy::congress::next_voter(&self.state) {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .set_active_player(voter);
+            if !self.state.congress().agenda.is_empty() {
+                self.continue_session(events);
                 return;
             }
+            // Round effects can remove the seat chosen before the wrap.
+            self.start_first_living(events);
+            return;
         }
         self.start_roster_player(next_player, events);
     }
@@ -369,11 +371,14 @@ impl Simulator {
         let mut world = self.state.world_mut(&mut self.deltas);
         if let Some(voter) = diplomacy::congress::next_voter(world.state()) {
             world.set_active_player(voter);
-            self.settle_after_action(events);
             return;
         }
         diplomacy::congress::resolve(&self.rules, &mut world, events);
         self.settle_after_action(events);
+        self.start_first_living(events);
+    }
+
+    fn start_first_living(&mut self, events: &mut Vec<GameEvent>) {
         let first = self
             .state
             .players()
@@ -557,13 +562,11 @@ impl Simulator {
         {
             let mut world = self.state.world_mut(&mut self.deltas);
             world.set_phase(Phase::Finished);
-            for player in lifecycle::defeats(&self.rules, &mut world, true) {
-                events.push(GameEvent::PlayerEliminated { player });
-            }
+            lifecycle::defeats(&self.rules, &mut world, true);
+            self.settle_after_action(events);
             events.push(GameEvent::TimeDefeat {
                 turn: self.state.turn(),
             });
-            self.settle_after_action(events);
             return;
         }
         if let Some(result) = lifecycle::activation_victory(&self.rules, &self.state, actor) {

@@ -96,6 +96,7 @@ pub(super) fn take_city(
         crate::diplomacy::congress::emergency::hostile::captured(rules, w, city, previous_owner);
     } else {
         economy::wonder_construction::abandon(rules, w, city);
+        crate::lifecycle::losing_city(rules, w, city);
         crate::combat::air::evacuate_city(rules, w, city);
         crate::progression::great_people::transfer_wonders(rules, w, city, None);
         crate::lifecycle::free_cities::disband(w, city);

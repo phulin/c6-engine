@@ -617,6 +617,9 @@ pub fn evaluate_religious_victory(state: &GameState) -> Option<Victory> {
 }
 
 fn team_result(state: &GameState, owner: PlayerId) -> Option<Victory> {
+    if !state.has_multiteam_requirements(owner) {
+        return None;
+    }
     let mut rivals = state
         .players()
         .iter()

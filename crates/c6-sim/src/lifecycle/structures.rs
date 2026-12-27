@@ -181,7 +181,8 @@ fn palaces(
             continue;
         };
         let capital = p.capital;
-        if matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+        if p.alive
+            && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
             && w.state()
                 .cities()
                 .get(capital)

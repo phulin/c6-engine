@@ -29,6 +29,11 @@ pub fn evaluate_victory(s: &GameState) -> Option<Victory> {
     if let Some(v) = s.pending_victory() {
         return Some(v);
     }
+    // The inter-round voting phase has no active team. Even at the
+    // calendar limit, turn-start requirements wait for the tally.
+    if !s.congress().agenda.is_empty() {
+        return None;
+    }
     if s.reached_turn_limit() && !s.victory_options().score {
         return None;
     }

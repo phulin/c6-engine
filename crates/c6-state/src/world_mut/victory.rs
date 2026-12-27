@@ -12,12 +12,43 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::PhaseChanged);
     }
 
-    pub(super) fn register_return(&mut self, id: PlayerId) {
+    /// Remove the defeated seat before publishing the player destruction
+    /// signal. The full rebuild covers changes to suzerainty and visibility.
+    pub fn mark_defeated(&mut self, id: PlayerId) {
+        if !self.state.players().get(id).is_some_and(|p| p.alive) {
+            return;
+        }
+        self.player_mut(id).unwrap().set_alive(false);
+        let mut teams = self
+            .state
+            .players
+            .iter()
+            .filter(|(_, p)| p.alive && p.kind == crate::PlayerKind::Major)
+            .map(|(_, p)| p.team);
+        let survivor = teams.next();
+        if teams.all(|team| Some(team) == survivor) {
+            self.state.victory_order.sole_survivor = survivor;
+        }
+        self.deltas.push(Delta::PlayerEliminated { player: id });
+    }
+
+    pub fn revive(&mut self, id: PlayerId) {
+        if !self.state.players().get(id).is_some_and(|p| !p.alive) {
+            return;
+        }
+        self.register_return(id);
+        self.player_mut(id).unwrap().set_alive(true);
+    }
+
+    fn register_return(&mut self, id: PlayerId) {
         let Some(team) = self.state.team_of(id) else {
             return;
         };
         if self.state.victory.is_some() || self.state.team_representative(id).is_some() {
             return;
+        }
+        if self.state.victory_order.sole_survivor == Some(team) {
+            self.state.victory_order.sole_survivor = None;
         }
         let returned = &mut self.state.victory_order.returned;
         returned.retain(|&t| t != team);

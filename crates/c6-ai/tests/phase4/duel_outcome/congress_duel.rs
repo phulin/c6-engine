@@ -167,3 +167,180 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     }
     assert!(sim.state().has_city_state_bonus(A, minor));
 }
+
+#[test]
+fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
+    let base = duel();
+    for (score_leader, supported, expected) in [
+        (A, A, (A, VictoryKind::Score)),
+        (B, A, (A, VictoryKind::Diplomacy)),
+        (B, B, (B, VictoryKind::Score)),
+    ] {
+        let mut s = base.clone();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let last = w
+            .state()
+            .players()
+            .iter()
+            .find_map(|(id, p)| (p.kind == PlayerKind::Barbarian).then_some(id))
+            .unwrap();
+        w.set_turn(500);
+        w.set_active_player(last);
+        w.set_world_era(Era::Future);
+        w.set_met(A, B);
+        w.edit_congress(|c| c.next_session = 501);
+        w.player_mut(score_leader).unwrap().ages_mut().era_score = 100;
+        w.player_mut(supported)
+            .unwrap()
+            .set_diplomatic_victory_points(15);
+        for actor in [A, B] {
+            w.player_mut(actor).unwrap().save_score(500, 0);
+        }
+        let mut sim = restore(&s);
+        let opening = sim.execute(last, Command::EndTurn).unwrap();
+        assert!(opening.events.contains(&GameEvent::CongressOpened));
+        assert!(
+            !opening
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::TurnStarted { .. }))
+        );
+        assert_eq!(sim.state().turn(), 501);
+        let agenda = sim.state().congress().agenda.clone();
+        assert_eq!(agenda[2], Issue::DiplomaticVictory);
+        for actor in [A, B] {
+            for &issue in &agenda {
+                let target = if issue == Issue::DiplomaticVictory {
+                    Target::Player(supported)
+                } else {
+                    congress::choices(sim.rules(), sim.state(), actor, issue)[0]
+                };
+                assert!(lifecycle::evaluate_victory(sim.state()).is_none());
+                assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(500));
+                let mut replay = restore(sim.state());
+                let command = ballot(target, true);
+                let report = sim.execute(actor, command.clone()).unwrap();
+                assert_eq!(replay.execute(actor, command).unwrap(), report);
+                assert_eq!(sim.state(), replay.state());
+                if sim.state().congress().agenda.is_empty() {
+                    let events = report.events;
+                    let passed = events
+                        .iter()
+                        .rposition(|e| matches!(e, GameEvent::ResolutionPassed(_)))
+                        .unwrap();
+                    let start = events
+                        .iter()
+                        .position(|e| {
+                            matches!(
+                                e,
+                                GameEvent::TurnStarted {
+                                    turn: 501,
+                                    player: A
+                                }
+                            )
+                        })
+                        .unwrap();
+                    let won = events
+                        .iter()
+                        .position(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                        .unwrap();
+                    assert!(passed < start && start < won);
+                } else {
+                    assert!(sim.state().victory().is_none());
+                }
+            }
+        }
+        let result = sim.state().victory().unwrap();
+        assert_eq!((result.winner, result.kind), expected);
+        assert_eq!(points(&sim, supported), 20);
+        assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(501));
+        assert_eq!(sim.state().players().get(B).unwrap().score_turn, Some(500));
+        let mut sim = restore(sim.state());
+        sim.execute(A, Command::OneMoreTurn).unwrap();
+        let events = sim.execute(A, Command::EndTurn).unwrap().events;
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+        );
+        assert_eq!(sim.state().victory(), Some(result));
+        assert_eq!(sim.state().active_player(), B);
+    }
+}
+
+#[test]
+fn a_lost_seat_neither_blocks_the_last_ballot_nor_collects_points() {
+    let (r, ids) = stock_rules();
+    for lost in [A, B] {
+        let survivor = if lost == A { B } else { A };
+        let mut s = duel();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(501);
+        w.set_world_era(Era::Future);
+        w.set_met(A, B);
+        w.set_active_player(survivor);
+        // The surviving major still has its settler. There is no capital
+        // victory to displace the first activation's score requirement.
+        let settler = w
+            .state()
+            .units()
+            .iter()
+            .find_map(|(id, u)| (u.owner == lost && u.kind == ids.settler).then_some(id))
+            .unwrap();
+        w.remove_unit(settler);
+        w.player_mut(lost)
+            .unwrap()
+            .set_diplomatic_victory_points(19);
+        w.edit_congress(|session| {
+            session.agenda = vec![Issue::DiplomaticVictory];
+            if lost == A {
+                session.ballots.push((
+                    A,
+                    Vote {
+                        choice: Resolution {
+                            target: Target::Player(A),
+                            support: true,
+                        },
+                        votes: 5,
+                    },
+                ));
+            }
+        });
+        if lost == A {
+            assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [A]);
+        }
+        let mut sim = restore(&s);
+        let events = sim
+            .execute(survivor, ballot(Target::Player(survivor), true))
+            .unwrap()
+            .events;
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(e, GameEvent::PlayerEliminated { .. }))
+                .count(),
+            usize::from(lost == B)
+        );
+        assert_eq!(sim.state().active_player(), survivor);
+        assert!(sim.state().congress().agenda.is_empty());
+        assert_eq!(
+            sim.state()
+                .players()
+                .get(lost)
+                .unwrap()
+                .diplomatic_victory_points,
+            19
+        );
+        assert_eq!(points(&sim, survivor), 3);
+        assert_eq!(
+            sim.state().victory(),
+            Some(Victory {
+                winner: survivor,
+                kind: VictoryKind::Score,
+                turn: 501
+            })
+        );
+    }
+}

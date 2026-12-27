@@ -579,6 +579,7 @@ pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
             .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major)
     };
     majors()
+        .filter(|(pid, _)| state.has_multiteam_requirements(*pid))
         .filter_map(|(pid, _)| {
             let visiting = visiting_tourists(state, pid);
             if visiting <= 0 {

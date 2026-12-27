@@ -242,7 +242,7 @@ fn liberation_rebuilds_the_delegation_only_at_the_current_world_era() {
     send(&mut w, ROME, MOHENJO, 4);
     let city = capital(&w, MOHENJO);
     lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
-    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [MOHENJO]);
+    assert!(!w.state().players().get(MOHENJO).unwrap().alive);
     war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
     w.set_active_player(ROME);

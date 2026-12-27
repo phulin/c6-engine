@@ -179,14 +179,14 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     assert_eq!(defense(&w), before + 2);
     let mohenjo = capital(&w, MOHENJO);
     lifecycle::ownership::transfer(r, &mut w, mohenjo, CHINA, 100);
-    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [MOHENJO]);
+    assert!(!w.state().players().get(MOHENJO).unwrap().alive);
     assert_eq!(w.state().suzerain(MOHENJO), None);
     assert_eq!(w.state().effective_envoys(ROME, MOHENJO), 0);
     assert_eq!(w.state().effective_envoys(CHINA, MOHENJO), 0);
     assert_eq!(w.state().diplomacy().get(ROME, MOHENJO).max_envoys_sent, 3);
     let rome = capital(&w, ROME);
     lifecycle::ownership::transfer(r, &mut w, rome, CHINA, 100);
-    assert_eq!(lifecycle::reconcile_defeats(r, &mut w), [ROME]);
+    assert!(!w.state().players().get(ROME).unwrap().alive);
     assert_eq!(w.state().effective_envoys(ROME, BOLOGNA), 0);
     assert_eq!(w.state().most_envoys(BOLOGNA), 1);
     assert_eq!(defense(&w), before - 2);

@@ -77,7 +77,12 @@ impl Simulator {
             Plan::Vote(vote) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::congress::cast(&mut world, actor, vote);
-                self.continue_session(&mut events);
+                // Reconcile before selecting the next voter or tallying.
+                // An eliminated seat cannot hold the session open.
+                self.settle_after_action(&mut events);
+                if self.state.phase() != c6_state::Phase::Finished {
+                    self.continue_session(&mut events);
+                }
                 return Ok(CommandReport { events });
             }
             Plan::Deal(plan) => {
@@ -89,9 +94,8 @@ impl Simulator {
                     .world_mut(&mut self.deltas)
                     .set_phase(c6_state::Phase::Decisions);
                 events.push(GameEvent::ExtendedPlay { player: actor });
-                let active = self.state.active_player();
-                if self.state.players().get(active).is_some_and(|p| !p.alive) {
-                    self.advance_roster(active, &mut events);
+                if !self.state.congress().agenda.is_empty() {
+                    self.continue_session(&mut events);
                     return Ok(CommandReport { events });
                 }
             }
@@ -120,6 +124,14 @@ impl Simulator {
             self.deltas.clear();
         } else {
             self.settle_after_action(&mut events);
+        }
+        // A disposition may give away the active player's only city.
+        // Extended play can also resume on a seat lost during activation.
+        let active = self.state.active_player();
+        if self.state.phase() != c6_state::Phase::Finished
+            && self.state.players().get(active).is_some_and(|p| !p.alive)
+        {
+            self.advance_roster(active, &mut events);
         }
         Ok(CommandReport { events })
     }

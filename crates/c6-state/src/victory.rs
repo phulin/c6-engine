@@ -70,11 +70,20 @@ impl GameState {
 /// its listeners, so a revived team registers again behind surviving teams.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct VictoryOrder {
+    /// HandlePlayerDefeat drops Culture and Religion for the sole
+    /// remaining team. A revival only registers the restored team.
+    pub(crate) sole_survivor: Option<c6_core::TeamId>,
     pub(crate) returned: Vec<c6_core::TeamId>,
     pub(crate) first: Option<crate::Victory>,
 }
 
 impl GameState {
+    pub fn has_multiteam_requirements(&self, player: PlayerId) -> bool {
+        self.victory_order
+            .sole_survivor
+            .is_none_or(|team| self.team_of(player) != Some(team))
+    }
+
     pub fn victory_priority(&self, member: PlayerId) -> usize {
         let Some(team) = self.team_of(member) else {
             return usize::MAX;
