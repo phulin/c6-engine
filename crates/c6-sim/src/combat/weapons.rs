@@ -62,9 +62,8 @@ pub fn validate(
                 return Err("launcher too damaged");
             }
             if def.domain == Domain::Air {
-                if state.flight(id).is_none() {
-                    return Err("aircraft needs a base");
-                }
+                // WMDStrike checks range from the launcher itself. Like an
+                // ordinary strike, it also works after a change of owner.
                 (
                     air::position(rules, state, unit),
                     super::attack_range(rules, state, runtime, unit, AttackMode::Bombard),

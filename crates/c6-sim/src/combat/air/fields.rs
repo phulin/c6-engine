@@ -311,9 +311,9 @@ pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: b
         // even its parent is stranded, the child wakes at its own plot.
         let to = parent.plot;
         if crate::movement::placement::valid_at(r, s, u, to) {
+            let from = u.plot;
             w.patrol(id, None);
-            let turns = crate::movement::placement::fortification(r, w.state(), to);
-            w.edit_unit(id, |u| u.fortified_turns = turns);
+            arrival(r, w, id, from);
         } else {
             w.base_aircraft(id, f.base);
         }

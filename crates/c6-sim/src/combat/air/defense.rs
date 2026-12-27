@@ -74,13 +74,6 @@ pub(in crate::combat) fn target(
     attacker: &Unit,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let board = state.board();
-    let enemy = board
-        .owner(plot)
-        .is_some_and(|owner| state.is_at_war(attacker.owner, owner));
-    let district = board
-        .district(plot)
-        .and_then(|id| state.districts().get(id));
     if let Some(target) = crate::combat::district::target(rules, state, attacker.owner, plot) {
         return Some(target);
     }
@@ -117,9 +110,30 @@ pub(in crate::combat) fn target(
     if let Some((_, id)) = primary {
         return Some(CombatTarget::Unit(id));
     }
-    if !bomber || i32::from(attacker.hp) < required_hp(rules, state, attacker) {
-        return None;
+    // Both stock bomber types can validate against aircraft. AirAttackInto
+    // then omits them from direct fire, leaving a location exchange with
+    // any interceptor and battery. Only the pillage requires a valid asset.
+    (bomber && (strongest.is_some() || can_pillage(rules, state, attacker, plot, 0)))
+        .then_some(CombatTarget::Location(plot))
+}
+
+pub(super) fn can_pillage(
+    rules: &CompiledRules,
+    state: &GameState,
+    attacker: &Unit,
+    plot: PlotId,
+    incoming: i32,
+) -> bool {
+    if i32::from(attacker.hp) - incoming < required_hp(rules, state, attacker) {
+        return false;
     }
+    let board = state.board();
+    let enemy = board
+        .owner(plot)
+        .is_some_and(|owner| state.is_at_war(attacker.owner, owner));
+    let district = board
+        .district(plot)
+        .and_then(|id| state.districts().get(id));
     // A military engineer can build an airstrip outside national borders.
     // CanAirPillage tests the improvement owner separately from plot ownership.
     let improved = board.owner(plot) != Some(attacker.owner)
@@ -130,7 +144,7 @@ pub(in crate::combat) fn target(
         && !board.is_improvement_pillaged(plot)
         && (board.is_passable_land(plot) || board.is_navigable_water(plot));
     let built = enemy && district.is_some_and(|d| d.completed) && board.wonder_site(plot).is_none();
-    (improved || built).then_some(CombatTarget::Location(plot))
+    improved || built
 }
 
 pub(super) fn pillage_target(

@@ -14,7 +14,7 @@ fn kind(key: &str) -> UnitKind {
         .kind
 }
 
-fn offshore(s: &GameState, city: CityId) -> (PlotId, PlotId, PlotId) {
+pub(super) fn offshore(s: &GameState, city: CityId) -> (PlotId, PlotId, PlotId) {
     let b = s.board();
     let g = b.geometry();
     let home = s.cities().get(city).unwrap().plot;

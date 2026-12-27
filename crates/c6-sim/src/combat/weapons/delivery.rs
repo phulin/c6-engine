@@ -153,7 +153,9 @@ pub(super) fn resolve(
                     world,
                     id,
                     exchange.attacker_xp,
-                    world.state().board().owner(strike.target),
+                    // Location resolution resets the defending player before
+                    // awarding XP. Only conventional pillage supplies one.
+                    None,
                     strike.target,
                 );
             }

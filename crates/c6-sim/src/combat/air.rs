@@ -44,12 +44,18 @@ pub fn aerodrome_capacity(
         if state.fallout(plot) > 0 || fields::occupied(rules, state, c.owner, plot) {
             return None;
         }
-        Some((used_slots(state, base), slots))
+        Some((used_slots(state, c.owner, base), slots))
     })
 }
 
-fn used_slots(state: &GameState, base: Base) -> i32 {
-    state.flights().iter().filter(|f| f.base == base).count() as i32
+fn used_slots(state: &GameState, owner: PlayerId, base: Base) -> i32 {
+    // An improvement's component ID includes both builder and plot. A
+    // replacement strip can coexist with a former owner's detached flights.
+    state
+        .flights()
+        .iter()
+        .filter(|f| f.base == base && state.units().get(f.unit).is_some_and(|u| u.owner == owner))
+        .count() as i32
 }
 
 /// Deployed aircraft retain a slot even when another player can see
@@ -62,7 +68,7 @@ pub fn carrier_capacity(
 ) -> Option<(i32, i32)> {
     let base = Base::Carrier(carrier);
     let (_, slots) = base_capacity(rules, state, actor, base, None)?;
-    Some((used_slots(state, base), slots))
+    Some((used_slots(state, actor, base), slots))
 }
 
 fn base_slot(
@@ -76,7 +82,7 @@ fn base_slot(
     let reserved = returning
         .and_then(|id| state.flight(id))
         .is_some_and(|f| f.base == base);
-    (slots > 0 && (reserved || used_slots(state, base) < slots)).then_some(plot)
+    (slots > 0 && (reserved || used_slots(state, actor, base) < slots)).then_some(plot)
 }
 
 // The center's air slot belongs to the district. A nuclear strike can
@@ -195,7 +201,9 @@ pub(crate) fn carrier_moved(
         .collect();
     for f in children {
         let Some(plot) = f.patrol else {
+            let from = w.state().units().get(f.unit).unwrap().plot;
             w.move_one(f.unit, destination);
+            arrival(r, w, f.unit, from);
             continue;
         };
         let s = w.state();
@@ -371,22 +379,37 @@ fn receiver(
     can_receive(strip).then_some(strip)
 }
 
+// Placement::Set runs improvement entry and fortification even for a
+// deployed fighter. A change in activity alone is not a fresh arrival.
+fn arrival(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
+    let plot = w.state().units().get(id).unwrap().plot;
+    if from == plot {
+        return;
+    }
+    crate::world::activate_site(r, w, plot, Some(id));
+    let turns = crate::movement::placement::fortification(r, w.state(), plot);
+    w.edit_unit(id, |u| u.fortified_turns = turns);
+}
+
 pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan) {
-    let unit = match plan.order {
+    let (unit, from) = match plan.order {
         Order::Rebase { unit, .. } | Order::Return { unit } => {
             let s = world.state();
             let u = s.units().get(unit).unwrap();
             let base = receiver(rules, s, u, plan.destination, false, true)
                 .expect("validated rebase destination");
+            let from = u.plot;
             world.move_unit(unit, plan.destination);
             world.base_aircraft(unit, base);
-            unit
+            (unit, from)
         }
         Order::Patrol { unit, plot } => {
+            let from = world.state().units().get(unit).unwrap().plot;
             world.patrol(unit, Some(plot));
-            unit
+            (unit, from)
         }
     };
+    arrival(rules, world, unit, from);
     world.edit_unit(unit, |u| {
         u.acted_this_turn = true;
         u.movement = MovementPoints::ZERO;

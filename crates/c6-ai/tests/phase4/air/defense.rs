@@ -167,7 +167,7 @@ fn on_tile_priority_adjacent_support_and_lethal_interceptor_counterfire() {
 }
 
 #[test]
-fn fighter_targets_patrol_and_bomber_cannot_target_air_or_civilians() {
+fn fighter_targets_patrol_but_bomber_resolves_location_and_neither_targets_civilians() {
     let (_, ids) = stock_rules();
     for (kind, mode) in [
         (kind_for("biplane"), AttackMode::Ranged),
@@ -186,7 +186,10 @@ fn fighter_targets_patrol_and_bomber_cannot_target_air_or_civilians() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert!(!view.can_attack(plane, mode, plot(5)));
         if mode == AttackMode::Bombard {
-            assert!(!view.can_attack(plane, mode, plot(6)));
+            let plan = prepare(&sim, plane, mode);
+            assert_eq!(plan.target, CombatTarget::Location(plot(6)));
+            assert_eq!(plan.defense.interceptor, Some(enemy));
+            assert!(!preview(&sim, plan).pillaged);
         } else {
             let plan = prepare(&sim, plane, mode);
             assert_eq!(plan.target, CombatTarget::Unit(enemy));

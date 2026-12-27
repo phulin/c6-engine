@@ -144,11 +144,10 @@ pub(in crate::combat) fn simulate(
         &mut roll,
     );
     if let CombatTarget::Location(plot) = plan.target {
-        let remaining = i32::from(plane.hp) - incoming;
         return (
             CombatForecast {
                 capture: None,
-                pillaged: remaining >= required_hp(rules, state, plane)
+                pillaged: defense::can_pillage(rules, state, plane, plot, incoming)
                     && defense::pillage_target(rules, state, plot).is_some(),
                 attacker_damage: incoming,
                 attacker_strength: i32::from(def.melee),
