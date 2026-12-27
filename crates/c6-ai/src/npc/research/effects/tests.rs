@@ -159,3 +159,59 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     assert_eq!(later.policy(&[discipline], 50), 0);
     assert_eq!(later.policy(&[strength(Predicate::Always)], 50), 10 * ONE);
 }
+
+#[test]
+fn strategic_air_preview_checks_current_era_then_the_best_available_unit() {
+    use c6_rules::Era::{Atomic, Information};
+    let (r, ids) = stock_rules();
+    let policy = &r
+        .policies
+        .iter()
+        .find(|p| p.key == "strategic_air_force")
+        .unwrap()
+        .modifiers;
+    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
+    let mut state = GameState::new(
+        7,
+        7,
+        200,
+        Board::new(24, 8, false, Terrain::Plains),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let me = w.add_player(Player::new(
+        PlayerId::NONE,
+        "Minor".into(),
+        PlayerKind::CityState,
+        192,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    let city =
+        lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, plot(6), "Port".into());
+    let worked = w.state().board().geometry().neighbors_raw(plot(6));
+    w.edit_city(city, |c| {
+        c.population = 6;
+        c.worked_plots = worked.into()
+    });
+    let contracts = Contracts::default();
+    for (era, unlock, positive) in [
+        (Atomic, "advanced_flight", false),
+        (Atomic, "combined_arms", true),
+        (Information, "advanced_flight", false),
+        (Information, "lasers", true),
+    ] {
+        let mut p = w.player_mut(me).unwrap();
+        p.set_era(era);
+        p.insert_tech(tech(unlock));
+        p.set_highest_melee_strength(1);
+        let rt = SimRuntime::rebuild(w.state());
+        let view = PlayerView::new(r, ids, w.state(), &rt, me).unwrap();
+        let effects = Effects::new(&view, &[], &contracts, &view.research_and_production().1);
+        assert_eq!(effects.policy(policy, 50) > 0, positive, "{era:?} {unlock}");
+    }
+}

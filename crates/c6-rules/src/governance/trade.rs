@@ -86,15 +86,7 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
                 UnitClass(Class::NavalRaider),
                 Add(2),
             ),
-            effect(
-                City,
-                UnitProductionPercent,
-                All(vec![
-                    UnitClass(Class::NavalRaider),
-                    UnitEraAtMost(Era::Information),
-                ]),
-                AddPercent(100),
-            ),
+            super::effects::training(Class::NavalRaider, Era::Ancient, Era::Information, 100),
         ],
         "online_communities" => vec![effect(Player, TradeTourismPercent, Always, AddPercent(50))],
         _ => Vec::new(),

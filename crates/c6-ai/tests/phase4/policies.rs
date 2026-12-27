@@ -8,6 +8,8 @@ use c6_sim::{CityOrder, CultureOrder, ProgressionOrder, ReligionOrder, UnitOrder
 mod government;
 #[path = "policies/government_effects.rs"]
 mod government_effects;
+#[path = "policies/training.rs"]
+mod training;
 #[test]
 fn expansion_removals_survive_civic_unlocks_and_leave_other_cards_active() {
     let (r, _) = stock_rules();

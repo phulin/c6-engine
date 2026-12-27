@@ -251,6 +251,13 @@ pub(super) fn attach(r: &mut Ruleset) {
         ],
     );
     add(
+        "machiavellianism",
+        vec![
+            m(City, UnitProductionPercent, unit("spy"), AddPercent(50)),
+            m(Player, SpyTimePercent, Always, AddPercent(-25)),
+        ],
+    );
+    add(
         "future_victory_domination",
         vec![
             m(
@@ -464,16 +471,7 @@ pub(super) fn attach(r: &mut Ruleset) {
                 FriendlyTerritory,
                 AddPercent(-100),
             ),
-            m(
-                City,
-                UnitProductionPercent,
-                All(vec![
-                    UnitClass(U::Support),
-                    UnitEraAtMost(crate::Era::Information),
-                    Not(Box::new(UnitEraAtMost(crate::Era::Industrial))),
-                ]),
-                AddPercent(100),
-            ),
+            super::effects::training(U::Support, crate::Era::Modern, crate::Era::Information, 100),
         ],
     );
     for (key, kind) in [

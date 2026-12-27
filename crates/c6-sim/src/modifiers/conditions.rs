@@ -613,9 +613,11 @@ pub fn predicate_matches(
                     .map(|u| u.kind)
             })
             .is_some_and(|k| rules.unit(k).military_ability_class()),
+        // AdjustCityAllMilitaryUnitsProduction excludes only civilian
+        // formations. Support units qualify even with zero combat strength.
         Predicate::MilitaryUnit => ctx
             .target_unit_kind
-            .is_some_and(|k| rules.unit(k).is_combat()),
+            .is_some_and(|k| rules.unit(k).formation != c6_rules::FormationClass::Civilian),
         Predicate::NoSpecialtyDistrict => {
             !predicate_matches(rules, state, ctx, &Predicate::SpecialtyDistricts(1))
         }
@@ -756,6 +758,13 @@ pub fn predicate_matches(
                 } else {
                     unit.class == *cls
                 }
+            })
+        }
+        Predicate::TrainingClass { class, first, last } => {
+            ctx.target_unit_kind.is_some_and(|kind| {
+                let d = rules.unit(kind);
+                d.promotion_class == *class
+                    && (*first..=*last).contains(&d.training_era(state.start_era()))
             })
         }
         Predicate::UnitEraAtMost(era) => {

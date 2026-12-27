@@ -452,6 +452,11 @@ impl<'a> PlayerView<'a> {
         economy::trainable_unit_type(self.rules, self.player, kind)
     }
 
+    /// Era used by promotion-class training policies, including start-era fallback.
+    pub fn unit_training_era(&self, kind: c6_core::UnitKind) -> c6_rules::Era {
+        self.rules.unit(kind).training_era(self.state.start_era())
+    }
+
     /// Check the unit type and naval access for a combat production forecast.
     /// Does not authorize an order. Live training still requires all prerequisites.
     pub fn potential_combat_unit(&self, city: CityId, kind: c6_core::UnitKind) -> bool {

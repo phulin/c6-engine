@@ -467,14 +467,17 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             UnitProductionPercent,
             All(vec![
                 Retired(NavalRangedProduction),
-                UnitClass(U::NavalRanged),
+                PromotionClass(U::NavalRanged),
             ]),
             AddPercent(20),
         ),
         add(
             City,
             UnitProductionPercent,
-            All(vec![Retired(RaiderProduction), UnitClass(U::NavalRaider)]),
+            All(vec![
+                Retired(RaiderProduction),
+                PromotionClass(U::NavalRaider),
+            ]),
             AddPercent(20),
         ),
         add(Unit, SightRange, naval(OceanNavigation), Add(1)),

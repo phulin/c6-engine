@@ -328,3 +328,31 @@ mod project_holds;
 
 #[path = "production/phoenicia.rs"]
 mod phoenicia;
+
+#[test]
+fn production_credits_follow_prerequisite_era_and_class_after_policy_change() {
+    let (r, i) = stock_rules();
+    let contract = r
+        .policies
+        .iter()
+        .find(|p| p.key == "feudal_contract")
+        .unwrap()
+        .kind;
+    for (policy, kind, credited) in [
+        (i.agoge, i.slinger, 150),
+        (contract, i.slinger, 100),
+        (contract, i.archer, 150),
+    ] {
+        let (mut sim, city) = setup(|w, _| {
+            let mut p = w.player_mut(A).unwrap();
+            p.active_policies_mut().push(policy);
+            if kind == i.archer {
+                p.insert_tech(r.unit(i.archer).prereq_tech.unwrap());
+            }
+        });
+        let item = Train(kind);
+        set(&mut sim, city, item);
+        assert_eq!(credit(&mut sim, city, 100), None);
+        assert_eq!(work(&sim, city), (credited, 0));
+    }
+}

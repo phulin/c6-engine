@@ -1,5 +1,14 @@
 use super::*;
 
+pub(super) fn training(class: UnitClass, first: Era, last: Era, percent: i32) -> ModifierDef {
+    ModifierDef {
+        target: TargetKind::City,
+        channel: Channel::UnitProductionPercent,
+        predicate: Predicate::TrainingClass { class, first, last },
+        op: ModifierOp::AddPercent(percent),
+    }
+}
+
 pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
     use crate::UnitClass as Class;
     use Channel::*;
@@ -14,26 +23,34 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
     };
     let production =
         |condition, pct| effect(City, UnitProductionPercent, condition, AddPercent(pct));
-    let infantry = |era| {
-        All(vec![
-            UnitEraAtMost(era),
-            Any(vec![
-                UnitClass(Class::Melee),
-                UnitClass(Class::AntiCavalry),
-                UnitClass(Class::Ranged),
-            ]),
-        ])
+    let infantry = |last| {
+        // Only Agoge has a Classical Ranged row. Its successors resume
+        // at Medieval and retain the Ancient row.
+        let mut rows = vec![
+            training(Class::Melee, Era::Ancient, last, 50),
+            training(Class::AntiCavalry, Era::Ancient, last, 50),
+        ];
+        if last == Era::Classical {
+            rows.push(training(Class::Ranged, Era::Ancient, last, 50));
+        } else {
+            rows.push(training(Class::Ranged, Era::Ancient, Era::Ancient, 50));
+            rows.push(training(Class::Ranged, Era::Medieval, last, 50));
+        }
+        rows
     };
-    let cavalry = |era| {
-        All(vec![
-            UnitEraAtMost(era),
-            Any(vec![
-                UnitClass(Class::LightCavalry),
-                UnitClass(Class::HeavyCavalry),
-            ]),
-        ])
+    let cavalry = |last| {
+        vec![
+            training(Class::LightCavalry, Era::Ancient, last, 50),
+            training(Class::HeavyCavalry, Era::Ancient, last, 50),
+        ]
     };
-    let fleet = |era| All(vec![UnitEraAtMost(era), UnitDomain(Domain::Sea)]);
+    let fleet = |last| {
+        vec![
+            training(Class::NavalMelee, Era::Ancient, last, 100),
+            training(Class::NavalRaider, Era::Ancient, last, 100),
+            training(Class::NavalRanged, Era::Ancient, last, 100),
+        ]
+    };
     let strength = |condition, bonus| effect(Combat, CombatStrength, condition, Add(bonus));
     let flat = |condition, yields| effect(City, YieldFlat, condition, AddYields(yields));
     let wonder = |era| {
@@ -49,24 +66,24 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
             effect(Player, SpyOffense, Always, Add(1)),
             effect(Player, SpyDefense, Always, Add(2)),
         ],
-        "machiavellianism" => vec![
-            production(UnitClass(Class::Spy), 50),
-            effect(Player, SpyTimePercent, Always, AddPercent(-25)),
-        ],
         "discipline" => vec![strength(CombatVsBarbarian, 5)],
         "urban_planning" => vec![flat(Always, Yields::whole(0, 1, 0, 0, 0, 0))],
         "god_king" => vec![flat(IsCapital, Yields::whole(0, 0, 1, 0, 0, 1))],
-        "agoge" => vec![production(infantry(Era::Classical), 50)],
-        "feudal_contract" => vec![production(infantry(Era::Renaissance), 50)],
-        "grande_armee" => vec![production(infantry(Era::Modern), 50)],
-        "military_first" => vec![production(infantry(Era::Future), 50)],
-        "maritime_industries" => vec![production(fleet(Era::Classical), 100)],
-        "press_gangs" => vec![production(fleet(Era::Industrial), 100)],
-        "international_waters" => vec![production(fleet(Era::Future), 100)],
-        "maneuver" => vec![production(cavalry(Era::Classical), 50)],
-        "chivalry" => vec![production(cavalry(Era::Industrial), 50)],
-        "lightning_warfare" => vec![production(cavalry(Era::Future), 50)],
-        "strategic_air_force" => vec![production(UnitDomain(Domain::Air), 50)],
+        "agoge" => infantry(Era::Classical),
+        "feudal_contract" => infantry(Era::Renaissance),
+        "grande_armee" => infantry(Era::Modern),
+        "military_first" => infantry(Era::Information),
+        "maritime_industries" => fleet(Era::Classical),
+        "press_gangs" => fleet(Era::Industrial),
+        "international_waters" => fleet(Era::Information),
+        "maneuver" => cavalry(Era::Classical),
+        "chivalry" => cavalry(Era::Industrial),
+        "lightning_warfare" => cavalry(Era::Information),
+        "strategic_air_force" => vec![
+            training(Class::AirFighter, Era::Information, Era::Information, 50),
+            training(Class::AirBomber, Era::Information, Era::Information, 50),
+            training(Class::NavalCarrier, Era::Atomic, Era::Information, 50),
+        ],
         "raid" => vec![effect(Player, PillageYieldPercent, Always, AddPercent(50))],
         "total_war" => vec![
             effect(Player, PillageYieldPercent, Always, AddPercent(50)),

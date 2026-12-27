@@ -4,6 +4,25 @@ use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags}
 use c6_core::UnitKind;
 
 impl UnitDef {
+    /// Unit::Manager::GetEra uses the prerequisite's collection index, but
+    /// falls back to the one-based start chronology as a zero-based index.
+    pub fn training_era(&self, start: Era) -> Era {
+        if self.prereq_tech.is_some() || self.prereq_civic.is_some() {
+            return self.era;
+        }
+        use Era::*;
+        [
+            Classical,
+            Medieval,
+            Renaissance,
+            Industrial,
+            Modern,
+            Atomic,
+            Information,
+            Future,
+        ][start.start() as usize]
+    }
+
     /// Training abilities and Zhukov target regular military class tags.
     pub fn military_ability_class(&self) -> bool {
         use UnitClass::*;

@@ -147,4 +147,10 @@ pub enum Predicate {
     Embarked,
     HasGovernmentBuildingTier(u8),
     UnitOnHomeContinent,
+    /// Contiguous XP2 production rows with the same promotion class and amount.
+    TrainingClass {
+        class: UnitClass,
+        first: Era,
+        last: Era,
+    },
 }

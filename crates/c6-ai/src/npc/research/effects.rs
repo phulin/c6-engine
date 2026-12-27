@@ -5,8 +5,7 @@ mod military;
 mod routes;
 use c6_core::Yields;
 use c6_rules::{
-    Channel, DistrictRole, Domain, Era, GovernmentDef, ModifierDef, ModifierOp, Predicate,
-    UnitClass,
+    Channel, DistrictRole, GovernmentDef, ModifierDef, ModifierOp, Predicate, UnitClass,
 };
 use c6_state::City;
 use c6_view::PlayerView;
@@ -307,14 +306,12 @@ impl<'a> Effects<'a> {
             .iter()
             .filter(|d| {
                 d.promotion_class == class
-                    && d.trainable()
-                    && !d.flags.major_civ_only
-                    && (!d.flags.unique || p.unique_units.contains(d.kind.index()))
+                    && v.trainable_unit_type(d.kind)
                     && d.prereq_tech.is_none_or(|t| p.has_tech(t))
                     && d.prereq_civic.is_none_or(|c| p.has_civic(c))
             })
             .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
-        let Some(d) = best.filter(|d| d.era >= p.era) else {
+        let Some(d) = best.filter(|d| v.unit_training_era(d.kind) >= p.era) else {
             return 0;
         };
         let multiplier = i32::from(d.melee) * ONE / i32::from(p.highest_melee_strength.max(1));
@@ -329,54 +326,16 @@ impl<'a> Effects<'a> {
     }
 
     fn training(&self, p: &Predicate, pct: i32, horizon: i32) -> i32 {
-        use UnitClass::*;
         let v = self.view;
         let era = v.player().era;
         match p {
-            Predicate::All(predicates) if era <= Era::Information => {
-                for cond in predicates {
-                    match cond {
-                        Predicate::UnitEraAtMost(bound) if era > *bound => return 0,
-                        Predicate::Not(inner) if matches!(**inner,Predicate::UnitEraAtMost(bound) if era<=bound) =>
-                        {
-                            return 0;
-                        }
-                        _ => {}
-                    }
-                }
-                predicates
-                    .iter()
-                    .map(|cond| match cond {
-                        Predicate::Any(classes) => classes
-                            .iter()
-                            .map(|class| {
-                                if let Predicate::UnitClass(k) = class {
-                                    self.class_training(*k, pct, horizon)
-                                } else {
-                                    0
-                                }
-                            })
-                            .sum(),
-                        Predicate::UnitClass(k) => self.class_training(*k, pct, horizon),
-                        Predicate::UnitDomain(Domain::Sea) => {
-                            [NavalMelee, NavalRaider, NavalRanged]
-                                .into_iter()
-                                .map(|k| self.class_training(k, pct, horizon))
-                                .sum()
-                        }
-                        _ => 0,
-                    })
-                    .sum()
-            }
-            Predicate::UnitDomain(Domain::Air) if matches!(era, Era::Atomic | Era::Information) => {
-                [AirFighter, AirBomber, NavalCarrier]
-                    .into_iter()
-                    .map(|k| self.class_training(k, pct, horizon))
-                    .sum()
+            // The preview analyzes only the row for the player's era,
+            // then looks up the strongest available unit of its class.
+            Predicate::TrainingClass { class, first, last } if (*first..=*last).contains(&era) => {
+                self.class_training(*class, pct, horizon)
             }
             Predicate::Builder => self.type_training(v.stock_ids().builder, pct, horizon),
             Predicate::Settler => self.type_training(v.stock_ids().settler, pct, horizon),
-            Predicate::UnitClass(Spy) => self.type_training(v.stock_ids().spy, pct, horizon),
             Predicate::UnitType(k) => self.type_training(*k, pct, horizon),
             _ => 0,
         }
