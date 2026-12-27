@@ -333,5 +333,7 @@ pub(crate) fn defeats(
 }
 
 mod victory;
+pub use victory::evaluate_victory;
 pub(crate) use victory::{action_victory, activation_victory, science, score_leader};
-pub use victory::{evaluate_victory, victory_score};
+mod score;
+pub use score::{ScoreBreakdown, live_score, victory_score};

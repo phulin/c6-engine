@@ -131,6 +131,16 @@ impl<'a> PlayerView<'a> {
         economy::stockpile::available(self.player, resource)
     }
 
+    /// Score used by the victory comparison, frozen at this seat's activation.
+    pub fn victory_score(&self) -> i32 {
+        lifecycle::victory_score(self.rules, self.state, self.actor)
+    }
+
+    /// Current line items, including changes since this seat's activation.
+    pub fn live_score(&self) -> lifecycle::ScoreBreakdown {
+        lifecycle::live_score(self.rules, self.state, self.actor)
+    }
+
     #[inline]
     pub fn game_speed(&self) -> c6_rules::GameSpeed {
         self.state.game_speed()

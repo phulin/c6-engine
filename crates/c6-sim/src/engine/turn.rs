@@ -565,7 +565,8 @@ impl Simulator {
         if let Some(result) = lifecycle::activation_victory(&self.rules, &self.state, actor) {
             self.declare_victory(result, events);
         }
-        if player_kind == PlayerKind::Major {
+        // TurnManager freezes every seat, including minors and barbarians.
+        {
             let turn = self.state.turn();
             let score = lifecycle::victory_score(&self.rules, &self.state, actor);
             self.state
