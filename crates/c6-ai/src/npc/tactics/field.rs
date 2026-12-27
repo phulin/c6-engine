@@ -170,7 +170,8 @@ impl MinorSeat {
                 continue;
             }
             match TacticalOrder::for_unit(v, &self.operations, id) {
-                Some(DefendHome { home_plot, .. }) if home_plot != u.plot => {}
+                Some(DefendHome { home_plot, .. })
+                    if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
                 None => {}
                 _ => continue,
             }
@@ -178,15 +179,26 @@ impl MinorSeat {
                 continue;
             };
             self.activation.done.push(id);
-            if to == u.plot {
-                if v.can_fortify(id) {
-                    return Some(Command::Movement(MovementOrder::FortifyUnit { unit: id }));
+            let order = if to == u.plot {
+                v.can_fortify(id)
+                    .then_some(MovementOrder::FortifyUnit { unit: id })
+            } else {
+                v.can_queue_move_to(id, to)
+                    .then_some(MovementOrder::AttackMove {
+                        unit: id,
+                        destination: to,
+                    })
+            };
+            if minor && v.can_finish_moves(id) {
+                if order.is_none() {
+                    return Some(Command::Movement(MovementOrder::FinishMoves { unit: id }));
                 }
-            } else if v.can_queue_move_to(id, to) {
-                return Some(Command::Movement(MovementOrder::AttackMove {
-                    unit: id,
-                    destination: to,
-                }));
+                self.activation.queue(PendingStep::FinishMoves {
+                    unit: PendingActor::for_unit(v, &self.operations, id),
+                });
+            }
+            if let Some(order) = order {
+                return Some(Command::Movement(order));
             }
         }
         None
@@ -345,7 +357,8 @@ impl MinorSeat {
             }
             match TacticalOrder::for_unit(v, &self.operations, unit) {
                 None => {}
-                Some(DefendHome { home_plot, .. }) if home_plot != u.plot => {}
+                Some(DefendHome { home_plot, .. })
+                    if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
                 _ => return None,
             }
             let action = wander(v, &mut q, u, targets, rng)?;

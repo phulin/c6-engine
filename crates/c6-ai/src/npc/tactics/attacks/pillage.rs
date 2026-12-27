@@ -5,6 +5,7 @@ use c6_state::RememberedPlot;
 
 #[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc::tactics) struct FieldOrders {
+    pub(super) anchors: [Option<PlotId>; 3],
     approaches: Vec<(UnitId, UnitId)>,
     coastal: Vec<(UnitId, PlotId)>,
 }
@@ -69,7 +70,9 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
             | Garrison { .. }
             | FreeCityAssault { .. },
         ) => false,
-        Some(DefendHome { home_plot, .. }) => home_plot != u.plot,
+        Some(DefendHome { home_plot, .. }) => {
+            v.player().kind == PlayerKind::CityState || home_plot != u.plot
+        }
         _ => true,
     };
     allowed && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
@@ -337,6 +340,9 @@ impl MinorSeat {
             return None;
         }
         unguarded.sort_unstable_by_key(|e| e.plot);
+        // FindUnitsInStrikingDistance holds only the last defender seen
+        // for each civilian until a non-defender can also reach it.
+        let mut waiting: Vec<Option<Capture>> = (0..unguarded.len()).map(|_| None).collect();
         let mut best = None;
         for (id, u) in v.units_in_slot_order() {
             if v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u) {
@@ -389,12 +395,17 @@ impl MinorSeat {
                         destination: e.plot,
                     })
                 };
-                best = Some(Capture {
+                let candidate = Capture {
                     unit: id,
                     target: e.id,
                     finish: def.ranged == 0 && def.bombard == 0,
                     command,
-                });
+                };
+                if v.player().kind == PlayerKind::CityState && self.standing.contains(id) {
+                    waiting[index] = Some(candidate);
+                    continue;
+                }
+                best = Some(waiting[index].take().unwrap_or(candidate));
                 // Later responders can only improve the target plot.
                 // The first responder wins ties at the same destination.
                 if index == 0 {

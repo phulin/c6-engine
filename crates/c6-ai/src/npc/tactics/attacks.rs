@@ -208,6 +208,7 @@ fn evaluate(
     defense: bool,
 ) -> Option<Shot> {
     let guard = matches!(order, Some(Garrison { .. }))
+        || v.player().kind == PlayerKind::CityState && matches!(order, Some(DefendHome { .. }))
         || u.tribe
             .and_then(|t| v.own_tribe(t))
             .is_some_and(|t| t.defender == u.id);
@@ -301,6 +302,7 @@ fn evaluate(
         DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
     ) = order
         && *home_plot == u.plot
+        && v.player().kind != PlayerKind::CityState
     {
         if f.attacker_damage >= i32::from(u.hp) {
             return None;
@@ -355,7 +357,9 @@ fn eligible(
                 ..
             },
         ) => false,
-        Some(Relief { .. }) if v.player().kind == PlayerKind::CityState => {
+        Some(Relief { .. } | Garrison { .. } | DefendHome { .. })
+            if v.player().kind == PlayerKind::CityState =>
+        {
             matches!(target, CombatTarget::Unit(_))
         }
         Some(
@@ -519,6 +523,7 @@ impl MinorSeat {
                 volley::Scope::Defense(members),
             );
         }
+        shots.retain(|s| s.origin == s.start || !self.standing.contains(s.unit));
         self.activation.volley.plan_raid(v, shots);
         self.fire(v, targets, q)
     }

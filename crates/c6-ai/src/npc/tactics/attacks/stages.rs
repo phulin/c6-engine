@@ -76,6 +76,15 @@ impl Stages {
     }
 }
 
+fn attack_pass(tier: Priority) -> Option<usize> {
+    match tier {
+        Priority::High => Some(0),
+        Priority::Medium => Some(1),
+        Priority::Low => Some(2),
+        _ => None,
+    }
+}
+
 impl MinorSeat {
     // Run one operation's ordered children to completion before the
     // next tree gets a turn. A prepared volley survives command boundaries.
@@ -168,6 +177,14 @@ impl MinorSeat {
             }
         }
 
+        // PlotAttackUnitMoves visits each anchor once, even if the
+        // target survives and previously deferred troops could now fire.
+        if v.player().kind == PlayerKind::CityState
+            && let Some(index) = attack_pass(field.priority)
+            && let Some(plot) = volley::anchor(&field.shots, field.priority)
+        {
+            self.activation.field_orders.anchors[index] = Some(plot);
+        }
         self.activation
             .volley
             .plan(v, Some(&field.recruits), field.shots, field.priority);
@@ -305,8 +322,7 @@ impl MinorSeat {
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
-            // A routine garrison assignment leaves an explorer under
-            // Homeland control. Only an active defense can recruit it.
+            // Only an active defense can recruit a Homeland explorer.
             if !def.is_combat()
                 || minor && !refuge::tactical(v, u) && !self.defense_reserved(v, id)
                 || matches!(
@@ -328,7 +344,27 @@ impl MinorSeat {
                 });
                 field.consider(id, Priority::Formation, || field::merge(v, u, self));
             }
+            let prior = field.priority;
             self.collect_source(v, targets, q, u, order, &mut field);
+            if minor {
+                // Admission follows the complete responder list. Keep
+                // deferred promotions and formations until that review.
+                field.priority = prior;
+            }
+        }
+        if minor {
+            field.recruits.release(v, &self.standing, &mut field.shots);
+            for shot in &mut field.shots {
+                if let Some(index) = attack_pass(shot.priority)
+                    && self.activation.field_orders.anchors[index]
+                        .is_some_and(|plot| shot.target_plot <= plot)
+                {
+                    shot.can_anchor = false;
+                }
+                if shot.can_anchor && !shot.guard {
+                    field.priority = field.priority.min(shot.priority);
+                }
+            }
         }
         field
     }
@@ -360,7 +396,8 @@ impl MinorSeat {
             && u.attacks_remaining > 0
             && def.domain != Domain::Air
             && !matches!(order, Some(Garrison { .. }))
-            && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
+            && (v.player().kind == PlayerKind::CityState
+                || !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot))
         {
             volley::collect(
                 v,

@@ -178,6 +178,7 @@ impl MinorSeat {
             {
                 self.operations = previous.clone();
                 homeland::allocate(
+                    &self.standing,
                     v,
                     &mut self.operations,
                     &self.observations,
@@ -220,6 +221,7 @@ impl MinorSeat {
                     city.stationed = true;
                     let fortify = city.fortify;
                     if let Some(order) = homeland::station(
+                        &mut self.standing,
                         v,
                         &mut self.operations,
                         scratch,

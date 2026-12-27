@@ -6,7 +6,12 @@ use c6_core::Rng;
 use c6_rules::{CityState as Identity, Leader};
 use c6_sim::{BuilderAction, DiplomacyOrder};
 
-fn replay(sim: &mut Simulator, ai: &mut NpcDriver, actor: PlayerId, mut rng: Rng) -> Vec<Command> {
+pub(super) fn replay(
+    sim: &mut Simulator,
+    ai: &mut NpcDriver,
+    actor: PlayerId,
+    mut rng: Rng,
+) -> Vec<Command> {
     let snapshot = bincode::serialize(&(sim.state(), ai.state(), rng)).unwrap();
     let (state, seat, mut other_rng) = bincode::deserialize(&snapshot).unwrap();
     let mut copy = Simulator::from_snapshot(state).with_runtime_verification(true);
@@ -83,6 +88,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
         w.player_mut(C).unwrap().insert_tech(i.irrigation);
         w.set_resource(plot(11), i.silk);
         let guard = spawn(w, C, i.warrior, 10);
+        w.edit_unit(guard, |u| u.hp = 90);
         let builder = spawn(w, C, i.builder, 10);
         w.link_escort(guard, builder);
         (guard, builder)
@@ -179,7 +185,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     assert!(TacticalOrder::for_unit(&view, ops, old).is_none());
     assert!(matches!(
         TacticalOrder::for_unit(&view, ops, returned),
-        Some(TacticalOrder::Garrison { .. })
+        Some(TacticalOrder::DefendHome { .. })
     ));
 }
 

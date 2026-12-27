@@ -38,7 +38,6 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
                 ActivationPhase::Research,
                 ActivationPhase::Economy,
                 ActivationPhase::Movement,
-                ActivationPhase::Fortify,
                 ActivationPhase::End,
             ] {
                 assert!(seen.contains(&stage), "missing {stage:?} in {seen:?}")
@@ -51,7 +50,7 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
 }
 
 #[test]
-fn capture_decision_preempts_fortification_without_restarting_research() {
+fn capture_decision_preempts_wander_completion_without_restarting_research() {
     let (mut sim, city) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
         found(w, B, 21);
@@ -65,16 +64,16 @@ fn capture_decision_preempts_fortification_without_restarting_research() {
     for _ in 0..20 {
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         let cmd = driver.choose_command(&view, &mut rng);
-        let fortifying = matches!(cmd, Command::Movement(MovementOrder::FortifyUnit { .. }));
+        let finished = matches!(cmd, Command::Movement(MovementOrder::FinishMoves { .. }));
         assert_ne!(cmd, Command::EndTurn);
         sim.execute(C, cmd).unwrap();
-        if fortifying {
+        if finished {
             break;
         }
     }
     assert_eq!(
         driver.state().seats[C.index()].activation.phase(),
-        ActivationPhase::Fortify
+        ActivationPhase::Movement
     );
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -99,7 +98,7 @@ fn capture_decision_preempts_fortification_without_restarting_research() {
     assert_eq!(rng, before);
     assert_eq!(
         driver.state().seats[C.index()].activation.phase(),
-        ActivationPhase::Fortify
+        ActivationPhase::Movement
     );
     sim.execute(C, cmd).unwrap();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
@@ -159,7 +158,9 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
                     assert_eq!((seat, unit, target), (C, attacker, plot(6)));
                     acted[0] = true;
                 }
-                Command::Movement(MovementOrder::FortifyUnit { unit }) if unit == guard => {
+                Command::Movement(
+                    MovementOrder::MoveUnit { unit, .. } | MovementOrder::MoveVia { unit, .. },
+                ) if unit == guard => {
                     assert_eq!(seat, d);
                     acted[1] = true;
                 }

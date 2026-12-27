@@ -181,7 +181,8 @@ fn deactivation_observes_a_new_unit_without_aging_the_opening_report() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        spawn(w, C, ids.archer, 10);
+        let guard = spawn(w, C, ids.archer, 10);
+        w.edit_unit(guard, |u| u.hp = 90);
         spawn(w, A, ids.warrior, 9)
     });
     let mut ai = NpcDriver::new();

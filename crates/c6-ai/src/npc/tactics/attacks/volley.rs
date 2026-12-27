@@ -54,7 +54,8 @@ pub(super) fn same_controller(
     if matches!(
         friend_order.as_ref(),
         Some(EscortCaptive { .. } | Scout { .. } | Garrison { .. })
-    ) || matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
+    ) || v.player().kind != PlayerKind::CityState
+        && matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
         || friend
             .tribe
             .and_then(|id| v.own_tribe(id))
@@ -196,6 +197,7 @@ pub(super) fn collect(
                     continue;
                 }
                 if !defense
+                    && v.player().kind != PlayerKind::CityState
                     && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
                     || matches!(order,Some(Garrison{..}) if origin!=u.plot)
                 {
@@ -249,6 +251,62 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
 pub(super) struct Recruitment(Vec<(UnitId, PlotId)>);
 
 impl Recruitment {
+    // FindUnitsInStrikingDistance releases the last waiting defender as
+    // soon as a field unit qualifies, before combat forecasts are scored.
+    // A responder may qualify even if it has no profitable shot itself.
+    pub(super) fn release(
+        &mut self,
+        v: &PlayerView<'_>,
+        standing: &crate::npc::homeland::StandingArmy,
+        shots: &mut [Shot],
+    ) {
+        // The first responder releases only the preceding defender.
+        // Keep admission per target so the same source can be deferred
+        // against one cluster and admitted against another.
+        if !shots.iter().any(|s| s.guard) {
+            return;
+        }
+        for (i, shot) in shots.iter().enumerate() {
+            let plot = shot.target_plot;
+            if shots[..i].iter().any(|s| s.target_plot == plot) {
+                continue;
+            }
+            let mut waiting = None;
+            let mut released = false;
+            for entry in self.0.iter_mut().filter(|(_, p)| *p == plot) {
+                let id = entry.0;
+                if shot.priority != Priority::High
+                    && v.own_unit(id).is_some_and(|u| {
+                        let d = v.rules().unit(u.kind);
+                        d.range == 0 && d.bombard == 0 && v.in_defensible_district(id)
+                    })
+                {
+                    entry.0 = UnitId::NONE;
+                    continue;
+                }
+                if released {
+                    continue;
+                }
+                if standing.contains(id) {
+                    if let Some(previous) = waiting.replace(entry) {
+                        previous.0 = UnitId::NONE;
+                    }
+                } else {
+                    released = true;
+                }
+            }
+            if !released && let Some(last) = waiting {
+                last.0 = UnitId::NONE;
+            }
+        }
+        for shot in shots.iter_mut().filter(|s| s.guard) {
+            shot.can_anchor = self.0.contains(&(shot.unit, shot.target_plot));
+            if shot.can_anchor {
+                shot.guard = false;
+            }
+        }
+    }
+
     pub(super) fn finish_source(
         &mut self,
         v: &PlayerView<'_>,
@@ -258,11 +316,14 @@ impl Recruitment {
         shots: &mut [Shot],
         tier: &mut Priority,
     ) {
-        let Some(first) = shots.first() else { return };
-        if matches!(
-            first.mission,
-            Some(Mission::Tribe(..) | Mission::FreeCity(..))
-        ) {
+        if v.player().kind != PlayerKind::CityState
+            && shots.first().is_none_or(|first| {
+                matches!(
+                    first.mission,
+                    Some(Mission::Tribe(..) | Mission::FreeCity(..))
+                )
+            })
+        {
             return;
         }
         let def = v.rules().unit(u.kind);
@@ -352,7 +413,9 @@ fn assign(
         }
         shots.retain(|s| s.can_anchor);
         // Hold the last waiting defender until a field responder joins.
-        if let Some(last) = shots.iter().take_while(|s| s.guard).last().map(|s| s.unit) {
+        if v.player().kind != PlayerKind::CityState
+            && let Some(last) = shots.iter().take_while(|s| s.guard).last().map(|s| s.unit)
+        {
             let mut released = false;
             shots.retain(|s| {
                 released |= s.unit == last;

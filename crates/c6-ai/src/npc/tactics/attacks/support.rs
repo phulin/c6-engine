@@ -27,7 +27,8 @@ pub(super) fn allowed(
                     | Garrison { .. }
             )
         )
-        && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4)
+        && (v.player().kind == PlayerKind::CityState
+            || !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4))
 }
 
 // The source's own plot is omitted from the index. A ranged unit
@@ -63,10 +64,10 @@ pub(super) fn collect(
 ) {
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let def = v.rules().unit(u.kind);
-    let guard = u
-        .tribe
-        .and_then(|id| v.own_tribe(id))
-        .is_some_and(|t| t.defender == u.id);
+    let guard = v.player().kind == PlayerKind::CityState && matches!(role, Some(DefendHome { .. }))
+        || u.tribe
+            .and_then(|id| v.own_tribe(id))
+            .is_some_and(|t| t.defender == u.id);
     let mut eligible = targets
         .support
         .iter()
@@ -111,7 +112,8 @@ pub(super) fn collect(
                 || pos
                     .occupant
                     .is_some_and(|ally| !volley::same_controller(v, ops, u.id, ally))
-                || matches!(role,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if v.distance(home_plot,pos.plot)>4)
+                || v.player().kind != PlayerKind::CityState
+                    && matches!(role,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if v.distance(home_plot,pos.plot)>4)
             {
                 continue;
             }

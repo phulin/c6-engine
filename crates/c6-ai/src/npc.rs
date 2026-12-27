@@ -89,6 +89,7 @@ pub struct MinorSeat {
     pending_research: research::Pending,
     pub research_target: Option<c6_core::TechKind>,
     defenses: Vec<homeland::KnownCity>,
+    standing: homeland::StandingArmy,
     defense_priorities: Vec<homeland::Claim>,
     pub savings: production::Savings,
     pub captives: Vec<Captive>,
@@ -142,7 +143,11 @@ impl MinorSeat {
         if view.player().kind == PlayerKind::Barbarian {
             self.operations.clear();
         } else {
+            if view.player().kind == PlayerKind::CityState {
+                self.standing.review(view, &self.operations);
+            }
             homeland::plan(
+                &self.standing,
                 view,
                 &mut self.operations,
                 &mut self.observations,
@@ -156,7 +161,6 @@ impl MinorSeat {
 }
 
 impl NpcOperation {
-    /// A routine garrison is available to lower-priority controllers.
     /// Only an active City Defense operation owns the guard and relief.
     fn defender(ops: &[Self], id: UnitId) -> bool {
         ops.iter().any(|op| match op {

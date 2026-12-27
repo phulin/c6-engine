@@ -105,10 +105,15 @@ impl OptionAtPlot {
     }
 }
 
-fn guard(v: &PlayerView<'_>, u: &Unit) -> bool {
-    u.tribe
-        .and_then(|id| v.own_tribe(id))
-        .is_some_and(|t| t.defender == u.id)
+fn guard(v: &PlayerView<'_>, ops: &[NpcOperation], u: &Unit) -> bool {
+    v.player().kind == PlayerKind::CityState
+        && matches!(
+            TacticalOrder::for_unit(v, ops, u.id),
+            Some(DefendHome { .. })
+        )
+        || u.tribe
+            .and_then(|id| v.own_tribe(id))
+            .is_some_and(|t| t.defender == u.id)
 }
 
 pub(super) fn weapon_range(v: &PlayerView<'_>, u: &Unit) -> u32 {
@@ -165,7 +170,7 @@ fn offers(
         return;
     }
     for p in q.occupation_positions(u.id, e.plot) {
-        if p.plot != u.plot && (guard(v, u) || !p.next_turn && u.has_moved)
+        if p.plot != u.plot && (guard(v, ops, u) || !p.next_turn && u.has_moved)
             || p.occupant
                 .is_some_and(|id| !volley::same_controller(v, ops, u.id, id))
         {
@@ -219,7 +224,7 @@ impl MinorSeat {
                 continue;
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
-            let guard = guard(v, u);
+            let guard = guard(v, &self.operations, u);
             let home = match role {
                 Some(
                     EscortCaptive { .. }
@@ -230,6 +235,7 @@ impl MinorSeat {
                 ) => {
                     continue;
                 }
+                Some(DefendHome { .. }) if v.player().kind == PlayerKind::CityState => None,
                 Some(DefendHome { home_plot, .. } | Relief { home_plot, .. }) => Some(home_plot),
                 None => None,
             };

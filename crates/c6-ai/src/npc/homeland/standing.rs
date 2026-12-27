@@ -1,0 +1,92 @@
+//! CityBuild::CalculateDefendersNeeded assigns a unit AI type. A defender
+//! remains available for recruitment. Only the defense tree has a station.
+use super::*;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StandingArmy(Vec<(CityId, UnitId)>);
+
+impl StandingArmy {
+    pub(in crate::npc) fn contains(&self, id: UnitId) -> bool {
+        self.0.iter().any(|&(_, member)| member == id)
+    }
+
+    pub(in crate::npc) fn review(&mut self, v: &PlayerView<'_>, previous: &[NpcOperation]) {
+        self.0.retain(|&(city, id)| {
+            (city.is_none() || v.own_city(city).is_some()) && v.own_unit(id).is_some()
+        });
+        let strength = |id| v.observed_weapon(id, AttackMode::Melee).unwrap_or_default();
+        for (city, c) in v.owned_cities() {
+            // Stock standing army number is one for both minor draws.
+            // A population drop alone does not discharge existing defenders.
+            let wanted = c.population.isqrt() as usize;
+            let mut defenders = v
+                .owned_units()
+                .filter_map(|(id, _)| self.0.contains(&(city, id)).then_some(id))
+                .collect::<Vec<_>>();
+            for (id, u) in v.owned_units() {
+                let d = v.rules().unit(u.kind);
+                if self.contains(id)
+                    || NpcOperation::defender(previous, id)
+                    || !d.is_combat()
+                    || d.promotion_class == c6_rules::UnitClass::Recon
+                    || !(d.domain == Domain::Land
+                        || d.domain == Domain::Sea && v.coastal_city(city))
+                    || d.flags.can_create_park && v.iter_park_sites(id).next().is_some()
+                {
+                    continue;
+                }
+                if defenders.len() >= wanted {
+                    let Some((i, &weakest)) = defenders
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|&(_, &unit)| strength(unit))
+                    else {
+                        continue;
+                    };
+                    if strength(weakest) >= strength(id) {
+                        continue;
+                    }
+                    defenders.remove(i);
+                    self.0.retain(|&(_, member)| member != weakest);
+                }
+                defenders.push(id);
+                self.0.push((city, id));
+            }
+        }
+    }
+
+    // OperationGarrisonCity changes AI type on an incumbent or a swap.
+    // It doesn't assign a city index, or change type on vacant entry.
+    pub(super) fn station(&mut self, incumbent: UnitId, chosen: UnitId) {
+        if incumbent != chosen {
+            self.0.retain(|&(_, id)| id != incumbent);
+        }
+        if !self.contains(chosen) {
+            self.0.push((CityId::NONE, chosen));
+        }
+    }
+
+    pub(super) fn available(
+        &self,
+        v: &PlayerView<'_>,
+        troops: &[&Unit],
+        ops: &mut Vec<NpcOperation>,
+    ) {
+        for (city, c) in v.owned_cities() {
+            let units = troops
+                .iter()
+                .filter_map(|u| {
+                    (self.0.contains(&(city, u.id))
+                        || city == v.player().capital && self.0.contains(&(CityId::NONE, u.id)))
+                    .then_some(u.id)
+                })
+                .collect::<Vec<_>>();
+            if !units.is_empty() {
+                ops.push(DefendHome {
+                    home_plot: c.plot,
+                    units,
+                });
+            }
+        }
+    }
+}

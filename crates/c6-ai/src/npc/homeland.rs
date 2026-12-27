@@ -10,7 +10,9 @@ use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 mod defense;
+mod standing;
 pub(super) use defense::Claim;
+pub(super) use standing::StandingArmy;
 mod retaliation;
 pub(super) use retaliation::KnownCity;
 
@@ -330,6 +332,7 @@ fn reserve_garrison(
 }
 
 pub(super) fn plan(
+    standing: &StandingArmy,
     v: &PlayerView<'_>,
     ops: &mut Vec<NpcOperation>,
     memory: &mut Vec<Sighting>,
@@ -340,10 +343,13 @@ pub(super) fn plan(
 ) {
     observe(v, memory, true);
     retaliation::observe_cities(v, defenses);
-    allocate(v, ops, memory, defenses, priorities, activation, scratch);
+    allocate(
+        standing, v, ops, memory, defenses, priorities, activation, scratch,
+    );
 }
 
 pub(super) fn allocate(
+    standing: &StandingArmy,
     v: &PlayerView<'_>,
     ops: &mut Vec<NpcOperation>,
     memory: &[Sighting],
@@ -379,6 +385,9 @@ pub(super) fn allocate(
             ops,
             &mut q,
         );
+        standing.available(v, &troops, ops);
+        *scratch = q.into_scratch(None);
+        return;
     }
     homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
     troops.retain(|u| {
@@ -416,11 +425,6 @@ pub(super) fn allocate(
                 });
             }
         }
-    }
-    for h in homes.iter().filter(|h| {
-        v.player().kind == PlayerKind::CityState && h.threat.is_none() && h.defenders > 0
-    }) {
-        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
     }
     for h in homes
         .iter()
@@ -477,6 +481,7 @@ pub(super) fn garrison_move(
 /// in the center. Revisit the controller's units in player order before
 /// consulting the plot for a guard assigned to a different controller.
 pub(super) fn station(
+    standing: &mut StandingArmy,
     v: &PlayerView<'_>,
     ops: &mut Vec<NpcOperation>,
     scratch: &mut SpatialScratch,
@@ -517,19 +522,21 @@ pub(super) fn station(
         units.clear();
         units.extend(members.iter().map(|u| u.id));
     }
+    let incumbent = v.owned_units().find_map(|(id, u)| {
+        (u.plot == home
+            && v.rules().unit(u.kind).is_combat()
+            && v.rules().unit(u.kind).on_primary_layer())
+        .then_some(id)
+    });
+    if let Some(old) = incumbent {
+        standing.station(old, chosen.unwrap_or(old));
+    }
     if let Some(unit) = chosen
         && v.own_unit(unit)?.plot != home
     {
         return place(v, ops, scratch, activation, home, unit);
     }
-    let unit = chosen.or_else(|| {
-        v.owned_units().find_map(|(id, u)| {
-            (u.plot == home
-                && v.rules().unit(u.kind).is_combat()
-                && v.rules().unit(u.kind).on_primary_layer())
-            .then_some(id)
-        })
-    })?;
+    let unit = chosen.or(incumbent)?;
     let u = v.own_unit(unit)?;
     if fortify
         && v.rules().unit(u.kind).range == 0

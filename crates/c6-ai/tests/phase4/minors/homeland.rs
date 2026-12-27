@@ -53,6 +53,8 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
     let mut log = DeltaLog::new();
     let mut w = next.world_mut(&mut log);
     w.set_turn(sim.state().turn() + 1);
+    w.set_war(A, C, true);
+    spawn(&mut w, A, ids.catapult, 8);
     for unit in [guard, archer] {
         w.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
     }

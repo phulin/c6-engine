@@ -340,6 +340,8 @@ fn city_state_reinforcement_returns_to_garrison_over_two_steps() {
             found(w, B, 21);
             found(w, C, 10);
             w.set_active_player(C);
+            w.set_war(A, C, true);
+            spawn(w, A, ids.catapult, 8);
             spawn(w, C, ids.warrior, 12)
         },
     );
@@ -730,3 +732,5 @@ mod defense;
 
 #[path = "minors/protection.rs"]
 mod protection;
+#[path = "minors/standing.rs"]
+mod standing;

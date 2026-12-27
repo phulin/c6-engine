@@ -115,7 +115,7 @@ fn support_before_promotion_and_formation_after_promotion() {
 }
 
 #[test]
-fn merge_unlocked_singles_and_wander_only_with_idle_reserves() {
+fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
     let (r, ids) = stock_rules();
     for merge in [true, false] {
         let (mut sim, (guard, reserve)) = scenario(&[Major, Major, CityState], |w| {
@@ -146,12 +146,15 @@ fn merge_unlocked_singles_and_wander_only_with_idle_reserves() {
             );
         } else {
             assert!(
-                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==reserve),
+                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==guard),
                 "{cmd:?}"
             );
         }
         sim.execute(C, cmd).unwrap();
-        assert_eq!(sim.state().units().get(guard).unwrap().plot, plot(10));
+        assert_eq!(
+            sim.state().units().get(guard).unwrap().plot == plot(10),
+            merge
+        );
     }
 }
 
@@ -312,6 +315,8 @@ fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
+        w.set_war(A, C, true);
+        spawn(w, A, ids.catapult, 8);
         (spawn(w, C, ids.warrior, 10), spawn(w, C, ids.archer, 12))
     });
     let mut ai = NpcDriver::new();
@@ -337,7 +342,7 @@ fn ranged_garrison_approaches_then_swaps_once_across_checkpoint() {
         })
     );
     sim.execute(C, order).unwrap();
-    assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
+    assert_eq!(tactical(&mut sim, &mut ai), Command::EndTurn);
 }
 
 #[test]
@@ -348,6 +353,8 @@ fn first_melee_guard_is_not_replaced_by_a_later_stronger_candidate() {
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
+        w.set_war(A, C, true);
+        spawn(w, A, ids.catapult, 8);
         let guard = spawn(w, C, ids.warrior, 11);
         spawn(w, C, ids.swordsman, 9);
         guard
@@ -419,7 +426,8 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
             }
             found(w, C, 10);
             w.set_active_player(C);
-            spawn(w, C, ids.warrior, 10);
+            let occupied = spawn(w, C, ids.warrior, 10);
+            w.edit_unit(occupied, |u| u.movement = MovementPoints::ZERO);
             spawn(w, C, ids.trader, 12);
             spawn(w, C, ids.warrior, 11)
         });
@@ -477,13 +485,15 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
 }
 
 #[test]
-fn idle_garrison_keeps_alert_without_fortify_or_skip_reissue() {
+fn wounded_defender_keeps_alert_without_fortify_or_skip_reissue() {
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
         found(w, B, 21);
         found(w, C, 10);
         w.set_active_player(C);
-        spawn(w, C, stock_rules().1.warrior, 10)
+        let id = spawn(w, C, stock_rules().1.warrior, 10);
+        w.edit_unit(id, |u| u.hp = 90);
+        id
     });
     sim.execute(C, Command::Movement(MovementOrder::Alert { unit }))
         .unwrap();
