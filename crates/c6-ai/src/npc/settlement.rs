@@ -7,8 +7,16 @@ use c6_sim::{
     movement::{SpatialQueries, SpatialScratch},
 };
 
+/// Priority 3 recruits once before founding. An arrival reward or a later
+/// purchase must not join the pass already underway.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Plan {
+    pub(super) opening: Option<Vec<UnitId>>,
+    orders: Vec<Order>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) enum Order {
+enum Order {
     Found(UnitId),
     Move(UnitId, PlotId),
 }
@@ -60,9 +68,17 @@ impl Activation {
                 *scratch = q.into_scratch(None);
             }
             orders.reverse();
-            self.settlers = Some(orders);
+            let opening = (self.phase == ActivationPhase::Setup).then(|| {
+                v.owned_units()
+                    .filter_map(|(id, u)| {
+                        let flags = &v.rules().unit(u.kind).flags;
+                        (self.available(id) && !flags.spy && !flags.is_trader).then_some(id)
+                    })
+                    .collect()
+            });
+            self.settlers = Some(Plan { opening, orders });
         }
-        while let Some(order) = self.settlers.as_mut()?.pop() {
+        while let Some(order) = self.settlers.as_mut()?.orders.pop() {
             match order {
                 Order::Found(settler) if v.can_found_city(settler) => {
                     return Some(Command::Unit(UnitOrder::FoundCity {

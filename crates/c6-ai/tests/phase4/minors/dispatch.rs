@@ -10,7 +10,7 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
         found(w, A, 2);
         found(w, B, 21);
         w.set_active_player(C);
-        spawn(w, C, ids.settler, 10);
+        found(w, C, 10);
         spawn(w, C, ids.archer, 10);
         spawn(w, C, ids.warrior, 11);
     });
@@ -35,7 +35,6 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
         seen.push(phase);
         if cmd == Command::EndTurn {
             for stage in [
-                ActivationPhase::Setup,
                 ActivationPhase::Research,
                 ActivationPhase::Economy,
                 ActivationPhase::Movement,

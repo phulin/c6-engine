@@ -134,8 +134,7 @@ impl MinorSeat {
             self.activation.phase = match self.activation.phase {
                 Setup => {
                     if kind == PlayerKind::CityState
-                        && (v.player().cities.is_empty() || self.activation.settlers.is_some())
-                        && let Some(cmd) = self.activation.settle(v, rng, scratch)
+                        && let Some(cmd) = self.opening_orders(v, rng, targets, scratch)
                     {
                         return cmd;
                     }

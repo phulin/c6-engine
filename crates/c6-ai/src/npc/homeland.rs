@@ -301,6 +301,7 @@ pub(super) fn plan(
     ops: &mut Vec<NpcOperation>,
     memory: &mut Vec<Sighting>,
     defenses: &mut Vec<KnownCity>,
+    activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
     let previous = if v.player().kind == PlayerKind::FreeCities {
@@ -323,7 +324,8 @@ pub(super) fn plan(
         .owned_units()
         .filter_map(|(_, u)| {
             let d = v.rules().unit(u.kind);
-            (d.domain == Domain::Land && d.is_combat() && !u.embarked).then_some(u)
+            (d.domain == Domain::Land && d.is_combat() && !u.embarked && activation.available(u.id))
+                .then_some(u)
         })
         .collect();
     if v.player().kind == PlayerKind::FreeCities {

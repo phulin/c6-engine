@@ -42,7 +42,7 @@ pub struct Activation {
     // Sparse routes keyed by the number of steps left after popping.
     transits: Vec<(usize, Vec<PlotId>)>,
     pub(super) done: Vec<UnitId>,
-    pub(super) settlers: Option<Vec<super::settlement::Order>>,
+    pub(super) settlers: Option<super::settlement::Plan>,
     sheltered: Vec<PlotId>,
     evacuations: Option<Vec<refuge::Evacuation>>,
     volley: attacks::Volley,

@@ -206,9 +206,11 @@ fn district_reply_uses_the_projected_battery_position() {
 fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
     let ids = stock_rules().1;
     for owner in [None, Some(B), Some(C)] {
-        let (sim, unit) = scenario(MINOR, |w| {
+        let (mut sim, unit) = scenario(MINOR, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
+            found(w, C, 13);
+            spawn(w, C, ids.archer, 13);
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
             let target = spawn(w, A, ids.missionary, 9);
@@ -221,7 +223,7 @@ fn friendly_or_neutral_trader_suppresses_the_religious_target_on_its_tile() {
         });
         let v = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(v.can_condemn_heretic(unit));
-        let cmd = npc_order(&sim, &mut NpcDriver::new());
+        let cmd = ready(&mut sim, &mut NpcDriver::new());
         assert_eq!(
             cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
             owner.is_none(),
@@ -522,9 +524,11 @@ fn support_uses_ordinary_assignment_and_rejects_stacked_primary_targets() {
 fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_target() {
     let ids = stock_rules().1;
     for neutral in [false, true] {
-        let (sim, unit) = scenario(MINOR, |w| {
+        let (mut sim, unit) = scenario(MINOR, |w| {
             let home = found(w, A, 2);
             found(w, B, 21);
+            found(w, C, 13);
+            spawn(w, C, ids.archer, 13);
             w.set_war(C, A, true);
             let faith = crate::layers::religion(w, A, home);
             let target = spawn(w, A, ids.missionary, 9);
@@ -537,7 +541,7 @@ fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_targe
         });
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(view.can_condemn_heretic(unit));
-        let cmd = npc_order(&sim, &mut NpcDriver::new());
+        let cmd = ready(&mut sim, &mut NpcDriver::new());
         assert_eq!(
             cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
             !neutral,

@@ -5,7 +5,7 @@ use c6_ai::{NpcDriver, npc::NpcOperation::*};
 use c6_sim::progression::{credit_culture, credit_science};
 
 #[test]
-fn founding_precedes_research_and_garrison_swap_survives_checkpoint() {
+fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_checkpoint() {
     let ids = stock_rules().1;
     let (mut sim, (settler, guard, archer)) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
@@ -21,15 +21,42 @@ fn founding_precedes_research_and_garrison_swap_survives_checkpoint() {
     let cmd = npc_order(&sim, &mut ai);
     assert!(matches!(cmd, Command::Unit(UnitOrder::FoundCity{settler:id,..}) if id==settler));
     sim.execute(C, cmd).unwrap();
+    for unit in [guard, archer] {
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(cmd, npc_order(&sim, &mut restored));
+        assert_eq!(cmd, Command::Movement(MovementOrder::SkipUnit { unit }));
+        assert_eq!(
+            ai.state().seats[C.index()].activation.phase,
+            c6_ai::npc::ActivationPhase::Setup
+        );
+        sim.execute(C, cmd).unwrap();
+    }
     let cmd = npc_order(&sim, &mut ai);
     assert!(matches!(
         cmd,
         Command::Progression(ProgressionOrder::ChooseTech { .. })
     ));
-    assert!(ai.state().seats[C.index()].operations.iter().any(
-        |op| matches!(op,Garrison{unit,home_plot,..}if *unit==archer && *home_plot==plot(10))
-    ));
+    assert!(ai.state().seats[C.index()].operations.is_empty());
     sim.execute(C, cmd).unwrap();
+    loop {
+        let order = npc_order(&sim, &mut ai);
+        if order == Command::EndTurn {
+            break;
+        }
+        assert!(!matches!(order, Command::Movement(_)));
+        sim.execute(C, order).unwrap();
+    }
+    let mut next = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = next.world_mut(&mut log);
+    w.set_turn(sim.state().turn() + 1);
+    for unit in [guard, archer] {
+        w.edit_unit(unit, |u| u.standing_order = StandingOrder::None);
+    }
+    let mut sim = Simulator::from_snapshot(next);
     let mut restored = NpcDriver::from_state(
         serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
     );
@@ -40,6 +67,9 @@ fn founding_precedes_research_and_garrison_swap_survives_checkpoint() {
         assert_ne!(cmd, Command::EndTurn);
         sim.execute(C, cmd).unwrap();
         if swapped {
+            assert!(ai.state().seats[C.index()].operations.iter().any(
+                |op| matches!(op,Garrison{unit,home_plot,..}if *unit==archer && *home_plot==plot(10))
+            ));
             assert_eq!(sim.state().units().get(archer).unwrap().plot, plot(10));
             assert_eq!(sim.state().units().get(guard).unwrap().plot, plot(11));
             return;
@@ -620,4 +650,124 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
         assert_eq!(ai.choose_command(&v, &mut rng), Command::EndTurn);
         assert_eq!(rng, expected);
     }
+}
+
+#[test]
+fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget() {
+    use c6_rules::Difficulty::{Deity, Prince};
+    let ids = stock_rules().1;
+    for difficulty in [Prince, Deity] {
+        let (mut sim, (settler, guards)) = scenario(&[Major, Major, CityState], |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            w.set_active_player(C);
+            w.player_mut(C)
+                .unwrap()
+                .set_computer_difficulty(Some(difficulty));
+            let settler = spawn(w, C, ids.settler, 10);
+            let guards = w
+                .state()
+                .board()
+                .geometry()
+                .neighbors_raw(plot(10))
+                .into_iter()
+                .take(difficulty.ancient_minor().0 as usize)
+                .map(|p| {
+                    let id = spawn(w, C, ids.warrior, 10);
+                    w.move_unit(id, p);
+                    id
+                })
+                .collect::<Vec<_>>();
+            (settler, guards)
+        });
+        let mut ai = NpcDriver::new();
+        let mut rng = c6_core::Rng::from_seed(12);
+        let mut ended = false;
+        for index in 0..128 {
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            let cmd = ai.choose_command(&v, &mut rng);
+            if index == 0 {
+                assert!(
+                    matches!(cmd,Command::Unit(UnitOrder::FoundCity{settler:id,..}) if id==settler)
+                );
+            } else if index <= guards.len() {
+                assert_eq!(
+                    cmd,
+                    Command::Movement(MovementOrder::SkipUnit {
+                        unit: guards[index - 1]
+                    })
+                );
+            } else if cmd == Command::EndTurn {
+                ended = true;
+                break;
+            } else {
+                assert!(
+                    !matches!(cmd, Command::Movement(_) | Command::Unit(_)),
+                    "{cmd:?}"
+                );
+            }
+            if index <= guards.len() {
+                assert_eq!(rng, c6_core::Rng::from_seed(12));
+            }
+            sim.execute(C, cmd).unwrap();
+        }
+        assert!(ended);
+    }
+}
+
+#[test]
+fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activation() {
+    let ids = stock_rules().1;
+    let (mut sim, (scout, builder)) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        spawn(w, C, ids.settler, 10);
+        w.set_resource(plot(11), ids.silk);
+        w.player_mut(C).unwrap().insert_tech(ids.irrigation);
+        let guard = spawn(w, C, ids.warrior, 10);
+        w.edit_unit(guard, |u| u.standing_order = StandingOrder::Skip);
+        let builder = spawn(w, C, ids.builder, 11);
+        let scout = spawn(w, C, ids.scout, 9);
+        w.edit_unit(scout, |u| u.xp = 15);
+        (scout, builder)
+    });
+    let mut ai = NpcDriver::new();
+    for index in 0..128 {
+        let cmd = npc_order(&sim, &mut ai);
+        match index {
+            0 => assert!(matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. }))),
+            1 => assert!(
+                matches!(cmd,Command::Unit(UnitOrder::PromoteUnit{unit,..}) if unit==scout),
+                "{cmd:?}"
+            ),
+            2 => assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::SkipUnit { unit: builder })
+            ),
+            _ if cmd == Command::EndTurn => break,
+            _ => assert!(
+                !matches!(cmd, Command::Movement(_) | Command::Unit(_)),
+                "{cmd:?}"
+            ),
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+    let mut next = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = next.world_mut(&mut log);
+    w.set_turn(sim.state().turn() + 1);
+    w.edit_unit(builder, |u| u.standing_order = StandingOrder::None);
+    let mut sim = Simulator::from_snapshot(next);
+    for _ in 0..128 {
+        let cmd = npc_order(&sim, &mut ai);
+        assert_ne!(cmd, Command::EndTurn);
+        let built =
+            matches!(cmd,Command::Unit(UnitOrder::ImproveTile{builder:id,..}) if id==builder);
+        sim.execute(C, cmd).unwrap();
+        if built {
+            return;
+        }
+    }
+    panic!("worker did not improve the luxury");
 }

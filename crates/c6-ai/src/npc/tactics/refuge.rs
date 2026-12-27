@@ -9,9 +9,21 @@ pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
         || d.flags.can_create_park && v.iter_park_sites(u.id).next().is_none()
 }
 
-pub(super) fn homeland(v: &PlayerView<'_>, u: &Unit) -> bool {
-    let d = v.rules().unit(u.kind);
-    !d.flags.spy && !d.flags.is_trader && !tactical(v, u)
+impl Activation {
+    pub(super) fn homeland_recruit(&self, v: &PlayerView<'_>, u: &Unit) -> bool {
+        if !self.available(u.id) || u.movement.is_zero() {
+            return false;
+        }
+        if let Some(opening) = self
+            .settlers
+            .as_ref()
+            .and_then(|plan| plan.opening.as_ref())
+        {
+            return opening.contains(&u.id);
+        }
+        let d = v.rules().unit(u.kind);
+        !d.flags.spy && !d.flags.is_trader && !tactical(v, u)
+    }
 }
 
 fn exposed(v: &PlayerView<'_>, u: &Unit, danger: u16) -> bool {
@@ -45,9 +57,7 @@ impl MinorSeat {
         let mut orders = Vec::new();
         let mut queries = None;
         for (unit, u) in v.owned_units() {
-            if u.movement.is_zero()
-                || !self.activation.available(unit)
-                || !homeland(v, u)
+            if !self.activation.homeland_recruit(v, u)
                 || matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
                     Some(Garrison { .. })
@@ -80,6 +90,33 @@ impl MinorSeat {
         orders
     }
 
+    pub(in crate::npc) fn opening_orders(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        targets: &mut Targets,
+        scratch: &mut SpatialScratch,
+    ) -> Option<Command> {
+        if self.activation.settlers.is_none() {
+            if !v.player().cities.is_empty() {
+                return None;
+            }
+            self.operations.clear();
+        }
+        if let Some(cmd) = self
+            .activation
+            .settle(v, rng, scratch)
+            .or_else(|| self.homeland_action(v, targets, scratch))
+        {
+            return Some(cmd);
+        }
+        // Ordinary Homeland runs again at priority 0 for any unprocessed
+        // units recruited after this pass. Keep only the completed IDs.
+        self.activation.settlers = None;
+        self.activation.evacuations = None;
+        None
+    }
+
     pub(super) fn homeland_action(
         &mut self,
         v: &PlayerView<'_>,
@@ -107,19 +144,18 @@ impl MinorSeat {
             }
         }
         for (unit, u) in v.owned_units() {
-            if self.activation.available(unit)
-                && !u.movement.is_zero()
-                && u.can_promote()
-                && homeland(v, u)
+            if u.can_promote()
+                && self.activation.homeland_recruit(v, u)
                 && let Some(promotion) = self.promotion(v, u)
             {
                 self.activation.done.push(unit);
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
         }
-        if let Some(cmd) = self
-            .development
-            .choose_worker(&mut self.activation, v, scratch)
+        if self.activation.phase != crate::npc::ActivationPhase::Setup
+            && let Some(cmd) = self
+                .development
+                .choose_worker(&mut self.activation, v, scratch)
         {
             return Some(cmd);
         }
@@ -130,16 +166,16 @@ impl MinorSeat {
             return Some(cmd);
         }
         for (unit, u) in v.owned_units() {
-            if self.activation.available(unit)
-                && !u.movement.is_zero()
-                && homeland(v, u)
+            if self.activation.homeland_recruit(v, u)
                 && !matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
                     Some(Garrison { .. })
                 )
             {
                 self.activation.done.push(unit);
-                return Some(Command::Movement(MovementOrder::SkipUnit { unit }));
+                if u.standing_order != StandingOrder::Skip {
+                    return Some(Command::Movement(MovementOrder::SkipUnit { unit }));
+                }
             }
         }
         None

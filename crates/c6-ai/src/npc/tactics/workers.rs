@@ -417,25 +417,24 @@ impl Contracts {
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         for (unit, u) in v.owned_units() {
-            if !activation.available(unit)
-                || u.movement.is_zero()
-                || u.charges == 0
+            if u.charges == 0
                 || !v.rules().unit(u.kind).build_charges
-                || !refuge::homeland(v, u)
+                || !activation.homeland_recruit(v, u)
                 || self.workers.iter().any(|c| c.builder == Some(unit))
             {
                 continue;
             }
             let Some(plot) = outside(v, u) else { continue };
-            activation.done.push(unit);
             if plot == u.plot {
                 if let Some(&improvement) = v.legal_improvements(unit).first() {
+                    activation.done.push(unit);
                     return Some(Command::Unit(UnitOrder::ImproveTile {
                         builder: unit,
                         improvement,
                     }));
                 }
             } else {
+                activation.done.push(unit);
                 let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
                 let cmd = q.route(unit, plot).and_then(|path| movement(v, u, path));
                 *scratch = q.into_scratch(None);

@@ -142,6 +142,7 @@ impl MinorSeat {
                 &mut self.operations,
                 &mut self.observations,
                 &mut self.defenses,
+                &self.activation,
                 scratch,
             );
         }

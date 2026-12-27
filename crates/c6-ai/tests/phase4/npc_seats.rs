@@ -109,7 +109,7 @@ fn completed_turn_does_not_carry_over_spent_units() {
     let cmd = choose(&mut ai, &sim, C);
     assert_eq!(
         cmd,
-        Command::Movement(MovementOrder::FortifyUnit { unit: guard })
+        Command::Movement(MovementOrder::SkipUnit { unit: guard })
     );
     let mut restored = checkpoint(&ai);
     assert_eq!(choose(&mut restored, &sim, C), Command::EndTurn);
