@@ -8,6 +8,18 @@ use c6_core::{BitMask64, EntityId};
 use c6_core::{MovementPoints, PlayerId, UnitId};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
+fn report_expiring_dedications(state: &c6_state::GameState, events: &mut Vec<GameEvent>) {
+    for (player, p) in state.players().iter() {
+        if p.alive && p.kind == PlayerKind::Major {
+            for dedication in c6_rules::Dedication::ALL {
+                if p.ages.dedications.contains(dedication as usize) {
+                    events.push(GameEvent::DedicationEnded { player, dedication });
+                }
+            }
+        }
+    }
+}
+
 impl Simulator {
     /// Initial visibility publication and first player's activation.
     pub(super) fn initialize_match(&mut self) {
@@ -123,7 +135,7 @@ impl Simulator {
             .invalidate_waypoints();
         self.reconciled = self.state.pending_capture().is_none();
 
-        income::report_research(&mut self.state.world_mut(&mut self.deltas), events);
+        income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
         // 6. Victory check.
         if let Some(v) = lifecycle::action_victory(&self.state, lost_major) {
             if self.state.pending_capture().is_some() {
@@ -162,6 +174,10 @@ impl Simulator {
 
     fn declare_victory(&mut self, v: c6_state::Victory, events: &mut Vec<GameEvent>) {
         let mut world = self.state.world_mut(&mut self.deltas);
+        if world.state().world_era() == c6_rules::Era::Future {
+            report_expiring_dedications(world.state(), events);
+            progression::ages::on_victory(&mut world);
+        }
         world.set_victory(v);
         events.push(GameEvent::VictoryAchieved {
             winner: v.winner,
@@ -519,7 +535,20 @@ impl Simulator {
     fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
         diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         let mut world = self.state.world_mut(&mut self.deltas);
-        for (player, age) in progression::ages::begin_round(&self.rules, &mut world) {
+        // Flood mitigation and other climate awards belong to the outgoing
+        // era. Publish them before expiring its quests and freezing scores.
+        income::report_progress(&mut world, events);
+        let scheduled = world.state().era_transition_turn();
+        if scheduled.is_some_and(|t| world.state().turn() >= t) {
+            report_expiring_dedications(world.state(), events);
+        }
+        let ages = progression::ages::begin_round(&self.rules, &mut world);
+        if scheduled.is_none()
+            && let Some(transition_turn) = world.state().era_transition_turn()
+        {
+            events.push(GameEvent::EraCountdownStarted { transition_turn });
+        }
+        for (player, age) in ages {
             events.push(GameEvent::AgeStarted {
                 player,
                 age,
@@ -530,6 +559,7 @@ impl Simulator {
         progression::great_people::begin_round(&self.rules, &mut world);
         diplomacy::congress::emergency::settle(&self.rules, self.stock_ids, &mut world, events);
         diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
+        income::report_progress(&mut world, events);
         diplomacy::award_favor(&self.rules, &mut world);
         if self.state.world_era() >= c6_rules::Era::Medieval {
             let mut world = self.state.world_mut(&mut self.deltas);
@@ -648,7 +678,7 @@ impl Simulator {
                 economy::allocate_luxuries(&self.rules, &mut world, actor);
                 economy::power::military_upkeep(&self.rules, &mut world, actor);
             }
-            income::report_research(&mut self.state.world_mut(&mut self.deltas), events);
+            income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
             self.publish_claim(events);
@@ -684,7 +714,7 @@ impl Simulator {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
-                income::report_research(&mut world, events);
+                income::report_progress(&mut world, events);
                 let yields = if completed.is_some()
                     || before != world.state().cities().get(cid).map(changes)
                 {
@@ -897,4 +927,64 @@ impl Simulator {
             );
         }
     }
+}
+
+#[test]
+fn flood_protection_on_the_era_boundary_counts_before_expiration_and_congress() {
+    use c6_rules::{Age, Dedication, Era, Leader};
+    use progression::ages::{self, Moment};
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let player = PlayerId::new(0);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_turn(61);
+    w.set_world_era(Era::Classical);
+    let dedication = Dedication::FreeInquiry;
+    w.edit_age(player, |p| {
+        p.age = Age::Dark;
+        p.dedications.insert(dedication as usize);
+        p.era_start_shift = 0;
+        p.age_threshold_adjustment = -5;
+        p.era_score = 22;
+    });
+    w.schedule_era_transition(121);
+    w.set_turn(121);
+    for _ in 0..2 {
+        ages::record(
+            &mut w,
+            player,
+            Moment::First(c6_state::MomentKey::RiverFloodPrevented),
+        );
+    }
+    let mut events = vec![];
+    sim.settle_round_boundary(&mut events);
+    assert_eq!(
+        events[..3],
+        [
+            GameEvent::EraScoreAwarded {
+                player,
+                points: 1,
+                total: 23,
+                dedication: None
+            },
+            GameEvent::DedicationEnded { player, dedication },
+            GameEvent::AgeStarted {
+                player,
+                age: Age::Heroic,
+                era: Era::Medieval
+            },
+        ]
+    );
+    assert_eq!(
+        sim.state
+            .players()
+            .get(player)
+            .unwrap()
+            .ages
+            .era_start_score,
+        23
+    );
+    assert!(events[3..].contains(&GameEvent::CongressOpened));
 }

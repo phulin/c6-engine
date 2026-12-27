@@ -5,20 +5,33 @@ use c6_state::{GameState, GovernmentReview};
 
 /// Consume once at each settlement boundary. Nested grants can affect
 /// either player, in an order that cannot be recovered from ownership masks.
-pub(in crate::engine) fn report_research(
+pub(in crate::engine) fn report_progress(
     world: &mut c6_state::WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
+    use c6_state::Delta;
     use c6_state::delta::ResearchCompletion;
-    for completion in world.take_research_completions() {
-        match completion {
-            ResearchCompletion::Technology { player, tech } => {
-                events.push(GameEvent::TechCompleted { player, tech })
+    for delta in world.take_progress() {
+        events.push(match delta {
+            Delta::ResearchCompleted(ResearchCompletion::Technology { player, tech }) => {
+                GameEvent::TechCompleted { player, tech }
             }
-            ResearchCompletion::Civic { player, civic } => {
-                events.push(GameEvent::CivicCompleted { player, civic })
+            Delta::ResearchCompleted(ResearchCompletion::Civic { player, civic }) => {
+                GameEvent::CivicCompleted { player, civic }
             }
-        }
+            Delta::EraScoreAwarded {
+                player,
+                points,
+                total,
+                dedication,
+            } => GameEvent::EraScoreAwarded {
+                player,
+                points,
+                total,
+                dedication,
+            },
+            _ => unreachable!(),
+        });
     }
 }
 
@@ -42,7 +55,7 @@ impl Simulator {
         {
             opening = budget(world.state(), cities);
         }
-        report_research(&mut world, events);
+        report_progress(&mut world, events);
 
         if opening.gold.siphoned > 0 {
             economy::treasury::apply_siphon_losses(&mut world, cities);
@@ -86,7 +99,7 @@ impl Simulator {
         }
         let completed =
             progression::credit_culture_q8(&self.rules, &mut world, actor, opening.total.culture);
-        report_research(&mut world, events);
+        report_progress(&mut world, events);
         progression::culture::settle_tourism(&self.rules, &mut world, actor);
         let expired = progression::expire_policies(&self.rules, &mut world, actor);
         if expired || completed.is_some() {

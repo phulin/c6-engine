@@ -20,7 +20,16 @@ impl WorldMut<'_> {
     /// Consume the newly completed research in grant order, including
     /// repeated Future items and boosts triggered in the other tree.
     pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {
-        self.deltas.take_research_completions()
+        self.take_progress().filter_map(|d| match d {
+            Delta::ResearchCompleted(item) => Some(item),
+            _ => None,
+        })
+    }
+
+    /// Drain research and era awards together. A boost can score before
+    /// completing an item that earns its own historic moment.
+    pub fn take_progress(&mut self) -> impl Iterator<Item = Delta> + '_ {
+        self.deltas.take_progress()
     }
 
     pub fn set_research(&mut self, tree: crate::research::Research) {

@@ -159,13 +159,22 @@ impl Simulator {
         Ok(Plan::SetPolicies(next, price))
     }
 
-    pub(in crate::engine) fn apply_progression(&mut self, actor: PlayerId, plan: Plan) {
+    pub(in crate::engine) fn apply_progression(
+        &mut self,
+        actor: PlayerId,
+        plan: Plan,
+        events: &mut Vec<crate::GameEvent>,
+    ) {
         match plan {
             Plan::ChooseDedication(d) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.edit_age(actor, |p| {
                     p.dedications.insert(d as usize);
                     p.dedication_choices -= 1;
+                });
+                events.push(crate::GameEvent::DedicationStarted {
+                    player: actor,
+                    dedication: d,
                 });
                 crate::traits::dedicated(&self.rules, &mut world, actor, d);
             }

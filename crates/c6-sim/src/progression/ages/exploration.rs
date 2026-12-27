@@ -152,7 +152,9 @@ impl Discoveries {
         for plot in self.hazard_sites {
             w.discover_hazards(plot);
         }
-        let mut count = 0;
+        let quest = |w: &mut WorldMut<'_>| {
+            super::quests::award(r, w, actor, c6_rules::Dedication::HicSuntDracones, 3)
+        };
         if let Some(c) = self.first_continent.take() {
             self.continents[usize::from(c) / 64].remove(usize::from(c) % 64);
             // The player's starting continent counts for boosts and the quest,
@@ -173,7 +175,7 @@ impl Discoveries {
                 if !w.remember_moment(actor, key) {
                     continue;
                 }
-                count += 1;
+                quest(w);
                 if !first {
                     if world_first {
                         record(r, w, actor, Moment::NewContinent);
@@ -191,7 +193,7 @@ impl Discoveries {
             if !w.state().history().contains(&(actor, key)) {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
                 record(r, w, actor, Moment::First(key));
-                count += 1;
+                quest(w);
                 if let Some(b) = &r.boosts {
                     crate::progression::boost_tech(r, w, actor, b.natural_wonder);
                 }
@@ -205,13 +207,6 @@ impl Discoveries {
                 }
             }
         }
-        super::quests::award(
-            r,
-            w,
-            actor,
-            c6_rules::Dedication::HicSuntDracones,
-            3 * count,
-        );
         if self.new_visible
             && !w
                 .state()

@@ -156,6 +156,9 @@ impl<'a> WorldMut<'a> {
         let id = PlayerId::from_index(self.state.players.slot_count());
         player.id = id;
         if player.kind == crate::entities::PlayerKind::Major {
+            if self.state.start_era() != Era::Ancient {
+                player.ages.era_start_shift = 0;
+            }
             player.team = c6_core::TeamId::new(id.raw());
             self.state.starting_majors = self.state.starting_majors.saturating_add(1);
         }
@@ -185,6 +188,30 @@ impl<'a> WorldMut<'a> {
         p.income_fractions.gold = balance.rem_euclid(64) as u8;
         p.bankruptcy_amenities = amenity_loss;
         self.deltas.push(Delta::TreasuryChanged { player });
+    }
+
+    /// A historic moment (None) and a dedication quest are distinct awards
+    /// even when triggered by the same action.
+    pub fn award_era_score(
+        &mut self,
+        player: PlayerId,
+        points: u32,
+        dedication: Option<c6_rules::Dedication>,
+    ) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        let total = p.ages.era_score.saturating_add(points);
+        let points = total - p.ages.era_score;
+        if points > 0 {
+            p.ages.era_score = total;
+            self.deltas.push(Delta::EraScoreAwarded {
+                player,
+                points,
+                total,
+                dedication,
+            });
+        }
     }
 
     pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::AgeProgress)) {

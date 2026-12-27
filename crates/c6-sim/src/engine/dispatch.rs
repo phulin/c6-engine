@@ -27,7 +27,7 @@ impl Simulator {
             Plan::Combat(p) => self.apply_combat(actor, p, &mut events),
             Plan::Unit(p) => self.apply_unit(actor, p, &mut events),
             Plan::City(p) => self.apply_city(actor, p, &mut events),
-            Plan::Progression(p) => self.apply_progression(actor, p),
+            Plan::Progression(p) => self.apply_progression(actor, p, &mut events),
             Plan::Religion(p) => self.apply_religion(actor, p),
             Plan::Culture(p) => self.apply_culture(actor, p, &mut events),
             Plan::Diplomacy(p) => self.apply_diplomacy(actor, p, &mut events),
@@ -121,7 +121,7 @@ impl Simulator {
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            super::turn::income::report_research(
+            super::turn::income::report_progress(
                 &mut self.state.world_mut(&mut self.deltas),
                 &mut events,
             );

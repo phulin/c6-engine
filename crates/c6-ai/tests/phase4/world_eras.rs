@@ -236,3 +236,6 @@ fn future_era_never_schedules_another_transition() {
     round(&mut sim);
     assert_eq!(sim.state().era_transition_turn(), None);
 }
+
+#[path = "world_eras/duel.rs"]
+mod duel;

@@ -314,6 +314,24 @@ pub enum GameEvent {
         player: PlayerId,
         plot: PlotId,
     },
+    EraCountdownStarted {
+        transition_turn: u32,
+    },
+    DedicationStarted {
+        player: PlayerId,
+        dedication: c6_rules::Dedication,
+    },
+    DedicationEnded {
+        player: PlayerId,
+        dedication: c6_rules::Dedication,
+    },
+    /// None denotes a historic moment. Total is cumulative after this award.
+    EraScoreAwarded {
+        player: PlayerId,
+        points: u32,
+        total: u32,
+        dedication: Option<c6_rules::Dedication>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

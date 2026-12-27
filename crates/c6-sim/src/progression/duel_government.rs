@@ -76,6 +76,12 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     let mut w = s.world_mut(&mut log);
     settle_qin(&mut w);
     let civic = i.c_games_and_recreation;
+    let dedication = c6_rules::Dedication::PenBrushAndVoice;
+    w.set_world_era(Era::Classical);
+    w.edit_age(QIN, |a| {
+        a.dedications.insert(dedication as usize);
+    });
+    let before = w.state().players().get(QIN).unwrap().ages.era_score;
     let mut p = w.player_mut(QIN).unwrap();
     p.set_current_tech(Some(i.construction));
     p.set_science_overflow(100_000);
@@ -87,13 +93,31 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.culture_overflow, 101 + rate);
     assert!(p.current_civic.is_none() && p.policy_unlocked_this_turn);
-    assert!(events.windows(2).any(|pair| pair
+    assert!(events.windows(5).any(|pair| pair
         == [
             GameEvent::TechCompleted {
                 player: QIN,
                 tech: i.construction
             },
+            GameEvent::EraScoreAwarded {
+                player: QIN,
+                points: 2,
+                total: before + 2,
+                dedication: None
+            },
+            GameEvent::EraScoreAwarded {
+                player: QIN,
+                points: 1,
+                total: before + 3,
+                dedication: Some(dedication)
+            },
             GameEvent::CivicCompleted { player: QIN, civic },
+            GameEvent::EraScoreAwarded {
+                player: QIN,
+                points: 2,
+                total: before + 5,
+                dedication: None
+            },
         ]));
 }
 

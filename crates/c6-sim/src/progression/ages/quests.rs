@@ -35,7 +35,7 @@ pub(crate) fn award(
     score: u32,
 ) {
     if score != 0 && active(rules, world.state(), actor, d) {
-        world.edit_age(actor, |p| p.era_score = p.era_score.saturating_add(score));
+        world.award_era_score(actor, score, Some(d));
     }
 }
 

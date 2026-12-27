@@ -6,6 +6,15 @@ use c6_state::{ProductionOrder, WonderSite, income::TICK};
 
 const POINT: i64 = 256 * TICK;
 
+fn moment(points: u32, total: u32) -> GameEvent {
+    GameEvent::EraScoreAwarded {
+        player: A,
+        points,
+        total,
+        dedication: None,
+    }
+}
+
 fn wonder(name: &str) -> WonderKind {
     stock_rules()
         .0
@@ -105,6 +114,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
+    expected.push(moment(4, 5));
     assert_eq!(report.events, expected);
     assert_eq!(sim.state().rng().gameplay, rng);
     let p = sim.state().players().get(A).unwrap();
@@ -136,10 +146,13 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
         .events;
     assert_eq!(
         &events[1..],
-        &[GameEvent::CivicCompleted {
-            player: A,
-            civic: i.c_code_of_laws
-        }]
+        &[
+            GameEvent::CivicCompleted {
+                player: A,
+                civic: i.c_code_of_laws
+            },
+            moment(4, 5)
+        ]
     );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.lifetime_culture_precise(), 20 * POINT + 2 * TICK);
@@ -270,7 +283,8 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
             GameEvent::CivicCompleted {
                 player: A,
                 civic: i.c_code_of_laws
-            }
+            },
+            moment(4, 5)
         ]
     );
     let p = sim.state().players().get(A).unwrap();
@@ -309,13 +323,19 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         })
         .collect();
     pending.sort_by_key(|d| (d.era, d.collection_index));
-    let expected: Vec<_> = pending
-        .iter()
-        .map(|d| GameEvent::TechCompleted {
+    let mut expected = Vec::new();
+    let mut first = true;
+    for d in pending {
+        expected.push(GameEvent::TechCompleted {
             player: A,
             tech: d.kind,
-        })
-        .collect();
+        });
+        if d.era == Era::Classical && first {
+            expected.push(moment(2, 3));
+            first = false;
+        }
+    }
+    expected.push(moment(4, 7));
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();

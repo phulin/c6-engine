@@ -60,6 +60,12 @@ pub enum Delta {
     GreatPeopleChanged,
     ResearchTreeChanged,
     ResearchCompleted(ResearchCompletion),
+    EraScoreAwarded {
+        player: PlayerId,
+        points: u32,
+        total: u32,
+        dedication: Option<c6_rules::Dedication>,
+    },
     FreshWaterChanged,
     TreasuryChanged {
         player: PlayerId,
@@ -218,7 +224,7 @@ pub struct DeltaLog {
     spatial_cursor: usize,
     sight_cursor: usize,
     arrival_cursor: usize,
-    first_completion: Option<usize>,
+    first_progress: Option<usize>,
     dirty: DirtyMask,
 }
 
@@ -231,8 +237,8 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::ResearchCompleted(_) => {
-                self.first_completion.get_or_insert(self.entries.len());
+            Delta::ResearchCompleted(_) | Delta::EraScoreAwarded { .. } => {
+                self.first_progress.get_or_insert(self.entries.len());
             }
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
@@ -305,13 +311,13 @@ impl DeltaLog {
         &self.entries[start..]
     }
 
-    pub(crate) fn take_research_completions(
-        &mut self,
-    ) -> impl Iterator<Item = ResearchCompletion> + '_ {
-        let start = self.first_completion.take().unwrap_or(self.entries.len());
-        self.entries[start..].iter().filter_map(|&d| match d {
-            Delta::ResearchCompleted(item) => Some(item),
-            _ => None,
+    pub(crate) fn take_progress(&mut self) -> impl Iterator<Item = Delta> + '_ {
+        let start = self.first_progress.take().unwrap_or(self.entries.len());
+        self.entries[start..].iter().copied().filter(|d| {
+            matches!(
+                d,
+                Delta::ResearchCompleted(_) | Delta::EraScoreAwarded { .. }
+            )
         })
     }
 
@@ -365,7 +371,7 @@ impl DeltaLog {
         self.spatial_cursor = 0;
         self.sight_cursor = 0;
         self.arrival_cursor = 0;
-        self.first_completion = None;
+        self.first_progress = None;
         self.dirty.clear();
     }
 }

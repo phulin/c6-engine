@@ -113,18 +113,21 @@ pub(crate) fn record_with_rules(
         | Moment::GovernmentTier(1)
         | Moment::First(MomentKey::FirstSuzerain(_)) => Some(Era::Medieval),
         Moment::GovernmentTier(2) => Some(Era::Renaissance),
+        Moment::GovernmentTier(4) => Some(Era::Future),
         Moment::EmergencyMember
         | Moment::GovernorPromoted(_)
         | Moment::First(
             MomentKey::CitySize(10)
             | MomentKey::Formation {
                 rank: c6_rules::MilitaryFormation::Corps,
+                naval: false,
                 ..
             },
         ) => Some(Era::Modern),
         Moment::GovernmentTier(3)
         | Moment::First(MomentKey::Formation {
             rank: c6_rules::MilitaryFormation::Army,
+            naval: false,
             ..
         }) => Some(Era::Atomic),
         Moment::First(MomentKey::Neighborhood)
@@ -141,9 +144,16 @@ pub(crate) fn record_with_rules(
     if obsolete.is_some_and(|e| world.state().start_era() >= e) {
         return;
     }
-    let dedicated = |d| quests::active(rules, world.state(), actor, d);
-    let sky_and_stars =
-        matches!(moment, Moment::GreatPerson(_)) && dedicated(Dedication::SkyAndStars);
+    let quest = match moment {
+        Moment::Eureka => Some((Dedication::FreeInquiry, 1)),
+        Moment::Inspiration => Some((Dedication::PenBrushAndVoice, 1)),
+        Moment::SpecialtyDistrict => Some((Dedication::Monumentality, 1)),
+        Moment::Conversion => Some((Dedication::ExodusOfTheEvangelists, 2)),
+        _ => None,
+    };
+    if let Some((dedication, points)) = quest {
+        return quests::award(rules, world, actor, dedication, points);
+    }
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
         // launch. Only the four space missions have a world-first variant.
@@ -311,17 +321,13 @@ pub(crate) fn record_with_rules(
             }
             1
         }
-        Moment::Eureka if dedicated(Dedication::FreeInquiry) => 1,
-        Moment::Inspiration if dedicated(Dedication::PenBrushAndVoice) => 1,
-        Moment::SpecialtyDistrict if dedicated(Dedication::Monumentality) => 1,
-        Moment::Conversion if dedicated(Dedication::ExodusOfTheEvangelists) => 2,
         _ => return,
     };
     // Quest points do not count toward the historical moment bonus.
     if points == 0 {
         return;
     }
-    let bonus = if points >= 2 && !matches!(moment, Moment::Conversion) {
+    let bonus = if points >= 2 {
         crate::modifiers::sum_i32(
             rules,
             world.state(),
@@ -333,13 +339,13 @@ pub(crate) fn record_with_rules(
     } else {
         0
     };
-    let points = points + bonus + u32::from(sky_and_stars);
-    world.edit_age(actor, |p| {
-        p.era_score = p.era_score.saturating_add(points);
-        if matches!(moment, Moment::Park { .. }) {
-            p.has_created_park = true;
-        }
-    });
+    world.award_era_score(actor, points + bonus, None);
+    if matches!(moment, Moment::Park { .. }) {
+        world.edit_age(actor, |p| p.has_created_park = true);
+    }
+    if matches!(moment, Moment::GreatPerson(_)) {
+        quests::award(rules, world, actor, Dedication::SkyAndStars, 1);
+    }
 }
 
 pub fn available(p: &Player, era: Era) -> impl Iterator<Item = Dedication> + '_ {
@@ -426,7 +432,6 @@ fn advance_with_rules(
     if era <= world.state().world_era() {
         return Vec::new();
     }
-    world.set_world_era(era);
     let ages: Vec<_> = world
         .state()
         .players()
@@ -451,11 +456,6 @@ fn advance_with_rules(
         .filter(|d| d.offered(era))
         .count() as u8;
     for &(id, age) in &ages {
-        // Eras clears the previous Golden flag before setting the new one,
-        // including consecutive and Heroic ages.
-        if age.is_golden() {
-            crate::traits::golden_age(rules, world, id);
-        }
         let cities = world.state().players().get(id).unwrap().cities.len();
         world.edit_age(id, |p| {
             // All other per-era shifts (government, amenities and research)
@@ -472,6 +472,33 @@ fn advance_with_rules(
             p.dedication_choices = options.min(if age == Age::Heroic { 3 } else { 1 });
         });
     }
+    // Golden callbacks see the new age and no previous dedications.
+    // The world-era change itself follows all personal transitions.
+    for &(id, age) in &ages {
+        if age.is_golden() {
+            crate::traits::golden_age(rules, world, id);
+        }
+    }
+    world.set_world_era(era);
     crate::diplomacy::quests::refresh(rules, world);
     ages
+}
+
+/// XP2's TeamVictorious listener ends ages only in the last world era.
+/// Outstanding choices and cumulative scores are independent of active bonuses.
+pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
+    for index in 0..world.state().players().slot_count() {
+        let id = PlayerId::new(index as u32);
+        if world
+            .state()
+            .players()
+            .get(id)
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        {
+            world.edit_age(id, |p| {
+                p.dedications = BitMask64::EMPTY;
+                p.age = Age::Normal;
+            });
+        }
+    }
 }

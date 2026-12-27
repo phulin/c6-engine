@@ -148,6 +148,10 @@ impl<'a> PlayerView<'a> {
     pub fn world_era(&self) -> c6_rules::Era {
         self.state.world_era()
     }
+    /// The announced world-era transition, locked for the entire countdown.
+    pub fn era_transition_turn(&self) -> Option<u32> {
+        self.state.era_transition_turn()
+    }
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
     }
