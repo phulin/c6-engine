@@ -280,8 +280,11 @@ fn local(
     }
     if city.districts.iter().any(|&id| {
         state.districts().get(id).is_some_and(|d| {
+            // Both martial law and CityHasGarrisonUnit require IsDefensible.
+            // A pillaged Encampment still admits troops but gives no bonus.
             d.completed
-                && rules.district(d.kind).defensible
+                && (d.plot == city.plot
+                    || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
                 // HasGarrisonedUnit queries the best defender without an
                 // owner or domain filter, including aircraft at their base.
                 && crate::combat::garrison(rules, state, runtime, d.plot, true).is_some()

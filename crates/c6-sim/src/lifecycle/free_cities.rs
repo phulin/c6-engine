@@ -74,7 +74,11 @@ fn spawn(
         .filter(|&p| {
             b.is_passable_land(p)
                 && b.district(p).is_none()
-                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+                // Plot::GetUnitCount tracks layer zero. A passing trader or
+                // religious unit can share the new defender's plot.
+                && !w.state().units().iter().any(|(_, u)| {
+                    u.plot == p && r.unit(u.kind).on_primary_layer()
+                })
         })
         .take(count)
         .collect::<Vec<_>>();

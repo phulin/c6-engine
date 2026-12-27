@@ -186,6 +186,9 @@ fn transfer_with_identity(
 
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
+        // Retired generals and admirals apply a one-shot adjustment to
+        // the old CulturalIdentity. Transfer only restores its claimants.
+        c.military_loyalty = 0;
         // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
         // transfer. The territory and surviving buildings are restored
         // separately, without the former owner's progress or assignments.
