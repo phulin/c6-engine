@@ -1,4 +1,5 @@
 //! Default Duel with later research and the two river banks staged.
+mod river_recovery;
 use super::*;
 use crate::{CityOrder, Command, UnitOrder, disasters};
 use c6_core::{Direction, ResourceKind, UnitId};

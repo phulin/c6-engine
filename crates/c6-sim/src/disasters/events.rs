@@ -80,7 +80,7 @@ struct Candidate {
     warming: u32,
 }
 
-fn floodplains<'a>(
+pub(super) fn floodplains<'a>(
     s: &'a GameState,
     river: &'a c6_state::disasters::River,
 ) -> impl Iterator<Item = PlotId> + 'a {
@@ -134,6 +134,7 @@ fn hazard_chances(
     s: &GameState,
     choices: &[Candidate],
     weather: &[(c6_rules::weather::Weather, u32)],
+    one_off: &[(Source, u32)],
     total: u32,
 ) -> c6_state::climate::HazardChances {
     // All events share a denominator, including reactors, fires, meteors and
@@ -161,7 +162,19 @@ fn hazard_chances(
             storm_extra += extra;
         }
     }
+    let (mut fire, mut fire_extra, mut other) = (0, 0, 0);
+    for &(source, weight) in one_off {
+        if matches!(source, Source::RainforestFire | Source::ForestFire) {
+            fire += weight;
+            fire_extra += weight.saturating_sub(source.one_off_weight(intensity, plots, 0.0));
+        } else {
+            other += weight;
+        }
+    }
     c6_state::climate::HazardChances {
+        fire: percent(fire),
+        fire_from_warming: percent(fire_extra),
+        one_off: percent(other),
         eruption: percent(eruption),
         flood: percent(flood),
         storm: percent(storm),
@@ -191,7 +204,7 @@ pub(crate) fn advance(
         + accidents.iter().map(|x| x.weight).sum::<u32>()
         + one_off.iter().map(|x| x.1).sum::<u32>();
     let total = weight.max(turns.saturating_mul(10));
-    let chances = hazard_chances(w.state(), &choices, &weather, total);
+    let chances = hazard_chances(w.state(), &choices, &weather, &one_off, total);
     if chances != w.state().climate().hazard_chances {
         w.edit_climate(|c| c.hazard_chances = chances);
     }
@@ -332,6 +345,11 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
                     .is_some_and(|k| r.resource(k).class == ResourceClass::Bonus)
                 {
                     w.set_resource(p, c6_core::ResourceKind::NONE);
+                    // The resource disappears before the improvement row,
+                    // including on governor-protected plots.
+                    if w.state().board().owner(p).is_some() {
+                        crate::economy::reconcile_resource_changes(r, w);
+                    }
                 }
             }
         }

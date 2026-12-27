@@ -151,13 +151,19 @@ fn dam(state: &GameState, kind: DistrictKind, plot: PlotId, owner: PlayerId) -> 
     if b.feature(plot) != Feature::Floodplains || site.edges.count_ones() < 2 {
         return false;
     }
-    // Rivals may compete for the same river until one dam is operational.
+    // The candidate picks its first river. HasDistrictOnFloodplain
+    // searches that river's entire run, including secondary assignments.
+    // An existing site can resume despite another start by its owner.
+    let resuming = b
+        .district(plot)
+        .and_then(|id| state.districts().get(id))
+        .is_some_and(|d| d.kind == kind);
     !state.districts().iter().any(|(_, d)| {
         d.kind == kind
-            && d.plot != plot
-            && ((d.completed && !d.pillaged) || b.owner(d.plot) == Some(owner))
-            && b.floodplain(d.plot)
-                .is_some_and(|other| other.river == site.river)
+            && ((d.completed && !d.pillaged) || (!resuming && b.owner(d.plot) == Some(owner)))
+            && b.floodplain_rivers(d.plot)
+                .iter()
+                .any(|other| other.river == site.river)
     })
 }
 

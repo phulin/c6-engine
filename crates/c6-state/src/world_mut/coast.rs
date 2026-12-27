@@ -60,10 +60,9 @@ impl WorldMut<'_> {
         }
         b.river_mask[plot.index()] = 0;
         b.cliff_mask[plot.index()] = 0;
-        b.floodplains.retain_mut(|f| {
-            f.edges &= b.river_mask[f.plot.index()];
-            f.edges != 0
-        });
+        // Terrain::Builder clears crossings, but the river manager retains
+        // its generated edge pairs and floodplain indices. A neighboring
+        // inland bank still floods and counts its original edges for Dams.
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

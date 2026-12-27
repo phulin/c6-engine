@@ -57,6 +57,7 @@ pub(crate) fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>,
     }
     if board.improvement(plot).is_some() {
         world.damage_improvement(plot);
+        crate::economy::site_supply_changed(rules, world, plot);
     } else if let Some(id) = board.district(plot)
         && board.wonder_site(plot).is_none()
     {
@@ -71,15 +72,30 @@ pub(crate) fn breach_dam(rules: &CompiledRules, world: &mut WorldMut<'_>, id: Di
     let (plot, city) = (d.plot, d.city);
     // The spy directly breaches the Dam even if its city is protected from flooding.
     world.edit_district(id, |d| d.pillaged = true);
+    crate::economy::site_supply_changed(rules, world, plot);
     prioritize_repair(rules, world, city, id);
-    let board = world.state().board();
-    let rivers = board.floodplain_rivers(plot);
-    let affected: Vec<_> = board
-        .floodplains()
-        .filter(|f| rivers.iter().any(|r| r.river == f.river))
-        .map(|f| f.plot)
+    // SpyBreachDam follows every river edge at the Dam, even a tributary
+    // whose floodplain starts farther away. DamageAllStructures walks each
+    // river's own floodplain list, in order, including shared banks.
+    let s = world.state();
+    let affected: Vec<_> = s
+        .climate()
+        .disasters
+        .rivers
+        .iter()
+        .filter(|river| river.banks.contains(&plot))
+        .flat_map(|river| events::floodplains(s, river))
         .collect();
+    let mut cities = vec![city];
     for plot in affected {
         damage_structures(rules, world, plot);
+        if let Some(id) = world.state().board().city_owner(plot)
+            && !cities.contains(&id)
+        {
+            cities.push(id);
+        }
+    }
+    for id in cities {
+        crate::economy::reassign_citizens(rules, world, id);
     }
 }

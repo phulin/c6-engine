@@ -203,6 +203,9 @@ fn tile(
                     };
                 }
             }
+            // Player::Resources handles the improvement signal before
+            // subsequent damage rows can change population or ownership.
+            crate::economy::site_supply_changed(r, w, p);
         }
         return;
     }

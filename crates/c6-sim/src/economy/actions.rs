@@ -798,6 +798,7 @@ pub fn apply_builder_action(
         }
         BuilderAction::RepairImprovement => {
             world.set_improvement_pillaged(plan.plot, false);
+            super::site_supply_changed(rules, world, plan.plot);
             if world
                 .state()
                 .board()

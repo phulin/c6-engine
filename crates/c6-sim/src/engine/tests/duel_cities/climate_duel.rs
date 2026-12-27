@@ -326,6 +326,9 @@ fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
     // Moderate Duel, 5.248 degrees, 5000 draw weight including blanks.
     // Warmth adds 2*13 + 2*18 to the 138 storm weight and 31 to 70 drought.
     let odds = s.climate().hazard_chances;
+    // Each fire starts at weight 15 and gains 39. The two types share
+    // a category, while the unmodified meteor weight is less than 1%.
+    assert_eq!((odds.fire, odds.fire_from_warming, odds.one_off), (2, 1, 0));
     assert_eq!((odds.storm, odds.storm_from_warming), (4, 1));
     assert_eq!((odds.drought, odds.drought_from_warming), (2, 0));
     assert!(s.board().is_flooded(pyramids));
@@ -476,4 +479,86 @@ fn radiation_survives_the_clock_change_until_the_post_event_tick() {
     let saved = checkpoint(w.state());
     assert_eq!(saved.state().fallout(c), 3);
     assert_eq!(saved.state().fallout(reactor), 9);
+}
+
+#[test]
+fn gentle_eruption_removes_connected_grain_through_reinforced_materials_before_recovery() {
+    use c6_core::StockRng;
+    use c6_rules::{Feature, GovernorPromotion};
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let city = capital(&s, ROME);
+    let mut w = s.world_mut(&mut log);
+    let volcano = w.state().climate().disasters.volcanoes[0].plot;
+    let farm = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(volcano, 1)
+        .find(|&p| {
+            w.state().board().is_passable_land(p)
+                && w.state().board().owner(p).is_none()
+                && w.state().board().natural_wonder(p).is_none()
+        })
+        .unwrap();
+    w.set_turn(30);
+    w.set_terrain(farm, Terrain::Plains, false);
+    w.set_feature(farm, Feature::None);
+    climate::coast::claim(r, &mut w, city, farm);
+    w.set_resource(farm, ids.wheat);
+    w.set_improvement(farm, ids.farm);
+    let promotion = GovernorPromotion::ReinforcedMaterials;
+    let governor = promotion.governor();
+    w.edit_governors(ROME, |gov, assignments| {
+        gov.earned[governor as usize] = 1 | promotion.bit();
+        assignments[governor as usize] = city;
+        gov.sites
+            .push((governor, city, governor.turns_to_establish()));
+    });
+    economy::reconcile_luxury_amenities(r, &mut w);
+    let wheat = |s: &GameState| {
+        s.players()
+            .get(ROME)
+            .unwrap()
+            .allocation_resources
+            .iter()
+            .find(|a| a.kind == ids.wheat)
+            .map_or(0, |a| a.owned)
+    };
+    let before = wheat(w.state());
+    assert!(before >= 1);
+    // With one active volcano the deactivation roll precedes the event
+    // draw. Remove river eligibility and target the first eruption interval.
+    w.edit_climate(|c| {
+        for river in &mut c.disasters.rivers {
+            river.named = false;
+        }
+        c.disasters.volcanoes.truncate(1);
+        c.disasters.volcanoes[0].named = true;
+        c.disasters.volcanoes[0].active_since = Some(29);
+    });
+    *w.gameplay_rng() = (0..)
+        .map(StockRng::from_seed)
+        .find(|&rng| {
+            let mut rng = rng;
+            rng.below(250) != 0 && rng.below(5000) == 0
+        })
+        .unwrap();
+    let mut sim = checkpoint(w.state());
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mut events = Vec::new();
+    climate::advance(r, &mut w, &mut events);
+    let [GameEvent::Disaster(event)] = events.as_slice() else {
+        panic!("{events:?}")
+    };
+    assert_eq!(
+        (event.source, event.severity, event.plot),
+        (Source::Volcano, Severity::Minor, volcano)
+    );
+    assert_eq!(w.state().board().resource(farm), None);
+    assert_eq!(w.state().board().improvement(farm), Some(ids.farm));
+    assert!(!w.state().board().is_improvement_pillaged(farm));
+    assert_eq!(wheat(w.state()), before - 1);
+    assert_eq!(wheat(checkpoint(w.state()).state()), before - 1);
 }

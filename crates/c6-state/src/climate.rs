@@ -100,6 +100,11 @@ pub struct HazardChances {
     pub flood: u8,
     pub storm: u8,
     pub drought: u8,
+    /// Both kinds of wildfire share one category.
+    pub fire: u8,
+    /// Meteor showers are the only ordinary non-fire one-off event.
+    pub one_off: u8,
+    pub fire_from_warming: u8,
     pub flood_from_warming: u8,
     pub storm_from_warming: u8,
     pub drought_from_warming: u8,

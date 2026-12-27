@@ -139,6 +139,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     }
     if w.state().board().improvement(p).is_some() {
         w.set_improvement(p, ImprovementKind::NONE);
+        economy::site_supply_changed(r, w, p);
     } else if let Some(id) = w.state().board().district(p) {
         economy::district_loss::submerged(r, w, id);
     }
