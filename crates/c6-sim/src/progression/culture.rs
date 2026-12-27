@@ -14,6 +14,7 @@ struct Output {
 // City subtotals round independently and can be negative. Only a positive
 // combined subtotal reaches a destination after religious reductions.
 struct CityTourism {
+    id: c6_core::CityId,
     secular: i32,
     religious: i32,
     enhanced: Option<(c6_rules::Era, i32)>,
@@ -165,6 +166,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player) -> Output {
         if secular != 0 || religious != 0 {
             total.religious |= religious > 0;
             total.cities.push(CityTourism {
+                id,
                 secular,
                 religious,
                 enhanced,
@@ -221,6 +223,18 @@ fn tile_tourism(r: &CompiledRules, s: &GameState, player: &Player, city: &c6_sta
         amount += value * factor / 100;
     }
     amount
+}
+
+/// Local tourism before destination-specific adjustments.
+pub fn city_tourism_per_turn(r: &CompiledRules, s: &GameState, id: c6_core::CityId) -> Option<i32> {
+    let player = s.players().get(s.cities().get(id)?.owner)?;
+    Some(
+        output(r, s, player)
+            .cities
+            .into_iter()
+            .find(|city| city.id == id)
+            .map_or(0, |city| city.secular + city.religious),
+    )
 }
 
 pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId) -> i32 {

@@ -1,5 +1,6 @@
 //! Production values use Q8. Keep the production delay distinct from the
 //! prerequisite lookahead.
+mod effects;
 use super::*;
 use c6_core::{BuildingKind, DistrictKind, ProjectKind};
 
@@ -252,6 +253,7 @@ impl<'a> Evaluation<'a> {
             pv += value::housing(v, self.c.id, b.housing, self.discount, self.horizon)
                 - value::housing(v, self.c.id, b.housing, self.discount, turn);
         }
+        pv += self.building_effects(b, turn);
         if repair {
             pv *= 2;
         }
@@ -426,6 +428,7 @@ impl<'a> Evaluation<'a> {
             pv += value::housing(v, self.c.id, housing, self.discount, end)
                 - value::housing(v, self.c.id, housing, self.discount, turn);
         }
+        pv += self.formation_value(&def.modifiers);
         if matches!(item, ProductionItem::RepairDistrict(_)) {
             if self.c.plot == plot {
                 pv += 50_000 * 256;

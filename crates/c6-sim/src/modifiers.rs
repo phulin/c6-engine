@@ -226,7 +226,7 @@ pub(crate) fn movement_bonuses(
 }
 
 mod conditions;
-use conditions::predicate_matches;
+pub use conditions::predicate_matches;
 #[inline]
 pub(crate) fn matching_modifiers<'r>(
     rules: &'r CompiledRules,

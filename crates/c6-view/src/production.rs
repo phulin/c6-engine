@@ -462,6 +462,55 @@ impl<'a> PlayerView<'a> {
         Some(delta)
     }
 
+    pub fn city_tourism(&self, city: CityId) -> Option<i32> {
+        self.own_city(city)?;
+        progression::culture::city_tourism_per_turn(self.rules, self.state, city)
+    }
+
+    /// Count visible, passable plots assigned to this city in its three rings.
+    /// An optional building modifier restricts this to plots satisfying its
+    /// actual placement condition. No worker assignment is required.
+    pub fn city_plot_count(
+        &self,
+        city: CityId,
+        effect: Option<(c6_core::BuildingKind, usize)>,
+    ) -> Option<i32> {
+        use c6_sim::modifiers::{self, EvalContext};
+        self.own_city(city)?;
+        let predicate = if let Some((kind, index)) = effect {
+            let m = self
+                .rules
+                .buildings
+                .get(kind.index())?
+                .modifiers
+                .get(index)?;
+            if m.target != c6_rules::TargetKind::Plot || m.channel != c6_rules::Channel::YieldFlat {
+                return None;
+            }
+            Some(&m.predicate)
+        } else {
+            None
+        };
+        let board = self.state.board();
+        let mut ctx = EvalContext::for_city(self.actor, city);
+        Some(
+            self.city_radius(city)
+                .filter(|&p| {
+                    if self.visible_owning_city(p) != Some(city)
+                        || board.blocked_feature(p)
+                        || board.terrain(p) == c6_rules::Terrain::Mountain
+                    {
+                        return false;
+                    }
+                    ctx.plot = Some(p);
+                    predicate.is_none_or(|test| {
+                        modifiers::predicate_matches(self.rules, self.state, &ctx, test)
+                    })
+                })
+                .count() as i32,
+        )
+    }
+
     /// Project the building's own yield, prior to specialist reassignment.
     pub fn building_output(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<Yields> {
         use c6_rules::{

@@ -1,5 +1,5 @@
 use super::*;
-pub(super) fn predicate_matches(
+pub fn predicate_matches(
     rules: &CompiledRules,
     state: &GameState,
     ctx: &EvalContext,

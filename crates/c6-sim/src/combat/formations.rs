@@ -11,7 +11,7 @@ pub struct Merge {
     pub formation: MilitaryFormation,
 }
 
-pub(crate) fn unlocked(
+pub fn unlocked(
     rules: &CompiledRules,
     player: &c6_state::Player,
     domain: c6_rules::Domain,
