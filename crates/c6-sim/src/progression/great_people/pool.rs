@@ -2,10 +2,10 @@ use super::*;
 use c6_rules::{BeliefKind, Era, great_people::individuals};
 use c6_state::{climate::MapSize, great_people::Past};
 
-fn cost(era: Era, world_era: Era, speed: c6_rules::GameSpeed) -> i32 {
+fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32 {
     let mut points = [30, 60, 120, 240, 420, 660, 960, 1320, 1320][era as usize];
-    // The Ancient start is exempt. Every iteration uses the full era gap.
-    if world_era != Era::Ancient {
+    // The configured opening era is exempt. Each step uses the full gap.
+    if world_era != start {
         let gap = (era as i32 - world_era as i32).max(0);
         for _ in 0..gap {
             points += points * gap * 30 / 100;
@@ -80,7 +80,12 @@ fn draw(
     let index = w.gameplay_rng().below(candidates.len() as u32) as usize;
     Some(Offer {
         person: candidates[index],
-        cost: cost(era, w.state().world_era(), w.state().game_speed()),
+        cost: cost(
+            era,
+            w.state().world_era(),
+            w.state().start_era(),
+            w.state().game_speed(),
+        ),
         claimant: None,
         passed: Default::default(),
     })
@@ -92,8 +97,9 @@ pub fn initialize(rules: &CompiledRules, w: &mut WorldMut<'_>) {
         return;
     }
     let mut current = [None; Class::COUNT];
+    let start = w.state().start_era();
     for class in Class::TIMELINE {
-        current[class as usize] = draw(rules, w, class, Era::Ancient, false);
+        current[class as usize] = draw(rules, w, class, start, false);
     }
     w.edit_great_people(|g| {
         g.current = current;
@@ -149,7 +155,9 @@ pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
     };
     if let Some(offer) = offered {
         grant(rules, w, actor, offer.person, Recruitment::Points);
-    } else if let Some(offer) = draw(rules, w, class, Era::Ancient, true) {
+    } else if s.start_era() < Era::Industrial
+        && let Some(offer) = draw(rules, w, class, Era::Ancient, true)
+    {
         w.edit_great_people(|g| g.current[class as usize] = Some(offer));
         grant(rules, w, actor, offer.person, Recruitment::Points);
     }
@@ -160,13 +168,25 @@ mod tests {
     use super::*;
     #[test]
     fn prices_compound_the_entire_gap_before_rounding_to_five() {
-        let price = |era| cost(Era::Renaissance, era, c6_rules::GameSpeed::Standard);
+        let price = |era| {
+            cost(
+                Era::Renaissance,
+                era,
+                Era::Ancient,
+                c6_rules::GameSpeed::Standard,
+            )
+        };
         assert_eq!(price(Era::Ancient), 240);
         assert_eq!(price(Era::Classical), 610);
         assert_eq!(price(Era::Medieval), 310);
         assert_eq!(price(Era::Modern), 240);
         assert_eq!(
-            cost(Era::Renaissance, Era::Classical, c6_rules::GameSpeed::Quick),
+            cost(
+                Era::Renaissance,
+                Era::Classical,
+                Era::Ancient,
+                c6_rules::GameSpeed::Quick
+            ),
             410
         );
     }

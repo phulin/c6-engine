@@ -245,7 +245,11 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     } else {
         water
     };
-    let mut hundredths = water + 100 * i32::from(city.engineers.housing);
+    let start = state
+        .start_era()
+        .opening()
+        .settlement(city.is_original_capital);
+    let mut hundredths = water + 100 * (i32::from(city.engineers.housing) + start.housing);
 
     for &plot in &city.territory {
         if let Some(kind) = b.wonder(plot) {
@@ -337,7 +341,13 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
         return 0;
     };
     let demand = (city.population as i32 + 1) / 2;
-    let mut supply = city.luxury_amenities as i32 + i32::from(city.engineers.amenities);
+    let mut supply = state
+        .start_era()
+        .opening()
+        .settlement(city.is_original_capital)
+        .amenities
+        + city.luxury_amenities as i32
+        + i32::from(city.engineers.amenities);
     if let Some(activity) = city.district_activity(rules) {
         supply += i32::from(activity.amenities);
     }

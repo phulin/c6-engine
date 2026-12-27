@@ -53,7 +53,8 @@ fn opening_seat_fallback_and_human_overrides_preserve_map_stream_and_initial_vis
             p.founding_grants,
             FoundingGrants {
                 builders: u8::from(i == 1),
-                settlers: 0
+                settlers: 0,
+                ..Default::default()
             }
         );
         for &uid in &p.units[1..] {
@@ -100,7 +101,8 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
         p.founding_grants,
         FoundingGrants {
             builders: 1,
-            settlers: 1
+            settlers: 1,
+            ..Default::default()
         }
     );
     assert_eq!(p.difficulty(), Some(Deity));
@@ -329,4 +331,156 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
         (d.attacker_strength, d.defender_strength),
         (b.attacker_strength + 4, b.defender_strength + 2)
     );
+}
+
+#[test]
+fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
+    use c6_rules::Era::*;
+    let (rules, ids) = stock_rules();
+    for start_era in [
+        Classical,
+        Medieval,
+        Renaissance,
+        Industrial,
+        Modern,
+        Atomic,
+        Information,
+    ] {
+        let mut sim = Simulator::new_stock_with_setup(
+            MatchConfig::default(),
+            StockSetup {
+                start_era,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .with_runtime_verification(true);
+        let s = sim.state();
+        assert_eq!(s.start_era(), start_era);
+        assert_eq!(s.world_era(), start_era);
+        assert_eq!(s.elapsed_turns(), 0);
+        assert!(s.start_turn() > 1);
+        let p = s.players().get(A).unwrap();
+        assert_eq!(
+            p.diplomatic_victory_points,
+            start_era.opening().victory_points
+        );
+        assert!(
+            rules
+                .techs
+                .iter()
+                .filter(|t| t.era < start_era)
+                .all(|t| p.has_tech(t.kind))
+        );
+        assert!(
+            rules
+                .civics
+                .iter()
+                .filter(|t| t.era < start_era)
+                .all(|t| p.has_civic(t.kind))
+        );
+        let settler = p.units[0];
+        assert_eq!(s.units().get(settler).unwrap().kind, ids.settler);
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::FoundCity {
+                settler,
+                name: "Test".into(),
+            }),
+        )
+        .unwrap();
+        let state = sim.state();
+        let capital = state.players().get(A).unwrap().capital;
+        let city = state.cities().get(capital).unwrap();
+        assert_eq!(city.population, start_era.opening().capital.population);
+        assert_eq!(city.has_building(ids.monument), start_era >= Medieval);
+        sim.runtime().verify_matches_rebuild(state).unwrap();
+        let restored: GameState =
+            bincode::deserialize(&bincode::serialize(state).unwrap()).unwrap();
+        assert_eq!(restored.start_turn(), state.start_turn());
+        assert_eq!(restored.start_era(), start_era);
+    }
+}
+
+#[test]
+fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
+    use c6_rules::Era::*;
+    let (r, ids) = stock_rules();
+    assert_eq!(
+        r.wonders
+            .iter()
+            .filter(|w| w.obsolete_start.is_some())
+            .count(),
+        49
+    );
+    for era in [
+        Ancient,
+        Classical,
+        Medieval,
+        Renaissance,
+        Industrial,
+        Modern,
+        Atomic,
+        Information,
+    ] {
+        let mut state = GameState::new_at_era(
+            1,
+            2,
+            7,
+            Board::new(24, 8, false, Terrain::Grassland),
+            r.wonders.len(),
+            c6_rules::GameSpeed::Standard,
+            era,
+            true,
+        );
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.add_player(Player::new(
+            A,
+            "Test".to_owned(),
+            PlayerKind::Major,
+            192,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+        let city = found(&mut w, A, 10);
+        w.set_world_era(Future);
+        let mut p = w.player_mut(A).unwrap();
+        p.set_era(Future);
+        for wonder in &r.wonders {
+            let item = c6_state::ProductionItem::Wonder {
+                kind: wonder.kind,
+                plot: plot(11),
+            };
+            let obsolete = wonder.obsolete_start.is_some_and(|e| era >= e);
+            assert_eq!(
+                economy::can_produce(r, &state, city, item)
+                    == Err("wonder obsolete at configured start"),
+                obsolete,
+                "{era:?} {}",
+                wonder.key
+            );
+            if obsolete {
+                assert!(
+                    economy::wonder_plots(
+                        r,
+                        &state,
+                        state.cities().get(city).unwrap(),
+                        state.players().get(A).unwrap(),
+                        wonder.kind
+                    )
+                    .next()
+                    .is_none()
+                );
+            }
+        }
+        let start = state.start_turn();
+        state.world_mut(&mut log).set_turn(start + 6);
+        assert!(!state.reached_turn_limit());
+        state.world_mut(&mut log).set_turn(start + 7);
+        assert!(state.reached_turn_limit());
+    }
 }

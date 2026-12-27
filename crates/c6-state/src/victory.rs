@@ -40,7 +40,12 @@ impl GameState {
     }
     /// The first activation after the last playable round reaches the limit.
     pub fn reached_turn_limit(&self) -> bool {
-        self.turn_limit() != 0 && self.turn() > self.turn_limit()
+        self.turn_limit() != 0
+            && if self.custom_turn_limit {
+                self.elapsed_turns() >= self.turn_limit()
+            } else {
+                self.turn() > self.turn_limit()
+            }
     }
     pub fn can_extend_game(&self, actor: PlayerId) -> bool {
         self.victory_options.allow_extended_play

@@ -30,6 +30,7 @@ mod promotions;
 mod research;
 mod speed;
 pub use speed::GameSpeed;
+pub mod opening;
 pub mod starts;
 mod structures;
 pub mod training;

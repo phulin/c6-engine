@@ -73,7 +73,7 @@ fn research_score(
     items: impl Iterator<Item = usize>,
     known: fn(&Player) -> c6_core::BitMask128,
 ) -> u32 {
-    if era == Era::Ancient {
+    if era <= state.start_era() {
         return 0;
     }
     let mut mask = c6_core::BitMask128::EMPTY;
@@ -106,6 +106,41 @@ pub(crate) fn record_with_rules(
     if p.kind != PlayerKind::Major {
         return;
     }
+    // ObsoleteEra uses the configured start era. In the Neighborhood
+    // pair only the world-first row has an obsolescence limit.
+    let obsolete = match moment {
+        Moment::Pantheon
+        | Moment::GovernmentTier(1)
+        | Moment::First(MomentKey::FirstSuzerain(_)) => Some(Era::Medieval),
+        Moment::GovernmentTier(2) => Some(Era::Renaissance),
+        Moment::EmergencyMember
+        | Moment::GovernorPromoted(_)
+        | Moment::First(
+            MomentKey::CitySize(10)
+            | MomentKey::Formation {
+                rank: c6_rules::MilitaryFormation::Corps,
+                ..
+            },
+        ) => Some(Era::Modern),
+        Moment::GovernmentTier(3)
+        | Moment::First(MomentKey::Formation {
+            rank: c6_rules::MilitaryFormation::Army,
+            ..
+        }) => Some(Era::Atomic),
+        Moment::First(MomentKey::Neighborhood)
+            if !world
+                .state()
+                .history()
+                .iter()
+                .any(|&(_, k)| k == MomentKey::Neighborhood) =>
+        {
+            Some(Era::Modern)
+        }
+        _ => None,
+    };
+    if obsolete.is_some_and(|e| world.state().start_era() >= e) {
+        return;
+    }
     let dedicated = |d| quests::active(rules, world.state(), actor, d);
     let sky_and_stars =
         matches!(moment, Moment::GreatPerson(_)) && dedicated(Dedication::SkyAndStars);
@@ -133,7 +168,6 @@ pub(crate) fn record_with_rules(
         Moment::Park { world_first: true } => 4,
         Moment::Park { world_first: false } => 3,
         // Pantheon obsolescence depends on the configured start era.
-        // All matches currently start in the Ancient era.
         Moment::Pantheon
             if world
                 .state()

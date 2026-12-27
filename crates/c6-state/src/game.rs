@@ -23,7 +23,7 @@ pub struct Waypoint {
     pub tunnel: bool,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 88;
+pub const SNAPSHOT_VERSION: u32 = 89;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -132,6 +132,9 @@ pub struct GameState {
     pub(crate) map_seed: u64,
     pub(crate) turn: u32,
     pub(crate) turn_limit: u32,
+    pub(crate) custom_turn_limit: bool,
+    start_era: Era,
+    start_turn: u32,
     game_speed: c6_rules::GameSpeed,
     pub(crate) world_era: Era,
     pub(crate) era_start_turn: u32,
@@ -216,15 +219,44 @@ impl GameState {
         wonder_count: usize,
         game_speed: c6_rules::GameSpeed,
     ) -> Self {
+        Self::new_at_era(
+            seed,
+            map_seed,
+            turn_limit,
+            board,
+            wonder_count,
+            game_speed,
+            Era::Ancient,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_at_era(
+        seed: u64,
+        map_seed: u64,
+        turn_limit: u32,
+        board: Board,
+        wonder_count: usize,
+        game_speed: c6_rules::GameSpeed,
+        start_era: Era,
+        custom_turn_limit: bool,
+    ) -> Self {
+        let start_era = start_era.start();
+        let year = c6_rules::Calendar::StandardFromStartEra(start_era).start_year();
+        let start_turn = c6_rules::Calendar::Standard.turn_from_date(game_speed, year, 0);
         Self {
             game_speed,
+            start_era,
+            start_turn,
+            custom_turn_limit,
             schema_version: SNAPSHOT_VERSION,
             seed,
             map_seed,
-            turn: 1,
+            turn: start_turn,
             turn_limit,
-            world_era: Era::Ancient,
-            era_start_turn: 1,
+            world_era: start_era,
+            era_start_turn: start_turn,
             era_transition_turn: None,
             archaeology: Default::default(),
             history: Vec::new(),
@@ -304,6 +336,15 @@ impl GameState {
     }
 
     #[inline]
+    pub fn start_era(&self) -> Era {
+        self.start_era
+    }
+    pub fn start_turn(&self) -> u32 {
+        self.start_turn
+    }
+    pub fn elapsed_turns(&self) -> u32 {
+        self.turn.saturating_sub(self.start_turn)
+    }
     pub fn turn_limit(&self) -> u32 {
         self.turn_limit
     }

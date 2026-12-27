@@ -1,9 +1,9 @@
-//! Ancient starting units and balances. Each player resolves their own
+//! Era-specific starting units and balances. Each player resolves their own
 //! handicap before the first unit is initialized.
 use super::{CityStateSelection, MapOptions, landscape, spawn_unit};
 use crate::{economy::construction, movement, visibility::units::Source};
-use c6_core::{BitSet, CityId, EntityId, PlayerId, PlotId, TeamId, UnitId};
-use c6_rules::{CityState, CompiledRules, Difficulty, GameSpeed, Leader, StockIds};
+use c6_core::{BitSet, CityId, DistrictKind, EntityId, PlayerId, PlotId, TeamId, UnitId, UnitKind};
+use c6_rules::{CityState, CompiledRules, Difficulty, Era, GameSpeed, Leader, StockIds};
 use c6_state::{GameState, Player, PlayerKind, WorldMut};
 
 /// A missing handicap inherits the game value, including for human seats.
@@ -20,6 +20,11 @@ pub struct StockSetup<'a> {
     pub options: MapOptions,
     pub teams: Option<&'a [TeamId]>,
     pub speed: GameSpeed,
+    /// Ancient through Information. Unconfigured eras fall back to Ancient.
+    pub start_era: Era,
+    /// Count MatchConfig.turn_limit from the start turn instead of using
+    /// the normal absolute GameSpeed deadline. A zero cap disables both.
+    pub custom_turn_limit: bool,
     pub victories: c6_state::VictoryOptions,
     pub difficulty: Difficulty,
     /// Player order, majors then city-states. Missing entries are computer
@@ -36,6 +41,9 @@ pub(super) fn participants(
     minors: &[CityState],
     starts: &[PlotId],
 ) {
+    let era = w.state().start_era();
+    let opening = era.opening();
+    let rows = &r.starts[era as usize];
     let count = w.state().board().plot_count();
     let mut area_ids = vec![0; count];
     for (id, area) in landscape::areas(w.state().board()).into_iter().enumerate() {
@@ -71,16 +79,20 @@ pub(super) fn participants(
             ids.chiefdom,
         );
         player.city_state = minor;
-        player.gold = i64::from(setup.speed.adjust(10)) * 100;
-        player.current_civic = Some(ids.c_code_of_laws);
+        player.gold = i64::from(setup.speed.adjust(opening.gold)) * 100;
+        player.faith = i64::from(setup.speed.adjust(opening.faith)) * 100;
+        player.era = era;
+        player.highest_melee_strength = opening.melee[usize::from(minor.is_some())];
+        player.highest_ranged_strength = opening.ranged;
+        if minor.is_none() {
+            player.diplomatic_victory_points = opening.victory_points;
+        }
+        player.current_civic = (era == Era::Ancient).then_some(ids.c_code_of_laws);
+        player.policy_unlocked_this_turn = era != Era::Ancient;
         player.start_plot = starts.get(index).copied().and_then(PlotId::into_option);
-        let (warriors, range) = if minor.is_some() {
-            (difficulty.ancient_minor().0, 1)
-        } else {
-            let (count, grants) = difficulty.ancient_major(human);
-            player.founding_grants = grants;
-            (count, 2)
-        };
+        let (grants, units) = rows.units(ids, era, difficulty, human, minor.is_some());
+        player.founding_grants = grants;
+        let range = if minor.is_some() { 1 } else { 2 };
         let start = player.start_plot;
         let owner = w.add_player(player);
         if human {
@@ -100,41 +112,70 @@ pub(super) fn participants(
         if let Some(def) = leader {
             crate::traits::initialize(r, w, owner, def);
         }
+        for &civic in &rows.civics {
+            crate::progression::boost_civic(r, w, owner, civic);
+        }
+        for &tech in &rows.techs {
+            crate::progression::boost_tech(r, w, owner, tech);
+        }
+        previous_research(r, w, owner);
         let Some(start) = start else { continue };
         seen.clear();
-        // XP2 initializes each Warrior on the start hex before the forced
-        // alternate search. A failed search leaves the unit there.
-        for i in 0..=warriors {
-            let kind = if i == 0 { ids.settler } else { ids.warrior };
-            let kind = leader.map_or(kind, |l| l.unit(kind));
-            let id = spawn_unit(r, w, owner, kind, start, None);
-            if w.state().board().terrain(start).is_water() {
-                w.edit_unit(id, |u| u.embarked = true);
+        let mut first = true;
+        // Initialize at the center before resolving same-class conflicts.
+        // A failed alternate search leaves the new unit on the start tile.
+        for (base, count, forced) in units {
+            if count == 0 {
+                continue;
             }
-            reveal(r, w.state(), id, &mut seen);
-            if i != 0 {
-                let s = w.state();
-                let u = s.units().get(id).unwrap();
-                if let Some(to) = movement::placement::search(
-                    r,
-                    s,
-                    u,
-                    range,
-                    &seen,
-                    |p| area_ids[p.index()] == area_ids[start.index()],
-                    |p| p == start,
-                ) {
-                    movement::placement::relocate(r, w, id, to);
-                    if i < warriors {
-                        reveal(r, w.state(), id, &mut seen);
+            let kind = if minor.is_some() {
+                base
+            } else {
+                available(r, w.state().players().get(owner).unwrap(), base)
+            };
+            for _ in 0..count {
+                let id = spawn_unit(r, w, owner, kind, start, None);
+                if w.state().board().terrain(start).is_water() {
+                    w.edit_unit(id, |u| u.embarked = true);
+                }
+                reveal(r, w.state(), id, &mut seen);
+                let conflict = !first
+                    && (forced
+                        || (!r.unit(kind).flags.is_trader
+                            && w.state().units().iter().any(|(other, u)| {
+                                if other == id || u.plot != start {
+                                    return false;
+                                }
+                                let (a, b) = (r.unit(kind), r.unit(u.kind));
+                                a.layer_mask() == b.layer_mask()
+                                    && (u.owner != owner
+                                        || (a.formation == b.formation && a.domain == b.domain))
+                            })));
+                first = false;
+                if conflict {
+                    let s = w.state();
+                    let u = s.units().get(id).unwrap();
+                    if let Some(to) = movement::placement::search(
+                        r,
+                        s,
+                        u,
+                        range,
+                        &seen,
+                        |p| area_ids[p.index()] == area_ids[start.index()],
+                        |p| p == start,
+                    ) {
+                        movement::placement::relocate(r, w, id, to);
+                        {
+                            reveal(r, w.state(), id, &mut seen);
+                        }
                     }
                 }
+                let mp = movement::max_movement(r, w.state(), id);
+                w.edit_unit(id, |u| {
+                    u.movement = mp;
+                    u.movement_start = mp;
+                });
             }
-            let mp = movement::max_movement(r, w.state(), id);
-            w.edit_unit(id, |u| {
-                u.movement = mp;
-                u.movement_start = mp;
-            });
         }
     }
 }
@@ -155,28 +196,96 @@ pub(crate) fn founding(
     city: CityId,
 ) {
     let p = w.state().players().get(owner).unwrap();
-    if p.kind == PlayerKind::CityState && p.difficulty().is_some_and(|d| d.ancient_minor().1) {
-        // StartingBuildings checks construction at the new district, without
-        // the normal production menu's prerequisite technology filter.
-        construction::create_building(r, w, city, ids.ancient_walls);
-    } else if p.kind == PlayerKind::Major {
-        let mut grants = p.founding_grants;
-        if grants == Default::default() {
-            return;
-        }
-        // The district hook spends one count per type per newly founded
-        // center. Both unsigned unit hashes occupy bucket zero of the
-        // two-entry map, so the later Settler row is visited first.
-        for (count, kind) in [
-            (&mut grants.settlers, ids.settler),
-            (&mut grants.builders, ids.builder),
-        ] {
-            if *count > 0 {
-                construction::grant_founding(r, w, city, kind);
-                *count -= 1;
-            }
+    let mut grants = p.founding_grants;
+    if grants != Default::default() {
+        let rows = &r.starts[w.state().start_era() as usize];
+        for kind in rows.spend(ids, &mut grants).into_iter().flatten() {
+            construction::grant_founding(r, w, city, kind);
         }
         w.player_mut(owner).unwrap().set_founding_grants(grants);
+    }
+    if w.state().players().get(owner).is_some_and(|p| {
+        p.kind == PlayerKind::CityState && p.difficulty().is_some_and(|d| d.ancient_minor().1)
+    }) {
+        // Minor walls ignore the prerequisite technology.
+        if crate::economy::defenses::player_capacity(r, w.state(), owner) == 0 {
+            construction::create_building(r, w, city, ids.ancient_walls);
+        }
+    }
+    starting_buildings(r, w, city, ids.city_center);
+}
+
+pub(crate) fn starting_buildings(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    district: DistrictKind,
+) {
+    let era = w.state().start_era();
+    if era == Era::Ancient {
+        return;
+    }
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let leader = r.leader(w.state().players().get(owner).unwrap().leader);
+    for rows in r.starts.iter().take(era as usize + 1) {
+        for &base in &rows.buildings {
+            let required = r.building(base).district;
+            if leader.map_or(required, |l| l.district(required)) != district {
+                continue;
+            }
+            let k = leader.map_or(base, |l| l.building(base));
+            if construction::can_produce(r, w.state(), city, c6_state::ProductionItem::Building(k))
+                .is_ok()
+            {
+                construction::create_building(r, w, city, k);
+            }
+        }
+    }
+}
+
+fn available(r: &CompiledRules, p: &Player, mut kind: UnitKind) -> UnitKind {
+    let leader = r.leader(p.leader);
+    let resolve = |k| leader.map_or(k, |l| l.unit(k));
+    for _ in 0..r.units.len() {
+        let Some(next) = r.unit(kind).upgrade_to else {
+            break;
+        };
+        let next = resolve(next);
+        let d = r.unit(next);
+        if next == kind
+            || d.prereq_tech.is_some_and(|k| !p.has_tech(k))
+            || d.prereq_civic.is_some_and(|k| !p.has_civic(k))
+        {
+            break;
+        }
+        kind = next;
+    }
+    resolve(kind)
+}
+
+/// Set previous-era flags and activate their persistent civic modifiers.
+/// This is not ordinary research completion and awards no era moments.
+pub(crate) fn previous_research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+    let era = w.state().start_era();
+    if era == Era::Ancient {
+        return;
+    }
+    let mut p = w.player_mut(owner).unwrap();
+    p.set_era(era);
+    for d in &r.techs {
+        if d.era < era {
+            p.insert_tech(d.kind);
+        }
+    }
+    for d in &r.civics {
+        if d.era < era
+            && p.insert_civic(d.kind)
+            && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+        {
+            p.set_trade_capacity(p.trade_capacity.saturating_add(d.trade_routes));
+            p.set_governor_titles(p.governor_titles.saturating_add(d.governor_titles));
+            p.set_envoys_available(p.envoys_available.saturating_add(u16::from(d.envoy_grant)));
+        }
     }
 }
 

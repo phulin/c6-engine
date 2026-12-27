@@ -59,7 +59,14 @@ fn ancient_opening_handicaps_and_city_state_walls() {
             assert!(!p.has_civic(ids.c_code_of_laws));
             assert_eq!(p.difficulty(), Some(difficulty));
             let n = if id == A {
-                assert_eq!(p.founding_grants, FoundingGrants { builders, settlers });
+                assert_eq!(
+                    p.founding_grants,
+                    FoundingGrants {
+                        builders,
+                        settlers,
+                        ..Default::default()
+                    }
+                );
                 assert_eq!(p.highest_melee_strength, 20);
                 major
             } else {

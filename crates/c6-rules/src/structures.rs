@@ -424,6 +424,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _=>(0,Open),
             };
             r.wonders.push(WonderDef {
+                obsolete_start: wonder_obsolete($key),
                 grants_promotion:None,
                 work_slots, collection,
                 extra_person_charge: ($key=="halicarnassus_mausoleum").then_some(crate::GreatPersonClass::Engineer),
@@ -773,5 +774,42 @@ fn feature_mask(key: &str) -> u16 {
         }
         "great_bath" => 1 << Feature::Floodplains as u8,
         _ => 0,
+    }
+}
+
+// Buildings.ObsoleteEra is a configuration gate, independent of the
+// era reached by research during a match.
+fn wonder_obsolete(key: &str) -> Option<crate::Era> {
+    use crate::Era::*;
+    match key {
+        "etemenanki" | "great_bath" | "hanging_gardens" | "oracle" | "pyramids" | "stonehenge"
+        | "temple_artemis" => Some(Medieval),
+        "apadana"
+        | "colosseum"
+        | "colossus"
+        | "great_library"
+        | "great_lighthouse"
+        | "halicarnassus_mausoleum"
+        | "jebel_barkal"
+        | "machu_picchu"
+        | "mahabodhi_temple"
+        | "petra"
+        | "statue_of_zeus"
+        | "terracotta_army" => Some(Renaissance),
+        "alhambra" | "angkor_wat" | "chichen_itza" | "hagia_sophia" | "huey_teocalli"
+        | "kilwa_kisiwani" | "kotoku_in" | "meenakshi_temple" | "mont_st_michel"
+        | "university_sankore" => Some(Industrial),
+        "casa_de_contratacion"
+        | "forbidden_city"
+        | "great_zimbabwe"
+        | "potala_palace"
+        | "st_basils_cathedral"
+        | "torre_de_belem"
+        | "venetian_arsenal" => Some(Modern),
+        "big_ben" | "bolshoi_theatre" | "hermitage" | "orszaghaz" | "oxford_university"
+        | "panama_canal" | "ruhr_valley" => Some(Atomic),
+        "broadway" | "cristo_redentor" | "eiffel_tower" | "golden_gate_bridge"
+        | "statue_liberty" | "taj_mahal" => Some(Information),
+        _ => None,
     }
 }

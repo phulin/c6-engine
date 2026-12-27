@@ -125,7 +125,11 @@ pub(crate) fn settle_opening(
                 Some(false) => -20,
                 None => 0,
             };
-        ((after_amen * house_g as i64 * (100 + growth as i64).max(0)) / 10_000) as i32
+        let era = world.state().start_era().opening();
+        // XP2 stores the era growth rate in Q8, converted from float.
+        let era_q8 = (era.growth as f32 * 0.01 * 256.0) as i64;
+        let factor = ((100 + i64::from(growth)) * 256 + era_q8 * 100).max(0);
+        ((after_amen * house_g as i64 * factor) / 2_560_000) as i32
     } else {
         surplus
     };
@@ -179,7 +183,7 @@ pub(crate) fn settle_opening(
 }
 
 /// Verified Civ VI border picker: lowest score wins among unowned plots adjacent to city territory within range 5.
-fn pick_border_expansion_plot(
+pub(crate) fn pick_border_expansion_plot(
     rules: &CompiledRules,
     state: &GameState,
     city_id: CityId,

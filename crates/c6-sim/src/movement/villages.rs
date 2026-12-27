@@ -40,7 +40,8 @@ impl Visit<'_> {
     fn eligible(&self, c: &Choice) -> bool {
         let (r, s, p, u) = (self.rules, self.state, self.player, self.unit);
         if c.weight == 0
-            || s.turn() < s.game_speed().adjust(c.turn as i32) as u32
+            || (s.start_era() == c6_rules::Era::Ancient
+                && s.turn() < s.game_speed().adjust(c.turn as i32) as u32)
             || (c.needs_city && p.cities.is_empty())
         {
             return false;

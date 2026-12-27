@@ -12,8 +12,8 @@ mod landscape;
 pub use features::Rainfall;
 mod natural;
 mod opening;
-pub(crate) use opening::founding;
 pub use opening::{SeatDifficulty, StockSetup};
+pub(crate) use opening::{founding, previous_research, starting_buildings};
 mod ranking;
 use ranking::rank;
 mod regions;
@@ -213,13 +213,15 @@ pub(crate) fn generate_seats(
     let (width, height, wrap_x) = cfg.profile.dimensions();
     let stock = cfg.profile.stock_selection();
     let board = Board::new(width, height, wrap_x, Terrain::Ocean);
-    let mut state = GameState::new_at_speed(
+    let mut state = GameState::new_at_era(
         cfg.seed,
         cfg.map_seed,
         cfg.turn_limit,
         board,
         rules.wonders.len(),
         speed,
+        setup.start_era,
+        setup.custom_turn_limit,
     );
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
@@ -434,6 +436,7 @@ pub(crate) fn generate_seats(
             .player_mut(barbarian)
             .unwrap()
             .set_computer_difficulty(Some(setup.difficulty));
+        opening::previous_research(rules, &mut world, barbarian);
     }
 
     // Tribal Villages.

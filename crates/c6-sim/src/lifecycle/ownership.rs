@@ -290,17 +290,21 @@ fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -
     let free = match existing {
         Some(id) => id,
         None if state.players().slot_count() >= 64 => return None,
-        None => world.add_player(Player::new(
-            PlayerId::NONE,
-            "Free Cities".into(),
-            PlayerKind::FreeCities,
-            state.board().plot_count(),
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            ids.chiefdom,
-        )),
+        None => {
+            let free = world.add_player(Player::new(
+                PlayerId::NONE,
+                "Free Cities".into(),
+                PlayerKind::FreeCities,
+                state.board().plot_count(),
+                rules.techs.len(),
+                rules.civics.len(),
+                rules.units.len(),
+                rules.resources.len(),
+                ids.chiefdom,
+            ));
+            crate::world::previous_research(rules, world, free);
+            free
+        }
     };
 
     if existing.is_none() {

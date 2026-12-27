@@ -38,10 +38,22 @@ fn place(w: &mut WorldMut<'_>, p: PlotId, d: Distribution, range: i32) -> bool {
 }
 
 fn strategic(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, p: PlotId) {
-    // Ancient starts include RevealedEra 1 and 2. __FindSpecificStrategic
-    // compares the resource hash to an index, so existing copies never
-    // prevent a new attempt.
-    for kind in [ids.horses, ids.iron] {
+    // The Lua balance pass uses the Resources.RevealedEra column, not
+    // the tech/civic calculation used for regional fertility. Its search
+    // compares hashes to indices, so existing copies do not veto attempts.
+    let start = w.state().start_era() as u8 + 1;
+    for (kind, era) in [
+        (ids.aluminum, 6),
+        (ids.coal, 5),
+        (ids.horses, 1),
+        (ids.iron, 2),
+        (ids.niter, 3),
+        (ids.oil, 6),
+        (ids.uranium, 7),
+    ] {
+        if start.abs_diff(era) > 1 {
+            continue;
+        }
         if let Some(&d) = r.distribution.iter().find(|d| d.kind == kind)
             && !place(w, p, d, 2)
         {

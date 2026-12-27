@@ -33,11 +33,13 @@ pub enum Difficulty {
     Deity,
 }
 
-/// Remaining Ancient MajorStartingUnits deferred until City Center creation.
+/// Remaining starting units deferred until City Center creation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FoundingGrants {
     pub builders: u8,
     pub settlers: u8,
+    pub traders: u8,
+    pub guards: u8,
 }
 
 impl Difficulty {
@@ -55,6 +57,8 @@ impl Difficulty {
             FoundingGrants {
                 builders: steps.div_ceil(2),
                 settlers: steps / 2,
+                traders: 0,
+                guards: 0,
             },
         )
     }
@@ -673,6 +677,7 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    pub obsolete_start: Option<Era>,
     /// A permanent grant to matching units when the wonder or unit is acquired.
     pub grants_promotion: Option<c6_core::PromotionKind>,
     pub extra_person_charge: Option<GreatPersonClass>,

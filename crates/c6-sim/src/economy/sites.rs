@@ -174,6 +174,12 @@ fn wonder_check<'a>(
         return Err("wrong wonder owner");
     }
     let def = rules.wonders.get(kind.index()).ok_or("unknown wonder")?;
+    if def
+        .obsolete_start
+        .is_some_and(|era| state.start_era() >= era)
+    {
+        return Err("wonder obsolete at configured start");
+    }
     if state.wonder_city(kind).is_some() {
         return Err("wonder already built");
     }

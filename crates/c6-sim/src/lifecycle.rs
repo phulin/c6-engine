@@ -100,18 +100,24 @@ pub fn apply_found_city(
             let home = state.board().continent(c.plot);
             home != 0 && continent != 0 && home != continent
         });
-    let population = if overseas {
-        1 + crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            c6_rules::Channel::OverseasPopulation,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .max(0) as u16
-    } else {
-        1
-    };
+    let opening = state.start_era().opening();
+    let capital = state
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.cities.is_empty());
+    let population = opening.settlement(capital).population
+        + if overseas {
+            crate::modifiers::sum_i32(
+                rules,
+                state,
+                c6_rules::TargetKind::Player,
+                c6_rules::Channel::OverseasPopulation,
+                &crate::modifiers::EvalContext::for_player(actor),
+            )
+            .max(0) as u16
+        } else {
+            0
+        };
     let rebuilt: Vec<_> = territory
         .iter()
         .copied()
@@ -211,6 +217,24 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    if opening.extra_tiles > 0
+        && world
+            .state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        let claimed = world.state().cities().get(city_id).unwrap().territory.len();
+        for _ in claimed..7 + usize::from(opening.extra_tiles) {
+            let Some(p) =
+                economy::settlement::pick_border_expansion_plot(rules, world.state(), city_id)
+            else {
+                break;
+            };
+            crate::climate::coast::claim(rules, world, city_id, p);
+            crate::world::activate_annexed_plot(rules, world, p);
+        }
+    }
     crate::world::founding(rules, ids, world, actor, city_id);
     if is_first_city {
         world.add_city_building(city_id, ids.palace);

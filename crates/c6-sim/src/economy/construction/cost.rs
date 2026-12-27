@@ -93,6 +93,8 @@ pub(crate) fn current_unit_cost(
             .map_or(0, |p| p.unit_built_count(kind)) as i32;
         def.cost + def.cost_progression * built
     };
+    // Unlike the initial table, RecomputeCost drops the start-era rate.
+    // Every non-Ancient opening recomputes after granting prior techs.
     state.game_speed().adjust(cost)
 }
 
@@ -119,9 +121,13 @@ fn production_cost(
             let cost = super::super::district_cost::price(rules, state, player_id, d.kind, d.plot);
             super::super::district_cost::repair(cost)
         }),
-        ProductionItem::RepairBuilding(kind) => {
-            super::super::district_cost::repair(speed.adjust(rules.building(kind).cost).max(1))
-        }
+        ProductionItem::RepairBuilding(kind) => super::super::district_cost::repair(
+            state
+                .start_era()
+                .opening()
+                .production_cost(speed.adjust(rules.building(kind).cost))
+                .max(1),
+        ),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
             let cost = current_unit_cost(rules, state, player_id, kind);
@@ -138,12 +144,24 @@ fn production_cost(
             let multiplier = city
                 .filter(|_| def.blocks_coastal_flooding)
                 .map_or(1, |city| crate::climate::coast::multiplier(state, city));
-            speed.adjust(def.cost * multiplier).max(1) * 100
+            state
+                .start_era()
+                .opening()
+                .production_cost(speed.adjust(def.cost * multiplier))
+                .max(1)
+                * 100
         }
         ProductionItem::District { kind, plot } => {
             super::super::district_cost::price(rules, state, player_id, kind, plot) * 100
         }
-        ProductionItem::Wonder { kind, .. } => speed.adjust(rules.wonder(kind).cost).max(1) * 100,
+        ProductionItem::Wonder { kind, .. } => {
+            state
+                .start_era()
+                .opening()
+                .production_cost(speed.adjust(rules.wonder(kind).cost))
+                .max(1)
+                * 100
+        }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);
             let base = def.cost;

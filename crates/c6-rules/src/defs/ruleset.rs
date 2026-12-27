@@ -10,6 +10,8 @@ pub struct Content {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ruleset {
     #[serde(default)]
+    pub starts: Vec<crate::opening::StartRows>,
+    #[serde(default)]
     pub content: Content,
     #[serde(default)]
     pub suzerainty_wonder: Option<WonderKind>,

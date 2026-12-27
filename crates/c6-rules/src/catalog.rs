@@ -955,6 +955,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     suzerains::install(&mut r, ids);
     crate::wonders::populate(&mut r, ids);
     crate::great_people::actions::install(&mut r, ids);
+    crate::opening::install(&mut r, ids);
     (Arc::new(CompiledRules::new(r)), ids)
 }
 

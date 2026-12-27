@@ -40,7 +40,7 @@ pub(super) fn base(r: &CompiledRules, s: &GameState, p: PlotId) -> u32 {
             ResourceClass::Strategic => {
                 let tech = d.reveal_tech.map_or(Era::Ancient, |k| r.tech(k).era);
                 let civic = d.reveal_civic.map_or(Era::Ancient, |k| r.civic(k).era);
-                i32::from(tech.max(civic) <= Era::Classical) * 5
+                i32::from((tech.max(civic) as u8).abs_diff(s.start_era() as u8) <= 1) * 5
             }
             _ => 0,
         };
