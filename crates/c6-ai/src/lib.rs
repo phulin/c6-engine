@@ -134,6 +134,34 @@ impl MatchRunner {
 
     /// Run until game finishes or `max_turns` is reached.
     pub fn run_until(&mut self, max_turns: u32) -> Result<MatchStats, CommandError> {
+        self.drive(
+            max_turns,
+            #[cfg(feature = "command-census")]
+            |_, _, _, _| {},
+        )
+    }
+
+    /// Benchmark hook. Called before each attempted command. The final
+    /// argument marks EndTurn forced by the activation limit.
+    #[cfg(feature = "command-census")]
+    pub fn run_until_observed(
+        &mut self,
+        max_turns: u32,
+        observe: impl FnMut(c6_core::PlayerId, PlayerKind, &Command, bool),
+    ) -> Result<MatchStats, CommandError> {
+        self.drive(max_turns, observe)
+    }
+
+    fn drive(
+        &mut self,
+        max_turns: u32,
+        #[cfg(feature = "command-census")] mut observe: impl FnMut(
+            c6_core::PlayerId,
+            PlayerKind,
+            &Command,
+            bool,
+        ),
+    ) -> Result<MatchStats, CommandError> {
         let mut commands_executed = 0u64;
         let mut safety_per_turn = 0u32;
         let mut last_turn_actor = (self.sim.state().turn(), self.sim.state().active_player());
@@ -154,7 +182,8 @@ impl MatchRunner {
                 .get(actor)
                 .map_or(PlayerKind::Major, |p| p.kind);
 
-            let cmd = if safety_per_turn > 128 {
+            let forced = safety_per_turn > 128;
+            let cmd = if forced {
                 // Hard loop guard so a policy can never spin forever.
                 Command::EndTurn
             } else {
@@ -178,6 +207,8 @@ impl MatchRunner {
                 }
             };
 
+            #[cfg(feature = "command-census")]
+            observe(actor, kind, &cmd, forced);
             match self.sim.execute(actor, cmd) {
                 Ok(_) => {
                     commands_executed += 1;
