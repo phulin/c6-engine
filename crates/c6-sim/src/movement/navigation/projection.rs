@@ -1,6 +1,11 @@
 use super::*;
 
 impl Navigation {
+    pub(in crate::movement) fn hostile(&self, p: PlotId) -> bool {
+        self.owner(p)
+            .is_some_and(|id| self.war.contains(id.index()))
+    }
+
     pub(in crate::movement) fn territory(&self, p: PlotId) -> usize {
         match self.sites[p.index()].owner {
             Some(id) if self.friendly.contains(id.index()) => 1,

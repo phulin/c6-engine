@@ -19,6 +19,7 @@ impl Simulator {
         let Ok(mut cursor) = movement::Cursor::new(&self.rules, &self.state, unit) else {
             return false;
         };
+        let observer = self.state.players().get(unit.owner).unwrap();
         for &waypoint in steps.iter().rev() {
             if waypoint.turn > self.state.turn()
                 || waypoint.plot.index() >= self.state.board().plot_count()
@@ -26,6 +27,43 @@ impl Simulator {
                 return false;
             }
             let to = waypoint.plot;
+            // A supplied leg skips GeneratePath. Check its visible nodes
+            // against the same restrictions, including civilians which
+            // direct placement alone would otherwise capture.
+            if let StandingOrder::MoveTo {
+                destination,
+                allow_attack,
+            } = unit.standing_order
+                && observer.visible.contains(to.index())
+            {
+                if observer.human_difficulty.is_none()
+                    && self.state.board().feature(to).danger() != 0
+                    && movement::search::off_target_axes(
+                        self.state.board().geometry(),
+                        to,
+                        Some(destination),
+                    )
+                {
+                    return false;
+                }
+                if (!allow_attack || to != destination)
+                    && self.rules.unit(unit.kind).on_primary_layer()
+                    && self.runtime.units_at(to).any(|id| {
+                        self.state.units().get(id).is_some_and(|other| {
+                            self.state.is_at_war(unit.owner, other.owner)
+                                && self.rules.unit(other.kind).on_primary_layer()
+                                && crate::visibility::sees_unit(
+                                    &self.rules,
+                                    &self.state,
+                                    observer,
+                                    other,
+                                )
+                        })
+                    })
+                {
+                    return false;
+                }
+            }
             if !waypoint.tunnel && cursor.select(&self.rules, &self.state, to).is_err() {
                 return false;
             }
@@ -225,16 +263,7 @@ impl Simulator {
         let visible = &self.state.players().get(actor).unwrap().visible;
         let mut query;
         let path = if order == RouteOrder::Move {
-            let view = movement::exploration_view(&self.rules, &self.state, cursor);
-            movement::route(
-                &self.rules,
-                &self.state,
-                &mut self.runtime,
-                cursor.id,
-                goal,
-                view,
-                usize::MAX,
-            )
+            movement::search::move_to(&self.rules, &self.state, &mut self.runtime, cursor, goal)
         } else {
             query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
             if order == RouteOrder::Attack {

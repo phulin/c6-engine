@@ -165,13 +165,14 @@ impl<'a> SpatialQueries<'a> {
             &mut self.scratch.paths,
             u,
             crate::movement::exploration_view(self.rules, self.state, u),
-            Target::Plot(goal),
+            Target::MoveTo(goal),
             usize::MAX,
         )
     }
 
     /// Formation MoveTo(0) uses the weighted queue with the live movement
-    /// balance, without an attack or future-blocker exemption.
+    /// balance, without an attack or future-blocker exemption. Unknown
+    /// plots use the same formation domain assumptions as the order.
     pub fn ordered_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         self.route_with_policy(unit, Target::MoveTo(goal))
     }
@@ -246,7 +247,10 @@ impl<'a> SpatialQueries<'a> {
         let mut exploration;
         // A visible goal can lie beyond an unexplored intermediate.
         // PathValid restricts terrain entry only on revealed tiles.
-        let (nav, view) = if matches!(target, Target::Explore(..) | Target::Attack(..)) {
+        let (nav, view) = if matches!(
+            target,
+            Target::Explore(..) | Target::Attack(..) | Target::MoveTo(_)
+        ) {
             exploration = Navigation::default();
             (
                 &mut exploration,

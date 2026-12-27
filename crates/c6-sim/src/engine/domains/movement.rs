@@ -251,16 +251,20 @@ impl Simulator {
                     }
                     let u = self.state.units().get(*unit).unwrap();
                     let mut from = self.state.formation_plot(u);
+                    let visible = &self.state.players().get(actor).unwrap().visible;
+                    let mut boundary = false;
                     for &plot in via.iter().chain(std::iter::once(destination)) {
                         if plot.index() >= g.plot_count() || plot == from {
                             return Err(CommandError::Rule("invalid waypoint".into()));
                         }
+                        let hidden = !visible.contains(plot.index());
                         steps.push(c6_state::game::Waypoint {
-                            unseen: false,
+                            unseen: hidden && (!boundary || plot == *destination),
                             plot,
                             turn: self.state.turn(),
                             tunnel: !g.is_adjacent(from, plot),
                         });
+                        boundary |= hidden;
                         from = plot;
                     }
                     steps.reverse();

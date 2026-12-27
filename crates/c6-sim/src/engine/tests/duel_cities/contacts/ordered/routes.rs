@@ -1,0 +1,319 @@
+//! Formation::Movement on the seed-one Duel. Classical roads remove
+//! river costs without changing the price of a flat grassland edge.
+use super::*;
+use crate::{GameEvent, movement::SpatialQueries};
+use c6_core::{Direction, RouteTier};
+
+fn fork(sim: &mut Simulator, start: PlotId) -> (PlotId, PlotId, PlotId) {
+    let g = sim.state.board().geometry();
+    let ne = g.neighbor(start, Direction::NorthEast).unwrap();
+    let e = shift(start, 1);
+    let goal = shift(ne, 1);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    for p in [start, ne, e, goal] {
+        w.set_route(p, RouteTier::Classical);
+    }
+    (ne, e, goal)
+}
+
+fn leg(sim: &mut Simulator, command: Command) -> Vec<PlotId> {
+    let actor = sim.state.active_player();
+    let mut cold = replay(sim);
+    sim.validate(actor, &command).unwrap();
+    let report = sim.execute(actor, command.clone()).unwrap();
+    assert_eq!(report, cold.execute(actor, command).unwrap());
+    assert_eq!(sim.state, cold.state);
+    sim.runtime.verify_matches_rebuild(&sim.state).unwrap();
+    report
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::UnitMoved { to, .. } => Some(*to),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn end_turn_ownership_breaks_a_direction_tie_for_orders_and_blocked_legs() {
+    let (r, ids) = stock_rules();
+    for own in [false, true] {
+        let (mut sim, start) = field();
+        let (ne, east, destination) = fork(&mut sim, start);
+        let bad = shift(start, -1);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_terrain(bad, Terrain::Mountain, false);
+        if own {
+            w.claim_plot_for_city(capital(w.state(), ROME), ne);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+        w.edit_unit(unit, |u| {
+            u.movement = MovementPoints::ONE;
+            u.has_moved = true;
+        });
+        publish(&mut sim);
+        // Equal 1009 scores put the newer east node ahead of NE.
+        // An owned end-turn tile costs 1006 and takes precedence.
+        let expected = if own { ne } else { east };
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let path = q.ordered_route(unit, destination).unwrap();
+        assert_eq!(
+            path.iter().map(|a| (a.plot, a.turn)).collect::<Vec<_>>(),
+            [(expected, 0), (destination, 1)]
+        );
+        assert_eq!(q.take_path_to(unit, expected).unwrap().len(), 1);
+        for order in [
+            MovementOrder::MoveTo { unit, destination },
+            MovementOrder::MoveVia {
+                unit,
+                via: vec![bad],
+                destination,
+            },
+        ] {
+            let mut branch = replay(&sim);
+            assert_eq!(leg(&mut branch, Command::Movement(order)), [expected]);
+            assert_eq!(
+                branch.state.units().get(unit).unwrap().standing_order,
+                StandingOrder::MoveTo {
+                    destination,
+                    allow_attack: false
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn ordinary_move_cannot_capture_a_visible_worker_or_use_it_for_transit() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (ne, east, goal) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_war(ROME, CHINA, true);
+    let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+    let worker = spawn_unit(r, &mut w, CHINA, ids.builder, east, None);
+    publish(&mut sim);
+    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    assert!(q.ordered_route(unit, east).is_none());
+    assert_eq!(q.attack_route(unit, east).unwrap()[0].plot, east);
+    assert_eq!(q.ordered_route(unit, goal).unwrap()[0].plot, ne);
+    for order in [
+        MovementOrder::MoveTo {
+            unit,
+            destination: goal,
+        },
+        MovementOrder::MoveVia {
+            unit,
+            via: vec![east],
+            destination: goal,
+        },
+    ] {
+        let mut branch = replay(&sim);
+        assert_eq!(leg(&mut branch, Command::Movement(order)), [ne, goal]);
+        assert_eq!(branch.state.units().get(worker).unwrap().owner, CHINA);
+    }
+    assert!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveTo {
+                unit,
+                destination: east
+            })
+        )
+        .is_empty()
+    );
+    // A melee capture resolves through combat, with no standalone step.
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: east,
+        }),
+    );
+    assert_eq!(sim.state.units().get(unit).unwrap().plot, east);
+    assert!(sim.state.units().get(worker).is_none());
+}
+
+#[test]
+fn a_continuing_order_discards_a_still_legal_detour_after_a_checkpoint() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (ne, east, destination) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+    let guard = spawn_unit(r, &mut w, ROME, ids.builder, start, None);
+    w.link_escort(guard, unit);
+    for id in [unit, guard] {
+        w.edit_unit(id, |u| {
+            u.movement = MovementPoints::ONE;
+            u.has_moved = true;
+        });
+    }
+    publish(&mut sim);
+    let order = MovementOrder::MoveVia {
+        unit,
+        via: vec![ne, east],
+        destination,
+    };
+    assert_eq!(leg(&mut sim, Command::Movement(order)), [ne]);
+    let previous = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .set_active_player(previous);
+    assert_eq!(leg(&mut sim, Command::EndTurn), [destination]);
+    for id in [unit, guard] {
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(
+            (u.plot, u.movement, u.standing_order),
+            (destination, MovementPoints::ONE, StandingOrder::None)
+        );
+    }
+}
+
+#[test]
+fn unknown_goal_projects_the_same_route_regardless_of_hidden_terrain() {
+    let (r, ids) = stock_rules();
+    for terrain in [Terrain::Grassland, Terrain::Mountain] {
+        let (mut sim, start) = field();
+        let destination = shift(start, 4);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_terrain(destination, terrain, false);
+        for offset in 0..=2 {
+            w.set_route(shift(start, offset), RouteTier::Classical);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+        publish(&mut sim);
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        assert!(q.route(unit, destination).is_none());
+        let steps = q.ordered_route(unit, destination).unwrap();
+        assert_eq!(
+            steps.iter().map(|s| s.plot).collect::<Vec<_>>(),
+            [
+                shift(start, 1),
+                shift(start, 2),
+                shift(start, 3),
+                destination
+            ]
+        );
+        assert_eq!(
+            leg(
+                &mut sim,
+                Command::Movement(MovementOrder::MoveTo { unit, destination })
+            ),
+            [shift(start, 1), shift(start, 2)]
+        );
+    }
+}
+
+#[test]
+fn visible_burning_waypoint_uses_both_target_axes_and_the_issuers_automation() {
+    let (r, ids) = stock_rules();
+    for (manual, aligned) in [(false, false), (false, true), (true, false)] {
+        let (mut sim, start) = field();
+        let (ne, east, middle) = fork(&mut sim, start);
+        let destination = if aligned {
+            shift(start, 3)
+        } else {
+            shift(middle, 1)
+        };
+        let next = if aligned { shift(start, 2) } else { middle };
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        if manual {
+            human(&mut w, ROME);
+        } else {
+            w.player_mut(ROME).unwrap().set_human_difficulty(None);
+        }
+        w.set_feature(east, Feature::BurningWoods);
+        for p in [next, destination] {
+            w.set_route(p, RouteTier::Classical);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, ids.horseman, start, None);
+        spawn_unit(r, &mut w, ROME, ids.builder, destination, None);
+        publish(&mut sim);
+        let first = if aligned || manual { east } else { ne };
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        if !manual {
+            assert_eq!(q.ordered_route(unit, destination).unwrap()[0].plot, first);
+        }
+        assert_eq!(
+            leg(
+                &mut sim,
+                Command::Movement(MovementOrder::MoveVia {
+                    unit,
+                    via: vec![east, next],
+                    destination
+                })
+            ),
+            [first, next, destination]
+        );
+    }
+}
+
+#[test]
+fn allied_land_does_not_earn_the_owners_tie_break() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (ne, east, destination) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, CHINA);
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        active: true,
+        expires: 20,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Economic),
+            ..Default::default()
+        },
+    });
+    w.claim_plot_for_city(capital(w.state(), CHINA), ne);
+    let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+    });
+    publish(&mut sim);
+    assert!(sim.state.diplomacy().get(ROME, CHINA).alliance);
+    let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+    assert_eq!(q.ordered_route(unit, destination).unwrap()[0].plot, east);
+    assert_eq!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveTo { unit, destination })
+        ),
+        [east]
+    );
+}
+
+#[test]
+fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
+    let (r, ids) = stock_rules();
+    for war in [false, true] {
+        let (mut sim, start) = field();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        w.set_war(ROME, CHINA, war);
+        w.claim_plot_for_city(capital(w.state(), CHINA), start);
+        let unit = spawn_unit(r, &mut w, ROME, ids.scout, start, None);
+        publish(&mut sim);
+        let destination = shift(start, 1);
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        assert_eq!(
+            q.exploration_route(unit, destination, true, false)
+                .is_some(),
+            !war
+        );
+        assert_eq!(
+            q.ordered_route(unit, destination).unwrap()[0].plot,
+            destination
+        );
+    }
+}

@@ -6,6 +6,7 @@ use c6_core::BitSet;
 
 #[derive(Clone, Copy)]
 pub(super) struct Mode<'a> {
+    pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
     pub explore: bool,
     pub avoid_hostile: bool,
@@ -77,7 +78,8 @@ fn edge_score(q: &Query<'_>, mode: Mode<'_>, at: Arrival, cost: Mp) -> u32 {
             if mode.explore && !tile.hills() {
                 extras += 300;
             }
-            if q.nav.territory(p) != 1 {
+            // PathCost checks ownership, even inside allied territory.
+            if q.nav.owner(p) != Some(mode.owner) {
                 extras += 3;
             }
             if !q.planning() && q.nav.conflict(&q.profile, p) {
@@ -155,8 +157,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             && node.parent != NONE
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
         let from = q.nav.tile(p);
-        if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.territory(p) == 2
-        {
+        if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.hostile(p) {
             continue;
         }
         for (dir, to) in q

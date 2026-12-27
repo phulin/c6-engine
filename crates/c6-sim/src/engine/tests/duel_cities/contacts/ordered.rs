@@ -393,3 +393,5 @@ fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest(
             .contains(ids.c_foreign_trade.index())
     );
 }
+
+mod routes;

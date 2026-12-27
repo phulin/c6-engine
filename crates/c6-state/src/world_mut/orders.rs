@@ -1,5 +1,5 @@
-//! Remaining waypoints are part of an issued order. Keeping them across a
-//! checkpoint preserves the chosen route when other units move out of its way.
+//! Preserve the issued route across checkpoints, including an unstarted
+//! MoveVia leg. A continuing operation refreshes its path on activation.
 use super::{Delta, UnitId, WorldMut};
 use crate::game::Waypoint;
 

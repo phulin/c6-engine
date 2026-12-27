@@ -72,7 +72,14 @@ impl Simulator {
             }
             _ => false,
         };
-        self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+        let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
+        let mut world = self.state.world_mut(&mut self.deltas);
+        // Manager::Continue starts with a fresh path. A held MoveVia
+        // has yet to run its supplied first leg, so keep that request.
+        if continuing {
+            world.take_waypoints(id);
+        }
+        world.edit_unit(id, |u| {
             u.movement = max_mp;
             u.movement_start = max_mp;
             u.has_moved = false;

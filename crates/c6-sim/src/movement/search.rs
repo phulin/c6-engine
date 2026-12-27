@@ -288,6 +288,14 @@ struct Query<'a> {
     attack_reach: bool,
 }
 
+pub(crate) fn off_target_axes(geom: &HexGeometry, plot: PlotId, goal: Option<PlotId>) -> bool {
+    goal.is_none_or(|g| {
+        let target = geom.coord(g);
+        let to = geom.coord(plot);
+        to.x != target.x && to.y != target.y
+    })
+}
+
 impl Query<'_> {
     fn planning(&self) -> bool {
         self.bound.is_some() && self.projection.is_some()
@@ -299,12 +307,7 @@ impl Query<'_> {
     fn blocked_by_fire(&self, tile: TileNav, p: PlotId) -> bool {
         tile.hazardous()
             && self.hazard_sight.is_some_and(|(visible, goal)| {
-                visible.contains(p.index())
-                    && goal.is_none_or(|g| {
-                        let target = self.geom.coord(g);
-                        let to = self.geom.coord(p);
-                        to.x != target.x && to.y != target.y
-                    })
+                visible.contains(p.index()) && off_target_axes(self.geom, p, goal)
             })
     }
 
@@ -434,6 +437,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
 ) -> bool {
     let automated = matches!(target, Target::ExplorationReach(_) | Target::Explore(..))
         || u.standing_order == c6_state::StandingOrder::AutomateExploration;
+    let ordinary = matches!(target, Target::MoveTo(_));
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
@@ -499,7 +503,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             let Some(player) = state.players().get(u.owner) else {
                 return false;
             };
-            projection = (!matches!(target, Target::MoveTo(_))).then_some(Projection {
+            projection = Some(Projection {
                 attack: match target {
                     Target::Attack(_, runtime) => Some(projection::Attack {
                         r,
@@ -514,6 +518,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 future,
             });
             mode = Some(ordered::Mode {
+                owner: u.owner,
                 revealed: &player.discovered,
                 explore,
                 avoid_hostile,
@@ -563,7 +568,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     if let Some(g) = goal
         && landing.is_none()
         && g != start
-        && if projection.is_some() {
+        && if projection.is_some() && !ordinary {
             !nav.connected_terrain(geom, &profile, start, g)
         } else {
             !nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g)
@@ -791,7 +796,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         if a.remaining.is_zero() && (SINGLE || bound.is_some_and(|n| a.turn + 1 >= n)) {
             continue;
         }
-        if q.avoid_hostile && nav.territory(a.plot) == 2 {
+        if q.avoid_hostile && nav.hostile(a.plot) {
             continue;
         }
         if SINGLE
@@ -825,6 +830,28 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         }
     }
     bound.is_some()
+}
+
+/// Ordinary MoveTo reuses the simulator's navigation and queue storage.
+/// Use the same target and observer policy as SpatialQueries::ordered_route.
+pub(crate) fn move_to<'a>(
+    r: &CompiledRules,
+    state: &GameState,
+    rt: &'a mut SimRuntime,
+    u: &Unit,
+    goal: PlotId,
+) -> Option<&'a [Arrival]> {
+    run::<false>(
+        r,
+        state,
+        &mut rt.nav,
+        &mut rt.scratch.paths,
+        u,
+        super::exploration_view(r, state, u),
+        Target::MoveTo(goal),
+        usize::MAX,
+    )
+    .then_some(&rt.scratch.paths.results)
 }
 
 mod api;
