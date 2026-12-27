@@ -269,6 +269,30 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
             _ => None,
         };
     }
+    if rome && launch_site.is_some() {
+        // New research can unlock a launch mid-grant. Switch immediately
+        // and let the other campuses keep working on the next unlock.
+        if v.own_city(capital)?
+            .queue
+            .first()
+            .is_some_and(|o| matches!(o.item, Project(k) if r.project(k).space.is_none()))
+            && let Some(item) = v
+                .producible_items(capital)
+                .into_iter()
+                .find(|item| matches!(item, Project(k) if r.project(*k).space.is_some()))
+        {
+            return Some(Command::City(CityOrder::SetProduction {
+                city: capital,
+                item,
+            }));
+        }
+        for (city, c) in v.owned_cities() {
+            let focus = c6_state::CitizenFocus::Science;
+            if city != capital && c.citizen_focus != focus && c.has_building(i.university) {
+                return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
+            }
+        }
+    }
     if p.policy_unlocked_this_turn && p.last_policy_change != Some(v.turn()) && !p.cities.is_empty()
     {
         let cmd = cards(v);
@@ -280,10 +304,14 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         }
     }
     if p.envoys_available > 0 {
+        // Rome competes for Great Scientists. Qin needs fresh water for growth.
+        let patron = if rome {
+            c6_rules::CityState::Bologna
+        } else {
+            c6_rules::CityState::MohenjoDaro
+        };
         for (city_state, _, _) in v.iter_known_players() {
-            if v.city_state(city_state) == Some(c6_rules::CityState::Bologna)
-                && v.can_send_envoy(city_state)
-            {
+            if v.city_state(city_state) == Some(patron) && v.can_send_envoy(city_state) {
                 return Some(Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy {
                     city_state,
                 }));
@@ -420,16 +448,21 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
         RepairDistrict(_) | RepairBuilding(_) => 950,
         Unit(k) if k == i.warrior && rome && p.unit_built_count(k) < 3 => 925,
+        // Protect the capital's Campus while the other cities expand.
+        Building(k) if rome && k == i.ancient_walls => 805,
         Unit(k)
             if k == i.settler
                 && rome
                 && count < SITES.len()
+                && !p.has_tech(r.building(i.factory).prereq_tech.unwrap())
                 && (city == capital) == (count < 3) =>
         {
             if count < 3 {
                 940
+            } else if count < 7 {
+                815
             } else {
-                790
+                770
             }
         }
         District { kind, .. }
@@ -461,7 +494,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             690
         }
-        District { kind, .. } if kind == i.commercial_hub && city != capital => 750,
+        District { kind, .. } if kind == i.commercial_hub && city != capital => 775,
         Unit(k)
             if k == i.builder
                 && city != capital
@@ -591,6 +624,43 @@ fn units(
                 let role = match action.site {
                     Site::District(d) => d,
                     Site::SpaceProject => c6_rules::DistrictRole::Spaceport,
+                    Site::Near(kind) => {
+                        use c6_rules::great_people::actions::Surrounding;
+                        let mut q = v.spatial_queries();
+                        let destination = q
+                            .reach(unit, 2)
+                            .iter()
+                            .filter(|step| step.can_stop && step.plot != u.plot)
+                            .filter_map(|step| {
+                                let count = v
+                                    .neighbors(step.plot)
+                                    .into_iter()
+                                    .filter(|&p| {
+                                        !p.is_none()
+                                            && v.remembered_plot(p).is_some_and(|tile| match kind {
+                                                Surrounding::Mountain => {
+                                                    tile.terrain == c6_rules::Terrain::Mountain
+                                                }
+                                                Surrounding::Rainforest => {
+                                                    tile.feature == c6_rules::Feature::Rainforest
+                                                }
+                                                Surrounding::NaturalWonder => {
+                                                    v.natural_wonder(p).is_some()
+                                                }
+                                            })
+                                    })
+                                    .count();
+                                (count > 0).then_some((count, step.plot))
+                            })
+                            .max_by_key(|&(n, _)| n);
+                        if let Some((_, destination)) = destination {
+                            return Some(Command::Movement(MovementOrder::MoveTo {
+                                unit,
+                                destination,
+                            }));
+                        }
+                        continue;
+                    }
                     _ => continue,
                 };
                 if let Some(destination) = v
