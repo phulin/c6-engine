@@ -121,30 +121,33 @@ pub(super) fn connected(
             .is_some_and(|k| rules.improvement(k).tunnel)
             && !b.is_improvement_pillaged(p)
     };
-    let mut open: Vec<_> = g
+    use super::portal_area::{self, Terrain as Part};
+    let mut open = Vec::new();
+    let mut entrances = Vec::new();
+    let mut seen = BitSet::new(b.plot_count());
+    for start in g
         .neighbors_raw(from)
         .into_iter()
         .filter_map(PlotId::into_option)
         .filter(|&p| entrance(p))
-        .collect();
-    if open.is_empty() {
-        return false;
-    }
-    let mut seen = BitSet::new(b.plot_count());
-    while let Some(p) = open.pop() {
-        if !seen.insert(p.index()) {
-            continue;
-        }
-        if entrance(p) && g.is_adjacent(p, to) {
+    {
+        portal_area::exits(g, start, &mut seen, &mut open, &mut entrances, |p| {
+            if b.terrain(p).is_water() {
+                Part::Other
+            } else if !b.is_passable_land(p) {
+                Part::Barrier {
+                    mountain: b.terrain(p) == Terrain::Mountain,
+                    tunnel: entrance(p),
+                }
+            } else {
+                Part::Entrance
+            }
+        });
+        if entrances.contains(&to) {
             return true;
         }
-        open.extend(
-            g.neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .filter(|&n| b.terrain(n) == Terrain::Mountain && !seen.contains(n.index())),
-        );
     }
+
     false
 }
 

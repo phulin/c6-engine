@@ -6,6 +6,7 @@ use crate::movement::StepCost;
 #[derive(Clone, Copy)]
 pub(super) struct Projection<'a> {
     pub origin: PlotId,
+    pub future: bool,
     pub visible: &'a c6_core::BitSet,
 }
 impl Projection<'_> {
@@ -36,7 +37,8 @@ impl Projection<'_> {
         }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
-        if !profile.moving_members().any(|m| m.projects_attack)
+        if !self.future
+            || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
                     || m.started_embarked && edge.occupants.embarked_defender

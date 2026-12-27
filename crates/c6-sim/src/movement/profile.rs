@@ -103,6 +103,9 @@ impl TileNav {
     pub fn mountain(self) -> bool {
         self.bits & MOUNTAIN != 0
     }
+    pub fn hills(self) -> bool {
+        self.bits & HILLS != 0
+    }
     pub fn no_transit(self) -> bool {
         self.cliffs & NO_TRANSIT != 0
     }

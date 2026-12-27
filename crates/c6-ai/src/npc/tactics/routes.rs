@@ -30,6 +30,18 @@ impl Routes {
         self.select(u, goal, |hint| q.route_with_hint(u.id, goal, hint))
     }
 
+    pub fn explore<'a>(
+        &mut self,
+        q: &'a mut SpatialQueries<'_>,
+        v: &PlayerView<'_>,
+        u: &Unit,
+        goal: PlotId,
+    ) -> Option<&'a [Arrival]> {
+        self.select(u, Some(goal), |_| {
+            q.exploration_route(u.id, goal, v.turn() < 1, false)
+        })
+    }
+
     pub fn projected<'a>(
         &mut self,
         q: &'a mut SpatialQueries<'_>,

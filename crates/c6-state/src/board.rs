@@ -93,6 +93,9 @@ pub struct Board {
     /// Improvements outside their builder's borders grant independent
     /// sight. Build order also determines captures on neutral land.
     #[serde(default)]
+    // Order of mountain improvement activation/removal is significant for
+    // equal-cost paths. Rules determine which kinds supply portal links.
+    mountain_changes: Vec<(PlotId, ImprovementKind, bool)>,
     pub(crate) outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,
     pub(crate) wonder_sites: Vec<WonderSite>,
@@ -143,6 +146,7 @@ impl Board {
             district: vec![DistrictId::NONE; n],
             improvement: vec![ImprovementKind::NONE; n],
             improvement_owner: vec![PlayerId::NONE; n],
+            mountain_changes: Vec::new(),
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
             wonder_sites: Vec::new(),
@@ -235,6 +239,32 @@ impl Board {
         &self.outside_improvements
     }
 
+    /// Chronology for rebuilding portal links. Never part of an observer's view.
+    pub fn mountain_changes(&self) -> impl Iterator<Item = (PlotId, ImprovementKind, bool)> + '_ {
+        self.mountain_changes.iter().copied()
+    }
+
+    pub(crate) fn record_mountain_transition(
+        &mut self,
+        p: PlotId,
+        active: Option<ImprovementKind>,
+    ) {
+        if self.terrain(p) != Terrain::Mountain {
+            return;
+        }
+        let previous = self
+            .improvement(p)
+            .filter(|_| !self.is_improvement_pillaged(p));
+        if previous != active {
+            if let Some(kind) = previous {
+                self.mountain_changes.push((p, kind, false));
+            }
+            if let Some(kind) = active {
+                self.mountain_changes.push((p, kind, true));
+            }
+        }
+    }
+
     /// Annexation rebuilds capturable improvements for the new owner,
     /// clearing pillage only when the builder changes.
     pub(crate) fn annex(&mut self, p: PlotId, owner: PlayerId) {
@@ -244,6 +274,7 @@ impl Board {
         if self.improvement_owner[i] != owner
             && (self.improvement[i].is_some() || self.has_camp(p) || self.has_village(p))
         {
+            self.record_mountain_transition(p, self.improvement(p));
             self.improvement_owner[i] = owner;
             self.improvement_pillaged.remove(i);
         }
@@ -251,6 +282,7 @@ impl Board {
 
     pub(crate) fn clear_improvement(&mut self, p: PlotId) {
         self.outside_improvements.retain(|&id| id != p);
+        self.record_mountain_transition(p, None);
         self.improvement[p.index()] = ImprovementKind::NONE;
         self.improvement_owner[p.index()] = PlayerId::NONE;
         self.improvement_pillaged.remove(p.index());

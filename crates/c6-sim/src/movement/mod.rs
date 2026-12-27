@@ -14,6 +14,7 @@ pub mod infrastructure;
 pub(crate) mod navigation;
 pub(crate) mod ownership;
 pub(crate) mod placement;
+mod portal_area;
 mod profile;
 mod queue;
 pub mod search;

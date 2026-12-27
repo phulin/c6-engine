@@ -39,6 +39,7 @@ impl WorldMut<'_> {
     ) {
         let i = plot.index();
         let b = &mut self.state.board;
+        b.record_mountain_transition(plot, kind.is_some().then_some(kind));
         let territory = b.owner(plot);
         if let Some(old) = b.improvement_owner(plot).filter(|&p| Some(p) != territory) {
             b.outside_improvements.retain(|&id| id != plot);
@@ -60,6 +61,8 @@ impl WorldMut<'_> {
 
     pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
         let i = plot.index();
+        let active = self.state.board.improvement(plot).filter(|_| !pillaged);
+        self.state.board.record_mountain_transition(plot, active);
         if pillaged {
             if !self.state.board.is_improvement_pillaged(plot) {
                 self.pillage_incident(plot);

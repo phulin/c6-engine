@@ -417,14 +417,26 @@ impl Navigation {
         }
         if tunnels {
             self.land.invalidate();
-            self.connect_tunnels(g, &observer.unwrap_or(s.players().get(actor)?).discovered);
+            self.connect_tunnels(
+                r,
+                s,
+                &observer.unwrap_or(s.players().get(actor)?).discovered,
+                observer.map(|p| &p.visible),
+            );
         } else {
             self.portals.clear();
         }
         Some(())
     }
 
-    fn connect_tunnels(&mut self, g: &HexGeometry, discovered: &BitSet) {
+    fn connect_tunnels(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        discovered: &BitSet,
+        visible: Option<&BitSet>,
+    ) {
+        let g = s.board().geometry();
         let mut seen = std::mem::take(&mut self.seen);
         if seen.len() != self.tiles.len() {
             seen = BitSet::new(self.tiles.len());
@@ -436,38 +448,69 @@ impl Navigation {
             exits.clear();
         }
         let mut entrances = std::mem::take(&mut self.entrances);
-        for &start in &self.sources {
-            if !self.sites[start.index()].tunnel || !seen.insert(start.index()) {
+        use super::portal_area::{self, Terrain as Part};
+        let observed = self.view != Some(NavView::Actual);
+        let changes = || {
+            s.board().mountain_changes().filter(|&(p, k, _)| {
+                visible.is_none_or(|set| set.contains(p.index())) && r.improvement(k).tunnel
+            })
+        };
+        let mut areas = Vec::new();
+        for start in self
+            .sources
+            .iter()
+            .copied()
+            .filter(|p| self.sites[p.index()].tunnel)
+            .chain(changes().map(|(p, _, _)| p))
+        {
+            if !self.tiles[start.index()].mountain() {
                 continue;
             }
-            self.pending.push(start);
-            entrances.clear();
-            while let Some(p) = self.pending.pop() {
-                let site = self.sites[p.index()];
-                let entrance = site.tunnel;
-                for n in g.neighbors_raw(p) {
-                    if n.is_none() {
-                        continue;
+            portal_area::exits(
+                g,
+                start,
+                &mut seen,
+                &mut self.pending,
+                &mut entrances,
+                |p| {
+                    let tile = self.tiles[p.index()];
+                    if tile.water() || observed && !discovered.contains(p.index()) {
+                        Part::Other
+                    } else if tile.blocked() {
+                        Part::Barrier {
+                            mountain: tile.mountain(),
+                            tunnel: self.sites[p.index()].tunnel,
+                        }
+                    } else {
+                        Part::Entrance
                     }
-                    if self.tiles[n.index()].mountain() && seen.insert(n.index()) {
-                        self.pending.push(n);
-                    }
-                    if entrance && self.tiles[n.index()].tunnel_exit() {
-                        entrances.push(n);
-                    }
-                }
-            }
-            entrances.sort_unstable();
-            entrances.dedup();
+                },
+            );
+            areas.extend(self.pending.iter().map(|&p| (p, start)));
             for &p in &entrances {
                 for &n in &entrances {
                     if n != p && !g.is_adjacent(p, n) && discovered.contains(n.index()) {
-                        self.portals[p.index()].push(n);
+                        if !self.portals[p.index()].contains(&n) {
+                            self.portals[p.index()].push(n);
+                        }
                         self.max_span = self.max_span.max(g.distance(p, n));
                     }
                 }
             }
         }
+        self.pending.clear();
+        portal_area::order(
+            g,
+            changes().map(|(p, _, on)| (p, on)),
+            &areas,
+            |p| {
+                let tile = self.tiles[p.index()];
+                visible.is_none_or(|set| set.contains(p.index()))
+                    && !tile.water()
+                    && !tile.blocked()
+            },
+            &mut self.portals,
+        );
         self.entrances = entrances;
         self.seen = seen;
     }

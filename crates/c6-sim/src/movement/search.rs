@@ -11,6 +11,7 @@ use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, Unit};
 
+mod ordered;
 mod projection;
 use projection::Projection;
 
@@ -231,7 +232,8 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    Projected(PlotId, Option<(&'a [u16], bool)>, &'a [PlotId]),
+    Projected(PlotId, Option<(&'a [u16], bool)>),
+    Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate(PlotId, &'a [PlotId]),
     Frontier(&'a mut Frontiers),
@@ -351,18 +353,6 @@ impl Query<'_> {
         dir: usize,
     ) {
         let a = label.at;
-        if label.parent != NONE && self.nav.tile(a.plot).no_transit() {
-            return;
-        }
-        // Formation movement checks the *parent's* turn. This includes
-        // the edge out of a first-turn stop that requires a refill.
-        if a.turn == 0
-            && self.avoid.is_some_and(|(levels, water_only)| {
-                levels[to.index()] != 0 && (!water_only || self.nav.tile(to).water())
-            })
-        {
-            return;
-        }
         // Every arrival has a fixed surface on this tile. Skip backward
         // edges before decoding terrain if even a minimum step cannot improve
         // the existing exit-free arrival, now or after a refill.
@@ -387,6 +377,35 @@ impl Query<'_> {
             {
                 return;
             }
+        }
+        self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, dir, |next, _| {
+            s.insert::<SOLO>(self, next, id)
+        });
+    }
+
+    fn ignore_future(&self) -> bool {
+        self.projection.is_some_and(|p| p.future)
+    }
+
+    fn traverse<const SINGLE: bool, const SOLO: bool, const ORDERED: bool>(
+        &self,
+        a: Arrival,
+        initial: bool,
+        to: PlotId,
+        dir: usize,
+        mut accept: impl FnMut(Arrival, Mp),
+    ) {
+        if !initial && self.nav.tile(a.plot).no_transit() {
+            return;
+        }
+        // Formation movement checks the *parent's* turn. This includes
+        // the edge out of a first-turn stop that requires a refill.
+        if a.turn == 0
+            && self.avoid.is_some_and(|(levels, water_only)| {
+                levels[to.index()] != 0 && (!water_only || self.nav.tile(to).water())
+            })
+        {
+            return;
         }
         let tunnel = dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && self.nav.leaves_ship(to);
@@ -427,7 +446,7 @@ impl Query<'_> {
         }) else {
             return;
         };
-        let full = label.parent == NONE && self.fresh;
+        let full = initial && self.fresh;
         let cost = step.cost + a.exit_cost;
         let available = if split {
             a.land_remaining.unwrap()
@@ -440,7 +459,7 @@ impl Query<'_> {
         if after_first && now && a.turn == 0 {
             return;
         }
-        let can_stop = can_stop || self.projection.is_some() && a.turn > 0;
+        let can_stop = can_stop || self.ignore_future() && a.turn > 0;
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -466,7 +485,7 @@ impl Query<'_> {
                 exit_cost,
                 embarked: step.next_embarked,
                 tunnel,
-                can_stop: can_stop || self.projection.is_some() && turn > 0,
+                can_stop: can_stop || self.ignore_future() && turn > 0,
                 land_remaining: if detached {
                     None
                 } else {
@@ -490,10 +509,26 @@ impl Query<'_> {
                 return;
             }
             if can_stop || next.remaining > next.exit_cost {
-                s.insert::<SOLO>(self, next, id);
+                accept(
+                    next,
+                    if step.triggers_zoc {
+                        available
+                    } else {
+                        cost.min(available)
+                    },
+                );
             }
         }
-        if SINGLE || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+        if SINGLE || ORDERED && now || !a.can_stop || self.bound.is_some_and(|n| a.turn + 1 >= n) {
+            return;
+        }
+        if ORDERED && !available.is_zero() {
+            // An unaffordable step increments the arrival turn with
+            // zero MP. A voluntary end instead uses the partial node.
+            let next = arrive(a.turn + 1, Mp::ZERO, cost);
+            if next.can_stop {
+                accept(next, cost);
+            }
             return;
         }
         let refill = if split {
@@ -515,45 +550,20 @@ impl Query<'_> {
         }
         let next = arrive(a.turn + 1, refill, step.cost);
         if next.can_stop || next.remaining > next.exit_cost {
-            s.insert::<SOLO>(self, next, id);
+            accept(
+                next,
+                if step.triggers_zoc {
+                    refill
+                } else {
+                    step.cost.min(refill)
+                },
+            );
         }
     }
 }
 
-pub(super) fn commanders<'a>(
-    r: &'a CompiledRules,
-    state: &'a GameState,
-    u: &'a Unit,
-    view: NavView,
-) -> impl Iterator<Item = (usize, Option<PlotId>, u32)> + 'a {
-    std::iter::once(u)
-        .chain(
-            state
-                .escort_group(u.id)
-                .others(u.id)
-                .filter_map(move |id| state.units().get(id)),
-        )
-        .enumerate()
-        .flat_map(move |(index, m)| {
-            crate::progression::great_people::military::commanders(r, state, m)
-                .map(move |source| (index, source, 2))
-                .chain(
-                    crate::progression::religion::guru::sources(r, state, m)
-                        .filter(move |source| {
-                            source.is_none_or(|p| {
-                                view.observer().is_none_or(|viewer| {
-                                    state
-                                        .players()
-                                        .get(viewer)
-                                        .is_some_and(|player| player.visible.contains(p.index()))
-                                })
-                            })
-                        })
-                        .map(move |source| (index, source, 1)),
-                )
-        })
-}
-
+mod commanders;
+pub(super) use commanders::commanders;
 pub(super) fn run<const SINGLE: bool>(
     r: &CompiledRules,
     state: &GameState,
@@ -564,17 +574,30 @@ pub(super) fn run<const SINGLE: bool>(
     target: Target<'_>,
     limit: usize,
 ) -> bool {
+    let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
     let attack_reach = matches!(target, Target::AttackReach);
     let mut candidate = None;
+    let start = state.formation_plot(u);
     let (goal, bound, fields) = match target {
         Target::Candidate(goal, path) => {
             candidate = Some(path);
             (Some(goal), None, None)
         }
-        Target::Projected(p, exposure, hint) => {
-            if exposure.is_some_and(|(e, _)| e.len() != state.board().plot_count()) {
+        Target::Projected(p, _) | Target::Explore(p, ..) => {
+            let (explore, avoid_hostile, future) = match target {
+                Target::Projected(_, exposure) => {
+                    avoid = exposure;
+                    (false, false, true)
+                }
+                Target::Explore(_, avoid_territory, allow_future, exposure) => {
+                    avoid = exposure.map(|e| (e, false));
+                    (true, avoid_territory, allow_future)
+                }
+                _ => unreachable!(),
+            };
+            if avoid.is_some_and(|(e, _)| e.len() != state.board().plot_count()) {
                 return false;
             }
             let Some(player) = state.players().get(u.owner) else {
@@ -582,12 +605,15 @@ pub(super) fn run<const SINGLE: bool>(
             };
             projection = Some(Projection {
                 visible: &player.visible,
-                origin: u.plot,
+                origin: start,
+                future,
             });
-            avoid = exposure;
-            if !hint.is_empty() {
-                candidate = Some(hint);
-            }
+            mode = Some(ordered::Mode {
+                revealed: &player.discovered,
+                explore,
+                avoid_hostile,
+                prefer_land: r.unit(u.kind).domain == c6_rules::Domain::Land,
+            });
             (Some(p), None, None)
         }
         Target::Restricted(p, levels, water_only) => {
@@ -604,7 +630,6 @@ pub(super) fn run<const SINGLE: bool>(
         #[cfg(test)]
         Target::ExhaustiveFrontier => (None, None, None),
     };
-    let start = state.formation_plot(u);
     let geom = state.board().geometry();
     if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
         return false;
@@ -713,11 +738,11 @@ pub(super) fn run<const SINGLE: bool>(
     let capacity = maximum
         .max(remaining)
         .max(land_remaining.unwrap_or(Mp::ZERO));
+    if let Some(mode) = mode {
+        return ordered::walk(&q, s, origin, mode);
+    }
     if candidate.is_some() && (nav.has_portals() || q.min_edge == 0) {
-        if projection.is_none() {
-            return false;
-        }
-        candidate = None;
+        return false;
     }
     // The validated path is optimal if it attains the relaxed lower bound.
     // Packed priorities include a tie field, not part of the arrival cost.
@@ -731,7 +756,7 @@ pub(super) fn run<const SINGLE: bool>(
             return true;
         }
     }
-    if candidate.is_some() && projection.is_none() {
+    if candidate.is_some() {
         return false;
     }
     // A single A* pass breaks ties deterministically by known cost and

@@ -938,3 +938,6 @@ mod bounds;
 
 #[path = "navigation/tunnels.rs"]
 mod tunnels;
+
+#[path = "navigation/weighted.rs"]
+mod weighted;

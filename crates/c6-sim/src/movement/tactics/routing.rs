@@ -114,20 +114,37 @@ impl<'a> SpatialQueries<'a> {
         unit: UnitId,
         goal: PlotId,
         exposure: Option<(&[u16], bool)>,
-        hint: &[PlotId],
+        _hint: &[PlotId],
     ) -> Option<&[Arrival]> {
-        if goal.index() >= self.state.board().plot_count() {
-            return None;
-        }
-        let u = self.own(unit)?;
-        let hint = if hint.last() == Some(&goal)
-            && self.state.board().geometry().distance(u.plot, goal) as usize == hint.len()
-        {
-            hint
-        } else {
-            &[]
-        };
-        self.route_with_policy(unit, Target::Projected(goal, exposure, hint))
+        // A geometric hint cannot certify a weighted route or its ties.
+        self.route_with_policy(unit, Target::Projected(goal, exposure))
+    }
+
+    /// Formation exploration (0x40). Unknown terrain uses the actor's
+    /// exploration assumptions, never the actual tiles.
+    pub fn exploration_route(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        avoid_enemy_territory: bool,
+        ignore_future_blockers: bool,
+    ) -> Option<&[Arrival]> {
+        let automated = self
+            .state
+            .players()
+            .get(self.actor)?
+            .human_difficulty
+            .is_some();
+        let danger = automated.then(|| self.observed_influence());
+        self.route_with_policy(
+            unit,
+            Target::Explore(
+                goal,
+                avoid_enemy_territory,
+                ignore_future_blockers,
+                danger.as_deref(),
+            ),
+        )
     }
 
     fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {
@@ -136,13 +153,33 @@ impl<'a> SpatialQueries<'a> {
         self.last_path = None;
         let u = self.own(unit)?;
         self.observe();
+        // Never overwrite the journal-backed observed batch with
+        // assumed terrain while looking beyond the current frontier.
+        let mut exploration;
+        let (nav, view) = if let Target::Explore(goal, ..) = target
+            && goal.index() < self.state.board().plot_count()
+            && !self
+                .state
+                .players()
+                .get(self.actor)?
+                .discovered
+                .contains(goal.index())
+        {
+            exploration = Navigation::default();
+            (
+                &mut exploration,
+                NavView::Explore(self.actor, self.rules.unit(u.kind).domain),
+            )
+        } else {
+            (&mut self.scratch.nav, NavView::Observed(self.actor))
+        };
         if !search::run::<false>(
             self.rules,
             self.state,
-            &mut self.scratch.nav,
+            nav,
             &mut self.scratch.paths,
             u,
-            NavView::Observed(self.actor),
+            view,
             target,
             usize::MAX,
         ) {

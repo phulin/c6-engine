@@ -76,7 +76,14 @@ fn destination(
         }
     }
     if best.is_some() || pass.pass != 0 {
-        return best;
+        return best
+            .and_then(|goal| routes.explore(q, v, u, goal))
+            .and_then(|path| {
+                path.iter()
+                    .rev()
+                    .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
+            })
+            .map(|a| a.plot);
     }
     // Homeland breaks ties between unrevealed targets by ascending map
     // index, not movement cost. Use known staging plots: region membership,
@@ -104,7 +111,7 @@ fn destination(
             if p.is_none() || !v.is_discovered(p) || !valid(p) {
                 continue;
             }
-            if let Some(to) = routes.path(q, u, Some(p)).and_then(|path| {
+            if let Some(to) = routes.explore(q, v, u, p).and_then(|path| {
                 path.iter()
                     .rev()
                     .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
@@ -122,10 +129,14 @@ fn destination(
             return Some(to.plot);
         }
     }
-    if fallback.is_some() {
-        q.reach(u.id, 1);
-    }
     fallback
+        .and_then(|goal| routes.explore(q, v, u, goal))
+        .and_then(|path| {
+            path.iter()
+                .rev()
+                .find(|a| a.turn == 0 && a.can_stop && valid(a.plot))
+        })
+        .map(|a| a.plot)
 }
 
 impl MinorSeat {
@@ -169,9 +180,11 @@ impl MinorSeat {
                 &occupied,
             );
             reserved.forbidden.push(u.plot);
-            if let Some(to) = goal {
+            if let Some(to) = goal
+                && let Some(path) = q.take_path_to(id, to)
+            {
                 self.activation
-                    .queue_path(v, &mut q, u, to, &mut reserved.forbidden);
+                    .queue_arrivals(v, u, path, &mut reserved.forbidden);
             }
         }
         *scratch = q.into_scratch(Some(danger));
