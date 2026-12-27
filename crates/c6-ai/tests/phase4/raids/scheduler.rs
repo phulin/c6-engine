@@ -202,7 +202,8 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
             if seat.operations.iter().any(|op| {
                 matches!(
                     op,
-                    NpcOperation::Garrison { .. } | NpcOperation::Relief { .. }
+                    NpcOperation::DefendHome { units, .. } | NpcOperation::Relief { units, .. }
+                        if !units.is_empty()
                 )
             }) && !guards.contains(&actor)
             {

@@ -359,6 +359,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
     let mut growths = [0; 2];
     let mut expansions = [0; 2];
     let mut trained = [0; 2];
+    let mut settler_completed = [false; 2];
     let mut checkpoint = 0;
     let mut previous: [Option<(u16, i64, i64, u16, Option<u32>)>; 2] = [None; 2];
     let (_, i) = stock_rules();
@@ -386,13 +387,26 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                         assert_eq!(c.population, pop + 1);
                     }
                     if c.population == pop && rate.change_q8 == change && change >= 0 {
-                        assert_eq!(stored, bank + change * TICK, "turn {} player {k}", v.turn());
+                        // A settler can consume a citizen before growth restores
+                        // the starting population in the same activation.
+                        let spent = if settler_completed[k] {
+                            i64::from(economy::food_threshold_hundredths(pop - 1)) * CENT
+                        } else {
+                            0
+                        };
+                        assert_eq!(
+                            stored,
+                            bank + change * TICK - spent,
+                            "turn {} player {k}",
+                            v.turn()
+                        );
                         checks[k] += 1;
                     }
                 }
             }
             let cmd = direct(&v, &mut rng);
             if cmd == Command::EndTurn {
+                settler_completed[k] = false;
                 let c = v.own_city(city).unwrap();
                 let f = v.city_growth(city).unwrap();
                 let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
@@ -415,6 +429,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
             {
                 let owner = sim.state().cities().get(city).unwrap().owner;
                 trained[owner.index()] += 1;
+                settler_completed[owner.index()] = true;
             }
         }
         if sim.state().turn() >= [10, 25, 45, u32::MAX][checkpoint] {

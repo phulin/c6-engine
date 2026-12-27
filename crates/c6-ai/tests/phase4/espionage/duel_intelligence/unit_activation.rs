@@ -115,7 +115,7 @@ fn travel_returns_in_departure_order_but_operations_walk_reused_slots() {
 #[test]
 fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
     let (r, ids) = stock_rules();
-    for (actor, host) in [(A, B), (B, A)] {
+    for (actor, host, held) in [(A, B, false), (B, A, false), (A, B, true), (B, A, true)] {
         let mut state = setup();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
@@ -178,7 +178,9 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
         for id in [early, late] {
             w.edit_unit(id, |u| {
                 u.xp = u.xp_for_next_level();
-                u.movement = MovementPoints::ZERO;
+                if held {
+                    u.movement = MovementPoints::ZERO;
+                }
                 u.attacks_remaining = 0;
             });
         }
@@ -245,11 +247,14 @@ fn partisan_spawn_interrupts_later_alert_before_it_can_gain_defense() {
                 .units_at(enemy)
                 .any(|id| sim.state().units().get(id).unwrap().owner == barb)
         );
-        for (id, defense) in [(early, 1), (late, 0)] {
+        // Active alerts update in instance order, but a held order must
+        // pass CanStart again after all spies have resolved.
+        let defenses = if held { [0, 0] } else { [2, 1] };
+        for (id, defense) in [early, late].into_iter().zip(defenses) {
             let u = sim.state().units().get(id).unwrap();
             assert!(u.can_promote());
             assert_eq!(u.standing_order, StandingOrder::None);
-            assert_eq!(u.fortified_turns, defense);
+            assert_eq!(u.fortified_turns, defense, "{actor:?} {id:?} held={held}");
             assert_eq!(u.attacks_remaining, 1);
             assert_eq!(u.movement, MovementPoints::from_whole(2));
         }

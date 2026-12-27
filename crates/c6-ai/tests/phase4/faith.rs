@@ -429,9 +429,11 @@ fn martyr_relic_uses_a_venue_and_reliquaries_scales_its_output() {
         .unwrap()
         .kind;
     let mut branch = sim.snapshot();
-    branch
-        .world_mut(&mut DeltaLog::new())
-        .complete_wonder(basil, capital, plot(18));
+    let mut log = DeltaLog::new();
+    let mut w = branch.world_mut(&mut log);
+    w.complete_wonder(basil, capital, plot(18));
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
     let mut branch = Simulator::from_snapshot(branch).with_runtime_verification(true);
     branch
         .execute(

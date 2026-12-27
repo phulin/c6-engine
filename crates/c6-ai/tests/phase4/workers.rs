@@ -190,15 +190,24 @@ fn resume(
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
-// Clearing a site can now finish a city-state recruit. Its first
-// garrison order precedes worker orders on the resumed activation.
+// Clearing a site can finish a recruit. Its field orders or garrison
+// assignment precede the builder on the resumed activation.
 fn after_clearing(sim: &mut Simulator, ai: &mut NpcDriver, builder: UnitId) -> Command {
-    let command = step(sim, ai);
-    if let Command::Movement(MovementOrder::FortifyUnit { unit }) = command {
-        assert_ne!(unit, builder);
-        return step(sim, ai);
+    for _ in 0..4 {
+        let command = step(sim, ai);
+        match command {
+            Command::Movement(
+                MovementOrder::FortifyUnit { unit }
+                | MovementOrder::MoveVia { unit, .. }
+                | MovementOrder::MoveUnit { unit, .. },
+            ) if unit != builder => {
+                let recruit = sim.state().units().get(unit).unwrap();
+                assert!(sim.rules().unit(recruit.kind).is_combat());
+            }
+            _ => return command,
+        }
     }
-    command
+    panic!("recruits did not yield to the reserved builder")
 }
 
 #[test]
