@@ -239,7 +239,6 @@ pub(super) fn declare_agreed(
     }
     expand(rules, ids, w, a, b, cause, events);
     align_minors(rules, w, events);
-    super::levy::settle_with_rules(rules, w);
 }
 
 /// Emergency declarations override normal eligibility. The Congress
@@ -467,10 +466,31 @@ pub(crate) fn align_minors(
                     finish(rules, w, minor, opponent, patron == Some(old), events);
                 }
             }
-            if kind == PlayerKind::Major {
-                crate::movement::borders::minor(rules, w, minor, patron);
+        }
+    }
+    // UpdateSuzerain closes the former patron's borders, then recalls
+    // the cohort before the replacement declares any wars. A returned
+    // unit in the old patron's territory must face that declaration as
+    // a minor unit. Finish both peace passes before consulting war masks
+    // for new sponsors, even when several patrons changed together.
+    for i in 0..w.state().players().slot_count() {
+        let minor = PlayerId::from_index(i);
+        if living_minor(w.state(), minor) {
+            crate::movement::borders::minor(rules, w, minor, w.state().suzerain(minor));
+        }
+    }
+    if !w.state().diplomacy().levies().is_empty() {
+        super::levy::settle_with_rules(rules, w);
+    }
+    for kind in [PlayerKind::Major, PlayerKind::CityState] {
+        for i in 0..w.state().players().slot_count() {
+            let minor = PlayerId::from_index(i);
+            if !living_minor(w.state(), minor) {
+                continue;
             }
-            let Some(patron) = patron else { continue };
+            let Some(patron) = w.state().suzerain(minor) else {
+                continue;
+            };
             let inherited = w.state().diplomacy().war_mask(patron);
             for raw in inherited.iter_ones() {
                 let opponent = PlayerId::from_index(raw);

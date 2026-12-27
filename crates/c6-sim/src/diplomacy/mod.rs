@@ -65,7 +65,6 @@ pub fn can_send_envoy(
 pub fn apply_send_envoy(world: &mut WorldMut<'_>, actor: PlayerId, city_state: PlayerId) {
     send_envoy(c6_rules::stock_rules().0, world, actor, city_state);
     war::align_minors(c6_rules::stock_rules().0, world, &mut Vec::new());
-    levy::settle(world);
 }
 
 pub(crate) fn send_envoy(
@@ -110,32 +109,35 @@ fn grant_envoy(
             &crate::modifiers::EvalContext::for_player(actor),
         )
     };
-    // Rival-government eligibility observes the first-token bonus, but
-    // history compares the lead before and after the entire grant.
-    let before = influence::Influence::before(s, city_state, actor);
+    // XP2 changes the real delegation separately for each applicable
+    // bonus. An earlier grant can change the rival, convert the capital
+    // or complete a quest before the next requirement is evaluated.
     if s.diplomacy().get(actor, city_state).envoys_sent == 0 {
         let first = bonus(s, c6_rules::Channel::FirstEnvoyBonus);
         if first > 0 {
-            world.add_envoys(actor, city_state, first as u16);
+            influence::grant(rules, world, actor, city_state, first as u16);
         }
     }
     let s = world.state();
-    let mut sent = 1;
     if let Some(rival) = s.suzerain(city_state)
         && rival != actor
         && s.players().get(rival).map(|p| p.government)
             != s.players().get(actor).map(|p| p.government)
     {
-        sent += bonus(s, c6_rules::Channel::RivalEnvoyBonus);
-    }
-    let religious_bonus = bonus(s, c6_rules::Channel::SameReligionEnvoyBonus);
-    if religious_bonus != 0 {
-        let majority = |id| crate::progression::culture::majority_religion(s, s.players().get(id)?);
-        if majority(actor).is_some_and(|religion| majority(city_state) == Some(religion)) {
-            sent += religious_bonus;
+        let extra = bonus(s, c6_rules::Channel::RivalEnvoyBonus);
+        if extra > 0 {
+            influence::grant(rules, world, actor, city_state, extra as u16);
         }
     }
-    world.add_envoys(actor, city_state, sent as u16);
+    let s = world.state();
+    let religious_bonus = bonus(s, c6_rules::Channel::SameReligionEnvoyBonus);
+    if religious_bonus > 0 {
+        let majority = |id| crate::progression::culture::majority_religion(s, s.players().get(id)?);
+        if majority(actor).is_some_and(|religion| majority(city_state) == Some(religion)) {
+            influence::grant(rules, world, actor, city_state, religious_bonus as u16);
+        }
+    }
+    influence::grant(rules, world, actor, city_state, 1);
     let s = world.state();
     let lead = s.effective_envoys(actor, city_state);
     if lead >= s.most_envoys(city_state) {
@@ -146,8 +148,6 @@ fn grant_envoy(
             Some(city_state),
         );
     }
-    before.resolve(rules, world, actor);
-    crate::progression::religion::benefits::on_envoy(rules, world, actor, city_state);
 }
 
 /// Stock rules convenience entry point.

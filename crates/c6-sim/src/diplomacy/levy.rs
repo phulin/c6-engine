@@ -33,7 +33,6 @@ pub fn cost(
     let minor = state.players().get(city_state)?;
     if !minor.alive
         || minor.kind != PlayerKind::CityState
-        || !state.diplomacy().has_met(actor, city_state)
         || state.is_at_war(actor, city_state)
         || state.suzerain(city_state) != Some(actor)
         || state

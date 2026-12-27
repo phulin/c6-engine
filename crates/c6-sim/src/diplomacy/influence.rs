@@ -9,6 +9,7 @@ pub(crate) struct Influence {
     minor: PlayerId,
     previous: Option<PlayerId>,
     tokens: i32,
+    sent: u16,
 }
 impl Influence {
     pub(crate) fn before(s: &GameState, minor: PlayerId, actor: PlayerId) -> Self {
@@ -16,6 +17,7 @@ impl Influence {
             minor,
             previous: s.suzerain(minor),
             tokens: s.effective_envoys(actor, minor),
+            sent: s.diplomacy().get(actor, minor).envoys_sent,
         }
     }
 
@@ -40,6 +42,7 @@ impl Influence {
             minor,
             previous,
             tokens,
+            sent,
         } = self;
         let s = w.state();
         if !s
@@ -53,7 +56,15 @@ impl Influence {
         {
             return;
         }
-        if s.effective_envoys(actor, minor) > tokens {
+        // SetTokensReceived applies the founder's pressure once per real
+        // count change, even on token loss. Virtual postings and changes
+        // to the Puppeteer multiplier dispatch no religious pressure.
+        let real_change = s.diplomacy().get(actor, minor).envoys_sent != sent;
+        let gained = s.effective_envoys(actor, minor) > tokens;
+        if real_change {
+            crate::progression::religion::benefits::on_envoy(r, w, actor, minor);
+        }
+        if gained {
             crate::economy::borders::influence(r, w, minor);
         }
         let s = w.state();

@@ -1,6 +1,6 @@
 //! XP2 EmergencyAlliances, incidents, membership and hostile objectives.
 use super::*;
-use crate::diplomacy::{levy, war};
+use crate::diplomacy::war;
 use c6_core::{CityId, EntityId, ReligionId, UnitId};
 use c6_state::{PlayerKind, congress::EmergencyReward};
 mod ranking;
@@ -170,7 +170,6 @@ pub(super) fn activate(
         }
     }
     war::align_minors(r, w, events);
-    levy::settle_with_rules(r, w);
 }
 
 /// A second emergency can keep a pair's shared sight and access alive.

@@ -191,3 +191,5 @@ fn virtual_envoys_defend_and_defeat_removes_current_but_not_historical_influence
     assert_eq!(w.state().most_envoys(BOLOGNA), 1);
     assert_eq!(defense(&w), before - 2);
 }
+
+mod patrons;
