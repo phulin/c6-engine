@@ -1,6 +1,6 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
-mod income;
+pub(super) mod income;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{diplomacy, economy, lifecycle, modifiers, movement, progression, visibility};
@@ -104,11 +104,7 @@ impl Simulator {
         // Construction, repair, ownership and suzerainty changes can all
         // satisfy the same requirement, including on the first loaded action.
         if !self.reconciled || self.deltas.dirty().has(DirtyMask::AMENITIES) {
-            diplomacy::influence::nalanda(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                events,
-            );
+            diplomacy::influence::nalanda(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         }
         // 3. Reconcile luxury amenities ONLY if amenities dirty bit fired.
         if self.deltas.dirty().has(DirtyMask::AMENITIES) {
@@ -127,6 +123,7 @@ impl Simulator {
             .invalidate_waypoints();
         self.reconciled = self.state.pending_capture().is_none();
 
+        income::report_research(&mut self.state.world_mut(&mut self.deltas), events);
         // 6. Victory check.
         if let Some(v) = lifecycle::action_victory(&self.state, lost_major) {
             if self.state.pending_capture().is_some() {
@@ -651,6 +648,7 @@ impl Simulator {
                 economy::allocate_luxuries(&self.rules, &mut world, actor);
                 economy::power::military_upkeep(&self.rules, &mut world, actor);
             }
+            income::report_research(&mut self.state.world_mut(&mut self.deltas), events);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
             self.publish_claim(events);
@@ -686,6 +684,7 @@ impl Simulator {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
+                income::report_research(&mut world, events);
                 let yields = if completed.is_some()
                     || before != world.state().cities().get(cid).map(changes)
                 {

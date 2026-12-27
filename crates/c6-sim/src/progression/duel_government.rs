@@ -321,3 +321,70 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.strategic_amount(i.iron), r.resource(i.iron).extraction);
 }
+
+#[test]
+fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
+    use c6_state::{ProductionItem, ProductionOrder, WonderSite};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = settle_qin(&mut w);
+    let c = w.state().cities().get(city).unwrap();
+    let b = w.state().board();
+    let plot = *c
+        .territory
+        .iter()
+        .find(|&&at| at != c.plot && b.is_passable_land(at) && !b.has_structure(at))
+        .unwrap();
+    w.set_terrain(plot, c6_rules::Terrain::Desert, false);
+    w.set_feature(plot, c6_rules::Feature::None);
+    let kind = i.pyramids;
+    let item = ProductionItem::Wonder { kind, plot };
+    let cost = r.wonder(kind).cost * 100;
+    w.place_wonder_site(WonderSite {
+        city,
+        kind,
+        plot,
+        connections: [None; 2],
+    });
+    w.edit_city(city, |c| {
+        c.queue = vec![ProductionOrder {
+            item,
+            cost,
+            progress: cost - 3300,
+            fraction: 0,
+        }]
+    });
+    let unit = crate::world::spawn_unit(r, &mut w, QIN, i.builder, plot, None);
+    w.edit_unit(unit, |u| u.charges = 1);
+    w.set_active_player(QIN);
+    w.player_mut(QIN).unwrap().insert_tech(i.masonry);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let report = sim
+        .execute(
+            QIN,
+            Command::Unit(crate::UnitOrder::WonderProduction { unit }),
+        )
+        .unwrap();
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::ProductionCompleted { city, item })
+    );
+    let old = sim.state().units().get(unit).unwrap();
+    assert!(old.movement.is_zero());
+    assert_eq!(old.charges, 1);
+    let builders: Vec<_> = sim
+        .state()
+        .units()
+        .iter()
+        .filter(|(id, u)| *id != unit && u.owner == QIN && u.kind == i.builder)
+        .map(|(_, u)| u.charges)
+        .collect();
+    assert_eq!(builders, [5]);
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().production_overflow,
+        0
+    );
+}

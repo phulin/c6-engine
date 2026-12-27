@@ -6,6 +6,18 @@ use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ResearchCompletion {
+    Technology {
+        player: PlayerId,
+        tech: c6_core::TechKind,
+    },
+    Civic {
+        player: PlayerId,
+        civic: c6_core::CivicKind,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
     OrderChanged {
         unit: UnitId,
@@ -47,6 +59,7 @@ pub enum Delta {
     },
     GreatPeopleChanged,
     ResearchTreeChanged,
+    ResearchCompleted(ResearchCompletion),
     FreshWaterChanged,
     TreasuryChanged {
         player: PlayerId,
@@ -205,6 +218,7 @@ pub struct DeltaLog {
     spatial_cursor: usize,
     sight_cursor: usize,
     arrival_cursor: usize,
+    first_completion: Option<usize>,
     dirty: DirtyMask,
 }
 
@@ -217,6 +231,9 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
+            Delta::ResearchCompleted(_) => {
+                self.first_completion.get_or_insert(self.entries.len());
+            }
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageClaimed { .. } => self.dirty.set(DirtyMask::SITE_REWARD),
@@ -288,6 +305,16 @@ impl DeltaLog {
         &self.entries[start..]
     }
 
+    pub(crate) fn take_research_completions(
+        &mut self,
+    ) -> impl Iterator<Item = ResearchCompletion> + '_ {
+        let start = self.first_completion.take().unwrap_or(self.entries.len());
+        self.entries[start..].iter().filter_map(|&d| match d {
+            Delta::ResearchCompleted(item) => Some(item),
+            _ => None,
+        })
+    }
+
     /// Consume one spawn, ownership transfer or move in command order.
     /// Advance before returning so the caller may append new arrivals
     /// (such as a teleport) while handling this one. Independent of sight
@@ -338,6 +365,7 @@ impl DeltaLog {
         self.spatial_cursor = 0;
         self.sight_cursor = 0;
         self.arrival_cursor = 0;
+        self.first_completion = None;
         self.dirty.clear();
     }
 }

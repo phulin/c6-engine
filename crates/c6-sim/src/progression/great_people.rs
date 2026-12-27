@@ -594,8 +594,8 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
                 change_points(rules, w, actor, class, refund - spendable * 100);
                 let mut p = w.player_mut(actor).unwrap();
                 match currency {
-                    Currency::Gold => *p.gold_mut() -= payment,
-                    Currency::Faith => *p.faith_mut() -= payment,
+                    Currency::Gold => p.change_gold(-payment),
+                    Currency::Faith => p.change_faith(-payment),
                 }
             }
         }

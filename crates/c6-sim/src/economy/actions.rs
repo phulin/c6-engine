@@ -184,7 +184,7 @@ pub fn apply_upgrade(
 ) -> UnitId {
     let new_def = rules.unit(plan.next_kind);
     if let Some(mut p) = world.player_mut(actor) {
-        *p.gold_mut() -= plan.gold_cost_hundredths;
+        p.change_gold(-plan.gold_cost_hundredths);
         if let Some((rk, amt)) = plan.resource {
             p.strategic_stock_mut()[rk.index()] -= amt;
         }
@@ -481,7 +481,10 @@ pub fn apply_pillage(
         world.edit_tribe(id, |t| t.raid_score += 5);
     }
     if plan.bonus_faith > 0 {
-        *world.player_mut(actor).unwrap().faith_mut() += i64::from(plan.bonus_faith) * 100;
+        world
+            .player_mut(actor)
+            .unwrap()
+            .change_faith(i64::from(plan.bonus_faith) * 100);
     }
     let event = award(rules, world, actor, plan.plunder, plan.amount);
     if let Some((kind, n)) = plan.additional {
@@ -499,8 +502,8 @@ fn award(
 ) -> Option<crate::GameEvent> {
     let gain = n * 100;
     match kind {
-        PlunderKind::Gold => *world.player_mut(actor)?.gold_mut() += i64::from(gain),
-        PlunderKind::Faith => *world.player_mut(actor)?.faith_mut() += i64::from(gain),
+        PlunderKind::Gold => world.player_mut(actor)?.change_gold(i64::from(gain)),
+        PlunderKind::Faith => world.player_mut(actor)?.change_faith(i64::from(gain)),
         PlunderKind::Science => {
             return crate::progression::instant_science(rules, world, actor, gain).map(|tech| {
                 crate::GameEvent::TechCompleted {
@@ -822,8 +825,8 @@ pub fn apply_builder_action(
         super::consume_builder_charge(world, plan.builder);
     }
     if let Some(mut p) = world.player_mut(actor) {
-        *p.gold_mut() = p.gold.saturating_add(plan.yields.gold as i64);
-        *p.faith_mut() = p.faith.saturating_add(plan.yields.faith as i64);
+        p.change_gold(i64::from(plan.yields.gold));
+        p.change_faith(i64::from(plan.yields.faith));
     }
     let finished = if plan.yields.production > 0 {
         super::credit_production(rules, world, runtime, plan.city, plan.yields.production)

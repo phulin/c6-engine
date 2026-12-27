@@ -157,11 +157,7 @@ pub(super) fn levied(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
 
 /// The permanent Nalanda modifier tests current ownership of an intact
 /// Mahavihara. A suzerain can inherit one instead of building it.
-pub(crate) fn nalanda(
-    r: &c6_rules::CompiledRules,
-    w: &mut c6_state::WorldMut<'_>,
-    events: &mut Vec<crate::GameEvent>,
-) {
+pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut c6_state::WorldMut<'_>) {
     use c6_rules::CityState::Nalanda;
     let s = w.state();
 
@@ -203,12 +199,7 @@ pub(crate) fn nalanda(
             p.attach_nalanda_reward();
         }
         if grant && p.claim_nalanda_technology() {
-            crate::progression::grant_random_technologies(r, w, actor, 1, |tech| {
-                events.push(crate::GameEvent::TechCompleted {
-                    player: actor,
-                    tech,
-                });
-            });
+            crate::progression::grant_random_technologies(r, w, actor, 1);
         }
     }
 }

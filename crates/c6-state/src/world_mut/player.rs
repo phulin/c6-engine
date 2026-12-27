@@ -1,6 +1,7 @@
 //! Explicit player writes. Read access can borrow the whole player, but
 //! identity, rosters and sight never escape as mutable references.
 use super::{Delta, DeltaLog, Player, PlayerId, WorldMut};
+use crate::delta::ResearchCompletion;
 use c6_core::{
     BeliefId, BitMask64, BitMask128, BitMask192, CityId, CivicKind, GovernmentKind, PlotId,
     PolicyKind, ReligionId, ResourceKind, TechKind,
@@ -16,6 +17,12 @@ pub struct PlayerEdit<'a> {
 }
 
 impl WorldMut<'_> {
+    /// Consume the newly completed research in grant order, including
+    /// repeated Future items and boosts triggered in the other tree.
+    pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {
+        self.deltas.take_research_completions()
+    }
+
     pub fn set_research(&mut self, tree: crate::research::Research) {
         self.state.research = Some(tree);
         self.deltas.push(Delta::ResearchTreeChanged);
@@ -243,6 +250,24 @@ impl PlayerEdit<'_> {
             self.research_changed();
         }
     }
+    /// A completion is distinct from setting known research during setup.
+    pub fn complete_tech(&mut self, kind: TechKind) {
+        self.insert_tech(kind);
+        self.log
+            .push(Delta::ResearchCompleted(ResearchCompletion::Technology {
+                player: self.player.id,
+                tech: kind,
+            }));
+    }
+    pub fn complete_civic(&mut self, kind: CivicKind) {
+        self.insert_civic(kind);
+        self.log
+            .push(Delta::ResearchCompleted(ResearchCompletion::Civic {
+                player: self.player.id,
+                civic: kind,
+            }));
+    }
+
     pub fn insert_tech(&mut self, kind: TechKind) -> bool {
         let index = kind.index();
         let changed = self.player.techs.insert(index);
@@ -525,6 +550,19 @@ impl PlayerEdit<'_> {
     pub fn set_civic_progress_precise(&mut self, i: usize, n: i64) {
         self.player.civic_progress[i] = n.div_euclid(64) as i32;
         self.player.income_fractions.civic[i] = n.rem_euclid(64) as u8;
+    }
+    /// Add or spend hundredths without resetting the balance's fractional carry.
+    pub fn change_gold(&mut self, cents: i64) {
+        self.set_gold_precise(crate::income::balance_after(
+            self.gold_precise(),
+            cents.saturating_mul(crate::income::CENT),
+        ));
+    }
+    pub fn change_faith(&mut self, cents: i64) {
+        self.set_faith_precise(crate::income::balance_after(
+            self.faith_precise(),
+            cents.saturating_mul(crate::income::CENT),
+        ));
     }
     pub fn set_gold(&mut self, n: i64) {
         self.player.gold = n;

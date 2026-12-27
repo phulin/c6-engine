@@ -474,3 +474,5 @@ mod engineers;
 mod mausoleum;
 #[path = "great_people/military.rs"]
 mod military;
+#[path = "great_people/wonder_rewards.rs"]
+mod wonder_rewards;

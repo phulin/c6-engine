@@ -149,9 +149,14 @@ pub(super) fn reward(
                 progression::boosts::inspirations(rules, world, owner, era, era, Some(1));
             }
             EurekasThrough(era) => {
-                for t in rules.techs.iter().filter(|t| t.era <= era) {
-                    progression::boost_tech(rules, world, owner, t.kind);
-                }
+                progression::boosts::eurekas(
+                    rules,
+                    world,
+                    owner,
+                    c6_rules::Era::Ancient,
+                    era,
+                    None,
+                );
             }
             FreeResearch { civic, count } => grant_research(rules, world, owner, civic, count),
         }
@@ -183,7 +188,7 @@ fn grant_research(
         }
         progression::expire_policies(r, w, owner);
     } else {
-        progression::grant_random_technologies(r, w, owner, count, |_| {});
+        progression::grant_random_technologies(r, w, owner, count);
     }
 }
 

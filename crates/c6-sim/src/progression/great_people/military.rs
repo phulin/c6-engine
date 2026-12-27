@@ -1,5 +1,5 @@
 //! Active commanders and effects attached to a particular military unit.
-use crate::{GameEvent, SimRuntime, economy, modifiers, progression, world};
+use crate::{SimRuntime, economy, modifiers, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, Era, GreatPersonClass as Class, UnitClass, great_people::actions::Reinforcement,
@@ -113,19 +113,4 @@ pub(super) fn reinforce(
         u.embarked = embarked;
     });
     economy::construction::record_training(r, w, owner, def.kind);
-}
-
-pub(super) fn technologies(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    actor: PlayerId,
-    n: u8,
-    events: &mut Vec<GameEvent>,
-) {
-    progression::grant_random_technologies(r, w, actor, n, |tech| {
-        events.push(GameEvent::TechCompleted {
-            player: actor,
-            tech,
-        });
-    });
 }

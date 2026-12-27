@@ -1,6 +1,6 @@
 //! XP2 coastal raids target a neighboring land plot without moving the ship.
 use super::actions::{self, PillagePlan};
-use crate::{GameEvent, SimRuntime, modifiers, movement, world::activate_site};
+use crate::{SimRuntime, modifiers, movement, world::activate_site};
 use c6_core::EntityId;
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, FormationClass, RuleFlag};
@@ -137,12 +137,7 @@ fn raidable_tile(
 }
 
 impl Plan {
-    pub(crate) fn apply(
-        self,
-        r: &CompiledRules,
-        w: &mut WorldMut<'_>,
-        events: &mut Vec<GameEvent>,
-    ) {
+    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
         let Self {
             player,
             unit,
@@ -170,7 +165,9 @@ impl Plan {
                     w.set_improvement_pillaged(plot, true);
                 }
             }
-            Target::Pillage(plan) => events.extend(actions::apply_pillage(r, w, player, plan)),
+            Target::Pillage(plan) => {
+                actions::apply_pillage(r, w, player, plan);
+            }
         }
         if matches!(target, Target::Site | Target::Pillage(_))
             && bonus > 0

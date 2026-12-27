@@ -121,6 +121,10 @@ impl Simulator {
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            super::turn::income::report_research(
+                &mut self.state.world_mut(&mut self.deltas),
+                &mut events,
+            );
             self.deltas.clear();
         } else {
             self.settle_after_action(&mut events);

@@ -70,10 +70,16 @@ pub(crate) fn grant_exact_in_city(
     };
     let owner = city.owner;
     let def = rules.unit(kind);
-    let origin = (!def.tracks_religion()
-        && def.domain == Domain::Land
-        && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
-        .then(|| super::super::placement::military_origin(rules, world.state(), city, def));
+    // Traders may share their city with another trader. City grants
+    // validate the origin instead of searching the normal training ring.
+    let origin = if def.flags.is_trader {
+        Some(city.plot)
+    } else {
+        (!def.tracks_religion()
+            && def.domain == Domain::Land
+            && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
+            .then(|| super::super::placement::military_origin(rules, world.state(), city, def))
+    };
     if grant_at_origin(
         rules,
         world,

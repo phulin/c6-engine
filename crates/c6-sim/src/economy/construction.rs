@@ -384,8 +384,10 @@ pub(super) fn finish_funded(
                 );
                 if faith > 0 {
                     let cost = world.state().game_speed().adjust(bdef.cost);
-                    *world.player_mut(owner).unwrap().faith_mut() +=
-                        i64::from(cost) * i64::from(faith);
+                    world
+                        .player_mut(owner)
+                        .unwrap()
+                        .change_faith(i64::from(cost) * i64::from(faith));
                 }
                 if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
                     projects::register(rules, world, city_id, kind);
@@ -466,6 +468,11 @@ pub(super) fn finish_funded(
             }
         }
         ProductionItem::Wonder { kind, plot } => {
+            // Only the first construction can annex tiles, consume draws or
+            // run rewards. A stale immediate completion may outlive a transfer.
+            if world.state().wonder_city(kind).is_some() {
+                return;
+            }
             super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot);
             let def = rules.wonder(kind);
             if gossip::current(

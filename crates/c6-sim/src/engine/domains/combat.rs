@@ -188,20 +188,13 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 action.apply(&self.rules, &mut world, &self.runtime, actor, id, events);
             }
-            Plan::CoastalRaid(plan) => plan.apply(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                events,
-            ),
+            Plan::CoastalRaid(plan) => {
+                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
+            }
             Plan::PillageRoute(plan) => plan.apply(&mut self.state.world_mut(&mut self.deltas)),
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                events.extend(economy::actions::apply_pillage(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    pp,
-                ));
+                economy::actions::apply_pillage(&self.rules, &mut world, actor, pp);
             }
         }
     }

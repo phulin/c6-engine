@@ -60,7 +60,7 @@ pub(crate) fn settle_precise(
     events: &mut Vec<GameEvent>,
 ) {
     let p = world.state().players().get(actor).unwrap();
-    let balance = p.gold_precise().saturating_add(net);
+    let balance = c6_state::income::balance_after(p.gold_precise(), net);
     let deficit = balance.saturating_neg().max(0).saturating_add(CENT - 1) / CENT;
     // AsInt floors the negative balance before comparing it with the
     // bankruptcy lines. A debt of 9.01 gold therefore reaches the -10 line.

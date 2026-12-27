@@ -6,6 +6,14 @@ use serde::{Deserialize, Serialize};
 pub const CENT: i64 = 64;
 pub const TICK: i64 = 25;
 
+/// Treasury and Religion use AddClamped on a signed 32-bit Q8 balance.
+/// Retain sub-cent carry until the sum actually hits a fixed-point limit.
+pub fn balance_after(balance: i64, delta: i64) -> i64 {
+    balance
+        .saturating_add(delta)
+        .clamp(i64::from(i32::MIN) * TICK, i64::from(i32::MAX) * TICK)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Fractions {
     pub tech: Vec<u8>,

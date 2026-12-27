@@ -332,9 +332,10 @@ impl Activation {
                         crate::economy::reassign_citizens(r, w, id);
                     }
                 }
-                Gold(n) => {
-                    *w.player_mut(actor).unwrap().gold_mut() += i64::from(speed.adjust(n)) * 100
-                }
+                Gold(n) => w
+                    .player_mut(actor)
+                    .unwrap()
+                    .change_gold(i64::from(speed.adjust(n)) * 100),
                 GovernorTitle => {
                     let mut p = w.player_mut(actor).unwrap();
                     p.set_governor_titles(p.governor_titles.saturating_add(1));
@@ -348,7 +349,9 @@ impl Activation {
                     p.set_trade_capacity(p.trade_capacity.saturating_add(1));
                 }
                 IncomingGold => w.edit_city(city(), |c| c.incoming_trade_bonuses += 1),
-                Trader => economy::construction::grant_unit(r, w, Some(rt), city(), ids.trader),
+                Trader => {
+                    economy::construction::grant_in_city(r, w, city(), ids.trader);
+                }
                 BankSlots => {
                     let bank = replacement(ids.bank);
                     w.edit_city(city(), |c| {
@@ -391,7 +394,7 @@ impl Activation {
                     };
                     w.retire_person(actor, bonus);
                 }
-                Technologies(n) => super::military::technologies(r, w, actor, n, events),
+                Technologies(n) => progression::grant_random_technologies(r, w, actor, n),
                 Relic => progression::works::relic(r, w, actor, self.unit),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
@@ -415,9 +418,10 @@ impl Activation {
                 Spawn(kind, promote) => {
                     super::military::reinforce(r, w, actor, plot, kind, promote)
                 }
-                Faith(n) => {
-                    *w.player_mut(actor).unwrap().faith_mut() += i64::from(speed.adjust(n)) * 100
-                }
+                Faith(n) => w
+                    .player_mut(actor)
+                    .unwrap()
+                    .change_faith(i64::from(speed.adjust(n)) * 100),
                 AdjacencyScience => {
                     w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
                 }
@@ -435,13 +439,7 @@ impl Activation {
                         (n, self.count)
                     };
                     for _ in 0..reps {
-                        if let Some(tech) = progression::instant_science(r, w, actor, amount * 100)
-                        {
-                            events.push(GameEvent::TechCompleted {
-                                player: actor,
-                                tech,
-                            });
-                        }
+                        progression::instant_science(r, w, actor, amount * 100);
                     }
                 }
                 Production(n) => {

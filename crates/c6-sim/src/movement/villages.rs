@@ -258,7 +258,7 @@ fn apply(
             construction::grant_unit(r, w, None, nearest(s, required_unit()), k)
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
-        Reward::Technology => progression::grant_random_technologies(r, w, owner, 1, |_| {}),
+        Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),
         Reward::Eurekas(n) => eurekas(r, w, owner, n),
         Reward::Inspirations(n) => inspirations(r, w, owner, n),
     }

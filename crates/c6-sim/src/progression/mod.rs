@@ -204,7 +204,7 @@ fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Tech
     if def.repeatable && p.has_tech(def.kind) {
         p.repeat_tech()
     }
-    p.insert_tech(def.kind);
+    p.complete_tech(def.kind);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
 fn record_civic(
@@ -215,7 +215,7 @@ fn record_civic(
     if def.repeatable && p.has_civic(def.kind) {
         p.repeat_civic()
     }
-    p.insert_civic(def.kind);
+    p.complete_civic(def.kind);
     use c6_state::GovernmentReview;
     if p.government_review != GovernmentReview::Considered {
         let opens = r
@@ -360,7 +360,6 @@ pub(crate) fn grant_random_technologies(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     n: u8,
-    mut granted: impl FnMut(TechKind),
 ) {
     // XP2 builds one weighted list before the first award.
     let mut choices: Vec<_> = r
@@ -376,7 +375,6 @@ pub(crate) fn grant_random_technologies(
         let i = w.gameplay_rng().draw_index(choices.len());
         let tech = choices.remove(i).kind;
         grant_technology(r, w, actor, tech);
-        granted(tech);
     }
 }
 
