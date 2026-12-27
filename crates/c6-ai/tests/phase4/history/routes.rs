@@ -71,17 +71,19 @@ fn engineer_roads_spend_a_charge_and_railroads_require_both_unreserved_resources
         p.insert_tech(ids.steam_power);
         p.strategic_stock_mut()[ids.iron.index()] = iron;
         p.strategic_stock_mut()[ids.coal.index()] = coal;
-        if reserve {
-            w.edit_city(home, |c| {
-                c.queue.push(c6_state::ProductionOrder {
-                    item: ProductionItem::Unit(ids.swordsman),
-                    cost: 90_000,
-                    progress: 0,
-                    fraction: 0,
-                })
-            });
-        }
+        p.insert_tech(ids.iron_working);
         let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        if reserve {
+            branch
+                .execute(
+                    A,
+                    Command::City(CityOrder::SetProduction {
+                        city: home,
+                        item: ProductionItem::Unit(ids.swordsman),
+                    }),
+                )
+                .unwrap();
+        }
         check(&branch, engineer, allowed.then_some(Railroad));
         let before = branch.snapshot();
         assert_eq!(branch.execute(A, build(engineer)).is_ok(), allowed);

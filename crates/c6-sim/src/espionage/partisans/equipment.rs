@@ -78,7 +78,7 @@ fn eligible(rules: &CompiledRules, state: &GameState, p: &Player, u: &UnitDef) -
         return false;
     }
     if let Some(resource) = u.prereq_resource {
-        if stockpile::available(rules, state, p, resource) <= 0 {
+        if stockpile::available(p, resource) <= 0 {
             return false;
         }
         if u.resource_upkeep > 0 {

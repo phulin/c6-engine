@@ -67,14 +67,21 @@ pub(super) fn update_front(
     let Some(order) = city.active_order().copied() else {
         return Progress::Normal;
     };
-    let Some(kind) = order.item.unit() else {
+    if order.item.unit().is_none() && !matches!(order.item, ProductionItem::Project(_)) {
         return Progress::Normal;
-    };
+    }
     if check_item(r, s, id, order.item, OrderCheck::Continuing).is_ok() {
         return Progress::Normal;
     }
     let player = s.players().get(city.owner).unwrap();
-    let Some(target) = available_upgrade(r, player, kind) else {
+    // UpdateProjectProgress pops an ineligible project without crediting
+    // its successor. Units may instead upgrade into a valid replacement.
+    let Some(target) = order
+        .item
+        .unit()
+        .and_then(|kind| available_upgrade(r, player, kind))
+    else {
+        stockpile::remove_front(r, w, id);
         super::queue::suspend(w, id, order);
         w.edit_city(id, |c| {
             c.queue.remove(0);
@@ -99,7 +106,8 @@ pub(super) fn update_front(
         .iter()
         .chain(&city.suspended)
         .any(|o| o.item.shares_progress(item) && o.has_progress());
-    if !invested && !stockpile::reserve_new_unit(r, w, id, item) {
+    stockpile::remove_front(r, w, id);
+    if !invested && !stockpile::reserve_front(r, w, id, item) {
         w.edit_city(id, |c| {
             c.queue.remove(0);
         });

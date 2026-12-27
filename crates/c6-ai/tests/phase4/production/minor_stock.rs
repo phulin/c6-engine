@@ -22,10 +22,10 @@ fn minor(stock: i32) -> (Simulator, CityId) {
 }
 
 fn check(s: &GameState, total: i32, free: i32) {
-    let (r, i) = stock_rules();
+    let (_, i) = stock_rules();
     let p = s.players().get(A).unwrap();
     assert_eq!(p.strategic_amount(i.iron), total);
-    assert_eq!(economy::stockpile::available(r, s, p, i.iron), free);
+    assert_eq!(economy::stockpile::available(p, i.iron), free);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer
             .players()
             .get(B)
             .unwrap()
-            .minor_unit_reservations
+            .strategic_reservations
             .is_empty()
     );
 }

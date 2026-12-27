@@ -92,6 +92,7 @@ pub(super) fn take_city(
         crate::combat::air::evacuate_city(rules, w, city);
         crate::progression::great_people::transfer_wonders(rules, w, city, None);
         crate::lifecycle::free_cities::disband(w, city);
+        economy::stockpile::remove_front(rules, w, city);
         w.remove_city(city);
     }
     major.then_some(city)

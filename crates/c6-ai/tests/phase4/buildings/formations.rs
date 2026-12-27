@@ -269,7 +269,7 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     let mut state = sim.snapshot();
     let player = state.players().get(A).unwrap();
     assert_eq!(player.strategic_amount(i.iron), 45);
-    assert_eq!(economy::stockpile::available(r, &state, player, i.iron), 0);
+    assert_eq!(economy::stockpile::available(player, i.iron), 0);
     assert_eq!(
         state
             .cities()

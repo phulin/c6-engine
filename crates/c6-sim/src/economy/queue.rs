@@ -205,6 +205,7 @@ pub(crate) fn place_order(
         if previous.item == order.item {
             return;
         }
+        super::stockpile::remove_front(rules, world, city);
         suspend(world, city, previous);
     }
     if let Some(id) = site(world, city, order.item)
@@ -262,6 +263,36 @@ pub(crate) fn retain_orders(
     changed
 }
 
+fn admit_front(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    item: ProductionItem,
+) -> bool {
+    use super::construction::{OrderCheck, check_item};
+    if check_item(rules, w.state(), city, item, OrderCheck::Front).is_ok() {
+        if item.unit().is_some()
+            && w.state()
+                .cities()
+                .get(city)
+                .and_then(|c| c.active_order())
+                .is_some_and(|o| o.has_progress())
+        {
+            return true;
+        }
+        if super::stockpile::reserve_front(rules, w, city, item) {
+            return true;
+        }
+        // Only a unit failing the resource test uses the raw queue pop.
+        // Projects use JustPopFront even if the reservation just failed.
+        if item.unit().is_some() {
+            return false;
+        }
+    }
+    super::stockpile::remove_front(rules, w, city);
+    false
+}
+
 /// BuildQueue::DoNewFrontCheck. New district and wonder plans claim no
 /// land until activation. The target, the city cap and the price can all
 /// change before then. Removing a stale plan promotes the following order.
@@ -286,16 +317,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                 super::wonder_construction::start(rules, w, city, kind, plot);
                 return;
             }
-        } else if super::construction::check_item(
-            rules,
-            w.state(),
-            city,
-            order.item,
-            super::construction::OrderCheck::Front,
-        )
-        .is_ok()
-            && super::stockpile::reserve_unit_front(rules, w, city)
-        {
+        } else if admit_front(rules, w, city, order.item) {
             match order.item {
                 ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
                     super::construction::buildings::place(rules, w, city, k);

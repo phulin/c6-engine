@@ -162,6 +162,7 @@ fn transfer_with_identity(
             crate::progression::government::lose_legacy(rules, world, old, tier);
         }
     }
+    economy::stockpile::remove_front(rules, world, city);
     world.transfer_city(city, recipient);
     if let Some(layouts) = layouts {
         for layout in layouts {
@@ -251,6 +252,7 @@ pub(crate) fn resolve(
             crate::progression::great_people::transfer_wonders(rules, world, city, None);
             let layout = city_slots(rules, world.state(), city)
                 .then(|| Layout::before(rules, world.state(), actor));
+            economy::stockpile::remove_front(rules, world, city);
             world.remove_city(city);
             if let Some(layout) = layout {
                 layout.rebuild(rules, world);

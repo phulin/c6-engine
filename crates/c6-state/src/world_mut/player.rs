@@ -252,14 +252,19 @@ impl PlayerEdit<'_> {
         }
         changed
     }
-    /// Called once when an unstarted strategic unit reserves stock at the front.
-    pub fn reserve_minor_unit_resource(&mut self, kind: ResourceKind, amount: i32) {
-        debug_assert_ne!(self.player.kind, crate::PlayerKind::Major);
-        let holds = &mut self.player.minor_unit_reservations;
-        if let Some((_, n)) = holds.iter_mut().find(|(k, _)| *k == kind) {
-            *n += amount;
-        } else {
-            holds.push((kind, amount));
+    /// Resources::ChangeReservedResourceAmount operates on the seat's
+    /// aggregate and clamps releases at zero, even across different cities.
+    pub fn change_reserved_resource(&mut self, kind: ResourceKind, delta: i32) {
+        let holds = &mut self.player.strategic_reservations;
+        if let Some(index) = holds.iter().position(|(k, _)| *k == kind) {
+            let amount = holds[index].1.saturating_add(delta);
+            if amount <= 0 {
+                holds.swap_remove(index);
+            } else {
+                holds[index].1 = amount;
+            }
+        } else if delta > 0 {
+            holds.push((kind, delta));
         }
     }
 

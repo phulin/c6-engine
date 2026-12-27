@@ -42,14 +42,7 @@ fn resource_priority_uses_output_then_unreserved_stock_then_extraction_then_coll
             p.strategic_stock_mut()[ids.coal.index()] = coal;
             p.strategic_stock_mut()[ids.oil.index()] = oil;
             if reserve {
-                w.edit_city(city, |c| {
-                    c.queue.push(c6_state::ProductionOrder {
-                        item: Train(ids.infantry),
-                        cost: 50_000,
-                        progress: 0,
-                        fraction: 0,
-                    })
-                });
+                p.change_reserved_resource(ids.oil, i32::from(r.unit(ids.infantry).resource_cost));
             }
             economy::power::settle(r, w, A);
         });

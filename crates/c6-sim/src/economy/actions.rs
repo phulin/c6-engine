@@ -145,7 +145,7 @@ pub fn prepare_upgrade(
                     / 100)
                 / 256;
         let need = if cost > 0 { need.max(1) } else { 0 };
-        if super::stockpile::available(rules, state, player, rk) < need {
+        if super::stockpile::available(player, rk) < need {
             return Err("insufficient strategic resource to upgrade");
         }
         (need > 0 && player.kind == c6_state::PlayerKind::Major).then_some((rk, need))

@@ -214,7 +214,14 @@ pub fn complete_item(
     {
         return;
     }
-    stockpile::spend(rules, world, owner, city_id, item);
+    stockpile::spend(
+        rules,
+        world,
+        owner,
+        city_id,
+        item,
+        stockpile::Funding::Immediate,
+    );
     finish_funded(rules, world, runtime, city_id, item);
 }
 

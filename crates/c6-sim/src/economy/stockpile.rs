@@ -1,6 +1,5 @@
-//! Major unit reservations can be derived from unstarted queue fronts.
-//! Non-majors also reserve on arrival at the front, but XP2 releases
-//! these holds on removal or first credit only for major players.
+//! XP2 stores reservations per player and resource. Project activation,
+//! first credit and removal each adjust the same amount independently.
 use super::construction::OrderCheck;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
@@ -55,93 +54,85 @@ fn cost(
     }
 }
 
-fn holds<'a>(
-    rules: &'a CompiledRules,
-    state: &'a GameState,
-    player: &'a Player,
-) -> impl Iterator<Item = (ResourceKind, i32)> + 'a {
-    player
-        .cities
-        .iter()
-        .filter_map(move |&id| {
-            let order = state.cities().get(id)?.active_order()?;
-            if order.has_progress()
-                || (player.kind != PlayerKind::Major && order.item.unit().is_some())
-            {
-                return None;
-            }
-            cost(rules, state, player, id, order.item)
-        })
-        .chain(player.minor_unit_reservations.iter().copied())
-}
-
-/// BuildQueue::OnNewFrontUnit checks available stock even when CanTrain
-/// exempted a non-major. No reservation is made when resuming invested work.
-pub(super) fn reserve_unit_front(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-) -> bool {
-    let state = w.state();
-    let Some(c) = state.cities().get(city) else {
-        return false;
-    };
-
-    let Some(order) = c
-        .active_order()
-        .filter(|o| o.item.unit().is_some() && !o.has_progress())
-    else {
-        return true;
-    };
-    reserve_new_unit(rules, w, city, order.item)
-}
-pub(super) fn reserve_new_unit(
+/// OnNewFrontUnit exempts invested work. OnNewFrontProject reserves the
+/// start cost on every activation, including a resumed project.
+pub(super) fn reserve_front(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,
     item: ProductionItem,
 ) -> bool {
     let state = w.state();
-    let Some(player) = state
-        .cities()
-        .get(city)
-        .and_then(|c| state.players().get(c.owner))
-    else {
+    let Some(c) = state.cities().get(city) else {
         return false;
     };
-    if player.kind == PlayerKind::Major {
-        return true;
-    }
-    let Some((resource, n)) = cost(rules, state, player, city, item) else {
+    let Some(p) = state.players().get(c.owner) else {
+        return false;
+    };
+    let Some((resource, n)) = cost(rules, state, p, city, item) else {
         return true;
     };
-    if available(rules, state, player, resource) < n {
+    if available(p, resource) < n {
         return false;
     }
-    let owner = player.id;
+    let owner = p.id;
     w.player_mut(owner)
         .unwrap()
-        .reserve_minor_unit_resource(resource, n);
+        .change_reserved_resource(resource, n);
     true
 }
 
-/// Spendable stock may be negative after a non-major purchase.
-pub fn available(
-    rules: &CompiledRules,
-    state: &GameState,
-    player: &Player,
-    resource: ResourceKind,
-) -> i32 {
-    player.strategic_amount(resource)
-        - holds(rules, state, player)
-            .filter_map(|(r, n)| (r == resource).then_some(n))
-            .sum::<i32>()
+/// OnRemoveFrontEntry only removes a major player's hold if the type
+/// has no investment. CheckIfProjectFinished resets progress before pop.
+pub(crate) fn remove_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    let Some(order) = w
+        .state()
+        .cities()
+        .get(city)
+        .and_then(City::active_order)
+        .copied()
+    else {
+        return;
+    };
+    if !order.has_progress() {
+        release(rules, w, city, order.item);
+    }
 }
 
-pub(super) fn reserved(rules: &CompiledRules, state: &GameState, player: &Player) -> [i32; 64] {
+pub(super) fn release(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    item: ProductionItem,
+) {
+    let s = w.state();
+    let Some(owner) = s.cities().get(city).map(|c| c.owner) else {
+        return;
+    };
+    if let Some(p) = s.players().get(owner)
+        && p.kind == PlayerKind::Major
+        && let Some((resource, amount)) = cost(rules, s, p, city, item)
+    {
+        w.player_mut(owner)
+            .unwrap()
+            .change_reserved_resource(resource, -amount);
+    }
+}
+
+/// Spendable stock may be negative after a non-major purchase.
+pub fn available(player: &Player, resource: ResourceKind) -> i32 {
+    player.strategic_amount(resource)
+        - player
+            .strategic_reservations
+            .iter()
+            .find(|(k, _)| *k == resource)
+            .map_or(0, |(_, n)| *n)
+}
+
+pub(super) fn reserved(player: &Player) -> [i32; 64] {
     let mut amounts = [0; 64];
-    for (r, n) in holds(rules, state, player) {
-        amounts[r.index()] += n;
+    for &(r, n) in &player.strategic_reservations {
+        amounts[r.index()] = n;
     }
     amounts
 }
@@ -154,14 +145,14 @@ pub(super) fn can_start(
     item: ProductionItem,
     check: OrderCheck,
 ) -> bool {
-    if check == OrderCheck::Continuing {
+    // CanAdvance and CanTrain ignore start costs during front checks and
+    // progress. The separate reservation step checks spendable stock.
+    if check != OrderCheck::New {
         return true;
     }
     let Some((resource, amount)) = cost(rules, state, player, city.id, item) else {
         return true;
     };
-    // CanTrain exempts invested units. CanAdvance rechecks a project when
-    // it returns to the front, even if production has already been paid.
     if item.unit().is_some()
         && (player.kind != PlayerKind::Major
             || city
@@ -172,10 +163,7 @@ pub(super) fn can_start(
     {
         return true;
     }
-    // Once installed at the front, a new order is already included in holds().
-    let reserved =
-        check == OrderCheck::Front && city.active_order().is_some_and(|o| !o.has_progress());
-    available(rules, state, player, resource) >= if reserved { 0 } else { amount }
+    available(player, resource) >= amount
 }
 
 pub(super) fn can_purchase(
@@ -186,8 +174,7 @@ pub(super) fn can_purchase(
     item: ProductionItem,
 ) -> bool {
     player.kind != PlayerKind::Major
-        || cost(rules, state, player, city, item)
-            .is_none_or(|(r, n)| available(rules, state, player, r) >= n)
+        || cost(rules, state, player, city, item).is_none_or(|(r, n)| available(player, r) >= n)
 }
 
 /// XP2 Purchase::Start charges even a non-major purchaser. Queued
@@ -219,12 +206,18 @@ pub(super) fn spend_minor_purchase(
     }
 }
 
+pub(super) enum Funding {
+    Immediate,
+    FirstCredit,
+}
+
 pub(super) fn spend(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     city: CityId,
     item: ProductionItem,
+    source: Funding,
 ) {
     let Some(player) = world.state().players().get(owner) else {
         return;
@@ -236,7 +229,11 @@ pub(super) fn spend(
         if player.kind != PlayerKind::Major && item.unit().is_some() {
             return;
         }
-        player.strategic_stock_mut()[resource.index()] -= amount;
+        if matches!(source, Funding::FirstCredit) {
+            player.change_reserved_resource(resource, -amount);
+        }
+        let stock = &mut player.strategic_stock_mut()[resource.index()];
+        *stock = (*stock - amount).max(0);
         let usage = if item.unit().is_some() {
             Usage::Unit
         } else {
@@ -276,7 +273,7 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
         return;
     }
     let cap = capacity(rules, w.state(), p);
-    let held = reserved(rules, w.state(), p);
+    let held = reserved(p);
     if let Some(mut player) = w.player_mut(actor) {
         for (amount, reserved) in player.strategic_stock_mut().iter_mut().zip(held) {
             *amount = (*amount).min(cap + reserved);

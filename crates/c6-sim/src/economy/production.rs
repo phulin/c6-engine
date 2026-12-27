@@ -317,14 +317,28 @@ pub(super) fn invest(
     } else {
         credit >= remaining
     };
-    if (progress == 0 || replacement.is_some()) && progress + credit > 0 {
-        super::stockpile::spend(rules, w, owner, id, item);
+    if (progress == 0 || replacement.is_some())
+        && (progress + credit > 0 || matches!(item, ProductionItem::Project(_)))
+    {
+        super::stockpile::spend(
+            rules,
+            w,
+            owner,
+            id,
+            item,
+            super::stockpile::Funding::FirstCredit,
+        );
         // Only a first investment starts a MaxPlayerInstances project.
         if let ProductionItem::Project(kind) = item
             && rules.project(kind).once_per_player
         {
             gossip::notify(w, Gossip::Project(kind), owner, None);
         }
+    }
+    if completed && matches!(item, ProductionItem::Project(_)) {
+        // CheckIfProjectFinished clears the project account before
+        // JustPopFront, so the major's removal release applies again.
+        super::stockpile::release(rules, w, id, item);
     }
     let cost = if repair && !completed {
         super::defenses::cost(w.state(), w.state().cities().get(id).unwrap())

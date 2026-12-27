@@ -229,7 +229,7 @@ impl<'a> Evaluation<'a> {
         } else if range >= 2 {
             if b.plant
                 .as_ref()
-                .is_some_and(|plant| v.player().strategic_amount(plant.fuel) <= 0)
+                .is_some_and(|plant| v.available_strategic_resource(plant.fuel) <= 0)
             {
                 pv = 0;
             } else {

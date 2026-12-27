@@ -451,7 +451,7 @@ impl Simulator {
             if let Some(resource) = def.prereq_resource
                 && let Some(player) = self.state.players().get(actor)
                 && matches!(player.kind, PlayerKind::Major | PlayerKind::FreeCities)
-                && economy::stockpile::available(&self.rules, &self.state, player, resource) < 1
+                && economy::stockpile::available(player, resource) < 1
             {
                 continue;
             }

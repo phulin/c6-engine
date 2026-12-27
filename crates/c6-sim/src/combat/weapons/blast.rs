@@ -51,6 +51,9 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         .copied()
         .filter(|o| center || removed(o.item))
         .collect();
+    if changed {
+        economy::stockpile::remove_front(rules, w, city);
+    }
     for k in &buildings {
         w.pillage_building(city, *k);
     }

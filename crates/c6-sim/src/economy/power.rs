@@ -193,7 +193,7 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     if player.kind != c6_state::PlayerKind::Major {
         return;
     }
-    let held = super::stockpile::reserved(rules, world.state(), player);
+    let held = super::stockpile::reserved(player);
     let clear_demand = !player.power_fuel.is_empty();
     military_upkeep(rules, world, actor, &held);
     if clear_demand && let Some(mut p) = world.player_mut(actor) {

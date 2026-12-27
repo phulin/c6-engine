@@ -146,7 +146,7 @@ pub fn prepare(
     let tier = if player.has_tech(ids.steam_power) {
         if [ids.iron, ids.coal]
             .into_iter()
-            .any(|resource| super::stockpile::available(r, s, player, resource) < 1)
+            .any(|resource| super::stockpile::available(player, resource) < 1)
         {
             return None;
         }

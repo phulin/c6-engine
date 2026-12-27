@@ -319,9 +319,9 @@ pub struct Player {
     pub unique_buildings: BitMask128,
     pub unit_counts: Vec<u16>,
     pub strategic_stock: Vec<i32>,
-    /// XP2 non-major unit reservations survive removal and first credit.
-    /// Major reservations are represented by current queue fronts.
-    pub minor_unit_reservations: Vec<(ResourceKind, i32)>,
+    /// Owned resource deductions shared by all production queues. A
+    /// resumed project or interrupted non-major can leave lasting holds.
+    pub strategic_reservations: Vec<(ResourceKind, i32)>,
     /// Resources actually converted by power plants on the last activation.
     pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]
@@ -534,7 +534,7 @@ impl Player {
             unit_counts: vec![0; unit_count],
             power_fuel: Vec::new(),
             strategic_stock: vec![0; resource_count],
-            minor_unit_reservations: Vec::new(),
+            strategic_reservations: Vec::new(),
             shortages: BitMask64::EMPTY,
             // Ancient EraStartRows initialize the trained strength records.
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },

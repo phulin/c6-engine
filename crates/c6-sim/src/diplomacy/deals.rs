@@ -115,11 +115,9 @@ fn check_payment(
             ResourceClass::Strategic => {
                 use crate::economy::stockpile::{available, capacity};
                 if (check_balance
-                    && amount
-                        > available(rules, state, payer, kind).min(capacity(rules, state, payer)))
+                    && amount > available(payer, kind).min(capacity(rules, state, payer)))
                     || ((accepting || actor == to)
-                        && available(rules, state, payee, kind) + amount
-                            > capacity(rules, state, payee))
+                        && available(payee, kind) + amount > capacity(rules, state, payee))
                 {
                     return Err("invalid stockpile balance");
                 }

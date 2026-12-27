@@ -260,9 +260,10 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         .get(city_id)
         .and_then(|c| c.active_order())
     {
-        // UpdateUnitProgress checks an existing unit itself. Removing it
-        // here would lose both the upgrade chain and invested production.
+        // Units and projects recheck eligibility during their progress
+        // step. A rejected order consumes the credit before promotion.
         if order.item.unit().is_some()
+            || matches!(order.item, ProductionItem::Project(_))
             || super::construction::check_item(
                 rules,
                 world.state(),

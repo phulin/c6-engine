@@ -363,6 +363,10 @@ impl Simulator {
             }
             Plan::EditQueue { city, from, to } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
+                let changes_front = (from == 0 || to == Some(0)) && to != Some(from);
+                if changes_front {
+                    economy::stockpile::remove_front(&self.rules, &mut world, city);
+                }
                 if to.is_none()
                     && let Some(order) = world
                         .state()
@@ -379,7 +383,7 @@ impl Simulator {
                         c.queue.insert(index, order);
                     }
                 });
-                if (from == 0 || to == Some(0)) && to != Some(from) {
+                if changes_front {
                     economy::queue::activate_front(&self.rules, &mut world, city);
                 }
             }
