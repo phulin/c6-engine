@@ -103,6 +103,12 @@ impl MinorSeat {
             }
         }
 
+        if v.player().kind == PlayerKind::Barbarian
+            && let Some(cmd) = self.raid_attacks(v, targets, q, true)
+        {
+            return Some(cmd);
+        }
+
         let field = self.collect_field(v, targets, q);
         for &stage in stages.contests {
             if !stage.precedes(field.priority) {
@@ -252,16 +258,7 @@ impl MinorSeat {
             let order = role.as_ref();
             if !def.is_combat()
                 || minor && !refuge::tactical(v, u)
-                || matches!(
-                    order,
-                    Some(
-                        Scout { .. }
-                            | RaidCity {
-                                phase: RaidPhase::Assemble,
-                                ..
-                            }
-                    )
-                )
+                || matches!(order, Some(Scout { .. } | RaidCity { .. }))
             {
                 continue;
             }
@@ -320,7 +317,7 @@ impl MinorSeat {
                 &self.operations,
                 shots,
                 priority,
-                Some(recruits),
+                volley::Scope::Field(recruits),
             );
         } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
             for attack in v.iter_attacks_matching(id, |p| {

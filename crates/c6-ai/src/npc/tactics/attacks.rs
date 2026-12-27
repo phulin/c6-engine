@@ -2,6 +2,7 @@
 //! Each order is checked again against the observer's current view.
 mod assault;
 mod camps;
+mod raiders;
 pub(super) use camps::{CampPass, camp_strike};
 mod occupation;
 mod pillage;
@@ -386,6 +387,9 @@ impl MinorSeat {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
+        if v.player().kind == PlayerKind::Barbarian {
+            return self.raid_attacks(v, targets, q, false);
+        }
         if targets.enemies.is_empty() {
             return None;
         }
@@ -414,7 +418,7 @@ impl MinorSeat {
                         &self.operations,
                         &mut shots,
                         &mut tier,
-                        None,
+                        volley::Scope::Nearby,
                     );
                 } else if targets.in_range(v, u) {
                     let role = TacticalOrder::for_unit(v, &self.operations, id);

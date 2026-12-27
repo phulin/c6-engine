@@ -74,16 +74,47 @@ impl MinorSeat {
             // Barbarian Found City allows danger and requests the
             // first reachable location on the exact one-hex ring.
             let target = t.camp;
-            let goal = q
+            if v.distance(u.plot, target) <= 1 {
+                // A threatened messenger that couldn't shelter still has
+                // its current station. Protect Unit gates notification.
+                continue;
+            }
+            let station = q
                 .reach(u.id, 1)
                 .iter()
                 .find(|a| {
                     a.can_stop && v.distance(a.plot, target) == 1 && !reserved.contains(&a.plot)
                 })
-                .map(|a| a.plot)
-                .or_else(|| approach(&mut self.routes, v, q, u, target, reserved));
-            if let Some(to) = goal {
-                self.activation.queue_path(v, q, u, to, reserved);
+                .map(|a| a.plot);
+            // MoveUnitNode keeps the actual camp as the distant goal.
+            // As with Operation Move, its 0x1000 request can project past
+            // blockers on later turns. Only issue legal stops this turn.
+            let mut goals = vec![station.unwrap_or(target)];
+            if station.is_none() {
+                let mut adjacent = v.neighbors(target);
+                adjacent.sort_by_key(|&p| {
+                    if p.is_none() {
+                        u32::MAX
+                    } else {
+                        v.distance(u.plot, p)
+                    }
+                });
+                goals.extend(
+                    adjacent
+                        .into_iter()
+                        .filter(|&p| p.is_some() && v.is_discovered(p)),
+                );
+            }
+            for goal in goals {
+                if let Some(path) = self.routes.projected(q, u, goal, None)
+                    && let Some(stop) = path
+                        .iter()
+                        .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+                {
+                    self.activation
+                        .queue_arrivals(v, u, &path[..=stop], reserved);
+                    break;
+                }
             }
         }
         for order in TacticalOrder::groups(v, &self.operations) {

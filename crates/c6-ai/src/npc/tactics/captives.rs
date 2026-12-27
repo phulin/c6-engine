@@ -163,19 +163,26 @@ impl MinorSeat {
                 continue;
             }
 
-            let cmd = if linked {
-                let to = q
-                    .reach(guard, 2)
+            // Operation Move uses the same future-blocker allowance as
+            // the expedition. An occupied camp needs a legal ring station.
+            let station = if linked && q.observed_stop(guard, goal).is_none() {
+                q.reach(guard, 2)
                     .iter()
                     .find(|a| a.can_stop && v.distance(a.plot, goal) == 1)
                     .map(|a| a.plot)
-                    .or_else(|| approach(&mut self.routes, v, q, g, goal, &[]));
-                to.and_then(|to| movement(v, g, q.take_path_to(guard, to)?))
+                    .or_else(|| {
+                        v.ring(goal, 1)
+                            .filter(|&p| q.observed_stop(guard, p).is_some())
+                            .min_by_key(|&p| v.distance(g.plot, p))
+                    })
+                    .unwrap_or(goal)
             } else {
-                self.routes
-                    .path(q, mover, Some(goal))
-                    .and_then(|path| movement(v, mover, path))
+                goal
             };
+            let cmd = self
+                .routes
+                .projected(q, mover, station, None)
+                .and_then(|path| movement(v, mover, path));
 
             if cmd.is_some() {
                 return cmd;

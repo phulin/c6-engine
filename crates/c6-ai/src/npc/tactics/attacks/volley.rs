@@ -68,6 +68,12 @@ pub(super) fn same_controller(
     expedition(unit) == expedition(other)
 }
 
+pub(super) enum Scope<'a> {
+    Field(&'a mut Recruitment),
+    Nearby,
+    Districts,
+}
+
 pub(super) fn collect(
     v: &PlayerView<'_>,
     battle: &team::BattleLines,
@@ -77,14 +83,17 @@ pub(super) fn collect(
     ops: &[NpcOperation],
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
-    mut recruits: Option<&mut Recruitment>,
+    mut scope: Scope<'_>,
 ) {
-    let units_only = recruits.is_none();
+    let units_only = matches!(scope, Scope::Nearby);
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
-    let cities_only = !units_only
-        && (order.and_then(nearby_group).is_some() || order.is_some_and(|o| !battle.engaged(o)));
+    let raid = matches!(order, Some(RaidCity { .. }));
+    let cities_only = matches!(scope, Scope::Districts)
+        || !units_only
+            && (order.and_then(nearby_group).is_some()
+                || order.is_some_and(|o| !battle.engaged(o)));
     if (cities_only || targets.enemies.is_empty()) && objective.is_none() {
         return;
     }
@@ -114,7 +123,8 @@ pub(super) fn collect(
             .filter(|_| !cities_only)
             .filter(|e| {
                 let d = v.rules().unit(e.kind);
-                d.on_primary_layer() && (d.is_combat() || expedition && mode == AttackMode::Melee)
+                d.on_primary_layer()
+                    && (d.is_combat() || expedition && !raid && mode == AttackMode::Melee)
             })
             .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
         for (p, expect) in units.chain(sites.map(|p| (p, None))) {
@@ -137,7 +147,7 @@ pub(super) fn collect(
             }
             if !expedition
                 && def.range == 0
-                && let Some(r) = recruits.as_deref_mut()
+                && let Scope::Field(r) = &mut scope
             {
                 // Even poor odds can recruit a melee responder against a
                 // nearby second target. Preserve that fact before scoring.
@@ -151,7 +161,7 @@ pub(super) fn collect(
                 let Some(shot) = evaluate(v, targets, u, order, attack, origin) else {
                     continue;
                 };
-                if shot.priority > *tier {
+                if !raid && shot.priority > *tier {
                     continue;
                 }
                 if pos.next_turn && origin == u.plot
@@ -168,7 +178,7 @@ pub(super) fn collect(
                 {
                     continue;
                 }
-                if !shot.guard && expedition {
+                if !shot.guard && expedition && !raid {
                     *tier = shot.priority;
                 }
                 shots.push(Shot {
@@ -409,7 +419,19 @@ impl Volley {
         shots: Vec<Shot>,
         tier: Priority,
     ) {
-        let mut selected = assign(v, recruits, shots, tier);
+        let selected = assign(v, recruits, shots, tier);
+        self.enqueue(v, selected);
+    }
+
+    // Each operation passes one team's full target list to PlanCombatMoves.
+    // The field's priority pass and six-hex cluster do not apply here.
+    pub(super) fn plan_raid(&mut self, v: &PlayerView<'_>, mut shots: Vec<Shot>) {
+        shots.sort_by_key(|s| (s.target_plot, s.unit, v.distance(s.start, s.origin)));
+        let selected = assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value);
+        self.enqueue(v, selected);
+    }
+
+    fn enqueue(&mut self, v: &PlayerView<'_>, mut selected: Vec<Shot>) {
         selected.sort_by_key(|s| (v.distance(s.start, s.origin), Reverse(s.hp), s.unit.index()));
         let mut selected = vacate_first(selected, |s| s.unit, |s| s.occupant);
         self.moves.extend(
@@ -450,6 +472,26 @@ impl Volley {
                 || (u.has_moved && !aim.next_turn)
                 || !aim.live(v, battle, targets, ops, u)
             {
+                continue;
+            }
+            if aim.raid_entry(v, targets) {
+                let Some(path) = q.route(aim.unit, aim.target) else {
+                    continue;
+                };
+                let Some((end, approach)) = path.split_last() else {
+                    continue;
+                };
+                if approach.last().is_none_or(|a| a.plot != aim.origin)
+                    || (!aim.next_turn && end.turn > 0)
+                {
+                    continue;
+                }
+                if let Some(cmd) = super::super::movement(v, u, approach) {
+                    if aim.next_turn {
+                        done.push(aim.unit)
+                    }
+                    return Some(cmd);
+                }
                 continue;
             }
             let entry = aim.support_entry(targets);
@@ -523,7 +565,7 @@ impl Volley {
             if u.plot != aim.origin || !aim.live(v, battle, targets, ops, u) {
                 continue;
             }
-            if aim.support_entry(targets) {
+            if aim.support_entry(targets) || aim.raid_entry(v, targets) {
                 if v.can_step(aim.unit, aim.target) {
                     done.push(aim.unit);
                     return Some(Command::Movement(MovementOrder::MoveUnit {
@@ -547,6 +589,14 @@ impl Volley {
 }
 
 impl Aim {
+    fn raid_entry(self, v: &PlayerView<'_>, targets: &Targets) -> bool {
+        matches!(self.mission, Some(Mission::Tribe(..)))
+            && targets.enemies.iter().any(|e| {
+                self.defender == CombatTarget::Unit(e.id)
+                    && self.target == e.plot
+                    && !v.rules().unit(e.kind).is_combat()
+            })
+    }
     fn support_entry(self, targets: &Targets) -> bool {
         matches!(self.mission, None | Some(Mission::Patrol(..)))
             && targets
@@ -566,6 +616,12 @@ impl Aim {
         let order = role.as_ref();
         if order.and_then(TacticalOrder::key) != self.mission {
             return false;
+        }
+        if self.raid_entry(v, targets) {
+            return targets.enemies.iter().any(|e| {
+                self.defender == CombatTarget::Unit(e.id)
+                    && raiders::entry(v, battle, targets, u, order, e)
+            });
         }
         if self.support_entry(targets) {
             return support::allowed(v, u, order, self.target)

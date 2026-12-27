@@ -1,0 +1,221 @@
+//! Raid City and Barbarian City Attack each submit a single team to
+//! PlanCombatMoves. Attack Units and Attack City have separate target lists.
+use super::*;
+use c6_view::VisibleUnit;
+
+pub(super) fn entry(
+    v: &PlayerView<'_>,
+    battle: &team::BattleLines,
+    targets: &Targets,
+    u: &Unit,
+    order: Option<&TacticalOrder<'_>>,
+    e: &VisibleUnit,
+) -> bool {
+    let Some(RaidCity { tribe, .. }) = order else {
+        return false;
+    };
+    let d = v.rules().unit(e.kind);
+    let civilian = d.formation == c6_rules::FormationClass::Civilian;
+    let attacker = v.rules().unit(u.kind);
+    d.on_primary_layer()
+        && !d.is_combat()
+        && (civilian
+            || support::is_support(v, e.kind)
+                && !v
+                    .own_tribe(*tribe)
+                    .and_then(|t| t.expedition.as_ref())
+                    .is_some_and(|op| op.assault && op.target.owner != e.owner))
+        && attacker.can_capture_on_entry()
+        && targets.single_primary_target(v, e)
+        && eligible(v, battle, u, order, CombatTarget::Unit(e.id), e.plot)
+}
+
+// Planning::Instance records the parent of the last edge for civilians,
+// including when the captor has a ranged weapon. Entering the target is
+// a movement order and does not require an attack against a defender.
+fn entries(
+    v: &PlayerView<'_>,
+    battle: &team::BattleLines,
+    targets: &Targets,
+    q: &mut SpatialQueries<'_>,
+    u: &Unit,
+    order: &TacticalOrder<'_>,
+    reposition: bool,
+    shots: &mut Vec<Shot>,
+) {
+    let guard = u
+        .tribe
+        .and_then(|t| v.own_tribe(t))
+        .is_some_and(|t| t.defender == u.id);
+    for e in &targets.enemies {
+        if !entry(v, battle, targets, u, Some(order), e) {
+            continue;
+        }
+        let Some(path) = q.route(u.id, e.plot) else {
+            continue;
+        };
+        let Some((end, prefix)) = path.split_last() else {
+            continue;
+        };
+        let origin = prefix.last().map_or(u.plot, |a| a.plot);
+        let next_turn = end.turn > 0;
+        if end.turn > 1
+            || end.embarked
+            || prefix.last().is_some_and(|a| !a.can_stop)
+            || origin == u.plot && next_turn
+            || origin != u.plot && (guard || !reposition || !next_turn && u.has_moved)
+        {
+            continue;
+        }
+        let civilian = v.rules().unit(e.kind).formation == c6_rules::FormationClass::Civilian;
+        shots.push(Shot {
+            can_anchor: true,
+            mission: order.key(),
+            next_turn,
+            occupant: None,
+            guard,
+            max_hp: Unit::MAX_HP,
+            start: u.plot,
+            origin,
+            unit: u.id,
+            hp: u.hp,
+            target: CombatTarget::Unit(e.id),
+            target_plot: e.plot,
+            target_hp: e.hp,
+            mode: AttackMode::Melee,
+            damage: if civilian { 150 } else { i32::from(e.hp) },
+            barbarian: false,
+            priority: if civilian {
+                Priority::BarbarianCapture
+            } else {
+                Priority::Low
+            },
+        });
+    }
+}
+
+impl MinorSeat {
+    pub(super) fn raid_attacks(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        after_siege: bool,
+    ) -> Option<Command> {
+        let reposition = self.activation.can_reposition();
+        for op in TacticalOrder::groups(v, &self.operations) {
+            let RaidCity {
+                phase,
+                units,
+                tribe,
+                ..
+            } = op
+            else {
+                continue;
+            };
+            if phase == RaidPhase::Assemble {
+                continue;
+            }
+            // Raid City 16 precedes pillage and 19 follows it. Barbarian
+            // City Attack 20 and 21 both follow siege deployment.
+            for districts in [true, false] {
+                if districts {
+                    if !after_siege || !phase.attacks_city(v.own_tribe(tribe)) {
+                        continue;
+                    }
+                } else if after_siege != (phase == RaidPhase::Siege)
+                    || targets.enemies.is_empty()
+                    || !self.activation.battle.engaged(&op)
+                {
+                    continue;
+                }
+                let mut shots = Vec::new();
+                for &id in units {
+                    let Some(u) = v.own_unit(id) else { continue };
+                    if u.movement.is_zero()
+                        || u.attacks_remaining == 0
+                        || !self.activation.available(id)
+                        || !v.rules().unit(u.kind).is_combat()
+                        || !districts && !assault_fighter(v, u)
+                        || TacticalOrder::for_unit(v, &self.operations, id).as_ref() != Some(&op)
+                    {
+                        continue;
+                    }
+                    if !districts {
+                        entries(
+                            v,
+                            &self.activation.battle,
+                            targets,
+                            q,
+                            u,
+                            &op,
+                            reposition,
+                            &mut shots,
+                        );
+                    }
+                    if reposition {
+                        let scope = if districts {
+                            volley::Scope::Districts
+                        } else {
+                            volley::Scope::Nearby
+                        };
+                        let mut tier = Priority::Low;
+                        volley::collect(
+                            v,
+                            &self.activation.battle,
+                            targets,
+                            q,
+                            u,
+                            &self.operations,
+                            &mut shots,
+                            &mut tier,
+                            scope,
+                        );
+                    } else {
+                        for attack in v.iter_attacks_matching(id, |p| {
+                            let site = match p.target {
+                                CombatTarget::Unit(other)
+                                    if v.visible_threat(other).is_some_and(|t| {
+                                        v.rules().unit(t.unit.kind).is_combat()
+                                    }) =>
+                                {
+                                    false
+                                }
+                                CombatTarget::City(_) | CombatTarget::District(_) => true,
+                                _ => return false,
+                            };
+                            districts == site
+                                && eligible(
+                                    v,
+                                    &self.activation.battle,
+                                    u,
+                                    Some(&op),
+                                    p.target,
+                                    p.target_plot,
+                                )
+                        }) {
+                            if let Some(shot) = evaluate(v, targets, u, Some(&op), attack, u.plot) {
+                                shots.push(shot)
+                            }
+                        }
+                    }
+                }
+                if shots.is_empty() {
+                    continue;
+                }
+                self.activation.volley.plan_raid(v, shots);
+                if let Some(cmd) = self.activation.volley.next(
+                    v,
+                    &self.activation.battle,
+                    targets,
+                    &self.operations,
+                    q,
+                    &mut self.activation.done,
+                ) {
+                    return Some(cmd);
+                }
+            }
+        }
+        None
+    }
+}

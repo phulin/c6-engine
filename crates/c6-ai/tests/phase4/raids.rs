@@ -1,3 +1,5 @@
+#[path = "raids/team_actions.rs"]
+mod team_actions;
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
 #[path = "raids/deployment.rs"]
 mod deployment;

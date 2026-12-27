@@ -1,0 +1,248 @@
+use super::*;
+use c6_state::{Expedition, ExpeditionProgress};
+
+fn mission(w: &mut WorldMut<'_>, assault: bool, members: &[UnitId]) -> TribeId {
+    w.set_active_player(C);
+    let city = found(w, A, 2);
+    found(w, B, 22);
+    let (tribe, scout) = camp(w, 14, 15);
+    w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+    for &id in members {
+        w.edit_unit(id, |u| u.tribe = Some(tribe));
+    }
+    w.edit_tribe(tribe, |t| {
+        t.expedition = Some(Expedition {
+            target: ScoutReport {
+                city,
+                owner: A,
+                plot: plot(2),
+                difficulty: Difficulty::Prince,
+            },
+            members: members.to_vec(),
+            assault,
+            progress: if assault {
+                ExpeditionProgress::Assembled
+            } else {
+                ExpeditionProgress::Recruited
+            },
+        })
+    });
+    tribe
+}
+
+fn restore(ai: &NpcDriver) -> NpcDriver {
+    NpcDriver::from_state(bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap())
+}
+
+#[test]
+fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_another_enemy() {
+    let ids = stock_rules().1;
+    for assault in [false, true] {
+        for kind in [ids.warrior, ids.archer] {
+            let (mut sim, (u, builder)) = scenario(PLAYERS, |w| {
+                let u = spawn(w, C, kind, 11);
+                mission(w, assault, &[u]);
+                spawn(w, A, ids.warrior, 12);
+                (u, spawn(w, B, ids.builder, 10))
+            });
+            let mut ai = NpcDriver::new();
+            let cmd = choose(&sim, &mut ai);
+            assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::MoveUnit {
+                    unit: u,
+                    to: plot(10)
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+            assert!(sim.state().units().get(builder).is_none());
+            assert_eq!(sim.state().barbarian_captures()[0].captor, u);
+            let mut copy = restore(&ai);
+            let next = choose(&sim, &mut ai);
+            assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
+            assert_eq!(ai.state(), copy.state());
+            sim.validate(C, &next).unwrap();
+        }
+    }
+}
+
+#[test]
+fn entry_rechecks_civilian_identity_and_camp_after_checkpoint() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, builder)) = scenario(PLAYERS, |w| {
+        let unit = spawn(w, C, ids.archer, 11);
+        mission(w, true, &[unit]);
+        (unit, spawn(w, B, ids.builder, 9))
+    });
+    let mut ai = NpcDriver::new();
+    let first = choose(&sim, &mut ai);
+    assert_eq!(
+        first,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(10) })
+    );
+    sim.execute(C, first).unwrap();
+    let entry = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) });
+    for variant in 0..3 {
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        if variant == 1 {
+            w.remove_unit(builder);
+        }
+        if variant == 2 {
+            assert!(w.remove_camp(stock_rules().0, plot(14)));
+        }
+        let mut copy = resume(s);
+        let cmd = choose(&copy, &mut restore(&ai));
+        if variant == 0 {
+            assert_eq!(cmd, entry)
+        } else if variant == 1 {
+            assert_ne!(cmd, entry)
+        }
+        copy.execute(C, cmd).unwrap();
+        if variant == 0 {
+            assert_eq!(copy.state().barbarian_captures()[0].captor, unit);
+        }
+    }
+}
+
+#[test]
+fn scout_returns_along_known_corridor_with_a_future_blocker() {
+    let ids = stock_rules().1;
+    let (mut sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 20);
+        found(w, B, 16);
+        for i in 0..192 {
+            if i / 24 != 3 {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        let (tribe, scout) = camp(w, 3, 13);
+        let watcher = spawn(w, C, ids.warrior, 6);
+        w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
+        spawn(w, A, ids.warrior, 7);
+        w.edit_tribe(tribe, |t| {
+            t.report = Some(ScoutReport {
+                city,
+                owner: A,
+                plot: plot(20),
+                difficulty: Difficulty::Prince,
+            })
+        });
+        for x in 3..=13 {
+            let m = c6_sim::visibility::snapshot_plot_for_player(
+                stock_rules().0,
+                w.state(),
+                C,
+                plot(x),
+            );
+            w.remember_plot(C, plot(x), m);
+        }
+        scout
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(12)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut copy = restore(&ai);
+    let next = choose(&sim, &mut ai);
+    assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
+    assert_eq!(
+        next,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(11)
+        })
+    );
+    sim.execute(C, next).unwrap();
+}
+
+#[test]
+fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
+    use c6_rules::Leader;
+    let mut runner = c6_ai::stock_heuristic_runner(Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    ));
+    let mut delivered = 0;
+    let mut deployed = 0;
+    let mut naval = 0;
+    let mut arrivals = 0;
+    let mut returns = 0;
+    for turn in 1..=120 {
+        runner
+            .run_until_observed(turn, |_, kind, cmd, forced| {
+                if kind != PlayerKind::Barbarian {
+                    return;
+                }
+                assert!(!forced, "turn {turn}");
+                if let Command::Raid(order) = cmd {
+                    match order {
+                        RaidOrder::DeliverScoutReport { .. } => delivered += 1,
+                        RaidOrder::AdvanceExpedition { .. } => arrivals += 1,
+                        RaidOrder::ReturnRaid { .. } => returns += 1,
+                        _ => (),
+                    }
+                }
+            })
+            .unwrap();
+        let s = runner.sim.state();
+        for (i, t) in s.tribes().iter().enumerate() {
+            let Some(e) = &t.expedition else { continue };
+            assert!(t.alive && s.board().has_camp(t.camp));
+            assert_eq!(s.cities().get(e.target.city).unwrap().owner, e.target.owner);
+            for &uid in &e.members {
+                assert_eq!(
+                    s.units().get(uid).unwrap().tribe,
+                    Some(TribeId::new(i as u32))
+                );
+            }
+            if t.last_recruit == Some(turn) {
+                deployed += 1;
+                if t.name.kind == TribeKind::Naval {
+                    naval += 1;
+                }
+            }
+        }
+    }
+    assert!(naval > 0 && deployed > naval && returns > 0);
+    assert!(delivered > 0 && deployed > 0 && arrivals > 0);
+}
+
+#[test]
+fn spread_team_assigns_both_flanks_before_a_higher_field_tier_can_intervene() {
+    let ids = stock_rules().1;
+    let (mut sim, (first, second)) = scenario(PLAYERS, |w| {
+        let left = spawn(w, C, ids.archer, 7);
+        let right = spawn(w, C, ids.archer, 11);
+        mission(w, false, &[left, right]);
+        spawn(w, A, ids.warrior, 5);
+        spawn(w, A, ids.warrior, 13);
+        (left, right)
+    });
+    let mut ai = NpcDriver::new();
+    let attack = |attacker, x| {
+        Command::Combat(CombatOrder::Attack {
+            attacker,
+            mode: AttackMode::Ranged,
+            plot: plot(x),
+        })
+    };
+    // The right flank threatens the home camp. Both targets belong
+    // to one operation assignment, eight hexes apart.
+    let cmd = choose(&sim, &mut ai);
+    assert_eq!(cmd, attack(first, 5));
+    sim.execute(C, cmd).unwrap();
+    let mut copy = restore(&ai);
+    let next = choose(&sim, &mut ai);
+    assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
+    assert_eq!(next, attack(second, 13));
+    sim.execute(C, next).unwrap();
+}
