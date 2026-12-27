@@ -61,6 +61,34 @@ impl<'a> SpatialQueries<'a> {
         exposure: &[u16],
         water_only: bool,
     ) -> Option<&[Arrival]> {
+        self.route_with_policy(unit, Target::Restricted(goal, exposure, water_only))
+    }
+
+    /// Plan under the move order's future-blocker allowance. Only stops
+    /// on turn zero can be issued now. Recheck all future steps next turn.
+    /// This never consults or populates unrestricted exhaustion results.
+    pub fn projected_route(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        exposure: Option<(&[u16], bool)>,
+        hint: &[PlotId],
+    ) -> Option<&[Arrival]> {
+        if goal.index() >= self.state.board().plot_count() {
+            return None;
+        }
+        let u = self.own(unit)?;
+        let hint = if hint.last() == Some(&goal)
+            && self.state.board().geometry().distance(u.plot, goal) as usize == hint.len()
+        {
+            hint
+        } else {
+            &[]
+        };
+        self.route_with_policy(unit, Target::Projected(goal, exposure, hint))
+    }
+
+    fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {
         self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
@@ -73,7 +101,7 @@ impl<'a> SpatialQueries<'a> {
             &mut self.scratch.paths,
             u,
             NavView::Observed(self.actor),
-            Target::Restricted(goal, exposure, water_only),
+            target,
             usize::MAX,
         ) {
             return None;

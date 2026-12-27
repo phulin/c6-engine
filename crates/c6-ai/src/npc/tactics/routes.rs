@@ -27,6 +27,27 @@ impl Routes {
         u: &Unit,
         goal: Option<PlotId>,
     ) -> Option<&'a [Arrival]> {
+        self.select(u, goal, |hint| q.route_with_hint(u.id, goal, hint))
+    }
+
+    pub fn projected<'a>(
+        &mut self,
+        q: &'a mut SpatialQueries<'_>,
+        u: &Unit,
+        goal: PlotId,
+        exposure: Option<(&[u16], bool)>,
+    ) -> Option<&'a [Arrival]> {
+        self.select(u, Some(goal), |hint| {
+            q.projected_route(u.id, goal, exposure, hint)
+        })
+    }
+
+    fn select<'a>(
+        &mut self,
+        u: &Unit,
+        goal: Option<PlotId>,
+        search: impl FnOnce(&[PlotId]) -> Option<&'a [Arrival]>,
+    ) -> Option<&'a [Arrival]> {
         let slot = self.0.iter().position(|r| r.unit == u.id);
         let hint = slot
             .map(|i| &self.0[i])
@@ -38,7 +59,7 @@ impl Routes {
                     .map(|i| &r.plots[i + 1..])
             })
             .unwrap_or_default();
-        let path = q.route_with_hint(u.id, goal, hint)?;
+        let path = search(hint)?;
         if path.last().is_some_and(|a| a.turn > 0) {
             let i = slot.unwrap_or_else(|| {
                 let index = self.0.len();

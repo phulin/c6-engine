@@ -245,8 +245,8 @@ impl Activation {
             // The two-turn planner chooses an exact ring stop. Beyond its
             // horizon, or across a region boundary, select a single station
             // from all inner rings before attempting a longer route.
-            let (to, path) = if let Some(to) = exact {
-                (to, q.take_path_to(u.id, to))
+            let to = if let Some(to) = exact {
+                to
             } else {
                 let best = (0..=range as u16)
                     .flat_map(|radius| v.ring(goal, radius))
@@ -267,10 +267,7 @@ impl Activation {
                 if to == u.plot {
                     continue;
                 }
-                (to, routes.path(q, u, Some(to)))
-            };
-            let Some(path) = path else {
-                continue;
+                to
             };
             let solo_support = def.melee == 0 && u.escort.is_none();
             let exposed_land = def.domain == Domain::Land
@@ -280,25 +277,11 @@ impl Activation {
                     .flatten()
                     .filter_map(|id| v.own_unit(id))
                     .any(|m| v.rules().unit(m.kind).formation == c6_rules::FormationClass::Naval);
-            // Keep the selected path if every edge out of turn one is
-            // allowed. Only run restricted routing if the path crosses danger.
-            let path = if (solo_support || exposed_land)
-                && path
-                    .iter()
-                    .enumerate()
-                    .take_while(|(i, _)| *i == 0 || path[*i - 1].turn == 0)
-                    .any(|(_, a)| {
-                        influence[a.plot.index()] != 0
-                            && (solo_support
-                                || v.remembered_plot(a.plot)
-                                    .is_some_and(|m| m.terrain.is_water()))
-                    }) {
-                let Some(path) = q.route_avoiding(u.id, to, influence, !solo_support) else {
-                    continue;
-                };
-                path
-            } else {
-                path
+            // CanReach chooses the deployment station. MoveTo then plans
+            // the route independently with its exposure and occupancy flags.
+            let exposure = (solo_support || exposed_land).then_some((influence, !solo_support));
+            let Some(path) = routes.projected(q, u, to, exposure) else {
+                continue;
             };
             if let Some(i) = path
                 .iter()

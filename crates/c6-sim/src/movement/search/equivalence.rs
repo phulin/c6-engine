@@ -52,6 +52,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                 let remaining = Mp::from_q8(mp);
                 let q = Query {
                     avoid: None,
+                    projection:None,
                     nav: &nav,
                     geom,
                     commanders: vec![],

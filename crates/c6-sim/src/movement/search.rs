@@ -11,6 +11,9 @@ use c6_core::{HexGeometry, MovementPoints as Mp, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, Unit};
 
+mod projection;
+use projection::Projection;
+
 const NONE: u32 = u32::MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +231,7 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
+    Projected(PlotId, Option<(&'a [u16], bool)>, &'a [PlotId]),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate(PlotId, &'a [PlotId]),
     Frontier(&'a mut Frontiers),
@@ -236,6 +240,7 @@ pub(super) enum Target<'a> {
 }
 
 struct Query<'a> {
+    projection: Option<Projection<'a>>,
     avoid: Option<(&'a [u16], bool)>,
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
@@ -410,10 +415,16 @@ impl Query<'_> {
             a.embarked
         };
         let can_stop = !self.nav.conflict(active, to);
-        if !can_stop && self.goal == Some(to) {
+        if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return;
         }
-        let Some(step) = self.nav.step::<SOLO>(active, a.plot, to, dir, embarked) else {
+        let Some((step, after_first)) = (match self.projection {
+            Some(policy) => policy.step::<SOLO>(self, active, a.plot, to, dir, embarked),
+            None => self
+                .nav
+                .step::<SOLO>(active, a.plot, to, dir, embarked)
+                .map(|step| (step, false)),
+        }) else {
             return;
         };
         let full = label.parent == NONE && self.fresh;
@@ -426,6 +437,12 @@ impl Query<'_> {
         let now = !a.remaining.is_zero()
             && !available.is_zero()
             && (available >= cost || full && !tunnel);
+        // Formation movement checks the arrival turn for the blocker
+        // exemption, unlike the departure turn used by danger checks.
+        if after_first && now && a.turn == 0 {
+            return;
+        }
+        let can_stop = can_stop || self.projection.is_some() && a.turn > 0;
         let arrive = |turn: u32, mp: Mp, cost: Mp| {
             let remaining = if step.triggers_zoc {
                 Mp::ZERO
@@ -451,7 +468,7 @@ impl Query<'_> {
                 exit_cost,
                 embarked: step.next_embarked,
                 tunnel,
-                can_stop,
+                can_stop: can_stop || self.projection.is_some() && turn > 0 && !tunnel,
                 land_remaining: if detached {
                     None
                 } else {
@@ -499,7 +516,7 @@ impl Query<'_> {
             return;
         }
         let next = arrive(a.turn + 1, refill, step.cost);
-        if can_stop || next.remaining > next.exit_cost {
+        if next.can_stop || next.remaining > next.exit_cost {
             s.insert::<SOLO>(self, next, id);
         }
     }
@@ -550,12 +567,30 @@ pub(super) fn run<const SINGLE: bool>(
     limit: usize,
 ) -> bool {
     let mut avoid = None;
+    let mut projection = None;
     let attack_reach = matches!(target, Target::AttackReach);
     let mut candidate = None;
     let (goal, bound, fields) = match target {
         Target::Candidate(goal, path) => {
             candidate = Some(path);
             (Some(goal), None, None)
+        }
+        Target::Projected(p, exposure, hint) => {
+            if exposure.is_some_and(|(e, _)| e.len() != state.board().plot_count()) {
+                return false;
+            }
+            let Some(player) = state.players().get(u.owner) else {
+                return false;
+            };
+            projection = Some(Projection {
+                visible: &player.visible,
+                origin: u.plot,
+            });
+            avoid = exposure;
+            if !hint.is_empty() {
+                candidate = Some(hint);
+            }
+            (Some(p), None, None)
         }
         Target::Restricted(p, levels, water_only) => {
             if levels.len() != state.board().plot_count() {
@@ -587,7 +622,11 @@ pub(super) fn run<const SINGLE: bool>(
     if let Some(g) = goal
         && landing.is_none()
         && g != start
-        && (!nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g))
+        && if projection.is_some() {
+            !nav.connected_terrain(geom, &profile, start, g)
+        } else {
+            !nav.connected(geom, &profile, start, g) || nav.conflict(&profile, g)
+        }
     {
         return false;
     }
@@ -647,6 +686,7 @@ pub(super) fn run<const SINGLE: bool>(
         _ => None,
     };
     let q = Query {
+        projection,
         avoid,
         landing,
         commanders,
@@ -676,7 +716,10 @@ pub(super) fn run<const SINGLE: bool>(
         .max(remaining)
         .max(land_remaining.unwrap_or(Mp::ZERO));
     if candidate.is_some() && (nav.has_portals() || q.min_edge == 0) {
-        return false;
+        if projection.is_none() {
+            return false;
+        }
+        candidate = None;
     }
     // The validated path is optimal if it attains the relaxed lower bound.
     // Packed priorities include a tie field, not part of the arrival cost.
@@ -690,7 +733,7 @@ pub(super) fn run<const SINGLE: bool>(
             return true;
         }
     }
-    if candidate.is_some() {
+    if candidate.is_some() && projection.is_none() {
         return false;
     }
     // A single A* pass breaks ties deterministically by known cost and
@@ -702,7 +745,7 @@ pub(super) fn run<const SINGLE: bool>(
     } else {
         walk::<SINGLE, false>(&q, s, origin, capacity, frontier, limit)
     };
-    if !found && avoid.is_none() && goal.is_some() && limit == usize::MAX {
+    if !found && projection.is_none() && avoid.is_none() && goal.is_some() && limit == usize::MAX {
         s.exhausted = Some(u.id);
     }
     found
@@ -765,7 +808,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             continue;
         }
         let a = label.at;
-        if goal == Some(a.plot)
+        if goal == Some(a.plot) && a.can_stop
             || a.can_stop
                 && frontier.is_some_and(|seen| {
                     q.field
@@ -908,87 +951,4 @@ pub fn find_path(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{MapProfile, MatchConfig, Simulator};
-    use c6_core::{EntityId, PlayerId, RouteTier};
-    use c6_state::DeltaLog;
-
-    #[test]
-    fn attack_reach_equals_full_reach_filtered_after_search() {
-        let (rules, ids) = c6_rules::stock_rules();
-        let actor = PlayerId::new(0);
-        let mut paths = PathScratch::default();
-        for seed in 1..=12 {
-            let mut state = Simulator::new_stock(MatchConfig {
-                map_seed: seed,
-                profile: MapProfile::Custom {
-                    width: 24,
-                    height: 16,
-                    wrap_x: seed % 2 == 0,
-                },
-                ..Default::default()
-            })
-            .snapshot();
-            let id = state.players().get(actor).unwrap().units[1];
-            let start = state.units().get(id).unwrap().plot;
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
-            if seed % 3 == 0 {
-                for i in 0..w.state().board().plot_count() {
-                    w.set_route(PlotId::from_index(i), RouteTier::Railroad);
-                }
-            }
-            w.player_mut(actor)
-                .unwrap()
-                .insert_tech(rules.embark_tech.unwrap());
-            let nearby: Vec<_> = w
-                .state()
-                .board()
-                .geometry()
-                .in_radius(start, 6)
-                .map(|(p, _)| p)
-                .collect();
-            w.update_player_sight(actor, |p, _, _| {
-                for plot in &nearby {
-                    p.visible.insert(plot.index());
-                    p.discovered.insert(plot.index());
-                }
-            });
-            let mut nav = Navigation::default();
-            for (mp, exit) in [(256, 0), (257, 0), (512, 0), (768, 32), (1024, 256)] {
-                w.edit_unit(id, |u| {
-                    u.kind = ids.scout;
-                    u.movement = Mp::from_q8(mp);
-                    u.movement_start = Mp::from_q8(768);
-                    u.exit_cost = Mp::from_q8(exit);
-                });
-                let s = w.state();
-                let unit = s.units().get(id).unwrap();
-                let mut collect = |target| {
-                    assert!(run::<true>(
-                        rules,
-                        s,
-                        &mut nav,
-                        &mut paths,
-                        unit,
-                        NavView::Observed(actor),
-                        target,
-                        usize::MAX
-                    ));
-                    paths.results.clone()
-                };
-                let mut expected = collect(Target::Reach(1));
-                expected.retain(|a| !a.remaining.is_zero());
-                assert_eq!(
-                    collect(Target::AttackReach),
-                    expected,
-                    "seed {seed}, mp {mp}, exit {exit}"
-                );
-            }
-        }
-    }
-}
-
-#[cfg(test)]
-mod equivalence;
+mod tests;

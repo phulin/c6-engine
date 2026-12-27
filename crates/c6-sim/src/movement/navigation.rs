@@ -349,6 +349,7 @@ impl Navigation {
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
             self.occupants[i].add(def, u.owner == actor, enemy);
+            self.occupants[i].embarked_defender |= enemy && u.embarked && def.is_combat();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor
                 || u.hp <= 0
@@ -591,6 +592,17 @@ impl Navigation {
                 return false;
             }
         }
+        self.connected_terrain(g, profile, from, to)
+    }
+
+    /// Component-only precheck when occupancy may change before arrival.
+    pub(super) fn connected_terrain(
+        &mut self,
+        g: &HexGeometry,
+        profile: &UnitMoveProfile,
+        from: PlotId,
+        to: PlotId,
+    ) -> bool {
         let components = match profile.lead.domain {
             Domain::Air => return false,
             Domain::Sea => {
@@ -685,7 +697,7 @@ impl Navigation {
     }
 
     #[inline]
-    fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
+    pub(super) fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
         let i = to.index();
         Edge {
             from: self.tiles[from.index()],

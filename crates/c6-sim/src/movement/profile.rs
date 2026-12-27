@@ -151,6 +151,7 @@ pub(super) struct Occupants {
     neutral: u8,
     hostile: u8,
     pub capturable: bool,
+    pub embarked_defender: bool,
 }
 impl Occupants {
     pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool) {
@@ -164,6 +165,16 @@ impl Occupants {
         } else {
             self.hostile |= def.layer_mask();
         }
+    }
+    pub fn defender(self, mask: u8) -> bool {
+        self.hostile & mask != 0
+    }
+    pub fn enemy(self, mask: u8) -> bool {
+        self.defender(mask) || self.capturable && mask & UnitDef::PRIMARY != 0
+    }
+    pub fn without_enemy(&mut self) {
+        self.hostile = 0;
+        self.capturable = false;
     }
     pub fn conflict(self, mask: u8) -> bool {
         self.friendly & mask != 0
@@ -182,6 +193,9 @@ pub(super) struct Member {
     pub stack: u8,
     pub religion: Option<c6_core::ReligionId>,
     combat: bool,
+    pub projects_attack: bool,
+    pub ranged_dominant: bool,
+    pub started_embarked: bool,
     captures: bool,
     pub(super) ocean: bool,
     exemptions: Exemptions,
@@ -253,6 +267,9 @@ impl Member {
             stack: def.stack_bit(),
             religion: u.religion,
             combat: def.is_combat(),
+            projects_attack: def.is_combat() || def.flags.theological_attack,
+            ranged_dominant: def.ranged.max(def.bombard) > def.melee,
+            started_embarked: u.embarked,
             captures: def.can_capture_on_entry(),
             can_embark: p.kind != c6_state::PlayerKind::Barbarian
                 && (r.embark_tech.is_some_and(|t| p.has_tech(t))
