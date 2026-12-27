@@ -139,7 +139,14 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
             v.visible_city_defenses(id)
                 .any(|(p, strength, _)| p == plot && strength > 0)
         );
-        assert!(a.forecast.defender_damage > 0 && a.forecast.defender_strength > 0);
+        assert!(a.forecast.defender_strength > 0);
+        if a.forecast.defender_damage <= 0 {
+            // A simultaneous lethal exchange can spare the garrison at
+            // one HP, even when earlier arrows already reduced it to zero.
+            assert_eq!(a.mode, AttackMode::Melee);
+            assert!(a.forecast.attacker_damage >= i32::from(v.own_unit(unit).unwrap().hp));
+            assert_eq!(a.forecast.defender_damage, i32::from(a.target_hp) - 1);
+        }
         assert_eq!(a.forecast.attacker_damage > 0, a.mode == AttackMode::Melee);
         let c = sim.state().cities().get(id).unwrap();
         let before = (id, c.outer_hp, c.population);
@@ -430,12 +437,14 @@ fn campaign(fortified: bool) {
             issue(&mut sim, cmd);
             continue;
         }
+        npc.observe_major(&v);
         prepare(&mut sim, &mut rng, fortified);
         if actor == QIN {
             garrison(&mut sim);
             if fortified {
                 siege.defend(&mut sim);
             }
+            npc.finish_major(&view(&sim));
             issue(&mut sim, Command::EndTurn);
             continue;
         }
@@ -443,6 +452,7 @@ fn campaign(fortified: bool) {
         if sim.state().victory().is_some() {
             break;
         }
+        npc.finish_major(&view(&sim));
         let s = sim.state();
         let capital = s.players().get(QIN).unwrap().original_capital;
         if !resumed
