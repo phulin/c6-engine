@@ -349,6 +349,32 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
                 )
             })
             .sum::<i32>();
+    // XP2 sums signed balances before applying the 200 grievance
+    // allowance. Only living major civilizations hold a balance here.
+    let grievances: i32 = state
+        .players()
+        .iter()
+        .filter(|(id, other)| *id != actor && other.alive && other.kind == PlayerKind::Major)
+        .map(|(id, _)| {
+            let d = state.diplomacy();
+            d.get(actor, id).grievances - d.get(id, actor).grievances
+        })
+        .sum();
+    let grievance_favor = ((200 - grievances) / 50).clamp(-10, 0);
+    // Captured capitals still count after their founder is defeated.
+    let capitals = p
+        .cities
+        .iter()
+        .filter_map(|&id| state.cities().get(id))
+        .filter(|c| {
+            c.is_original_capital
+                && c.original_owner != actor
+                && state
+                    .players()
+                    .get(c.original_owner)
+                    .is_some_and(|owner| owner.kind == PlayerKind::Major)
+        })
+        .count() as i32;
     let pollution = state.climate().favor_change(actor);
     let allies = state
         .diplomacy()
@@ -370,7 +396,9 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
                     + favor * suzerainties as i32
                     + allies
                     + extra
-                    + pollution,
+                    + pollution
+                    + grievance_favor
+                    - 5 * capitals,
             )
             .max(0),
     );

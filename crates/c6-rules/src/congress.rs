@@ -45,9 +45,15 @@ impl Ruleset {
         .filter_map(|key| self.projects.iter().find(|d| d.key == key).map(|d| d.kind))
     }
     pub fn congress_plants(&self) -> impl Iterator<Item = BuildingKind> + '_ {
-        ["coal_power_plant", "oil_power_plant", "nuclear_power_plant"]
-            .into_iter()
-            .filter_map(|key| self.buildings.iter().find(|d| d.key == key).map(|d| d.kind))
+        // The original Power Plant became nuclear in XP2 and retains
+        // its earlier building index for both the ballot and tied votes.
+        let mut plants: Vec<_> = self
+            .buildings
+            .iter()
+            .filter(|b| b.plant.is_some())
+            .collect();
+        plants.sort_unstable_by_key(|b| b.collection_index);
+        plants.into_iter().map(|b| b.kind)
     }
     pub fn congress_governments(&self) -> impl Iterator<Item = GovernmentKind> + '_ {
         [

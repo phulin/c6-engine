@@ -1,4 +1,6 @@
 //! Boundary positions built from the README Duel. No driver policy is involved.
+#[path = "duel_outcome/congress_duel.rs"]
+mod congress_duel;
 use super::*;
 use c6_rules::{CityState, Era, Leader};
 use c6_sim::{MatchConfig, diplomacy::congress};
