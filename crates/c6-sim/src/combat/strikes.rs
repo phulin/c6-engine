@@ -103,6 +103,16 @@ pub(crate) fn origin_for(
     }
 }
 
+fn eligible_defender(r: &CompiledRules, u: &Unit) -> bool {
+    let def = r.unit(u.kind);
+    def.is_combat()
+        && def.on_primary_layer()
+        && !matches!(
+            def.formation,
+            c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support
+        )
+}
+
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
@@ -132,10 +142,7 @@ pub fn prepare(
     // TestRangedAttackInto and RangedAttackInto both use that overload.
     if super::field_target(rules, state, runtime, actor, defender.plot)
         != Some(CombatTarget::Unit(target))
-        || matches!(
-            rules.unit(defender.kind).formation,
-            c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support
-        )
+        || !eligible_defender(rules, defender)
     {
         return Err(CombatError::NoValidTarget);
     }
@@ -369,8 +376,9 @@ pub fn projected_return(
     plot: PlotId,
     defender_plot: PlotId,
 ) -> Option<CombatForecast> {
-    let info = assault_site(r, s, s.units().get(unit)?.owner, plot)?;
-    if !info.armed {
+    let defender = s.units().get(unit)?;
+    let info = assault_site(r, s, defender.owner, plot)?;
+    if !info.armed || !eligible_defender(r, defender) {
         return None;
     }
     let (site, city) = match info.target {

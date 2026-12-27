@@ -87,14 +87,14 @@ impl Query<'_> {
             (self.fresh, a.exit_cost)
         };
         let full = initial && fresh;
-        let cost = step.cost + exit;
-        let available = if split {
+        let mut available = if split {
             a.land_remaining.unwrap()
         } else {
             a.remaining
         };
-        // The final attack is dispatched before the formation tests its
-        // movement lock. It uses the attacker's individual balance.
+        // TestAttackInto uses the ordered member. The node's arrival
+        // turn still comes from CalculateMovementPoints for the formation.
+        // A personal action cannot pay for a missing formation step.
         let attack = ORDERED
             && self.projection.is_some_and(|p| p.attack.is_some())
             && self.goal == Some(to)
@@ -103,8 +103,30 @@ impl Query<'_> {
                 || edge.occupants.defender(active.formations)
                 || active.lead.stack == c6_rules::UnitDef::RELIGIOUS
                     && edge.occupants.foreign_religious());
+        // CalculateMovementPoints starts a new path with zero exit
+        // cost. Only an approach earlier in this route contributes an
+        // exit charge to the attack node. Resolution prices the edge
+        // separately, without moving through the ordinary step handler.
+        let cost = if attack && initial {
+            step.cost
+        } else {
+            step.cost + exit
+        };
         if attack {
             let order = self.projection.unwrap().attack.unwrap();
+            if initial && available.is_zero() {
+                // A new operation in ZoC can still test the adjacent
+                // attack node. Never unlock an ordinary departure.
+                if let Ok(group) = super::super::escorts::balance_in(
+                    order.r,
+                    order.state,
+                    *order.u,
+                    NavView::Actual,
+                ) && group.moved_into_zoc
+                {
+                    available = group.movement;
+                }
+            }
             let fresh = a.unit_remaining.is_some_and(Mp::is_zero);
             if !order.valid(a, to, fresh.then(|| self.lead_refill(a))) {
                 return;
@@ -113,7 +135,9 @@ impl Query<'_> {
                 return;
             }
         }
-        let now = !a.remaining.is_zero() && !available.is_zero() && (available >= cost || full);
+        let now = (!split || !a.remaining.is_zero())
+            && !available.is_zero()
+            && (available >= cost || full);
         // Formation movement checks the arrival turn for the blocker
         // exemption, unlike the departure turn used by danger checks.
         if after_first && now && a.turn == 0 {
@@ -184,18 +208,6 @@ impl Query<'_> {
                 },
             }
         };
-        if attack && !now && a.can_stop && a.unit_remaining.is_some_and(|v| !v.is_zero()) {
-            let pool = a.unit_remaining.unwrap();
-            accept(
-                arrive(a.turn, pool, cost),
-                if step.triggers_zoc {
-                    pool
-                } else {
-                    cost.min(pool)
-                },
-            );
-            return;
-        }
         if now {
             let next = arrive(a.turn, available, cost);
             // A last formation MP can still leave the attacker ready.

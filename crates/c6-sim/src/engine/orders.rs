@@ -280,30 +280,18 @@ impl Simulator {
                 complete = true;
                 break;
             }
-            // The operation tests its final attack before HasMovedIntoZOC.
-            if attacking
-                && cursor.moved_into_zoc
-                && !cursor.movement.is_zero()
-                && self
-                    .state
-                    .board()
-                    .geometry()
-                    .is_adjacent(cursor.plot, destination)
-                && let Ok(plan) = self.prepare_combat(
-                    actor,
-                    &super::CombatOrder::Attack {
-                        attacker: unit,
-                        plot: destination,
-                        mode: self.attack_mode(&cursor),
-                    },
-                )
-            {
-                self.apply_combat(actor, plan, events);
-                complete = true;
-                break;
-            }
-            if movement::formation_cursor(&self.rules, &self.state, cursor)
-                .map_or(true, |v| v.movement == MovementPoints::ZERO)
+            // ContinueMission restarts only while the formation can
+            // move. A control lock is separate from a spent escort.
+            let locked = movement::formation_cursor(&self.rules, &self.state, cursor)
+                .map_or(true, |v| v.movement.is_zero());
+            if locked
+                && !(attacking
+                    && !cursor.movement.is_zero()
+                    && self
+                        .state
+                        .board()
+                        .geometry()
+                        .is_adjacent(cursor.plot, destination))
             {
                 break;
             }
@@ -355,7 +343,7 @@ impl Simulator {
             if attacking
                 && steps
                     .last()
-                    .is_some_and(|p| p.plot == destination && !p.tunnel)
+                    .is_some_and(|p| p.plot == destination && !p.tunnel && !p.unseen)
             {
                 let attack = super::CombatOrder::Attack {
                     attacker: unit,
@@ -367,6 +355,9 @@ impl Simulator {
                     complete = true;
                     break;
                 }
+            }
+            if locked {
+                break;
             }
             if !self.prepare_segment(cursor, &steps, &mut segment) {
                 // A changed occupant, ZoC or previously unseen obstacle can

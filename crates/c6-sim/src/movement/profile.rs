@@ -180,6 +180,11 @@ impl Occupants {
         let bit = def.stack_bit();
         if friendly {
             self.friendly |= bit;
+        } else if !war && def.on_primary_layer() {
+            // GetFriendlyUnitsOfTypeCount counts any peaceful foreign
+            // primary-layer occupant, regardless of its formation class.
+            // Transit is possible, but neither stopping nor staging is.
+            self.friendly |= def.layer_mask();
         } else if !war {
             self.neutral |= bit;
         } else if def.domain == Domain::Air && !intercepting {

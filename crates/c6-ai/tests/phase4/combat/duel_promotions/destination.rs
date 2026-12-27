@@ -55,9 +55,16 @@ fn destination_cancels_overlapping_control_only_when_it_projects_across_the_edge
         let path = q.attack_route(unit, to).unwrap();
         assert_eq!(path[0].plot, mid);
         assert_eq!(path[0].remaining.is_zero(), river);
-        assert_eq!(path[1].turn, 0);
+        // The operation dispatches only a turn-one node. A direct
+        // attack can still spend the warrior's personal action.
+        assert_eq!(path[1].turn, u32::from(river));
         replay(&mut sim, unit, to);
-        assert!(sim.state().units().get(target).unwrap().hp < 100);
+        assert_eq!(sim.state().units().get(target).unwrap().hp == 100, river);
+        if river {
+            let v = PlayerView::from_simulator(&sim, A).unwrap();
+            assert!(v.can_attack(unit, AttackMode::Melee, to));
+            assert!(v.can_cancel(unit));
+        }
     }
 }
 
@@ -86,4 +93,125 @@ fn concealed_destination_interrupts_attack_move_before_a_new_order_can_strike() 
     assert!(v.can_attack(unit, AttackMode::Melee, to));
     replay(&mut sim, unit, to);
     assert!(sim.state().units().get(target).is_none_or(|u| u.hp < 100));
+}
+
+#[test]
+fn attack_move_needs_an_affordable_formation_node_even_with_personal_actions() {
+    for escort_moves in [1, 2] {
+        let (mut sim, (unit, escort, victim, [_, mid, to])) = duel_on(
+            |w, row| {
+                let unit = spawn_at(w, A, kind("horseman"), row[0]);
+                let escort = spawn_at(w, A, kind("builder"), row[0]);
+                w.link_escort(unit, escort);
+                w.edit_unit(escort, |u| {
+                    u.movement = MovementPoints::from_whole(escort_moves)
+                });
+                let target = spawn_at(w, B, kind("warrior"), row[2]);
+                (unit, escort, target, row)
+            },
+            |b, [a, m, c]| !b.crosses_river(a, m) && !b.crosses_river(m, c),
+        );
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let mut q = v.spatial_queries();
+        assert!(
+            q.attack_origins(unit, AttackMode::Melee, to, 1)
+                .contains(&mid)
+        );
+        let path = q.attack_route(unit, to).unwrap();
+        assert_eq!(path[0].plot, mid);
+        assert_eq!(path[1].turn, u32::from(escort_moves == 1));
+        replay(&mut sim, unit, to);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let at = v.own_unit(unit).unwrap();
+        assert_eq!(at.plot, mid);
+        assert_eq!(at.attacks_remaining, u8::from(escort_moves == 1));
+        assert_eq!(
+            sim.state().units().get(victim).unwrap().hp == 100,
+            escort_moves == 1
+        );
+        assert!(v.own_unit(escort).unwrap().movement.is_zero());
+        if escort_moves == 1 {
+            assert!(v.can_cancel(unit));
+            assert_eq!(
+                v.spatial_queries().attack_route(unit, to).unwrap()[0].turn,
+                1
+            );
+            assert!(v.can_attack(unit, AttackMode::Melee, to));
+            assert!(!v.ready_to_move(unit));
+            replay(&mut sim, unit, to);
+            assert_eq!(sim.state().units().get(victim).unwrap().hp, 100);
+            let mut sim = restore(sim.state());
+            sim.execute(
+                A,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: unit,
+                    mode: AttackMode::Melee,
+                    plot: to,
+                }),
+            )
+            .unwrap();
+            assert!(sim.state().units().get(victim).unwrap().hp < 100);
+            assert!(
+                !PlayerView::from_simulator(&sim, A)
+                    .unwrap()
+                    .can_cancel(unit)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_control_lock_keeps_personal_readiness_and_the_adjacent_node() {
+    let (mut sim, (unit, target, [from, mid, to])) = duel_on(
+        |w, row| {
+            let unit = spawn_at(w, A, kind("warrior"), row[0]);
+            let target = spawn_at(w, B, kind("warrior"), row[2]);
+            (unit, target, row)
+        },
+        |b, [a, m, c]| !b.crosses_river(a, m) && !b.crosses_river(m, c),
+    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: mid }),
+    )
+    .unwrap();
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.own_unit(unit).unwrap().moved_into_zoc);
+    assert!(v.ready_to_move(unit));
+    assert!(!v.can_step(unit, from));
+    assert_eq!(
+        v.spatial_queries().attack_route(unit, to).unwrap()[0].turn,
+        0
+    );
+    replay(&mut sim, unit, to);
+    assert!(sim.state().units().get(target).unwrap().hp < 100);
+}
+
+#[test]
+fn a_visible_target_does_not_authorize_fighting_a_newly_revealed_escort() {
+    let (mut sim, (unit, guard, [_, mid, to])) = duel_on(
+        |w, row| {
+            let unit = spawn_at(w, A, kind("warrior"), row[0]);
+            let guard = spawn_at(w, B, kind("scout"), row[2]);
+            veteran(w, guard, &["ranger", "guerrilla", "ambush", "camouflage"]);
+            let worker = spawn_at(w, B, kind("builder"), row[2]);
+            w.link_escort(guard, worker);
+            (unit, guard, row)
+        },
+        |b, [a, m, c]| !b.crosses_river(a, m) && !b.crosses_river(m, c),
+    );
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.visible_field_target(to).is_none());
+    assert!(v.visible_target(AttackMode::Melee, to).is_some());
+    replay(&mut sim, unit, to);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.own_unit(unit).unwrap().plot, mid);
+    assert!(!v.can_cancel(unit));
+    assert_eq!(
+        v.visible_field_target(to),
+        Some(combat::CombatTarget::Unit(guard))
+    );
+    assert_eq!(sim.state().units().get(guard).unwrap().hp, 100);
+    replay(&mut sim, unit, to);
+    assert!(sim.state().units().get(guard).is_none_or(|u| u.hp < 100));
 }

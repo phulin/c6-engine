@@ -863,6 +863,20 @@ pub(crate) fn projected_embarked(
         })
 }
 
+/// Mixed formations park their ships on landing, except on plots
+/// like a coastal city center where both domains may enter.
+pub(crate) fn projected_mooring(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: PlayerId,
+    to: PlotId,
+) -> bool {
+    s.players().get(viewer).is_some_and(|p| {
+        let tile = navigation::observed_tile(r, s, p, to);
+        tile.land() && !tile.sea()
+    })
+}
+
 /// Test the attack edge independently of occupancy. The defender itself
 /// would make a normal movement step fail. Embarkation cannot be an attack.
 pub(crate) fn melee_approach(

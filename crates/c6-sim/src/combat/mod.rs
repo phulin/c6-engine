@@ -567,7 +567,12 @@ fn spend_attack(rules: &CompiledRules, world: &mut WorldMut<'_>, attacker: UnitI
             == 0
     {
         for id in world.state().escort_group(attacker).members() {
-            world.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+            // Formation::FinishMoves marks the group moved without
+            // spending the other members' attacks or healing eligibility.
+            world.edit_unit(id, |u| {
+                u.movement = MovementPoints::ZERO;
+                u.has_moved = true;
+            });
         }
     }
 }

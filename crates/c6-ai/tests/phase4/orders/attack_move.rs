@@ -128,3 +128,101 @@ fn initial_move_update_wakes_formation_even_when_no_path_exists() {
     assert!(view(&sim).ready_to_move(partner));
     assert_eq!(view(&sim).own_unit(unit).unwrap().plot, plot(5));
 }
+
+#[test]
+fn allied_primary_occupants_are_transit_only_and_cannot_receive_a_stale_attack_move() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let i = stock_rules().1;
+    for kind in [i.builder, i.battering_ram, i.warrior] {
+        let (mut sim, (unit, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+            spawn(w, A, i.settler, 1);
+            spawn(w, B, i.settler, 20);
+            w.set_met(A, B);
+            w.add_deal(Deal {
+                from: A,
+                to: B,
+                active: true,
+                expires: 20,
+                terms: Terms {
+                    alliance: Some(c6_rules::Alliance::Economic),
+                    ..Default::default()
+                },
+            });
+            let other = spawn(w, B, kind, 6);
+            let unit = spawn(w, A, i.horseman, 5);
+            w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            (unit, other)
+        });
+        issue(
+            &mut sim,
+            AttackMove {
+                unit,
+                destination: plot(6),
+            },
+        );
+        let mut branch = restore(&sim);
+        next(&mut branch);
+        let v = view(&branch);
+        assert_eq!(v.own_unit(unit).unwrap().plot, plot(5));
+        assert!(!v.can_step(unit, plot(6)));
+        assert!(!v.can_cancel(unit));
+        let mut q = v.spatial_queries();
+        assert!(q.attack_route(unit, plot(6)).is_none());
+        assert!(q.route(unit, plot(6)).is_none());
+        issue(
+            &mut branch,
+            MoveVia {
+                unit,
+                via: vec![plot(6)],
+                destination: plot(7),
+            },
+        );
+        assert_eq!(view(&branch).own_unit(unit).unwrap().plot, plot(7));
+        assert_eq!(branch.state().units().get(other).unwrap().hp, 100);
+    }
+}
+
+#[test]
+fn held_melee_order_wakes_against_a_new_defender_without_spending_the_attack() {
+    let i = stock_rules().1;
+    let (mut sim, (unit, enemy)) = encounter(i.warrior, 6);
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    issue(
+        &mut sim,
+        AttackMove {
+            unit,
+            destination: plot(6),
+        },
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.move_unit(enemy, plot(7));
+    let replacement = spawn(&mut w, B, i.swordsman, 6);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut branch = restore(&sim);
+    for sim in [&mut sim, &mut branch] {
+        sim.execute(B, Command::EndTurn).unwrap();
+        let v = view(sim);
+        assert!(v.ready_to_move(unit));
+        assert_eq!(v.own_unit(unit).unwrap().attacks_remaining, 1);
+        assert_eq!(sim.state().units().get(replacement).unwrap().hp, 100);
+        assert_eq!(sim.state().units().get(enemy).unwrap().hp, 100);
+        issue(
+            sim,
+            AttackMove {
+                unit,
+                destination: plot(6),
+            },
+        );
+        assert!(sim.state().units().get(replacement).unwrap().hp < 100);
+    }
+    assert_eq!(sim.state(), branch.state());
+}

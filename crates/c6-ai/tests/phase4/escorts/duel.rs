@@ -348,3 +348,92 @@ fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_h
 
 #[path = "transitions.rs"]
 mod transitions;
+
+#[test]
+fn a_linked_ship_grants_support_only_if_it_stays_offshore() {
+    let (r, i) = stock_rules();
+    for center in [false, true] {
+        let (mut sim, p, (unit, enemy)) = duel(|w, p| {
+            w.player_mut(A)
+                .unwrap()
+                .insert_civic(r.flanking_civic.unwrap());
+            if center {
+                let settler = spawn_at(w, A, i.settler, p.beach);
+                lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+            }
+            let ship = spawn_at(w, A, i.galley, p.sea);
+            let unit = spawn_at(w, A, i.warrior, p.sea);
+            w.edit_unit(unit, |u| u.embarked = true);
+            w.link_escort(ship, unit);
+            let enemy = spawn_at(w, B, i.warrior, p.inland);
+            (unit, enemy)
+        });
+        let f = view(&sim).forecast_return_at(unit, enemy, p.beach).unwrap();
+        step(&mut sim, unit, p.beach);
+        assert_eq!(view(&sim).own_unit(unit).unwrap().escort.is_some(), center);
+        assert_eq!(view(&sim).forecast_return(unit, enemy), Some(f));
+    }
+}
+
+#[test]
+fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
+    let i = stock_rules().1;
+    for moves in [3, 4] {
+        let (mut sim, p, (unit, worker, ship, victim)) = duel(|w, p| {
+            let ship = spawn_at(w, A, i.galley, p.sea);
+            let unit = spawn_at(w, A, i.horseman, p.sea);
+            let worker = spawn_at(w, A, i.builder, p.sea);
+            for (id, budget) in [(unit, 4), (worker, moves)] {
+                w.edit_unit(id, |u| {
+                    u.embarked = true;
+                    u.movement = Mp::from_whole(budget);
+                    u.movement_start = u.movement;
+                });
+                w.link_escort(ship, id);
+            }
+            w.set_feature(p.inland, Feature::None);
+            w.set_terrain(p.inland, Terrain::Grassland, false);
+            let victim = spawn_at(w, B, i.warrior, p.inland);
+            (unit, worker, ship, victim)
+        });
+        step(&mut sim, unit, p.beach);
+        let v = view(&sim);
+        assert!(v.can_attack(unit, AttackMode::Melee, p.inland));
+        assert!(v.own_unit(ship).unwrap().escort.is_none());
+        assert_eq!(v.own_unit(unit).unwrap().movement, Mp::ONE);
+        assert_eq!(
+            v.own_unit(worker).unwrap().movement,
+            Mp::from_whole(moves - 3)
+        );
+        let river = sim.state().board().crosses_river(p.beach, p.inland);
+        let deferred = moves == 3 || river;
+        let mut q = v.spatial_queries();
+        assert_eq!(
+            q.attack_route(unit, p.inland).unwrap()[0].turn,
+            u32::from(deferred)
+        );
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::AttackMove {
+                unit,
+                destination: p.inland,
+            }),
+        )
+        .unwrap();
+        assert_eq!(sim.state().units().get(victim).unwrap().hp == 100, deferred);
+        if deferred {
+            sim.execute(
+                A,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: unit,
+                    mode: AttackMode::Melee,
+                    plot: p.inland,
+                }),
+            )
+            .unwrap();
+        }
+        assert!(sim.state().units().get(victim).unwrap().hp < 100);
+        assert!(view(&sim).own_unit(worker).unwrap().movement.is_zero());
+        assert!(!view(&sim).own_unit(ship).unwrap().movement.is_zero());
+    }
+}

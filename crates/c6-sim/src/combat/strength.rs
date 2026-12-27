@@ -32,6 +32,20 @@ fn count_adjacent_allies(
             let Some(other) = state.units().get(uid) else {
                 continue;
             };
+            // A projected defender brings its linked combat escort
+            // onto its own hex. A ship left offshore stays adjacent.
+            if !flanking
+                && let Some(viewer) = observer
+                && other.escort.is_some()
+                && state
+                    .units()
+                    .get(exclude)
+                    .is_some_and(|d| d.plot != around && d.escort == other.escort)
+                && (rules.unit(other.kind).domain != Domain::Sea
+                    || !crate::movement::projected_mooring(rules, state, viewer, around))
+            {
+                continue;
+            }
             if other.owner != owner
                 || other.hp <= 0
                 || observer
@@ -408,15 +422,20 @@ pub(super) fn observed_strength_q8(
         return (transport - fuel) * 256 - wounds;
     }
     let mut total = base + player_bonus - fuel;
-    // City combat bonus in a unit exchange follows the working city
-    // of the defender's hex, including a counterattack into home territory.
-    if opp_unit.is_some()
-        && !air_defense
+    // Both unit and district overloads use the working city of the
+    // defense plot. The governor belongs to that city, even when a
+    // friendly foreign unit is defending its territory.
+    if !air_defense
+        && opponent.is_some()
         && def.religious_strength == 0
         && let Some(city) = state.board().city_owner(defender_plot)
-        && state.players().get(unit.owner).is_some_and(|p| {
+        && let Some(owner) = state.cities().get(city).map(|c| c.owner)
+        && state.players().get(owner).is_some_and(|p| {
             p.has_established_promotion(city, c6_rules::GovernorPromotion::GarrisonCommander)
         })
+        && (owner == unit.owner
+            || crate::diplomacy::war::teams_friendly(state, owner, unit.owner)
+            || state.suzerain(owner) == Some(unit.owner))
     {
         total += 5;
     }

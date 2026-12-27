@@ -386,3 +386,46 @@ fn partial_placement_does_not_grant_a_distant_linked_generals_bonus_until_the_gr
     ready(&sim, gun, Bombard, plot(7), true);
     replay(&mut sim, fire(gun, Bombard, plot(7)));
 }
+
+#[test]
+fn queued_and_direct_shots_share_the_counter_and_finish_only_formation_movement() {
+    let (mut sim, (gun, worker, to)) = duel(|w, [from, _, to]| {
+        let gun = spawn_at(w, A, kind("archer"), from);
+        let worker = spawn_at(w, A, kind("builder"), from);
+        w.link_escort(gun, worker);
+        veteran(
+            w,
+            gun,
+            &["volley", "arrow_storm", "suppression", "expert_marksman"],
+        );
+        w.edit_unit(gun, |u| u.attacks_remaining = 2);
+        spawn_at(w, B, kind("infantry"), to);
+        (gun, worker, to)
+    });
+    let before = *sim.state().units().get(worker).unwrap();
+    let order = Command::Combat(CombatOrder::RangeAttack {
+        attacker: gun,
+        plot: to,
+    });
+    replay(&mut sim, order.clone());
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.own_unit(gun).unwrap().attacks_remaining, 1);
+    assert_eq!(v.own_unit(worker), Some(&before));
+    assert!(v.legal_step_moves(worker).is_empty());
+    assert!(v.can_queue_range_attack(gun, to));
+    ready(&sim, gun, Ranged, to, true);
+    replay(&mut sim, fire(gun, Ranged, to));
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.own_unit(gun).unwrap().attacks_remaining, 0);
+    assert_eq!(
+        v.own_unit(worker),
+        Some(&Unit {
+            movement: MovementPoints::ZERO,
+            has_moved: true,
+            ..before
+        })
+    );
+    assert!(!v.can_queue_range_attack(gun, to));
+    assert!(sim.validate(A, &order).is_err());
+    ready(&sim, gun, Ranged, to, false);
+}

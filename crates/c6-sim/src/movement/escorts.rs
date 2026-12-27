@@ -79,8 +79,7 @@ pub fn can_escort(
 // XP2 tracks action points separately from the formation's movement.
 // After a shot, additional attacks still use the unit's own balance.
 fn movement_remaining(r: &CompiledRules, s: &GameState, u: &Unit) -> Mp {
-    if u.acted_this_turn
-        && u.attacks_remaining < crate::combat::attacks_per_turn(r, s, u)
+    if u.attacks_remaining < crate::combat::attacks_per_turn(r, s, u)
         && !crate::modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MoveAfterAttack)
     {
         Mp::ZERO
@@ -121,6 +120,21 @@ pub(super) fn members<'a>(
 pub(super) fn cursor_in(
     r: &CompiledRules,
     s: &GameState,
+    unit: Unit,
+    view: super::NavView,
+) -> Result<Unit, MoveError> {
+    let mut cursor = balance_in(r, s, unit, view)?;
+    if cursor.moved_into_zoc {
+        cursor.movement = Mp::ZERO;
+    }
+    Ok(cursor)
+}
+
+/// Formation::CanMove uses the synchronized balance. HasMovedIntoZOC
+/// prevents ordinary movement separately, after MoveTo tests its attack.
+pub(super) fn balance_in(
+    r: &CompiledRules,
+    s: &GameState,
     mut unit: Unit,
     view: super::NavView,
 ) -> Result<Unit, MoveError> {
@@ -128,11 +142,7 @@ pub(super) fn cursor_in(
         unit.plot = s.formation_plot(&unit);
     }
     if unit.escort.is_none() {
-        unit.movement = if unit.moved_into_zoc {
-            Mp::ZERO
-        } else {
-            movement_remaining(r, s, &unit)
-        };
+        unit.movement = movement_remaining(r, s, &unit);
         return Ok(unit);
     }
     let mut remaining = Budget::new();
@@ -149,11 +159,7 @@ pub(super) fn cursor_in(
         unit.has_moved |= member.has_moved || member.movement != member.movement_start;
         unit.exit_cost = unit.exit_cost.max(member.exit_cost);
     }
-    unit.movement = if unit.moved_into_zoc {
-        Mp::ZERO
-    } else {
-        remaining.get()
-    };
+    unit.movement = remaining.get();
     unit.movement_start = start.get();
     Ok(unit)
 }

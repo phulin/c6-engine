@@ -225,3 +225,81 @@ fn foreign_support_on_a_broken_encampment_blocks_advance_without_being_captured(
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(5));
     assert_eq!(sim.state().units().get(ram).unwrap().owner, C);
 }
+
+#[test]
+fn garrison_commander_protects_the_arrival_hex_from_both_batteries() {
+    use c6_state::diplomacy::{Deal, Terms};
+    for friendly in [false, true] {
+        let (r, i) = stock_rules();
+        let (mut sim, (city, fort, guard, ram)) = scenario(&[PlayerKind::Major; 3], |w| {
+            let city = found(w, A, 5);
+            let home = found(w, C, 10);
+            found(w, B, 16);
+            w.set_met(B, C);
+            w.set_war(A, B, true);
+            w.set_open_borders(C, B, true);
+            if friendly {
+                w.add_deal(Deal {
+                    from: B,
+                    to: C,
+                    active: true,
+                    expires: 20,
+                    terms: Terms {
+                        alliance: Some(c6_rules::Alliance::Economic),
+                        ..Default::default()
+                    },
+                });
+            }
+            w.edit_governors(C, |gov, posts| {
+                posts[Victor as usize] = home;
+                gov.earned[Victor as usize] = 1 | GarrisonCommander.bit();
+                gov.sites.push((Victor, home, Victor.turns_to_establish()));
+            });
+            w.claim_plot_for_city(home, plot(7));
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(r, w, &rt, city, Building(i.ancient_walls));
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                District {
+                    kind: i.encampment,
+                    plot: plot(6),
+                },
+            );
+            let fort = w.state().board().district(plot(6)).unwrap();
+            w.player_mut(A).unwrap().set_highest_ranged_strength(35);
+            let guard = spawn(w, B, i.warrior, 8);
+            let ram = spawn(w, B, i.battering_ram, 8);
+            spawn(w, B, i.scout, 4);
+            w.link_escort(guard, ram);
+            w.set_active_player(B);
+            (city, fort, guard, ram)
+        });
+        let sites = [(Site::City(city), plot(5)), (Site::District(fort), plot(6))];
+        let v = PlayerView::from_simulator(&sim, B).unwrap();
+        let forecasts = sites.map(|(_, p)| {
+            assert!(v.projected_site_return_at(ram, p, plot(7)).is_none());
+            let f = v.projected_site_return_at(guard, p, plot(7)).unwrap();
+            assert_eq!(f.defender_strength, if friendly { 25 } else { 20 });
+            f
+        });
+        sim.execute(
+            B,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: guard,
+                to: plot(7),
+            }),
+        )
+        .unwrap();
+        let saved = bincode::serialize(sim.state()).unwrap();
+        let sim = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
+            .with_runtime_verification(true);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        for ((site, _), expected) in sites.into_iter().zip(forecasts) {
+            assert_eq!(v.forecast_strike(site, guard), Some(expected));
+            assert!(v.forecast_strike(site, ram).is_none());
+        }
+    }
+}
