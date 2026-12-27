@@ -189,22 +189,26 @@ fn classical_republic_city_effects_and_empire_great_person_multiplier() {
 }
 
 #[test]
-fn governor_effects_begin_on_assignment_and_keep_only_the_inherent_bonuses() {
+fn governor_effects_begin_on_establishment_and_keep_only_the_inherent_bonuses() {
     let (_, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 2);
         let empty = found(w, A, 10);
         found(w, B, 18);
         let g = c6_rules::GovernorKind::Victor;
-        w.edit_governors(A, |gov, sites| {
-            sites[g as usize] = city;
-            gov.earned[g as usize] = 1;
-            gov.sites.push((g, city, g.turns_to_establish()));
-        });
+        w.assign_governor(A, g, city);
         w.edit_city(city, |c| c.population = 7);
         let base = flat(w, city, Channel::YieldFlat);
         let pct = flat(w, city, Channel::LocalYieldPercent);
         let elsewhere = flat(w, empty, Channel::LocalYieldPercent);
+        regime(w, i.communism, false);
+        for _ in 0..g.turns_to_establish() {
+            assert_eq!(
+                flat(w, city, Channel::YieldFlat).production,
+                base.production
+            );
+            w.advance_governors(A);
+        }
         for legacy in [false, true] {
             regime(w, i.communism, legacy);
             assert_eq!(

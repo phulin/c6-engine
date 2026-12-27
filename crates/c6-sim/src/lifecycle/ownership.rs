@@ -234,7 +234,8 @@ pub(crate) fn resolve(
                     c.identity.rejected.insert(actor.index());
                     c.identity.accumulated.retain(|&(id, _)| id != actor);
                 });
-                change_allegiance(rules, world, city, free);
+                // Rejection transfers by gift, so it only expels from the center.
+                change_allegiance(rules, world, city, free, false);
             }
         }
         // Keeping a gift or accession never imposes occupation or
@@ -252,7 +253,12 @@ pub(crate) fn resolve(
                 );
             }
             world.edit_city(city, |c| {
-                c.identity.rebelled_from = None;
+                // A kept accession ends this period of independence. Both
+                // the totals and refusals belong to the old identity list.
+                if c.identity.rebelled_from.take().is_some() {
+                    c.identity.accumulated.clear();
+                    c.identity.rejected = Default::default();
+                }
                 c.identity.gifted_from = None;
             })
         }
@@ -381,21 +387,28 @@ fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<Player
     Some(free)
 }
 
-fn change_allegiance(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId, to: PlayerId) {
+fn change_allegiance(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    to: PlayerId,
+    cultural: bool,
+) {
     super::free_cities::disband(world, city);
-    let roster = world
+    if world
         .state()
         .players()
         .get(to)
         .is_some_and(|p| p.kind == PlayerKind::FreeCities)
-        .then(|| super::free_cities::inherit(rules, world.state(), city));
+    {
+        super::free_cities::establish(rules, world, city, to);
+    }
     transfer_with_identity(rules, world, city, to, 100);
-    movement::borders::transferred(rules, world, city, true);
+    if cultural {
+        movement::borders::transferred(rules, world, city, true);
+    }
     let center = world.state().cities().get(city).unwrap().plot;
     movement::borders::transfer_center(rules, world, center);
-    if let Some(roster) = roster {
-        super::free_cities::establish(rules, world, city, roster);
-    }
     economy::reassign_citizens(rules, world, city);
 }
 
@@ -412,7 +425,7 @@ pub(crate) fn rebel(
         Rebellion::Free => free_player(rules, world)?,
         Rebellion::Join(player) => player,
     };
-    change_allegiance(rules, world, city, recipient);
+    change_allegiance(rules, world, city, recipient, true);
     if let Some(prior) = occupied {
         world.check_occupation_claim(previous, prior);
     }

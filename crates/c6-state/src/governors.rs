@@ -44,6 +44,15 @@ impl Player {
     pub fn has_governor(&self, g: G) -> bool {
         self.governors.earned[g as usize] != 0 || self.governor_assignments[g as usize].is_some()
     }
+    pub fn can_appoint_governor(&self, g: G) -> bool {
+        self.governor_titles > 0 && !self.has_governor(g)
+    }
+    pub(crate) fn appoint_governor(&mut self, g: G) {
+        if !self.has_governor(g) {
+            self.governor_titles = self.governor_titles.saturating_sub(1);
+        }
+        self.governors.earned[g as usize] |= 1;
+    }
     pub fn governor_title_count(&self, g: G) -> u8 {
         (self.governors.earned[g as usize] | u8::from(self.has_governor(g))).count_ones() as u8
     }

@@ -6,7 +6,10 @@ use c6_rules::{CompiledRules, barbarians::RecruitTag};
 use c6_state::{GameState, PlayerKind, ProductionItem, WorldMut, entities::FreeCity};
 use std::cmp::Reverse;
 
-pub(super) fn inherit(r: &CompiledRules, s: &GameState, id: CityId) -> FreeCity {
+/// OnCityTransferred runs while the old districts and units still occupy
+/// their plots. In particular, a removed district cannot host a defender.
+pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
+    let s = w.state();
     let mut f = FreeCity::default();
     let city = s.cities().get(id).unwrap();
     let p = s.players().get(city.owner).unwrap();
@@ -49,17 +52,14 @@ pub(super) fn inherit(r: &CompiledRules, s: &GameState, id: CityId) -> FreeCity 
             f.walls.push(d.kind);
         }
     }
-    f
-}
-
-pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, mut f: FreeCity) {
-    spawn(r, w, city, &mut f, 0, 2);
-    w.edit_city(city, |c| c.identity.independent = Some(Box::new(f)));
+    spawn(r, w, owner, id, &mut f, 0, 2);
+    w.edit_city(id, |c| c.identity.independent = Some(Box::new(f)));
 }
 
 fn spawn(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
+    owner: PlayerId,
     city: CityId,
     f: &mut FreeCity,
     slot: usize,
@@ -67,7 +67,6 @@ fn spawn(
 ) {
     let Some(kind) = f.recruits[slot] else { return };
     let c = w.state().cities().get(city).unwrap();
-    let owner = c.owner;
     let b = w.state().board();
     let plots = b
         .geometry()
@@ -188,7 +187,7 @@ pub(crate) fn activate(
                 } else {
                     w.gameplay_rng().draw_index(3)
                 };
-                spawn(r, w, id, &mut f, slot, 1);
+                spawn(r, w, actor, id, &mut f, slot, 1);
                 f.turns_since_unit = 0;
             }
         }

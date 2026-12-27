@@ -152,6 +152,10 @@ impl WorldMut<'_> {
         true
     }
 
+    pub fn appoint_governor(&mut self, player: PlayerId, governor: c6_rules::GovernorKind) {
+        self.change_posting(player, |p| p.appoint_governor(governor));
+    }
+
     pub fn assign_governor(
         &mut self,
         player: PlayerId,
@@ -160,10 +164,7 @@ impl WorldMut<'_> {
     ) {
         self.change_posting(player, |p| {
             p.unassign_governor(city);
-            if !p.has_governor(governor) {
-                p.governor_titles = p.governor_titles.saturating_sub(1);
-            }
-            p.governors.earned[governor as usize] |= 1;
+            p.appoint_governor(governor);
             p.governor_assignments[governor as usize] = city;
         });
     }

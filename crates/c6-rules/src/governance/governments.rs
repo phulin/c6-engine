@@ -96,7 +96,7 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
             effect(
                 City,
                 YieldFlat,
-                HasGovernor,
+                EstablishedTitles(1),
                 PerPopulation(Yields {
                     faith: 50,
                     ..Yields::ZERO
@@ -106,7 +106,7 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
         "merchant_republic" => vec![effect(
             City,
             LocalYieldPercent,
-            HasGovernor,
+            EstablishedTitles(1),
             AddYields(Yields {
                 gold: 10,
                 ..Yields::ZERO
@@ -125,7 +125,7 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
         "communism" => vec![effect(
             City,
             YieldFlat,
-            HasGovernor,
+            EstablishedTitles(1),
             PerPopulation(Yields {
                 production: 60,
                 ..Yields::ZERO

@@ -38,10 +38,15 @@ pub enum ProgressionOrder {
     },
     /// Acknowledge the opportunity without changing government.
     ConsiderGovernment,
+    /// Spend a title without selecting a post. AssignGovernor can also do both.
+    AppointGovernor {
+        governor: GovernorKind,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     ChooseDedication(c6_rules::Dedication),
+    AppointGovernor(GovernorKind),
     PromoteGovernor {
         promotion: c6_rules::GovernorPromotion,
     },
@@ -73,6 +78,14 @@ impl Simulator {
                     return Err(CommandError::Rule("dedication unavailable".into()));
                 }
                 Ok(Plan::ChooseDedication(*dedication))
+            }
+            ProgressionOrder::AppointGovernor { governor } => {
+                if !player.can_appoint_governor(*governor) {
+                    return Err(CommandError::Rule(
+                        "governor appointment unavailable".into(),
+                    ));
+                }
+                Ok(Plan::AppointGovernor(*governor))
             }
             ProgressionOrder::PromoteGovernor { promotion } => {
                 if !player.can_promote_governor(*promotion) {
@@ -155,6 +168,16 @@ impl Simulator {
                     p.dedication_choices -= 1;
                 });
                 crate::traits::dedicated(&self.rules, &mut world, actor, d);
+            }
+            Plan::AppointGovernor(governor) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                world.appoint_governor(actor, governor);
+                progression::ages::record_with_rules(
+                    &self.rules,
+                    &mut world,
+                    actor,
+                    progression::ages::Moment::GovernorAppointed,
+                );
             }
             Plan::PromoteGovernor { promotion } => {
                 let mut world = self.state.world_mut(&mut self.deltas);

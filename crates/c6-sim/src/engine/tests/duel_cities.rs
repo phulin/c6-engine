@@ -572,3 +572,5 @@ fn settlement_clears_the_center_without_harvesting_and_annexes_in_ring_order() {
     assert_eq!(w.state().board().improvement(site), None);
     assert_eq!(w.state().board().resource(site), Some(ids.wheat));
 }
+
+mod allegiance;

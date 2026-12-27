@@ -24,7 +24,7 @@ pub(crate) fn outer_hp(d: &District, capacity: i16) -> i16 {
     (capacity - damage).clamp(0, capacity)
 }
 
-pub(super) fn garrison<'a>(
+pub(crate) fn garrison<'a>(
     rules: &CompiledRules,
     s: &'a GameState,
     rt: &SimRuntime,

@@ -84,7 +84,7 @@ fn plaza_titles_are_permanent_and_alternative_prerequisites_must_operate() {
 }
 
 #[test]
-fn audience_chamber_tracks_governor_assignments_in_other_cities() {
+fn audience_chamber_tracks_established_governors_in_other_cities() {
     let (r, _) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
@@ -108,6 +108,10 @@ fn audience_chamber_tracks_governor_assignments_in_other_cities() {
         w.add_city_building(home, chamber);
         assert_eq!(values(w), (h, a, l - 2));
         w.assign_governor(A, GovernorKind::Pingala, city);
+        for _ in 0..GovernorKind::Pingala.turns_to_establish() {
+            assert_eq!(values(w), (h, a, l - 2));
+            w.advance_governors(A);
+        }
         assert_eq!(values(w), (h + 4, a + 2, l));
         w.pillage_building(home, chamber);
         assert_eq!(values(w), (h, a, l));

@@ -25,13 +25,7 @@ pub fn can_assign_governor(
     }
     if c.owner != actor
         && !(governor == GovernorKind::Amani
-            && p.alive
-            && p.kind == PlayerKind::Major
-            && state
-                .players()
-                .get(c.owner)
-                .is_some_and(|host| host.alive && host.kind == PlayerKind::CityState)
-            && state.diplomacy().has_met(actor, c.owner)
+            && super::check_influence(state, actor, c.owner).is_ok()
             && !state.is_at_war(actor, c.owner))
     {
         return Err("governor cannot serve in this city");
@@ -288,13 +282,9 @@ fn local(
         state.districts().get(id).is_some_and(|d| {
             d.completed
                 && rules.district(d.kind).defensible
-                && runtime.units_at(d.plot).any(|uid| {
-                    state.units().get(uid).is_some_and(|u| {
-                        u.owner == owner
-                            && rules.unit(u.kind).domain != c6_rules::Domain::Air
-                            && rules.unit(u.kind).is_combat()
-                    })
-                })
+                // HasGarrisonedUnit queries the best defender without an
+                // owner or domain filter, including aircraft at their base.
+                && crate::combat::garrison(rules, state, runtime, d.plot, true).is_some()
         })
     }) {
         if city.occupied {

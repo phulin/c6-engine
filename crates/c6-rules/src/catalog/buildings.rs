@@ -318,11 +318,16 @@ fn government_plaza(r: &mut Ruleset, ids: StockIds) {
             .empire_modifiers
             .push(m);
     };
-    add("gov_tall", effect(City, Housing, HasGovernor, 4));
-    add("gov_tall", effect(City, Amenities, HasGovernor, 2));
+    add("gov_tall", effect(City, Housing, EstablishedTitles(1), 4));
+    add("gov_tall", effect(City, Amenities, EstablishedTitles(1), 2));
     add(
         "gov_tall",
-        effect(City, LoyaltyPerTurn, Not(Box::new(HasGovernor)), -2),
+        effect(
+            City,
+            LoyaltyPerTurn,
+            Not(Box::new(EstablishedTitles(1))),
+            -2,
+        ),
     );
     add("gov_wide", effect(City, UnitProductionPercent, Settler, 50));
     add(

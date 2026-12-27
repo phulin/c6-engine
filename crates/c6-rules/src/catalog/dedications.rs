@@ -150,7 +150,7 @@ pub(super) fn install(r: &mut Ruleset) {
         WishYouWereHere,
         City,
         WonderTourismPercent,
-        Predicate::HasGovernor,
+        Predicate::EstablishedTitles(1),
         AddPercent(50),
     );
     add(
