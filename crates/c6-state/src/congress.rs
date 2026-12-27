@@ -1,8 +1,10 @@
 //! Public session results and private votes, stored with the match.
 mod emergency;
+mod review;
 use c6_core::PlayerId;
 use c6_rules::{GreatPersonClass, UnitClass};
 pub use emergency::{Emergency, EmergencyKey, EmergencyKind, EmergencyReward};
+pub use review::{DIPLOMATIC_VICTORY_POINTS, Decision, Review, Tier};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +134,7 @@ impl Vote {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Congress {
+    pub review: Review,
     pub next_session: u32,
     pub agenda: Vec<Issue>,
     pub ballots: Vec<(PlayerId, Vote)>,

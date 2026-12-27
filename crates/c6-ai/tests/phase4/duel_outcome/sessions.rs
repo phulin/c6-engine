@@ -4,6 +4,8 @@
 mod accords;
 #[path = "sessions/competitions.rs"]
 mod competitions;
+#[path = "sessions/review.rs"]
+mod review;
 use super::*;
 use c6_core::StockRng;
 use c6_rules::{CompetitionKind as Kind, Device, GreatPersonClass};

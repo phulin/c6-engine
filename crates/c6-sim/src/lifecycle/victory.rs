@@ -106,7 +106,7 @@ fn diplomatic(s: &GameState, activating: Option<PlayerId>) -> Option<Victory> {
             p.alive
                 && p.kind == PlayerKind::Major
                 && activating.is_none_or(|actor| s.same_team(actor, *id))
-                && p.diplomatic_victory_points >= 20
+                && p.diplomatic_victory_points >= c6_state::congress::DIPLOMATIC_VICTORY_POINTS
         })
         .min_by_key(|(id, _)| s.victory_priority(*id))?;
     Some(result(

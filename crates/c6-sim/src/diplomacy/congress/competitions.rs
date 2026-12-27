@@ -27,13 +27,13 @@ pub(super) fn propose(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<Issue> 
     // StartEmergency checks the roster when creating an incident.
     // FindDiscussionInjections can still draw a pending incident after
     // an elimination leaves a single voter.
-    let mut choices = Vec::new();
-    for kind in Kind::ALL {
-        if let Some(c) = w.state().congress().competition(kind) {
-            if c.stage == Stage::Proposed {
-                choices.push(kind);
-            }
-        } else if entrants.len() > 1 && kind.eligible(w.state().world_era(), nobel) {
+    // OnWorldCongressNormalStageThisPhase creates incidents in alliance
+    // definition order. The draw below instead follows discussion order.
+    for kind in Kind::INCIDENT_ORDER {
+        if entrants.len() > 1
+            && kind.eligible(w.state().world_era(), nobel)
+            && w.state().congress().competition(kind).is_none()
+        {
             w.edit_congress(|c| {
                 c.competitions.push(Competition {
                     kind,
@@ -43,9 +43,17 @@ pub(super) fn propose(r: &CompiledRules, w: &mut WorldMut<'_>) -> Option<Issue> 
                     entrants: entrants.clone(),
                 })
             });
-            choices.push(kind);
         }
     }
+    let choices: Vec<_> = Kind::ALL
+        .into_iter()
+        .filter(|&kind| {
+            w.state()
+                .congress()
+                .competition(kind)
+                .is_some_and(|c| c.stage == Stage::Proposed)
+        })
+        .collect();
     if choices.is_empty() {
         return None;
     }
@@ -79,6 +87,16 @@ pub(super) fn decide(
             event.end = event.start;
         }
     });
+    w.edit_congress(|c| {
+        c.record_decision(
+            turn,
+            c6_state::congress::Resolution {
+                target: c6_state::congress::Target::Competition(kind),
+                support: passed,
+            },
+            ballots,
+        )
+    });
     super::ballots::refund_discussion(w, issue, ballots, passed);
     events.push(GameEvent::CompetitionVote { kind, passed });
 }
@@ -98,10 +116,17 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
         return;
     }
     let turn = w.state().turn();
-    for kind in Kind::ALL {
-        let Some(c) = w.state().congress().competition(kind) else {
-            continue;
-        };
+    // DoTurn snapshots existing incidents in creation order. A pending
+    // incident from a prior Congress can precede a newly eligible one.
+    let kinds: Vec<_> = w
+        .state()
+        .congress()
+        .competitions
+        .iter()
+        .map(|c| c.kind)
+        .collect();
+    for kind in kinds {
+        let c = w.state().congress().competition(kind).unwrap();
         if c.stage == Stage::Proposed {
             continue;
         }

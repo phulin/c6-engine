@@ -6,6 +6,7 @@
 
 pub mod climate;
 mod congress;
+pub use congress::CongressResult;
 mod deals;
 mod deployment;
 pub use deployment::DeploymentRegion;

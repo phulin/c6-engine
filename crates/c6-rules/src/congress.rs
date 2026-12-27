@@ -103,6 +103,17 @@ impl CompetitionKind {
         Self::SpaceStation,
         Self::WorldsFair,
     ];
+    /// EmergencyAlliances rows, independent of the ballot collection.
+    pub const INCIDENT_ORDER: [Self; 7] = [
+        Self::NobelLiterature,
+        Self::NobelPeace,
+        Self::NobelPhysics,
+        Self::WorldsFair,
+        Self::SpaceStation,
+        Self::ClimateAccords,
+        Self::WorldGames,
+    ];
+
     pub fn eligible(self, era: crate::Era, nobel: bool) -> bool {
         use crate::Era::*;
         match self {

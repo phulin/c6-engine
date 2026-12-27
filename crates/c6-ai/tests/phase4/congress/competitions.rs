@@ -122,7 +122,7 @@ fn injection_windows_use_the_living_roster_and_one_random_proposal() {
         (
             Era::Future,
             false,
-            vec![ClimateAccords, WorldGames, SpaceStation],
+            vec![SpaceStation, ClimateAccords, WorldGames],
         ),
     ] {
         let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {

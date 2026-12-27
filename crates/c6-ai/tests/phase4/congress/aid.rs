@@ -568,3 +568,71 @@ fn a_lost_target_closes_its_incident_before_the_next_invitee_votes() {
     );
     assert_eq!(sim.state().active_player(), A);
 }
+
+#[test]
+fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regular_vote() {
+    let mut sim = attacked(200, true);
+    sim.execute(B, request()).unwrap();
+    let other = EmergencyKey {
+        kind: EmergencyKind::DisasterAid,
+        target: C,
+    };
+    let sim = branch(&sim, C, |w| {
+        w.set_met(A, C);
+        w.edit_congress(|c| {
+            c.next_session = 31;
+            let mut e = c.emergencies[0].clone();
+            e.key = other;
+            e.victim = None;
+            e.entrants[1].player = B;
+            c.emergencies.push(e);
+            c.proposals.push((C, other));
+        });
+    });
+    let mut sim = step(&sim, 31);
+    assert_eq!(
+        sim.state().congress().agenda,
+        [Issue::Emergency(KEY), Issue::Emergency(other)]
+    );
+    for actor in [A, B, C] {
+        for key in [other, KEY] {
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
+            assert!(v.congress_review().next().is_none());
+            let vote = Vote {
+                choice: Resolution {
+                    target: Emergency(key),
+                    support: key == KEY || actor == C,
+                },
+                votes: 1,
+            };
+            sim.execute(actor, Command::Vote(vote)).unwrap();
+        }
+    }
+    let view = PlayerView::from_simulator(&sim, D).unwrap();
+    let results: Vec<_> = view.congress_review().collect();
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0].totals(), (3, 0));
+    assert_eq!(results[1].totals(), (1, 2));
+    assert!(results[0].outcome.support);
+    assert!(!results[1].outcome.support);
+    assert_eq!(results[0].selections[3], (Some(D), None));
+    assert_eq!(view.turns_until_congress(), 0);
+    let mut sim = step(&sim, 32);
+    let agenda = sim.state().congress().agenda.clone();
+    assert_eq!(agenda.len(), 2);
+    for actor in [A, B, C, D] {
+        for &issue in &agenda {
+            let view = PlayerView::from_simulator(&sim, actor).unwrap();
+            assert!(view.active_discussions().next().is_none());
+            let vote = view.iter_congress_votes(issue).next().unwrap();
+            sim.execute(actor, Command::Vote(vote)).unwrap();
+        }
+    }
+    let v = PlayerView::from_simulator(&sim, D).unwrap();
+    assert_eq!(
+        v.active_discussions().collect::<Vec<_>>(),
+        [results[0].clone()]
+    );
+    assert_eq!(v.congress_review().count(), 2);
+    assert!(v.congress_review().all(|item| item.turn == 32));
+}

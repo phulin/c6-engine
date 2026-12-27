@@ -112,6 +112,7 @@ pub(crate) fn resolve(
             ballots::tally(world.state(), &ballots, issue, &targets)
         })
         .collect();
+    let turn = world.state().turn();
     for winner in winners {
         let issue = winner.target.issue();
         effects::apply(rules, world, winner);
@@ -156,6 +157,7 @@ pub(crate) fn resolve(
                 p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
             }
         }
+        world.edit_congress(|c| c.record_decision(turn, winner, &ballots));
         events.push(GameEvent::ResolutionPassed(winner));
     }
     crate::economy::congress::update_orders(rules, world, &previous);
@@ -193,6 +195,7 @@ pub(crate) fn advance_with_rules(
     world.edit_congress(|session| {
         // Regular stage one removes old, failed and completed discussions.
         // A still-running proposal continues to reserve the sender/target pair.
+        session.begin_regular(turn);
         session.proposals.clear();
         session.decided_proposals.retain(|(_, key)| {
             session

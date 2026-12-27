@@ -278,6 +278,16 @@ pub(super) fn decide(
             e.end = e.start;
         }
     });
+    w.edit_congress(|c| {
+        c.record_decision(
+            turn,
+            c6_state::congress::Resolution {
+                target: c6_state::congress::Target::Emergency(key),
+                support: passed,
+            },
+            ballots,
+        )
+    });
     super::ballots::refund_discussion(w, issue, ballots, passed);
     events.push(GameEvent::EmergencyVote { key, passed });
 }
