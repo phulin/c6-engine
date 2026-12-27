@@ -255,6 +255,27 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
         w.edit_unit(friend, |u| u.attacks_remaining = 0);
         (spawn(w, C, ids.archer, 11), friend)
     });
+    // A warrior that has attacked cannot vacate the firing position just
+    // because it still has movement. Elite Guard permits post-attack moves.
+    assert!(
+        !PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .can_swap_units(unit, friend)
+    );
+    let elite = stock_rules()
+        .0
+        .promotions
+        .iter()
+        .find(|p| p.key == "elite_guard")
+        .unwrap()
+        .kind;
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_unit(friend, |u| {
+            u.promotions.insert(elite.index());
+        });
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(v.can_swap_units(unit, friend));
     let mut q = v.spatial_queries();
