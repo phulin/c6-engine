@@ -190,6 +190,28 @@ pub(super) fn experience(
     super::experience::modified(r, s, u, xp, true)
 }
 
+/// District::ChangeDamage applies CanRaze to the defending city, before
+/// any transfer. A prior major strike may already have left it at zero,
+/// in which case the signed delta restores one HP.
+pub(super) fn garrison_damage(
+    s: &GameState,
+    attacker: PlayerId,
+    target: CombatTarget,
+    damage: i32,
+) -> i32 {
+    if let CombatTarget::City(id) = target
+        && let Some(city) = s.cities().get(id)
+        && damage >= i32::from(city.hp)
+        && s.players()
+            .get(attacker)
+            .is_some_and(|p| p.kind != PlayerKind::Major)
+        && !crate::lifecycle::ownership::can_raze(s, city, attacker)
+    {
+        return i32::from(city.hp) - 1;
+    }
+    damage
+}
+
 pub(super) fn simulate(
     r: &CompiledRules,
     s: &GameState,
@@ -242,17 +264,11 @@ pub(super) fn simulate(
     if melee {
         conquest::resolve_lethal(u.hp, site.hp, &mut retaliation, &mut damage);
     }
-    if let CombatTarget::City(id) = plan.target
-        && damage >= i32::from(site.hp)
-        && s.players()
-            .get(u.owner)
-            .is_some_and(|p| p.kind != PlayerKind::Major)
-        && !crate::lifecycle::ownership::can_raze(s, s.cities().get(id).unwrap(), u.owner)
-    {
-        damage = (i32::from(site.hp) - 1).max(0);
-    }
+    // Combat computes XP from the lethal result before ChangeDamage
+    // applies the protected-city floor.
     let captured = melee && i32::from(u.hp) > retaliation && damage >= i32::from(site.hp);
     let center = matches!(plan.target, CombatTarget::City(_));
+    let damage = garrison_damage(s, u.owner, plan.target, damage);
     let attacker_xp = if melee || site.hp > 0 {
         experience(r, s, u.id, site.owner, captured && center)
     } else {

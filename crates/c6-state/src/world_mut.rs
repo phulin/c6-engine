@@ -512,21 +512,25 @@ impl<'a> WorldMut<'a> {
         self.state.pending_capture = pending;
     }
 
-    fn detach_city(&mut self, city_id: CityId, owner: PlayerId) {
+    fn detach_city(&mut self, city_id: CityId, owner: PlayerId, transfer: bool) {
         self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.cities.retain(|&cid| cid != city_id);
             if p.capital == city_id {
-                // FindandMovetoNewCapital keeps the first city in a population tie.
-                let mut highest = 0;
+                // City::Manager::Transfer relocates the palace. Direct destruction
+                // (including non-major conquests) does not select a new capital.
                 p.capital = CityId::NONE;
-                for &id in &p.cities {
-                    if let Some(c) = self.state.cities.get(id)
-                        && !c.occupied
-                        && c.population > highest
-                    {
-                        p.capital = id;
-                        highest = c.population;
+                if transfer {
+                    // FindandMovetoNewCapital keeps the first city in a population tie.
+                    let mut highest = 0;
+                    for &id in &p.cities {
+                        if let Some(c) = self.state.cities.get(id)
+                            && !c.occupied
+                            && c.population > highest
+                        {
+                            p.capital = id;
+                            highest = c.population;
+                        }
                     }
                 }
             }
@@ -601,7 +605,7 @@ impl<'a> WorldMut<'a> {
             }
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
-        self.detach_city(city_id, old_owner);
+        self.detach_city(city_id, old_owner, true);
         self.register_return(new_owner);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {
             new_p.cities.push(city_id);
@@ -671,7 +675,7 @@ impl<'a> WorldMut<'a> {
                 self.deltas.push(Delta::SightOriginChanged { plot: d.plot });
             }
         }
-        self.detach_city(city_id, city.owner);
+        self.detach_city(city_id, city.owner, false);
         for (_, religion) in self.state.religions.iter_mut() {
             if religion.holy_city == city_id {
                 religion.holy_city = CityId::NONE;

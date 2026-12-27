@@ -251,3 +251,39 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
         }
     }
 }
+
+#[test]
+fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
+    let (r, ids) = stock_rules();
+    for hp in [0, 2] {
+        let (mut sim, (city, plane)) = scenario(
+            &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+            |w| {
+                let home = found(w, A, 3);
+                let city = found(w, B, 8);
+                found(w, C, 17);
+                w.edit_city(city, |c| c.hp = hp);
+                spawn(w, A, ids.warrior, 7);
+                w.set_war(A, B, true);
+                (city, train(w, home, ids.bomber))
+            },
+        );
+        let mode = AttackMode::Bombard;
+        let plan =
+            combat::prepare_unit_attack(r, sim.state(), sim.runtime(), A, plane, mode, plot(8))
+                .unwrap();
+        let preview = combat::forecast_attack(r, sim.state(), sim.runtime(), plan);
+        assert_eq!(preview.defender_damage, i32::from(hp) - 1);
+        sim.execute(
+            A,
+            Command::Combat(CombatOrder::Attack {
+                attacker: plane,
+                mode,
+                plot: plot(8),
+            }),
+        )
+        .unwrap();
+        assert_eq!(sim.state().cities().get(city).unwrap().hp, 1);
+        assert!(sim.state().pending_capture().is_none());
+    }
+}

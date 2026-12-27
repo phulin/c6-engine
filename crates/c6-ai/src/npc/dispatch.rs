@@ -76,6 +76,8 @@ impl NpcDriver {
         } else {
             &mut self.spatial
         };
+        // A non-major conquest destroys the city immediately in combat.
+        // Only a separately queued accession can need a choice here.
         let cmd = if let Some(city) = v.pending_capture() {
             Command::City(CityOrder::ResolveCapture {
                 city,

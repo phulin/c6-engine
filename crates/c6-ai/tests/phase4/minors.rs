@@ -437,36 +437,42 @@ fn non_major_attackers_cannot_reduce_an_original_major_capital_below_one() {
             (ids.warrior, AttackMode::Melee),
             (ids.archer, AttackMode::Ranged),
         ] {
-            let (mut sim, (city, u)) =
-                scenario(&[kind, PlayerKind::Major, PlayerKind::Major], |w| {
-                    if kind != PlayerKind::Barbarian {
-                        found(w, A, 2);
-                    }
-                    let city = found(w, B, 8);
-                    found(w, C, 17);
-                    w.set_war(A, B, true);
-                    w.edit_city(city, |c| c.hp = 2);
-                    (city, spawn(w, A, unit, 7))
-                });
-            let v = PlayerView::from_simulator(&sim, A).unwrap();
-            let attack = v
-                .iter_legal_attacks(u)
-                .find(|a| a.mode == mode && a.target_plot == plot(8))
+            // A major ranged strike can leave the garrison at zero.
+            for hp in [0, 1, 2] {
+                let (mut sim, (city, u)) =
+                    scenario(&[kind, PlayerKind::Major, PlayerKind::Major], |w| {
+                        if kind != PlayerKind::Barbarian {
+                            found(w, A, 2);
+                        }
+                        let city = found(w, B, 8);
+                        found(w, C, 17);
+                        w.set_war(A, B, true);
+                        w.edit_city(city, |c| c.hp = hp);
+                        (city, spawn(w, A, unit, 7))
+                    });
+                let v = PlayerView::from_simulator(&sim, A).unwrap();
+                let attack = v
+                    .iter_legal_attacks(u)
+                    .find(|a| a.mode == mode && a.target_plot == plot(8))
+                    .unwrap();
+                assert_eq!(attack.forecast.defender_damage, i32::from(hp) - 1);
+                sim.execute(
+                    A,
+                    Command::Combat(CombatOrder::Attack {
+                        attacker: u,
+                        plot: plot(8),
+                        mode,
+                    }),
+                )
                 .unwrap();
-            assert_eq!(attack.forecast.defender_damage, 1);
-            sim.execute(
-                A,
-                Command::Combat(CombatOrder::Attack {
-                    attacker: u,
-                    plot: plot(8),
-                    mode,
-                }),
-            )
-            .unwrap();
-            let c = sim.state().cities().get(city).unwrap();
-            assert_eq!((c.owner, c.hp), (B, 1));
-            assert_eq!(sim.state().units().get(u).unwrap().plot, plot(7));
-            assert!(sim.state().pending_capture().is_none());
+                let c = sim.state().cities().get(city).unwrap();
+                assert_eq!((c.owner, c.hp), (B, 1));
+                assert_eq!(sim.state().units().get(u).unwrap().plot, plot(7));
+                assert!(sim.state().pending_capture().is_none());
+                if mode == AttackMode::Melee && kind != PlayerKind::Barbarian {
+                    assert_eq!(sim.state().units().get(u).unwrap().xp, 10);
+                }
+            }
         }
     }
 }
@@ -523,6 +529,105 @@ fn non_major_conquests_destroy_immediately_and_only_land_attackers_advance() {
             }));
         }
     }
+}
+
+#[test]
+fn non_major_protection_uses_founder_predecessor_and_defenders_alliances() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let ids = stock_rules().1;
+    for (founder, previous) in [(A, B), (B, A), (C, B), (B, C)] {
+        let (mut sim, (city, unit)) = scenario(
+            &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 14);
+                found(w, C, 21);
+                let city = found(w, B, 8);
+                w.edit_city(city, |c| {
+                    c.hp = 0;
+                    c.original_owner = founder;
+                    c.occupied = previous != B;
+                    c.owner_before_occupation = Some(previous);
+                });
+                w.set_met(B, C);
+                w.add_deal(Deal {
+                    from: B,
+                    to: C,
+                    active: true,
+                    expires: 31,
+                    terms: Terms {
+                        alliance: Some(c6_rules::Alliance::Cultural),
+                        ..Default::default()
+                    },
+                });
+                w.set_war(A, B, true);
+                (city, spawn(w, A, ids.warrior, 7))
+            },
+        );
+        attack(&mut sim, unit, 8);
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!((c.owner, c.hp), (B, 1));
+        assert_eq!(c.owner_before_occupation, Some(previous));
+        assert!(sim.state().pending_capture().is_none());
+    }
+}
+
+#[test]
+fn barbarian_destruction_of_a_last_minor_capital_ends_the_seat_even_with_a_settler() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, settler, unit)) = scenario(
+        &[
+            PlayerKind::Barbarian,
+            PlayerKind::CityState,
+            PlayerKind::Major,
+            PlayerKind::Major,
+        ],
+        |w| {
+            let city = found(w, B, 8);
+            found(w, C, 14);
+            found(w, PlayerId::new(3), 21);
+            let settler = spawn(w, B, ids.settler, 10);
+            w.edit_city(city, |c| c.hp = 1);
+            w.set_war(A, B, true);
+            (city, settler, spawn(w, A, ids.warrior, 7))
+        },
+    );
+    attack(&mut sim, unit, 8);
+    let s = sim.state();
+    assert!(s.cities().get(city).is_none());
+    assert!(s.units().get(settler).is_none());
+    assert!(!s.players().get(B).unwrap().alive);
+    assert!(s.players().get(A).unwrap().cities.is_empty());
+    assert!(s.pending_capture().is_none());
+}
+
+#[test]
+fn destroying_a_replacement_capital_does_not_transfer_it_or_relocate_the_palace() {
+    let ids = stock_rules().1;
+    let (mut sim, (second, third, unit)) = scenario(
+        &[PlayerKind::Barbarian, PlayerKind::Major, PlayerKind::Major],
+        |w| {
+            let original = found(w, B, 14);
+            found(w, C, 21);
+            let second = found(w, B, 8);
+            let third = found(w, B, 2);
+            w.transfer_city(original, C);
+            assert_eq!(w.state().players().get(B).unwrap().capital, second);
+            w.add_city_building(second, ids.palace);
+            w.edit_city(second, |c| c.hp = 1);
+            w.set_war(A, B, true);
+            (second, third, spawn(w, A, ids.warrior, 7))
+        },
+    );
+    attack(&mut sim, unit, 8);
+    let s = sim.state();
+    assert!(s.cities().get(second).is_none());
+    let player = s.players().get(B).unwrap();
+    assert!(player.alive);
+    assert_eq!(player.cities.as_slice(), &[third]);
+    assert_eq!(player.capital, CityId::NONE);
+    assert!(!s.cities().get(third).unwrap().has_building(ids.palace));
+    assert!(s.pending_capture().is_none());
 }
 
 #[test]

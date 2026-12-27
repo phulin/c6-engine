@@ -231,7 +231,11 @@ pub(in crate::combat) fn simulate(
                     incoming >= i32::from(plane.hp),
                 );
             }
-            (b, damage, wall)
+            (
+                b,
+                district::garrison_damage(state, plane.owner, plan.target, damage),
+                wall,
+            )
         }
     };
     (
