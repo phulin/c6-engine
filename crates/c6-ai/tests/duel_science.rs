@@ -319,7 +319,10 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         }
     }
     if p.governor_titles > 0 && !p.cities.is_empty() {
-        use c6_rules::{GovernorKind::Pingala, GovernorPromotion::*};
+        use c6_rules::{
+            GovernorKind::{Magnus, Pingala},
+            GovernorPromotion::*,
+        };
         if p.governor_assignments[Pingala as usize].is_none() {
             let c = Command::Progression(AssignGovernor {
                 governor: Pingala,
@@ -329,7 +332,26 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 return Some(c);
             }
         }
-        if let Some(c) = [Researcher, Connoisseur, Grants, SpaceInitiative]
+        if let Some(c) = [Researcher, Connoisseur]
+            .into_iter()
+            .map(|promotion| Command::Progression(PromoteGovernor { promotion }))
+            .find(valid)
+        {
+            return Some(c);
+        }
+        // Keep the first expansion growing while it trains settlers, then
+        // supply food to the launch city along its domestic trade route.
+        if rome
+            && let Some(&city) = p.cities.get(1)
+            && p.governor_assignments[Magnus as usize].is_none()
+            && v.can_assign_governor(Magnus, city)
+        {
+            return Some(Command::Progression(AssignGovernor {
+                governor: Magnus,
+                city,
+            }));
+        }
+        if let Some(c) = [Provision, SurplusLogistics, Grants, SpaceInitiative]
             .into_iter()
             .map(|promotion| Command::Progression(PromoteGovernor { promotion }))
             .find(valid)
@@ -448,6 +470,8 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
     let score = |&item: &c6_state::ProductionItem| match item {
         Project(k) if r.project(k).space.is_some() && rome => 1000,
         District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
+        // Use Oxford's two free advances before committing to the space race.
+        Wonder { kind, .. } if rome && r.wonder(kind).key == "oxford_university" => 870,
         RepairDistrict(_) | RepairBuilding(_) => 950,
         Unit(k) if k == i.warrior && rome && p.unit_built_count(k) < 3 => 925,
         // Protect the capital's Campus while the other cities expand.
@@ -456,6 +480,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             if k == i.settler
                 && rome
                 && count < SITES.len()
+                && (count < 3 || town.population >= 4 || p.cities.get(1) == Some(&city))
                 && !p.has_tech(r.building(i.factory).prereq_tech.unwrap())
                 && (city == capital) == (count < 3) =>
         {
@@ -482,6 +507,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         }
         Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 855,
         Building(k) if k == i.monument => 920,
+        Building(k) if rome && k == i.granary && city != capital && town.population < 4 => 825,
         District { kind, plot } if kind == i.campus => {
             850 + v.district_site_yields(kind, plot).unwrap().science / 100
         }
