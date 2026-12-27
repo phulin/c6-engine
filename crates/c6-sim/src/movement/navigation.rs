@@ -96,7 +96,6 @@ impl ReverseInputs {
 #[derive(Clone, Default, Debug)]
 struct ObservedBatch {
     known: BitSet,
-    placements: BitSet,
     tunnels: usize,
     terrain_changed: bool,
     // Exact projection inputs for plain remembered plots in arbitrary

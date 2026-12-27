@@ -296,17 +296,6 @@ impl<'a> SpatialQueries<'a> {
         nav.step_bound(self.state.board().geometry(), u.plot, total, minimum)
     }
 
-    /// Only the observer's remembered owned, unpillaged improvements
-    /// and active specialty districts. Occupants, trade and diplomacy are
-    /// checked separately against the current view.
-    pub fn remembered_sites(&mut self) -> Option<&c6_core::BitSet> {
-        self.observe();
-        self.scratch
-            .nav
-            .prepare_memory(self.rules, self.state, self.actor)?;
-        Some(self.scratch.nav.placements())
-    }
-
     /// Exact stop and ordinal in the last public reach, until a new path
     /// search or successful extraction. Both lookups are constant time.
     pub fn arrival(&self, plot: PlotId) -> Option<Arrival> {

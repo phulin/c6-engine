@@ -6,7 +6,6 @@ mod field;
 pub(super) use attacks::defensive_strike;
 mod captives;
 pub use captives::Captive;
-mod exclusions;
 mod expedition;
 mod exploration;
 mod operations;
@@ -80,7 +79,7 @@ impl Activation {
     }
 }
 
-/// Only cache geometric exclusions. Recheck every in-range attack so HP,
+/// Recheck every in-range attack so HP,
 /// sight, flanking, support and promotion changes always use the live view.
 #[derive(Debug, Default)]
 pub(super) struct Targets {
@@ -94,7 +93,6 @@ pub(super) struct Targets {
     foreign_religious: Vec<PlotId>,
     support: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
-    exclusions: exclusions::Exclusions,
     influence: Vec<u16>,
 }
 
@@ -113,9 +111,6 @@ impl Targets {
         self.observed = Some((v.actor(), v.turn()));
         let shape = (v.map_width(), v.map_height(), v.wraps_x());
         let mut changed = self.shape != shape;
-        if changed {
-            self.exclusions = Default::default();
-        }
         self.shape = shape;
         let mut count = 0;
         // Occupied trade layers suppress targets below them, even when
