@@ -198,8 +198,17 @@ impl Activation {
         let mut units = members
             .iter()
             .filter_map(|&id| v.own_unit(id))
+            .filter(|u| {
+                !matches!(
+                    TacticalOrder::for_unit(v, &[], u.id),
+                    Some(Scout {
+                        report: Some(_),
+                        ..
+                    })
+                )
+            })
             .collect::<Vec<_>>();
-        // Ties preserve the recruiter's melee, ranged, siege, support order.
+        // Ties preserve the roster order from GetMyUnits.
         units.sort_by_key(|u| v.distance(u.plot, goal));
         // Raid City, node 21. Once the closest unit has closed to three
         // hexes, Operation Move yields to attacks and on-site pillage.
@@ -211,13 +220,7 @@ impl Activation {
                 _ => false,
             });
         for u in units {
-            if matches!(
-                TacticalOrder::for_unit(v, &[], u.id),
-                Some(Scout {
-                    report: Some(_),
-                    ..
-                })
-            ) || u.movement.is_zero()
+            if u.movement.is_zero()
                 || !self.available(u.id)
                 || u.escort.is_some() && !v.rules().unit(u.kind).is_combat()
             {

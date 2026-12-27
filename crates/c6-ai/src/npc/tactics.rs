@@ -342,7 +342,9 @@ impl MinorSeat {
             let order = role.as_ref();
             if matches!(
                 order,
-                Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. })
+                Some(
+                    EscortCaptive { .. } | Scout { .. } | RaidCity { .. } | FreeCityAssault { .. }
+                )
             ) {
                 continue;
             }

@@ -51,8 +51,10 @@ pub(super) fn same_controller(
         return false;
     };
     let friend_order = TacticalOrder::for_unit(v, ops, other);
-    if matches!(friend_order.as_ref(), Some(Scout { .. } | Garrison { .. }))
-        || matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
+    if matches!(
+        friend_order.as_ref(),
+        Some(EscortCaptive { .. } | Scout { .. } | Garrison { .. })
+    ) || matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
         || friend
             .tribe
             .and_then(|id| v.own_tribe(id))

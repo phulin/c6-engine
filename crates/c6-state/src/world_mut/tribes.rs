@@ -17,18 +17,37 @@ impl WorldMut<'_> {
         {
             return;
         }
+        let origin = u.plot;
+        // The capture trigger assigns both actors, even if the captor
+        // already had a controller. Tribe affiliation and the army roster
+        // are distinct. Losing the last member closes the old operation.
+        if let Some(tribe) = self.state.units.get(captor).and_then(|g| g.tribe) {
+            self.leave_tribe(tribe, captor);
+        }
+        self.forget_capture(captor);
         self.state
             .placements
             .barbarian_captures
             .push(crate::game::BarbarianCapture {
                 civilian,
                 captor,
-                origin: u.plot,
+                origin,
             });
         self.deltas.push(Delta::UnitChanged {
             id: civilian,
             owner,
         });
+    }
+
+    pub fn release_barbarian_capture(&mut self, civilian: UnitId) {
+        if let Some(u) = self.state.units.get(civilian) {
+            let owner = u.owner;
+            self.forget_capture(civilian);
+            self.deltas.push(Delta::UnitChanged {
+                id: civilian,
+                owner,
+            });
+        }
     }
 
     pub(super) fn forget_capture(&mut self, id: UnitId) {
@@ -121,6 +140,7 @@ impl WorldMut<'_> {
             t.raided.clear();
             t.expedition = None;
             t.muster = None;
+            t.needed = [0; 4];
             t.defender = UnitId::NONE;
             self.deltas.push(Delta::TribeChanged {
                 tribe: TribeId::from_index(i),

@@ -1,3 +1,5 @@
+#[path = "raids/controllers.rs"]
+mod controllers;
 #[path = "raids/team_actions.rs"]
 mod team_actions;
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
@@ -215,6 +217,16 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     let command = driver.choose_command(&view, &mut Rng::from_seed(1));
     assert_eq!(command, request(vec![units[2], units[1], units[4]]));
     sim.execute(C, command).unwrap();
+    // Recruitment replaces the first weaker warrior. GetMyUnits reads
+    // the resulting controller in player order, not slot order.
+    assert_eq!(
+        sim.state().tribes()[t.index()]
+            .expedition
+            .as_ref()
+            .unwrap()
+            .members,
+        [units[1], units[2], units[4]]
+    );
     assert!(sim.validate(C, &request(vec![])).is_err());
 }
 

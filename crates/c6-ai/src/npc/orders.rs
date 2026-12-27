@@ -8,6 +8,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TacticalOrder<'a> {
+    EscortCaptive {
+        captor: UnitId,
+        civilian: UnitId,
+    },
     Scout {
         tribe: TribeId,
         unit: UnitId,
@@ -51,11 +55,13 @@ pub(super) enum Mission {
     Patrol(Option<TribeId>, PlotId),
     Courier(TribeId, CityId),
     Explore(TribeId),
+    Escort(UnitId, UnitId),
 }
 
 impl<'a> TacticalOrder<'a> {
     pub(super) fn key(&self) -> Option<Mission> {
         match *self {
+            EscortCaptive { captor, civilian } => Some(Mission::Escort(captor, civilian)),
             RaidCity {
                 tribe,
                 target_city,
@@ -127,6 +133,15 @@ impl<'a> TacticalOrder<'a> {
                 .iter()
                 .find(|op| op.members().contains(&id))
                 .map(Self::allocated);
+        }
+        if let Some(e) = v
+            .own_barbarian_captures()
+            .find(|e| e.captor == id || e.civilian == id)
+        {
+            return Some(EscortCaptive {
+                captor: e.captor,
+                civilian: e.civilian,
+            });
         }
         let Some(tribe) = u.tribe else {
             // Unaffiliated sentries defend the site they occupy.

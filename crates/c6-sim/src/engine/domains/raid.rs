@@ -26,9 +26,15 @@ pub enum RaidOrder {
         tribe: c6_core::TribeId,
         unit: UnitId,
     },
+    /// Close a completed or abandoned escort without changing ownership.
+    EndEscort {
+        captor: UnitId,
+        civilian: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
+    EndEscort(UnitId),
     ReleaseRaider(c6_core::TribeId, UnitId),
     DeliverScoutReport(c6_core::TribeId),
     AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
@@ -44,6 +50,21 @@ impl Simulator {
         command: &RaidOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            RaidOrder::EndEscort { captor, civilian } => {
+                let s = &self.state;
+                (s.players()
+                    .get(actor)
+                    .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+                    && [captor, civilian]
+                        .iter()
+                        .all(|&&id| s.units().get(id).is_some_and(|u| u.owner == actor))
+                    && s.barbarian_captures()
+                        .iter()
+                        .any(|e| e.captor == *captor && e.civilian == *civilian)
+                    && !s.escort_group(*captor).members().any(|id| id == *civilian))
+                .then_some(Plan::EndEscort(*civilian))
+                .ok_or_else(|| CommandError::Rule("invalid captive escort".into()))
+            }
             RaidOrder::ReleaseRaider { tribe, unit } => {
                 crate::world::can_release_raider(&self.rules, &self.state, actor, *tribe, *unit)
                     .then_some(Plan::ReleaseRaider(*tribe, *unit))
@@ -115,7 +136,17 @@ impl Simulator {
                     *tribe,
                     needed,
                     if needed == [0; 4] {
-                        recruits.clone()
+                        // BarbarianRecruiter chooses by role and damage. GetMyUnits
+                        // then enumerates the winners in the player's unit order.
+                        self.state
+                            .players()
+                            .get(actor)
+                            .unwrap()
+                            .units
+                            .iter()
+                            .copied()
+                            .filter(|id| recruits.contains(id))
+                            .collect()
                     } else {
                         Vec::new()
                     },
@@ -127,6 +158,10 @@ impl Simulator {
 
     pub(in crate::engine) fn apply_raid(&mut self, plan: Plan) {
         match plan {
+            Plan::EndEscort(civilian) => self
+                .state
+                .world_mut(&mut self.deltas)
+                .release_barbarian_capture(civilian),
             Plan::ReleaseRaider(id, unit) => {
                 let turn = self.state.turn();
                 self.state.world_mut(&mut self.deltas).edit_tribe(id, |t| {

@@ -86,7 +86,11 @@ impl MinorSeat {
             targets.observe(v);
             let mut contact = false;
             for u in members.iter().filter_map(|&id| v.own_unit(id)) {
-                if !in_area(v, targets, u) {
+                if matches!(
+                    TacticalOrder::for_unit(v, &self.operations, u.id),
+                    Some(Scout { .. })
+                ) || !in_area(v, targets, u)
+                {
                     continue;
                 }
                 contact = true;

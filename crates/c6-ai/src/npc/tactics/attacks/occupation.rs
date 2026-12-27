@@ -235,7 +235,13 @@ impl MinorSeat {
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let guard = guard(v, u);
             let home = match role {
-                Some(Scout { .. } | Garrison { .. } | RaidCity { .. } | FreeCityAssault { .. }) => {
+                Some(
+                    EscortCaptive { .. }
+                    | Scout { .. }
+                    | Garrison { .. }
+                    | RaidCity { .. }
+                    | FreeCityAssault { .. },
+                ) => {
                     continue;
                 }
                 Some(DefendHome { home_plot, .. } | Relief { home_plot, .. }) => Some(home_plot),

@@ -65,7 +65,13 @@ fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
         return false;
     }
     let allowed = match TacticalOrder::for_unit(v, ops, u.id) {
-        Some(Scout { .. } | RaidCity { .. } | Garrison { .. } | FreeCityAssault { .. }) => false,
+        Some(
+            EscortCaptive { .. }
+            | Scout { .. }
+            | RaidCity { .. }
+            | Garrison { .. }
+            | FreeCityAssault { .. },
+        ) => false,
         Some(DefendHome { home_plot, .. }) => home_plot != u.plot,
         _ => true,
     };

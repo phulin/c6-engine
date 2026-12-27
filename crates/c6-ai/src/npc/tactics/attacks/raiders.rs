@@ -94,13 +94,21 @@ fn entries(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum AttackPass {
+    AssaultMarch,
+    Siege,
+    RaidUnits,
+    RaidCity,
+}
+
 impl MinorSeat {
     pub(super) fn raid_attacks(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
         q: &mut SpatialQueries<'_>,
-        after_siege: bool,
+        pass: AttackPass,
     ) -> Option<Command> {
         let reposition = self.activation.can_reposition();
         for op in TacticalOrder::groups(v, &self.operations) {
@@ -113,17 +121,24 @@ impl MinorSeat {
             else {
                 continue;
             };
-            if phase == RaidPhase::Assemble {
-                continue;
+            match phase {
+                RaidPhase::Assemble => continue,
+                RaidPhase::Assault if pass != AttackPass::AssaultMarch => continue,
+                RaidPhase::Siege if pass != AttackPass::Siege => continue,
+                RaidPhase::Assault | RaidPhase::Siege => (),
+                _ if !matches!(pass, AttackPass::RaidUnits | AttackPass::RaidCity) => continue,
+                _ => (),
             }
             // Raid City 16 precedes pillage and 19 follows it. Barbarian
             // City Attack 20 and 21 both follow siege deployment.
             for districts in [true, false] {
                 if districts {
-                    if !after_siege || !phase.attacks_city(v.own_tribe(tribe)) {
+                    if !matches!(pass, AttackPass::Siege | AttackPass::RaidCity)
+                        || !phase.attacks_city(v.own_tribe(tribe))
+                    {
                         continue;
                     }
-                } else if after_siege != (phase == RaidPhase::Siege)
+                } else if pass == AttackPass::RaidCity
                     || targets.enemies.is_empty()
                     || !self.activation.battle.engaged(&op)
                 {

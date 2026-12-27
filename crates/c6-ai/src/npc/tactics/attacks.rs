@@ -345,7 +345,8 @@ fn eligible(
 ) -> bool {
     match order {
         Some(
-            Scout { .. }
+            EscortCaptive { .. }
+            | Scout { .. }
             | RaidCity {
                 phase: RaidPhase::Assemble,
                 ..
@@ -387,9 +388,6 @@ impl MinorSeat {
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
-        if v.player().kind == PlayerKind::Barbarian {
-            return self.raid_attacks(v, targets, q, false);
-        }
         if targets.enemies.is_empty() {
             return None;
         }

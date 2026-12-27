@@ -76,35 +76,45 @@ impl MinorSeat {
             let def = v.rules().unit(guard.kind);
             // The capture team excludes naval units, including a ship
             // that acquired a civilian through a coastal raid.
-            if def.domain != Domain::Land || !def.is_combat() {
-                continue;
-            }
+            let camp = (def.domain == Domain::Land && def.is_combat())
+                .then(|| camp_target(v, event))
+                .flatten();
             self.captives.push(Captive {
                 event,
-                camp: camp_target(v, event),
+                camp,
                 detached: false,
             });
             self.activation.replan();
         }
         for task in &mut self.captives {
-            let Some(camp) = task.camp else { continue };
             let guard = task.event.captor;
             let charge = task.event.civilian;
             let g = v.own_unit(guard)?;
             let c = v.own_unit(charge)?;
             let linked = v.formation_members(guard)?.any(|id| id == charge);
-            let valid = v.own_camps().any(|p| p == camp);
-            if !valid || c.plot == camp {
-                task.camp = None;
+            let Some(camp) = task
+                .camp
+                .filter(|&p| p != c.plot && v.own_camps().any(|site| site == p))
+            else {
                 self.activation.replan();
                 if linked {
                     return Some(Command::Movement(MovementOrder::BreakEscort {
                         unit: charge,
                     }));
                 }
-                continue;
-            }
+                return Some(Command::Raid(c6_sim::RaidOrder::EndEscort {
+                    captor: guard,
+                    civilian: charge,
+                }));
+            };
             if !task.detached {
+                // A capture can interrupt an assault while the melee unit
+                // still guards a ram. Never pull it out of its operation.
+                if !linked && g.escort.is_some() {
+                    return Some(Command::Movement(MovementOrder::BreakEscort {
+                        unit: guard,
+                    }));
+                }
                 if !linked && v.can_escort(guard, charge) {
                     return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
                 }

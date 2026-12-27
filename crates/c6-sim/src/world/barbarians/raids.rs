@@ -31,6 +31,10 @@ impl Sightings {
             && player.kind == PlayerKind::Major
             && self.report.is_none()
             && s.tribes()[id.index()].report.is_none()
+            && !s
+                .barbarian_captures()
+                .iter()
+                .any(|e| e.captor == s.tribes()[id.index()].scout)
             && s.tribes()[id.index()].last_delivery != Some(s.turn())
             && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
         {
@@ -129,6 +133,9 @@ pub(crate) fn deficits(
             || u.tribe != Some(id)
             || u.hp <= 0
             || u.acted_this_turn
+            || s.barbarian_captures()
+                .iter()
+                .any(|e| e.captor == uid || e.civilian == uid)
             || recruits[..i].contains(&uid)
             || t.scout == uid && t.report.is_some()
         {
@@ -265,6 +272,9 @@ pub(crate) fn advance(
         if u.owner != actor || u.tribe != Some(id) {
             return None;
         }
+        if uid == t.scout && t.report.is_some() {
+            continue;
+        }
         // Operation Move omits paratroopers from position verification.
         // When every member is new it promotes the nearest recruit instead.
         if t.last_recruit != Some(s.turn()) && r.unit(u.kind).flags.paradrop {
@@ -325,7 +335,7 @@ pub fn rallied(r: &c6_rules::CompiledRules, s: &GameState, actor: PlayerId, id: 
         else {
             return false;
         };
-        if r.unit(u.kind).flags.paradrop {
+        if uid == t.scout && t.report.is_some() || r.unit(u.kind).flags.paradrop {
             continue;
         }
         let i = n;

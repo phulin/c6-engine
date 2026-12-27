@@ -46,7 +46,7 @@ impl Stages {
         use Opening::*;
         match kind {
             PlayerKind::Barbarian => Self {
-                opening: &[Nearby, Pillage, Siege],
+                opening: &[],
                 contests: &[
                     Camps,
                     Capture(Priority::BarbarianCapture),
@@ -103,10 +103,22 @@ impl MinorSeat {
             }
         }
 
-        if v.player().kind == PlayerKind::Barbarian
-            && let Some(cmd) = self.raid_attacks(v, targets, q, true)
-        {
-            return Some(cmd);
+        // Higher-priority Barbarian City Attack finishes its own node
+        // sequence before Raid City, then tactical camp and field orders.
+        if v.player().kind == PlayerKind::Barbarian {
+            use raiders::AttackPass as Pass;
+            if let Some(cmd) = self
+                .raid_attacks(v, targets, q, Pass::AssaultMarch)
+                .or_else(|| self.activation.volley.siege.next(v, &self.operations, q))
+                .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
+                .or_else(|| self.operation_pillage(v, targets, q, true))
+                .or_else(|| self.raid_attacks(v, targets, q, Pass::RaidUnits))
+                .or_else(|| self.operation_pillage(v, targets, q, false))
+                .or_else(|| self.raid_attacks(v, targets, q, Pass::RaidCity))
+                .or_else(|| self.protect_raiders(v, q, &mut targets.influence))
+            {
+                return Some(cmd);
+            }
         }
 
         let field = self.collect_field(v, targets, q);
@@ -142,8 +154,13 @@ impl MinorSeat {
             .volley
             .plan(v, Some(&field.recruits), field.shots, field.priority);
         self.fire(v, targets, q)
-            .or_else(|| self.operation_pillage(v, targets, q, true))
-            .or_else(|| self.protect_raiders(v, q, &mut targets.influence))
+            .or_else(|| {
+                if v.player().kind == PlayerKind::FreeCities {
+                    self.operation_pillage(v, targets, q, true)
+                } else {
+                    None
+                }
+            })
             .or_else(|| self.issue_deferred(v, field.deferred?))
     }
 
@@ -272,7 +289,10 @@ impl MinorSeat {
             let order = role.as_ref();
             if !def.is_combat()
                 || minor && !refuge::tactical(v, u)
-                || matches!(order, Some(Scout { .. } | RaidCity { .. }))
+                || matches!(
+                    order,
+                    Some(EscortCaptive { .. } | Scout { .. } | RaidCity { .. })
+                )
             {
                 continue;
             }

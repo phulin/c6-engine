@@ -57,6 +57,11 @@ fn nearby_builder_outscores_a_camp_threat_even_when_the_assault_designates_anoth
             sim.execute(C, cmd).unwrap();
             assert!(sim.state().units().get(builder).is_none());
             assert_eq!(sim.state().barbarian_captures()[0].captor, u);
+            assert!(sim.state().tribes()[0].expedition.is_none());
+            assert_eq!(
+                sim.state().tribes()[0].last_recruit,
+                Some(sim.state().turn())
+            );
             let mut copy = restore(&ai);
             let next = choose(&sim, &mut ai);
             assert_eq!(next, choose(&resume(sim.snapshot()), &mut copy));
@@ -176,9 +181,14 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     let mut naval = 0;
     let mut arrivals = 0;
     let mut returns = 0;
+    let mut checkpoint = None;
+    let mut expected = Vec::new();
     for turn in 1..=120 {
         runner
-            .run_until_observed(turn, |_, kind, cmd, forced| {
+            .run_until_observed(turn, |actor, kind, cmd, forced| {
+                if checkpoint.is_some() {
+                    expected.push((actor, cmd.clone(), forced));
+                }
                 if kind != PlayerKind::Barbarian {
                     return;
                 }
@@ -196,9 +206,14 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
         let s = runner.sim.state();
         for (i, t) in s.tribes().iter().enumerate() {
             let Some(e) = &t.expedition else { continue };
+            if turn >= 60 && checkpoint.is_none() {
+                checkpoint = Some(bincode::serialize(&runner.snapshot()).unwrap());
+            }
             assert!(t.alive && s.board().has_camp(t.camp));
             assert_eq!(s.cities().get(e.target.city).unwrap().owner, e.target.owner);
-            for &uid in &e.members {
+            for (slot, &uid) in e.members.iter().enumerate() {
+                assert!(!e.members[..slot].contains(&uid));
+                assert!(!s.barbarian_captures().iter().any(|c| c.captor == uid));
                 assert_eq!(
                     s.units().get(uid).unwrap().tribe,
                     Some(TribeId::new(i as u32))
@@ -212,7 +227,27 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             }
         }
     }
-    assert!(naval > 0 && deployed > naval && returns > 0);
+    let mut replay = c6_ai::MatchRunner::from_snapshot(
+        bincode::deserialize(&checkpoint.unwrap()).unwrap(),
+        vec![
+            Box::new(c6_ai::HeuristicPolicy::new()),
+            Box::new(c6_ai::HeuristicPolicy::new()),
+        ],
+        false,
+    );
+    let mut orders = expected.iter();
+    assert!(!expected.is_empty());
+    replay
+        .run_until_observed(120, |actor, _, command, forced| {
+            assert_eq!(orders.next(), Some(&(actor, command.clone(), forced)));
+        })
+        .unwrap();
+    assert_eq!(orders.next(), None);
+    assert!(replay.snapshot() == runner.snapshot());
+    assert!(
+        naval > 0 && deployed > naval && returns > 0,
+        "{delivered} deliveries, {deployed} launches, {naval} naval, {arrivals} arrivals, {returns} returns"
+    );
     assert!(delivered > 0 && deployed > 0 && arrivals > 0);
 }
 

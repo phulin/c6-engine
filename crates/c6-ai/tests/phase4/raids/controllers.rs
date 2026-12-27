@@ -1,0 +1,287 @@
+use super::*;
+use c6_ai::npc::TacticalOrder;
+use c6_state::{Expedition, ExpeditionProgress};
+
+fn target(city: CityId) -> ScoutReport {
+    ScoutReport {
+        city,
+        plot: plot(3),
+        owner: A,
+        difficulty: Difficulty::Prince,
+    }
+}
+
+#[test]
+fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twice() {
+    let ids = stock_rules().1;
+    let (mut sim, (tribe, guard, ally)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 12, 13);
+        let guard = spawn(w, C, ids.warrior, 8);
+        let ally = spawn(w, C, ids.archer, 7);
+        for id in [guard, ally] {
+            w.edit_unit(id, |u| u.tribe = Some(tribe));
+        }
+        spawn(w, A, ids.builder, 9);
+        w.edit_tribe(tribe, |t| {
+            t.expedition = Some(Expedition {
+                target: target(city),
+                members: vec![guard, ally],
+                assault: true,
+                progress: ExpeditionProgress::Assembled,
+            });
+            t.delivered.push(target(city));
+            t.boldness = 40;
+        });
+        for x in 8..=12 {
+            let m = c6_sim::visibility::snapshot_plot_for_player(
+                stock_rules().0,
+                w.state(),
+                C,
+                plot(x),
+            );
+            w.remember_plot(C, plot(x), m);
+        }
+        (tribe, guard, ally)
+    });
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: guard,
+            to: plot(9),
+        }),
+    )
+    .unwrap();
+    let civilian = sim.state().barbarian_captures()[0].civilian;
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(
+        v.own_tribe(tribe)
+            .unwrap()
+            .expedition
+            .as_ref()
+            .unwrap()
+            .members,
+        [ally]
+    );
+    for id in [guard, civilian] {
+        assert_eq!(
+            TacticalOrder::for_unit(&v, &[], id),
+            Some(TacticalOrder::EscortCaptive {
+                captor: guard,
+                civilian
+            })
+        );
+    }
+    let mut ai = NpcDriver::new();
+    let link = choose(&sim, &mut ai);
+    assert_eq!(
+        link,
+        Command::Movement(MovementOrder::Escort {
+            guard,
+            charge: civilian
+        })
+    );
+    sim.execute(C, link).unwrap();
+    let close = Command::Raid(RaidOrder::EndEscort {
+        captor: guard,
+        civilian,
+    });
+    assert!(sim.validate(C, &close).is_err());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.remove_unit(ally);
+    w.set_turn(2);
+    w.edit_unit(guard, |u| u.acted_this_turn = false);
+    let mut sim = resume(state);
+    assert!(
+        sim.validate(
+            C,
+            &Command::Raid(RaidOrder::MusterRaid {
+                tribe,
+                recruits: vec![guard]
+            })
+        )
+        .is_err()
+    );
+    let muster = choose(&sim, &mut ai);
+    assert_eq!(
+        muster,
+        Command::Raid(RaidOrder::MusterRaid {
+            tribe,
+            recruits: vec![]
+        })
+    );
+    sim.execute(C, muster).unwrap();
+    let mut state = sim.snapshot();
+    assert!(
+        state
+            .world_mut(&mut log)
+            .remove_camp(stock_rules().0, plot(12))
+    );
+    let mut sim = resume(state);
+    assert_eq!(sim.state().tribes()[tribe.index()].needed, [0; 4]);
+    let detach = choose(&sim, &mut ai);
+    assert_eq!(
+        detach,
+        Command::Movement(MovementOrder::BreakEscort { unit: civilian })
+    );
+    sim.execute(C, detach).unwrap();
+    assert!(
+        sim.validate(
+            C,
+            &Command::Raid(RaidOrder::EndEscort {
+                captor: civilian,
+                civilian: guard
+            })
+        )
+        .is_err()
+    );
+    assert_eq!(choose(&sim, &mut ai), close);
+    sim.execute(C, close.clone()).unwrap();
+    assert!(sim.validate(C, &close).is_err());
+    assert!(sim.state().barbarian_captures().is_empty());
+    assert_eq!(sim.state().units().get(guard).unwrap().tribe, Some(tribe));
+    assert_eq!(sim.state().captured_from(civilian), Some(A));
+}
+
+#[test]
+fn assault_recruitment_precedes_a_report_and_the_messenger_exits_formation_first() {
+    let (mut sim, (scout, assault)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (id, scout) = camp(w, 10, 11);
+        w.edit_tribe(id, |t| t.report = Some(target(city)));
+        let worker = spawn(w, C, stock_rules().1.builder, 11);
+        w.link_escort(scout, worker);
+        let (assault, _) = camp(w, 16, 17);
+        w.edit_tribe(assault, |t| {
+            t.boldness = 25;
+            t.raided.push(target(city));
+        });
+        (scout, assault)
+    });
+    let mut ai = NpcDriver::new();
+    for expected in [
+        Command::Raid(RaidOrder::MusterRaid {
+            tribe: assault,
+            recruits: vec![],
+        }),
+        Command::Movement(MovementOrder::BreakEscort { unit: scout }),
+        Command::Raid(RaidOrder::DeliverScoutReport { scout }),
+    ] {
+        assert_eq!(choose(&sim, &mut ai), expected);
+        sim.execute(C, expected).unwrap();
+    }
+}
+
+#[test]
+fn a_reporting_member_cannot_verify_a_raid_arrival_or_return() {
+    for returning in [false, true] {
+        let (sim, tribe) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            found(w, B, 22);
+            let (id, scout) = camp(w, 14, if returning { 13 } else { 5 });
+            w.edit_tribe(id, |t| {
+                t.report = Some(target(city));
+                t.expedition = Some(Expedition {
+                    target: target(city),
+                    assault: false,
+                    members: vec![scout],
+                    progress: if returning {
+                        ExpeditionProgress::Returning
+                    } else {
+                        ExpeditionProgress::Recruited
+                    },
+                });
+            });
+            id
+        });
+        let cmd = Command::Raid(if returning {
+            RaidOrder::ReturnRaid { tribe }
+        } else {
+            RaidOrder::AdvanceExpedition { tribe }
+        });
+        assert!(sim.validate(C, &cmd).is_err());
+    }
+}
+
+#[test]
+fn marching_assault_fires_before_an_earlier_raid_when_both_outposts_are_threatened() {
+    let ids = stock_rules().1;
+    let (mut sim, [raider, attacker]) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        [false, true].map(|assault| {
+            let x = if assault { 17 } else { 9 };
+            let (id, scout) = camp(w, x + 2, x + 3);
+            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            let archer = spawn(w, C, ids.archer, x);
+            w.edit_unit(archer, |u| u.tribe = Some(id));
+            spawn(w, A, ids.warrior, x + 1);
+            w.edit_tribe(id, |t| {
+                t.expedition = Some(Expedition {
+                    target: target(city),
+                    members: vec![archer],
+                    assault,
+                    progress: if assault {
+                        ExpeditionProgress::Assembled
+                    } else {
+                        ExpeditionProgress::Recruited
+                    },
+                })
+            });
+            archer
+        })
+    });
+    let mut ai = NpcDriver::new();
+    for (attacker, x) in [(attacker, 18), (raider, 10)] {
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Combat(CombatOrder::Attack {
+                attacker,
+                mode: AttackMode::Ranged,
+                plot: plot(x)
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}
+
+#[test]
+fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, charge)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 12, 13);
+        let guard = spawn(w, C, ids.warrior, 11);
+        let charge = spawn(w, C, ids.builder, 12);
+        for id in [guard, charge] {
+            w.edit_unit(id, |u| u.tribe = Some(tribe));
+        }
+        w.record_barbarian_capture(charge, guard);
+        (guard, charge)
+    });
+    let expected = Command::Raid(RaidOrder::EndEscort {
+        captor: guard,
+        civilian: charge,
+    });
+    assert_eq!(choose(&sim, &mut NpcDriver::new()), expected);
+    sim.execute(C, expected.clone()).unwrap();
+    let sim = resume(sim.snapshot());
+    assert!(sim.state().barbarian_captures().is_empty());
+    assert_ne!(choose(&sim, &mut NpcDriver::new()), expected);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(matches!(
+        TacticalOrder::for_unit(&v, &[], guard),
+        Some(TacticalOrder::DefendHome { .. })
+    ));
+}

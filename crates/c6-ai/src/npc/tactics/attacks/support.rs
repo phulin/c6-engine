@@ -19,7 +19,13 @@ pub(super) fn allowed(
         && !u.movement.is_zero()
         && !matches!(
             order,
-            Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. } | Garrison { .. })
+            Some(
+                EscortCaptive { .. }
+                    | Scout { .. }
+                    | RaidCity { .. }
+                    | FreeCityAssault { .. }
+                    | Garrison { .. }
+            )
         )
         && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4)
 }

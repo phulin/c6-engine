@@ -85,13 +85,20 @@ impl MinorSeat {
         work.couriers.clear();
         work.assaults.clear();
         let mut order = None;
+        let mut assault = None;
         let mut queries = None;
         let danger = &mut targets.influence;
         for (id, t) in v.own_tribes() {
             if t.report.is_some()
                 && let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id))
             {
-                if Tribe::vulnerable_scout(u)
+                // Decode Trigger releases a reporting unit from a formation
+                // before Protect Unit and Move Unit see it.
+                if u.escort.is_some() {
+                    order.get_or_insert(Event::Issue(Command::Movement(
+                        MovementOrder::BreakEscort { unit: u.id },
+                    )));
+                } else if Tribe::vulnerable_scout(u)
                     && !u.movement.is_zero()
                     && self.activation.available(u.id)
                 {
@@ -114,8 +121,10 @@ impl MinorSeat {
             if let Some(e) = &t.expedition {
                 if e.assault {
                     work.assaults.push(id);
-                }
-                if order.is_none() {
+                    if assault.is_none() {
+                        assault = expedition_event(v, id, t, e).map(Event::Issue);
+                    }
+                } else if order.is_none() {
                     order = expedition_event(v, id, t, e).map(Event::Issue);
                     if order.is_none()
                         && t.can_finish_pillage(v.turn(), v.game_speed())
@@ -131,48 +140,52 @@ impl MinorSeat {
                         })));
                     }
                 }
-            } else if order.is_none()
-                && let Some(target) = t.raid_target(v.turn())
-            {
+            } else if let Some(target) = t.raid_target(v.turn()) {
+                let slot = if t.assembling_assault() {
+                    &mut assault
+                } else {
+                    &mut order
+                };
+                if slot.is_some() {
+                    continue;
+                }
                 let p = v.player();
                 let force = t
                     .name
                     .kind
                     .force(target.difficulty, !t.assembling_assault())
                     .available(v.rules(), p.techs, p.civics);
-                order = Some(Event::Muster(id, force));
+                *slot = Some(Event::Muster(id, force));
             }
         }
         let captives = !self.captives.is_empty() || v.own_barbarian_captures().next().is_some();
         if queries.is_some() || captives || !work.couriers.is_empty() || !work.assaults.is_empty() {
             let mut q =
                 queries.unwrap_or_else(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
-            let response = self
-                .protect_report(v, &work.couriers, &mut q, danger)
-                .or_else(|| {
-                    if captives {
-                        self.escort_captives(v, &mut q, danger)
-                    } else {
-                        None
-                    }
-                })
-                .or_else(|| {
-                    if targets.interrupts.assaults.is_empty() {
-                        return None;
-                    }
-                    let teams = targets.interrupts.assaults.iter().filter_map(|&id| {
-                        let t = v.own_tribe(id)?;
-                        Some((id, t, t.expedition.as_ref()?))
-                    });
-                    self.protect_teams(v, teams, &mut q, danger)
-                });
+            // Operation definitions give city assaults priority 4. Scout
+            // reports, raids and capture teams all execute at priority 3.
+            let teams = work.assaults.iter().filter_map(|&id| {
+                let t = v.own_tribe(id)?;
+                Some((id, t, t.expedition.as_ref()?))
+            });
+            let response = self.protect_teams(v, teams, &mut q, danger).or_else(|| {
+                if assault.is_some() {
+                    return None;
+                }
+                self.protect_report(v, &work.couriers, &mut q, danger)
+                    .or_else(|| {
+                        captives
+                            .then(|| self.escort_captives(v, &mut q, danger))
+                            .flatten()
+                    })
+            });
             *scratch = q.into_scratch(None);
             if response.is_some() {
                 return response;
             }
         }
         // Escorted captives can consume a recruit before muster.
-        let cmd = match order? {
+        let cmd = match assault.or(order)? {
             Event::Issue(cmd) => cmd,
             Event::Muster(tribe, force) => Command::Raid(RaidOrder::MusterRaid {
                 tribe,
@@ -213,6 +226,8 @@ impl MinorSeat {
                 || u.hp <= 0
                 || !self.activation.available(uid)
                 || u.acted_this_turn
+                || v.own_barbarian_captures()
+                    .any(|event| event.captor == uid || event.civilian == uid)
             {
                 continue;
             }
@@ -247,7 +262,9 @@ fn expedition_event(v: &PlayerView<'_>, id: TribeId, t: &Tribe, e: &Expedition) 
                 .iter()
                 .filter_map(|&uid| v.own_unit(uid))
                 .filter(move |u| {
-                    u.escort.is_none() && v.rules().unit(u.kind).recruit_tags.contains(tag)
+                    u.escort.is_none()
+                        && !(t.scout == u.id && t.report.is_some())
+                        && v.rules().unit(u.kind).recruit_tags.contains(tag)
                 })
         };
         if let Some(charge) = candidates(RecruitTag::BatteringRam).next()

@@ -20,7 +20,13 @@ impl MinorSeat {
                 || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
                 || matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
-                    Some(Scout { .. } | RaidCity { .. } | FreeCityAssault { .. } | Garrison { .. })
+                    Some(
+                        EscortCaptive { .. }
+                            | Scout { .. }
+                            | RaidCity { .. }
+                            | FreeCityAssault { .. }
+                            | Garrison { .. }
+                    )
                 )
                 || barbarian && v.own_camps().any(|p| p == u.plot)
             {
