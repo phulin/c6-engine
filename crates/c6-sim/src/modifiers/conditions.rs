@@ -20,6 +20,22 @@ pub fn predicate_matches(
                         .is_some_and(|d| (*min as u8..=*max as u8).contains(&(d as u8)))
             })
         }
+        Predicate::CityStatePlayer => state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.kind == PlayerKind::CityState),
+        // Player::Stats counts surviving combat units. Formation size and
+        // noncombat support units don't contribute extra entries.
+        Predicate::CombatUnitsAtLeast(n) => state.players().get(ctx.player).is_some_and(|p| {
+            let count = usize::from(*n);
+            p.units
+                .iter()
+                .filter_map(|&id| state.units().get(id))
+                .filter(|u| u.hp > 0 && rules.unit(u.kind).is_combat())
+                .take(count)
+                .count()
+                == count
+        }),
         Predicate::ReceivesCityStateBonus(kind) => state.has_city_state_bonus(ctx.player, *kind),
         Predicate::PlayerEraAtLeast(era) => state
             .players()
@@ -514,6 +530,7 @@ pub fn predicate_matches(
         | Predicate::ProducingFloodBarrier
         | Predicate::WonderEraAtMost(_)
         | Predicate::ProducingDistrict(_)
+        | Predicate::ProducingDistrictType(_)
         | Predicate::ProducingNearRiver
         | Predicate::WonderEraBetween(_, _) => ctx
             .production
@@ -540,6 +557,10 @@ pub fn predicate_matches(
                 item => Some(item),
             })
             .is_some_and(|item| match (pred, item) {
+                (
+                    Predicate::ProducingDistrictType(expected),
+                    c6_state::ProductionItem::District { kind, .. },
+                ) => kind == *expected,
                 (
                     Predicate::ProducingDistrict(role),
                     c6_state::ProductionItem::District { kind, .. },

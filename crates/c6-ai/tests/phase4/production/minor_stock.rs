@@ -130,7 +130,7 @@ fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer
     check(sim.state(), 40, 0);
     set(&mut sim, city, Train(i.slinger));
     set(&mut sim, city, sword);
-    assert_eq!(work(&sim, city), (100, 0));
+    assert_eq!(work(&sim, city), (300, 0));
     assert_eq!(credit(&mut sim, city, 10000), Some(sword));
     check(sim.state(), 40, 0);
     let mut state = sim.snapshot();

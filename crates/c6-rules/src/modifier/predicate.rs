@@ -153,4 +153,7 @@ pub enum Predicate {
         first: Era,
         last: Era,
     },
+    CityStatePlayer,
+    CombatUnitsAtLeast(u8),
+    ProducingDistrictType(DistrictKind),
 }

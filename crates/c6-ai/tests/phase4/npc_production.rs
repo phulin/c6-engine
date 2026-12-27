@@ -128,6 +128,7 @@ fn upgrade_uses_first_positive_tie_and_cannot_repeat_after_restoring() {
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let (kind, cost) = v.upgrade_quote(units[0]).unwrap();
     assert_eq!(kind, i.archer);
+    assert_eq!(cost, 1500);
     assert_eq!(v.upgrade_quote(units[1]), Some((kind, cost)));
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
@@ -165,7 +166,7 @@ fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
         spawn(w, C, i.slinger, 11);
         let mut p = w.player_mut(C).unwrap();
         p.insert_tech(i.archery);
-        p.set_gold(6000);
+        p.set_gold(1500);
     });
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     let unit = v
@@ -173,7 +174,7 @@ fn upgrade_cannot_draw_from_unrelated_accounts_even_with_full_treasury_price() {
         .find(|(_, u)| u.kind == i.slinger)
         .unwrap()
         .0;
-    assert_eq!(v.upgrade_quote(unit), Some((i.archer, 6000)));
+    assert_eq!(v.upgrade_quote(unit), Some((i.archer, 1500)));
     assert!(!matches!(
         next(&sim, &mut NpcDriver::new()),
         Command::Unit(UnitOrder::UpgradeUnit { .. })
