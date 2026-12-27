@@ -46,7 +46,8 @@ pub(super) fn target(
         .filter_map(|id| s.units().get(id))
         .find(|other| {
             let d = r.unit(other.kind);
-            d.on_primary_layer()
+            other.hp > 0
+                && d.on_primary_layer()
                 && s.is_at_war(u.owner, other.owner)
                 && crate::visibility::sees_unit(r, s, actor, other)
                 && (d.formation == FormationClass::Support

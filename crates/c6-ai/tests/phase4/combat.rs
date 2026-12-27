@@ -296,3 +296,6 @@ mod fortified_duel;
 
 #[path = "combat/duel_promotions.rs"]
 mod duel_promotions;
+
+#[path = "combat/occupied_targets.rs"]
+mod occupied_targets;

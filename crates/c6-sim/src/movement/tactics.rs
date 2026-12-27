@@ -517,15 +517,25 @@ impl<'a> SpatialQueries<'a> {
                 preview.movement = a.unit_remaining?;
                 turn = a.turn;
             } else if swaps {
-                let Some(other) = self.runtime.units_at(plot).find(|&other| {
+                // An assignment can vacate one blocker, including a unit
+                // occupying the slot of a moving escort. A second group
+                // would still prevent stopping after the first leaves.
+                let mut blockers = self.runtime.units_at(plot).filter(|&other| {
                     self.own(other).is_some_and(|b| {
-                        !b.movement.is_zero()
-                            && self.rules.unit(b.kind).stack_bit()
-                                == self.rules.unit(u.kind).stack_bit()
+                        self.state.escort_group(u.id).members().any(|id| {
+                            self.own(id).is_some_and(|a| {
+                                self.rules.unit(b.kind).stack_bit()
+                                    == self.rules.unit(a.kind).stack_bit()
+                            })
+                        })
                     })
-                }) else {
+                });
+                let other = blockers.next()?;
+                if self.own(other)?.movement.is_zero()
+                    || blockers.any(|id| !self.state.escort_group(other).members().any(|m| m == id))
+                {
                     return None;
-                };
+                }
                 occupant = Some(other);
                 if let Ok([step, _]) = super::prepare_swap(
                     self.rules,
@@ -841,7 +851,17 @@ impl<'a> SpatialQueries<'a> {
                         for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
                             if p.is_some()
                                 && player.discovered.contains(p.index())
-                                && member.can_attack(from, tile(p), dir, embarked, parked)
+                                && member.can_attack(
+                                    if mobile {
+                                        self.scratch.nav.edge(origin, p, dir)
+                                    } else {
+                                        super::navigation::attack_edge(
+                                            self.rules, self.state, player, u.owner, from, p, dir,
+                                        )
+                                    },
+                                    embarked,
+                                    parked,
+                                )
                             {
                                 hit(p.index());
                             }

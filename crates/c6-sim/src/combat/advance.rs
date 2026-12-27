@@ -19,6 +19,18 @@ impl Advance {
         } else {
             (MovementPoints::ZERO, false)
         };
+        // GenerateMeleeUnitVsUnitCombatResults counts all combat units
+        // before damage, across layers and owners. A second defender
+        // (even a stationed plane) prevents both occupation and capture.
+        let legal = legal
+            && match order.target {
+                CombatTarget::Unit(defender) => !rt
+                    .units_at(order.target_plot)
+                    .filter(|&id| id != defender)
+                    .filter_map(|id| s.units().get(id))
+                    .any(|u| u.hp > 0 && r.unit(u.kind).is_combat()),
+                _ => true,
+            };
         Self { order, cost, legal }
     }
     pub fn resolve(
@@ -27,6 +39,7 @@ impl Advance {
         w: &mut WorldMut<'_>,
         rt: &SimRuntime,
         victory: bool,
+        combat_prize: bool,
     ) -> bool {
         let AttackPlan {
             attacker,
@@ -70,10 +83,12 @@ impl Advance {
             && self.legal
             && !defending
             && super::district::target(r, w.state(), owner, to).is_none();
-        if advance {
-            if matches!(target, CombatTarget::Unit(_)) {
-                movement::capture::clear(r, w, rt, attacker, to);
-            }
+        if advance && matches!(target, CombatTarget::Unit(_)) {
+            movement::capture::clear(r, w, rt, attacker, to);
+        }
+        // A combat prize occupies the hex after the other occupants
+        // have been resolved. The attempt still charges the approach.
+        if advance && !combat_prize {
             let u = w.state().units().get(attacker).unwrap();
             let zoc = movement::is_in_enemy_zoc(r, w.state(), rt, attacker, to, false);
             let plan = movement::StepPlan {
@@ -133,7 +148,16 @@ pub(super) fn civilian(
         .units_at(to)
         .filter_map(|i| w.state().units().get(i))
         .any(|v| {
-            v.plot == to && w.state().is_at_war(owner, v.owner) && r.unit(v.kind).on_primary_layer()
+            v.plot == to
+                && v.hp > 0
+                && w.state().is_at_war(owner, v.owner)
+                && r.unit(v.kind).on_primary_layer()
+                && crate::visibility::sees_unit(
+                    r,
+                    w.state(),
+                    w.state().players().get(owner).unwrap(),
+                    v,
+                )
         })
         && let Ok(step) = movement::prepare_step(r, w.state(), rt, owner, attacker, to)
     {

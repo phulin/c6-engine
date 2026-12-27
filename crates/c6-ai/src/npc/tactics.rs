@@ -160,20 +160,26 @@ impl Targets {
         }
     }
 
-    // Targets.cpp considers a lone primary unit after defenders, camps,
-    // villages and the entire trade layer. Count neutrals but never unseen units.
+    /// Targets.cpp checks the whole visible layer, including friendly
+    /// units temporarily sharing a tile after capture or placement.
+    fn lone_foreign(&self, v: &PlayerView<'_>, p: PlotId, layer: u8) -> bool {
+        let foreign = if layer == c6_rules::UnitDef::PRIMARY {
+            &self.foreign_primary
+        } else {
+            &self.foreign_religious
+        };
+        foreign.iter().filter(|&&at| at == p).take(2).count() == 1
+            && !v
+                .owned_units()
+                .any(|(_, u)| u.plot == p && v.rules().unit(u.kind).layer_mask() == layer)
+    }
+
     fn single_primary_target(&self, v: &PlayerView<'_>, e: &c6_view::VisibleUnit) -> bool {
         let p = e.plot;
         !self.traders.contains(&p)
             && !v.is_visible_camp(p)
             && !v.is_visible_goody(p)
-            && self
-                .foreign_primary
-                .iter()
-                .filter(|&&at| at == p)
-                .take(2)
-                .count()
-                == 1
+            && self.lone_foreign(v, p, c6_rules::UnitDef::PRIMARY)
             && v.visible_target(AttackMode::Melee, p) == Some(CombatTarget::Unit(e.id))
     }
 

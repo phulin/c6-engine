@@ -133,7 +133,15 @@ pub(super) fn collect(
             .filter(|e| {
                 let d = v.rules().unit(e.kind);
                 d.on_primary_layer()
-                    && (d.is_combat() || expedition && !raid && mode == AttackMode::Melee)
+                    && v.distance(u.plot, e.plot) <= radius
+                    && if d.is_combat() {
+                        v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
+                    } else {
+                        expedition
+                            && !raid
+                            && mode == AttackMode::Melee
+                            && targets.single_primary_target(v, e)
+                    }
             })
             .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
         for (p, expect) in units.chain(sites.map(|p| (p, None))) {
@@ -648,7 +656,11 @@ impl Aim {
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };
-        if !eligible(v, battle, u, order, target, self.target) || target != self.defender {
+        if !eligible(v, battle, u, order, target, self.target)
+            || target != self.defender
+            || v.visible_field_target(self.target)
+                .is_some_and(|current| current != target)
+        {
             return false;
         }
         if v.rules().unit(u.kind).domain == Domain::Air {

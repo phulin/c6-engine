@@ -42,12 +42,9 @@ pub(in crate::npc::tactics) fn site(
     }
     if v.is_visible(p)
         && (targets.traders.contains(&p)
-            || targets.enemies.iter().any(|other| {
-                other.plot == p && {
-                    let d = v.rules().unit(other.kind);
-                    d.on_primary_layer() || d.class == c6_rules::UnitClass::Religious
-                }
-            }))
+            || targets.lone_foreign(v, p, c6_rules::UnitDef::PRIMARY)
+            || targets.lone_foreign(v, p, c6_rules::UnitDef::RELIGIOUS)
+            || v.visible_field_target(p).is_some())
     {
         return None;
     }

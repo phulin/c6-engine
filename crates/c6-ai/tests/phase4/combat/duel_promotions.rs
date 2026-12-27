@@ -6,7 +6,7 @@ use c6_rules::{Feature, Leader, MilitaryFormation, training::Training};
 use c6_sim::{combat, visibility};
 use c6_state::intelligence::{Contact, Gossip};
 
-fn kind(key: &str) -> UnitKind {
+pub(super) fn kind(key: &str) -> UnitKind {
     stock_rules()
         .0
         .units
@@ -24,7 +24,7 @@ fn promotion(key: &str) -> PromotionKind {
         .unwrap()
         .kind
 }
-fn veteran(w: &mut WorldMut<'_>, id: UnitId, path: &[&str]) {
+pub(super) fn veteran(w: &mut WorldMut<'_>, id: UnitId, path: &[&str]) {
     w.edit_unit(id, |u| {
         for key in path {
             let p = promotion(key);
@@ -46,7 +46,7 @@ fn restore(s: &GameState) -> Simulator {
     assert_eq!(sim.state(), s);
     sim
 }
-fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T) -> (Simulator, T) {
+pub(super) fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, [PlotId; 3]) -> T) -> (Simulator, T) {
     let mut s = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],

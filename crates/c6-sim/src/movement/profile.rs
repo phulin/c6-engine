@@ -266,23 +266,19 @@ impl Melee {
         Some(Self { lead, partners })
     }
 
-    pub fn can_attack(
-        &self,
-        from: TileNav,
-        to: TileNav,
-        dir: usize,
-        embarked: bool,
-        parked: bool,
-    ) -> bool {
-        let edge = Edge {
-            from,
-            to,
-            dir,
-            closed: false,
-            owner: None,
-            guarded: None,
-            occupants: Default::default(),
-        };
+    pub fn can_attack(&self, mut edge: Edge, embarked: bool, parked: bool) -> bool {
+        // VALIDATE_ALLOW_ATTACK admits a hostile defender and its
+        // district, but never opens a neutral defensible district.
+        edge.occupants = Occupants::default();
+        if edge.guarded == Some(true) {
+            if std::iter::once(self.lead)
+                .chain(self.partners.iter().flatten().copied())
+                .any(|m| (!parked || m.domain != Domain::Sea) && m.ranged_dominant)
+            {
+                return false;
+            }
+            edge.guarded = None;
+        }
         if self.partners[0].is_none() {
             return self
                 .lead
@@ -303,7 +299,7 @@ impl Melee {
         lead.entry(edge, embarked, true).is_ok_and(|next| !next)
             && partners.into_iter().all(|m| {
                 Member { exemptions, ..m }
-                    .entry(edge, m.embarked_at(from), true)
+                    .entry(edge, m.embarked_at(edge.from), true)
                     .is_ok()
             })
     }

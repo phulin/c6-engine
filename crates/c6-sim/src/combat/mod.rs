@@ -112,13 +112,56 @@ pub fn resolve_target_on_plot(
     mode: AttackMode,
     plot: PlotId,
 ) -> Option<CombatTarget> {
-    let observer = state.players().get(actor)?;
+    if plot.index() >= state.board().plot_count()
+        || !state.players().get(actor)?.visible.contains(plot.index())
+    {
+        return None;
+    }
     if mode == AttackMode::Theological {
         return theology::target(rules, state, runtime, actor, plot, None);
     }
     if let Some(target) = district::target(rules, state, actor, plot) {
         return Some(target);
     }
+    best_target(
+        rules,
+        state,
+        runtime,
+        actor,
+        plot,
+        mode == AttackMode::Melee,
+        false,
+    )
+}
+
+/// Targets::Update collects the strongest visible military unit before
+/// lower-priority layers. Ground orders subsequently exclude aircraft.
+pub fn field_target(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    plot: PlotId,
+) -> Option<CombatTarget> {
+    if plot.index() >= state.board().plot_count()
+        || !state.players().get(actor)?.visible.contains(plot.index())
+    {
+        return None;
+    }
+    district::target(rules, state, actor, plot)
+        .or_else(|| best_target(rules, state, runtime, actor, plot, false, true))
+}
+
+fn best_target(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    plot: PlotId,
+    noncombat: bool,
+    include_air: bool,
+) -> Option<CombatTarget> {
+    let observer = state.players().get(actor)?;
     // GetCombat(false) determines priority. Equal ratings keep the
     // first defender in the location layer's arrival order.
     runtime
@@ -128,8 +171,8 @@ pub fn resolve_target_on_plot(
             let def = rules.unit(u.kind);
             u.hp > 0
                 && def.on_primary_layer()
-                && def.domain != Domain::Air
-                && (def.is_combat() || mode == AttackMode::Melee)
+                && (include_air || def.domain != Domain::Air)
+                && (def.is_combat() || noncombat)
                 && state.is_at_war(actor, u.owner)
                 && crate::visibility::sees_unit(rules, state, observer, u)
         })
@@ -246,7 +289,9 @@ pub(crate) fn prepare_attack_from(
     check_attack_readiness(rules, state, unit, mode)?;
     let def = rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
-    if !player.visible.contains(target_plot.index()) {
+    if target_plot.index() >= state.board().plot_count()
+        || !player.visible.contains(target_plot.index())
+    {
         return Err(CombatError::NotVisible);
     }
     let dist = state
@@ -586,6 +631,7 @@ pub fn apply_unit_attack(
         CombatTarget::Location(_) => None,
     };
     let mut advance_won = false;
+    let mut combat_prize = false;
     let advance = advance::Advance::new(rules, world.state(), runtime, plan);
     // XP and ordinary melee advance use the original strike. A fatal
     // blocked-retreat reroll is only lethal for post-combat effects.
@@ -765,9 +811,7 @@ pub fn apply_unit_attack(
                     );
                     // A captured combat unit occupies the destination before
                     // advance. A Builder conversion leaves room for the winner.
-                    if placed.is_some() && rules.unit(kind).is_combat() {
-                        advance_won = false;
-                    }
+                    combat_prize = placed.is_some() && rules.unit(kind).is_combat();
                 } else {
                     crate::lifecycle::destroy_unit(rules, world, def_id);
                 }
@@ -882,7 +926,7 @@ pub fn apply_unit_attack(
         }
     }
 
-    let claimed_village = advance.resolve(rules, world, runtime, advance_won);
+    let claimed_village = advance.resolve(rules, world, runtime, advance_won, combat_prize);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
         // ResolveAirUnitVsUnitCombat finishes movement even with a

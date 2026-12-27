@@ -75,7 +75,7 @@ impl SpatialQueries<'_> {
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                         if p.is_some()
                             && player.discovered.contains(p.index())
-                            && m.can_attack(nav.tile(from), nav.tile(p), dir, embarked, parked)
+                            && m.can_attack(nav.edge(from, p, dir), embarked, parked)
                         {
                             add(p)
                         }

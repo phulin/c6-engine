@@ -782,7 +782,7 @@ impl Navigation {
 mod journal;
 pub(crate) use journal::TerrainJournal;
 mod projection;
-pub(super) use projection::observed_tile;
+pub(super) use projection::{attack_edge, observed_tile};
 
 #[cfg(test)]
 mod tests {

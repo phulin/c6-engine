@@ -302,6 +302,32 @@ fn remembered<'a>(
     (tile, active)
 }
 
+/// An attack ignores movement blockers on the destination. Keep the
+/// territory and district tests for each member of the attacking group.
+pub(in crate::movement) fn attack_edge(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: &c6_state::Player,
+    owner: PlayerId,
+    from: TileNav,
+    target: PlotId,
+    dir: usize,
+) -> Edge {
+    let (to, site) = project(r, s, NavView::Observed(viewer.id), Some(viewer), target);
+    Edge {
+        from,
+        to,
+        dir,
+        owner: site.owner,
+        closed: site.owner.is_some_and(|host| {
+            (owner == viewer.id || host == viewer.id || s.diplomacy().has_met(viewer.id, host))
+                && !super::super::borders::can_enter(r, s, owner, Some(host))
+        }),
+        guarded: site.guarded(owner, |host| s.is_at_war(owner, host)),
+        occupants: Default::default(),
+    }
+}
+
 pub(in crate::movement) fn observed_tile(
     r: &CompiledRules,
     s: &GameState,

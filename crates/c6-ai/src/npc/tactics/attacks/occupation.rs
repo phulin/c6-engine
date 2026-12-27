@@ -7,15 +7,8 @@ pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, actio
     if v.is_visible_camp(plot) || v.is_visible_goody(plot) {
         return false;
     }
-    match v.visible_target(AttackMode::Melee, plot) {
-        Some(CombatTarget::Unit(id))
-            if action == Action::Plunder
-                && targets
-                    .enemies
-                    .iter()
-                    .any(|e| e.id == id && !v.rules().unit(e.kind).is_combat()) => {}
-        Some(_) => return false,
-        None => {}
+    if v.visible_field_target(plot).is_some() {
+        return false;
     }
     if action == Action::Plunder {
         return true;
@@ -31,15 +24,7 @@ pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, actio
     {
         return false;
     }
-    let religious = |k| v.rules().unit(k).class == c6_rules::UnitClass::Religious;
-    !v.owned_units()
-        .any(|(_, u)| u.plot == plot && religious(u.kind))
-        && targets
-            .foreign_religious
-            .iter()
-            .filter(|&&p| p == plot)
-            .count()
-            == 1
+    targets.lone_foreign(v, plot, c6_rules::UnitDef::RELIGIOUS)
 }
 
 pub(in crate::npc::tactics) fn act(

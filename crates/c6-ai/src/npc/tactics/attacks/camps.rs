@@ -106,6 +106,7 @@ pub(in crate::npc::tactics) fn camp_strike(
     let mode = weapon(v, u);
     let a = v.projected_attack(u.id, mode, plot)?;
     (a.target == CombatTarget::Unit(target)
+        && v.visible_field_target(plot) == Some(a.target)
         && v.can_attack(u.id, mode, plot)
         && exchange(v, u, a, u.plot, false)?.safe(u.hp))
     .then_some(Command::Combat(CombatOrder::Attack {
@@ -178,6 +179,7 @@ fn select(
             }
         } else if let Some(a) = v.projected_attack(u.id, mode, e.plot)
             && a.target == CombatTarget::Unit(e.id)
+            && v.visible_field_target(e.plot) == Some(a.target)
         {
             for p in q
                 .attack_positions(u.id, mode, e.plot)

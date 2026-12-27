@@ -774,9 +774,15 @@ pub(crate) fn melee_approach(
         return false;
     };
     member.can_attack(
-        navigation::observed_tile(r, s, viewer, u.plot),
-        navigation::observed_tile(r, s, viewer, target),
-        dir as usize,
+        navigation::attack_edge(
+            r,
+            s,
+            viewer,
+            u.owner,
+            navigation::observed_tile(r, s, viewer, u.plot),
+            target,
+            dir as usize,
+        ),
         u.embarked,
         parked,
     )

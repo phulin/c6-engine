@@ -382,10 +382,12 @@ impl<'a> PlayerView<'a> {
     /// Resolve the visible defender, including a garrisoned city, before
     /// choosing a firing position. The caller need not be in range yet.
     pub fn visible_target(&self, mode: AttackMode, plot: PlotId) -> Option<combat::CombatTarget> {
-        if plot.index() >= self.plot_count() || !self.is_visible(plot) {
-            return None;
-        }
         combat::resolve_target_on_plot(self.rules, self.state, self.runtime, self.actor, mode, plot)
+    }
+
+    /// Plot-level military target before the weapon's domain restrictions.
+    pub fn visible_field_target(&self, plot: PlotId) -> Option<combat::CombatTarget> {
+        combat::field_target(self.rules, self.state, self.runtime, self.actor, plot)
     }
 
     /// A single attack legality check, without computing damage forecasts.
