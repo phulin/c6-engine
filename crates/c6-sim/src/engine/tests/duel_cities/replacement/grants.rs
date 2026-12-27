@@ -21,7 +21,7 @@ use c6_state::{
     works::Venue,
 };
 
-fn settlement() -> (GameState, CityId, Vec<PlotId>) {
+pub(super) fn settlement() -> (GameState, CityId, Vec<PlotId>) {
     let (r, i) = stock_rules();
     let mut s = duel();
     let mut log = DeltaLog::new();
@@ -116,7 +116,7 @@ fn retire(s: GameState, plot: PlotId, grant: Effect) -> GameState {
     sim.snapshot()
 }
 
-fn assault(mut s: GameState, city: CityId, from: PlotId, owner: PlayerId) -> Simulator {
+pub(super) fn assault(mut s: GameState, city: CityId, from: PlotId, owner: PlayerId) -> Simulator {
     let (r, i) = stock_rules();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);

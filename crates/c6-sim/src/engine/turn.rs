@@ -649,12 +649,6 @@ impl Simulator {
             p.set_favor_at_activation(p.diplomatic_favor);
         }
         if player_kind != PlayerKind::Barbarian {
-            crate::combat::air::opening(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-            );
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::levy::settle_with_rules(&self.rules, &mut world);
@@ -682,6 +676,9 @@ impl Simulator {
             self.publish_claim(events);
             let mut world = self.state.world_mut(&mut self.deltas);
             progression::activate_era(&self.rules, &mut world, actor);
+            // Forced rebases and improvement captures follow the player's
+            // era activation and precede the individual cities' turns.
+            crate::combat::air::opening(&self.rules, &mut world, actor);
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
             // 5. Settle production, growth, borders, loyalty and citizen assignments.

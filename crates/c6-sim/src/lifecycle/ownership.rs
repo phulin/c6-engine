@@ -228,8 +228,11 @@ fn transfer_with_identity(
         c.production_overflow = 0;
         c.production_salvage = 0;
     });
-    economy::borders::transferred(rules, world, city);
+    let improvements = economy::borders::transferred(rules, world, city);
     super::structures::transfer(rules, world, city, old, lost_capital);
+    for site in improvements {
+        site.restore(rules, world, true);
+    }
     // Power is rebuilt from surviving consumers and live sources. The new
     // city can signal first power even before the next fuel dispatch.
     world.edit_city(city, |c| c.power_demand = c.required_power(rules));

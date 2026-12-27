@@ -129,23 +129,65 @@ pub(crate) fn acquire(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, cou
     }
 }
 
-pub(crate) fn transferred(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    let c = w.state().cities().get(city).unwrap();
-    let lost: Vec<_> = c
+/// Manager::Transfer saves the former owner's improvements in descending
+/// plot order. Reassignment already removed any third-party construction.
+/// Placement may claim other plots, which must not enter the saved list.
+pub(crate) fn transferred(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+) -> Vec<FormerImprovement> {
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let mut sites: Vec<_> = c
         .territory
         .iter()
-        .copied()
-        .filter(|&p| {
-            w.state()
-                .board()
-                .improvement(p)
-                .is_some_and(|k| !super::may_retain_improvement(r, w.state(), c.owner, k))
-        })
+        .filter_map(|&p| FormerImprovement::at(s, p))
         .collect();
-    for p in lost {
-        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+    sites.sort_unstable_by_key(|site| std::cmp::Reverse(site.plot));
+    for site in &sites {
+        w.set_improvement(site.plot, c6_core::ImprovementKind::NONE);
     }
     w.rebuild_territory(city, |w| founding(r, w, city));
+    sites
+}
+
+pub(crate) struct FormerImprovement {
+    plot: PlotId,
+    kind: c6_core::ImprovementKind,
+    pillaged: bool,
+}
+
+impl FormerImprovement {
+    pub(super) fn at(s: &GameState, plot: PlotId) -> Option<Self> {
+        let b = s.board();
+        Some(Self {
+            plot,
+            kind: b.improvement(plot)?,
+            pillaged: b.is_improvement_pillaged(plot),
+        })
+    }
+
+    /// City transfers and culture bombs use the trait-only eligibility
+    /// check. Normal annexation instead checks capturability.
+    pub(crate) fn restore(self, r: &CompiledRules, w: &mut WorldMut<'_>, city_transfer: bool) {
+        let Self {
+            plot,
+            kind,
+            pillaged,
+        } = self;
+        let Some(owner) = w.state().board().owner(plot) else {
+            return;
+        };
+        if !super::may_retain_improvement(r, w.state(), owner, kind) {
+            return;
+        }
+        w.set_improvement(plot, kind);
+        crate::progression::improvement_signal(r, w, plot, city_transfer);
+        if pillaged {
+            w.set_improvement_pillaged(plot, true);
+        }
+    }
 }
 
 pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {

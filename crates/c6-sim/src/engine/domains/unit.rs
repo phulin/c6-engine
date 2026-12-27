@@ -408,7 +408,6 @@ impl Simulator {
                     plot,
                     improvement,
                 );
-                progression::constructed_improvement(&self.rules, &mut world, plot);
             }
             Plan::Promote { unit, promotion } => {
                 let charges = |rules: &c6_rules::CompiledRules,

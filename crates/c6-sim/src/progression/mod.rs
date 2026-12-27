@@ -123,14 +123,28 @@ pub(crate) fn constructed_improvement(
     w: &mut WorldMut<'_>,
     plot: c6_core::PlotId,
 ) {
+    improvement_signal(rules, w, plot, false);
+}
+
+/// Only the historic moment dispatcher filters out city transfers.
+/// The resort gossip uses the plot owner, and research sees the rebuilt
+/// improvement before the previous pillage flag is restored.
+pub(crate) fn improvement_signal(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    plot: c6_core::PlotId,
+    city_transfer: bool,
+) {
     let b = w.state().board();
     if b.improvement(plot)
         .is_some_and(|kind| rules.improvement(kind).seaside_resort)
-        && let Some(owner) = b.improvement_owner(plot)
+        && let Some(owner) = b.owner(plot)
     {
         gossip::notify(w, Gossip::Resort, owner, None);
     }
-    ages::settlement::improvement(rules, w, plot);
+    if !city_transfer {
+        ages::settlement::improvement(rules, w, plot);
+    }
     boosts::improvement(rules, w, plot, true);
 }
 

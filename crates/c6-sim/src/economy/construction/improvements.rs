@@ -362,6 +362,9 @@ pub fn apply_build_improvement(
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.set_improvement_by(plot, kind, owner);
+    // SetImprovementType dispatches before the unit's culture bomb,
+    // fortification or charge consumption.
+    crate::progression::constructed_improvement(rules, world, plot);
     if rules.improvement(kind).tunnel
         && let Some(actor) = owner
     {

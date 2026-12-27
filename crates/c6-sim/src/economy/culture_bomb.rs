@@ -69,8 +69,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         let Some(loser) = b.city_owner(p) else {
             continue;
         };
-        let improvement = b.improvement(p);
-        let pillaged = b.is_improvement_pillaged(p);
+        let improvement = super::borders::FormerImprovement::at(s, p);
         let mut advance = false;
         if b.wonder_site(p).is_some() {
             super::wonder_construction::resolve_site(r, w, p);
@@ -92,6 +91,9 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         }
         crate::climate::coast::claim(r, w, city, p);
         crate::world::activate_annexed_plot(r, w, p);
+        if let Some(site) = improvement {
+            site.restore(r, w, false);
+        }
         // XP2 checks the founder flag, but exports the current majority,
         // which can be foreign or unaffiliated.
         if converts
@@ -115,15 +117,6 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         }
         if advance {
             super::queue::activate_front(r, w, loser);
-        }
-        if let Some(k) = improvement
-            && super::may_retain_improvement(r, w.state(), owner, k)
-        {
-            w.set_improvement(p, k);
-            crate::progression::constructed_improvement(r, w, p);
-            if pillaged {
-                w.set_improvement_pillaged(p, true);
-            }
         }
         let mut history = w.state().diplomacy().get(owner, previous).history;
         history.tiles_culture_bombed += 1;

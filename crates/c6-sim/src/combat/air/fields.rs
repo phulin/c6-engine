@@ -1,5 +1,5 @@
 //! Opening activation resolves aircraft whose bases are disabled before
-//! transferring unclaimed, occupied airstrips to the occupying player.
+//! transferring occupied improvements on unclaimed land to the occupier.
 use super::*;
 
 use c6_state::PlayerKind;
@@ -255,8 +255,20 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     }
     let s = w.state();
     let mut captures = Vec::new();
-    for &p in s.board().outside_improvements() {
-        if !is_strip(r, s, actor, p) || !occupied(r, s, actor, p) {
+    // ExecuteImprovementCaptures applies to every stock improvement
+    // buildable outside borders. Air slots only govern forced rebasing.
+    // Improvements built for a city-state also grant sight, but its
+    // tiles never change hands through occupation alone.
+    let b = s.board();
+    for &p in b.outside_improvements() {
+        let Some(kind) = b.improvement(p) else {
+            continue;
+        };
+        if b.improvement_owner(p) != Some(actor)
+            || b.city_owner(p).is_some()
+            || !r.improvement(kind).neutral_site
+            || !occupied(r, s, actor, p)
+        {
             continue;
         }
         // Capture uses the final surviving unit on the primary layer.
@@ -269,7 +281,7 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             .max_by_key(|(id, _)| s.arrival_order(*id))
             .map(|(_, u)| u.owner);
         if let Some(owner) = captor {
-            captures.push((p, s.board().improvement(p).unwrap(), owner));
+            captures.push((p, kind, owner));
         }
     }
     for (p, kind, owner) in captures {
