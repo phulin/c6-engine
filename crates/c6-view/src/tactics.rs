@@ -395,6 +395,21 @@ impl<'a> PlayerView<'a> {
         self.iter_legal_step_moves(unit).collect()
     }
 
+    /// Capture and levy can preserve the previous controller's embarkation
+    /// permission. Only disclose the effective permission for our own units.
+    pub fn can_embark(&self, unit: UnitId) -> bool {
+        self.own_unit(unit).is_some() && movement::can_embark(self.rules, self.state, unit)
+    }
+
+    /// Capture provenance is replaced on recapture and never identifies
+    /// an unmet player or a unit under another player's control.
+    pub fn captured_from(&self, unit: UnitId) -> Option<PlayerId> {
+        self.own_unit(unit)?;
+        self.state
+            .captured_from(unit)
+            .filter(|&id| self.has_met(id))
+    }
+
     pub fn movement_allowance(&self, unit: UnitId) -> Option<c6_core::MovementPoints> {
         self.own_unit(unit)?;
         Some(movement::max_movement(self.rules, self.state, unit))

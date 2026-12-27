@@ -28,12 +28,17 @@ impl EscortGroup {
 }
 
 impl GameState {
-    /// Formation paths start at the captain. Expulsion can place a prefix
-    /// before a later member fails validation, leaving that member physically
-    /// at the old plot until the formation next moves or disbands.
+    /// Placement updates the formation location for each successful Set.
+    /// A partial expulsion moves a prefix, while retreat can move just the
+    /// civilian. Arrival order records which placement happened last.
     pub fn formation_plot(&self, unit: &crate::Unit) -> c6_core::PlotId {
         unit.escort
-            .and_then(|key| self.units().get(self.escorts[key.index()].first()))
+            .and_then(|key| {
+                self.escorts[key.index()]
+                    .members()
+                    .max_by_key(|&id| self.arrival_order(id))
+            })
+            .and_then(|id| self.units().get(id))
             .map_or(unit.plot, |u| u.plot)
     }
 

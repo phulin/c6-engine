@@ -18,7 +18,10 @@ pub(crate) fn compatible(
     if a.escort.is_none() {
         return true;
     }
-    if a.plot != b.plot || b.hp <= 0 {
+    // CanAddUnit compares against the first member even after a partial
+    // expulsion has separated the combat member from the captain.
+    let first = s.escort_group(captor).first();
+    if s.units().get(first).unwrap().plot != b.plot || b.hp <= 0 {
         return false;
     }
     let class = |id| r.unit(s.units().get(id).unwrap().kind).formation;
@@ -34,9 +37,8 @@ pub(crate) fn replace(
     w: &mut WorldMut<'_>,
     captor: UnitId,
     captive: UnitId,
-    placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
 ) -> Option<UnitId> {
-    replace_as(r, w, captor, captive, None, placed)
+    replace_as(r, w, captor, captive, None)
 }
 
 /// XP2 initializes a combat captive as the specified unit type before
@@ -48,7 +50,7 @@ pub(crate) fn convert(
     captive: UnitId,
     kind: c6_core::UnitKind,
 ) -> Option<UnitId> {
-    replace_as(r, w, captor, captive, Some(kind), |_, _| {})
+    replace_as(r, w, captor, captive, Some(kind))
 }
 
 fn replace_as(
@@ -57,7 +59,6 @@ fn replace_as(
     captor: UnitId,
     captive: UnitId,
     convert: Option<c6_core::UnitKind>,
-    placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
 ) -> Option<UnitId> {
     let previous = crate::lifecycle::destroy_unit(r, w, captive)?;
     let actor = w.state().units().get(captor).expect("validated captor");
@@ -92,7 +93,10 @@ fn replace_as(
     {
         w.record_barbarian_capture(id, captor);
     }
-    placed(w, id);
+    // Placement activates the site while the replacement is still at
+    // full health, before TryCaptureUnit restores damage and charges.
+    crate::world::activate_site(r, w, previous.plot, Some(id));
+    let fortification = super::placement::fortification(r, w.state(), previous.plot);
     w.edit_unit(id, |u| {
         // Capture restores positive build charges alone. A Mountie's park
         // charges must not become the Eagle Warrior's builder charges.
@@ -104,6 +108,7 @@ fn replace_as(
             Some(_) => c6_state::Unit::MAX_HP,
             None => previous.hp,
         };
+        u.fortified_turns = fortification;
         u.embarked = previous.embarked;
         u.religion = previous.religion;
         u.movement = MovementPoints::ZERO;
@@ -117,10 +122,10 @@ fn replace_as(
 pub(crate) enum Resolution {
     Captured(Option<UnitId>),
     Retreated,
-    Killed,
+    Failed,
 }
 
-pub(crate) fn resolve(
+pub(crate) fn try_capture(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     captor: UnitId,
@@ -132,13 +137,12 @@ pub(crate) fn resolve(
     if def.retreats_when_captured()
         && let Some(plan) = super::transfer::retreat(r, w.state(), u, offlimits)
     {
-        plan.apply(w);
+        plan.apply_retreat(w);
         Resolution::Retreated
     } else if def.flags.capturable_civilian && compatible(r, w.state(), captor, captive) {
-        Resolution::Captured(replace(r, w, captor, captive, |_, _| {}))
+        Resolution::Captured(replace(r, w, captor, captive))
     } else {
-        crate::lifecycle::destroy_unit(r, w, captive);
-        Resolution::Killed
+        Resolution::Failed
     }
 }
 
@@ -181,10 +185,15 @@ pub(crate) fn clear(
         .collect();
     for id in targets.into_iter().rev() {
         // Elimination can have removed later occupants of the frozen list.
-        if w.state().units().get(id).is_some()
-            && let Resolution::Captured(Some(new)) = resolve(r, w, captor, id, None)
-        {
-            created.push(new);
+        if w.state().units().get(id).is_none() {
+            continue;
+        }
+        match try_capture(r, w, captor, id, None) {
+            Resolution::Captured(Some(new)) => created.push(new),
+            Resolution::Failed => {
+                crate::lifecycle::destroy_unit(r, w, id);
+            }
+            Resolution::Retreated | Resolution::Captured(None) => {}
         }
     }
     created

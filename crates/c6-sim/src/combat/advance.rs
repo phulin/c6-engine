@@ -134,8 +134,14 @@ pub(super) fn civilian(
         u.fortified_turns = 0;
         u.standing_order = c6_state::StandingOrder::None;
     });
-    let captive = movement::capture::resolve(r, w, attacker, id, None);
-    let killed = matches!(captive, movement::capture::Resolution::Killed);
+    let captive = movement::capture::try_capture(r, w, attacker, id, None);
+    let killed = matches!(captive, movement::capture::Resolution::Failed);
+    if killed {
+        // AttackInto awards post-combat effects only on a failed capture.
+        // A successful replacement that fails placement still counts as captured.
+        super::experience::kill_points(r, w, attacker, id);
+        crate::lifecycle::destroy_unit(r, w, id);
+    }
     let to = order.target_plot;
     let mut claimed_village = false;
     if !rt

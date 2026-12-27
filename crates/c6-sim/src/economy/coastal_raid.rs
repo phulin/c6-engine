@@ -148,16 +148,14 @@ impl Plan {
         } = self;
         match target {
             Target::Capture(id) => {
-                movement::capture::replace(r, w, unit, id, |w, new| {
-                    activate_site(r, w, plot, Some(new));
-                });
+                movement::capture::replace(r, w, unit, id);
             }
             Target::Destroy(id) => {
                 w.delay_unit_death(id);
             }
             Target::Retreat(dest) => {
                 if let Some(transfer) = dest {
-                    transfer.apply(w);
+                    transfer.apply_retreat(w);
                 }
             }
             Target::Site => {

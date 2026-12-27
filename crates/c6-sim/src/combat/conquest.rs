@@ -142,9 +142,10 @@ fn clear_garrison(
             continue;
         };
         let def = r.unit(u.kind);
-        if def.retreats_when_captured() || def.flags.capturable_civilian {
-            crate::movement::capture::resolve(r, w, attacker, id, offlimits);
-        } else {
+        if matches!(
+            crate::movement::capture::try_capture(r, w, attacker, id, offlimits),
+            crate::movement::capture::Resolution::Failed
+        ) {
             w.delay_unit_death(id);
             if def.religious_strength > 0 {
                 let actor = w.state().units().get(attacker).unwrap().owner;

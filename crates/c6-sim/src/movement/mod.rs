@@ -36,6 +36,14 @@ use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, Domain, TargetKind};
 use c6_state::{GameState, StandingOrder, WorldMut};
 
+/// Effective permission for a single unit, independent of the remaining
+/// movement balance and the destination's ocean restriction.
+pub fn can_embark(r: &CompiledRules, s: &GameState, id: UnitId) -> bool {
+    s.units()
+        .get(id)
+        .is_some_and(|u| profile::Member::resolve(r, s, u).is_ok_and(|m| m.can_embark))
+}
+
 pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
 
 /// XP2 restores movement before unit creation and initialization signals.
@@ -671,6 +679,10 @@ pub(crate) fn resolve_step(
     let mut plan = plan;
     let before = *world.state().units().get(plan.unit).unwrap();
     enter_plot(rules, world, plan);
+    // MoveTo places the moving formation before resolving occupants.
+    // The first arriving member, not a subsequent captive, gets the site.
+    let cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
+    let claimed_village = villages::enter(rules, world, plan.to, plan.unit);
     let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last
     // Settler removes the entire defending army before this check.
@@ -710,13 +722,11 @@ pub(crate) fn resolve_step(
         charge_formation,
         charged_control && !attack_capable,
     );
-    let mut outcome = StepOutcome {
+    StepOutcome {
         captured_civilians,
-        ..Default::default()
-    };
-    outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
-    outcome.claimed_village = villages::enter(rules, world, plan.to, plan.unit);
-    outcome
+        cleared_camp,
+        claimed_village,
+    }
 }
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {

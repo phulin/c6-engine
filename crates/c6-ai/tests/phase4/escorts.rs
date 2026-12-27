@@ -704,3 +704,6 @@ fn promotion_requires_no_queued_movement_operation() {
 
 #[path = "escorts/duel.rs"]
 mod duel;
+
+#[path = "escorts/captive_placement.rs"]
+mod captive_placement;

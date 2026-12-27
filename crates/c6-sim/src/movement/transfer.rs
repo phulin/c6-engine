@@ -3,7 +3,7 @@ use super::{MoveError, infrastructure};
 use crate::{SimRuntime, economy, visibility};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain, UnitDef};
-use c6_state::{GameState, StandingOrder, Unit, WorldMut};
+use c6_state::{GameState, Unit, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Transfer {
@@ -14,10 +14,16 @@ pub(crate) struct Transfer {
 
 impl Transfer {
     pub fn apply(self, world: &mut WorldMut<'_>) {
-        // Moving only this unit clears its queued path and unlinks any escort.
-        world.move_unit(self.unit, self.to);
+        world.break_escort(self.unit);
+        self.apply_retreat(world);
+    }
+
+    /// TryCaptureUnit places the individual and clears its operations.
+    /// Unlike a voluntary transfer it does not issue a formation split.
+    pub(crate) fn apply_retreat(self, world: &mut WorldMut<'_>) {
+        world.move_one(self.unit, self.to);
+        super::orders::clear(world, self.unit, true);
         world.edit_unit(self.unit, |u| {
-            u.standing_order = StandingOrder::None;
             u.movement = MovementPoints::ZERO;
             u.exit_cost = MovementPoints::ZERO;
             u.has_moved = true;
