@@ -209,3 +209,32 @@ mod exchange;
 
 #[path = "pillage.rs"]
 mod pillage;
+
+#[test]
+fn civilian_capture_prefers_earlier_plots_then_first_eligible_responder() {
+    let ids = stock_rules().1;
+    let (mut sim, (first, earlier, later)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.set_active_player(C);
+        // The first target in spawn order is out of reach of both
+        // responders to the earlier plot, and vice versa.
+        let later = spawn(w, A, ids.builder, 16);
+        let earlier = spawn(w, A, ids.builder, 8);
+        spawn(w, C, ids.warrior, 15);
+        let first = spawn(w, C, ids.warrior, 9);
+        spawn(w, C, ids.warrior, 7);
+        (first, earlier, later)
+    });
+    let command = npc_order(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        command,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: first,
+            to: plot(8)
+        })
+    );
+    sim.execute(C, command).unwrap();
+    assert!(sim.state().units().get(earlier).is_none());
+    assert!(sim.state().units().get(later).is_some());
+}

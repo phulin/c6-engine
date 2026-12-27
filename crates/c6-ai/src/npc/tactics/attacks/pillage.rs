@@ -335,19 +335,17 @@ impl MinorSeat {
                     && targets.single_primary_target(v, e)
             })
             .collect::<Vec<_>>();
-        unguarded.sort_by_key(|e| e.plot.index());
         if unguarded.is_empty() {
             return None;
         }
-        let mut end = unguarded.len();
+        unguarded.sort_unstable_by_key(|e| e.plot);
         let mut best = None;
         for (id, u) in v.owned_units() {
-            if end == 0 {
-                break;
+            if u.movement.is_zero() || !self.activation.available(id) {
+                continue;
             }
             let def = v.rules().unit(u.kind);
-            if !self.activation.available(id)
-                || !def.can_capture_on_entry()
+            if !def.can_capture_on_entry()
                 || !eligible_unit(
                     v,
                     u,
@@ -356,29 +354,28 @@ impl MinorSeat {
             {
                 continue;
             }
-            let steps = q.step_bound(id, 2);
-            let mut nearby = unguarded
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| {
-                    if v.distance(u.plot, e.plot) > steps {
-                        return false;
+            let mut bound = None;
+            let mut searched = false;
+            for (index, e) in unguarded.iter().enumerate() {
+                if self
+                    .activation
+                    .field_orders
+                    .approaches
+                    .contains(&(id, e.id))
+                {
+                    continue;
+                }
+                if !searched {
+                    let distance = v.distance(u.plot, e.plot);
+                    if distance > 1 && distance > *bound.get_or_insert_with(|| q.step_bound(id, 2))
+                    {
+                        continue;
                     }
-                    !self
-                        .activation
-                        .field_orders
-                        .approaches
-                        .contains(&(id, e.id))
-                })
-                .peekable();
-            let Some(&(first, _)) = nearby.peek() else {
-                continue;
-            };
-            if first >= end {
-                continue;
-            }
-            q.reach(id, 2);
-            for (index, &e) in nearby.take_while(|(i, _)| *i < end) {
+                    // One indexed reach answers all remaining goals, even
+                    // if the first one is blocked or requires waiting.
+                    q.reach(id, 2);
+                    searched = true;
+                }
                 if !q.arrival(e.plot).is_some_and(|a| a.can_stop) || !q.can_begin_path(e.plot) {
                     continue;
                 }
@@ -388,13 +385,18 @@ impl MinorSeat {
                 else {
                     break;
                 };
-                end = index;
                 best = Some(Capture {
                     unit: id,
                     target: e.id,
                     finish: def.ranged == 0 && def.bombard == 0,
                     command,
                 });
+                // Later responders can only improve the target plot.
+                // The first responder wins ties at the same destination.
+                if index == 0 {
+                    return best;
+                }
+                unguarded.truncate(index);
                 break;
             }
         }
