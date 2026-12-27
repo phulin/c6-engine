@@ -789,6 +789,7 @@ pub struct City {
     /// even before investment, and remains its location after completion.
     pub building_plots: Vec<(BuildingKind, PlotId)>,
     pub queue: Vec<ProductionOrder>,
+    pub construction_requests: Vec<crate::ConstructionRequest>,
     /// Off-queue work for items without a physical construction site.
     #[serde(default)]
     pub suspended: Vec<ProductionOrder>,

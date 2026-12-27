@@ -5,8 +5,8 @@ use c6_state::{City, District, GameState, Player, WorldMut};
 
 #[derive(Clone, Copy)]
 pub(super) struct Clearing {
-    feature: bool,
-    resource: bool,
+    pub(super) feature: bool,
+    pub(super) resource: bool,
 }
 
 pub(super) fn clearing(

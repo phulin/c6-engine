@@ -34,9 +34,11 @@ pub use production::{
 };
 pub mod queue;
 mod regional;
+mod requests;
 pub mod routes;
 pub mod settlement;
 mod sites;
+pub use requests::construction_target;
 pub mod stockpile;
 pub mod trade;
 pub mod treasury;

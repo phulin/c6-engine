@@ -185,6 +185,9 @@ pub(super) fn detonate(
         if let Some(kind) = w.state().board().wonder(p)
             && let Some(city) = w.state().wonder_city(kind)
         {
+            if let Some(q) = w.state().board().wonder_repair_plot(kind) {
+                economy::wonder_construction::resolve_site(rules, w, q);
+            }
             economy::wonders::set_damage(rules, w, p, true);
             erase(
                 rules,

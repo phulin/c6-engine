@@ -149,7 +149,9 @@ fn production_scale(
         };
     let district_plot = zoning_plot(state, item);
     let plot = match item {
-        // Repairs have a building location but no construction plot.
+        ProductionItem::Wonder { kind, .. } if state.board().wonder_pillaged(kind) => {
+            state.board().wonder_repair_plot(kind)
+        }
         ProductionItem::Wonder { kind, plot } if !state.board().wonder_pillaged(kind) => Some(plot),
         _ => district_plot,
     };

@@ -174,6 +174,20 @@ impl<'a> PlayerView<'a> {
             .flat_map(move |c| economy::district_sites(self.rules, self.state, c, self.player))
     }
 
+    /// Current result of a location-bearing build operation. The plot on
+    /// an existing wonder remains its original construction or repair site.
+    pub fn construction_target(
+        &self,
+        city: CityId,
+        request: c6_state::ConstructionRequest,
+    ) -> Option<ProductionItem> {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?;
+        economy::construction_target(self.rules, self.state, city, request).ok()
+    }
+
     /// Every legal site of this wonder in clockwise city-ring order.
     pub fn iter_wonder_plots(
         &self,

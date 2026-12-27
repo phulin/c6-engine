@@ -462,6 +462,15 @@ impl WorldMut<'_> {
 
     pub fn place_wonder_site(&mut self, site: crate::WonderSite) {
         debug_assert!(!self.state.board.has_structure(site.plot));
+        if let Some(d) = self
+            .state
+            .board
+            .damaged_wonders
+            .iter_mut()
+            .find(|d| d.kind == site.kind)
+        {
+            d.construction_plot = Some(site.plot);
+        }
         self.state.board.wonder_sites.push(site);
         self.deltas.push(Delta::PlotChanged { plot: site.plot });
     }
@@ -470,7 +479,17 @@ impl WorldMut<'_> {
         let sites = &mut self.state.board.wonder_sites;
         let i = sites.iter().position(|s| s.plot == plot)?;
         self.deltas.push(Delta::PlotChanged { plot });
-        Some(sites.swap_remove(i))
+        let site = sites.swap_remove(i);
+        if let Some(d) = self
+            .state
+            .board
+            .damaged_wonders
+            .iter_mut()
+            .find(|d| d.construction_plot == Some(plot))
+        {
+            d.construction_plot = None;
+        }
+        Some(site)
     }
 
     pub(super) fn discard_city_sites(&mut self, city: CityId) {
@@ -519,6 +538,7 @@ impl WorldMut<'_> {
                 .push(crate::board::WonderDamage {
                     kind,
                     credited: false,
+                    construction_plot: None,
                 });
             if !was_damaged {
                 self.pillage_incident(c.plot);

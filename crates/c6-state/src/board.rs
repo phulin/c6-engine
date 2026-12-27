@@ -21,6 +21,7 @@ pub struct WonderSite {
 pub(crate) struct WonderDamage {
     pub kind: WonderKind,
     pub credited: bool,
+    pub construction_plot: Option<PlotId>,
 }
 
 /// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
@@ -374,6 +375,13 @@ impl Board {
 
     pub fn wonder_pillaged(&self, kind: WonderKind) -> bool {
         self.damaged_wonders.iter().any(|d| d.kind == kind)
+    }
+
+    pub fn wonder_repair_plot(&self, kind: WonderKind) -> Option<PlotId> {
+        self.damaged_wonders
+            .iter()
+            .find(|d| d.kind == kind)?
+            .construction_plot
     }
 
     pub fn wonder_repair_credit(&self, kind: WonderKind) -> bool {

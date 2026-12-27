@@ -24,6 +24,7 @@ mod instances;
 pub mod intelligence;
 mod orders;
 pub use instances::{UnitInstance, UnitTurnEnd};
+pub use orders::ConstructionRequest;
 pub mod quests;
 mod religion;
 pub mod research;

@@ -332,3 +332,119 @@ fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_reg
     w.pillage_building(host, building("research_lab"));
     compare(&mut w, [Yields::whole(4, 4, 4, 0, 4, 0), Yields::ZERO]);
 }
+
+#[test]
+fn explicit_neighborhood_host_survives_reordering_but_purchases_use_first_district() {
+    use c6_state::ConstructionRequest;
+    let (r, i) = stock_rules();
+    let k = building("food_market");
+    let d = r.building(k).district;
+    for buy in [false, true] {
+        let (mut sim, city) = setup(|w, city| {
+            trained(w, &[k]);
+            w.player_mut(A).unwrap().set_gold(500000);
+            district(w, city, d, 1);
+            district(w, city, d, 3);
+        });
+        let request = |x| ConstructionRequest::Building {
+            kind: k,
+            plot: plot(x),
+        };
+        let command = |x, append| {
+            Command::City(CityOrder::Construct {
+                city,
+                request: request(x),
+                append,
+            })
+        };
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            view.construction_target(city, request(3)),
+            Some(Building(k))
+        );
+        assert!(view.construction_target(city, request(2)).is_none());
+        assert!(
+            PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .construction_target(city, request(1))
+                .is_none()
+        );
+        set(&mut sim, city, Train(i.scout));
+        assert!(sim.execute(A, command(2, false)).is_err());
+        sim.execute(A, command(3, true)).unwrap();
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().building_plot(k),
+            None
+        );
+        sim.execute(
+            A,
+            Command::City(CityOrder::MoveProduction {
+                city,
+                from: 1,
+                to: 0,
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().building_plot(k),
+            Some(plot(3))
+        );
+        credit(&mut sim, city, 1234);
+        sim.execute(A, command(1, false)).unwrap();
+        assert_eq!(work(&sim, city), (1234, 0));
+        if buy {
+            sim.execute(
+                A,
+                Command::City(CityOrder::PurchaseGold {
+                    city,
+                    item: Building(k),
+                }),
+            )
+            .unwrap();
+        } else {
+            assert_eq!(credit(&mut sim, city, 38000 - 1234), Some(Building(k)));
+        }
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.has_building(k));
+        assert_eq!(c.building_plot(k), Some(plot(if buy { 1 } else { 3 })));
+        assert_eq!(c.active_order().unwrap().item, Train(i.scout));
+        assert!(c.construction_requests.is_empty());
+        assert!(c.suspended.is_empty());
+    }
+}
+
+#[test]
+fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
+    use c6_state::ConstructionRequest;
+    let (market, mall) = (building("food_market"), building("shopping_mall"));
+    let d = stock_rules().0.building(mall).district;
+    let (mut sim, city) = setup(|w, city| {
+        trained(w, &[market, mall]);
+        district(w, city, d, 1);
+        district(w, city, d, 3);
+    });
+    let command = |kind, x| {
+        Command::City(CityOrder::Construct {
+            city,
+            request: ConstructionRequest::Building {
+                kind,
+                plot: plot(x),
+            },
+            append: false,
+        })
+    };
+    sim.execute(A, command(market, 3)).unwrap();
+    credit(&mut sim, city, 161);
+    sim.execute(A, command(mall, 1)).unwrap();
+    credit(&mut sim, city, 437);
+    let c = sim.state().cities().get(city).unwrap();
+    assert_eq!(c.building_plot(market), Some(plot(3)));
+    assert_eq!(c.building_plot(mall), Some(plot(1)));
+    assert_eq!(c.suspended[0].progress, 161);
+    sim.execute(A, command(market, 3)).unwrap();
+    assert_eq!(work(&sim, city), (161, 0));
+    assert_eq!(
+        sim.state().cities().get(city).unwrap().suspended[0].progress,
+        437
+    );
+}

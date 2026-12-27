@@ -79,3 +79,28 @@ impl Unit {
         }
     }
 }
+
+/// A location on the build operation is distinct from the plot already
+/// reserved by a building. A locationless wonder selects a plot at the front.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConstructionRequest {
+    Building {
+        kind: c6_core::BuildingKind,
+        plot: PlotId,
+    },
+    Wonder {
+        kind: c6_core::WonderKind,
+        plot: Option<PlotId>,
+    },
+}
+
+impl ConstructionRequest {
+    pub fn matches(self, item: crate::ProductionItem) -> bool {
+        use crate::ProductionItem as Item;
+        match (self, item) {
+            (Self::Building { kind, .. }, Item::Building(k) | Item::RepairBuilding(k)) => kind == k,
+            (Self::Wonder { kind, .. }, Item::Wonder { kind: k, .. }) => kind == k,
+            _ => false,
+        }
+    }
+}

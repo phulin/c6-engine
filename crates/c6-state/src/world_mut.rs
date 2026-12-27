@@ -351,6 +351,10 @@ impl<'a> WorldMut<'a> {
             let plot = c.plot;
             let previous = c.population;
             f(c);
+            if !c.construction_requests.is_empty() {
+                c.construction_requests
+                    .retain(|req| c.queue.iter().any(|o| req.matches(o.item)));
+            }
             if c.population != previous {
                 c.population_pressure(previous);
             }

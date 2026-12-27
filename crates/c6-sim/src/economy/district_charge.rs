@@ -107,17 +107,9 @@ pub fn prepare_wonder(
     unit: UnitId,
 ) -> Option<Contribution> {
     let u = worker(r, s, actor, unit)?;
-    let site = s.board().wonder_site(u.plot)?;
+    let site = super::wonder_construction::contributor_site(s, actor, u.plot)?;
     let city = s.cities().get(site.city)?;
     let item = city.active_order()?.item;
-    if item
-        != (ProductionItem::Wonder {
-            kind: site.kind,
-            plot: u.plot,
-        })
-    {
-        return None;
-    }
     // UnitCommands.MaxEra is a one-based chronology index of the prerequisite,
     // independent of the current game or player era.
     let d = r.wonder(site.kind);
@@ -139,7 +131,7 @@ pub fn prepare_wonder(
         city: city.id,
         unit,
         project: false,
-        cost: super::city_production_cost_hundredths(r, s, city, item) / 100,
+        cost: super::production_cost_hundredths(r, s, city.owner, item) / 100,
         percent,
     })
 }

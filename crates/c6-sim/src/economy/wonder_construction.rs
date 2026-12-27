@@ -18,6 +18,25 @@ pub(super) fn started<'a>(
         .find(|s| s.kind == kind && player.cities.contains(&s.city))
 }
 
+/// Unit commands and Great Person activations both test the unfinished
+/// marker against the active building type, irrespective of the order's
+/// coordinates or the completed building's location during repair.
+pub(crate) fn contributor_site(
+    state: &GameState,
+    actor: c6_core::PlayerId,
+    plot: PlotId,
+) -> Option<&c6_state::WonderSite> {
+    let b = state.board();
+    let site = b.wonder_site(plot)?;
+    let city = state.cities().get(site.city)?;
+    (city.owner == actor
+        && b.owner(plot) == Some(actor)
+        && b.city_owner(plot) == Some(city.id)
+        && b.wonder(plot).is_none()
+        && matches!(city.active_order()?.item, ProductionItem::Wonder{kind,..} if kind==site.kind))
+    .then_some(site)
+}
+
 pub(super) fn start(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,

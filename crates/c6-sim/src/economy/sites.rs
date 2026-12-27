@@ -206,7 +206,7 @@ pub(super) fn district(
     })
 }
 
-fn wonder_check<'a>(
+pub(super) fn wonder_check<'a>(
     rules: &'a CompiledRules,
     state: &'a GameState,
     city: &'a City,
@@ -246,7 +246,9 @@ fn wonder_check<'a>(
 
     // HasBeenPlaced and HasProductionProgress are separate XP2 tests.
     // A reservation survives a queue edit even before the first investment.
-    let placed = super::wonder_construction::started(state, player, kind);
+    let placed = (!repair)
+        .then(|| super::wonder_construction::started(state, player, kind))
+        .flatten();
     if placed.is_some_and(|site| site.city != city.id) {
         return Err("wonder already placed elsewhere");
     }

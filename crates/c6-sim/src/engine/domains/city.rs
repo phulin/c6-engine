@@ -1,7 +1,7 @@
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::{CaptureDisposition, economy, lifecycle, progression};
 use c6_core::{CityId, PlayerId, PlotId, UnitKind};
-use c6_state::{CitizenFocus, ProductionItem, ProductionOrder};
+use c6_state::{CitizenFocus, ConstructionRequest, ProductionItem, ProductionOrder};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -9,6 +9,11 @@ pub enum CityOrder {
     NameCity {
         city: CityId,
         name: String,
+    },
+    Construct {
+        city: CityId,
+        request: ConstructionRequest,
+        append: bool,
     },
     QueueProduction {
         city: CityId,
@@ -87,6 +92,7 @@ pub(in crate::engine) enum Plan {
     SetProduction {
         city: CityId,
         order: ProductionOrder,
+        request: Option<ConstructionRequest>,
         append: bool,
     },
     PurchasePlot {
@@ -232,7 +238,12 @@ impl Simulator {
                 {
                     return Err(CommandError::Rule("invalid production queue edit".into()));
                 }
-                if let Some(0) = to {
+                if let Some(0) = to
+                    && !c
+                        .construction_requests
+                        .iter()
+                        .any(|req| req.matches(c.queue[*from].item))
+                {
                     economy::can_produce(&self.rules, &self.state, *city, c.queue[*from].item)
                         .map_err(|m| CommandError::Rule(m.into()))?;
                 }
@@ -242,7 +253,9 @@ impl Simulator {
                     to,
                 })
             }
-            CityOrder::QueueProduction { city, item } | CityOrder::SetProduction { city, item } => {
+            CityOrder::QueueProduction { city, .. }
+            | CityOrder::SetProduction { city, .. }
+            | CityOrder::Construct { city, .. } => {
                 let c = self
                     .state
                     .cities()
@@ -251,11 +264,29 @@ impl Simulator {
                 if c.owner != actor {
                     return Err(CommandError::Rule("city not owned".into()));
                 }
-                economy::can_produce(&self.rules, &self.state, *city, *item)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
+                let (item, append, request) = match *command {
+                    CityOrder::Construct {
+                        request, append, ..
+                    } => {
+                        let item =
+                            economy::construction_target(&self.rules, &self.state, *city, request)
+                                .map_err(|m| CommandError::Rule(m.into()))?;
+                        (item, append, Some(request))
+                    }
+                    CityOrder::SetProduction { item, .. }
+                    | CityOrder::QueueProduction { item, .. } => {
+                        economy::can_produce(&self.rules, &self.state, *city, item)
+                            .map_err(|m| CommandError::Rule(m.into()))?;
+                        (
+                            item,
+                            matches!(command, CityOrder::QueueProduction { .. }),
+                            None,
+                        )
+                    }
+                    _ => unreachable!(),
+                };
                 let cost =
-                    economy::city_production_cost_hundredths(&self.rules, &self.state, c, *item);
-                let append = matches!(command, CityOrder::QueueProduction { .. });
+                    economy::city_production_cost_hundredths(&self.rules, &self.state, c, item);
                 if !matches!(
                     item,
                     ProductionItem::Unit(_)
@@ -265,12 +296,12 @@ impl Simulator {
                     .queue
                     .iter()
                     .skip(usize::from(!append))
-                    .any(|o| match (o.item, *item) {
+                    .any(|o| match (o.item, item) {
                         (
                             ProductionItem::Wonder { kind: a, .. },
                             ProductionItem::Wonder { kind: b, .. },
                         ) => a == b,
-                        _ => o.item == *item,
+                        _ => o.item == item,
                     })
                 {
                     return Err(CommandError::Rule("already queued".into()));
@@ -278,8 +309,9 @@ impl Simulator {
                 Ok(Plan::SetProduction {
                     city: *city,
                     append,
+                    request,
                     order: ProductionOrder {
-                        item: *item,
+                        item,
                         progress: 0,
                         fraction: 0,
                         cost,
@@ -384,10 +416,18 @@ impl Simulator {
             Plan::SetProduction {
                 city,
                 order,
+                request,
                 append,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                economy::queue::place_order(&self.rules, &mut world, city, order, append);
+                economy::queue::place_request(
+                    &self.rules,
+                    &mut world,
+                    city,
+                    order,
+                    append,
+                    request,
+                );
             }
             Plan::EditQueue { city, from, to } => {
                 let mut world = self.state.world_mut(&mut self.deltas);

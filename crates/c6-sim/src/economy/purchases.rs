@@ -96,24 +96,35 @@ pub(crate) fn purchase(
     item: ProductionItem,
 ) {
     super::stockpile::spend_minor_purchase(r, w, city, item);
+    if let ProductionItem::Building(k) = item {
+        // Purchase always uses GetPrereqDistrictPlotID, ignoring the
+        // location of a previous explicit order for the same building.
+        let c = w.state().cities().get(city).unwrap();
+        if c.building_plot(k).is_some() {
+            w.edit_city(city, |c| c.building_plots.retain(|&(other, _)| other != k));
+        }
+    }
     // XP2 delegates both currencies to the XP1 unit directive. FinishMoves
     // only clears remaining movement. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
     if let Some(unit) = complete_immediate(r, w, rt, city, item) {
         w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
     }
-    if !matches!(
-        item,
-        ProductionItem::Building(_) | ProductionItem::District { .. }
-    ) {
+    if matches!(item, ProductionItem::Building(_)) {
+        if queue::retain_orders(w, city, |o| o.item != item) {
+            queue::activate_front(r, w, city);
+        }
+        super::settlement::discard_invalid_orders(r, w, city);
+        return;
+    }
+    if !matches!(item, ProductionItem::District { .. }) {
         return;
     }
     let c = w.state().cities().get(city).unwrap();
     // CreateDistrict rechecks the active zoning order at the purchased
     // plot. A different site is interrupted but keeps its investment.
     let interrupted = c.active_order().copied().filter(|o| {
-        matches!(item, ProductionItem::District { .. })
-            && o.item != item
+        o.item != item
             && matches!(
                 o.item,
                 ProductionItem::District { .. } | ProductionItem::RepairDistrict(_)

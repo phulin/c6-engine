@@ -71,6 +71,17 @@ pub(super) fn check<const FORECAST: bool>(
     if def.unique && !player.unique_buildings.contains(kind.index()) {
         return Err("unique building unavailable");
     }
+    if !repair {
+        if city.has_building(kind) {
+            return Err("building already constructed");
+        }
+        // Completed exclusions precede the invested-building shortcut.
+        if def.excludes.iter().any(|&other| {
+            city.has_building(other) || leader.is_some_and(|l| city.has_building(l.building(other)))
+        }) {
+            return Err("mutually exclusive building");
+        }
+    }
     if FORECAST {
         // CanConstruct treats a flooded existing building as AlreadyExists,
         // even when ignoring prerequisites to preview future construction.
@@ -105,17 +116,60 @@ pub(super) fn check<const FORECAST: bool>(
         {
             return Err("damaged outer defenses");
         }
-        let plot = host(rules, state, city, kind).ok_or("missing required district")?;
-        if state
-            .board()
-            .district(plot)
-            .and_then(|id| state.districts().get(id))
-            .is_none_or(|d| d.pillaged)
-            || state.fallout(plot) > 0
-            || state.board().is_flooded(plot)
-            || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
-        {
+        // Before investment XP2 tests the first district, all instances
+        // for pillage and any instance for fallout. With progress, or when
+        // repairing, it checks the actual host instead.
+        let invested = city.building_plot(kind).is_some()
+            && city
+                .queue
+                .iter()
+                .chain(&city.suspended)
+                .any(|o| o.item == ProductionItem::Building(kind) && o.has_progress());
+        let districts = || {
+            city.districts
+                .iter()
+                .filter_map(|&id| state.districts().get(id))
+                .filter(|d| {
+                    d.kind == def.district || rules.district(d.kind).replaces == Some(def.district)
+                })
+        };
+        let unavailable = if repair || invested {
+            let plot = city
+                .building_plot(kind)
+                .or_else(|| host(rules, state, city, kind))
+                .ok_or("missing required district")?;
+            state
+                .board()
+                .district(plot)
+                .and_then(|id| state.districts().get(id))
+                .is_none_or(|d| d.city != city.id || d.pillaged || (repair && !d.completed))
+                || state.fallout(plot) > 0
+                || state.board().is_flooded(plot)
+                || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
+        } else {
+            let first = districts().next().ok_or("missing required district")?;
+            !first.completed
+                || districts().all(|d| d.pillaged)
+                || districts().any(|d| state.fallout(d.plot) > 0)
+                || state.board().is_flooded(first.plot)
+                || super::super::wonder_sites::occupied(rules, state, city.owner, first.plot)
+        };
+        if unavailable {
             return Err("required district unavailable");
+        }
+        if invested {
+            if def
+                .prereq_building
+                .into_iter()
+                .chain(def.alternative_prereqs.iter().copied())
+                .any(|b| {
+                    city.pillaged_buildings
+                        .contains(leader.map_or(b, |l| l.building(b)).index())
+                })
+            {
+                return Err("prerequisite building pillaged");
+            }
+            return Ok(());
         }
         if !ignore_building_prereq
             && def.prereq_building.is_some_and(|b| {
@@ -134,9 +188,7 @@ pub(super) fn check<const FORECAST: bool>(
             .then_some(())
             .ok_or("building is not pillaged");
     }
-    if city.has_building(kind) {
-        return Err("building already constructed");
-    }
+
     let city_id = city.id;
     if def.requires_adjacent_river && !state.board().has_any_river(city.plot) {
         return Err("city must be adjacent to a river");
@@ -160,11 +212,6 @@ pub(super) fn check<const FORECAST: bool>(
             .map_or(0, |g| g.tier)
     {
         return Err("higher government tier required");
-    }
-    if def.excludes.iter().any(|&other| {
-        city.has_building(other) || leader.is_some_and(|l| city.has_building(l.building(other)))
-    }) {
-        return Err("mutually exclusive building");
     }
     if def.worship {
         let worship = city
@@ -193,6 +240,16 @@ pub(in crate::economy) fn place(
     id: CityId,
     kind: BuildingKind,
 ) -> bool {
+    place_at(r, w, id, kind, None)
+}
+
+pub(in crate::economy) fn place_at(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    kind: BuildingKind,
+    request: Option<PlotId>,
+) -> bool {
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
         return false;
@@ -200,7 +257,7 @@ pub(in crate::economy) fn place(
     if c.building_plot(kind).is_some() {
         return false;
     }
-    let Some(plot) = host(r, s, c, kind) else {
+    let Some(plot) = request.or_else(|| host(r, s, c, kind)) else {
         return false;
     };
     let def = r.building(kind);

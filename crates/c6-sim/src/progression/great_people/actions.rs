@@ -87,19 +87,7 @@ pub fn prepare(
             progression::works::relic_slot(r, s, actor, plot)?;
         }
         Site::Wonder => {
-            let site = b.wonder_site(plot)?;
-            let c = s.cities().get(site.city)?;
-            if c.owner != actor
-                || b.owner(plot) != Some(actor)
-                || b.wonder(plot).is_some()
-                || c.queue.first()?.item
-                    != (ProductionItem::Wonder {
-                        kind: site.kind,
-                        plot,
-                    })
-            {
-                return None;
-            }
+            let site = economy::wonder_construction::contributor_site(s, actor, plot)?;
             host = Some(site.city);
         }
         Site::Frontier => {

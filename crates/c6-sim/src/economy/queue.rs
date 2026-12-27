@@ -1,7 +1,7 @@
 //! District sites keep their initial price and invested production across queue edits.
 use c6_core::{CityId, DistrictId, DistrictKind, ImprovementKind, PlotId};
 use c6_rules::CompiledRules;
-use c6_state::{District, ProductionItem, ProductionOrder, WorldMut};
+use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder, WorldMut};
 
 pub(super) fn reserve_district(
     rules: &CompiledRules,
@@ -198,8 +198,19 @@ pub(crate) fn place_order(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
+    order: ProductionOrder,
+    append: bool,
+) {
+    place_request(rules, world, city, order, append, None)
+}
+
+pub(crate) fn place_request(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
     mut order: ProductionOrder,
     append: bool,
+    request: Option<ConstructionRequest>,
 ) {
     if !append
         && let Some(previous) = world
@@ -209,7 +220,18 @@ pub(crate) fn place_order(
             .and_then(|c| c.active_order())
             .copied()
     {
-        if previous.item == order.item {
+        if previous.item == order.item
+            && world
+                .state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .construction_requests
+                .iter()
+                .copied()
+                .find(|req| req.matches(order.item))
+                == request
+        {
             return;
         }
         super::stockpile::remove_front(rules, world, city);
@@ -245,6 +267,11 @@ pub(crate) fn place_order(
             let saved = c.suspended.swap_remove(i);
             order.progress = saved.progress;
             order.fraction = saved.fraction;
+        }
+        c.construction_requests
+            .retain(|req| !req.matches(order.item));
+        if let Some(request) = request {
+            c.construction_requests.push(request);
         }
         if append || c.queue.is_empty() {
             c.queue.push(order);
@@ -320,11 +347,52 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         .and_then(|c| c.active_order())
         .copied()
     {
+        let request = w
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .construction_requests
+            .iter()
+            .copied()
+            .find(|req| req.matches(order.item));
+        let mut order = order;
+        if let Some(req) = request {
+            let Ok(target) = super::construction_target(rules, w.state(), city, req) else {
+                suspend(w, city, order);
+                w.edit_city(city, |c| {
+                    c.queue.remove(0);
+                });
+                continue;
+            };
+            if target != order.item {
+                order.item = target;
+                order.cost = super::city_production_cost_hundredths(
+                    rules,
+                    w.state(),
+                    w.state().cities().get(city).unwrap(),
+                    target,
+                );
+                w.edit_city(city, |c| c.queue[0] = order);
+            }
+        }
         resume_front(w, city, order);
         if let ProductionItem::Wonder { kind, plot } = order.item {
             use super::construction::{OrderCheck, check_item};
-            if check_item(rules, w.state(), city, order.item, OrderCheck::Front).is_ok() {
-                if w.state().board().wonder_site(plot).is_some()
+            if request.is_some()
+                || check_item(rules, w.state(), city, order.item, OrderCheck::Front).is_ok()
+            {
+                // A blast erases the initial repair credit. PreCreateBuilding
+                // can then start an internal district at the explicit target,
+                // while CheckIfBuildingFinished repairs the original building.
+                if let Some(ConstructionRequest::Wonder { plot: Some(q), .. }) = request
+                    && w.state().board().wonder(plot) == Some(kind)
+                    && w.state().board().wonder_repair_plot(kind).is_none()
+                    && !w.state().board().wonder_repair_credit(kind)
+                    && !w.state().cities().get(city).unwrap().queue[0].has_progress()
+                {
+                    super::wonder_construction::start(rules, w, city, kind, q);
+                } else if w.state().board().wonder_site(plot).is_some()
                     || w.state().board().wonder(plot) == Some(kind)
                 {
                     super::reassign_citizens(rules, w, city);
@@ -340,7 +408,11 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         } else if admit_front(rules, w, city, order.item) {
             match order.item {
                 ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
-                    super::construction::buildings::place(rules, w, city, k);
+                    let plot = match request {
+                        Some(ConstructionRequest::Building { plot, .. }) => Some(plot),
+                        _ => None,
+                    };
+                    super::construction::buildings::place_at(rules, w, city, k, plot);
                 }
                 ProductionItem::District { kind, plot } => {
                     if w.state().board().district(plot).is_some() {

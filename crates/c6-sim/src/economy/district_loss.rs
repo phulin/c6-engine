@@ -90,10 +90,25 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     abort_missions(r, w, d.city, id);
     let city = w.state().cities().get(d.city).unwrap();
     let mut affected = c6_core::BitMask128::default();
+    // Districts::RemoveDistrict destroys completed buildings by location.
+    // OnDistrictRemoved separately erases construction at that plot and
+    // every account with this exact prerequisite, even in another
+    // Neighborhood. Keep commissioned buildings and their works elsewhere.
+    let mut dependent = c6_core::BitMask128::default();
     for b in &r.buildings {
         if linked(b.district) && city.building_plot(b.kind).is_none_or(|p| p == d.plot) {
             affected.insert(b.kind.index());
         }
+        if d.completed && b.district == d.kind {
+            dependent.insert(b.kind.index());
+        }
+    }
+    if !dependent.is_empty() {
+        w.edit_city(d.city, |c| {
+            c.building_plots.retain(|&(k, _)| {
+                c.buildings.contains(k.index()) || !dependent.contains(k.index())
+            });
+        });
     }
     for building in r
         .buildings
@@ -121,7 +136,7 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
         ProductionItem::District { plot, .. } => plot != d.plot,
         ProductionItem::RepairDistrict(site) => site != id,
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
-            !affected.contains(b.index())
+            !affected.contains(b.index()) && !dependent.contains(b.index())
         }
         _ => true,
     };

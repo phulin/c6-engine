@@ -308,7 +308,11 @@ pub(crate) fn grant_production(
     apply_production(rules, world, runtime, city_id, Credit::Grant(amount))
 }
 
-fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+pub(super) fn discard_invalid_orders(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city_id: CityId,
+) {
     // Queued orders may become illegal after pillage, capture, obsolescence or a rival wonder.
     while let Some(order) = world
         .state()
@@ -316,10 +320,15 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         .get(city_id)
         .and_then(|c| c.active_order())
     {
-        // Units and projects recheck eligibility during their progress
-        // step. A rejected order consumes the credit before promotion.
+        // AddProgress only rechecks construction here. UpdateDistrictProgress
+        // pops an occupied zone after putting the credit in its own account.
         if order.item.unit().is_some()
-            || matches!(order.item, ProductionItem::Project(_))
+            || matches!(
+                order.item,
+                ProductionItem::Project(_)
+                    | ProductionItem::District { .. }
+                    | ProductionItem::RepairDistrict(_)
+            )
             || super::construction::check_item(
                 rules,
                 world.state(),
