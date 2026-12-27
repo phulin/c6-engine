@@ -120,12 +120,27 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
             r.unit(ids.warrior).cost + r.unit(ids.archer).cost + r.unit(ids.battering_ram).cost
         )
     );
+    let order: Vec<_> = w
+        .state()
+        .players()
+        .get(BOLOGNA)
+        .unwrap()
+        .units_in_slot_order()
+        .map(|id| w.state().units().get(id).unwrap().kind)
+        .collect();
     levy::apply(r, &mut w, ROME, BOLOGNA, cost);
-    let [survivor, killed, seized]: [_; 3] = w.state().diplomacy().levies()[0]
-        .units
-        .as_slice()
-        .try_into()
-        .unwrap();
+    let troops = &w.state().diplomacy().levies()[0].units;
+    let by_kind = |id| w.state().units().get(id).unwrap().kind;
+    assert_eq!(troops.len(), 3);
+    assert!(troops.iter().copied().map(by_kind).eq(order));
+    // Reused local slots need not follow the order in which we spawned the units.
+    let [survivor, killed, seized] = [ids.warrior, ids.archer, ids.battering_ram].map(|kind| {
+        troops
+            .iter()
+            .copied()
+            .find(|&id| by_kind(id) == kind)
+            .unwrap()
+    });
     w.remove_unit(killed);
     w.transfer_unit(seized, CHINA);
     assert!(!w.state().diplomacy().is_levied(seized));
