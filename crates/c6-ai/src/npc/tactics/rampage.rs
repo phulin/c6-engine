@@ -296,7 +296,7 @@ fn advance(
     if let Some(stop) = plans
         .stops(u.id)
         .iter()
-        .find(|a| a.turn == 0 && a.moves && v.distance(a.plot, plot) <= range)
+        .find(|a| a.turn == 0 && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range)
         .map(|a| a.plot)
     {
         return movement(v, u, q.ordered_route(u.id, stop)?);

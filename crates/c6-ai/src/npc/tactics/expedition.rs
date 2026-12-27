@@ -472,8 +472,8 @@ impl MinorSeat {
                 if danger[u.plot.index()] == 0 {
                     return None;
                 }
-                let to = workers::safest_plot(v, u, q, danger, &[])?;
-                let cmd = movement(v, u, q.take_path_to(u.id, to)?)?;
+                let to = workers::safest_plot(v, u, self.activation.stops(u.id), danger, &[])?;
+                let cmd = movement(v, u, q.ordered_route(u.id, to)?)?;
                 Some((u.id, to, cmd))
             });
 

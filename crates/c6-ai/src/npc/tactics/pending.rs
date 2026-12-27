@@ -25,7 +25,7 @@ impl Formation {
 /// Only the original assignment can finish the action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct PendingActor {
-    id: UnitId,
+    pub(super) id: UnitId,
     mission: Option<Mission>,
     formation: Option<Formation>,
 }

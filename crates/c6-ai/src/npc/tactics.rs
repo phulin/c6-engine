@@ -56,6 +56,7 @@ pub struct Activation {
     independent: attacks::IndependentPass,
     city_events: attacks::CityPass,
     sheltered: Vec<PlotId>,
+    patrol: Option<Vec<UnitId>>,
     battle: team::BattleLines,
     pub(super) defense: defense::Pass,
     volley: attacks::Volley,
@@ -64,7 +65,23 @@ pub struct Activation {
     formations: formations::Assignments,
 }
 
+pub(super) use attacks::Stop;
+
 impl Activation {
+    pub(super) fn stops(&self, unit: UnitId) -> &[Stop] {
+        self.battle.plans.stops(unit)
+    }
+
+    pub(super) fn approach(
+        &self,
+        v: &PlayerView<'_>,
+        u: &Unit,
+        plot: PlotId,
+        range: u32,
+    ) -> Option<PlotId> {
+        self.battle.plans.ring(v, u, plot, range, range > 0, 1)
+    }
+
     pub(super) fn available(&self, id: UnitId) -> bool {
         !self.done.contains(&id)
     }
@@ -286,7 +303,7 @@ impl MinorSeat {
                 continue; // Replan after an assignment changed.
             }
             if self.activation.movement().exploration.is_none()
-                && let Some(cmd) = self.wander_next(v, rng, scratch, targets)
+                && let Some(cmd) = self.wander_next(v, rng, scratch)
             {
                 return Some(cmd);
             }

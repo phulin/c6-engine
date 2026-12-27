@@ -101,12 +101,16 @@ impl PlayerView<'_> {
         })
     }
 
+    /// Trade recruitment precedes the city and movement checks at dispatch.
+    pub fn idle_trader(&self, trader: UnitId) -> bool {
+        self.own_unit(trader)
+            .is_some_and(|u| self.rules.unit(u.kind).flags.is_trader)
+            && !trade::is_active_trader(self.state, trader)
+    }
+
     pub fn idle_trader_origin(&self, trader: UnitId) -> Option<CityId> {
         let u = self.own_unit(trader)?;
-        if !self.rules.unit(u.kind).flags.is_trader
-            || trade::is_active_trader(self.state, trader)
-            || u.movement.is_zero()
-        {
+        if !self.idle_trader(trader) || u.movement.is_zero() {
             return None;
         }
         self.owned_cities()

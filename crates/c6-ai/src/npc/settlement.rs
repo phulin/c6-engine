@@ -2,23 +2,31 @@
 //! PlotEvaluations, so no strictly positive strategic site displaces
 //! a legal start. Plan all recruits before issuing the first order.
 use super::*;
-use c6_sim::{
-    MovementOrder,
-    movement::{SpatialQueries, SpatialScratch},
-};
+use c6_sim::{MovementOrder, movement::SpatialScratch};
 
 /// Priority 3 recruits once before founding. An arrival reward or a later
 /// purchase must not join the pass already underway.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Plan {
     pub(super) roster: Vec<UnitId>,
-    orders: Vec<Order>,
+    orders: Option<Vec<Order>>,
+    pub(super) next_recruit: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Order {
     Found(UnitId),
     Move(UnitId, PlotId),
+}
+
+impl Plan {
+    pub(super) fn new(roster: Vec<UnitId>) -> Self {
+        Self {
+            roster,
+            orders: None,
+            next_recruit: 0,
+        }
+    }
 }
 
 impl Activation {
@@ -29,9 +37,20 @@ impl Activation {
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         if self.homeland_pass().settlers.is_none() {
+            // Before founding no tactical controller has claimed the troops.
+            let roster = v
+                .units_in_slot_order()
+                .filter_map(|(id, u)| {
+                    let flags = &v.rules().unit(u.kind).flags;
+                    (self.available(id) && !flags.spy && !flags.is_trader).then_some(id)
+                })
+                .collect();
+            self.homeland_pass().settlers = Some(Plan::new(roster));
+        }
+        if self.homeland_pass().settlers.as_ref()?.orders.is_none() {
             let mut orders = Vec::new();
             let mut queries = None;
-            for (id, u) in v.owned_units() {
+            for (id, u) in v.units_in_slot_order() {
                 if !v.rules().unit(u.kind).flags.can_found_city || !self.homeland_recruit(v, u) {
                     continue;
                 }
@@ -41,7 +60,7 @@ impl Activation {
                     self.done.push(id);
                     if v.can_found_city(id) {
                         orders.push(Order::Found(id));
-                    } else if let Some(to) = fallback(v, q, id, u.plot, rng) {
+                    } else if let Some(to) = fallback(v, self.stops(id), u.plot, rng) {
                         orders.push(Order::Move(id, to));
                     }
                 } else {
@@ -65,24 +84,16 @@ impl Activation {
                 *scratch = q.into_scratch(None);
             }
             orders.reverse();
-            // Both passes recruit once. Later rewards, captures and
-            // purchases wait for the next controller recruitment.
-            let opening = self.phase() == ActivationPhase::Setup;
-            let roster = v
-                .owned_units()
-                .filter_map(|(id, u)| {
-                    let flags = &v.rules().unit(u.kind).flags;
-                    let eligible = if opening {
-                        self.available(id) && !flags.spy && !flags.is_trader
-                    } else {
-                        self.homeland_recruit(v, u)
-                    };
-                    eligible.then_some(id)
-                })
-                .collect();
-            self.homeland_pass().settlers = Some(Plan { roster, orders });
+            self.homeland_pass().settlers.as_mut()?.orders = Some(orders);
         }
-        while let Some(order) = self.homeland_pass().settlers.as_mut()?.orders.pop() {
+        while let Some(order) = self
+            .homeland_pass()
+            .settlers
+            .as_mut()?
+            .orders
+            .as_mut()?
+            .pop()
+        {
             match order {
                 Order::Found(settler) if v.can_found_city(settler) => {
                     return Some(Command::Unit(UnitOrder::FoundCity {
@@ -108,16 +119,14 @@ impl Activation {
 
 fn fallback(
     v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
-    id: UnitId,
+    stops: &[tactics::Stop],
     start: PlotId,
     rng: &mut Rng,
 ) -> Option<PlotId> {
-    // Planning includes the current tile, omitted by reach. Its weight is
-    // zero, but an isolated valid stop still consumes the singleton draw.
-    let mut choices = vec![(start, 0u32)];
+    // The planner includes the source at weight zero.
+    let mut choices = Vec::new();
     let mut distant = false;
-    for at in q.reach(id, 2) {
+    for at in stops {
         let p = at.plot;
         if at.turn == 0 {
             let m = v.remembered_plot(p)?;
@@ -132,6 +141,9 @@ fn fallback(
             }
             choices.push((p, 100 / (at.turn + 1)));
         }
+    }
+    if choices.is_empty() {
+        return None;
     }
     let total = choices.iter().map(|c| c.1).sum::<u32>() as u16;
     let mut draw = rng.draw_index(usize::from(total.max(1))) as u32;

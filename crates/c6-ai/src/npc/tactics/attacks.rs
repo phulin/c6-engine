@@ -23,6 +23,7 @@ use c6_state::PlayerKind;
 use c6_view::{AttackOption, VisibleThreat};
 pub(super) use plans::Plans;
 use plans::Prediction;
+pub(in crate::npc) use plans::Stop;
 pub(super) use volley::Volley;
 
 mod events;

@@ -301,11 +301,21 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
         assert!(end.state.units().get(old).is_none());
         assert!(end.state.units().get(reserve).is_some());
         assert!(commands.iter().any(|c| matches!(c,Command::Combat(CombatOrder::Attack{attacker,..}) if *attacker==reserve)),"{actor:?} {commands:?}");
+        // The upgrade creates a different unit at the center. The
+        // reserve still has its one-turn bid through that occupied hex.
+        // It cannot swap with a spent upgrade, but keeps the assignment.
+        let roster = &end.npc_ai.seats[actor.index()].operations;
         assert!(
-            end.npc_ai.seats[actor.index()]
-                .operations
+            roster
                 .iter()
-                .any(|op| matches!(op,Relief{units,..} if units.contains(&reserve)))
+                .any(|op| matches!(op, Relief{home_plot,..} if *home_plot==home))
+        );
+        assert!(
+            roster.iter().any(
+                |op| matches!(op,Garrison{home_plot,unit} if *home_plot==home && *unit==reserve)
+            ),
+            "{actor:?} {commands:?} {:?}",
+            end.npc_ai.seats[actor.index()].operations
         );
         assert!(
             end.npc_ai.seats[actor.index()]

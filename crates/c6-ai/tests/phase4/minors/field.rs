@@ -405,7 +405,7 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
 }
 
 #[test]
-fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
+fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
     use c6_core::Rng;
     let ids = stock_rules().1;
     for single in [true, false] {
@@ -451,9 +451,9 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
             {
                 let mut q = v.spatial_queries();
                 let options = q
-                    .reach(reserve, 1)
+                    .planning_reach(reserve)
                     .iter()
-                    .filter(|a| a.can_stop && a.plot != plot(10) && a.plot != plot(11))
+                    .filter(|a| a.turn == 0 && a.plot != plot(10) && a.plot != plot(11))
                     .map(|a| a.plot)
                     .collect::<Vec<_>>();
                 assert_eq!(options.len() == 1, single);
@@ -461,7 +461,7 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
                 // Wander queues the selected destination in one operation.
                 // Verify every waypoint, including the first legal stop.
                 assert_eq!(to, destination);
-                let path = q.take_path_to(reserve, destination).unwrap();
+                let path = q.ordered_route(reserve, destination).unwrap();
                 let via = match &cmd {
                     Command::Movement(MovementOrder::MoveVia { via, .. }) => via.as_slice(),
                     _ => &[],

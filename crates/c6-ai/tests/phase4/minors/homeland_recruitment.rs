@@ -216,3 +216,207 @@ fn skirmisher_threatens_city_but_explorer_does_not() {
         );
     }
 }
+
+#[test]
+fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
+    let i = stock_rules().1;
+    let (mut sim, builder) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        w.player_mut(C).unwrap().insert_tech(i.irrigation);
+        w.set_resource(plot(11), i.silk);
+        let guard = spawn(w, C, i.warrior, 10);
+        w.edit_unit(guard, |u| u.hp = 90);
+        let builder = spawn(w, C, i.builder, 10);
+        w.link_escort(guard, builder);
+        builder
+    });
+    let mut ai = NpcDriver::new();
+    loop {
+        let cmd = tactical(&mut sim, &mut ai);
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd.clone()).unwrap();
+        if cmd == (Command::Movement(MovementOrder::BreakEscort { unit: builder })) {
+            break;
+        }
+    }
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.remove_unit(builder);
+    let replacement = spawn(&mut w, C, i.builder, 10);
+    assert_ne!(replacement, builder);
+    let mut sim = Simulator::from_snapshot(state);
+    assert!(replay(&mut sim, &mut ai, C, Rng::from_seed(12)).is_empty());
+    let mut state = sim.snapshot();
+    state.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    let mut sim = Simulator::from_snapshot(state);
+    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    assert!(
+        issued.contains(&Command::Unit(UnitOrder::ImproveTile {
+            builder: replacement,
+            improvement: i.plantation
+        })),
+        "{issued:?}"
+    );
+}
+
+#[test]
+fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() {
+    let i = stock_rules().1;
+    let (mut sim, ()) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        w.set_active_player(C);
+        w.set_war(A, C, true);
+        for p in w
+            .state()
+            .board()
+            .geometry()
+            .neighborhood(plot(9), 2)
+            .collect::<Vec<_>>()
+        {
+            w.claim_plot_for_city(city, p);
+        }
+        w.set_improvement(plot(9), i.farm);
+        w.set_improvement_pillaged(plot(9), true);
+        spawn(w, A, i.warrior, 8);
+    });
+    let mut ai = NpcDriver::new();
+    let command = npc_order(&sim, &mut ai);
+    assert!(matches!(command, Command::Progression(_)));
+    sim.execute(C, command).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let unit = spawn(&mut w, C, i.builder, 9);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    let mut sim = Simulator::from_snapshot(state);
+    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    assert_eq!(
+        sim.state().units().get(unit).unwrap().plot,
+        plot(9),
+        "{issued:?}"
+    );
+    assert!(
+        issued.contains(&Command::Unit(UnitOrder::BuilderAction {
+            builder: unit,
+            action: BuilderAction::RepairImprovement
+        })),
+        "{issued:?}"
+    );
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(sim.state().turn() + 1);
+    w.edit_unit(unit, |u| {
+        u.movement = u.movement_start;
+        u.acted_this_turn = false;
+        u.standing_order = c6_state::StandingOrder::None;
+    });
+    let mut sim = Simulator::from_snapshot(state);
+    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    assert!(
+        issued.contains(&Command::Movement(MovementOrder::MoveUnit {
+            unit,
+            to: plot(10)
+        })),
+        "{issued:?}"
+    );
+}
+
+#[test]
+fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it() {
+    let i = stock_rules().1;
+    let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        for x in 8..=16 {
+            for y in [2, 4] {
+                w.set_terrain(PlotId::new(y * 24 + x), Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(plot(9), Terrain::Mountain, false);
+        found(w, C, 10);
+        w.set_active_player(C);
+        let guard = spawn(w, C, i.warrior, 10);
+        w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
+        spawn(w, C, i.warrior, 11)
+    });
+    let mut ai = NpcDriver::new();
+    let command = npc_order(&sim, &mut ai);
+    assert!(matches!(command, Command::Progression(_)));
+    sim.execute(C, command).unwrap();
+    for war in [false, true] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.move_unit(unit, plot(16));
+        if war {
+            w.set_war(A, C, true);
+        }
+        let mut rt = SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+        let mut sim = Simulator::from_snapshot(state);
+        let issued = replay(&mut sim, &mut ai.clone(), C, Rng::from_seed(12));
+        let to = issued
+            .iter()
+            .find_map(|cmd| match cmd {
+                Command::Movement(
+                    MovementOrder::MoveUnit { unit: id, to }
+                    | MovementOrder::MoveVia {
+                        unit: id,
+                        destination: to,
+                        ..
+                    }
+                    | MovementOrder::MoveTo {
+                        unit: id,
+                        destination: to,
+                    },
+                ) if *id == unit => Some(*to),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{issued:?}"));
+        let expected = if war { 14..=15 } else { 11..=13 };
+        assert!(expected.map(plot).any(|p| p == to), "war {war}, {issued:?}");
+    }
+}
+
+#[test]
+fn patrol_does_not_admit_a_replacement_mid_draw() {
+    let i = stock_rules().1;
+    let (mut sim, (first, later)) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 1);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        (spawn(w, C, i.warrior, 9), spawn(w, C, i.archer, 13))
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = tactical(&mut sim, &mut ai);
+    assert!(
+        matches!(cmd,Command::Movement(MovementOrder::MoveUnit {unit,..}| MovementOrder::MoveVia{unit,..}) if unit==first),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.remove_unit(later);
+    let replacement = spawn(&mut w, C, i.archer, 13);
+    let mut sim = Simulator::from_snapshot(state);
+    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    assert_eq!(
+        sim.state().units().get(replacement).unwrap().plot,
+        plot(13),
+        "{issued:?}"
+    );
+    assert!(
+        !issued.contains(&Command::Movement(MovementOrder::FinishMoves {
+            unit: replacement
+        }))
+    );
+}

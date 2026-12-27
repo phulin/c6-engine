@@ -234,7 +234,7 @@ impl MinorSeat {
                     // CityBuild creates real trees later, interleaved with
                     // each city's other requests after Economic.
                     let preview = (kind == PlayerKind::CityState).then(|| self.controllers.clone());
-                    self.plan(v, scratch);
+                    self.plan(v);
                     if let Some(original) = preview {
                         self.controllers = original;
                     }
@@ -309,6 +309,7 @@ impl MinorSeat {
                     Combat(Default::default())
                 }
                 Rampage => {
+                    self.recruit_patrol(v);
                     targets.observe(v);
                     if let Some(cmd) = self.rampage(v, targets, scratch) {
                         return cmd;
@@ -316,6 +317,7 @@ impl MinorSeat {
                     Combat(Default::default())
                 }
                 Combat(_) => {
+                    self.recruit_patrol(v);
                     targets.observe(v);
                     if let Some(cmd) = self.choose_action(v, targets, scratch) {
                         return cmd;

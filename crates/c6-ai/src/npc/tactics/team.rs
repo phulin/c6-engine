@@ -303,7 +303,7 @@ impl LocalStrength {
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
-        q: &mut SpatialQueries<'_>,
+        activation: &Activation,
         u: &Unit,
     ) -> bool {
         let weapon = |id| {
@@ -330,14 +330,7 @@ impl LocalStrength {
                 );
             }
             if !counted {
-                counted = if range > 0 {
-                    q.can_reach_ring_with_moves(u.id, p, range)
-                } else {
-                    q.reach(u.id, 1).iter().any(|a| a.plot == p)
-                        || q.attack_positions(u.id, AttackMode::Melee, p)
-                            .iter()
-                            .any(|a| !a.next_turn)
-                };
+                counted = activation.approach(v, u, p, range).is_some();
             }
             false
         });

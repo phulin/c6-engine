@@ -150,7 +150,7 @@ impl NpcDriver {
 }
 
 impl MinorSeat {
-    fn plan(&mut self, view: &PlayerView<'_>, scratch: &mut c6_sim::movement::SpatialScratch) {
+    fn plan(&mut self, view: &PlayerView<'_>) {
         if view.player().kind == PlayerKind::Barbarian {
             self.operations.clear();
         } else {
@@ -165,7 +165,6 @@ impl MinorSeat {
                 &mut self.defenses,
                 &mut self.controllers,
                 &self.activation,
-                scratch,
             );
         }
     }

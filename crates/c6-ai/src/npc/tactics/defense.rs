@@ -222,7 +222,8 @@ impl MinorSeat {
                     .clone()
                     .filter(|(_, u)| v.rules().unit(u.kind).domain == domain)
                 {
-                    contact |= local.observe(v, targets, q, u) || !on_team(previous, home, id);
+                    contact |= local.observe(v, targets, &self.activation, u)
+                        || !on_team(previous, home, id);
                     team.push(id);
                 }
                 city.fortify &= local.advantage <= 10;
@@ -297,7 +298,6 @@ impl MinorSeat {
                 &self.defenses,
                 &mut self.controllers,
                 &self.activation,
-                scratch,
                 Some(&self.reviews),
             );
             if self
@@ -519,8 +519,16 @@ impl MinorSeat {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         let mut step = |goal, retain| {
             let danger = targets.influence.get(&mut q);
-            let to = workers::safest_towards(v, u, &mut q, danger, &[], goal, retain)?;
-            movement(v, u, q.take_path_to(unit, to)?)
+            let to = workers::safest_towards(
+                v,
+                u,
+                self.activation.stops(u.id),
+                danger,
+                &[],
+                goal,
+                retain,
+            )?;
+            movement(v, u, q.ordered_route(unit, to)?)
         };
         let mut cmd = None;
         if action == Action::Retreat {
@@ -528,8 +536,8 @@ impl MinorSeat {
                 && !v.owned_cities().any(|(_, c)| c.plot == u.plot)
                 && !v.iter_visible_foreign_cities().any(|c| c.plot == u.plot)
             {
-                self.activation.done.push(unit);
                 cmd = step(Some(home), wounded(u, assault) && u.can_promote());
+                self.activation.done.push(unit);
             }
         } else {
             let owner = v.remembered_plot(u.plot).and_then(|p| p.owner());
@@ -578,13 +586,13 @@ impl MinorSeat {
                                 cmd = workers::safest_towards(
                                     v,
                                     u,
-                                    &mut q,
+                                    self.activation.stops(unit),
                                     power,
                                     &[],
                                     Some(home),
                                     false,
                                 )
-                                .and_then(|to| movement(v, u, q.take_path_to(unit, to)?));
+                                .and_then(|to| movement(v, u, q.ordered_route(unit, to)?));
                             }
                         }
                     }
@@ -599,8 +607,8 @@ impl MinorSeat {
                     self.activation.defense.work.push(follow(Action::Rest));
                     if danger || owner.is_some_and(|p| v.is_at_war(p)) {
                         let power = targets.influence.get(&mut q);
-                        cmd = workers::safest_plot(v, u, &mut q, power, &[])
-                            .and_then(|to| movement(v, u, q.take_path_to(unit, to)?));
+                        cmd = workers::safest_plot(v, u, self.activation.stops(u.id), power, &[])
+                            .and_then(|to| movement(v, u, q.ordered_route(unit, to)?));
                     }
                 }
                 Action::Rest => {

@@ -269,9 +269,7 @@ impl Trade {
 pub(super) fn recruit(v: &PlayerView<'_>, done: &[UnitId]) -> Vec<UnitId> {
     let mut units: Vec<_> = v
         .units_in_slot_order()
-        .filter_map(|(id, _)| {
-            (!done.contains(&id) && v.idle_trader_origin(id).is_some()).then_some(id)
-        })
+        .filter_map(|(id, _)| (!done.contains(&id) && v.idle_trader(id)).then_some(id))
         .collect();
     units.reverse();
     units

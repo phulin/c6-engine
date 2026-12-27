@@ -124,7 +124,8 @@ fn allocate(npc: &mut NpcDriver, sim: &Simulator, blocked: &[UnitId]) {
     let seat = npc.state.seat_mut(v.actor());
     seat.activation = crate::npc::Activation::new(v.turn());
     seat.activation.done.extend_from_slice(blocked);
-    seat.plan(&v, &mut Default::default());
+    seat.collect_operation_targets(&v, &mut Default::default(), &mut Default::default(), true);
+    seat.plan(&v);
     for slot in seat.schedule_assaults(&v) {
         seat.muster(
             &v,

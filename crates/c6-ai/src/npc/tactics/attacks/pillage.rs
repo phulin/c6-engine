@@ -207,7 +207,7 @@ impl MinorSeat {
                 let coastal = order == Objective::Coastal;
                 let plans = &self.activation.battle.plans;
                 let to = if coastal {
-                    let Some(to) = plans.ring(v, u, p, 1, false) else {
+                    let Some(to) = plans.ring(v, u, p, 1, false, 2) else {
                         continue;
                     };
                     to

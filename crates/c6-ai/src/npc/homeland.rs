@@ -1,10 +1,11 @@
 //! Operations owned by city-states and Free Cities. Only the observer's
 //! sightings persist between turns. Targets are checked again before action.
+use super::Activation;
 use super::{NpcOperation, NpcOperation::*};
 use c6_core::{CityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{AttackMode, Domain, MilitaryFormation, barbarians::RecruitTag};
 use c6_sim::MovementOrder;
-use c6_sim::movement::{SpatialQueries, SpatialScratch};
+use c6_sim::movement::SpatialScratch;
 use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
@@ -258,41 +259,12 @@ fn assess_with_operations<'a>(
     home
 }
 
-// Planning::CanReach(target, 1, true, 1) accepts a stop on the
-// adjacent ring only when some movement remains for the swap.
-fn swap_approach(
-    v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
-    u: &Unit,
-    guard: &Unit,
-) -> Option<PlotId> {
-    if u.escort.is_some()
-        || guard.escort.is_some()
-        || guard.movement.is_zero()
-        || u.movement.is_zero()
-    {
-        return None;
-    }
-    if v.distance(guard.plot, u.plot) == 1 {
-        return v.can_swap_units(u.id, guard.id).then_some(u.plot);
-    }
-    q.reach(u.id, 1)
-        .iter()
-        .find(|a| {
-            a.can_stop
-                && !a.remaining.is_zero()
-                && v.distance(a.plot, guard.plot) == 1
-                && v.can_step(guard.id, a.plot)
-        })
-        .map(|a| a.plot)
-}
-
 fn reserve_garrison(
     v: &PlayerView<'_>,
     home_plot: PlotId,
     available: &mut Vec<&Unit>,
     ops: &mut Vec<NpcOperation>,
-    q: &mut SpatialQueries<'_>,
+    activation: &Activation,
 ) {
     let mut guard = None;
     let (mut incumbent_melee, mut incumbent_ranged) = (0, 0);
@@ -317,14 +289,7 @@ fn reserve_garrison(
         }
         // The planner admits transit through an occupied center. It
         // checks the approach and reciprocal swap only during execution.
-        if !q.reach(u.id, 1).iter().any(|a| a.plot == home_plot)
-            && !v.units_in_slot_order().any(|(_, occupant)| {
-                occupant.plot == home_plot
-                    && v.rules().unit(occupant.kind).stack_bit()
-                        == v.rules().unit(u.kind).stack_bit()
-                    && swap_approach(v, q, u, occupant).is_some()
-            })
-        {
+        if activation.approach(v, u, home_plot, 0).is_none() {
             continue;
         }
         if direct || siege {
@@ -360,12 +325,11 @@ pub(super) fn plan(
     defenses: &mut Vec<KnownCity>,
     priorities: &mut Controllers,
     activation: &super::Activation,
-    scratch: &mut SpatialScratch,
 ) {
     observe(v, memory, true);
     retaliation::observe_cities(v, defenses);
     allocate(
-        standing, v, ops, memory, defenses, priorities, activation, scratch, None,
+        standing, v, ops, memory, defenses, priorities, activation, None,
     );
 }
 
@@ -377,7 +341,6 @@ pub(super) fn allocate(
     defenses: &[KnownCity],
     priorities: &mut Controllers,
     activation: &super::Activation,
-    scratch: &mut SpatialScratch,
     reviews: Option<&Reviews>,
 ) {
     let previous = std::mem::take(ops);
@@ -398,7 +361,6 @@ pub(super) fn allocate(
         // Losing every city does not reset the player-local allocator.
         return;
     }
-    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
 
     let mut troops: Vec<_> = v
         .units_in_slot_order()
@@ -414,10 +376,10 @@ pub(super) fn allocate(
             priorities,
             &mut troops,
             ops,
-            &mut q,
+            activation,
         );
         standing.available(v, &troops, ops);
-        *scratch = q.into_scratch(None);
+
         return;
     }
     homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
@@ -430,7 +392,7 @@ pub(super) fn allocate(
             defenses,
             priorities,
             &mut troops,
-            &mut q,
+            activation,
         );
     }
     troops.retain(|u| {
@@ -442,7 +404,7 @@ pub(super) fn allocate(
             .iter()
             .filter(|h| h.threat.is_some() || h.defenders > 0)
         {
-            reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
+            reserve_garrison(v, h.city.plot, &mut troops, ops, activation);
         }
         for h in &homes {
             let home_plot = h.city.plot;
@@ -472,7 +434,7 @@ pub(super) fn allocate(
         .iter()
         .filter(|h| h.threat.is_none() && h.defenders == 0)
     {
-        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
+        reserve_garrison(v, h.city.plot, &mut troops, ops, activation);
     }
     for h in &homes {
         let units = troops
@@ -492,7 +454,6 @@ pub(super) fn allocate(
             });
         }
     }
-    *scratch = q.into_scratch(None);
 }
 
 pub(super) fn garrison_move(
@@ -548,11 +509,9 @@ pub(super) fn station(
     if members.is_empty() {
         return None;
     }
-    let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
     ops.retain(|op| !matches!(op,Garrison{home_plot,..} if *home_plot==home));
     let index = ops.len();
-    reserve_garrison(v, home, &mut members, ops, &mut q);
-    *scratch = q.into_scratch(None);
+    reserve_garrison(v, home, &mut members, ops, activation);
     let chosen = match ops.get(index) {
         Some(Garrison { unit, .. }) => Some(*unit),
         _ => None,
@@ -604,6 +563,7 @@ fn place(
     let u = v.own_unit(unit)?;
     if u.movement.is_zero()
         || u.plot == home_plot
+        || activation.approach(v, u, home_plot, 0).is_none()
         || !activation.available(unit)
         || !v.cities_in_slot_order().any(|(_, c)| c.plot == home_plot)
     {
@@ -620,10 +580,13 @@ fn place(
                 second,
             });
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let stop = swap_approach(v, &mut q, u, guard);
-        *scratch = q.into_scratch(None);
-        if let Some(to) = stop {
+        if let Some(to) = activation.approach(v, u, home_plot, 1)
+            && to != u.plot
+            && guard.escort.is_none()
+            && u.escort.is_none()
+            && v.can_step(guard.id, to)
+            && v.can_queue_move_to(unit, to)
+        {
             activation.approach_garrison(v, ops, unit, to, guard);
             return Some(MovementOrder::MoveTo {
                 unit,

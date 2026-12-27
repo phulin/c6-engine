@@ -628,3 +628,36 @@ fn recalled_minor_trader_waits_for_movement_and_reconnects_from_the_new_capital(
     );
     ready.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn off_center_idle_recruit_uses_the_city_it_reaches_before_dispatch() {
+    let i = stock_rules().1;
+    let (mut sim, (first, later, west)) = scenario(MINOR, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let west = found(w, C, 9);
+        found(w, C, 15);
+        activate(w, 2);
+        (spawn(w, C, i.trader, 9), spawn(w, C, i.trader, 14), west)
+    });
+    let mut ai = NpcDriver::new();
+    let start = choose(&sim, &mut ai);
+    assert!(
+        matches!(start,Command::Unit(UnitOrder::EstablishTradeRoute{trader,..}) if trader==first)
+    );
+    sim.execute(C, start).unwrap();
+    let mut arrived = edit(&sim, 0, |w| w.move_unit(later, plot(15)));
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    let cmd = choose(&arrived, &mut ai);
+    assert_eq!(choose(&arrived, &mut restored), cmd);
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader: later,
+            destination: west
+        })
+    );
+    arrived.execute(C, cmd).unwrap();
+}

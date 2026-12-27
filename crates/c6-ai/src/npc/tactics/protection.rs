@@ -100,8 +100,8 @@ impl Activation {
         let power = danger.get(q);
         // Processing is unconditional, even with no legal retreat.
         self.done.push(id);
-        let to = workers::safest_towards(v, u, q, power, &[], Some(target), false)?;
-        let cmd = movement(v, u, q.take_path_to(id, to)?)?;
+        let to = workers::safest_towards(v, u, self.stops(u.id), power, &[], Some(target), false)?;
+        let cmd = movement(v, u, q.ordered_route(id, to)?)?;
         // A prior route or volley may include this unit or its old
         // neighbors. Recompute against the post-move board next step.
         self.replan();

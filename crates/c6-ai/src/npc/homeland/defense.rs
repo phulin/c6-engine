@@ -317,7 +317,7 @@ pub(super) fn allocate(
     priorities: &mut Controllers,
     troops: &mut Vec<&Unit>,
     ops: &mut Vec<NpcOperation>,
-    q: &mut SpatialQueries<'_>,
+    activation: &Activation,
 ) {
     let mut assaults = previous
         .iter()
@@ -426,7 +426,7 @@ pub(super) fn allocate(
         // GetMyUnits visits the owner's unit list, independent of distance.
         team.members
             .sort_by_key(|u| v.player().units_in_slot_order().position(|id| id == u.id));
-        reserve_garrison(v, team.home, &mut team.members, ops, q);
+        reserve_garrison(v, team.home, &mut team.members, ops, activation);
         ops.push(Relief {
             home_plot: team.home,
             threat: team.threat,

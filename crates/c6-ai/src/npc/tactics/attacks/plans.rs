@@ -82,10 +82,10 @@ impl Prediction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc::tactics) struct Stop {
+pub(in crate::npc) struct Stop {
     pub plot: PlotId,
     pub turn: u32,
-    pub moves: bool,
+    pub remaining: c6_core::MovementPoints,
     pub embarked: bool,
 }
 
@@ -149,23 +149,24 @@ impl Plans {
             return false;
         }
         let range = occupation::weapon_range(v, u);
-        self.ring(v, u, e.plot, range, v.rules().unit(u.kind).ranged != 0)
+        self.ring(v, u, e.plot, range, v.rules().unit(u.kind).ranged != 0, 2)
             .is_some()
     }
-    pub(super) fn ring(
+    pub(in crate::npc::tactics) fn ring(
         &self,
         v: &PlayerView<'_>,
         u: &Unit,
         target: PlotId,
         range: u32,
         needs_moves: bool,
+        turns: u32,
     ) -> Option<PlotId> {
         let d = v.rules().unit(u.kind);
         self.stops(u.id)
             .iter()
             .find(|a| {
-                a.turn < 2
-                    && (!needs_moves || a.moves)
+                a.turn < turns
+                    && (!needs_moves || !a.remaining.is_zero())
                     && v.distance(a.plot, target) == range
                     && (range == 0
                         || a.plot == u.plot
@@ -190,8 +191,9 @@ impl Plans {
                 .owned_units()
                 .filter(|(_, u)| {
                     let d = v.rules().unit(u.kind);
-                    (d.is_combat() || d.formation == c6_rules::FormationClass::Support)
-                        && d.domain != Domain::Air
+                    // Safety and first-turn settlement use the same planner
+                    // as combat. A later recruit has no activation reach.
+                    d.domain != Domain::Air
                 })
                 .map(|(id, u)| Source {
                     id,
@@ -246,7 +248,7 @@ impl Plans {
                 .extend(q.planning_reach(u.id).iter().map(|a| Stop {
                     plot: a.plot,
                     turn: a.turn,
-                    moves: !a.remaining.is_zero(),
+                    remaining: a.remaining,
                     embarked: a.embarked,
                 }));
             if !def.is_combat() {
@@ -329,7 +331,8 @@ impl Source {
                 .iter()
                 .find(|a| a.plot == e.plot && (!a.embarked || def.flags.fights_embarked))
             {
-                let delay = a.plot != u.plot && (!a.moves || !v.can_attack_after_moving(u.id));
+                let delay =
+                    a.plot != u.plot && (a.remaining.is_zero() || !v.can_attack_after_moving(u.id));
                 self.occupations.push(Entry {
                     target: e.id,
                     origin: a.plot,

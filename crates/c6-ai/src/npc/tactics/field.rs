@@ -59,8 +59,13 @@ impl MinorSeat {
             {
                 continue;
             }
-            if let Some(to) = workers::safest_plot(v, u, q, power, &self.activation.sheltered)
-                && let Some(path) = q.take_path_to(unit, to)
+            if let Some(to) = workers::safest_plot(
+                v,
+                u,
+                self.activation.stops(u.id),
+                power,
+                &self.activation.sheltered,
+            ) && let Some(path) = q.ordered_route(unit, to)
                 && let Some(cmd) = movement(v, u, path)
             {
                 self.activation.done.push(unit);
@@ -250,7 +255,7 @@ fn wander(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
-    targets: &mut Targets,
+    stops: &[Stop],
     rng: &mut Rng,
 ) -> Option<Wander> {
     let (home, area, minor) = match v.player().kind {
@@ -273,13 +278,10 @@ fn wander(
         }
         _ => return None,
     };
-    let danger = (!minor).then(|| targets.influence.get(q));
     let mut options = Vec::new();
-    let mut total = 0;
-    for a in q.reach(u.id, 1) {
+    for a in stops {
         let p = a.plot;
         if a.turn != 0
-            || !a.can_stop
             || p == u.plot
             || v.distance(p, home) > 5
             || area.is_some_and(|id| v.visible_owning_city(p) != Some(id))
@@ -287,18 +289,9 @@ fn wander(
         {
             continue;
         }
-        // Wander Near City uses ChooseAtRandom, not a weighted draw.
-        let mut weight = 1;
-        if let Some(danger) = danger {
-            weight += u32::from(danger[p.index()] == 0);
-            if !v.is_discovered(p) {
-                weight *= 2;
-            }
-        }
-        total += weight;
-        options.push((p, total));
+        options.push(p);
     }
-    if total == 0 {
+    if options.is_empty() {
         let home = if minor {
             let Some(plot) = q.alternate_by_city(u.id, v.owned_cities().next()?.0, 3) else {
                 return Some(Wander::Fortify);
@@ -313,16 +306,38 @@ fn wander(
             Wander::Move(home)
         });
     }
-    let to = if minor {
-        options[rng.draw_index(options.len())].0
-    } else {
-        let roll = rng.below(total);
-        options.into_iter().find(|&(_, hi)| roll < hi)?.0
-    };
-    Some(Wander::Move(to))
+    // Both XP2 trees call WeightedVector::ChooseAtRandom, which
+    // draws from the item count even for camp influence weights.
+    Some(Wander::Move(options[rng.draw_index(options.len())]))
 }
 
 impl MinorSeat {
+    // Tactical::RecruitUnits precedes AssignMoves. Preserve slot order
+    // through attacks, movement interruptions and unit replacement.
+    pub(in crate::npc) fn recruit_patrol(&mut self, v: &PlayerView<'_>) {
+        if self.activation.patrol.is_some() {
+            return;
+        }
+        let mut roster = v
+            .units_in_slot_order()
+            .filter_map(|(unit, u)| {
+                let d = v.rules().unit(u.kind);
+                (self.activation.available(unit)
+                    && d.is_combat()
+                    && d.domain != Domain::Air
+                    && !d.flags.can_improve
+                    && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
+                    && matches!(
+                        TacticalOrder::for_unit(v, &self.operations, unit),
+                        None | Some(DefendHome { .. })
+                    ))
+                .then_some(unit)
+            })
+            .collect::<Vec<_>>();
+        roster.reverse();
+        self.activation.patrol = Some(roster);
+    }
+
     // PlotWanderNearCity/Camp chooses one destination at a time. Read
     // occupancy again after each mover, including the hex it just vacated.
     pub(super) fn wander_next(
@@ -330,33 +345,34 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
-        targets: &mut Targets,
     ) -> Option<Command> {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let cmd = v.units_in_slot_order().find_map(|(unit, u)| {
-            let d = v.rules().unit(u.kind);
-            if !self.activation.available(unit)
-                || !v.can_finish_moves(unit)
-                || !d.is_combat()
-                || d.domain == Domain::Air
-                || d.flags.can_improve
-                || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
-            {
-                return None;
+        let cmd = loop {
+            let Some(unit) = self.activation.patrol.as_mut().and_then(Vec::pop) else {
+                break None;
+            };
+            let Some(u) = v.own_unit(unit) else { continue };
+            if !self.activation.available(unit) || !v.can_finish_moves(unit) {
+                continue;
             }
             match TacticalOrder::for_unit(v, &self.operations, unit) {
                 None => {}
                 Some(DefendHome { home_plot, .. })
                     if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
-                _ => return None,
+                _ => continue,
             }
-            let action = wander(v, &mut q, u, targets, rng)?;
+            let Some(action) = wander(v, &mut q, u, self.activation.stops(unit), rng) else {
+                continue;
+            };
             self.activation.done.push(unit);
             let cmd = match action {
                 Wander::Move(to) if v.can_queue_move_to(unit, to) => {
-                    // Use the planner's first-turn path. A fallback beyond
-                    // reach instead queues the return to the camp or city.
-                    if let Some(path) = q.take_path_to(unit, to) {
+                    // Only the bid is frozen. Resolve the selected destination
+                    // against current blockers and remaining movement.
+                    if let Some(path) = q
+                        .ordered_route(unit, to)
+                        .filter(|path| path.last().is_some_and(|a| a.turn == 0))
+                    {
                         movement(v, u, path)
                     } else {
                         Some(Command::Movement(MovementOrder::MoveTo {
@@ -370,15 +386,15 @@ impl MinorSeat {
                 }
                 _ => None,
             };
-            if let Some(cmd) = cmd {
+            break if let Some(cmd) = cmd {
                 self.activation.queue(PendingStep::FinishMoves {
                     unit: PendingActor::for_unit(v, &self.operations, unit),
                 });
                 Some(cmd)
             } else {
                 Some(Command::Movement(MovementOrder::FinishMoves { unit }))
-            }
-        });
+            };
+        };
         *scratch = q.into_scratch(None);
         cmd
     }

@@ -83,7 +83,7 @@ pub(super) fn recruit(
     cities: &[KnownCity],
     controllers: &mut Controllers,
     troops: &mut Vec<&Unit>,
-    q: &mut SpatialQueries<'_>,
+    activation: &Activation,
 ) {
     let mut incidents: Vec<_> = v
         .cities_in_slot_order()
@@ -158,7 +158,7 @@ pub(super) fn recruit(
         let at_target = arrived
             || nearest.is_some_and(|u| {
                 v.distance(u.plot, raid.plot) <= 2
-                    || raid.members.is_some() && q.can_reach_ring_with_moves(u.id, raid.plot, 2)
+                    || raid.members.is_some() && activation.approach(v, u, raid.plot, 2).is_some()
             });
         ops.push(FreeCityAssault {
             incident: raid.sequence,

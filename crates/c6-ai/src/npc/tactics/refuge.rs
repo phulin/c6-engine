@@ -39,7 +39,7 @@ fn exposed(v: &PlayerView<'_>, u: &Unit, danger: u16) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Evacuation {
-    unit: UnitId,
+    actor: PendingActor,
     from: PlotId,
     to: PlotId,
 }
@@ -70,9 +70,10 @@ impl MinorSeat {
                 continue;
             }
             self.development.release_worker(unit);
-            if let Some(to) = workers::safest_plot(v, u, q, power, &used) {
+            if let Some(to) = workers::safest_plot(v, u, self.activation.stops(u.id), power, &used)
+            {
                 orders.push(Evacuation {
-                    unit,
+                    actor: PendingActor::for_unit(v, &self.operations, unit),
                     from: u.plot,
                     to,
                 });
@@ -110,25 +111,40 @@ impl MinorSeat {
     }
 
     pub(in crate::npc) fn recruit_homeland(&mut self, v: &PlayerView<'_>) -> Option<Command> {
-        // Control::Manager::RecruitUnits exits a formation when another
-        // member already has a controller. Recruit before sampling safety,
-        // so a civilian never drags a tactical guard along its work route.
-        if self.activation.homeland_pass().settlers.is_none()
-            && let Some((unit, _)) = v.units_in_slot_order().find(|(id, u)| {
-                u.escort.is_some()
-                    && self.activation.homeland_recruit(v, u)
-                    && !self.defense_reserved(v, *id)
-                    && v.formation_members(*id).into_iter().flatten().any(|other| {
-                        other != *id
-                            && (v.own_unit(other).is_some_and(|member| tactical(v, member))
+        // Control::RecruitUnits chooses the entire roster before the
+        // first ExitFormation. A command can interrupt the detachments,
+        // but cannot insert a replacement into the original unit list.
+        if self.activation.homeland_pass().settlers.is_none() {
+            let roster = v
+                .units_in_slot_order()
+                .filter_map(|(id, u)| {
+                    (self.activation.homeland_recruit(v, u) && !self.defense_reserved(v, id))
+                        .then_some(id)
+                })
+                .collect();
+            self.activation.homeland_pass().settlers =
+                Some(crate::npc::settlement::Plan::new(roster));
+        }
+        let plan = self.activation.homeland_pass().settlers.as_mut()?;
+        while let Some(&unit) = plan.roster.get(plan.next_recruit) {
+            let previous = &plan.roster[..plan.next_recruit];
+            plan.next_recruit += 1;
+            if v.own_unit(unit).is_some_and(|u| u.escort.is_some())
+                && v.formation_members(unit)
+                    .into_iter()
+                    .flatten()
+                    .any(|other| {
+                        other != unit
+                            && (previous.contains(&other)
+                                || v.own_unit(other).is_some_and(|member| tactical(v, member))
                                 || matches!(
                                     TacticalOrder::for_unit(v, &self.operations, other),
-                                    Some(Garrison { .. } | Relief { .. })
+                                    Some(Garrison { .. } | Relief { .. } | CityAssault(_))
                                 ))
                     })
-            })
-        {
-            return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+            {
+                return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+            }
         }
         None
     }
@@ -143,17 +159,20 @@ impl MinorSeat {
             self.activation.homeland_pass().evacuations =
                 Some(self.refuge_orders(v, targets, scratch));
         }
-        while let Some(Evacuation { unit, from, to }) =
+        while let Some(Evacuation { actor, from, to }) =
             self.activation.homeland_pass().evacuations.as_mut()?.pop()
         {
+            let unit = actor.id;
             let Some(u) = v.own_unit(unit) else { continue };
-            if !self.activation.available(unit) || u.movement.is_zero() || u.plot != from {
+            if !self.activation.homeland_recruit(v, u)
+                || u.plot != from
+                || actor != PendingActor::for_unit(v, &self.operations, unit)
+            {
                 continue;
             }
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            q.reach(unit, 1);
             let cmd = q
-                .take_path_to(unit, to)
+                .ordered_route(unit, to)
                 .and_then(|path| movement(v, u, path));
             *scratch = q.into_scratch(None);
             if let Some(cmd) = cmd {

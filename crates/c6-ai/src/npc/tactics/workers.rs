@@ -4,7 +4,7 @@ use super::super::value::{amenity, income};
 use super::*;
 use c6_core::{CityId, ImprovementKind, ResourceKind};
 use c6_rules::ResourceClass;
-use c6_sim::{BuilderAction, movement::Arrival};
+use c6_sim::BuilderAction;
 
 mod forecast;
 use forecast::Task;
@@ -65,7 +65,7 @@ fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
 
 #[derive(Clone, Copy)]
 struct Shelter {
-    arrival: Arrival,
+    arrival: Stop,
     danger: u16,
     friendly: bool,
     defended: bool,
@@ -108,17 +108,17 @@ impl Shelter {
 pub(super) fn safest_plot(
     v: &PlayerView<'_>,
     u: &Unit,
-    q: &mut SpatialQueries<'_>,
+    stops: &[Stop],
     danger: &[u16],
     used: &[PlotId],
 ) -> Option<PlotId> {
-    safest_towards(v, u, q, danger, used, None, false)
+    safest_towards(v, u, stops, danger, used, None, false)
 }
 
 pub(super) fn safest_towards(
     v: &PlayerView<'_>,
     u: &Unit,
-    q: &mut SpatialQueries<'_>,
+    stops: &[Stop],
     danger: &[u16],
     used: &[PlotId],
     goal: Option<PlotId>,
@@ -127,14 +127,16 @@ pub(super) fn safest_towards(
     let fighter = v.observed_weapon(u.id, AttackMode::Melee).unwrap_or(0) > 0;
     let unguarded = u.escort.is_none() && v.rules().unit(u.kind).melee == 0;
     let mut best = None;
-    for &arrival in q.reach(u.id, 1) {
+    for &arrival in stops {
         let p = arrival.plot;
         if p == u.plot
             || retain_move && arrival.remaining < c6_core::MovementPoints::ONE
             || used.contains(&p)
             || arrival.turn != 0
-            || !arrival.can_stop
             || v.fallout(p).is_some_and(|n| n > 0)
+            // Planning includes attack-only district endpoints. Retreat
+            // orders use MoveTo without permission to assault the site.
+            || v.assault_site(p).is_some()
             || !v.tactical_stop(u.id, p, true)
         {
             continue;
