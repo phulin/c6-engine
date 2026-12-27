@@ -382,7 +382,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         .get(owner)
                         .and_then(|p| p.capital.into_option())
                 {
-                    crate::economy::construction::grant_unit(rules, w, None, capital, kind);
+                    crate::economy::construction::grant_exact_in_city(rules, w, capital, kind);
                 }
             }
             (Event::Start, Grant::StartBoost(k)) => {
@@ -406,7 +406,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                         .get(owner)
                         .and_then(|p| p.capital.into_option())
                 {
-                    crate::economy::construction::grant_unit(rules, w, None, capital, kind);
+                    crate::economy::construction::grant_exact_in_city(rules, w, capital, kind);
                 }
             }
             (Event::Found(city, _), Grant::FoundUnit(k)) => {
@@ -421,7 +421,7 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                 });
             }
             (Event::Found(city, true), Grant::CapitalUnit(UnitTrigger::CapitalFounded, kind)) => {
-                crate::economy::construction::grant_unit(rules, w, None, city, kind);
+                crate::economy::construction::grant_exact_in_city(rules, w, city, kind);
             }
             (Event::Found(_, false), Grant::CapitalPopulation(_) | Grant::CapitalUnit(..)) => {}
             (Event::Kill(unit, ..), Grant::Heal(_, amount))

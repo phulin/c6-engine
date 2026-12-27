@@ -350,73 +350,62 @@ pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> 
             })
 }
 
-pub(super) fn naval_origin(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> PlotId {
-    let occupied = |p| {
-        s.units().iter().any(|(_, u)| {
-            u.plot == p && r.unit(u.kind).formation == c6_rules::FormationClass::Naval
-        })
-    };
-    let harbor = c
-        .districts
-        .iter()
-        .filter_map(|&id| s.districts().get(id))
-        .find(|d| {
-            d.completed
-                && !d.pillaged
-                && r.district(d.kind).role == DistrictRole::Harbor
-                && s.fallout(d.plot) == 0
-                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
-        });
-    match harbor {
-        Some(d)
-            if !(occupied(d.plot) && s.board().is_coastal_land(c.plot) && !occupied(c.plot)) =>
-        {
-            d.plot
-        }
-        _ => c.plot,
-    }
-}
-
-/// City::Manager::CreateUnit prefers the last operating land military
-/// district. Only when it is occupied and the center is free does the
-/// center win. A conflict at both origins is handled by alternate placement.
-pub(super) fn military_origin(
+/// A military unit first looks for the last operating district of its
+/// domain. A religious unit then prefers a Holy Site. Both decisions use
+/// the formation class on the unit's own map layer.
+pub(super) fn unit_origin(
     r: &CompiledRules,
     s: &GameState,
     c: &City,
     unit: &c6_rules::UnitDef,
+    fallback: PlotId,
 ) -> PlotId {
-    if unit.melee <= 0 {
-        return c.plot;
-    }
-    let site = c
-        .districts
-        .iter()
-        .rev()
-        .filter_map(|&id| s.districts().get(id))
-        .find(|d| {
-            d.completed
-                && !d.pillaged
-                && r.district(d.kind).role == DistrictRole::Encampment
-                && s.fallout(d.plot) == 0
-                && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
-        });
-    let Some(d) = site else { return c.plot };
-    let taken = |p| {
+    let district = |role| {
+        c.districts
+            .iter()
+            .rev()
+            .filter_map(|&id| s.districts().get(id))
+            .find(|d| {
+                d.completed
+                    && !d.pillaged
+                    && r.district(d.kind).role == role
+                    && s.fallout(d.plot) == 0
+                    && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
+            })
+            .map(|d| d.plot)
+    };
+    let taken = |plot| {
         s.units()
             .iter()
-            .any(|(_, other)| other.plot == p && r.unit(other.kind).formation == unit.formation)
+            .any(|(_, u)| u.plot == plot && r.unit(u.kind).stack_bit() == unit.stack_bit())
     };
-    if taken(d.plot) && !taken(c.plot) {
-        c.plot
+    if unit.tracks_religion()
+        && let Some(site) = district(DistrictRole::HolySite)
+    {
+        return if taken(site) { fallback } else { site };
+    }
+    if unit.melee <= 0 {
+        return fallback;
+    }
+    let sea = unit.domain == c6_rules::Domain::Sea;
+    let role = if sea {
+        DistrictRole::Harbor
     } else {
-        d.plot
+        DistrictRole::Encampment
+    };
+    let Some(site) = district(role) else {
+        return fallback;
+    };
+    if taken(site) && (!sea || s.board().is_coastal_land(c.plot)) && !taken(fallback) {
+        fallback
+    } else {
+        site
     }
 }
 
-/// City::Gold::CanPlaceUnit applies equally to gold and faith. Purchases
-/// require an available spawn layer even when ordinary completion could
-/// relocate the new unit to another plot.
+/// Gold::CanPlaceUnit is a separate preflight for both currencies. It
+/// checks the center even for an inland harbor city. Contamination affects
+/// CanTrain and CreateUnit, but not this occupancy check.
 pub(super) fn can_purchase_unit(
     r: &CompiledRules,
     s: &GameState,
@@ -426,94 +415,33 @@ pub(super) fn can_purchase_unit(
     if def.domain == c6_rules::Domain::Air || def.flags.is_trader {
         return true;
     }
-    if def.tracks_religion() {
-        return religious_origin(r, s, c, def).is_some();
-    }
-    let plot = if def.domain == c6_rules::Domain::Sea && def.melee > 0 {
-        naval_origin(r, s, c)
-    } else {
-        military_origin(r, s, c, def)
+    let free = |plot| {
+        !s.units().iter().any(|(_, u)| {
+            u.plot == plot
+                && r.unit(u.kind).stack_bit() == def.stack_bit()
+                && r.unit(u.kind).domain == def.domain
+        })
     };
-    free_layer(r, s, plot, def) || (plot != c.plot && free_layer(r, s, c.plot, def))
-}
-
-fn free_layer(r: &CompiledRules, s: &GameState, plot: PlotId, def: &c6_rules::UnitDef) -> bool {
-    !s.units().iter().any(|(_, u)| {
-        if u.plot != plot {
-            return false;
-        }
-        let other = r.unit(u.kind);
-        other.stack_bit() == def.stack_bit() && other.domain == def.domain
-    })
-}
-
-/// Religious training uses the operating Holy Site before the center.
-/// A purchase needs one of the two origins free on its own unit layer.
-pub(super) fn religious_origin(
-    r: &CompiledRules,
-    s: &GameState,
-    c: &City,
-    def: &c6_rules::UnitDef,
-) -> Option<PlotId> {
-    let free = |plot| free_layer(r, s, plot, def);
+    if free(c.plot) {
+        return true;
+    }
+    let role = if def.tracks_religion() {
+        DistrictRole::HolySite
+    } else if def.melee <= 0 {
+        return false;
+    } else if def.domain == c6_rules::Domain::Sea {
+        DistrictRole::Harbor
+    } else {
+        DistrictRole::Encampment
+    };
     c.districts
         .iter()
-        .rev()
         .filter_map(|&id| s.districts().get(id))
-        .find(|d| {
+        .any(|d| {
             d.completed
                 && !d.pillaged
-                && r.district(d.kind).role == DistrictRole::HolySite
-                && s.fallout(d.plot) == 0
+                && r.district(d.kind).role == role
                 && !super::wonder_sites::occupied(r, s, c.owner, d.plot)
                 && free(d.plot)
         })
-        .map(|d| d.plot)
-        .or_else(|| free(c.plot).then_some(c.plot))
-}
-
-pub(super) fn choose_spawn_plot(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: Option<&crate::SimRuntime>,
-    owner: PlayerId,
-    kind: c6_core::UnitKind,
-    city_plot: PlotId,
-) -> PlotId {
-    let def = rules.unit(kind);
-    let can_stand = |p: PlotId| -> bool {
-        let terrain_ok = match def.domain {
-            c6_rules::Domain::Land => state.board().is_passable_land(p),
-            c6_rules::Domain::Sea => {
-                state.board().is_navigable_water(p)
-                    || crate::movement::infrastructure::dual_domain(rules, state, p)
-            }
-            c6_rules::Domain::Air => true,
-        };
-        terrain_ok
-            && !match runtime {
-                Some(index) => crate::movement::has_friendly_formation_conflict(
-                    rules, state, index, owner, def, p, None,
-                ),
-                // A chain of rewards can spawn several units before the spatial sync.
-                None => state.players().get(owner).is_some_and(|player| {
-                    player
-                        .units
-                        .iter()
-                        .filter_map(|&id| state.units().get(id))
-                        .any(|u| u.plot == p && rules.unit(u.kind).stack_bit() == def.stack_bit())
-                }),
-            }
-    };
-    if can_stand(city_plot) {
-        return city_plot;
-    }
-    for n in state.board().geometry().neighbors_raw(city_plot) {
-        if let Some(p) = n.into_option()
-            && can_stand(p)
-        {
-            return p;
-        }
-    }
-    city_plot
 }

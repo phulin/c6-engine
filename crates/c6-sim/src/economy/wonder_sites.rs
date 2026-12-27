@@ -15,7 +15,11 @@ pub(super) fn occupied(
         .get(owner)
         .is_some_and(|p| p.kind == PlayerKind::Major)
         && state.units().iter().any(|(_, u)| {
-            u.plot == plot && state.is_at_war(owner, u.owner) && rules.unit(u.kind).is_combat()
+            u.plot == plot
+                && u.hp > 0
+                && state.is_at_war(owner, u.owner)
+                && rules.unit(u.kind).on_primary_layer()
+                && rules.unit(u.kind).is_combat()
         })
 }
 

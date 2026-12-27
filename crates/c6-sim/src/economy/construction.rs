@@ -431,9 +431,7 @@ pub(super) fn finish_funded(
                         .max(1);
                 });
             }
-            let unit = grant_formation(rules, world, Some(runtime), city_id, kind, item.rank());
-            record_training(rules, world, owner, kind);
-            return unit;
+            return grant_formation(rules, world, city_id, kind, item.rank());
         }
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
@@ -465,7 +463,7 @@ pub(super) fn finish_funded(
                 crate::climate::coast::clear_floods(world, city_id);
             }
             if first_build && let Some(unit) = bdef.free_unit {
-                grant_unit(rules, world, Some(runtime), city_id, unit);
+                grant_exact_in_city(rules, world, city_id, unit);
             }
             if first_build
                 && bdef.government_tier > 0
@@ -602,7 +600,7 @@ pub fn trained_builder_bonus(r: &CompiledRules, s: &GameState, ctx: &EvalContext
 mod grants;
 pub(crate) use grants::{
     grant_best_unit, grant_exact_in_city, grant_formation, grant_founding, grant_in_city,
-    grant_meteor_unit, grant_unit,
+    grant_meteor_unit,
 };
 
 /// Set default production order for a newly founded city (helper for initial setup).

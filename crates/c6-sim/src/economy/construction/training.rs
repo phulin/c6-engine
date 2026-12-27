@@ -112,7 +112,7 @@ pub(super) fn check(
 // BuildQueue::CanTrain combines pillage and contamination independently.
 // Charged units can clean a contaminated training site, even if pillaged.
 // Once cleaned, the district must be repaired for ordinary training.
-fn training_site(
+pub(super) fn training_site(
     r: &CompiledRules,
     s: &GameState,
     c: &c6_state::City,
@@ -125,9 +125,6 @@ fn training_site(
         .and_then(|id| s.districts().get(id))
         .is_some_and(|d| d.pillaged);
     let center_contaminated = s.fallout(c.plot) > 0;
-    if !center_pillaged && !center_contaminated {
-        return true;
-    }
     let mut pillaged = center_pillaged;
     let mut contaminated = center_contaminated;
     if unit.is_combat() {
@@ -142,6 +139,12 @@ fn training_site(
             .filter_map(|&id| s.districts().get(id))
             .find(|d| d.completed && r.district(d.kind).role == role)
         {
+            // With no matching district the center-only branch checks
+            // damage and fallout. With two sites occupancy must affect both.
+            let occupied = |plot| super::super::wonder_sites::occupied(r, s, c.owner, plot);
+            if occupied(c.plot) && occupied(d.plot) {
+                return false;
+            }
             pillaged &= d.pillaged;
             contaminated &= s.fallout(d.plot) > 0;
         }

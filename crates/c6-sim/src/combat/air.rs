@@ -160,6 +160,12 @@ pub fn production_base(
     c.districts
         .iter()
         .copied()
+        .filter(|&id| {
+            state
+                .districts()
+                .get(id)
+                .is_some_and(|d| state.fallout(d.plot) == 0)
+        })
         .map(Base::Aerodrome)
         .chain([Base::Center(city)])
         .find_map(|b| available_base(rules, state, c.owner, b).map(|p| (b, p)))

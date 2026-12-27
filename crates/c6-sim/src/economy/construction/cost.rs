@@ -385,6 +385,11 @@ pub fn faith_order_cost(
         }
         can_produce(rules, state, city_id, item)?;
     }
+    // XP2 Purchase runs CanTrain even for units that can only be
+    // bought with faith. None of those units requires an air base.
+    if def.flags.faith_purchase && !super::training::training_site(rules, state, city, def) {
+        return Err("training district unavailable");
+    }
     if def.religious_strength > 0 {
         let has_holy_site = city.districts.iter().any(|&did| {
             state.districts().get(did).is_some_and(|d| {

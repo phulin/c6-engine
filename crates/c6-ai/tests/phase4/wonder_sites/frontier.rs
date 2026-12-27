@@ -106,16 +106,13 @@ fn zeus_grants_unique_army_in_modifier_order_and_transfers_only_production() {
             hoplite
         ]
     );
-    assert_eq!(army[0].1, plot(6));
-    assert_eq!(army[1].1, plot(4));
-    assert_eq!(army[3].1, plot(4));
-    for (i, &(kind, p)) in army.iter().enumerate() {
-        assert!(
-            army[..i]
-                .iter()
-                .all(|&(other, q)| p != q || r.unit(kind).stack_bit() != r.unit(other).stack_bit())
-        );
-    }
+    // Each creation rechecks both origins. Once both combat slots
+    // are taken the remaining troops stack at the Encampment. The ram
+    // uses the center's separate support slot.
+    assert_eq!(
+        army.iter().map(|t| t.1).collect::<Vec<_>>(),
+        [6, 4, 6, 4, 6, 6, 6].map(plot)
+    );
     let bonus = |s: &GameState, owner, city, kind| {
         let mut ctx = EvalContext::for_city(owner, city);
         ctx.target_unit_kind = Some(kind);

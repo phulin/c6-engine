@@ -250,11 +250,11 @@ fn apply(
                 })
                 .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
             if let Some(def) = best {
-                construction::grant_unit(r, w, None, nearest(s, required_unit()), def.kind);
+                construction::grant_exact_in_city(r, w, nearest(s, required_unit()), def.kind);
             }
         }
         Reward::Trader(k) | Reward::Unit(k) => {
-            construction::grant_unit(r, w, None, nearest(s, required_unit()), k)
+            construction::grant_exact_in_city(r, w, nearest(s, required_unit()), k);
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
         Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),

@@ -1,41 +1,14 @@
 //! City unit grants and deployment.
 use super::*;
 
-/// Spawn a unit without charging population, resources or production.
-pub(crate) fn grant_unit(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    runtime: Option<&SimRuntime>,
-    city_id: CityId,
-    kind: UnitKind,
-) {
-    grant_formation(
-        rules,
-        world,
-        runtime,
-        city_id,
-        kind,
-        c6_rules::MilitaryFormation::Single,
-    );
-}
-
 pub(crate) fn grant_formation(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: Option<&SimRuntime>,
     city_id: CityId,
     kind: UnitKind,
     rank: c6_rules::MilitaryFormation,
 ) -> Option<UnitId> {
-    grant_at_origin(
-        rules,
-        world,
-        runtime,
-        city_id,
-        kind,
-        Deployment::Normal,
-        rank,
-    )
+    grant_at_origin(rules, world, city_id, kind, None, rank)
 }
 
 /// GrantFreeUnitInCity uses the player replacement and a freshly evaluated
@@ -65,36 +38,14 @@ pub(crate) fn grant_exact_in_city(
     city_id: CityId,
     kind: UnitKind,
 ) -> bool {
-    let Some(city) = world.state().cities().get(city_id) else {
-        return false;
-    };
-    let owner = city.owner;
-    let def = rules.unit(kind);
-    // Traders may share their city with another trader. City grants
-    // validate the origin instead of searching the normal training ring.
-    let origin = if def.flags.is_trader {
-        Some(city.plot)
-    } else {
-        (!def.tracks_religion()
-            && def.domain == Domain::Land
-            && (def.melee > 0 || def.class == c6_rules::UnitClass::Support))
-            .then(|| super::super::placement::military_origin(rules, world.state(), city, def))
-    };
-    if grant_at_origin(
+    grant_formation(
         rules,
         world,
-        None,
         city_id,
         kind,
-        origin.map_or(Deployment::Normal, Deployment::Checked),
         c6_rules::MilitaryFormation::Single,
     )
-    .is_none()
-    {
-        return false;
-    }
-    record_training(rules, world, owner, kind);
-    true
+    .is_some()
 }
 
 /// Player::Stats compares melee and ranged strength, preferring the later
@@ -120,36 +71,22 @@ pub(crate) fn grant_best_unit(
     else {
         return;
     };
-    if grant_at_origin(
+    grant_at_origin(
         r,
         w,
-        None,
         city,
         unit.kind,
-        Deployment::Checked(at),
+        Some(at),
         c6_rules::MilitaryFormation::Single,
-    )
-    .is_some()
-    {
-        record_training(r, w, owner, unit.kind);
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Deployment {
-    Normal,
-    Checked(PlotId),
-    /// The district has already resolved its interfering unit.
-    Founding(PlotId),
+    );
 }
 
 fn grant_at_origin(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
-    runtime: Option<&SimRuntime>,
     city_id: CityId,
     kind: UnitKind,
-    deployment: Deployment,
+    origin: Option<PlotId>,
     rank: c6_rules::MilitaryFormation,
 ) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
@@ -197,6 +134,7 @@ fn grant_at_origin(
                 spies.push(Some(agent));
             }
         });
+        record_training(rules, world, owner, kind);
         return None;
     }
     let base = if def.domain == Domain::Air {
@@ -207,35 +145,19 @@ fn grant_at_origin(
     } else {
         None
     };
-    let city_plot = if def.tracks_religion() {
-        super::super::placement::religious_origin(rules, world.state(), city, def)
-            .unwrap_or(city_plot)
-    } else if def.domain == Domain::Sea {
-        super::super::placement::naval_origin(rules, world.state(), city)
-    } else if def.domain == Domain::Land && def.melee > 0 {
-        super::super::placement::military_origin(rules, world.state(), city, def)
-    } else {
-        city_plot
+    // Placement::Set with validation flags zero does not search for an
+    // empty friendly slot. A completed order may temporarily stack at its
+    // selected origin. Non-human controllers disperse on turn deactivation.
+    let spawn_plot = match base {
+        Some((_, plot)) => plot,
+        None => super::super::placement::unit_origin(
+            rules,
+            world.state(),
+            city,
+            def,
+            origin.unwrap_or(city_plot),
+        ),
     };
-    let origin = match deployment {
-        Deployment::Normal => def.tracks_religion().then_some(city_plot),
-        Deployment::Checked(p) | Deployment::Founding(p) => Some(p),
-    };
-    let spawn_plot = origin.unwrap_or_else(|| {
-        base.map_or_else(
-            || {
-                super::super::placement::choose_spawn_plot(
-                    rules,
-                    world.state(),
-                    runtime,
-                    owner,
-                    kind,
-                    city_plot,
-                )
-            },
-            |(_, plot)| plot,
-        )
-    });
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_city(owner, city_id);
         super::trained_builder_bonus(rules, world.state(), &ctx).max(0) as u8
@@ -274,7 +196,7 @@ fn grant_at_origin(
     } else {
         None
     };
-    let mut recruit = Unit {
+    let recruit = Unit {
         id: UnitId::NONE,
         tribe: None,
         owner,
@@ -300,21 +222,6 @@ fn grant_at_origin(
         acted_this_turn: false,
         religion: unit_religion,
     };
-    if !matches!(deployment, Deployment::Founding(_))
-        && origin.is_some()
-        && !crate::movement::placement::legal_here(rules, world.state(), &recruit)
-    {
-        let Some(free) =
-            crate::movement::placement::alternate(rules, world.state(), &recruit, |_| false)
-        else {
-            return None;
-        };
-        recruit.plot = free;
-        recruit.embarked = def.domain == Domain::Land
-            && world.state().board().terrain(free).is_water()
-            && !crate::movement::infrastructure::bridge(rules, world.state(), free);
-    }
-    let spawn_plot = recruit.plot;
     let unit = world.spawn_unit(recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
@@ -371,6 +278,9 @@ fn grant_at_origin(
     if let Some((base, _)) = base {
         world.base_aircraft(unit, base);
     }
+    // UnitConstructed runs after initialization for each copy, including
+    // free city grants and the second ship from naval production.
+    record_training(rules, world, owner, kind);
     Some(unit)
 }
 
@@ -411,19 +321,14 @@ pub(crate) fn grant_founding(
             )
         })
         .unwrap_or(c.plot);
-    if grant_at_origin(
+    grant_at_origin(
         r,
         w,
-        None,
         city,
         kind,
-        Deployment::Founding(at),
+        Some(at),
         c6_rules::MilitaryFormation::Single,
-    )
-    .is_some()
-    {
-        record_training(r, w, owner, kind);
-    }
+    );
 }
 
 /// The meteor modifier grants a unit of the best available promotion
@@ -455,14 +360,11 @@ pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>,
     else {
         return;
     };
-    let plot = super::super::placement::military_origin(rules, s, city, def);
-    if let Some(unit) = grant_at_origin(
+    if let Some(unit) = grant_formation(
         rules,
         world,
-        None,
         city_id,
         def.kind,
-        Deployment::Checked(plot),
         c6_rules::MilitaryFormation::Single,
     ) {
         world.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);

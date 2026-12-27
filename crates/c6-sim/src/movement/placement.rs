@@ -427,11 +427,6 @@ pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
         })
 }
 
-/// Validate an existing unit against terrain, access and the other occupants.
-pub(crate) fn legal_here(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
-    Member::resolve(r, s, u).is_ok_and(|m| admissible(r, s, u, &m, u.plot))
-}
-
 /// XP2 UnitTeleport collects at most 37 valid ocean plots by increasing
 /// radius from the opposite side of the map. The destination need not be seen.
 pub(crate) fn teleport(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, plot: PlotId) {

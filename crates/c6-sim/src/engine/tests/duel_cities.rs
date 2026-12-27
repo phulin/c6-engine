@@ -608,6 +608,7 @@ mod boost_chains;
 mod canals;
 mod harvest;
 mod military_engineering;
+mod training_sites;
 mod war_recovery;
 
 mod contacts;

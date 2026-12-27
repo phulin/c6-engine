@@ -330,7 +330,7 @@ pub(super) fn apply_production(
             )
         {
             trained_yields(rules, world, city_id, kind);
-            super::construction::grant_formation(rules, world, None, city_id, kind, item.rank());
+            super::construction::grant_formation(rules, world, city_id, kind, item.rank());
         }
     }
     finished
