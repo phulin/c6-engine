@@ -99,18 +99,39 @@ fn pressure(
     city: &City,
     contributions: &mut [i64; 64],
 ) -> Pressure {
+    pressure_for_owner(rules, state, city, city.owner, contributions)
+}
+
+/// The captured source still supplies its original age, population and
+/// capital modifiers, but counts on the captor's side of the ratio.
+pub fn captured_identity_pressure_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    captor: PlayerId,
+) -> i32 {
+    pressure_for_owner(rules, state, city, captor, &mut [0; 64]).delta()
+}
+
+fn pressure_for_owner(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    owner: PlayerId,
+    contributions: &mut [i64; 64],
+) -> Pressure {
+    let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
     // Governor pressure is independent of population, first contact and the
     // host city's owner. Credit foreign sources for Free City accessions too.
     for (id, p) in state.players().iter() {
         if !p.alive
             || p.governors.sites.is_empty()
-            || city.identity.liberator == Some(id)
+            || liberator == Some(id)
             || city.identity.rejected.contains(id.index())
-            || (id != city.owner
-                && (state.same_team(city.owner, id)
-                    || state.diplomacy().get(city.owner, id).alliance_kind
-                        == Some(Alliance::Cultural)))
+            || (id != owner
+                && (state.same_team(owner, id)
+                    || state.diplomacy().get(owner, id).alliance_kind == Some(Alliance::Cultural)))
         {
             continue;
         }
@@ -137,7 +158,7 @@ fn pressure(
                     Channel::LoyaltyPerTurn,
                     &ctx,
                 );
-            if id == city.owner {
+            if id == owner {
                 result.direct += raw;
             } else {
                 result.direct -= raw;
@@ -145,7 +166,7 @@ fn pressure(
             }
         }
     }
-    let owner = city.owner;
+
     let geom = state.board().geometry();
     for (id, source) in state.cities().iter() {
         let dist = geom.distance(city.plot, source.plot);
@@ -156,19 +177,23 @@ fn pressure(
         let Some(p) = state.players().get(other) else {
             continue;
         };
-        let foreign = other != owner;
+        let captured = id == city.id && other != owner;
+        let foreign = other != owner && !captured;
         if foreign
             && (p.kind != PlayerKind::Major
                 || !p.alive
                 || state.same_team(owner, other)
                 || !state.diplomacy().has_met(other, owner)
-                || city.identity.liberator == Some(other)
+                || liberator == Some(other)
                 || state.diplomacy().get(owner, other).alliance_kind == Some(Alliance::Cultural))
         {
             continue;
         }
         let mut ctx = EvalContext::for_player(other);
-        let rejected = city.identity.rejected.contains(other.index());
+        let rejected = city
+            .identity
+            .rejected
+            .contains(if captured { owner } else { other }.index());
         // Great Works contribute directly and include the outer ring where
         // the citizen distance multiplier has already reached zero.
         if foreign && !source.works.is_empty() && !source.identity.rejected.contains(other.index())
@@ -209,7 +234,7 @@ fn pressure(
             + i32::from(p.capital == id) * ONE
             + project;
         let mut raw = i64::from(strength) * i64::from(source.population);
-        if foreign {
+        if other != owner {
             ctx.plot = Some(city.plot);
             let bonus = sum_i32(
                 rules,

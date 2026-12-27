@@ -10,6 +10,24 @@ use c6_state::{GameState, TradeRoute, WorldMut};
 pub use travel::settle_routes;
 pub(crate) use travel::{annex, apply_establish_route, connect_capital, refresh_itineraries};
 
+/// Fresh movement test, independent of active itineraries, capacity,
+/// contact and Congress. Enemy centers still block physical movement.
+pub fn movement_connected(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+) -> bool {
+    let (Some(from), Some(to)) = (state.cities().get(origin), state.cities().get(destination))
+    else {
+        return false;
+    };
+    origin != destination
+        && path::Search::new(rules, state, from.owner, origin)
+            .fresh(destination, from.plot, to.plot)
+            .is_ok()
+}
+
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
 

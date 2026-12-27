@@ -352,7 +352,7 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             "turn {t}, {actor:?}, order {orders}, command {commands}: {ledger:?}"
         );
         if v.player().kind != PlayerKind::Major {
-            let cmd = npc.choose_command(&v, &mut rng);
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
             sim.execute(actor, cmd).unwrap();
             continue;
         }

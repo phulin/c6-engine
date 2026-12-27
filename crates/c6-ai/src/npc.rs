@@ -3,9 +3,11 @@
 
 mod production;
 use c6_sim::{CityOrder, UnitOrder};
+mod assault;
 pub(crate) mod development;
 mod dispatch;
 mod homeland;
+pub use assault::{AssaultProposal, AssaultType, CityTargets};
 mod settlement;
 pub use dispatch::ActivationPhase;
 pub use homeland::Sighting;
@@ -83,6 +85,7 @@ impl NpcAiState {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MinorSeat {
     pub operations: Vec<NpcOperation>,
+    pub city_targets: CityTargets,
     pub observations: Vec<Sighting>,
     previews: research::Previews,
     preferences: research::Preferences,

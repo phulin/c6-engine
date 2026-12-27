@@ -200,7 +200,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             replay = Some(runner.snapshot());
         }
         let cmd = if v.player().kind != PlayerKind::Major {
-            npc.choose_command(&v, &mut rng)
+            npc.choose_from_simulator(&sim, &mut rng)
         } else {
             let cmd = Capital.choose_command(&v, &mut rng);
             let s = &mut scores[actor.index()];

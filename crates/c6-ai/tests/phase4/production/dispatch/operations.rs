@@ -365,7 +365,7 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
                 } else if actor == A || actor == B {
                     policies[actor.index()].choose_command(&v, &mut rng)
                 } else {
-                    npc.choose_command(&v, &mut rng)
+                    npc.choose_from_simulator(&sim, &mut rng)
                 };
                 send(&mut sim, cmd);
             }

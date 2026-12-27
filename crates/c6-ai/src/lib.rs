@@ -197,9 +197,9 @@ impl MatchRunner {
                             Command::EndTurn
                         }
                     }
-                    PlayerKind::CityState | PlayerKind::Barbarian | PlayerKind::FreeCities => {
-                        self.npc_driver.choose_command(&view, &mut self.policy_rng)
-                    }
+                    PlayerKind::CityState | PlayerKind::Barbarian | PlayerKind::FreeCities => self
+                        .npc_driver
+                        .choose_from_simulator(&self.sim, &mut self.policy_rng),
                 }
             };
 

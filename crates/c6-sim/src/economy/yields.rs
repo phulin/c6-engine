@@ -521,6 +521,21 @@ pub(crate) struct OpeningYields {
     pub overflow_cap_q8: i64,
 }
 
+/// Whole output, truncating after Q8 modifiers and before conversion
+/// to the hundredths used by the ordinary display.
+pub fn city_output_whole(rules: &CompiledRules, state: &GameState, city: CityId) -> [i32; 6] {
+    let y = opening_yields(&mut modifiers::YieldBatch::new(rules, state), city);
+    [
+        y.food_q8,
+        y.production_q8,
+        y.income.gold,
+        y.income.science,
+        y.income.culture,
+        y.income.faith,
+    ]
+    .map(|x| (x >> 8) as i32)
+}
+
 impl OpeningYields {
     pub(crate) fn surplus_q8(&self, population: u16) -> i64 {
         self.food_q8 - i64::from(population) * 2 * 256

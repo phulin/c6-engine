@@ -46,7 +46,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let a = s.active_player();
         let v = PlayerView::from_simulator(&sim, a).unwrap();
         let cmd = if a != ROME && a != QIN {
-            npc.choose_command(&v, &mut rng)
+            npc.choose_from_simulator(&sim, &mut rng)
         } else {
             let cmd = orders(&sim, &v, &mut acted).unwrap_or_else(|| {
                 if v.iter_obligations().next().is_some() {

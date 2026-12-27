@@ -121,7 +121,7 @@ pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>, activation
     }
 }
 
-fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
+pub(super) fn strength(v: &PlayerView<'_>, s: &Sighting) -> i32 {
     let d = v.rules().unit(s.kind);
     let bonus = match s.formation {
         MilitaryFormation::Single => 0,

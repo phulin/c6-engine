@@ -282,7 +282,7 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
             "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, Bologna {suzerain}, points {last:?}"
         );
         if v.player().kind != PlayerKind::Major {
-            let cmd = npc.choose_command(&v, &mut rng);
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
             sim.execute(actor, cmd).unwrap();
             continue;
         }
@@ -621,7 +621,7 @@ fn qin_converts_rome() {
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let p = v.player();
         if p.kind != PlayerKind::Major {
-            let cmd = npc.choose_command(&v, &mut rng);
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
             sim.execute(actor, cmd).unwrap();
             continue;
         }

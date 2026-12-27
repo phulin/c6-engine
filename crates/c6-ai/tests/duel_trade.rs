@@ -141,7 +141,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
         let cmd = if v.player().kind == PlayerKind::Major {
             orders(&v, &mut rng)
         } else {
-            npc.choose_command(&v, &mut rng)
+            npc.choose_from_simulator(&sim, &mut rng)
         };
         let dispatch =
             matches!(cmd, Command::Unit(UnitOrder::EstablishTradeRoute { .. })) && actor == QIN;

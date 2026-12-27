@@ -600,6 +600,36 @@ pub(super) fn unit_strength_q8(
     }
 }
 
+/// Intrinsic district ratings, including the fractional garrison
+/// contribution. A breached wall no longer supplies an outer rating or shot.
+pub fn district_ratings(
+    rules: &CompiledRules,
+    state: &GameState,
+    rt: &SimRuntime,
+    district_id: c6_core::DistrictId,
+) -> Option<(i32, bool, i32)> {
+    let d = state.districts().get(district_id)?;
+    let city = state.cities().get(d.city)?;
+    let (site, walls) = if d.plot == city.plot {
+        (CombatTarget::City(city.id), city.outer_hp > 0)
+    } else {
+        if d.max_hp <= 0 {
+            return None;
+        }
+        (
+            CombatTarget::District(d.id),
+            district::outer_hp(d, city.outer_max_hp) > 0,
+        )
+    };
+    let strength = district::defenses(rules, state, rt, site).strength;
+    let shot = if walls {
+        city_strike_strength(rules, state, city.id)
+    } else {
+        0
+    };
+    Some((strength, walls, shot))
+}
+
 /// CityKnowledge prices a district without outer defenses ten points lower.
 pub fn observed_defense(
     r: &CompiledRules,

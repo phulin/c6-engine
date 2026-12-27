@@ -420,7 +420,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
             }
             cmd
         } else {
-            npc.choose_command(&v, &mut rng)
+            npc.choose_from_simulator(&sim, &mut rng)
         };
         let events = sim.execute(actor, cmd).unwrap().events;
         for event in events {

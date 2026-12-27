@@ -151,7 +151,7 @@ impl Flight {
             } else if actor == A || actor == B {
                 policies[actor.index()].choose_command(&v, &mut self.rng)
             } else {
-                self.npc.choose_command(&v, &mut self.rng)
+                self.npc.choose_from_simulator(&self.sim, &mut self.rng)
             };
             self.send(cmd);
         }
