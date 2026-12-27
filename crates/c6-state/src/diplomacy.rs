@@ -237,6 +237,8 @@ pub struct DiplomacyMatrix {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Levy {
+    /// Resetting a provider's counter does not clear another player's unit flags.
+    pub counter_active: bool,
     pub city_state: PlayerId,
     pub commander: PlayerId,
     pub expires: u32,

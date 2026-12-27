@@ -15,7 +15,7 @@ const KEY: EmergencyKey = EmergencyKey {
 fn request() -> Command {
     Command::Diplomacy(DiplomacyOrder::ProposeEmergency(KEY))
 }
-fn ballot(support: bool, votes: u8) -> Command {
+fn ballot(support: bool, votes: u16) -> Command {
     Command::Vote(Vote {
         choice: Resolution {
             target: Emergency(KEY),
@@ -482,7 +482,7 @@ fn the_same_project_supplies_each_beneficiary_and_tied_top_donors_both_gain_poin
 }
 
 #[test]
-fn special_session_spacing_scales_but_proposal_fee_and_last_day_stay_fixed() {
+fn special_session_gate_uses_raw_turns_while_cache_and_duration_scale() {
     use c6_rules::GameSpeed::*;
     for (speed, spacing, duration) in [
         (Online, 10, 20),
@@ -497,8 +497,14 @@ fn special_session_spacing_scales_but_proposal_fee_and_last_day_stay_fixed() {
                 w.edit_congress(|c| c.last_special_session = Some(turn));
             })
         };
-        assert!(last(40 - spacing).validate(B, &request()).is_err());
-        let mut proposer = last(39 - spacing);
+        assert_eq!(
+            PlayerView::from_simulator(&last(39), B)
+                .unwrap()
+                .turns_until_special_meeting(),
+            spacing - 1
+        );
+        assert!(last(25).validate(B, &request()).is_err());
+        let mut proposer = last(24);
         proposer.execute(B, request()).unwrap();
         assert_eq!(
             proposer.state().players().get(B).unwrap().diplomatic_favor,
@@ -711,4 +717,60 @@ fn only_the_first_surviving_item_signals_reneging_after_restore() {
             0
         );
     }
+}
+
+#[test]
+fn sender_target_vote_lookup_abstention_and_same_turn_review_after_special_session() {
+    use c6_sim::CongressOrder::*;
+    let other = EmergencyKey {
+        kind: EmergencyKind::DisasterAid,
+        target: A,
+    };
+    let mut sim = branch(&session(), A, |w| {
+        w.set_met(A, C);
+        w.edit_congress(|c| {
+            let mut e = c.emergencies[0].clone();
+            e.key = other;
+            e.entrants[0].player = B;
+            c.emergencies.push(e);
+        });
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.discussion_participants(KEY), Some((B, B)));
+    assert!(!v.congress_review_due());
+    assert!(
+        sim.validate(
+            A,
+            &Command::Congress(VoteDiscussion {
+                participants: Some((A, B)),
+                votes: 1
+            })
+        )
+        .is_err()
+    );
+    sim.execute(
+        A,
+        Command::Congress(VoteDiscussion {
+            participants: Some((B, B)),
+            votes: 2,
+        }),
+    )
+    .unwrap();
+    for id in [A, B, C] {
+        sim.execute(id, Command::Congress(SubmitTurn)).unwrap();
+        sim = branch(&sim, id, |_| {});
+        sim.execute(id, Command::EndTurn).unwrap();
+    }
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.congress_review().next().unwrap().totals(), (2, 0));
+    assert!(v.congress_review_due());
+    sim.execute(A, Command::Congress(Consider)).unwrap();
+    let mut sim = branch(&sim, A, |_| {});
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!v.congress_review_due());
+    assert_eq!(v.emergency_proposals().next(), Some(other));
+    sim.execute(A, Command::Congress(SelectDiscussion(other)))
+        .unwrap();
+    let next = step(&sim, 32);
+    assert_eq!(next.state().congress().agenda, [Issue::Emergency(other)]);
 }

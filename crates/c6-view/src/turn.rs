@@ -3,6 +3,7 @@ use super::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnReview {
+    Congress,
     Pantheon,
     Envoys,
     AppointGovernor,
@@ -32,7 +33,8 @@ impl PlayerView<'_> {
             && self.state.active_player() == self.actor
             && self.state.phase() == c6_state::Phase::Decisions
             && self.state.pending_capture().is_none()
-            && self.state.congress().pending(self.actor).next().is_none()
+            && (self.state.congress().agenda.is_empty()
+                || self.state.congress().submitted(self.actor))
     }
 
     pub fn can_end_turn(&self) -> bool {
@@ -80,6 +82,10 @@ impl PlayerView<'_> {
         }
         let p = self.player;
         let mut reviews = Vec::new();
+        if self.congress_review_due() {
+            reviews.push(Congress);
+        }
+
         if self.state.pantheon_founder() == Some(self.actor)
             && p.pantheon.is_none()
             && p.religion.is_none()

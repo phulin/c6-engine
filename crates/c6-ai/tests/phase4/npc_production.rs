@@ -741,6 +741,7 @@ fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
             let foreign = spawn(w, B, i.scout, 19);
             let levy = spawn(w, A, i.scout, 12);
             w.add_levy(c6_state::diplomacy::Levy {
+                counter_active: true,
                 commander: A,
                 city_state: C,
                 units: vec![levy],

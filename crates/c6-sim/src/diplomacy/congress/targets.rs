@@ -115,6 +115,15 @@ pub fn choices(r: &CompiledRules, s: &GameState, actor: PlayerId, issue: Issue) 
     if !super::major(s, actor) || !s.congress().pending(actor).any(|i| i == issue) {
         return vec![];
     }
+    available(r, s, actor, issue)
+}
+
+pub(super) fn available(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    issue: Issue,
+) -> Vec<Target> {
     let mut v = all(r, s, issue);
     v.retain(|t| match *t {
         Target::Trade(id)

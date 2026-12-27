@@ -107,11 +107,10 @@ impl Influence {
         if !real_change && effective == tokens {
             return;
         }
-        let canceled = s
-            .diplomacy()
-            .levies()
-            .iter()
-            .any(|l| l.city_state == minor && Some(l.commander) == previous);
+        let canceled =
+            s.diplomacy().levies().iter().any(|l| {
+                l.counter_active && l.city_state == minor && Some(l.commander) == previous
+            });
         // UpdateSuzerain precedes Papal Primacy and the token signal.
         // Even a short-lived tie ends the old levy and inherited wars.
         // In particular the conversion quest can award the next real

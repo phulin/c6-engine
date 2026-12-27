@@ -113,7 +113,7 @@ pub struct Resolution {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vote {
     pub choice: Resolution,
-    pub votes: u8,
+    pub votes: u16,
 }
 
 impl Resolution {
@@ -128,12 +128,25 @@ impl Resolution {
 impl Vote {
     pub fn cost(self, speed: c6_rules::GameSpeed) -> i32 {
         let n = i32::from(self.votes);
-        speed.adjust(5) * n * (n - 1)
+        speed.adjust(5).saturating_mul(n).saturating_mul(n - 1)
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Delegate {
+    pub wants_meeting: bool,
+    pub considered: Option<u32>,
+    pub completed: Option<u32>,
+    pub submitted: bool,
+    pub review_notice: Option<u32>,
+    pub entering_favor: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Congress {
+    pub delegates: Vec<(PlayerId, Delegate)>,
+    /// Private target and option before any votes have been cast.
+    pub selections: Vec<(PlayerId, Resolution)>,
     pub review: Review,
     pub next_session: u32,
     pub agenda: Vec<Issue>,
@@ -165,6 +178,64 @@ impl Congress {
         self.outcome(Target::Religion(id))
     }
 
+    pub fn delegate(&self, id: PlayerId) -> Option<&Delegate> {
+        self.delegates
+            .iter()
+            .find(|(p, _)| *p == id)
+            .map(|(_, d)| d)
+    }
+
+    pub fn delegate_mut(&mut self, id: PlayerId) -> &mut Delegate {
+        if let Some(i) = self.delegates.iter().position(|(p, _)| *p == id) {
+            return &mut self.delegates[i].1;
+        }
+        self.delegates.push((id, Delegate::default()));
+        &mut self.delegates.last_mut().unwrap().1
+    }
+
+    pub fn submitted(&self, id: PlayerId) -> bool {
+        self.delegate(id).is_some_and(|d| d.submitted)
+    }
+
+    pub fn ballot(&self, id: PlayerId, issue: Issue) -> Option<Vote> {
+        self.ballots
+            .iter()
+            .find(|(p, v)| *p == id && v.choice.target.issue() == issue)
+            .map(|(_, v)| *v)
+    }
+
+    pub fn selection(&self, id: PlayerId, issue: Issue) -> Option<Resolution> {
+        self.ballot(id, issue).map(|v| v.choice).or_else(|| {
+            self.selections
+                .iter()
+                .find(|(p, r)| *p == id && r.target.issue() == issue)
+                .map(|(_, r)| *r)
+        })
+    }
+
+    pub fn set_ballot(&mut self, id: PlayerId, vote: Vote) {
+        let issue = vote.choice.target.issue();
+        self.selections
+            .retain(|(p, r)| *p != id || r.target.issue() != issue);
+        if vote.votes == 0 {
+            self.ballots
+                .retain(|(p, v)| *p != id || v.choice.target.issue() != issue);
+            if !matches!(issue, Issue::Competition(_) | Issue::Emergency(_)) {
+                self.selections.push((id, vote.choice));
+            }
+            return;
+        }
+        if let Some((_, v)) = self
+            .ballots
+            .iter_mut()
+            .find(|(p, v)| *p == id && v.choice.target.issue() == vote.choice.target.issue())
+        {
+            *v = vote;
+        } else {
+            self.ballots.push((id, vote));
+        }
+    }
+
     pub fn pending(&self, player: PlayerId) -> impl Iterator<Item = Issue> + '_ {
         self.agenda.iter().copied().filter(move |&issue| {
             if let Issue::Emergency(key) = issue
@@ -174,10 +245,7 @@ impl Congress {
             {
                 return false;
             }
-            !self
-                .ballots
-                .iter()
-                .any(|(id, v)| *id == player && v.choice.target.issue() == issue)
+            !self.submitted(player) && self.ballot(player, issue).is_none_or(|v| v.votes == 0)
         })
     }
 }

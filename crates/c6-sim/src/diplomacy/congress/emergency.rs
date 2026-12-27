@@ -113,32 +113,64 @@ pub(crate) fn war(w: &mut WorldMut<'_>, aggressor: PlayerId, target: PlayerId, c
     }
 }
 
-pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = EmergencyKey> + '_ {
+/// CanCallSpecialSession uses the raw parameter. The cache's countdown
+/// scales with speed and may show zero while the operation is still locked.
+pub fn can_call(s: &GameState) -> bool {
+    s.world_era() >= Era::Medieval
+        && s.congress()
+            .last_special_session
+            .map_or(s.turn() >= 15, |last| {
+                last == s.turn() || s.turn().saturating_sub(last) > 15
+            })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restriction {
+    SessionUnavailable,
+    AlreadyProposed,
+}
+
+pub fn options(
+    s: &GameState,
+    actor: PlayerId,
+) -> impl Iterator<Item = (EmergencyKey, Option<Restriction>)> + '_ {
     let c = s.congress();
-    let interval = s.game_speed().half(15) as u32;
-    let open = major(s, actor)
-        && s.world_era() >= Era::Medieval
-        && c.agenda.is_empty()
-        && c.last_special_session.map_or(s.turn() >= interval, |last| {
-            last == s.turn() || s.turn() > last + interval
-        });
+    let open = can_call(s);
     c.emergencies
         .iter()
         .filter(move |e| {
-            open && e.stage == Stage::Proposed
+            major(s, actor)
+                && c.agenda.is_empty()
+                && major(s, e.key.target)
+                && e.stage == Stage::Proposed
                 && hostile::valid(s, e)
                 && if e.key.kind.aid() {
                     e.key.target == actor
                 } else {
-                    e.score(actor).is_some()
+                    e.key.target != actor
+                        && s.diplomacy().has_met(actor, e.key.target)
+                        && e.score(actor).is_some()
                 }
-                && !c
-                    .proposals
-                    .iter()
-                    .chain(&c.decided_proposals)
-                    .any(|(p, k)| *p == actor && k.target == e.key.target)
         })
-        .map(|e| e.key)
+        .map(move |e| {
+            let restriction = if !open {
+                Some(Restriction::SessionUnavailable)
+            } else if c
+                .proposals
+                .iter()
+                .chain(&c.decided_proposals)
+                .any(|(p, k)| *p == actor && k.target == e.key.target)
+            {
+                Some(Restriction::AlreadyProposed)
+            } else {
+                None
+            };
+            (e.key, restriction)
+        })
+}
+
+pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = EmergencyKey> + '_ {
+    options(s, actor).filter_map(|(key, reason)| reason.is_none().then_some(key))
 }
 
 /// FindDiscussionOptions closes an invalid incident even while special
@@ -175,6 +207,13 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
                 });
             }
         });
+    }
+    // Only the strategic activation on a special-session turn issues
+    // ConsiderCongress. New incidents and cooldown expiry are informational.
+    let s = w.state();
+    let turn = s.turn();
+    if s.congress().last_special_session == Some(turn) && proposals(s, actor).next().is_some() {
+        w.edit_congress(|c| c.delegate_mut(actor).review_notice = Some(turn));
     }
 }
 

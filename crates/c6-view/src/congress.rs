@@ -33,7 +33,7 @@ impl<'a> PlayerView<'a> {
                     .map(move |support| Resolution { target, support })
                     .filter(move |choice| choice.allows_voter(actor))
                     .flat_map(move |choice| {
-                        (1..=u8::MAX)
+                        (1..=u16::MAX)
                             .map(move |votes| Vote { choice, votes })
                             .take_while(move |v| v.cost(speed) <= favor)
                     })
@@ -192,5 +192,74 @@ impl PlayerView<'_> {
             .map(|(_, p)| p.diplomatic_victory_points)
             .fold(0, i32::max);
         Some((points, c6_state::congress::DIPLOMATIC_VICTORY_POINTS))
+    }
+}
+
+impl PlayerView<'_> {
+    /// Only the viewing seat's own unannounced choices are projected.
+    /// A zero count on a resolution denotes a selection without votes.
+    pub fn congress_ballot(&self, issue: Issue) -> Option<Vote> {
+        let c = self.state.congress();
+        c.ballot(self.actor, issue).or_else(|| {
+            c.selection(self.actor, issue)
+                .map(|choice| Vote { choice, votes: 0 })
+        })
+    }
+
+    pub fn iter_congress_selections(&self, issue: Issue) -> impl Iterator<Item = Resolution> {
+        c6_sim::diplomacy::congress::selections(self.rules, self.state, self.actor, issue)
+            .into_iter()
+            .flat_map(|target| [true, false].map(|support| Resolution { target, support }))
+    }
+
+    pub fn congress_delegate(&self) -> c6_state::congress::Delegate {
+        self.state
+            .congress()
+            .delegate(self.actor)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn congress_review_due(&self) -> bool {
+        let d = self.congress_delegate();
+        let turn = Some(self.state.turn());
+        d.review_notice == turn
+            && d.considered != turn
+            && self.emergency_proposals().next().is_some()
+    }
+
+    pub fn discussion_options(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            EmergencyKey,
+            Option<c6_sim::diplomacy::congress::emergency::Restriction>,
+        ),
+    > + '_ {
+        c6_sim::diplomacy::congress::emergency::options(self.state, self.actor)
+    }
+
+    pub fn can_call_special_session(&self) -> bool {
+        c6_sim::diplomacy::congress::emergency::can_call(self.state)
+    }
+
+    pub fn turns_until_special_meeting(&self) -> u32 {
+        let interval = self.state.game_speed().half(15) as u32;
+        let last = self.state.congress().last_special_session;
+        last.map_or(interval - 1, |t| t.saturating_add(interval))
+            .saturating_sub(self.state.turn())
+    }
+
+    pub fn discussion_participants(&self, key: EmergencyKey) -> Option<(PlayerId, PlayerId)> {
+        let c = self.state.congress();
+        if !c.agenda.contains(&Issue::Emergency(key))
+            || !c.emergency(key)?.voting_eligible(self.actor)
+        {
+            return None;
+        }
+        c.proposals
+            .iter()
+            .find(|(_, k)| *k == key)
+            .map(|(id, _)| (*id, key.target))
     }
 }

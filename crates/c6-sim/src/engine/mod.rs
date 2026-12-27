@@ -326,6 +326,14 @@ pub fn iter_obligations<'a>(
     let votes = voter
         .into_iter()
         .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
+    let submit = voter
+        .filter(|_| {
+            !state.congress().agenda.is_empty()
+                && state.active_player() == actor
+                && !state.congress().submitted(actor)
+                && state.congress().pending(actor).next().is_none()
+        })
+        .map(|_| Obligation::SubmitCongress);
     let session = major
         .filter(|_| state.pending_capture().is_none())
         .and_then(|_| crate::diplomacy::sessions::obligation(state, actor));
@@ -339,6 +347,7 @@ pub fn iter_obligations<'a>(
         )
         .chain(escapes)
         .chain(votes)
+        .chain(submit)
         .chain(dedication)
         .chain(claims)
         .chain(choices)

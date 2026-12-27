@@ -57,7 +57,7 @@ pub enum DiplomacyOrder {
         kind: c6_state::diplomacy::PromiseKind,
         accept: bool,
     },
-    /// End the entire city-state levy early without refunding the fee.
+    /// Return the caller's levied units and reset the provider's counter.
     ReturnLevy {
         city_state: PlayerId,
     },
@@ -75,7 +75,7 @@ pub(in crate::engine) enum Plan {
     MakePeace(PlayerId),
     OfferPeace(diplomacy::deals::Plan),
     Levy(PlayerId, i64),
-    ReturnLevy(usize),
+    ReturnLevy(PlayerId),
     SendEnvoy(PlayerId),
 }
 
@@ -184,11 +184,12 @@ impl Simulator {
                     .map(|cost| Plan::Levy(*city_state, cost))
                     .map_err(|m| CommandError::Rule(m.into()))
             }
-            DiplomacyOrder::ReturnLevy { city_state } => {
-                diplomacy::levy::return_index(&self.state, actor, *city_state)
-                    .map(Plan::ReturnLevy)
-                    .ok_or_else(|| CommandError::Rule("no active levy to return".into()))
-            }
+            DiplomacyOrder::ReturnLevy { city_state } => self
+                .state
+                .players()
+                .get(*city_state)
+                .map(|_| Plan::ReturnLevy(*city_state))
+                .ok_or_else(|| CommandError::Rule("unknown levy subject".into())),
             DiplomacyOrder::SendEnvoy { city_state } => {
                 diplomacy::can_send_envoy(&self.state, actor, *city_state)
                     .map_err(|m| CommandError::Rule(m.into()))?;
@@ -292,9 +293,9 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::levy::apply(&self.rules, &mut world, actor, cs, cost);
             }
-            Plan::ReturnLevy(index) => {
+            Plan::ReturnLevy(subject) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::levy::recall(&self.rules, &mut world, index, None);
+                diplomacy::levy::return_units(&self.rules, &mut world, actor, subject);
             }
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

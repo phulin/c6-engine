@@ -36,7 +36,7 @@ fn step(sim: &Simulator, turn: u32) -> (Simulator, Vec<GameEvent>) {
     (sim, events)
 }
 
-fn ballot(kind: Kind, support: bool, votes: u8) -> Command {
+fn ballot(kind: Kind, support: bool, votes: u16) -> Command {
     Command::Vote(Vote {
         choice: Resolution {
             target: Competition(kind),
@@ -46,7 +46,7 @@ fn ballot(kind: Kind, support: bool, votes: u8) -> Command {
     })
 }
 
-fn vote_pair(kind: Kind, yes: u8, no: u8) -> Simulator {
+fn vote_pair(kind: Kind, yes: u16, no: u16) -> Simulator {
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         spawn(w, B, stock_rules().1.settler, 15);

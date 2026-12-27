@@ -429,7 +429,7 @@ fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
     assert!(sim.state().is_at_war(C, B));
     assert_eq!(sim.state().suzerain(C), Some(A));
     sim.execute(A, Command::ForceEndTurn).unwrap();
-    assert!(sim.validate(B, &give_back()).is_err());
+    sim.execute(B, give_back()).unwrap();
     let before = sim.state().players().get(B).unwrap().ages.era_score;
     sim.execute(
         B,
@@ -443,4 +443,40 @@ fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
         sim.state().players().get(B).unwrap().ages.era_score,
         before + 2
     );
+}
+
+#[test]
+fn return_checks_the_subject_id_and_resets_the_timer_independently_of_unit_flags() {
+    let (mut sim, ()) = setup(|w, _, _| {
+        spawn(w, C, stock_rules().1.warrior, 12);
+    });
+    let subject = |city_state| Command::Diplomacy(DiplomacyOrder::ReturnLevy { city_state });
+    assert!(sim.validate(A, &subject(PlayerId::NONE)).is_err());
+    for target in [A, B, C] {
+        sim.execute(A, subject(target)).unwrap();
+    }
+    sim.execute(A, borrow()).unwrap();
+    let first = sim.state().diplomacy().levies()[0].units[0];
+    sim.execute(A, Command::ForceEndTurn).unwrap();
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .can_return_levy(C)
+    );
+    sim.execute(B, give_back()).unwrap();
+    let mut s: GameState = bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_active_player(A);
+    spawn(&mut w, C, stock_rules().1.archer, 14);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.levy_turns_remaining(C), None);
+    assert!(v.can_levy(C));
+    assert!(sim.state().diplomacy().is_levied(first));
+    assert_eq!(sim.state().units().get(first).unwrap().owner, A);
+    sim.execute(A, borrow()).unwrap();
+    sim.execute(A, give_back()).unwrap();
+    assert!(sim.state().diplomacy().levies().is_empty());
+    assert_eq!(sim.state().players().get(C).unwrap().units.len(), 2);
 }

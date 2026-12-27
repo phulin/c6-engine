@@ -547,3 +547,6 @@ fn world_games_expiry_clears_active_waiting_and_suspended_work_before_the_next_v
         assert!(economy::can_produce(sim.rules(), s, id, item).is_err());
     }
 }
+
+#[path = "sessions/operations.rs"]
+mod operations;

@@ -5,6 +5,8 @@ mod ballots;
 pub(crate) mod competitions;
 mod effects;
 pub mod emergency;
+pub(crate) mod operations;
+pub use operations::Order;
 mod rewards;
 mod targets;
 use crate::GameEvent;
@@ -13,6 +15,22 @@ use c6_rules::{CompiledRules, Era};
 use c6_state::congress::{Issue, Resolution, Vote};
 use c6_state::{GameState, PlayerKind, WorldMut};
 pub use targets::choices;
+
+/// A resolution's target can still be changed after voting.
+pub fn selections(
+    r: &CompiledRules,
+    s: &GameState,
+    id: PlayerId,
+    issue: Issue,
+) -> Vec<c6_state::congress::Target> {
+    if !major(s, id)
+        || matches!(issue, Issue::Emergency(_) | Issue::Competition(_))
+        || !s.congress().agenda.contains(&issue)
+    {
+        return vec![];
+    }
+    targets::available(r, s, id, issue)
+}
 
 pub const INTERVAL: u32 = 30;
 
@@ -75,7 +93,15 @@ pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     let cost = vote.cost(world.state().game_speed());
     *world.player_mut(actor).unwrap().diplomatic_favor_mut() -= cost;
-    world.edit_congress(|session| session.ballots.push((actor, vote)));
+    let turn = world.state().turn();
+    world.edit_congress(|session| {
+        session.set_ballot(actor, vote);
+        if session.pending(actor).next().is_none() {
+            let d = session.delegate_mut(actor);
+            d.submitted = true;
+            d.completed = Some(turn);
+        }
+    });
 }
 
 pub(crate) fn resolve(
@@ -85,9 +111,14 @@ pub(crate) fn resolve(
 ) {
     let speed = world.state().game_speed();
     let mut ballots = Vec::new();
+    world.edit_congress(|session| std::mem::swap(&mut ballots, &mut session.ballots));
+    operations::defaults(rules, world.state(), &mut ballots);
     let mut agenda = Vec::new();
     world.edit_congress(|session| {
-        std::mem::swap(&mut ballots, &mut session.ballots);
+        session.selections.clear();
+        for (_, d) in &mut session.delegates {
+            d.submitted = false;
+        }
         std::mem::swap(&mut agenda, &mut session.agenda);
     });
     ballots.retain(|(id, _)| major(world.state(), *id));
@@ -185,9 +216,14 @@ pub(crate) fn advance_with_rules(
         // DoTurn selects just one segment. Once a special vote finishes,
         // an overdue ordinary session waits for the following world turn.
         || world.state().congress().last_special_session == Some(turn)
-        || emergency::open(world, events)
-        || turn < world.state().congress().next_session.max(interval)
     {
+        return;
+    }
+    if emergency::open(world, events) {
+        store_favor(world);
+        return;
+    }
+    if turn < world.state().congress().next_session.max(interval) {
         return;
     }
     let mut selection = agenda::select(rules, world);
@@ -206,5 +242,21 @@ pub(crate) fn advance_with_rules(
         session.next_session = turn + interval;
         session.agenda = selection;
     });
+    store_favor(world);
     events.push(GameEvent::CongressOpened);
+}
+
+fn store_favor(w: &mut WorldMut<'_>) {
+    let balances: Vec<_> = w
+        .state()
+        .players()
+        .iter()
+        .filter(|(id, _)| major(w.state(), *id))
+        .map(|(id, p)| (id, p.diplomatic_favor))
+        .collect();
+    w.edit_congress(|c| {
+        for (id, favor) in balances {
+            c.delegate_mut(id).entering_favor = favor;
+        }
+    });
 }

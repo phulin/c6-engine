@@ -39,7 +39,7 @@ pub fn cost(
             .diplomacy()
             .levies()
             .iter()
-            .any(|l| l.city_state == city_state)
+            .any(|l| l.counter_active && l.city_state == city_state)
     {
         return None;
     }
@@ -88,23 +88,38 @@ pub fn prepare(
     Ok(cost)
 }
 
-/// The provider's active counter survives the loss of the last soldier.
-/// Only its commander may reset it, even with no survivors to transfer.
+/// The UI offers early return for the commander's active counter.
 pub fn contract(state: &GameState, commander: PlayerId, city_state: PlayerId) -> Option<&Levy> {
-    let index = return_index(state, commander, city_state)?;
-    Some(&state.diplomacy().levies()[index])
-}
-
-pub(crate) fn return_index(
-    state: &GameState,
-    commander: PlayerId,
-    city_state: PlayerId,
-) -> Option<usize> {
     state
         .diplomacy()
         .levies()
         .iter()
-        .position(|l| l.commander == commander && l.city_state == city_state)
+        .find(|l| l.counter_active && l.commander == commander && l.city_state == city_state)
+}
+
+/// ReturnLeviedMilitary scans the caller's own units independently of
+/// ResetLevyTurnCounter, which operates on the subject even for an empty scan.
+pub(crate) fn return_units(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    subject: PlayerId,
+) {
+    let mut cohort = Vec::new();
+    for i in (0..world.state().diplomacy().levies().len()).rev() {
+        let l = &world.state().diplomacy().levies()[i];
+        if l.city_state != subject {
+            continue;
+        }
+        if l.commander == actor {
+            cohort.extend(world.remove_levy(i).units);
+        } else if l.counter_active {
+            world.reset_levy_counter(i);
+        }
+    }
+    if !cohort.is_empty() {
+        transfer(rules, world, actor, subject, &cohort, None);
+    }
 }
 
 pub(crate) fn apply(
@@ -128,6 +143,7 @@ pub(crate) fn apply(
         .turn()
         .saturating_add(duration - u32::from(commander.index() < city_state.index()));
     world.add_levy(Levy {
+        counter_active: true,
         commander,
         city_state,
         units,
@@ -143,31 +159,49 @@ pub(crate) fn recall(
     destroyed: Option<PlayerId>,
 ) {
     let levy = world.remove_levy(index);
-    let living = destroyed != Some(levy.city_state)
+    transfer(
+        rules,
+        world,
+        levy.commander,
+        levy.city_state,
+        &levy.units,
+        destroyed,
+    );
+}
+
+fn transfer(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    commander: PlayerId,
+    provider: PlayerId,
+    cohort: &[UnitId],
+    destroyed: Option<PlayerId>,
+) {
+    let living = destroyed != Some(provider)
         && world
             .state()
             .players()
-            .get(levy.city_state)
+            .get(provider)
             .is_some_and(|p| p.alive);
     // A mid-levy upgrade changes the unit list order. Return survivors in
     // their current order so carrier/cargo interactions match acquisition.
     let units: Vec<_> = world
         .state()
         .players()
-        .get(levy.commander)
+        .get(commander)
         .into_iter()
         .flat_map(|p| p.units_in_slot_order())
-        .filter(|id| levy.units.contains(id))
+        .filter(|id| cohort.contains(id))
         .collect();
     for id in units {
         if world
             .state()
             .units()
             .get(id)
-            .is_some_and(|u| u.owner == levy.commander)
+            .is_some_and(|u| u.owner == commander)
         {
             if living {
-                change(rules, world, id, levy.city_state, Source::Recall);
+                change(rules, world, id, provider, Source::Recall);
             } else {
                 world.delay_unit_death(id);
             }
@@ -190,25 +224,28 @@ pub fn settle(world: &mut WorldMut<'_>) {
 pub(crate) fn settle_with_rules(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     for i in (0..world.state().diplomacy().levies().len()).rev() {
         let state = world.state();
-        let l = &state.diplomacy().levies()[i];
-        if l.expires < state.turn()
-            || state.is_at_war(l.commander, l.city_state)
-            || state.suzerain(l.city_state) != Some(l.commander)
-            || !state.players().get(l.city_state).is_some_and(|p| p.alive)
+        let Some(l) = state.diplomacy().levies().get(i) else {
+            continue;
+        };
+        if l.counter_active
+            && (l.expires < state.turn()
+                || state.is_at_war(l.commander, l.city_state)
+                || state.suzerain(l.city_state) != Some(l.commander)
+                || !state.players().get(l.city_state).is_some_and(|p| p.alive))
         {
-            recall(rules, world, i, None);
+            return_units(rules, world, l.commander, l.city_state);
         }
     }
 }
 
 pub(super) fn provider_turn(rules: &CompiledRules, w: &mut WorldMut<'_>, provider: PlayerId) {
     let s = w.state();
-    if let Some(index) = s
+    if let Some(levy) = s
         .diplomacy()
         .levies()
         .iter()
-        .position(|l| l.city_state == provider && l.expires <= s.turn())
+        .find(|l| l.counter_active && l.city_state == provider && l.expires <= s.turn())
     {
-        recall(rules, w, index, None);
+        return_units(rules, w, levy.commander, provider);
     }
 }

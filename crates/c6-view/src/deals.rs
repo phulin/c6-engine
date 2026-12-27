@@ -219,7 +219,7 @@ impl<'a> PlayerView<'a> {
     fn can_reply(&self) -> bool {
         self.state.phase() != c6_state::Phase::Finished
             && self.state.pending_capture().is_none()
-            && self.state.congress().pending(self.actor).next().is_none()
+            && self.state.congress().agenda.is_empty()
     }
 
     /// Only the human can see the current selections. No hidden city

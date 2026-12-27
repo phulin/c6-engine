@@ -6,7 +6,7 @@ use c6_state::{
     congress::{Target, UnitCost, WorkObject},
 };
 
-fn vote(target: Target, support: bool, votes: u8) -> Command {
+fn vote(target: Target, support: bool, votes: u16) -> Command {
     Command::Vote(Vote {
         choice: Resolution { target, support },
         votes,

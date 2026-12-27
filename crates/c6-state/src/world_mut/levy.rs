@@ -13,6 +13,23 @@ impl WorldMut<'_> {
                 });
             }
         }
+        self.state
+            .diplomacy
+            .levies
+            .retain(|l| l.counter_active || !l.units.is_empty());
+    }
+
+    pub fn reset_levy_counter(&mut self, index: usize) {
+        let levy = &mut self.state.diplomacy.levies[index];
+        if levy.units.is_empty() {
+            self.remove_levy(index);
+        } else {
+            levy.counter_active = false;
+            self.deltas.push(Delta::DiplomacyChanged {
+                a: levy.commander,
+                b: levy.city_state,
+            });
+        }
     }
 
     pub fn add_levy(&mut self, levy: crate::diplomacy::Levy) {

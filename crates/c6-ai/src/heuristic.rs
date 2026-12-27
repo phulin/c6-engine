@@ -50,6 +50,9 @@ impl Policy for HeuristicPolicy {
                         return Command::Espionage(c6_sim::espionage::Order::Escape { spy, route });
                     }
                 }
+                Obligation::SubmitCongress => {
+                    return Command::Congress(c6_sim::CongressOrder::SubmitTurn);
+                }
                 Obligation::Vote(issue) => {
                     use c6_state::congress::{Issue, Resolution, Target, Vote};
                     let choices = view.congress_targets(issue);

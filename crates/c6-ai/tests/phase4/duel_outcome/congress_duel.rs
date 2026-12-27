@@ -46,7 +46,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
     assert_eq!(favor(w.state(), A), 0);
 }
 
-fn votes(target: Target, support: bool, votes: u8) -> Command {
+fn votes(target: Target, support: bool, votes: u16) -> Command {
     Command::Vote(Vote {
         choice: Resolution { target, support },
         votes,

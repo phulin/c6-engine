@@ -29,10 +29,21 @@ impl Simulator {
             return Err(CommandError::PlayerEliminated);
         }
 
-        if !matches!(command, Command::Vote(_))
-            && let Some(issue) = self.state.congress().pending(actor).next()
+        let congress = self.state.congress();
+        if !congress.agenda.is_empty()
+            && !matches!(command, Command::Vote(_) | Command::Congress(_))
         {
-            return Err(CommandError::PendingObligation(Obligation::Vote(issue)));
+            if congress.submitted(actor) {
+                if matches!(command, Command::EndTurn | Command::ForceEndTurn) {
+                    return Ok(Plan::EndCongress);
+                }
+                return Err(CommandError::Rule("Congress is in session".into()));
+            }
+            let required = congress
+                .pending(actor)
+                .next()
+                .map_or(Obligation::SubmitCongress, Obligation::Vote);
+            return Err(CommandError::PendingObligation(required));
         }
         if let Some(capture) = self.state.pending_capture()
             && !matches!(
@@ -85,6 +96,11 @@ impl Simulator {
                 progression::works::validate(&self.rules, &self.state, actor, *order)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::GreatWork(*order))
+            }
+            Command::Congress(order) => {
+                diplomacy::congress::operations::prepare(&self.rules, &self.state, actor, *order)
+                    .map(Plan::Congress)
+                    .map_err(|m| CommandError::Rule(m.into()))
             }
             Command::Vote(vote) => {
                 diplomacy::congress::validate_with_rules(&self.rules, &self.state, actor, *vote)

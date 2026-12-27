@@ -27,7 +27,7 @@ fn contract() -> Simulator {
     assert!(v.can_levy(BOLOGNA));
     assert_eq!(v.levy_cost(BOLOGNA), Some(8_000));
     assert!(!v.can_return_levy(BOLOGNA));
-    assert!(sim.validate(QIN, &RETURN).is_err());
+    assert!(sim.validate(QIN, &RETURN).is_ok());
     replay(&mut sim, HIRE);
     let v = view(&sim, QIN);
     assert!(v.can_return_levy(BOLOGNA));
@@ -59,7 +59,7 @@ fn early_return_and_rehire_charge_twice_and_pay_one_training_quest() {
         assert_eq!(sim.validate(QIN, &HIRE).is_ok(), v.can_levy(BOLOGNA));
         assert!(army.iter().all(|&id| sim.state().units().get(id).is_none()));
         let saved = sim.snapshot();
-        assert!(sim.execute(QIN, RETURN).is_err());
+        replay(&mut sim, RETURN);
         assert_eq!(sim.state(), &saved);
         if gold == 8_001 {
             replay(&mut sim, HIRE);

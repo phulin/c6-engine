@@ -16,7 +16,7 @@ fn resume(sim: Simulator) -> Simulator {
     replay.sim
 }
 
-fn vote(sim: &mut Simulator, actor: PlayerId, issue: Issue, support: bool, votes: u8) {
+fn vote(sim: &mut Simulator, actor: PlayerId, issue: Issue, support: bool, votes: u16) {
     let view = PlayerView::from_simulator(sim, actor).unwrap();
     let choices: Vec<_> = view.iter_congress_votes(issue).collect();
     for &v in &choices {
@@ -57,7 +57,7 @@ fn athletes(sim: &Simulator) -> ProductionItem {
     )
 }
 
-fn games_vote(a: (bool, u8), b: (bool, u8)) -> Simulator {
+fn games_vote(a: (bool, u16), b: (bool, u16)) -> Simulator {
     let mut sim = games();
     let issue = Issue::Competition(Kind::WorldGames);
     let agenda = sim.state().congress().agenda.clone();

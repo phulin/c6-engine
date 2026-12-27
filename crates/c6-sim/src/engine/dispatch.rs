@@ -74,6 +74,14 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 progression::works::apply(&self.rules, &mut world, order);
             }
+            Plan::Congress(op) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::congress::operations::apply(&mut world, actor, op, &mut events);
+            }
+            Plan::EndCongress => {
+                self.continue_session(&mut events);
+                return Ok(CommandReport { events });
+            }
             Plan::Vote(vote) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::congress::cast(&mut world, actor, vote);
