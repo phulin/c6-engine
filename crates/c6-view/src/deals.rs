@@ -70,12 +70,28 @@ impl<'a> PlayerView<'a> {
         diplomacy::conquest::peace_terms(self.state, self.actor, other)
     }
 
+    /// Current negotiations and enacted agreements. War cancels access
+    /// immediately. Unswept payments are listed separately.
     pub fn iter_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
-        self.state
-            .diplomacy()
-            .deals()
-            .iter()
-            .filter(|d| d.partner(self.actor).is_some())
+        self.state.diplomacy().deals().iter().filter(|d| {
+            d.partner(self.actor).is_some() && !(d.active && self.state.is_at_war(d.from, d.to))
+        })
+    }
+
+    /// War-expired items still registered for the next treasury sweep.
+    pub fn cancelled_deals(&self) -> impl Iterator<Item = &'a c6_state::diplomacy::Deal> + '_ {
+        self.state.diplomacy().deals().iter().filter(|d| {
+            d.active && d.partner(self.actor).is_some() && self.state.is_at_war(d.from, d.to)
+        })
+    }
+
+    /// Quote an offer, counteroffer or demand with the city's linked
+    /// resources, works and ownership generation before committing.
+    pub fn preview_deal(
+        &self,
+        order: diplomacy::deals::Order,
+    ) -> Option<c6_state::diplomacy::Deal> {
+        diplomacy::deals::proposal(self.rules, self.stock_ids, self.state, self.actor, order)
     }
 
     /// Checks a complete order, including locked city items and the current

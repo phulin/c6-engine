@@ -31,6 +31,7 @@ impl Ledger {
         w: &mut WorldMut<'_>,
         d: &Deal,
         from: PlayerId,
+        kind: Exchange,
         item: Item,
     ) {
         let to = d.partner(from).unwrap();
@@ -87,13 +88,29 @@ impl Ledger {
                     Item::Resource(k, n) => p.resources.push((k, n)),
                     _ => unreachable!(),
                 };
+                // The first surviving item is the sole reneging signal.
+                // Preserve custom insertion order even after instant items vanish.
+                let custom = d.terms.exchange_order.iter().any(|k| {
+                    matches!(
+                        k,
+                        Exchange::GiveGoldPerTurn
+                            | Exchange::RequestGoldPerTurn
+                            | Exchange::GiveResource
+                            | Exchange::RequestResource
+                            | Exchange::GiveOpenBorders
+                            | Exchange::RequestOpenBorders
+                    )
+                });
                 if let Some(index) = *index {
-                    w.edit_deal_payment(index, from, append);
+                    w.append_deal_item(index, from, custom.then_some(kind), append);
                 } else {
                     let mut terms = Terms {
                         demand: d.terms.demand,
                         ..Default::default()
                     };
+                    if custom {
+                        terms.exchange_order.push(kind);
+                    }
                     append(if from == d.from {
                         &mut terms.give
                     } else {

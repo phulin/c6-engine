@@ -171,6 +171,9 @@ fn pillage_removes_new_supply_but_existing_imports_continue_until_war_or_expirat
         Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
     )
     .unwrap();
+    assert_eq!(supply(&war, B, ids.diamonds).imported, 1);
+    assert_eq!(lux(&war, B), 1);
+    war.execute(A, Command::ForceEndTurn).unwrap();
     for end in [war, boundary(&sim, 31)] {
         assert_eq!(supply(&end, A, ids.diamonds), Supply::default());
         assert_eq!((lux(&end, A), lux(&end, B)), (0, 0));

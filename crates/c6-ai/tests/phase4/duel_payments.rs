@@ -188,13 +188,27 @@ fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_i
     )
     .unwrap();
     assert_eq!(view(&war, B).iter_deals().count(), 0);
+    // Access and working deals close on declaration. The registered
+    // accounts still participate in the very next tax, even after restore.
+    assert_eq!(view(&war, A).cancelled_deals().count(), 1);
+    assert_eq!(view(&war, B).luxury_supply(i.silk).unwrap().available(), 0);
+    let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
+    let mut restored = edit(&war, |_| {});
+    let report = war.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(report, restored.execute(A, Command::EndTurn).unwrap());
+    assert_eq!(war.state(), restored.state());
+    assert_eq!(view(&war, B).player().gold, expected);
+    assert_eq!(view(&war, B).cancelled_deals().count(), 0);
     assert_eq!(view(&war, B).luxury_supply(i.silk).unwrap().available(), 1);
     assert_eq!(view(&war, A).player().strategic_amount(i.iron), 4);
-    let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
-    assert_eq!(
-        view(&sim, B).gold_budget().income,
-        view(&war, B).gold_budget().income + 200
-    );
+    assert_eq!(view(&war, A).gold_budget().outgoing, 0);
+    assert!(report.events.iter().any(|e| matches!(
+        e,
+        GameEvent::DealChanged {
+            status: deals::Status::Expired,
+            ..
+        }
+    )));
     sim.execute(A, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, B).player().gold, expected);
 }

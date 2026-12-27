@@ -402,7 +402,11 @@ impl DiplomacyMatrix {
         let mut friendship = self.get(a, b).permanent_alliance;
         let mut ab = false;
         let mut ba = false;
-        for deal in self.deals.iter().filter(|d| d.active && d.between(a, b)) {
+        for deal in self
+            .deals
+            .iter()
+            .filter(|d| d.active && d.between(a, b) && !self.at_war(a, b))
+        {
             let t = &deal.terms;
             alliance = alliance.or(t.alliance);
             friendship |= t.friendship;
@@ -621,7 +625,13 @@ impl DiplomacyMatrix {
             self.cells[ba].open_borders = false;
             self.cells[ab].friendship = false;
             self.cells[ba].friendship = false;
-            self.deals.retain(|deal| !deal.between(a, b));
+            // Working offers close with the session. Enacted items remain
+            // registered in both treasuries and resource accounts until
+            // Deal::Manager sweeps them after taxation or a new enactment.
+            self.deals.retain(|deal| {
+                !deal.between(a, b)
+                    || (deal.active && !deal.terms.friendship && deal.terms.alliance.is_none())
+            });
             self.cells[ab].alliance_kind = None;
             self.cells[ba].alliance_kind = None;
             self.cells[ab].alliance = false;

@@ -154,12 +154,37 @@ pub fn can_order(
     actor: PlayerId,
     order: Order,
 ) -> bool {
-    (s.active_player() == actor || order.is_reply())
+    checked_order(rules, ids, s, actor, order).is_some()
+}
+
+/// Preview the exact working deal including its locked items. Replies
+/// that close or enact the proposal have no new working deal.
+pub fn proposal(
+    rules: &CompiledRules,
+    ids: StockIds,
+    s: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> Option<Deal> {
+    checked_order(rules, ids, s, actor, order)
+        .filter(|plan| matches!(plan.status, Status::Proposed | Status::Countered))
+        .map(|plan| plan.deal)
+}
+
+fn checked_order(
+    rules: &CompiledRules,
+    ids: StockIds,
+    s: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> Option<Plan> {
+    ((s.active_player() == actor || order.is_reply())
         && s.phase() != c6_state::Phase::Finished
         && s.players().get(actor).is_some_and(|p| p.alive)
         && s.pending_capture().is_none()
-        && s.congress().pending(actor).next().is_none()
-        && prepare(rules, ids, s, actor, order).is_ok()
+        && s.congress().pending(actor).next().is_none())
+    .then(|| prepare(rules, ids, s, actor, order).ok())
+    .flatten()
 }
 
 pub fn can_offer_treaty(
@@ -462,6 +487,11 @@ pub(crate) fn apply(
             // OnDealEnacted follows the last item's PostEnact.
             super::congress::emergency::gift(world, &d);
             notify(world, Gossip::Deal, from, Some(to));
+            if !d.terms.friendship {
+                // EnactWorkingDeal also invokes the global cleanup. This
+                // path does not run the participant's DoTurn listeners.
+                expire(rules, world, events, Sweep::Enacted);
+            }
             if d.terms.demand {
                 let mut h = world.state().diplomacy().get(to, from).history;
                 h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
@@ -521,8 +551,42 @@ pub(crate) fn forecast_after_tax(
 #[derive(Clone, Copy)]
 enum Sweep {
     Round,
+    Enacted,
     AfterTax,
     Forecast(PlayerId),
+}
+
+// RemoveExpiredItems signals the first expired item only. Standalone
+// removal by the global manager destroys the items without this signal.
+fn reneged(world: &mut WorldMut<'_>, index: usize) {
+    use super::intelligence::gossip::{Gossip, notify};
+    use c6_state::diplomacy::Exchange;
+    let s = world.state();
+    let d = &s.diplomacy().deals()[index];
+    let (a, b) = if s.diplomacy().get(d.from, d.to).initiated_war.is_some() {
+        (d.from, d.to)
+    } else {
+        (d.to, d.from)
+    };
+    let first = super::assets::ordered_items(&d.terms)
+        .ok()
+        .and_then(|items| items.first().copied());
+    let amount = match first {
+        Some((Exchange::GiveGoldPerTurn, _)) if a == d.from => d.terms.give.gold_per_turn,
+        Some((Exchange::RequestGoldPerTurn, _)) if a == d.to => d.terms.request.gold_per_turn,
+        _ => 0,
+    };
+    if amount > 0 {
+        super::congress::emergency::renege(world, a, b, amount);
+    }
+    if world
+        .state()
+        .players()
+        .get(a)
+        .is_some_and(|p| p.kind == PlayerKind::Major)
+    {
+        notify(world, Gossip::Renege, a, Some(b));
+    }
 }
 
 fn expire(
@@ -531,14 +595,17 @@ fn expire(
     events: &mut Vec<GameEvent>,
     sweep: Sweep,
 ) -> bool {
-    let after_tax = !matches!(sweep, Sweep::Round);
+    let manager = !matches!(sweep, Sweep::Round);
     let mut changed = false;
     // The manager walks deals in insertion order. Removing one shifts
     // the next deal into the same slot.
     let mut i = 0;
     while let Some(d) = world.state().diplomacy().deals().get(i) {
+        let war = d.active && world.state().diplomacy().at_war(d.from, d.to);
         if let Sweep::Forecast(actor) = sweep
-            && (!d.active || d.partner(actor).is_none() || d.expires > world.state().turn())
+            && (!d.active
+                || d.partner(actor).is_none()
+                || (!war && d.expires > world.state().turn()))
         {
             i += 1;
             continue;
@@ -553,13 +620,13 @@ fn expire(
         // DiplomaticRelations only checks friendship and alliance clocks
         // for living majors, before activation. The item manager continues
         // to service dated payments and access even after a peaceful defeat.
-        if treaty {
+        if treaty || (matches!(sweep, Sweep::Enacted) && !d.active) {
             i += 1;
             continue;
         }
         let valid = matches!(sweep, Sweep::Forecast(_))
             || super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
-        let due = world.state().turn() == expires && (!d.active || after_tax);
+        let due = (world.state().turn() == expires || war) && (!d.active || manager);
         if !valid || world.state().turn() > expires || due {
             let luxury = d.active
                 && (!d.terms.give.resources.is_empty() || !d.terms.request.resources.is_empty());
@@ -573,13 +640,22 @@ fn expire(
                 }
                 continue;
             }
+            if war {
+                if matches!(sweep, Sweep::AfterTax)
+                    && d.partner(world.state().active_player()).is_some()
+                {
+                    reneged(world, i);
+                }
+                // War already displaced both parties and closed access.
+                // Repeating the expulsion would move invading units again.
+            }
             let mut access = [(from, to, give), (to, from, request)];
             // Deal::DoTurn instead revokes the activating player's outgoing
             // items before removing the remaining expired items.
             if world.state().active_player() == to {
                 access.swap(0, 1);
             }
-            if give && request {
+            if !war && give && request {
                 let (host, guest, _) = access[0];
                 world.edit_deal_payment(i, host, |p| p.open_borders = false);
                 crate::movement::borders::closed(rules, world, host, guest);
@@ -592,7 +668,7 @@ fn expire(
                     crate::economy::allocate_luxuries(rules, world, id);
                 }
             }
-            if valid {
+            if valid && !war {
                 for (host, guest, was_granted) in access {
                     if was_granted {
                         crate::movement::borders::closed(rules, world, host, guest);

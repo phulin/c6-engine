@@ -802,7 +802,18 @@ impl<'a> WorldMut<'a> {
         payer: PlayerId,
         edit: impl FnOnce(&mut crate::diplomacy::Payment),
     ) {
+        self.append_deal_item(index, payer, None, edit);
+    }
+
+    pub fn append_deal_item(
+        &mut self,
+        index: usize,
+        payer: PlayerId,
+        kind: Option<crate::diplomacy::Exchange>,
+        edit: impl FnOnce(&mut crate::diplomacy::Payment),
+    ) {
         let d = &mut self.state.diplomacy.deals[index];
+        d.terms.exchange_order.extend(kind);
         let (a, b) = (d.from, d.to);
         assert!(d.active && (payer == a || payer == b));
         edit(if payer == a {

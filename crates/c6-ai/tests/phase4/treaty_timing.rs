@@ -396,3 +396,181 @@ fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry(
     }
     assert!(sim.state().diplomacy().deals().is_empty());
 }
+
+#[test]
+fn locked_stock_moves_in_city_item_order_even_when_the_direct_payments_are_empty() {
+    let (rules, ids) = stock_rules();
+    let rate = rules.resource(ids.iron).extraction;
+    for first in [A, B] {
+        let (mut sim, (a, b)) = partners(|w| {
+            let a = found(w, A, 8);
+            let b = found(w, B, 13);
+            for (owner, x) in [(A, 8), (B, 13)] {
+                w.set_resource(plot(x), ids.iron);
+                w.player_mut(owner).unwrap().insert_tech(ids.bronze_working);
+            }
+            (a, b)
+        });
+        let cities = if first == A { [a, b] } else { [b, a] };
+        let order = Offer {
+            to: B,
+            terms: Terms {
+                give: city_payment(a),
+                request: city_payment(b),
+                exchange_order: if first == A {
+                    vec![GiveCity, RequestCity]
+                } else {
+                    vec![RequestCity, GiveCity]
+                },
+                ..Default::default()
+            },
+        };
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let preview = view.preview_deal(order.clone()).unwrap();
+        assert_eq!(
+            preview
+                .terms
+                .attachments
+                .iter()
+                .filter_map(|a| match a {
+                    Attachment::Resource { city, .. } => Some(*city),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            cities
+        );
+        assert_eq!(view.iter_deals().count(), 0);
+        replay(&mut sim, A, Command::Deal(order));
+        assert_eq!(*incoming(&sim, B), preview);
+        replay(
+            &mut sim,
+            B,
+            Command::Deal(AcceptOffer {
+                proposal: Box::new(preview),
+            }),
+        );
+        // Each debit clamps at zero. The first recipient can fund
+        // the second shipment using stock just delivered by the first.
+        for id in [A, B] {
+            assert_eq!(
+                sim.state()
+                    .players()
+                    .get(id)
+                    .unwrap()
+                    .strategic_amount(ids.iron),
+                if first == id { rate } else { 0 }
+            );
+        }
+        assert_eq!(sim.state().cities().get(a).unwrap().owner, B);
+        assert_eq!(sim.state().cities().get(b).unwrap().owner, A);
+    }
+}
+
+#[test]
+fn default_cession_visits_initiator_then_recipient_in_local_acquisition_order() {
+    let (sim, cities) = partners(|w| {
+        let b = found(w, A, 7);
+        let last = found(w, B, 11);
+        let first = found(w, B, 15);
+        w.set_war(A, B, true);
+        for (id, owner, previous) in [(b, B, A), (first, A, B), (last, A, B)] {
+            w.transfer_city(id, owner);
+            w.edit_city(id, |c| {
+                c.occupied = true;
+                c.owner_before_occupation = Some(previous);
+                c.occupation_grievances = vec![(previous, 20)];
+            });
+        }
+        [first, last, b]
+    });
+    let mut sim = reload(&sim, A, 11);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    let terms = view.peace_terms(B).unwrap();
+    let items = terms.peace.as_ref().unwrap();
+    assert_eq!(items.iter().map(|i| i.city).collect::<Vec<_>>(), cities);
+    let mut invalid = terms.clone();
+    invalid.peace.as_mut().unwrap().pop();
+    assert!(
+        view.preview_deal(Offer {
+            to: B,
+            terms: invalid
+        })
+        .is_none()
+    );
+    let expected = view.preview_deal(Offer { to: B, terms }).unwrap();
+    replay(
+        &mut sim,
+        A,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::MakePeace { target: B }),
+    );
+    assert_eq!(expected, *incoming(&sim, B));
+    replay(&mut sim, B, accept(A));
+    for id in cities {
+        assert!(!sim.state().cities().get(id).unwrap().occupied);
+    }
+    assert_eq!(sim.state().diplomacy().get(A, B).peace_until, 21);
+}
+
+#[test]
+fn cancellation_keeps_only_the_recurring_order_and_never_reopens_access() {
+    let i = stock_rules().1;
+    let (mut sim, ()) = partners(|w| {
+        w.player_mut(A)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((i.silk, 1))
+    });
+    let give = Payment {
+        gold: 3,
+        resources: vec![(i.silk, 1)],
+        open_borders: true,
+        gold_per_turn: 1,
+        ..Default::default()
+    };
+    let request = Payment {
+        gold_per_turn: 2,
+        open_borders: true,
+        ..Default::default()
+    };
+    negotiate(
+        &mut sim,
+        Terms {
+            give,
+            request,
+            exchange_order: vec![
+                GiveGold,
+                RequestOpenBorders,
+                RequestGoldPerTurn,
+                GiveResource,
+                GiveGoldPerTurn,
+                GiveOpenBorders,
+            ],
+            ..Default::default()
+        },
+    );
+    replay(
+        &mut sim,
+        B,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::DeclareWar { target: A }),
+    );
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(
+        v.cancelled_deals().next().unwrap().terms.exchange_order,
+        [
+            RequestOpenBorders,
+            RequestGoldPerTurn,
+            GiveResource,
+            GiveGoldPerTurn,
+            GiveOpenBorders
+        ]
+    );
+    assert!(!v.relation(B).unwrap().open_borders);
+    let before = v.player().gold;
+    let net = v.gold_budget().net();
+    replay(&mut sim, B, Command::ForceEndTurn);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.player().gold, before + net);
+    assert_eq!(v.gold_budget().outgoing, 0);
+    assert_eq!(v.cancelled_deals().count(), 0);
+    assert!(!v.relation(B).unwrap().open_borders);
+}

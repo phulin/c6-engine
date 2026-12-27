@@ -273,10 +273,13 @@ pub fn peace_terms(s: &GameState, a: PlayerId, b: PlayerId) -> Option<Terms> {
     if s.players().get(b)?.kind != PlayerKind::Major {
         return None;
     }
-    let cities = s
-        .cities()
-        .iter()
-        .filter_map(|(id, c)| {
+    // Agreements::MakeAssociated walks each occupier's local city
+    // list, starting with the initiator. Capture can recycle a city slot.
+    let cities = [a, b]
+        .into_iter()
+        .flat_map(|owner| s.players().get(owner).unwrap().cities_in_slot_order())
+        .filter_map(|id| {
+            let c = s.cities().get(id)?;
             occupied_by(c, a, b).then_some(CityTerm {
                 city: id,
                 occupier: c.owner,

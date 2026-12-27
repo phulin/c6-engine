@@ -585,25 +585,6 @@ pub(crate) fn gift(w: &mut WorldMut<'_>, d: &c6_state::diplomacy::Deal) {
     }
 }
 
-pub(crate) fn renege(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
-    if w.state().congress().emergencies.is_empty() {
-        return;
-    }
-    let amount: i32 = w
-        .state()
-        .diplomacy()
-        .deals()
-        .iter()
-        .filter(|d| d.active && d.between(a, b))
-        .map(|d| {
-            i32::from(if d.from == a {
-                d.terms.give.gold_per_turn
-            } else {
-                d.terms.request.gold_per_turn
-            })
-        })
-        .sum();
-    if amount > 0 {
-        credit(w, a, Some(b), 0, -amount);
-    }
+pub(crate) fn renege(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, amount: u16) {
+    credit(w, a, Some(b), 0, -i32::from(amount));
 }

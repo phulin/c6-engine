@@ -207,11 +207,17 @@ fn defending_ally_recalls_trade_and_cancels_only_opponent_agreements() {
     assert!(sim.state().diplomacy().has_open_borders(C, A));
     wars(&mut sim, B);
     let s = sim.state();
-    assert_eq!(s.diplomacy().deals().len(), 1);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(v.iter_deals().count(), 1);
+    assert_eq!(v.cancelled_deals().count(), 1);
+    assert!(v.cancelled_deals().next().unwrap().active);
     assert!(s.diplomacy().get(C, B).alliance);
     assert!(!s.diplomacy().has_open_borders(C, A));
     assert!(s.trade_routes().is_empty());
     assert_eq!(s.units().get(trader).unwrap().plot, plot(14));
+    sim.execute(A, Command::ForceEndTurn).unwrap();
+    assert_eq!(sim.state().diplomacy().deals().len(), 1);
+    assert!(sim.state().diplomacy().get(C, B).alliance);
 }
 
 #[test]

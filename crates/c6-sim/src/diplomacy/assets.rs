@@ -53,7 +53,7 @@ fn valid_city(s: &GameState, id: CityId, from: PlayerId) -> bool {
 }
 
 enum Step {
-    Item(PlayerId, Item),
+    Item(PlayerId, Exchange, Item),
     Work(PlayerId, WorkIdentity),
     City(CityId, PlayerId, PlayerId),
     Captive(PlayerId, PlayerId, u16),
@@ -82,84 +82,93 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
                 });
             }
         }
+    }
+    use Exchange::*;
+    for (kind, n) in ordered_items(t)? {
+        let (city, from, transfer) = match kind {
+            GiveCity => (t.give.cities[t.give.cities.len() - n], d.from, true),
+            RequestCity => (t.request.cities[t.request.cities.len() - n], d.to, true),
+            PeaceCity => {
+                let list = t.peace.as_ref().unwrap();
+                let term = list[list.len() - n];
+                (
+                    term.city,
+                    term.occupier,
+                    term.settlement == CitySettlement::Return,
+                )
+            }
+            _ => continue,
+        };
         let player = s.players().get(from).unwrap();
-        let settlements = t
-            .peace
-            .iter()
-            .flatten()
-            .filter(|i| i.occupier == from)
-            .map(|i| (i.city, i.settlement == CitySettlement::Return));
-        for (city, transfer) in p.cities.iter().map(|&id| (id, true)).chain(settlements) {
-            let c = s
-                .cities()
-                .get(city)
-                .filter(|c| c.owner == from)
-                .ok_or("invalid city")?;
-            t.attachments.push(Attachment::City {
-                city,
-                generation: c.ownership_generation,
-            });
-            // Cession keeps the existing owner and has no associated shipments.
-            if !transfer {
+        let c = s
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == from)
+            .ok_or("invalid city")?;
+        t.attachments.push(Attachment::City {
+            city,
+            generation: c.ownership_generation,
+        });
+        // Cession keeps the existing owner and has no associated shipments.
+        if !transfer {
+            continue;
+        }
+        for slot in works::receiving_slots(r, s, c) {
+            if let Some(work) = c
+                .works
+                .iter()
+                .find(|w| w.slot == slot)
+                .and_then(Work::identity)
+            {
+                t.attachments.push(Attachment::Work { city, work });
+            }
+        }
+        let b = s.board();
+        for &plot in &c.territory {
+            let Some(kind) = b.resource(plot) else {
+                continue;
+            };
+            let def = r.resource(kind);
+            if b.owner(plot) != Some(from)
+                || !s.sees_resource(player, def)
+                || !matches!(
+                    def.class,
+                    c6_rules::ResourceClass::Strategic | c6_rules::ResourceClass::Luxury
+                )
+            {
                 continue;
             }
-            for slot in works::receiving_slots(r, s, c) {
-                if let Some(work) = c
-                    .works
-                    .iter()
-                    .find(|w| w.slot == slot)
-                    .and_then(Work::identity)
-                {
-                    t.attachments.push(Attachment::Work { city, work });
-                }
+            let district = b
+                .district(plot)
+                .and_then(|i| s.districts().get(i))
+                .is_some_and(|x| x.completed && !x.pillaged);
+            if !district
+                && (b.improvement(plot) != Some(def.improvement_on(b.terrain(plot)))
+                    || b.is_improvement_pillaged(plot))
+            {
+                continue;
             }
-            let b = s.board();
-            for &plot in &c.territory {
-                let Some(kind) = b.resource(plot) else {
-                    continue;
-                };
-                let def = r.resource(kind);
-                if b.owner(plot) != Some(from)
-                    || !s.sees_resource(player, def)
-                    || !matches!(
-                        def.class,
-                        c6_rules::ResourceClass::Strategic | c6_rules::ResourceClass::Luxury
-                    )
-                {
-                    continue;
-                }
-                let district = b
-                    .district(plot)
-                    .and_then(|i| s.districts().get(i))
-                    .is_some_and(|x| x.completed && !x.pillaged);
-                if !district
-                    && (b.improvement(plot) != Some(def.improvement_on(b.terrain(plot)))
-                        || b.is_improvement_pillaged(plot))
-                {
-                    continue;
-                }
-                let n = if def.class == c6_rules::ResourceClass::Luxury {
-                    1
-                } else {
-                    def.extraction
-                };
-                let prior = t.attachments.iter_mut().find_map(|a| match a {
-                    Attachment::Resource {
-                        city: id,
-                        kind: k,
-                        amount,
-                    } if *id == city && *k == kind => Some(amount),
-                    _ => None,
+            let n = if def.class == c6_rules::ResourceClass::Luxury {
+                1
+            } else {
+                def.extraction
+            };
+            let prior = t.attachments.iter_mut().find_map(|a| match a {
+                Attachment::Resource {
+                    city: id,
+                    kind: k,
+                    amount,
+                } if *id == city && *k == kind => Some(amount),
+                _ => None,
+            });
+            if let Some(amount) = prior {
+                *amount += n;
+            } else {
+                t.attachments.push(Attachment::Resource {
+                    city,
+                    kind,
+                    amount: n,
                 });
-                if let Some(amount) = prior {
-                    *amount += n;
-                } else {
-                    t.attachments.push(Attachment::Resource {
-                        city,
-                        kind,
-                        amount: n,
-                    });
-                }
             }
         }
     }
@@ -320,6 +329,76 @@ fn check_slots(
     Ok(())
 }
 
+/// The item list determines both the order of the locked children added
+/// during negotiation and the order in which assets subsequently move.
+/// The count includes the current item and indexes its directional list.
+pub(super) fn ordered_items(t: &Terms) -> Result<Vec<(Exchange, usize)>, &'static str> {
+    use Exchange::*;
+    let mut lists = [
+        (GiveGold, usize::from(t.give.gold > 0)),
+        (GiveFavor, usize::from(t.give.favor > 0)),
+        (GiveResource, t.give.resources.len()),
+        (GiveGoldPerTurn, usize::from(t.give.gold_per_turn > 0)),
+        (RequestGold, usize::from(t.request.gold > 0)),
+        (RequestFavor, usize::from(t.request.favor > 0)),
+        (RequestResource, t.request.resources.len()),
+        (RequestGoldPerTurn, usize::from(t.request.gold_per_turn > 0)),
+        (GiveWork, t.give.works.len()),
+        (RequestWork, t.request.works.len()),
+        (GiveCity, t.give.cities.len()),
+        (GiveCaptive, t.give.captives.len()),
+        (RequestCity, t.request.cities.len()),
+        (RequestCaptive, t.request.captives.len()),
+        (PeaceCity, t.peace.as_ref().map_or(0, Vec::len)),
+        (GiveOpenBorders, usize::from(t.give.open_borders)),
+        (RequestOpenBorders, usize::from(t.request.open_borders)),
+        (Alliance, usize::from(t.alliance.is_some())),
+    ];
+    let count: usize = lists.iter().map(|&(_, n)| n).sum();
+    let physical = |kind: Exchange| {
+        matches!(
+            kind,
+            GiveWork
+                | RequestWork
+                | GiveCity
+                | RequestCity
+                | GiveCaptive
+                | RequestCaptive
+                | PeaceCity
+        )
+    };
+    let full_order = t.exchange_order.iter().any(|&kind| !physical(kind));
+    let ordered: usize = lists
+        .iter()
+        .filter(|(kind, _)| full_order || physical(*kind))
+        .map(|(_, n)| *n)
+        .sum();
+    if !t.exchange_order.is_empty() && ordered != t.exchange_order.len() {
+        return Err("incomplete exchange order");
+    }
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let mut result = Vec::with_capacity(count);
+    let mut order = t.exchange_order.iter();
+    for _ in 0..count {
+        let &(next, _) = lists.iter().find(|(_, n)| *n > 0).unwrap();
+        let selected = if full_order || physical(next) {
+            order.next().copied().unwrap_or(next)
+        } else {
+            next
+        };
+        let (kind, n) = lists
+            .iter_mut()
+            .find(|(k, n)| *n > 0 && *k == selected)
+            .ok_or("invalid exchange order")?;
+
+        result.push((*kind, *n));
+        *n -= 1;
+    }
+    Ok(result)
+}
+
 impl Plan {
     pub(super) fn prepare(
         r: &CompiledRules,
@@ -339,91 +418,34 @@ impl Plan {
         check_slots(r, s, d.to, &give, &take)?;
         check_slots(r, s, d.from, &take, &give)?;
         let mut plan = Self::default();
-        let mut lists = [
-            (GiveGold, usize::from(t.give.gold > 0)),
-            (GiveFavor, usize::from(t.give.favor > 0)),
-            (GiveResource, t.give.resources.len()),
-            (GiveGoldPerTurn, usize::from(t.give.gold_per_turn > 0)),
-            (RequestGold, usize::from(t.request.gold > 0)),
-            (RequestFavor, usize::from(t.request.favor > 0)),
-            (RequestResource, t.request.resources.len()),
-            (RequestGoldPerTurn, usize::from(t.request.gold_per_turn > 0)),
-            (GiveWork, give.works.len()),
-            (RequestWork, take.works.len()),
-            (GiveCity, t.give.cities.len()),
-            (GiveCaptive, give.prisoners.len()),
-            (RequestCity, t.request.cities.len()),
-            (RequestCaptive, take.prisoners.len()),
-            (PeaceCity, t.peace.as_ref().map_or(0, Vec::len)),
-            (GiveOpenBorders, usize::from(t.give.open_borders)),
-            (RequestOpenBorders, usize::from(t.request.open_borders)),
-            (Alliance, usize::from(t.alliance.is_some())),
-        ];
-        let count: usize = lists.iter().map(|&(_, n)| n).sum();
-        let physical = |kind: Exchange| {
-            matches!(
-                kind,
-                GiveWork
-                    | RequestWork
-                    | GiveCity
-                    | RequestCity
-                    | GiveCaptive
-                    | RequestCaptive
-                    | PeaceCity
-            )
-        };
-        let full_order = t.exchange_order.iter().any(|&kind| !physical(kind));
-        let ordered: usize = lists
-            .iter()
-            .filter(|(kind, _)| full_order || physical(*kind))
-            .map(|(_, n)| *n)
-            .sum();
-        if !t.exchange_order.is_empty() && ordered != t.exchange_order.len() {
-            return Err("incomplete exchange order");
-        }
-        if count == 0 {
-            return Ok(plan);
-        }
-        let mut order = t.exchange_order.iter();
-        for _ in 0..count {
-            let &(next, _) = lists.iter().find(|(_, n)| *n > 0).unwrap();
-            let selected = if full_order || physical(next) {
-                order.next().copied().unwrap_or(next)
-            } else {
-                next
-            };
-            let (kind, n) = lists
-                .iter_mut()
-                .find(|(k, n)| *n > 0 && *k == selected)
-                .ok_or("invalid exchange order")?;
+        for (kind, n) in ordered_items(t)? {
             let (from, to, p, out) = match kind {
                 GiveCity | GiveWork | GiveCaptive | GiveGold | GiveFavor | GiveResource
                 | GiveGoldPerTurn | GiveOpenBorders | Alliance => (d.from, d.to, &t.give, &give),
                 _ => (d.to, d.from, &t.request, &take),
             };
             let step = match kind {
-                GiveGold | RequestGold => Step::Item(from, Item::Gold(p.gold)),
-                GiveFavor | RequestFavor => Step::Item(from, Item::Favor(p.favor)),
+                GiveGold | RequestGold => Step::Item(from, kind, Item::Gold(p.gold)),
+                GiveFavor | RequestFavor => Step::Item(from, kind, Item::Favor(p.favor)),
                 GiveGoldPerTurn | RequestGoldPerTurn => {
-                    Step::Item(from, Item::Income(p.gold_per_turn))
+                    Step::Item(from, kind, Item::Income(p.gold_per_turn))
                 }
-                GiveOpenBorders | RequestOpenBorders => Step::Item(from, Item::Access),
-                Alliance => Step::Item(from, Item::Alliance),
+                GiveOpenBorders | RequestOpenBorders => Step::Item(from, kind, Item::Access),
+                Alliance => Step::Item(from, kind, Item::Alliance),
                 GiveResource | RequestResource => {
-                    let (kind, n) = p.resources[p.resources.len() - *n];
-                    Step::Item(from, Item::Resource(kind, n))
+                    let (resource, n) = p.resources[p.resources.len() - n];
+                    Step::Item(from, kind, Item::Resource(resource, n))
                 }
-                GiveWork | RequestWork => Step::Work(from, p.works[p.works.len() - *n]),
-                GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - *n], from, to),
+                GiveWork | RequestWork => Step::Work(from, p.works[p.works.len() - n]),
+                GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - n], from, to),
                 GiveCaptive | RequestCaptive => {
-                    Step::Captive(from, to, out.prisoners[out.prisoners.len() - *n])
+                    Step::Captive(from, to, out.prisoners[out.prisoners.len() - n])
                 }
                 PeaceCity => {
                     let items = t.peace.as_ref().unwrap();
-                    Step::Peace(items[items.len() - *n])
+                    Step::Peace(items[items.len() - n])
                 }
             };
-            *n -= 1;
             plan.steps.push(step);
         }
         Ok(plan)
@@ -441,7 +463,7 @@ impl Plan {
         let mut ledger = Ledger::default();
         for step in self.steps {
             match step {
-                Step::Item(from, item) => ledger.enact(r, ids, w, d, from, item),
+                Step::Item(from, kind, item) => ledger.enact(r, ids, w, d, from, kind, item),
                 Step::Work(from, id) => {
                     // City transfers may already have moved the work, rebuilt
                     // its venue or recycled an earlier receiving city slot.

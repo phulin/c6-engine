@@ -268,6 +268,25 @@ fn send_aid_projects_require_activation_and_accepted_gifts_credit_remaining_turn
     .unwrap();
     assert_eq!(
         war.state().congress().emergency(KEY).unwrap().score(C),
+        Some(290)
+    );
+    // The global sweep alone does not send OnDealItemReneged. A turn
+    // of either participant dispatches it before removing the first item.
+    let mut unrelated = branch(&war, C, |_| {});
+    unrelated.execute(C, Command::ForceEndTurn).unwrap();
+    assert_eq!(
+        unrelated
+            .state()
+            .congress()
+            .emergency(KEY)
+            .unwrap()
+            .score(C),
+        Some(290)
+    );
+    let mut war = branch(&war, A, |_| {});
+    war.execute(A, Command::ForceEndTurn).unwrap();
+    assert_eq!(
+        war.state().congress().emergency(KEY).unwrap().score(C),
         Some(276)
     );
     let before = sim
@@ -635,4 +654,61 @@ fn special_review_separates_simultaneous_requests_and_survives_the_overdue_regul
     );
     assert_eq!(v.congress_review().count(), 2);
     assert!(v.congress_review().all(|item| item.turn == 32));
+}
+
+#[test]
+fn only_the_first_surviving_item_signals_reneging_after_restore() {
+    use c6_state::diplomacy::Exchange::{GiveGold, GiveGoldPerTurn, GiveResource};
+    let base = step(&passed(), 32);
+    let silk = stock_rules().1.silk;
+    for (order, penalty) in [
+        (vec![GiveGold, GiveGoldPerTurn, GiveResource], 14),
+        (vec![GiveGold, GiveResource, GiveGoldPerTurn], 0),
+    ] {
+        let mut sim = branch(&base, C, |w| {
+            w.set_turn(52);
+            w.player_mut(C).unwrap().free_luxuries_mut().push((silk, 1));
+        });
+        let terms = Terms {
+            give: Payment {
+                gold: 5,
+                gold_per_turn: 2,
+                resources: vec![(silk, 1)],
+                ..Default::default()
+            },
+            exchange_order: order,
+            ..Default::default()
+        };
+        sim.execute(C, Command::Deal(Order::Offer { to: B, terms }))
+            .unwrap();
+        sim.execute(B, Command::Deal(Order::Accept { from: C }))
+            .unwrap();
+        let mut sim = branch(&sim, C, |w| w.set_turn(55));
+        sim.execute(
+            C,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+        )
+        .unwrap();
+        let mut sim = branch(&sim, A, |_| {});
+        let before = sim
+            .state()
+            .congress()
+            .emergency(KEY)
+            .unwrap()
+            .score(C)
+            .unwrap();
+        sim.execute(A, Command::ForceEndTurn).unwrap();
+        assert_eq!(
+            sim.state().congress().emergency(KEY).unwrap().score(C),
+            Some(before - penalty)
+        );
+        assert_eq!(
+            PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .luxury_supply(silk)
+                .unwrap()
+                .imported,
+            0
+        );
+    }
 }
