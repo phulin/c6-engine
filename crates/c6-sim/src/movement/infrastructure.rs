@@ -10,20 +10,7 @@ use c6_state::GameState;
 /// Pillage closes the district itself without clearing the city's domain.
 pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
-    (state.city_at_plot(plot).is_some()
-        && b.geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .any(|n| {
-                b.terrain(n).is_water()
-                    || b.district(n)
-                        .and_then(|id| state.districts().get(id))
-                        .is_some_and(|d| {
-                            d.completed && rules.district(d.kind).role == DistrictRole::Canal
-                        })
-                    || b.wonder(n).is_some_and(|k| rules.wonder(k).canal)
-            }))
+    (state.city_at_plot(plot).is_some() && b.center_sea_access(plot))
         || canal(rules, state, plot)
         || bridge(rules, state, plot)
 }

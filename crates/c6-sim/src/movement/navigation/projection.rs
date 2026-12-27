@@ -285,8 +285,9 @@ fn remembered<'a>(
     let city = district.is_some_and(|d| d.role == DistrictRole::Center);
     let active = district.filter(|_| m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0);
     let wonder = m.wonder.is_some().then_some(m.wonder).map(|k| r.wonder(k));
-    let canal =
-        active.is_some_and(|d| d.role == DistrictRole::Canal) || wonder.is_some_and(|w| w.canal);
+    let canal = m.navigation & RememberedPlot::NAVIGABLE_CENTER != 0
+        || active.is_some_and(|d| d.role == DistrictRole::Canal)
+        || wonder.is_some_and(|w| w.canal);
     let tile = TileNav::new(
         m.terrain,
         m.feature,

@@ -476,64 +476,10 @@ pub(super) fn finish_funded(
             }
         }
         ProductionItem::District { kind, plot } => {
-            let id = queue::reserve_district(rules, world, city_id, kind, plot);
-            let original = !world.state().districts().get(id).unwrap().completed;
             if rules.district(kind).repeatable {
                 super::zoning::clear(world, city_id, kind);
             }
-            world.edit_district(id, |d| {
-                d.completed = true;
-                d.suspended_progress = 0;
-                d.suspended_fraction = 0;
-            });
-            if original {
-                crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
-            }
-            let d = rules.district(kind);
-            if d.role != c6_rules::DistrictRole::Center
-                && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic)
-            {
-                gossip::notify(world, Gossip::District(city_id, kind), owner, None);
-            }
-            if rules.district(kind).role == c6_rules::DistrictRole::Government
-                && let Some(mut p) = world.player_mut(owner)
-            {
-                p.grant_plaza_title(None);
-            }
-            if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
-                && world
-                    .state()
-                    .board()
-                    .geometry()
-                    .neighbors_raw(plot)
-                    .into_iter()
-                    .filter_map(PlotId::into_option)
-                    .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
-                && let Some(mut p) = world.player_mut(owner)
-            {
-                p.set_envoys_available(p.envoys_available.saturating_add(1));
-            }
-            super::routes::automatic(rules, world, owner, plot);
-            crate::world::starting_buildings(rules, world, city_id, kind);
-            super::district_cost::refresh_type(rules, world, owner, kind);
-            super::culture_bomb::trigger(rules, world, city_id, plot);
-            crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
-            crate::diplomacy::quests::complete(
-                rules,
-                world,
-                owner,
-                c6_state::quests::Quest::ZoneDistrict(kind),
-            );
-            crate::progression::boosts::district(rules, world, owner, kind, plot);
-            crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
-            if rules.district(kind).specialty {
-                crate::progression::ages::record_with_rules(
-                    rules,
-                    world,
-                    owner,
-                    crate::progression::ages::Moment::SpecialtyDistrict,
-                );
-            }
+            finish_district(rules, world, runtime, city_id, kind, plot);
         }
         ProductionItem::Wonder { kind, plot } => {
             // Only the first construction can annex tiles, consume draws or
@@ -571,6 +517,78 @@ pub(super) fn finish_funded(
         }
     }
     None
+}
+
+/// Shared PostCreateDistrict effects for production and free connections.
+/// The calling build queue owns any zoning progress, while the plot owner
+/// receives the district, route, historic moment and construction effects.
+pub(super) fn finish_district(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    kind: c6_core::DistrictKind,
+    plot: PlotId,
+) {
+    let owner = world.state().cities().get(city_id).unwrap().owner;
+    let id = queue::reserve_district(rules, world, city_id, kind, plot);
+    let original = !world.state().districts().get(id).unwrap().completed;
+    world.edit_district(id, |d| {
+        d.completed = true;
+        d.suspended_progress = 0;
+        d.suspended_fraction = 0;
+    });
+    if rules.district(kind).role == c6_rules::DistrictRole::Canal {
+        world.mark_adjacent_cities_navigable(plot);
+    }
+    if original {
+        crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
+    }
+    let d = rules.district(kind);
+    if d.role != c6_rules::DistrictRole::Center
+        && gossip::current(rules, world.state(), owner, d.prereq_tech, d.prereq_civic)
+    {
+        gossip::notify(world, Gossip::District(city_id, kind), owner, None);
+    }
+    if rules.district(kind).role == c6_rules::DistrictRole::Government
+        && let Some(mut p) = world.player_mut(owner)
+    {
+        p.grant_plaza_title(None);
+    }
+    if rules.district(kind).role == c6_rules::DistrictRole::DiplomaticQuarter
+        && world
+            .state()
+            .board()
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|adjacent| world.state().city_at_plot(adjacent).is_some())
+        && let Some(mut p) = world.player_mut(owner)
+    {
+        p.set_envoys_available(p.envoys_available.saturating_add(1));
+    }
+    super::routes::automatic(rules, world, owner, plot);
+    crate::world::starting_buildings(rules, world, city_id, kind);
+    super::district_cost::refresh_type(rules, world, owner, kind);
+    super::culture_bomb::trigger(rules, world, city_id, plot);
+    crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
+    crate::diplomacy::quests::complete(
+        rules,
+        world,
+        owner,
+        c6_state::quests::Quest::ZoneDistrict(kind),
+    );
+    crate::progression::boosts::district(rules, world, owner, kind, plot);
+    crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
+    if rules.district(kind).specialty {
+        crate::progression::ages::record_with_rules(
+            rules,
+            world,
+            owner,
+            crate::progression::ages::Moment::SpecialtyDistrict,
+        );
+    }
 }
 
 /// PlayerTrainedUnits also sees free units initialized with a city.

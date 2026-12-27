@@ -1,11 +1,25 @@
 //! Changes to terrain, features and resources.
 use super::{Delta, WorldMut};
-use c6_core::{NaturalWonderKind, PlotId, ResourceKind};
+use c6_core::{EntityId, NaturalWonderKind, PlotId, ResourceKind};
 use c6_rules::{Feature, Terrain};
 
 impl WorldMut<'_> {
     pub fn set_terrain(&mut self, plot: PlotId, terrain: Terrain, hills: bool) {
         let i = plot.index();
+        if self.state.board.terrain[i].is_water() != terrain.is_water() {
+            for center in self
+                .state
+                .board
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if self.state.city_at_plot(center).is_some() {
+                    self.deltas.push(Delta::PlotChanged { plot: center });
+                }
+            }
+        }
         self.state.board.terrain[i] = terrain;
         if hills {
             self.state.board.hills.insert(i);

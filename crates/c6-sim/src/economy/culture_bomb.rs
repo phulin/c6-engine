@@ -73,7 +73,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         let pillaged = b.is_improvement_pillaged(p);
         let mut advance = false;
         if b.wonder_site(p).is_some() {
-            super::wonder_construction::resolve_site(r, w, p, false);
+            super::wonder_construction::resolve_site(r, w, p);
             advance = super::queue::retain_orders(
                 w,
                 loser,

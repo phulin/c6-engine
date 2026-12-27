@@ -655,6 +655,7 @@ impl<'a> WorldMut<'a> {
         if old_owner == new_owner {
             return;
         }
+        self.state.board.canal_centers.retain(|&p| p != plot);
         self.transfer_reactor(city_id);
         self.cancel_tribe_targets(city_id);
         self.destroy_city_air_bases(city_id);
@@ -711,6 +712,7 @@ impl<'a> WorldMut<'a> {
         self.destroy_city_air_bases(city_id);
         self.end_assignments(city_id, None);
         let city = self.state.cities.remove(city_id)?;
+        self.state.board.canal_centers.retain(|&p| p != city.plot);
         self.remove_reactors(|r| r.city == city_id);
         self.state.parks.retain(|p| p.city != city_id);
         for &p in &city.territory {
@@ -736,12 +738,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         for &did in &city.districts {
-            if let Some(d) = self.state.districts.remove(did)
-                && self.state.board.district[d.plot.index()] == did
-            {
-                self.state.board.district[d.plot.index()] = DistrictId::NONE;
-                self.deltas.push(Delta::SightOriginChanged { plot: d.plot });
-            }
+            self.remove_district(did);
         }
         self.detach_city(city_id, city.owner, false);
         for (_, religion) in self.state.religions.iter_mut() {

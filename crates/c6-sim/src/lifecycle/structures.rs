@@ -52,6 +52,9 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
             kept.insert(kind.index());
+            if !d.pillaged && rules.district(kind).role == DistrictRole::Canal {
+                w.mark_adjacent_cities_navigable(d.plot);
+            }
             // Restoration calls SetPillaged(false) for undamaged districts.
             if !d.pillaged && w.state().fallout(d.plot) > 0 {
                 w.set_fallout(d.plot, 0);
@@ -222,6 +225,14 @@ pub(super) fn transfer(
     };
     let owner = c.owner;
     let buildings = c.buildings;
+    if let Some(plot) = c.territory.iter().copied().find(|&p| {
+        w.state()
+            .board()
+            .wonder(p)
+            .is_some_and(|k| rules.wonder(k).canal)
+    }) {
+        crate::economy::wonder_construction::complete_connections(rules, w, None, city, plot);
+    }
     palaces(rules, w, city, old, owner, lost_capital);
     for i in buildings.iter_ones() {
         let def = &rules.buildings[i];

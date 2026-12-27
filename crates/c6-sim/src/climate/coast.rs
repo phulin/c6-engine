@@ -158,7 +158,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         }
     }
     if let Some(site) = w.state().board().wonder_site(p).copied() {
-        economy::wonder_construction::resolve_site(r, w, p, false);
+        economy::wonder_construction::resolve_site(r, w, p);
         if economy::queue::retain_orders(
             w,
             site.city,

@@ -189,6 +189,11 @@ fn snapshot(
     let district_kind = district.map_or(c6_core::DistrictKind::NONE, |d| d.kind);
     let (river, cliff) = b.edge_masks(plot);
     let mut navigation = river as u16 | ((cliff as u16) << 6);
+    if district.is_some_and(|d| rules.district(d.kind).role == c6_rules::DistrictRole::Center)
+        && b.center_sea_access(plot)
+    {
+        navigation |= RememberedPlot::NAVIGABLE_CENTER;
+    }
     if b.has_camp(plot) {
         navigation |= RememberedPlot::BARBARIAN_CAMP;
     }

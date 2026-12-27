@@ -162,18 +162,6 @@ fn bridge(state: &GameState, plot: PlotId) -> bool {
         })
 }
 
-fn navigable_city(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
-    let b = state.board();
-    state.city_at_plot(plot).is_some()
-        && b.geometry()
-            .neighbors_raw(plot)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .any(|n| {
-                b.terrain(n).is_water() || crate::movement::infrastructure::canal(rules, state, n)
-            })
-}
-
 /// Select the first legal axis. A free extension is tested as an ordinary
 /// Canal with the future center treated as water.
 pub(super) fn panama(
@@ -214,7 +202,7 @@ pub(super) fn panama(
                         && placement::clearing(rules, state, player, 0, p).is_ok()
                         && placement::canal(state, canal, p, Some(plot)))))
     };
-    let navigable = |p| shallow(p) || navigable_city(rules, state, p);
+    let navigable = |p| shallow(p) || (state.city_at_plot(p).is_some() && b.center_sea_access(p));
     let outlet = |p, axis: usize| {
         (axis + 5..=axis + 7).any(|j| {
             b.geometry()

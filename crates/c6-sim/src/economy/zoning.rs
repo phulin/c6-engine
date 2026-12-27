@@ -141,6 +141,28 @@ pub(super) fn clear(w: &mut WorldMut<'_>, city: CityId, k: DistrictKind) {
     });
 }
 
+// PreCreateCanalConnection overwrites the wonder builder's zoning plot,
+// even across city borders. Its production stays in the same type account.
+pub(super) fn connect(w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let d = s.districts().get(id).unwrap();
+    let k = d.kind;
+    let order = quote(
+        s,
+        c,
+        k,
+        ProductionItem::District {
+            kind: k,
+            plot: d.plot,
+        },
+        d.construction_cost,
+    );
+    clear(w, city, k);
+    pause(w, id, order);
+    w.edit_city(city, |c| c.zoning.push(id));
+}
+
 pub(super) fn activate(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {
     let s = w.state();
     let c = s.cities().get(city).unwrap();
@@ -220,11 +242,11 @@ pub(super) fn check_existing(
     if super::wonder_sites::occupied(r, s, c.owner, first.plot) {
         return Err("district occupied by enemy");
     }
-    if s.board()
-        .wonder_sites()
-        .iter()
-        .any(|site| site.connections.contains(&Some(existing.id)))
-    {
+    // Public CanZone tests the selected instance by location, even
+    // when it was started independently of the wonder.
+    if s.board().wonder_sites().iter().any(|site| {
+        r.wonder(site.kind).canal && s.board().geometry().is_adjacent(site.plot, existing.plot)
+    }) {
         return Err("canal extension under construction");
     }
     Ok(())

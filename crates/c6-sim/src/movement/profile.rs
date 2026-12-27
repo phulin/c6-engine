@@ -88,7 +88,7 @@ impl TileNav {
             b.route(p),
             b.edge_masks(p),
             infrastructure::bridge(r, s, p),
-            infrastructure::canal(r, s, p),
+            infrastructure::dual_domain(r, s, p),
             b.district(p)
                 .and_then(|id| s.districts().get(id))
                 .is_some_and(|d| d.completed && !d.pillaged && r.district(d.kind).free_embark),
@@ -140,7 +140,7 @@ impl TileNav {
         !self.blocked() && (!self.water() || self.bridge())
     }
     pub fn sea(self) -> bool {
-        !self.blocked() && (self.water() || self.city() || self.rivers & CANAL != 0)
+        !self.blocked() && (self.water() || self.rivers & CANAL != 0)
     }
     pub fn tunnel_exit(self) -> bool {
         self.land() && !self.water()

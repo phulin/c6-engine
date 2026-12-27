@@ -285,7 +285,7 @@ fn bridge_requires_two_shallow_water_runs_and_opposing_passable_land() {
 }
 
 #[test]
-fn panama_claims_both_connections_and_completes_or_releases_them_together() {
+fn panama_completes_both_connections_but_a_loser_removes_only_local_sites() {
     let k = kind("panama_canal");
     let canal = district("canal");
     let (mut sim, (home, neighbor, rival)) = scenario(&[PlayerKind::Major; 2], |w| {
@@ -354,9 +354,15 @@ fn panama_claims_both_connections_and_completes_or_releases_them_together() {
     let lost = credit(&other, rival, 92000);
     assert_eq!(lost.cities().get(home).unwrap().production_salvage, 2050);
     assert_eq!(lost.cities().get(neighbor).unwrap().production_salvage, 0);
-    for x in 4..=6 {
+    for x in 4..=5 {
         assert!(lost.board().district(plot(x)).is_none());
     }
+    let far = lost
+        .districts()
+        .get(lost.board().district(plot(6)).unwrap())
+        .unwrap();
+    assert_eq!((far.city, far.completed), (neighbor, false));
+    assert!(lost.cities().get(home).unwrap().zoning.is_empty());
     for x in [17, 18] {
         assert!(infrastructure::canal(sim.rules(), &lost, plot(x)));
     }

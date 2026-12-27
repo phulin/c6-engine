@@ -337,12 +337,7 @@ pub(super) fn sea_resource_site(
 /// CityPlots checks a water body of size one, so even a lake permits
 /// production. A complete naval district also qualifies an inland city.
 pub fn can_train_naval(r: &CompiledRules, s: &GameState, c: &c6_state::City) -> bool {
-    let b = s.board();
-    b.geometry()
-        .neighbors_raw(c.plot)
-        .into_iter()
-        .filter_map(PlotId::into_option)
-        .any(|p| b.is_navigable_water(p))
+    s.board().center_sea_access(c.plot)
         || c.districts
             .iter()
             .filter_map(|&id| s.districts().get(id))
@@ -489,7 +484,10 @@ pub(super) fn choose_spawn_plot(
     let can_stand = |p: PlotId| -> bool {
         let terrain_ok = match def.domain {
             c6_rules::Domain::Land => state.board().is_passable_land(p),
-            c6_rules::Domain::Sea => state.board().is_navigable_water(p) || p == city_plot,
+            c6_rules::Domain::Sea => {
+                state.board().is_navigable_water(p)
+                    || crate::movement::infrastructure::dual_domain(rules, state, p)
+            }
             c6_rules::Domain::Air => true,
         };
         terrain_ok

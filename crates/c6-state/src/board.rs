@@ -53,6 +53,7 @@ impl RememberedPlot {
     pub const DISTRICT_ACTIVE: u16 = 1 << 12;
     pub const NO_GARRISON: u16 = 1 << 13;
 
+    pub const NAVIGABLE_CENTER: u16 = 1 << 15;
     pub const BARBARIAN_CAMP: u16 = 1 << 14;
 
     pub fn has_camp(self) -> bool {
@@ -118,6 +119,9 @@ pub struct Board {
     mountain_changes: Vec<(PlotId, ImprovementKind, bool)>,
     pub(crate) outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,
+    /// Inland centers granted sea access by a completed canal. The
+    /// grant survives subsequent damage or destruction of the crossing.
+    pub(crate) canal_centers: Vec<PlotId>,
     pub(crate) wonder_sites: Vec<WonderSite>,
     #[serde(with = "crate::sparse")]
     pub(crate) wonder: Vec<WonderKind>,
@@ -172,6 +176,7 @@ impl Board {
             mountain_changes: Vec::new(),
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
+            canal_centers: Vec::new(),
             wonder_sites: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
             route: vec![RouteTier::None; n],
@@ -465,6 +470,17 @@ impl Board {
     }
     pub fn has_village(&self, plot: PlotId) -> bool {
         self.has_goody(plot) && !self.has_meteor(plot)
+    }
+
+    #[inline]
+    pub fn center_sea_access(&self, center: PlotId) -> bool {
+        self.canal_centers.contains(&center)
+            || self
+                .geometry
+                .neighbors_raw(center)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| self.terrain(n).is_water())
     }
 
     #[inline]

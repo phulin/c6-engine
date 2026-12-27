@@ -212,7 +212,12 @@ impl<'a> Search<'a> {
                 return None;
             }
             let station = m.district_city.filter(|_| d.is_some_and(|d| d.free_embark));
-            (station, center, super::crossing(self.rules, m))
+            (
+                station,
+                center,
+                m.navigation & c6_state::RememberedPlot::NAVIGABLE_CENTER != 0
+                    || super::crossing(self.rules, m),
+            )
         } else {
             let center = self.state.city_at_plot(p);
             if center.is_some_and(|(_, c)| self.state.is_at_war(self.player.id, c.owner)) {
@@ -230,21 +235,6 @@ impl<'a> Search<'a> {
                 center.is_some(),
                 dual_domain(self.rules, self.state, p),
             )
-        };
-        let dual = if center && self.posts.is_some() {
-            b.geometry()
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|n| {
-                    self.player.discovered.contains(n.index())
-                        && self
-                            .memory(n)
-                            .map_or_else(|| b.terrain(n), |m| m.terrain)
-                            .is_water()
-                })
-        } else {
-            dual
         };
         let domain = if dual {
             Domain::Both

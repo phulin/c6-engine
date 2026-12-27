@@ -2,7 +2,7 @@
 //! only exposes its effects once construction has finished.
 use super::{queue, reassign_citizens, wonder_sites};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{CityId, ImprovementKind, PlotId, WonderKind};
+use c6_core::{CityId, EntityId, ImprovementKind, PlotId, WonderKind};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, Player, ProductionItem, WonderSite, WorldMut};
 
@@ -38,10 +38,18 @@ pub(super) fn start(
         && let Some(p) = state.players().get(owner)
         && let Some((canal, sides)) = wonder_sites::panama(rules, state, p, plot)
     {
+        // GetDistrictProductionCost looks up the first Canal in the
+        // builder's roster, even when SetDistrictType uses another host.
+        let price = super::district_cost::price(rules, state, owner, canal, plot);
         connections = sides.map(|side| {
             let n = side?;
             let host = w.state().board().city_owner(n)?;
-            Some(queue::reserve_district(rules, w, host, canal, n))
+            let id = queue::reserve_district(rules, w, host, canal, n);
+            if host != city {
+                w.edit_district(id, |d| d.construction_cost = price);
+            }
+            super::zoning::connect(w, city, id);
+            Some(id)
         });
     }
     gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
@@ -56,25 +64,85 @@ pub(super) fn start(
     reassign_citizens(rules, w, city);
 }
 
-pub(crate) fn resolve_site(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    plot: PlotId,
-    complete: bool,
-) {
+pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
     let Some(site) = w.take_wonder_site(plot) else {
         return;
     };
-    for id in site.connections.into_iter().flatten() {
-        let Some(host) = w.state().districts().get(id).map(|d| d.city) else {
+    if !rules.wonder(site.kind).canal {
+        return;
+    }
+    // WonderConstructionComplete calls EditDistrictAt on the losing
+    // city, not the owning player. A neighbor retains its unfinished site.
+    for n in w
+        .state()
+        .board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        let Some(d) = adjacent_canal(rules, w.state(), n) else {
             continue;
         };
-        if complete {
-            w.edit_district(id, |d| d.completed = true);
-        } else {
-            w.remove_district(id);
+        if d.city == site.city {
+            w.remove_district(d.id);
+        } else if w
+            .state()
+            .cities()
+            .get(site.city)
+            .is_some_and(|c| c.zoning.contains(&d.id))
+        {
+            super::zoning::clear(w, site.city, d.kind);
         }
-        reassign_citizens(rules, w, host);
+    }
+}
+
+fn adjacent_canal(r: &CompiledRules, s: &GameState, n: PlotId) -> Option<c6_state::District> {
+    let d = *s.districts().get(s.board().district(n)?)?;
+    (!d.completed && r.district(d.kind).role == c6_rules::DistrictRole::Canal).then_some(d)
+}
+
+// OnConstructionComplete scans the current ring in direction order.
+// Construction may have lost a connection or gained another adjacent
+// canal while the wonder was in production.
+pub(crate) fn complete_connections(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: Option<&crate::SimRuntime>,
+    city: CityId,
+    plot: PlotId,
+) {
+    w.mark_adjacent_cities_navigable(plot);
+    for n in w
+        .state()
+        .board()
+        .geometry()
+        .neighbors_raw(plot)
+        .into_iter()
+        .filter_map(PlotId::into_option)
+    {
+        let Some(d) = adjacent_canal(r, w.state(), n) else {
+            continue;
+        };
+        if w.state()
+            .cities()
+            .get(city)
+            .is_some_and(|c| c.zoning.contains(&d.id))
+        {
+            super::zoning::clear(w, city, d.kind);
+        }
+        // Acquisition restores the wonder outside a production pass.
+        // Only a surviving incomplete neighbor needs a runtime then.
+        let rebuilt;
+        let runtime = match rt {
+            Some(runtime) => runtime,
+            None => {
+                rebuilt = crate::SimRuntime::rebuild(w.state());
+                &rebuilt
+            }
+        };
+        super::construction::finish_district(r, w, runtime, d.city, d.kind, n);
+        reassign_citizens(r, w, d.city);
     }
 }
 
@@ -88,7 +156,7 @@ pub(crate) fn abandon(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId)
         .find(|s| s.city == city)
         .map(|s| s.plot)
     {
-        resolve_site(rules, w, plot, false);
+        resolve_site(rules, w, plot);
     }
 }
 
@@ -103,7 +171,7 @@ pub(super) fn finish(
     start(rules, w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
     super::borders::acquire(rules, w, city, 2);
-    resolve_site(rules, w, plot, true);
+    w.take_wonder_site(plot);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
         Layout::before(
@@ -113,6 +181,9 @@ pub(super) fn finish(
         )
     });
     w.complete_wonder(kind, city, plot);
+    if rules.wonder(kind).canal {
+        complete_connections(rules, w, Some(runtime), city, plot);
+    }
     if rules.wonder(kind).work_slots > 0 {
         w.edit_city(city, |c| {
             c.venues.push(c6_state::works::Venue::Wonder(kind))
@@ -159,7 +230,7 @@ pub(super) fn finish(
         if let Some(plot) = site {
             // BuildQueue reads the whole progress before multiplying by 50%.
             salvage = progress / 100 * 50;
-            resolve_site(rules, w, plot, false);
+            resolve_site(rules, w, plot);
             reassign_citizens(rules, w, id);
         }
         w.edit_city(id, |c| {

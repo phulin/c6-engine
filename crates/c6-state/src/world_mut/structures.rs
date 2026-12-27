@@ -5,6 +5,25 @@ use c6_core::{
 };
 
 impl WorldMut<'_> {
+    /// Rules::Cities::MarkAdjacentCitiesNavigable applies to existing
+    /// cities of any owner. Repair only restores the canal's own domain.
+    pub fn mark_adjacent_cities_navigable(&mut self, canal: PlotId) {
+        for plot in self
+            .state
+            .board
+            .geometry()
+            .neighbors_raw(canal)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if self.state.city_at_plot(plot).is_some() && !self.state.board.center_sea_access(plot)
+            {
+                self.state.board.canal_centers.push(plot);
+                self.deltas.push(Delta::PlotChanged { plot });
+            }
+        }
+    }
+
     // XP2 tears down the old city's buildings and invokes
     // OnConstructionComplete for every surviving building on transfer.
     pub(super) fn transfer_reactor(&mut self, city: CityId) {
@@ -179,6 +198,11 @@ impl WorldMut<'_> {
         for site in &mut self.state.board.wonder_sites {
             for link in &mut site.connections {
                 if *link == Some(id) {
+                    if site.city != d.city
+                        && let Some(builder) = self.state.cities.get_mut(site.city)
+                    {
+                        builder.zoning.retain(|&z| z != id);
+                    }
                     *link = None;
                 }
             }
@@ -214,13 +238,6 @@ impl WorldMut<'_> {
             if d.pillaged {
                 if !damaged {
                     self.pillage_incident(plot);
-                }
-                for site in &mut self.state.board.wonder_sites {
-                    for link in &mut site.connections {
-                        if *link == Some(id) {
-                            *link = None;
-                        }
-                    }
                 }
                 // An overrun or pillaged base evacuates during activation.
             }
@@ -352,7 +369,14 @@ impl WorldMut<'_> {
         {
             if let Some(site) = self.take_wonder_site(plot) {
                 for id in site.connections.into_iter().flatten() {
-                    self.remove_district(id);
+                    if self.state.districts.get(id).is_some_and(|d| d.city == city) {
+                        self.remove_district(id);
+                    } else {
+                        self.edit_district(id, |d| {
+                            d.suspended_progress = 0;
+                            d.suspended_fraction = 0;
+                        });
+                    }
                 }
             }
         }
