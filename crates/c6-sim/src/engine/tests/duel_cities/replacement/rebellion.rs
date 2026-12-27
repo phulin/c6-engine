@@ -282,3 +282,34 @@ fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
     assert!(g.proposals.is_empty());
     assert_eq!(g.decided_proposals, [(ROME, key)]);
 }
+
+#[test]
+fn rebellion_copies_walls_after_rebuilding_the_pillaged_encampment() {
+    let (sim, city, _, _) = occupation();
+    let (r, i) = stock_rules();
+    let mut s = sim.snapshot();
+    let fort = s.cities().get(city).unwrap().districts[1];
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    economy::create_building(r, &mut w, city, i.ancient_walls);
+    w.edit_city(city, |c| c.outer_hp = 0);
+    w.edit_district(fort, |d| {
+        d.hp = 0;
+        d.outer_hp = 35;
+    });
+    let mut sim = ready(s);
+    end(&mut sim);
+    while sim.state().active_player() != ROME {
+        end(&mut sim);
+    }
+    end(&mut sim);
+    let s = sim.state();
+    let c = s.cities().get(city).unwrap();
+    let d = s.districts().get(fort).unwrap();
+    assert_eq!(
+        s.players().get(c.owner).unwrap().kind,
+        PlayerKind::FreeCities
+    );
+    assert!(d.pillaged && c.has_building(i.ancient_walls));
+    assert_eq!((c.outer_hp, d.outer_hp, d.hp), (100, 100, 0));
+}

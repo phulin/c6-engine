@@ -472,3 +472,4 @@ fn ships_can_share_an_exit_with_embarked_troops_but_not_another_galley() {
 }
 
 mod rebellion;
+mod recovery;

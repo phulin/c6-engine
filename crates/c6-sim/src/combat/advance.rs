@@ -14,11 +14,14 @@ pub(super) struct Advance {
 }
 impl Advance {
     pub fn new(r: &CompiledRules, s: &GameState, rt: &SimRuntime, order: AttackPlan) -> Self {
-        let (cost, legal) = if order.mode == AttackMode::Melee {
-            movement::combat_edge(r, s, rt, order.attacker, order.target_plot)
-        } else {
-            (MovementPoints::ZERO, false)
-        };
+        // Unit combat needs the pre-combat occupants. District combat
+        // prices the approach after Capture has replaced the site.
+        let (cost, legal) =
+            if order.mode == AttackMode::Melee && matches!(order.target, CombatTarget::Unit(_)) {
+                movement::combat_edge(r, s, rt, order.attacker, order.target_plot)
+            } else {
+                (MovementPoints::ZERO, false)
+            };
         // GenerateMeleeUnitVsUnitCombatResults counts all combat units
         // before damage, across layers and owners. A second defender
         // (even a stationed plane) prevents both occupation and capture.
@@ -55,6 +58,13 @@ impl Advance {
             return false;
         };
         let owner = u.owner;
+        // A transferred center can have a better road than the old city.
+        // A non-major's raze can instead expose hills or a river crossing.
+        let (cost, legal) = if matches!(target, CombatTarget::Unit(_)) {
+            (self.cost, self.legal)
+        } else {
+            movement::combat_edge(r, w.state(), rt, attacker, to)
+        };
         let group = w.state().escort_group(attacker);
         let defending = rt
             .units_at(to)
@@ -80,7 +90,7 @@ impl Advance {
                     })
             });
         let advance = victory
-            && self.legal
+            && legal
             && !defending
             && super::district::target(r, w.state(), owner, to).is_none();
         if advance && matches!(target, CombatTarget::Unit(_)) {
@@ -95,7 +105,7 @@ impl Advance {
                 unit: attacker,
                 from: u.plot,
                 to,
-                cost: self.cost,
+                cost,
                 parked: false,
                 next_embarked: false,
                 triggers_zoc: zoc,
@@ -110,7 +120,7 @@ impl Advance {
             // A captured combat prize stops placement only after the
             // formation has paid for its approach.
             if id == attacker || advance || !matches!(target, CombatTarget::Unit(_)) {
-                charge(r, w, id, self.cost);
+                charge(r, w, id, cost);
             }
         }
         false

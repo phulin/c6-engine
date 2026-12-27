@@ -910,7 +910,9 @@ pub(crate) fn combat_edge(
     let u = s.units().get(id).unwrap();
     let mut occupants = Occupants::default();
     for other in rt.units_at(to).filter_map(|id| s.units().get(id)) {
-        if !s.is_at_war(u.owner, other.owner) {
+        // A captured district's former occupants may have retreated
+        // since the runtime last indexed this plot.
+        if other.plot == to && !s.is_at_war(u.owner, other.owner) {
             occupants.add(r.unit(other.kind), u.owner == other.owner, false, false);
         }
     }

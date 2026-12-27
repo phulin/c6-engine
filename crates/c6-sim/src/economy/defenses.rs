@@ -50,12 +50,17 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
             .sum()
     };
     w.edit_city(city, |c| c.identity.inherited_urban_defenses = inherited);
-    resize(r, w, city, capacity);
+    // Manager::Transfer sets damage on the new center and each completed
+    // district before CopyBuildings. SetDamage clamps to the capacity at
+    // that instant. Only urban defenses are already in place. Copied walls
+    // therefore start intact, even on a gift or rebellion.
+    resize(r, w, city, urban);
     if urban > 0 {
         crate::combat::strikes::restore(w, city);
+    } else if capacity > 0 {
+        resize(r, w, city, capacity);
     }
-    // A transfer creates new districts, restores damage with SetDamage
-    // (clamped to the new maximum), and does not carry a cooldown.
+    // SetDamage does not carry the former owner's repair cooldown.
     for id in w.state().cities().get(city).unwrap().districts.clone() {
         w.edit_district(id, |d| d.last_damage_turn = None);
     }
