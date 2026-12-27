@@ -519,10 +519,6 @@ impl Navigation {
             .owner
             .is_none_or(|id| self.open.contains(id.index()))
     }
-    pub(super) fn leaves_ship(&self, p: PlotId) -> bool {
-        let tile = self.tiles[p.index()];
-        tile.land() && !tile.sea()
-    }
     pub(super) fn embarked(&self, p: PlotId) -> bool {
         !self.tiles[p.index()].land()
     }
@@ -737,10 +733,21 @@ impl Navigation {
 
     #[inline]
     pub(super) fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
+        self.edge_tiles(self.tile(from), self.tile(to), to, dir)
+    }
+
+    #[inline(always)]
+    pub(super) fn edge_tiles(
+        &self,
+        from: TileNav,
+        destination: TileNav,
+        to: PlotId,
+        dir: usize,
+    ) -> Edge {
         let i = to.index();
         Edge {
-            from: self.tiles[from.index()],
-            to: self.tiles[i],
+            from,
+            to: destination,
             dir,
             closed: !self.allowed(to),
             owner: self.sites[i].owner,
@@ -774,13 +781,21 @@ impl Navigation {
         dir: usize,
         embarked: bool,
     ) -> Option<StepCost> {
+        self.step_edge::<SOLO>(profile, self.edge(from, to, dir), to, embarked)
+    }
+
+    #[inline(always)]
+    pub(super) fn step_edge<const SOLO: bool>(
+        &self,
+        profile: &UnitMoveProfile,
+        edge: Edge,
+        to: PlotId,
+        embarked: bool,
+    ) -> Option<StepCost> {
         let mut step = if SOLO {
-            profile
-                .lead
-                .step(self.edge(from, to, dir), embarked, true)
-                .ok()?
+            profile.lead.step(edge, embarked, true).ok()?
         } else {
-            profile.step(self.edge(from, to, dir), embarked)?
+            profile.step(edge, embarked)?
         };
         step.triggers_zoc = self.in_control_zone(profile, to, step.next_embarked);
         Some(step)

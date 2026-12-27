@@ -250,20 +250,19 @@ impl MinorSeat {
             let range = if plunder { 0 } else { weapon_range(v, u) };
             let mut bound = None;
             joined.clear();
-            let mut searched = false;
+            let Some(mut plan) = q.prepare_reach(id, turns) else {
+                continue;
+            };
             for (i, e) in candidates[..count].iter().enumerate() {
                 let gap = v.distance(u.plot, e.plot).abs_diff(range);
                 if !allowed(e.plot) {
                     continue;
                 }
                 if gap != 0 {
-                    if gap > *bound.get_or_insert_with(|| q.step_bound(id, turns)) {
+                    if gap > *bound.get_or_insert_with(|| plan.bound()) {
                         continue;
                     }
-                    if !searched {
-                        q.reach(id, turns);
-                        searched = true;
-                    }
+                    let q = plan.reach();
                     if !support::reachable(v, q, e.plot, range, !plunder && def.ranged != 0) {
                         continue;
                     }

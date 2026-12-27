@@ -16,12 +16,12 @@ impl Projection<'_> {
         profile: &UnitMoveProfile,
         from: PlotId,
         to: PlotId,
-        dir: usize,
+        mut edge: Edge,
         embarked: bool,
     ) -> Option<(StepCost, bool)> {
         let ordinary = || {
             q.nav
-                .step::<SOLO>(profile, from, to, dir, embarked)
+                .step_edge::<SOLO>(profile, edge, to, embarked)
                 .map(|step| (step, false))
         };
         if to == self.origin {
@@ -30,7 +30,6 @@ impl Projection<'_> {
         if !self.visible.contains(to.index()) {
             return ordinary();
         }
-        let mut edge = q.nav.edge(from, to, dir);
         let district = edge.guarded == Some(true);
         if !district && !edge.occupants.enemy(profile.formations) {
             return ordinary();

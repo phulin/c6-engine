@@ -1,7 +1,9 @@
 //! Player-scoped queries. A batch borrows a single immutable snapshot, so
 //! cached observations cannot outlive the state that produced them.
 mod influence;
+mod reach;
 mod routing;
+pub use reach::ReachPlan;
 pub use routing::ObservedStop;
 mod occupation;
 use super::{
@@ -130,6 +132,15 @@ impl<'a> SpatialQueries<'a> {
     }
 
     fn search(&mut self, u: &Unit, goal: Option<PlotId>, turns: Option<u32>) -> bool {
+        self.search_prepared(u, goal, turns, None)
+    }
+    fn search_prepared(
+        &mut self,
+        u: &Unit,
+        goal: Option<PlotId>,
+        turns: Option<u32>,
+        start: Option<&mut search::Start>,
+    ) -> bool {
         let key = turns.map(|n| (u.id, n));
         if key.is_some() && key == self.last_reach {
             return true;
@@ -139,7 +150,7 @@ impl<'a> SpatialQueries<'a> {
         self.observe();
         let view = NavView::Observed(self.actor);
         let ok = match turns {
-            Some(1) => search::run::<true>(
+            Some(1) => search::run_prepared::<true>(
                 self.rules,
                 self.state,
                 &mut self.scratch.nav,
@@ -148,8 +159,9 @@ impl<'a> SpatialQueries<'a> {
                 view,
                 Target::Reach(1),
                 usize::MAX,
+                start,
             ),
-            Some(2) | None => search::run::<false>(
+            Some(2) | None => search::run_prepared::<false>(
                 self.rules,
                 self.state,
                 &mut self.scratch.nav,
@@ -162,6 +174,7 @@ impl<'a> SpatialQueries<'a> {
                     _ => Target::Frontier(&mut self.scratch.frontiers),
                 },
                 usize::MAX,
+                start,
             ),
             _ => false,
         };
@@ -244,60 +257,8 @@ impl<'a> SpatialQueries<'a> {
     /// Ignores blockers. Both the joint formation and the detached landing
     /// party pay for every edge until separation, so one larger pool suffices.
     pub fn step_bound(&mut self, unit: UnitId, turns: u8) -> u32 {
-        let Some(u) = self.own(unit) else { return 0 };
-        if !(1..=2).contains(&turns) {
-            return 0;
-        }
-        let Ok(cursor) = super::formation_cursor(self.rules, self.state, *u) else {
-            return 0;
-        };
-        let mut budget = cursor.movement.max(
-            super::escorts::landing(self.rules, self.state, u)
-                .map_or(MovementPoints::ZERO, |m| m.movement),
-        );
-        // An over-budget ordinary step is possible only from a fresh pool.
-        if !cursor.has_moved
-            && cursor.movement == cursor.movement_start
-            && !cursor.movement.is_zero()
-        {
-            budget = budget.max(MovementPoints::ONE);
-        }
-        let view = NavView::Observed(self.actor);
-        let mut total = budget.q8();
-        if turns == 2 {
-            let Some(profile) = super::profile::UnitMoveProfile::new(self.rules, self.state, u)
-            else {
-                return 0;
-            };
-            let led = search::commanders(self.rules, self.state, u, view)
-                .next()
-                .is_some();
-            let next = profile
-                .maximum()
-                .max(
-                    profile
-                        .without_ships()
-                        .map_or(MovementPoints::ZERO, |(p, _)| p.maximum()),
-                )
-                .add_signed_whole(i32::from(led));
-            total = total.saturating_add(next.q8().max(MovementPoints::ONE.q8()));
-        }
-        self.observe();
-        let nav = &mut self.scratch.nav;
-        if nav
-            .prepare_bound(self.rules, self.state, self.actor)
-            .is_none()
-        {
-            return 0;
-        }
-        let minimum = nav.minimum_per_hex();
-        if nav.has_portals() {
-            // A jump can skip the entire approach to the first discounted tile.
-            return total
-                .checked_div(minimum)
-                .unwrap_or(self.state.board().plot_count() as u32);
-        }
-        nav.step_bound(self.state.board().geometry(), cursor.plot, total, minimum)
+        self.prepare_reach(unit, turns)
+            .map_or(0, |mut plan| plan.bound())
     }
 
     /// Exact stop and ordinal in the last public reach, until a new path
@@ -324,11 +285,14 @@ impl<'a> SpatialQueries<'a> {
         let Some(u) = self.own(unit) else {
             return &[];
         };
-        if !self.search(u, None, Some(turns.into())) {
+        self.open_reach(u, turns, None);
+        if !self.indexed_reach {
             return &[];
         }
-        self.indexed_reach = true;
         &self.scratch.paths.results
+    }
+    fn open_reach(&mut self, u: &Unit, turns: u8, start: Option<&mut search::Start>) {
+        self.indexed_reach = self.search_prepared(u, None, Some(turns.into()), start);
     }
     /// Extract a stop from the last reach, frontier or route without a second
     /// search. Returns None if the stop was not part of that unit's query.

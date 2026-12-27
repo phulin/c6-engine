@@ -257,11 +257,13 @@ impl MinorSeat {
             {
                 continue;
             }
-            if v.distance(u.plot, camp) > q.step_bound(id, 2) {
+            let Some(mut plan) = q.prepare_reach(id, 2) else {
+                continue;
+            };
+            if v.distance(u.plot, camp) > plan.bound() {
                 continue;
             }
-            q.reach(id, 2);
-            if q.arrival(camp).is_some() {
+            if plan.reach().arrival(camp).is_some() {
                 return Some(u);
             }
         }

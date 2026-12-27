@@ -662,6 +662,34 @@ impl MixedBucket {
     }
 }
 
+/// Shared flag sources that can be ruled out using only the unit kind
+/// and learned promotions. Any other source needs full evaluation.
+#[derive(Clone, Debug, Default)]
+struct FlagSources {
+    promotions: c6_core::BitMask192,
+    kinds: Option<c6_core::BitSet>,
+}
+impl FlagSources {
+    fn compile(entries: &[CompiledModifier], units: usize) -> Option<Self> {
+        let mut flags = Self::default();
+        for m in entries {
+            match m.source {
+                ModifierSource::Promotion(id) => {
+                    flags.promotions.insert(id.index());
+                }
+                ModifierSource::Unit(kind) if kind.index() < units => {
+                    flags
+                        .kinds
+                        .get_or_insert_with(|| c6_core::BitSet::new(units))
+                        .insert(kind.index());
+                }
+                _ => return None,
+            }
+        }
+        Some(flags)
+    }
+}
+
 /// Modifiers pre-indexed by `(TargetKind, Channel)` for zero-allocation O(1) slice lookups.
 #[derive(Clone, Debug)]
 pub struct CompiledModifiers {
@@ -672,6 +700,7 @@ pub struct CompiledModifiers {
     /// Fast rejection for channels sourced entirely by promotions. A mixed
     /// channel must still run the standard predicate evaluator.
     promotion_sources: Vec<Option<c6_core::BitMask192>>,
+    flag_sources: Vec<Option<FlagSources>>,
     combat: MixedBucket,
     movement: MixedBucket,
 }
@@ -746,7 +775,11 @@ impl CompiledModifiers {
         let movement = MixedBucket::compile(
             &buckets[Self::bucket_index(TargetKind::Unit, Channel::MovementAllowance)],
         );
-        let promotion_sources = buckets
+        let flag_sources = buckets[Self::FLAGS..]
+            .iter()
+            .map(|entries| FlagSources::compile(entries, rules.units.len()))
+            .collect();
+        let promotion_sources = buckets[..Self::HOOKS]
             .iter()
             .map(|bucket| {
                 let mut mask = c6_core::BitMask192::default();
@@ -791,6 +824,7 @@ impl CompiledModifiers {
             entries,
             offsets,
             promotion_sources,
+            flag_sources,
             combat,
             movement,
         })
@@ -850,12 +884,32 @@ impl CompiledModifiers {
         flag: RuleFlag,
         learned: &c6_core::BitMask192,
     ) -> bool {
-        let i = Self::FLAGS + flag as usize;
-        self.promotion_sources[i]
-            .as_ref()
-            .is_none_or(|mask| mask.intersects(learned))
-            || leader
-                .is_some_and(|id| !self.bucket((id as usize + 1) * Self::STRIDE + i).is_empty())
+        self.may_grant_unit_flag(leader, flag, learned, || None)
+    }
+
+    /// The kind is needed only when unit definitions grant this flag.
+    /// An unavailable kind leaves this a conservative possibility test.
+    #[inline]
+    pub fn may_grant_unit_flag(
+        &self,
+        leader: Option<crate::Leader>,
+        flag: RuleFlag,
+        learned: &c6_core::BitMask192,
+        kind: impl FnOnce() -> Option<UnitKind>,
+    ) -> bool {
+        let Some(sources) = &self.flag_sources[flag as usize] else {
+            return true;
+        };
+        sources.promotions.intersects(learned)
+            || sources
+                .kinds
+                .as_ref()
+                .is_some_and(|kinds| kind().is_none_or(|id| kinds.contains(id.index())))
+            || leader.is_some_and(|id| {
+                !self
+                    .bucket((id as usize + 1) * Self::STRIDE + Self::FLAGS + flag as usize)
+                    .is_empty()
+            })
     }
 
     #[inline]

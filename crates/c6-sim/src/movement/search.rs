@@ -3,7 +3,7 @@ use super::{
     NavView,
     frontier::{Bound, Frontiers, borders_fog},
     navigation::Navigation,
-    profile::UnitMoveProfile,
+    profile::{Edge, TileNav, UnitMoveProfile},
     queue::{Dial, Heap},
 };
 use crate::SimRuntime;
@@ -351,6 +351,7 @@ impl Query<'_> {
         s: &mut PathScratch,
         id: u32,
         label: Label,
+        from: TileNav,
         to: PlotId,
         dir: usize,
     ) {
@@ -364,9 +365,9 @@ impl Query<'_> {
         {
             return;
         }
+        let destination = self.nav.tile(to);
         let slot = s.heads[to.index() * 2
-            + (self.profile.lead.domain == c6_rules::Domain::Land && self.nav.embarked(to))
-                as usize];
+            + (self.profile.lead.domain == c6_rules::Domain::Land && !destination.land()) as usize];
         if (SOLO || self.landing.is_none()) && slot.0 == s.generation {
             let best = s.labels[slot.1 as usize].at;
             let cheapest = Mp::from_q8(self.min_edge);
@@ -380,7 +381,8 @@ impl Query<'_> {
                 return;
             }
         }
-        self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, dir, |next, _| {
+        let edge = self.nav.edge_tiles(from, destination, to, dir);
+        self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, edge, |next, _| {
             s.insert::<SOLO>(self, next, id)
         });
     }
@@ -394,23 +396,20 @@ impl Query<'_> {
         a: Arrival,
         initial: bool,
         to: PlotId,
-        dir: usize,
+        edge: Edge,
         mut accept: impl FnMut(Arrival, Mp),
     ) {
-        if !initial && self.nav.tile(a.plot).no_transit() {
-            return;
-        }
         // Formation movement checks the *parent's* turn. This includes
         // the edge out of a first-turn stop that requires a refill.
         if a.turn == 0
             && self.avoid.is_some_and(|(levels, water_only)| {
-                levels[to.index()] != 0 && (!water_only || self.nav.tile(to).water())
+                levels[to.index()] != 0 && (!water_only || edge.to.water())
             })
         {
             return;
         }
-        let tunnel = dir == 6;
-        let split = !SOLO && a.land_remaining.is_some() && self.nav.leaves_ship(to);
+        let tunnel = edge.dir == 6;
+        let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
         if !SOLO && tunnel && a.land_remaining.is_some()
             || split && self.attack_reach && self.profile.naval_lead()
         {
@@ -430,20 +429,16 @@ impl Query<'_> {
         {
             return;
         }
-        let embarked = if split {
-            self.nav.embarked(a.plot)
-        } else {
-            a.embarked
-        };
-        let can_stop = !self.nav.conflict(active, to);
+        let embarked = if split { !edge.from.land() } else { a.embarked };
+        let can_stop = !edge.occupants.conflict(active.formations);
         if !can_stop && self.projection.is_none() && self.goal == Some(to) {
             return;
         }
         let Some((step, after_first)) = (match self.projection {
-            Some(policy) => policy.step::<SOLO>(self, active, a.plot, to, dir, embarked),
+            Some(policy) => policy.step::<SOLO>(self, active, a.plot, to, edge, embarked),
             None => self
                 .nav
-                .step::<SOLO>(active, a.plot, to, dir, embarked)
+                .step_edge::<SOLO>(active, edge, to, embarked)
                 .map(|step| (step, false)),
         }) else {
             return;
@@ -566,7 +561,9 @@ impl Query<'_> {
 
 mod commanders;
 pub(super) use commanders::commanders;
-pub(super) fn run<const SINGLE: bool>(
+mod setup;
+pub(super) use setup::{Start, run};
+pub(super) fn run_prepared<const SINGLE: bool>(
     r: &CompiledRules,
     state: &GameState,
     nav: &mut Navigation,
@@ -575,6 +572,7 @@ pub(super) fn run<const SINGLE: bool>(
     view: NavView,
     target: Target<'_>,
     limit: usize,
+    prepared: Option<&mut Start>,
 ) -> bool {
     let mut mode = None;
     let mut avoid = None;
@@ -582,7 +580,17 @@ pub(super) fn run<const SINGLE: bool>(
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let attack_reach = matches!(target, Target::AttackReach);
     let mut candidate = None;
-    let start = state.formation_plot(u);
+    let mut current;
+    let prepared = if let Some(start) = prepared {
+        start
+    } else {
+        let Some(start) = Start::new(r, state, u) else {
+            return false;
+        };
+        current = start;
+        &mut current
+    };
+    let start = prepared.cursor.plot;
     let (goal, bound, fields) = match target {
         Target::Candidate(goal, path) => {
             candidate = Some(path);
@@ -641,11 +649,17 @@ pub(super) fn run<const SINGLE: bool>(
     if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
         return false;
     }
-    let Some(profile) = UnitMoveProfile::new(r, state, u) else {
+    let cursor = prepared.cursor;
+    let land_remaining = prepared.land_remaining;
+    let Some(setup::Refill {
+        profile,
+        landing,
+        commanders,
+        maximum,
+    }) = prepared.finish(r, state, u, view)
+    else {
         return false;
     };
-    let landing = profile.without_ships().map(Box::new);
-    let land_remaining = super::escorts::landing(r, state, u).map(|v| v.movement);
     if nav.prepare(r, state, u.owner, view).is_none() {
         return false;
     }
@@ -660,16 +674,8 @@ pub(super) fn run<const SINGLE: bool>(
     {
         return false;
     }
-    let Ok(cursor) = super::formation_cursor(r, state, *u) else {
-        return false;
-    };
     let remaining = cursor.movement;
     let fresh = !cursor.has_moved && remaining == cursor.movement_start;
-    let commanders: Vec<_> = commanders(r, state, u, view).collect();
-    let maximum = profile
-        .maximum()
-        .max(landing.as_deref().map_or(Mp::ZERO, |v| v.0.maximum()))
-        .add_signed_whole(i32::from(!commanders.is_empty()));
     let mut min_edge = nav.minimum(&profile, start);
     if let Some((land, _)) = landing.as_deref() {
         min_edge = min_edge.min(nav.minimum(land, start));
@@ -813,7 +819,11 @@ fn follow_candidate(
         };
         let to = neighbors[dir];
         let next = s.labels.len();
-        q.expand::<false, false>(s, id, label, to, dir);
+        let from = q.nav.tile(p);
+        if label.parent != NONE && from.no_transit() {
+            return None;
+        }
+        q.expand::<false, false>(s, id, label, from, to, dir);
         if next == s.labels.len() {
             return None;
         }
@@ -871,15 +881,22 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
             return false;
         }
         expanded += 1;
-        for (dir, to) in geom
-            .neighbors_raw(a.plot)
-            .into_iter()
-            .enumerate()
-            .chain(nav.portals(a.plot).iter().map(|&to| (6, to)))
-        {
+        let from = nav.tile(a.plot);
+        if label.parent != NONE && from.no_transit() {
+            continue;
+        }
+        // Keep the fixed six directions contiguous and ordered before
+        // additional portal edges. Each expansion decodes its origin once.
+        let mut visit = |dir, to: PlotId| {
             if to.is_some() && to != start {
-                q.expand::<SINGLE, SOLO>(s, id, label, to, dir);
+                q.expand::<SINGLE, SOLO>(s, id, label, from, to, dir);
             }
+        };
+        for (dir, to) in geom.neighbors_raw(a.plot).into_iter().enumerate() {
+            visit(dir, to);
+        }
+        for &to in nav.portals(a.plot) {
+            visit(6, to);
         }
     }
     bound.is_some()

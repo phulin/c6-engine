@@ -7,6 +7,20 @@ pub(super) fn compare(sim: &Simulator, id: UnitId) {
     for turns in [1, 2] {
         let bound = q.step_bound(id, turns);
         let stops = q.reach(id, turns).to_vec();
+        let mut independent = view.spatial_queries();
+        let mut plan = independent.prepare_reach(id, turns).unwrap();
+        assert_eq!(plan.bound(), bound);
+        for (index, at) in stops.iter().enumerate() {
+            assert_eq!(plan.reach().arrival(at.plot), Some(*at));
+            assert_eq!(plan.reach().arrival_index(at.plot), Some(index));
+        }
+        if let Some(at) = stops.last() {
+            let wanted = q.take_path_to(id, at.plot).unwrap().to_vec();
+            assert_eq!(plan.take_path_to(at.plot), Some(wanted.as_slice()));
+            assert!(plan.take_path_to(at.plot).is_none());
+            assert_eq!(plan.reach().arrival(at.plot), Some(*at));
+            q.reach(id, turns);
+        }
         for (i, at) in stops.iter().enumerate() {
             assert_eq!(q.arrival_index(at.plot), Some(i));
             assert_eq!(q.arrival(at.plot), Some(*at));

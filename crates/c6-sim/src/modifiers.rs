@@ -342,7 +342,16 @@ pub fn has_ability(
         return true;
     }
     let leader = state.players().get(u.owner).and_then(|p| p.leader);
-    if !rules.modifiers.may_grant_flag(leader, flag, &u.promotions) {
+    if !rules
+        .modifiers
+        .may_grant_unit_flag(leader, flag, &u.promotions, || {
+            state
+                .units()
+                .get(u.id)
+                .filter(|actual| actual.promotions == u.promotions)
+                .map(|actual| actual.kind)
+        })
+    {
         return false;
     }
     let ctx = EvalContext::for_unit(u.owner, u.id, u.plot);

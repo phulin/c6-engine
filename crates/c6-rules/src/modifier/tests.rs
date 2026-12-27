@@ -134,3 +134,54 @@ fn alliance_sight_never_aliases_the_next_leaders_first_bucket() {
     }
     assert_eq!(rules.modifiers.flags(None, flag).count(), 0);
 }
+
+#[test]
+fn mixed_coastal_raiding_sources_keep_units_promotions_traits_and_custom_rules() {
+    let (rules, _) = crate::stock_rules();
+    let flag = RuleFlag::ConductCoastalRaid;
+    let m = &rules.modifiers;
+    let mut learned = c6_core::BitMask192::default();
+    let mut inherent = false;
+    let mut excluded = None;
+    for u in &rules.units {
+        let grants = m
+            .flags(None, flag)
+            .any(|f| f.source == ModifierSource::Unit(u.kind));
+        assert_eq!(
+            m.may_grant_unit_flag(None, flag, &learned, || Some(u.kind)),
+            grants
+        );
+        if grants {
+            inherent = true;
+        } else {
+            excluded = Some(u.kind);
+        }
+    }
+    assert!(inherent);
+    let kind = excluded.unwrap();
+    assert!(rules.leaders.iter().any(|l| m.may_grant_unit_flag(
+        Some(l.leader),
+        flag,
+        &learned,
+        || Some(kind)
+    )));
+    let promotion = m
+        .flags(None, flag)
+        .find_map(|f| match f.source {
+            ModifierSource::Promotion(id) => Some(id),
+            _ => None,
+        })
+        .unwrap();
+    learned.insert(promotion.index());
+    assert!(m.may_grant_unit_flag(None, flag, &learned, || Some(kind)));
+    let mut custom = rules.rules.clone();
+    custom
+        .global_modifiers
+        .push(ModifierDef::flag(flag, Predicate::Always));
+    let custom = CompiledRules::new(custom);
+    assert!(
+        custom
+            .modifiers
+            .may_grant_unit_flag(None, flag, &Default::default(), || Some(kind))
+    );
+}

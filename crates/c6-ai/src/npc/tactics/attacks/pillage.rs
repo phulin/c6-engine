@@ -53,21 +53,23 @@ pub(in crate::npc::tactics) fn site(
     }
     Some(Site::Improvement)
 }
-fn eligible_unit(v: &PlayerView<'_>, u: &Unit, order: Option<&TacticalOrder<'_>>) -> bool {
+fn eligible_unit(v: &PlayerView<'_>, u: &Unit, ops: &[NpcOperation]) -> bool {
     let def = v.rules().unit(u.kind);
-    def.is_combat()
-        && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
-        && def.domain != Domain::Air
-        && !u.movement.is_zero()
-        && !matches!(
-            order,
-            Some(Scout { .. } | RaidCity { .. } | Garrison { .. } | FreeCityAssault { .. })
-        )
-        && !matches!(order,Some(DefendHome{home_plot,..}) if *home_plot==u.plot)
-        && !u
-            .tribe
-            .and_then(|t| v.own_tribe(t))
-            .is_some_and(|t| t.defender == u.id)
+    if u.movement.is_zero()
+        || !def.is_combat()
+        || def.domain == Domain::Air
+        || u.tribe
+            .and_then(|id| v.own_tribe(id))
+            .is_some_and(|tribe| tribe.defender == u.id)
+    {
+        return false;
+    }
+    let allowed = match TacticalOrder::for_unit(v, ops, u.id) {
+        Some(Scout { .. } | RaidCity { .. } | Garrison { .. } | FreeCityAssault { .. }) => false,
+        Some(DefendHome { home_plot, .. }) => home_plot != u.plot,
+        _ => true,
+    };
+    allowed && (v.player().kind != PlayerKind::CityState || refuge::tactical(v, u))
 }
 /// A prospective order stays local to this observation. Only the winner
 /// updates the actor's activation or records an arrival continuation.
@@ -127,19 +129,16 @@ impl MinorSeat {
         let mut best: Option<Loot> = None;
         let mut candidates = Vec::new();
         for (unit, u) in v.owned_units() {
-            if !self.activation.available(unit)
-                || !eligible_unit(
-                    v,
-                    u,
-                    TacticalOrder::for_unit(v, &self.operations, unit).as_ref(),
-                )
-            {
+            if !self.activation.available(unit) || !eligible_unit(v, u, &self.operations) {
                 continue;
             }
             let naval =
                 v.rules().unit(u.kind).domain == Domain::Sea && v.conducts_coastal_raids(unit);
             let turns = if naval { 2 } else { 1 };
-            let steps = q.step_bound(unit, turns);
+            let Some(mut plan) = q.prepare_reach(unit, turns) else {
+                continue;
+            };
+            let steps = plan.bound();
             let radius = steps.saturating_add(u32::from(naval));
             let start = v.remembered_plot(u.plot);
             candidates.clear();
@@ -196,7 +195,6 @@ impl MinorSeat {
             // Objective first, then target plot, then the original unit
             // manager order. A later source never wins an exact tie.
             candidates.sort_unstable_by_key(|&(key, _)| key);
-            let mut searched = false;
             for &(key @ (order, p), kind) in &candidates {
                 if best.as_ref().is_some_and(|old| old.key <= key) {
                     break;
@@ -216,10 +214,7 @@ impl MinorSeat {
                     }
                     (Command::Combat(CombatOrder::Pillage { unit }), None)
                 } else {
-                    if !searched {
-                        q.reach(unit, turns);
-                        searched = true;
-                    }
+                    let q = plan.reach();
                     let to = if coastal {
                         // CanReach picks the first water stop in search
                         // order, independent of the direction enumeration.
@@ -247,8 +242,8 @@ impl MinorSeat {
                         }
                         p
                     };
-                    let Some(cmd) = q
-                        .take_path_to(unit, to)
+                    let Some(cmd) = plan
+                        .take_path_to(to)
                         .and_then(|path| super::super::movement(v, u, path))
                     else {
                         break;
@@ -346,15 +341,12 @@ impl MinorSeat {
                 continue;
             }
             let def = v.rules().unit(u.kind);
-            if !def.can_capture_on_entry()
-                || !eligible_unit(
-                    v,
-                    u,
-                    TacticalOrder::for_unit(v, &self.operations, id).as_ref(),
-                )
-            {
+            if !def.can_capture_on_entry() || !eligible_unit(v, u, &self.operations) {
                 continue;
             }
+            let Some(mut plan) = q.prepare_reach(id, 2) else {
+                continue;
+            };
             let mut bound = None;
             let mut searched = false;
             for (index, e) in unguarded.iter().enumerate() {
@@ -368,20 +360,19 @@ impl MinorSeat {
                 }
                 if !searched {
                     let distance = v.distance(u.plot, e.plot);
-                    if distance > 1 && distance > *bound.get_or_insert_with(|| q.step_bound(id, 2))
-                    {
+                    if distance > 1 && distance > *bound.get_or_insert_with(|| plan.bound()) {
                         continue;
                     }
                     // One indexed reach answers all remaining goals, even
                     // if the first one is blocked or requires waiting.
-                    q.reach(id, 2);
                     searched = true;
                 }
+                let q = plan.reach();
                 if !q.arrival(e.plot).is_some_and(|a| a.can_stop) || !q.can_begin_path(e.plot) {
                     continue;
                 }
-                let Some(command) = q
-                    .take_path_to(id, e.plot)
+                let Some(command) = plan
+                    .take_path_to(e.plot)
                     .and_then(|p| super::super::movement(v, u, p))
                 else {
                     break;

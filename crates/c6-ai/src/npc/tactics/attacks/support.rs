@@ -69,14 +69,16 @@ pub(super) fn collect(
     if *tier < Priority::High || eligible.peek().is_none() {
         return;
     }
-    let bound = q.step_bound(u.id, 2);
+    let Some(mut plan) = q.prepare_reach(u.id, 2) else {
+        return;
+    };
+    let bound = plan.bound();
     let range = occupation::weapon_range(v, u);
     let garrison = def.range == 0 && def.bombard == 0 && v.in_defensible_district(u.id);
 
     // Probe all targets before requesting positions. The latter keep
     // this source's two-turn labels but close public arrival indexing.
     let mut candidates = Vec::new();
-    let mut searched = false;
     for e in eligible {
         let distance = v.distance(u.plot, e.plot);
         if distance > bound || distance.abs_diff(range) > bound {
@@ -89,10 +91,7 @@ pub(super) fn collect(
         if priority > *tier || garrison && priority != Priority::High {
             continue;
         }
-        if !searched {
-            q.reach(u.id, 2);
-            searched = true;
-        }
+        let q = plan.reach();
         if distance == range || reachable(v, q, e.plot, range, def.ranged != 0) {
             candidates.push((e, priority, t.barbarian));
         }

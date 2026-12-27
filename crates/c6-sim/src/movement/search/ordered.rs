@@ -141,7 +141,9 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             s.results.reverse();
             return true;
         }
-        if mode.avoid_hostile && q.nav.territory(p) == 2 {
+        let from = q.nav.tile(p);
+        if node.parent != NONE && from.no_transit() || mode.avoid_hostile && q.nav.territory(p) == 2
+        {
             continue;
         }
         for (dir, to) in q
@@ -155,7 +157,8 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
-            q.traverse::<false, false, true>(node.at, node.parent == NONE, to, dir, |at, cost| {
+            let edge = q.nav.edge_tiles(from, q.nav.tile(to), to, dir);
+            q.traverse::<false, false, true>(node.at, node.parent == NONE, to, edge, |at, cost| {
                 if Some(to) == q.goal && !at.can_stop {
                     return;
                 }
