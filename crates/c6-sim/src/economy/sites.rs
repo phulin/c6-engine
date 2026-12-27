@@ -234,7 +234,7 @@ fn wonder_check<'a>(
     {
         return Err("wonder obsolete at configured start");
     }
-    if state.wonder_city(kind).is_some() {
+    if state.wonder_ever_built(kind) {
         return Err("wonder already built");
     }
     if let Some(t) = def.prereq_tech

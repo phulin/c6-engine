@@ -77,6 +77,7 @@ struct Candidate {
     event: Event,
     site: usize,
     weight: u32,
+    warming: u32,
 }
 
 fn floodplains<'a>(
@@ -97,12 +98,14 @@ fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
     let mut result = Vec::new();
     for event in EVENTS {
         let mut add = |site, counts: [u32; 3]| {
-            let weight = event.weight(sites.intensity, counts[event.severity.index()] == 0, temp);
+            let first = counts[event.severity.index()] == 0;
+            let weight = event.weight(sites.intensity, first, temp);
             if weight > 0 {
                 result.push(Candidate {
                     event,
                     site,
                     weight,
+                    warming: weight.saturating_sub(event.weight(sites.intensity, first, 0.0)),
                 });
             }
         };
@@ -127,6 +130,48 @@ fn candidates(r: &CompiledRules, s: &GameState) -> Vec<Candidate> {
     result
 }
 
+fn hazard_chances(
+    s: &GameState,
+    choices: &[Candidate],
+    weather: &[(c6_rules::weather::Weather, u32)],
+    total: u32,
+) -> c6_state::climate::HazardChances {
+    // All events share a denominator, including reactors, fires, meteors and
+    // the no-event weight. Truncate only after summing each category.
+    let percent = |weight: u32| (weight * 100 / total.max(1)) as u8;
+    let (mut eruption, mut flood, mut flood_extra) = (0, 0, 0);
+    for choice in choices {
+        if choice.event.source == Source::River {
+            flood += choice.weight;
+            flood_extra += choice.warming;
+        } else {
+            eruption += choice.weight;
+        }
+    }
+    let intensity = s.climate().disasters.intensity;
+    let plots = s.board().plot_count() as u32;
+    let (mut storm, mut storm_extra, mut drought, mut drought_extra) = (0, 0, 0, 0);
+    for &(event, weight) in weather {
+        let extra = weight.saturating_sub(event.weight(intensity, plots, 0.0));
+        if event.source == Source::Drought {
+            drought += weight;
+            drought_extra += extra;
+        } else {
+            storm += weight;
+            storm_extra += extra;
+        }
+    }
+    c6_state::climate::HazardChances {
+        eruption: percent(eruption),
+        flood: percent(flood),
+        storm: percent(storm),
+        drought: percent(drought),
+        flood_from_warming: percent(flood_extra),
+        storm_from_warming: percent(storm_extra),
+        drought_from_warming: percent(drought_extra),
+    }
+}
+
 pub(crate) fn advance(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -137,11 +182,6 @@ pub(crate) fn advance(
     super::one_off::resume(r, w, events);
     let turns = expected_turns(w.state());
     activity(w, turns);
-    if forced {
-        // Sea level replaces all ordinary candidates with one weight-1 event.
-        roll(w, 1);
-        return;
-    }
     let choices = candidates(r, w.state());
     let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
     let accidents = accidents::candidates(w.state());
@@ -150,7 +190,17 @@ pub(crate) fn advance(
         + weather.iter().map(|x| x.1).sum::<u32>()
         + accidents.iter().map(|x| x.weight).sum::<u32>()
         + one_off.iter().map(|x| x.1).sum::<u32>();
-    let mut ticket = roll(w, weight.max(turns.saturating_mul(10)));
+    let total = weight.max(turns.saturating_mul(10));
+    let chances = hazard_chances(w.state(), &choices, &weather, total);
+    if chances != w.state().climate().hazard_chances {
+        w.edit_climate(|c| c.hazard_chances = chances);
+    }
+    if forced {
+        // Only the draw is replaced. The climate screen keeps the ordinary odds.
+        roll(w, 1);
+        return;
+    }
+    let mut ticket = roll(w, total);
     for choice in choices {
         if ticket < choice.weight {
             let result = apply(r, w, choice);

@@ -275,3 +275,174 @@ fn meteor_replacing_external_improvement_removes_remote_sight() {
     assert_eq!(sim.state().board().improvement_owner(p), None);
     checkpoint(sim.state());
 }
+
+#[test]
+fn submerged_wonders_lose_their_effects_but_still_count_against_world_limits() {
+    use c6_rules::WorkKind;
+    use c6_state::works::{Slot, Venue, Work};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let pyramids = PlotId::new(697);
+    let library = PlotId::new(784);
+    let writing = r
+        .wonders
+        .iter()
+        .find(|d| d.work_slots > 0 && d.collection.accepts(0, WorkKind::Writing, None))
+        .unwrap()
+        .kind;
+    for (kind, plot) in [(i.pyramids, pyramids), (writing, library)] {
+        climate::coast::claim(r, &mut w, city, plot);
+        w.complete_wonder(kind, city, plot);
+    }
+    let venue = Venue::Wonder(writing);
+    w.edit_city(city, |c| c.venues.push(venue));
+    w.edit_works(city, |works| {
+        works.push(Work {
+            authorship: None,
+            relic: None,
+            artifact: None,
+            kind: WorkKind::Writing,
+            creator: c6_core::UnitId::NONE,
+            slot: Slot {
+                city,
+                venue,
+                index: 0,
+            },
+            movable_on: 0,
+        })
+    });
+    let builder = spawn_unit(r, &mut w, ROME, i.builder, pyramids, None);
+    w.edit_unit(builder, |u| u.charges = 1);
+    climate::consume(r, &mut w, ROME, i.coal, 1000, climate::Usage::Power);
+    let mut sim = checkpoint(w.state());
+    for n in 1..=3 {
+        phase(&mut sim, n);
+    }
+    let s = sim.state();
+    // Moderate Duel, 5.248 degrees, 5000 draw weight including blanks.
+    // Warmth adds 2*13 + 2*18 to the 138 storm weight and 31 to 70 drought.
+    let odds = s.climate().hazard_chances;
+    assert_eq!((odds.storm, odds.storm_from_warming), (4, 1));
+    assert_eq!((odds.drought, odds.drought_from_warming), (2, 0));
+    assert!(s.board().is_flooded(pyramids));
+    assert!(s.board().is_flooded(library));
+    assert_eq!(s.wonder_city(i.pyramids), Some(city));
+    assert_eq!(s.cities().get(city).unwrap().works.len(), 1);
+    assert_eq!(s.units().get(builder).unwrap().charges, 1);
+    let mut protected = checkpoint(s);
+    let barrier = r
+        .buildings
+        .iter()
+        .find(|d| d.blocks_coastal_flooding)
+        .unwrap()
+        .kind;
+    let mut w = protected.state.world_mut(&mut protected.deltas);
+    economy::complete_item(
+        r,
+        &mut w,
+        &protected.runtime,
+        city,
+        ProductionItem::Building(barrier),
+    );
+    for n in 4..=7 {
+        phase(&mut sim, n);
+        phase(&mut protected, n);
+    }
+    assert!(protected.state().units().get(builder).is_some());
+    assert_eq!(protected.state().wonder_city(writing), Some(city));
+    assert_eq!(protected.state().cities().get(city).unwrap().works.len(), 1);
+    let restored = checkpoint(sim.state());
+    let s = restored.state();
+    assert!(s.units().get(builder).is_none());
+    let c = s.cities().get(city).unwrap();
+    assert!(!c.venues.contains(&venue));
+    assert!(c.works.is_empty());
+    for (kind, plot) in [(i.pyramids, pyramids), (writing, library)] {
+        assert!(s.board().is_submerged(plot));
+        assert_eq!(s.board().wonder(plot), None);
+        assert_eq!(s.wonder_city(kind), None);
+        assert!(s.wonder_ever_built(kind));
+        assert_eq!(
+            economy::can_produce(
+                r,
+                s,
+                capital(s, CHINA),
+                ProductionItem::Wonder { kind, plot }
+            ),
+            Err("wonder already built")
+        );
+    }
+}
+
+#[test]
+fn observed_builder_chop_adds_two_removals_and_changes_the_first_warming_rate() {
+    use crate::{BuilderAction, Command, UnitOrder};
+    use c6_state::climate::Deforestation;
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let plot = PlotId::new(697);
+    climate::coast::claim(r, &mut w, city, plot);
+    w.set_feature(plot, c6_rules::Feature::Woods);
+    w.set_met(ROME, PlayerId::new(4));
+    w.player_mut(ROME).unwrap().insert_tech(i.mining);
+    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    let threshold = (w.state().climate().initial_removable.unwrap() + 9) / 10;
+    w.edit_climate(|c| c.removed_features = threshold - 2);
+    climate::consume(r, &mut w, ROME, i.coal, 150, climate::Usage::Power);
+    let mut sim = checkpoint(w.state());
+    sim.execute(
+        ROME,
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: BuilderAction::RemoveFeature,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().climate().removed_features, threshold);
+    phase(&mut sim, 1);
+    let c = sim.state().climate();
+    assert_eq!(c.deforestation, Some(Deforestation::Expected));
+    assert_eq!(c.modifier_percent, 10);
+    assert_eq!(c.total_co2(r, sim.state().game_speed()), 541);
+    checkpoint(sim.state());
+}
+
+#[test]
+fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
+    use crate::{BuilderAction, Command, UnitOrder};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let plot = PlotId::new(697);
+    climate::coast::claim(r, &mut w, city, plot);
+    w.set_terrain(plot, Terrain::Grassland, false);
+    w.set_resource(plot, c6_core::ResourceKind::NONE);
+    w.set_feature(plot, c6_rules::Feature::None);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_civic(r.forest_planting.unwrap());
+    let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
+    w.set_met(ROME, PlayerId::new(4));
+    let before = w.state().climate().removed_features;
+    let mut sim = checkpoint(w.state());
+    sim.execute(
+        ROME,
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: BuilderAction::PlantForest,
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().board().feature(plot), c6_rules::Feature::Woods);
+    let c = sim.state().climate();
+    assert_eq!((c.removed_features, c.planted_woods), (before + 1, 0));
+    checkpoint(sim.state());
+}

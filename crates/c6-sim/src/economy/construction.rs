@@ -509,7 +509,7 @@ pub(super) fn finish_funded(
         ProductionItem::Wonder { kind, plot } => {
             // Only the first construction can annex tiles, consume draws or
             // run rewards. A stale immediate completion may outlive a transfer.
-            if world.state().wonder_city(kind).is_some() {
+            if world.state().wonder_ever_built(kind) {
                 return None;
             }
             super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot);

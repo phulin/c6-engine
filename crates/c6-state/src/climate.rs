@@ -91,8 +91,26 @@ pub enum Deforestation {
     Extreme,
 }
 
+/// Whole percentages from the last random event selection, before applying
+/// its effects. The climate screen reports ordinary chances even when a
+/// sea-level event superseded the draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HazardChances {
+    pub eruption: u8,
+    pub flood: u8,
+    pub storm: u8,
+    pub drought: u8,
+    pub flood_from_warming: u8,
+    pub storm_from_warming: u8,
+    pub drought_from_warming: u8,
+}
+
+/// Cumulative polar loss in the seven stock sea-level events, plus the baseline.
+pub const ICE_LOSS_PERCENT: [u8; 8] = [0, 10, 20, 30, 40, 55, 70, 85];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Climate {
+    pub hazard_chances: HazardChances,
     pub disasters: crate::disasters::Disasters,
     /// Only seasonal ice is scheduled for loss. Permanent ice has no entry.
     pub melting_ice: Vec<(c6_core::PlotId, u8)>,

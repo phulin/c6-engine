@@ -804,7 +804,7 @@ pub fn apply_builder_action(
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }
         BuilderAction::PlantForest => world.plant_forest(plan.plot),
-        BuilderAction::RemoveFeature => world.set_feature(plan.plot, c6_rules::Feature::None),
+        BuilderAction::RemoveFeature => world.chop_feature(plan.plot),
         BuilderAction::HarvestResource => {
             world.set_resource(plan.plot, c6_core::ResourceKind::NONE)
         }

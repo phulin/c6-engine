@@ -28,7 +28,7 @@ use crate::{
     board::RememberedPlot,
     delta::{Delta, DeltaLog},
     entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Unit, Victory},
-    game::GameState,
+    game::{GameState, WonderStatus},
 };
 use c6_core::{
     CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng, RouteTier,
@@ -147,7 +147,7 @@ impl<'a> WorldMut<'a> {
         if self.state.wonders_built.len() < rules.wonders.len() {
             self.state
                 .wonders_built
-                .resize(rules.wonders.len(), CityId::NONE);
+                .resize(rules.wonders.len(), WonderStatus::Unbuilt);
         }
         self.deltas.push(Delta::FullRebuild);
     }
@@ -727,7 +727,7 @@ impl<'a> WorldMut<'a> {
                 self.state.board.city_owner[p.index()] = CityId::NONE;
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
-                    self.state.wonders_built[wonder.index()] = CityId::NONE;
+                    self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
                 }
                 self.deltas.push(Delta::PlotChanged { plot: p });

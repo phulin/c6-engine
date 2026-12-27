@@ -17,9 +17,6 @@ pub(super) fn reward(
     if rules.wonder(kind).bridge {
         bridge_approaches(rules, world, plot);
     }
-    if let Some(class) = rules.wonder(kind).extra_person_charge {
-        progression::great_people::adjust_charges(rules, world, owner, class, true);
-    }
     // The new wonder has already entered this city's ownership. It can
     // grant envoys for its own completion as well as later local wonders.
     let envoys: u16 = rules
@@ -231,6 +228,9 @@ pub(crate) fn change_existing(
 ) {
     use c6_rules::Channel;
     let d = r.wonder(kind);
+    if let Some(class) = d.extra_person_charge {
+        progression::great_people::adjust_charges(r, w, owner, class, gained);
+    }
     let charge = d
         .modifiers
         .iter()

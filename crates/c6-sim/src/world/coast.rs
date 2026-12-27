@@ -2,7 +2,10 @@
 use super::rank;
 use c6_core::{EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
-use c6_state::{Board, WorldMut, climate::Lowland};
+use c6_state::{
+    Board, WorldMut,
+    climate::{ICE_LOSS_PERCENT, Lowland},
+};
 
 fn neighbors(b: &Board, p: PlotId) -> impl Iterator<Item = PlotId> {
     b.geometry()
@@ -43,7 +46,8 @@ pub(super) fn ice(w: &mut WorldMut<'_>) {
     // list and neighbor counts before rolling each wave.
     let mut schedule = Vec::new();
     let mut candidates = Vec::new();
-    for (i, percent) in [10, 10, 10, 10, 15, 15, 15].into_iter().enumerate().rev() {
+    for (i, pair) in ICE_LOSS_PERCENT.windows(2).enumerate().rev() {
+        let percent = pair[1] - pair[0];
         let b = w.state().board();
         candidates.clear();
         for p in (0..count)

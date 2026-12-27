@@ -27,6 +27,16 @@ impl WorldMut<'_> {
     }
 
     pub fn set_feature(&mut self, plot: PlotId, feature: Feature) {
+        self.change_feature(plot, feature, 1);
+    }
+
+    /// The explicit XP2 RemoveFeature operation dispatches FeatureRemoved
+    /// again after the terrain change. Clearing a construction site does not.
+    pub fn chop_feature(&mut self, plot: PlotId) {
+        self.change_feature(plot, Feature::None, 2);
+    }
+
+    fn change_feature(&mut self, plot: PlotId, feature: Feature, removals: i32) {
         self.track_volcano(plot, feature);
         if self.state.board.feature(plot) != feature
             && let Some(owner) = self.state.board.owner(plot)
@@ -37,12 +47,10 @@ impl WorldMut<'_> {
                     && self.state.diplomacy.has_met(id, owner)
             })
         {
-            // XP2 dispatches FeatureRemoved for any feature change and
-            // records a separate forest placement on a woods change.
-            self.edit_climate(|c| {
-                c.removed_features += 1;
-                c.planted_woods += i32::from(feature == Feature::Woods);
-            });
+            // Terrain dispatches the feature index. EventManager checks the
+            // forest hash before Stats checks the index, so the stock index
+            // never reaches the planted-forest counter.
+            self.edit_climate(|c| c.removed_features += removals);
         }
         self.state.board.feature[plot.index()] = feature;
         self.deltas.push(Delta::SightGeometryChanged);

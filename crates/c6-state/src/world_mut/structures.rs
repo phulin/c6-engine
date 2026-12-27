@@ -1,5 +1,5 @@
 //! Building, district and wonder mutations with board and city membership updates.
-use super::{Base, Delta, District, WorldMut};
+use super::{Base, Delta, District, WonderStatus, WorldMut};
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
@@ -357,8 +357,30 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn destroy_wonder(&mut self, plot: PlotId) {
+        let Some(kind) = self.state.board.wonder(plot) else {
+            return;
+        };
+        let Some(id) = self.state.wonder_city(kind) else {
+            return;
+        };
+        let Some(city) = self.state.cities.get_mut(id) else {
+            return;
+        };
+        self.state.wonders_built[kind.index()] = WonderStatus::Destroyed;
+        self.state.board.wonder[plot.index()] = WonderKind::NONE;
+        let venue = crate::works::Venue::Wonder(kind);
+        city.venues.retain(|&v| v != venue);
+        self.deltas.push(Delta::CityBuildingsChanged {
+            id,
+            owner: city.owner,
+        });
+        self.deltas.push(Delta::PlotChanged { plot });
+        self.edit_works(id, |works| works.retain(|work| work.slot.venue != venue));
+    }
+
     pub fn complete_wonder(&mut self, kind: WonderKind, city_id: CityId, plot: PlotId) {
-        self.state.wonders_built[kind.index()] = city_id;
+        self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
         let owner = self
             .state

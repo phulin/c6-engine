@@ -32,7 +32,16 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 123;
+pub const SNAPSHOT_VERSION: u32 = 124;
+
+/// World construction limits count original completions even after the
+/// building and its host district or city have been destroyed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum WonderStatus {
+    Unbuilt,
+    Standing(CityId),
+    Destroyed,
+}
 
 /// XP2 shares progress before the first rebellion. Era prices can change
 /// before the Free Cities seat enters the simulator's active roster.
@@ -211,8 +220,8 @@ pub struct GameState {
     pub(crate) tribes: Vec<crate::Tribe>,
     #[serde(default)]
     pub(crate) raid_cooldowns: Vec<u32>,
-    /// Wonder ownership indexed by `WonderKind::index()` (`CityId::NONE` if unbuilt).
-    pub(crate) wonders_built: Vec<CityId>,
+    /// Lifetime construction and current ownership indexed by `WonderKind::index()`.
+    pub(crate) wonders_built: Vec<WonderStatus>,
     pub(crate) starting_majors: u8,
     pub(crate) rng: RngStreams,
 }
@@ -323,7 +332,7 @@ impl GameState {
             camps: Vec::new(),
             tribes: Vec::new(),
             raid_cooldowns: Vec::new(),
-            wonders_built: vec![CityId::NONE; wonder_count],
+            wonders_built: vec![WonderStatus::Unbuilt; wonder_count],
             starting_majors: 0,
             rng: RngStreams::new(seed, map_seed),
         }
@@ -595,8 +604,16 @@ impl GameState {
 
     #[inline]
     pub fn wonder_city(&self, kind: WonderKind) -> Option<CityId> {
-        let c = self.wonders_built.get(kind.index()).copied()?;
-        if c.is_some() { Some(c) } else { None }
+        match *self.wonders_built.get(kind.index())? {
+            WonderStatus::Standing(city) => Some(city),
+            _ => None,
+        }
+    }
+
+    pub fn wonder_ever_built(&self, kind: WonderKind) -> bool {
+        self.wonders_built
+            .get(kind.index())
+            .is_some_and(|&status| status != WonderStatus::Unbuilt)
     }
 
     #[inline]

@@ -642,12 +642,6 @@ pub(crate) fn transfer_wonders(
         if let Some(new) = recipient {
             crate::economy::wonders::change_existing(r, w, new, d.kind, true);
         }
-        if let Some(class) = d.extra_person_charge {
-            adjust_charges(r, w, old, class, false);
-            if let Some(new) = recipient {
-                adjust_charges(r, w, new, class, true);
-            }
-        }
     }
 }
 

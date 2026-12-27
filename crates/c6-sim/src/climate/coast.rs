@@ -142,6 +142,21 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     } else if let Some(id) = w.state().board().district(p) {
         destroy_district(r, w, id);
     }
+    // XP2 hosts a completed wonder on an internal district. Removing
+    // that district strips the building and its ongoing effects. One-time
+    // construction rewards and the world instance count survive.
+    if let Some(kind) = w.state().board().wonder(p)
+        && let Some(city) = w.state().wonder_city(kind)
+        && let Some(owner) = w.state().cities().get(city).map(|c| c.owner)
+    {
+        use crate::progression::government::{Layout, changes_slots};
+        let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, w.state(), owner));
+        economy::wonders::change_existing(r, w, owner, kind, false);
+        w.destroy_wonder(p);
+        if let Some(layout) = layout {
+            layout.rebuild(r, w);
+        }
+    }
     if let Some(site) = w.state().board().wonder_site(p).copied() {
         economy::wonder_construction::resolve_site(r, w, p, false);
         if economy::queue::retain_orders(

@@ -1,5 +1,46 @@
 //! Public climate trends and local effects under the viewer's current sight.
-use super::{CityId, PlayerView, PlotId};
+use super::{CityId, PlayerKind, PlayerView, PlotId, ProductionItem};
+use c6_core::{BuildingKind, PlayerId, ResourceKind};
+use c6_state::climate::{Deforestation, HazardChances, ICE_LOSS_PERCENT};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateForecast {
+    /// Live temperature points can fall after carbon recapture.
+    pub points: i32,
+    /// Last sea-level event. This never decreases.
+    pub phase: u8,
+    pub sea_level_cm: u16,
+    pub ice_loss_percent: u8,
+    pub flooded_tiles: usize,
+    pub submerged_tiles: usize,
+    pub next_ice_loss_turns: Option<i32>,
+    pub next_sea_rise_turns: Option<i32>,
+    pub deforestation: Option<Deforestation>,
+    pub co2_modifier_percent: i32,
+    pub hazards: HazardChances,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FuelFootprint {
+    pub resource: ResourceKind,
+    pub co2: i32,
+    pub turn_co2: i32,
+    /// Whole resources before the military usage multiplier.
+    pub turn_consumption: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Contributor {
+    /// Unmet civilizations have an anonymous row.
+    pub player: Option<PlayerId>,
+    pub co2: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloodProtection {
+    Building { kind: BuildingKind, production: i32 },
+    Protected { kind: BuildingKind },
+}
 
 impl PlayerView<'_> {
     /// One dispatch with current cities, ongoing projects and reservations.
@@ -118,5 +159,121 @@ impl PlayerView<'_> {
             .climate()
             .account(self.actor)
             .map_or(0, |a| a.co2(self.rules, self.state.game_speed(), false))
+    }
+}
+
+impl PlayerView<'_> {
+    /// Global climate screen. Estimates are the last positive-rate projections,
+    /// hidden after phase VII even if later capture lowers the temperature.
+    pub fn climate_forecast(&self) -> ClimateForecast {
+        let c = self.state.climate();
+        let board = self.state.board();
+        let estimate = |turns: Option<i32>| turns.filter(|&n| n > 0 && c.phase < 7);
+        ClimateForecast {
+            points: c.level(self.rules, self.state.game_speed()),
+            phase: c.phase,
+            sea_level_cm: u16::from(c.phase) * 50,
+            ice_loss_percent: ICE_LOSS_PERCENT[usize::from(c.phase)],
+            flooded_tiles: board.flooded_count(),
+            submerged_tiles: board.submerged_count(),
+            next_ice_loss_turns: estimate(c.next_ice_loss_turns),
+            next_sea_rise_turns: estimate(c.next_sea_rise_turns),
+            deforestation: c.deforestation,
+            co2_modifier_percent: c.modifier_percent,
+            hazards: c.hazard_chances,
+        }
+    }
+
+    /// Civilization totals include eliminated majors and subtract their capture.
+    pub fn climate_contributors(&self) -> impl Iterator<Item = Contributor> + '_ {
+        let c = self.state.climate();
+        self.state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.kind == PlayerKind::Major)
+            .map(move |(id, _)| Contributor {
+                player: (id == self.actor || self.has_met(id)).then_some(id),
+                co2: c
+                    .account(id)
+                    .map_or(0, |a| a.co2(self.rules, self.state.game_speed(), false)),
+            })
+    }
+
+    pub fn player_fuel_footprints(&self) -> impl Iterator<Item = FuelFootprint> + '_ {
+        self.fuel_footprints(false)
+    }
+
+    /// The resource tab sums independently rounded values for living majors.
+    /// Carbon capture and deforestation are applied outside individual fuel rows.
+    pub fn world_fuel_footprints(&self) -> impl Iterator<Item = FuelFootprint> + '_ {
+        self.fuel_footprints(true)
+    }
+
+    fn fuel_footprints(&self, global: bool) -> impl Iterator<Item = FuelFootprint> + '_ {
+        let c = self.state.climate();
+        let speed = self.state.game_speed();
+        self.rules
+            .resources
+            .iter()
+            .filter(|def| def.co2_per_resource > 0)
+            .filter_map(move |def| {
+                let mut row = FuelFootprint {
+                    resource: def.kind,
+                    co2: 0,
+                    turn_co2: 0,
+                    turn_consumption: 0,
+                };
+                for (id, p) in self.state.players().iter() {
+                    if (global && (!p.alive || p.kind != PlayerKind::Major))
+                        || (!global && id != self.actor)
+                    {
+                        continue;
+                    }
+                    if let Some(f) = c
+                        .account(id)
+                        .and_then(|a| a.fuels.iter().find(|f| f.resource == def.kind))
+                    {
+                        row.co2 += f.co2(self.rules, speed, false);
+                        row.turn_co2 += f.co2(self.rules, speed, true);
+                        row.turn_consumption += f.turn.raw_q8 / 256;
+                    }
+                }
+                (row.co2 > 0).then_some(row)
+            })
+    }
+
+    /// Only owned lowlands expose construction progress. The map reports
+    /// whole production invested, even while the barrier is suspended.
+    pub fn flood_protection(&self, plot: PlotId) -> Option<FloodProtection> {
+        let city = self.own_city(self.visible_owning_city(plot)?)?;
+        let b = self.state.board();
+        b.lowland(plot)?;
+        if b.is_submerged(plot) {
+            return None;
+        }
+        let mut best = None;
+        for def in self
+            .rules
+            .buildings
+            .iter()
+            .filter(|def| def.blocks_coastal_flooding)
+        {
+            let kind = def.kind;
+            if city.has_building(kind) {
+                return Some(FloodProtection::Protected { kind });
+            }
+            if city.building_plot(kind).is_some() {
+                let production = city
+                    .queue
+                    .iter()
+                    .chain(&city.suspended)
+                    .find(|o| o.item == ProductionItem::Building(kind) && o.has_progress())
+                    .map_or(0, |o| o.progress / 100);
+                if best.is_none_or(|(_, previous)| production > previous) {
+                    best = Some((kind, production));
+                }
+            }
+        }
+        best.map(|(kind, production)| FloodProtection::Building { kind, production })
     }
 }

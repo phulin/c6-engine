@@ -4,7 +4,7 @@
 //! Architectural invariant: zero interior mutability (`OnceLock`, `AtomicBool`,
 //! `RefCell`), zero engine signaling backdoors.
 
-mod climate;
+pub mod climate;
 mod congress;
 mod deals;
 mod deployment;
