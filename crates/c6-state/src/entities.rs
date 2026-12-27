@@ -701,6 +701,8 @@ pub struct CityIdentity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct City {
+    /// Distinguishes successive owner-local instances of the same global city.
+    pub ownership_generation: u32,
     /// Whole gold still owed against this city's future income.
     pub siphoned_gold: i32,
     #[serde(default)]

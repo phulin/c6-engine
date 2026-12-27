@@ -115,6 +115,7 @@ pub fn apply_found_city(
         .get(actor)
         .is_some_and(|p| !p.settled_continents.contains(&continent));
     let city_id = world.insert_city(City {
+        ownership_generation: 0,
         siphoned_gold: 0,
         works: Vec::new(),
         venues: Vec::new(),

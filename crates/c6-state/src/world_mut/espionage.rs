@@ -24,11 +24,20 @@ impl WorldMut<'_> {
             return;
         };
         let Some(job) = post.assignment else { return };
+        let Some(city) = self
+            .state
+            .cities
+            .get(post.city)
+            .filter(|c| c.owner == post.owner)
+        else {
+            return;
+        };
         if let Some(record) = p.espionage.missions.iter_mut().rev().find(|record| {
             record.citizen == spy.citizen
                 && record.mission == job.mission
                 && record.target == post.owner
                 && record.city == post.city
+                && record.ownership_generation == city.ownership_generation
         }) {
             record.escape = Some(outcome);
             record.level = record.level.max(level);
@@ -200,6 +209,18 @@ impl WorldMut<'_> {
         };
         let previous = p.spy_promotion_counts();
         update(&mut p.espionage.spies);
+        for spy in p.espionage.spies.iter_mut().flatten() {
+            spy.return_plot = spy
+                .station
+                .filter(|s| s.assignment.is_some_and(|a| a.mission == Mission::Travel))
+                .and_then(|s| {
+                    self.state
+                        .cities
+                        .get(s.city)
+                        .map(|c| c.plot)
+                        .or(spy.return_plot)
+                });
+        }
         p.sync_spy_instances(&previous);
         self.deltas.push(Delta::EspionageChanged { player });
     }

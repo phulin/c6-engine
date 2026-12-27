@@ -688,3 +688,4 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 mod activation;
+mod sovereignty;

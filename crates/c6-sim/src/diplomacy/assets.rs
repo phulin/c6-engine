@@ -83,18 +83,26 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
             }
         }
         let player = s.players().get(from).unwrap();
-        let returns = t
+        let settlements = t
             .peace
             .iter()
             .flatten()
-            .filter(|i| i.occupier == from && i.settlement == CitySettlement::Return)
-            .map(|i| i.city);
-        for city in p.cities.iter().copied().chain(returns) {
+            .filter(|i| i.occupier == from)
+            .map(|i| (i.city, i.settlement == CitySettlement::Return));
+        for (city, transfer) in p.cities.iter().map(|&id| (id, true)).chain(settlements) {
             let c = s
                 .cities()
                 .get(city)
                 .filter(|c| c.owner == from)
                 .ok_or("invalid city")?;
+            t.attachments.push(Attachment::City {
+                city,
+                generation: c.ownership_generation,
+            });
+            // Cession keeps the existing owner and has no associated shipments.
+            if !transfer {
+                continue;
+            }
             for slot in works::receiving_slots(r, s, c) {
                 if let Some(work) = c
                     .works
@@ -321,6 +329,11 @@ impl Plan {
     ) -> Result<Self, &'static str> {
         use Exchange::*;
         let t = &d.terms;
+        if accepting && t.attachments.iter().any(|a| matches!(*a,
+            Attachment::City { city, generation } if s.cities().get(city).is_none_or(|c| c.ownership_generation != generation)
+        )) {
+            return Err("negotiated city no longer exists");
+        }
         let give = outgoing(r, accepting, s, t, d.from, d.to, &t.give)?;
         let take = outgoing(r, accepting, s, t, d.to, d.from, &t.request)?;
         check_slots(r, s, d.to, &give, &take)?;

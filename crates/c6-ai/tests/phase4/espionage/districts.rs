@@ -676,7 +676,7 @@ fn displacement_cancels_pending_escape_and_restores_the_home_post() {
 }
 
 #[test]
-fn alliance_diverts_a_spy_in_transit_on_the_next_activation() {
+fn alliance_displaces_on_map_agents_at_ratification_and_expiry_but_travel_continues() {
     use c6_state::diplomacy::{Deal, Terms};
     let (mut sim, city) = training();
     sim.execute(A, Command::Espionage(Order::Dispatch { spy: 0, city }))
@@ -700,7 +700,19 @@ fn alliance_diverts_a_spy_in_transit_on_the_next_activation() {
             .city,
         city
     );
-    let (mut sim, _) = advance(state, 2);
+    let (sim, _) = advance(state, 2);
+    let spy = |s: &GameState| s.players().get(A).unwrap().espionage.spies[0].unwrap();
+    assert!(!spy(sim.state()).on_map());
+    let (sim, _) = advance(sim.snapshot(), 8);
+    assert!(spy(sim.state()).on_map());
+    assert_eq!(spy(sim.state()).station.unwrap().city, city);
+    assert!(sim.validate(A, &operate(Mission::ListeningPost)).is_err());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(31);
+    w.remove_deal(0);
+    let (mut sim, _) = advance(state, 31);
     sim.execute(A, operate(Mission::Counterspy)).unwrap();
 }
 

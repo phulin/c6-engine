@@ -679,17 +679,19 @@ pub(crate) fn return_spies(
         let Some(job) = s.assignment.filter(|a| a.mission == Mission::Travel) else {
             continue;
         };
-        let valid = world
-            .state()
-            .cities()
-            .get(s.city)
-            .is_some_and(|c| c.owner == s.owner)
-            && !world.state().diplomacy().get(actor, s.owner).alliance;
-        if valid && job.completes > turn {
+        // TurnStartReturnSpies looks up the location afresh. Its alliance
+        // check compares the stored owner to the current owner, which must
+        // already be equal. A new alliance with the traveler cannot divert it.
+        let state = world.state();
+        let destination = spy.return_plot.and_then(|plot| {
+            let city = state.cities().get(state.board().city_owner(plot)?)?;
+            (city.plot == plot && city.owner == s.owner).then_some(city.id)
+        });
+        if destination.is_some() && job.completes > turn {
             continue;
         }
         changed = true;
-        if !valid {
+        let Some(city) = destination else {
             let capital = world
                 .state()
                 .players()
@@ -707,8 +709,9 @@ pub(crate) fn return_spies(
                 agents[index] = capital.is_some().then_some(spy)
             });
             continue;
-        }
+        };
         restore_promotions(rules, world, actor, spy);
+        s.city = city;
         s.assignment = None;
         spy.station = Some(s);
         world.edit_spies(actor, |agents| agents[index] = Some(spy));

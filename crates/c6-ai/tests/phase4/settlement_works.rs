@@ -257,7 +257,13 @@ fn a_writing_moved_into_the_offered_city_follows_the_first_accepted_transfer() {
     };
     replay(&mut sim, A, Command::Deal(Offer { to: B, terms }));
     let proposal = incoming(&sim, B);
-    assert!(proposal.terms.attachments.is_empty());
+    assert_eq!(
+        proposal.terms.attachments,
+        [Attachment::City {
+            city,
+            generation: 0
+        }]
+    );
     replay(
         &mut sim,
         A,

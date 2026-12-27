@@ -158,8 +158,12 @@ fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: Dis
     }
     for (player, i) in abort {
         w.edit_spies(player, |spies| {
-            if let Some(station) = spies[i].as_mut().and_then(|s| s.station.as_mut()) {
-                station.assignment = None;
+            if let Some(spy) = spies[i].as_mut() {
+                // AbortMission also resets the pending escape and its loot.
+                spy.escape = None;
+                if let Some(station) = spy.station.as_mut() {
+                    station.assignment = None;
+                }
             }
         });
     }

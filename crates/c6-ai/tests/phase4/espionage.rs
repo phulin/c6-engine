@@ -870,7 +870,7 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
 }
 
 #[test]
-fn peacetime_interceptions_enable_the_espionage_warning_without_automatic_grievances() {
+fn peacetime_interception_enables_a_warning_and_redeployment_can_break_the_promise() {
     use super::pacts::reload;
     use c6_state::diplomacy::PromiseKind::Espionage;
     let (mut sim, city) = training();
@@ -951,8 +951,8 @@ fn peacetime_interceptions_enable_the_espionage_warning_without_automatic_grieva
             let observer = PlayerView::from_simulator(&sim, B).unwrap();
             let status = observer.promise_status(A, Espionage).unwrap();
             assert_eq!(status.incursion, Some(34));
-            assert!(!status.promise.unwrap().broken);
-            assert_eq!(sim.state().diplomacy().get(A, B).grievances, 0);
+            assert!(status.promise.unwrap().broken);
+            assert_eq!(sim.state().diplomacy().get(A, B).grievances, 100);
             assert_eq!(
                 PlayerView::from_simulator(&sim, A)
                     .unwrap()

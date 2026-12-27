@@ -32,6 +32,8 @@ pub enum Escape {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spy {
+    /// Off-map travel follows a location and expected owner across city replacement.
+    pub return_plot: Option<c6_core::PlotId>,
     pub citizen: Option<crate::intelligence::CitizenId>,
     pub escape: Option<Escape>,
     pub rank: u8,
@@ -146,6 +148,8 @@ pub enum Loot {
 /// record, preserving the original target, date and attempted loot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionRecord {
+    /// The target's city component at resolution, even after a reconquest.
+    pub ownership_generation: u32,
     pub citizen: Option<crate::intelligence::CitizenId>,
     pub mission: Mission,
     pub target: PlayerId,

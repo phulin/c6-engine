@@ -34,6 +34,7 @@ pub(super) fn record(
         _ => None,
     };
     Some(MissionRecord {
+        ownership_generation: state.cities().get(at.city)?.ownership_generation,
         citizen: spy.citizen,
         mission: match job.mission {
             Mission::GuardDistrict(_) => Mission::Counterspy,

@@ -249,9 +249,17 @@ pub(crate) fn incursion(
     if kind == PromiseKind::Espionage && turn > 0 {
         super::opinion::incident(w, victim, actor, Opinion::Espionage);
     }
-    // Spy detection records a new incursion, but unlike a dig, settlement
-    // or active spread it does not call the promise violation handler.
-    if kind != PromiseKind::Espionage
+    // EspionageIntrusionDetected handles OnSpyDetected for the standard
+    // major leader trait against COLLECTION_MAJOR_PLAYERS. The incursion
+    // itself is recorded even if this requirement has no matching subject.
+    let checks_promise = kind != PromiseKind::Espionage
+        || [victim, actor].into_iter().all(|id| {
+            w.state()
+                .players()
+                .get(id)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        });
+    if checks_promise
         && let Some(p) = &mut h.promise
         && !p.expired
         && turn > p.turn

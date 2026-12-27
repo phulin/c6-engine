@@ -735,6 +735,11 @@ pub enum Exchange {
 /// acceptance. A prisoner can be replaced by another agent of the same name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Attachment {
+    /// XP2 resolves a working deal against the owner's original city component.
+    City {
+        city: c6_core::CityId,
+        generation: u32,
+    },
     Prisoner {
         owner: PlayerId,
         spy: u16,

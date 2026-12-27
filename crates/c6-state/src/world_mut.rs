@@ -458,6 +458,7 @@ impl<'a> WorldMut<'a> {
             if old != new_owner {
                 // Transfer destroys the old trade component. The new
                 // owner may receive a post via acquisition effects.
+                city.ownership_generation += 1;
                 city.trading_posts = Default::default();
                 // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
                 city.full_cost_repairs = Default::default();
@@ -812,6 +813,11 @@ impl<'a> WorldMut<'a> {
         let (a, b) = (deal.from, deal.to);
         if deal.active {
             self.state.diplomacy.refresh_agreements(a, b);
+            // IndividualSetHasAllied displaces on expiry too. An agent
+            // already traveling at ratification can have arrived since.
+            if deal.terms.alliance.is_some() && !self.state.diplomacy.get(a, b).alliance {
+                self.expel_allied_spies(a, b);
+            }
         }
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
