@@ -13,23 +13,8 @@ mod cost;
 use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
 pub use cost::*;
 
-/// Permanent training exclusions, shared with lookahead. Temporary resource,
-/// prerequisite and placement checks belong to the actual production order.
-pub fn trainable_unit_type(
-    rules: &CompiledRules,
-    player: &c6_state::Player,
-    kind: UnitKind,
-) -> bool {
-    let Some(def) = rules.units.get(kind.index()) else {
-        return false;
-    };
-    def.trainable()
-        && rules
-            .leader(player.leader)
-            .is_none_or(|l| l.unit(kind) == kind)
-        && (!def.flags.major_civ_only || player.kind == c6_state::PlayerKind::Major)
-        && (!def.flags.unique || player.unique_units.contains(kind.index()))
-}
+mod training;
+pub use training::trainable_unit_type;
 
 /// Check if `city_id` is legally allowed to produce/queue `item`.
 pub fn can_produce(
@@ -138,61 +123,8 @@ pub(super) fn check_item(
             }
             Ok(())
         }
-        ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
-            let def = rules.unit(kind);
-            if let ProductionItem::Formation { rank, .. } = item
-                && !can_train_formation(rules, state, city, kind, rank)
-            {
-                return Err("formation training unavailable");
-            }
-            if !trainable_unit_type(rules, player, kind)
-                || def.prereq_building.is_some_and(|b| !has_building(b))
-                || !crate::progression::archaeology::can_train(rules, state, city, kind)
-                || (def.flags.can_found_city
-                    && crate::lifecycle::settlement_disabled(rules, state, city.owner))
-            {
-                return Err("unit cannot be trained via production");
-            }
-            if let Some(t) = def.prereq_tech
-                && !player.has_tech(t)
-            {
-                return Err("missing prerequisite technology");
-            }
-            if let Some(c) = def.prereq_civic
-                && !player.has_civic(c)
-            {
-                return Err("missing prerequisite civic");
-            }
-            if def.flags.is_trader && !super::trade::can_train(rules, state, player, city_id, kind)
-            {
-                return Err("no available trade route slot");
-            }
-            if def.flags.spy
-                && player.espionage.spies.iter().flatten().count()
-                    >= crate::espionage::capacity(rules, state, player)
-            {
-                return Err("no available spy slot");
-            }
-            if player.unit_obsolete(def)
-                || super::successors::superseded(rules, state, city, player, item)
-            {
-                return Err("unit is obsolete");
-            }
-            if def.population_cost > 0 && city.population <= def.population_cost as u16 {
-                return Err("city population too low");
-            }
-            if !stockpile::can_start(rules, state, player, city, item, check) {
-                return Err("insufficient strategic resource");
-            }
-            if def.domain == Domain::Air
-                && !crate::combat::air::can_train_aircraft(rules, state, city_id)
-            {
-                return Err("requires a free slot at an operational aerodrome");
-            }
-            if def.domain == Domain::Sea && !super::placement::can_train_naval(rules, state, city) {
-                return Err("naval unit requires coastal city or harbor");
-            }
-            Ok(())
+        ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
+            training::check(rules, state, city, player, item, check, has_building)
         }
         ProductionItem::Building(kind) => {
             let def = rules.building(kind);

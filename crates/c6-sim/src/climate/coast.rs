@@ -139,14 +139,13 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     }
     if let Some(site) = w.state().board().wonder_site(p).copied() {
         economy::wonder_construction::resolve_site(r, w, p, false);
-        w.edit_city(site.city, |c| {
-            let keep = |o: &c6_state::ProductionOrder| {
-                !matches!(o.item, ProductionItem::Wonder { plot, .. } if plot == p)
-            };
-            c.queue.retain(keep);
-            c.suspended.retain(keep);
-        });
-        economy::queue::activate_front(r, w, site.city);
+        if economy::queue::retain_orders(
+            w,
+            site.city,
+            |o| !matches!(o.item, ProductionItem::Wonder {plot,..} if plot==p),
+        ) {
+            economy::queue::activate_front(r, w, site.city);
+        }
     }
     w.set_route(p, RouteTier::None);
     crate::movement::placement::evacuate(r, w, p);
@@ -193,13 +192,12 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         }
         _ => true,
     };
-    w.edit_city(d.city, |c| {
-        c.queue.retain(keep);
-        c.suspended.retain(keep);
-    });
+    let changed = economy::queue::retain_orders(w, d.city, keep);
     w.remove_district(id);
     economy::district_cost::refresh_all(r, w, owner);
-    economy::queue::activate_front(r, w, d.city);
+    if changed {
+        economy::queue::activate_front(r, w, d.city);
+    }
 }
 
 fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: DistrictId) {

@@ -313,3 +313,6 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
     assert!(v.production_cost(city, Project(second.kind)).is_none());
     assert!(v.production_turns(city, Project(second.kind)).is_some());
 }
+
+#[path = "production/minor_stock.rs"]
+mod minor_stock;

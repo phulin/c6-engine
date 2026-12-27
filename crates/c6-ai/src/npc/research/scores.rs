@@ -32,14 +32,19 @@ pub(super) struct Scores {
 }
 
 impl Scores {
-    pub fn new(v: &PlayerView<'_>, memory: &[Sighting], research: Research) -> Self {
+    pub fn new(
+        v: &PlayerView<'_>,
+        memory: &[Sighting],
+        research: Research,
+        prior_techs: c6_core::BitMask128,
+    ) -> Self {
         Self {
             research,
             horizon: v.game_speed().adjust(100),
             discount: v.game_speed().inverse_q8(2 * ONE),
             armies: v
                 .owned_cities()
-                .map(|(_, city)| Military::assess(v, city, memory))
+                .map(|(_, city)| Military::assess(v, city, memory, prior_techs))
                 .collect(),
         }
     }

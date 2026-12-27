@@ -70,6 +70,9 @@ impl NpcDriver {
         let seat = self.state.seat_mut(v.actor());
         if seat.activation.turn != Some(v.turn()) {
             seat.activation = Activation::new(v.turn());
+            for tech in seat.pending_research.prior_tech_proposals() {
+                seat.activation.efficiency_techs.insert(tech.index());
+            }
         }
         let scratch = if v.player().kind == PlayerKind::Barbarian {
             &mut self.barbarian
@@ -185,6 +188,7 @@ impl MinorSeat {
                             &mut self.development,
                             &mut self.savings,
                             &self.observations,
+                            self.activation.efficiency_techs,
                             &mut self.activation.economy,
                         ) {
                             return cmd;

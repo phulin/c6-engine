@@ -109,11 +109,9 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             }
         }
         let keep = |order: &c6_state::ProductionOrder| !matches!(order.item, ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } if plot == p);
-        w.edit_city(loser, |c| {
-            c.queue.retain(keep);
-            c.suspended.retain(keep);
-        });
-        super::queue::activate_front(r, w, loser);
+        if super::queue::retain_orders(w, loser, keep) {
+            super::queue::activate_front(r, w, loser);
+        }
         if let Some(k) = improvement
             && super::construction::improvement_site(r, w.state(), owner, p, k).is_ok()
         {

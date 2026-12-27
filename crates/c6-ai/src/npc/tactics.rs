@@ -35,6 +35,9 @@ pub struct Activation {
     pub(super) research: super::research::Track,
     pub(super) review: super::dispatch::Review,
     pub(super) cursor: usize,
+    // CalculateBestUnits precedes this activation's research proposals.
+    // Keep its unlock set stable across research, upgrade and production.
+    pub(super) efficiency_techs: c6_core::BitMask128,
     pub(super) economy: super::production::EconomicActivation,
     pub(super) turn: Option<u32>,
     batch: MovementBatch,

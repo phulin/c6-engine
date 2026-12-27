@@ -252,6 +252,17 @@ impl PlayerEdit<'_> {
         }
         changed
     }
+    /// Called once when an unstarted strategic unit reserves stock at the front.
+    pub fn reserve_minor_unit_resource(&mut self, kind: ResourceKind, amount: i32) {
+        debug_assert_ne!(self.player.kind, crate::PlayerKind::Major);
+        let holds = &mut self.player.minor_unit_reservations;
+        if let Some((_, n)) = holds.iter_mut().find(|(k, _)| *k == kind) {
+            *n += amount;
+        } else {
+            holds.push((kind, amount));
+        }
+    }
+
     pub fn insert_revealed_resource(&mut self, kind: ResourceKind) -> bool {
         let index = kind.index();
         let changed = self.player.revealed_resources.insert(index);

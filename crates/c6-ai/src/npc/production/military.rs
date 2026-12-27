@@ -14,6 +14,7 @@ pub(in crate::npc) struct Military {
     pub major_wars: i32,
     pub outmatched: bool,
     pub(super) preference: i32,
+    prior_techs: c6_core::BitMask128,
     opponents: Vec<(UnitKind, bool)>,
 }
 
@@ -37,6 +38,7 @@ pub(super) fn upgrade(
     v: &PlayerView<'_>,
     budget: &mut Savings,
     memory: &[Sighting],
+    prior_techs: c6_core::BitMask128,
 ) -> Option<c6_sim::UnitOrder> {
     let mut best = None;
     let mut gain = 0;
@@ -49,7 +51,8 @@ pub(super) fn upgrade(
         if !budget.can_upgrade(price) {
             continue;
         }
-        let comparison = analysis.get_or_insert_with(|| Military::assess(v, city, memory));
+        let comparison =
+            analysis.get_or_insert_with(|| Military::assess(v, city, memory, prior_techs));
         let delta = comparison.efficiencies(v, v.rules().unit(target)).1
             - comparison.efficiencies(v, v.rules().unit(u.kind)).1;
         if delta > gain {
@@ -63,7 +66,12 @@ pub(super) fn upgrade(
 }
 
 impl Military {
-    pub fn assess(v: &PlayerView<'_>, city: &City, memory: &[Sighting]) -> Self {
+    pub fn assess(
+        v: &PlayerView<'_>,
+        city: &City,
+        memory: &[Sighting],
+        prior_techs: c6_core::BitMask128,
+    ) -> Self {
         let p = v.player();
         let r = v.rules();
         let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
@@ -219,23 +227,19 @@ impl Military {
             outmatched,
             preference: 256 + boost + 25 * (needed - defenders),
             opponents,
+            prior_techs,
         }
     }
 
     /// CalculateBestUnits includes retained obsolete types. For locked
-    /// units, Research requests an efficiency only for tech unlocks in
-    /// the reachable part of its three-layer tree.
-    fn tracked(v: &PlayerView<'_>, d: &UnitDef) -> bool {
+    /// units, use only the previous analysis's positive-turn proposals.
+    fn tracked(&self, v: &PlayerView<'_>, d: &UnitDef) -> bool {
         let player = v.player();
         v.trainable_unit_type(d.kind)
             && (!player.unit_obsolete(d) || v.owned_units().any(|(_, u)| u.kind == d.kind))
             && (player.has_unit_prerequisites(d)
-                || d.prereq_tech.is_some_and(|tech| {
-                    crate::npc::development::Research::new(v)
-                        .tech_estimate(v, tech, false)
-                        .0
-                        > 0
-                }))
+                || d.prereq_tech
+                    .is_some_and(|tech| self.prior_techs.contains(tech.index())))
     }
 
     /// CalculateBestUnitsInCity scales both rankings by copies. The raw
@@ -262,7 +266,7 @@ impl Military {
     /// UnitProduction averages reciprocal matchup efficiencies over known
     /// armies. With no samples XP2 starts each entry at one.
     pub fn efficiencies(&self, v: &PlayerView<'_>, d: &UnitDef) -> (i32, i32, i32) {
-        if !Self::tracked(v, d) {
+        if !self.tracked(v, d) {
             return (0, 0, 0);
         }
         let mut all = 0i64;

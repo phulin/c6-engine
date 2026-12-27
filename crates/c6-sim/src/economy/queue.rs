@@ -193,6 +193,22 @@ pub(crate) fn place_order(
     }
 }
 
+/// External project/site loss must not reactivate a surviving front.
+/// Rechecking that same unit would charge another reservation.
+pub(crate) fn retain_orders(
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    keep: impl Fn(&ProductionOrder) -> bool,
+) -> bool {
+    let mut changed = false;
+    w.edit_city(city, |c| {
+        changed = c.active_order().is_some_and(|order| !keep(order));
+        c.queue.retain(&keep);
+        c.suspended.retain(keep);
+    });
+    changed
+}
+
 /// Queued wonders claim no land until they reach the front. A different
 /// order can occupy their target in the meantime.
 pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
@@ -216,6 +232,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                 super::construction::OrderCheck::Front,
             )
             .is_ok()
+                && super::stockpile::reserve_unit_front(rules, w, city)
             {
                 return;
             }

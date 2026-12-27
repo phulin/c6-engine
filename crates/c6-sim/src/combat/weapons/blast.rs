@@ -44,6 +44,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         ProductionItem::Project(k) => complete && here(rules.project(k).district),
         _ => false,
     };
+    let changed = c.active_order().is_some_and(|o| center || removed(o.item));
     let orders: Vec<_> = c
         .queue
         .iter()
@@ -79,7 +80,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
             economy::queue::suspend(w, city, *order);
         }
     }
-    if !orders.is_empty() {
+    if changed {
         economy::queue::activate_front(rules, w, city);
     }
 }

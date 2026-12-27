@@ -419,6 +419,39 @@ pub(super) fn military_origin(
     }
 }
 
+/// City::Gold::CanPlaceUnit applies equally to gold and faith. Purchases
+/// require an available spawn layer even when ordinary completion could
+/// relocate the new unit to another plot.
+pub(super) fn can_purchase_unit(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    def: &c6_rules::UnitDef,
+) -> bool {
+    if def.domain == c6_rules::Domain::Air || def.flags.is_trader {
+        return true;
+    }
+    if def.tracks_religion() {
+        return religious_origin(r, s, c, def).is_some();
+    }
+    let plot = if def.domain == c6_rules::Domain::Sea && def.melee > 0 {
+        naval_origin(r, s, c)
+    } else {
+        military_origin(r, s, c, def)
+    };
+    free_layer(r, s, plot, def) || (plot != c.plot && free_layer(r, s, c.plot, def))
+}
+
+fn free_layer(r: &CompiledRules, s: &GameState, plot: PlotId, def: &c6_rules::UnitDef) -> bool {
+    !s.units().iter().any(|(_, u)| {
+        if u.plot != plot {
+            return false;
+        }
+        let other = r.unit(u.kind);
+        other.stack_bit() == def.stack_bit() && other.domain == def.domain
+    })
+}
+
 /// Religious training uses the operating Holy Site before the center.
 /// A purchase needs one of the two origins free on its own unit layer.
 pub(super) fn religious_origin(
@@ -427,15 +460,7 @@ pub(super) fn religious_origin(
     c: &City,
     def: &c6_rules::UnitDef,
 ) -> Option<PlotId> {
-    let free = |plot| {
-        !s.units().iter().any(|(_, u)| {
-            if u.plot != plot {
-                return false;
-            }
-            let other = r.unit(u.kind);
-            other.stack_bit() == def.stack_bit() && other.domain == def.domain
-        })
-    };
+    let free = |plot| free_layer(r, s, plot, def);
     c.districts
         .iter()
         .rev()

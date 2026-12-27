@@ -92,6 +92,20 @@ pub(super) fn update_front(
         _ => ProductionItem::Unit(target),
     };
     let cost = super::city_production_cost_hundredths(r, s, city, item);
+    // UpdateUnitProgress prepends the target before assigning carryover.
+    // Only work already invested in that target exempts it from reservation.
+    let invested = city
+        .queue
+        .iter()
+        .chain(&city.suspended)
+        .any(|o| o.item.shares_progress(item) && o.has_progress());
+    if !invested && !stockpile::reserve_new_unit(r, w, id, item) {
+        w.edit_city(id, |c| {
+            c.queue.remove(0);
+        });
+        super::queue::activate_front(r, w, id);
+        return Progress::NoCredit;
+    }
     w.edit_city(id, |c| {
         c.suspended.retain(|o| !o.item.shares_progress(item));
         for other in c

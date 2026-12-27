@@ -109,7 +109,12 @@ impl MinorSeat {
             self.preferences.activate(v);
         }
         let research = Research::new(v);
-        let scores = Scores::new(v, &self.observations, research);
+        let scores = Scores::new(
+            v,
+            &self.observations,
+            research,
+            self.activation.efficiency_techs,
+        );
         let mut requests = Vec::new();
         for (kind, _, bid) in self.development.worker_goals(v) {
             let d = v.rules().improvement(kind);

@@ -242,6 +242,11 @@ pub fn gold_purchase_cost_hundredths(
         | ProductionItem::Building(_) => {
             let city = state.cities().get(city_id)?;
             let owner = city.owner;
+            if let Some(k) = item.unit()
+                && !super::super::placement::can_purchase_unit(rules, state, city, rules.unit(k))
+            {
+                return None;
+            }
             if !stockpile::can_purchase(rules, state, state.players().get(owner)?, city_id, item) {
                 return None;
             }
@@ -377,10 +382,12 @@ pub fn faith_order_cost(
             return Err("city has no majority religion");
         }
     }
-    if def.tracks_religion()
-        && super::super::placement::religious_origin(rules, state, city, def).is_none()
-    {
-        return Err("Holy Site and city center occupied");
+    if !super::super::placement::can_purchase_unit(rules, state, city, def) {
+        return Err(if def.tracks_religion() {
+            "Holy Site and city center occupied"
+        } else {
+            "unit purchase origin occupied"
+        });
     }
     let mut ctx = EvalContext::for_city(city.owner, city_id);
     ctx.target_unit_kind = Some(unit_kind);

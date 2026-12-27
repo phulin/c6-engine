@@ -1,6 +1,6 @@
-//! XP2 start costs. Unstarted front orders hold stock until their first
-//! production credit. Derive those holds from the queue so cancelling,
-//! reordering and restoring a checkpoint cannot leave stale reservations.
+//! Major unit reservations can be derived from unstarted queue fronts.
+//! Non-majors also reserve on arrival at the front, but XP2 releases
+//! these holds on removal or first credit only for major players.
 use super::construction::OrderCheck;
 use crate::climate::{Usage, consume};
 use crate::modifiers::{self, EvalContext};
@@ -60,17 +60,72 @@ fn holds<'a>(
     state: &'a GameState,
     player: &'a Player,
 ) -> impl Iterator<Item = (ResourceKind, i32)> + 'a {
-    player.cities.iter().filter_map(move |&id| {
-        let order = state.cities().get(id)?.active_order()?;
-        if order.has_progress() || (player.kind != PlayerKind::Major && order.item.unit().is_some())
-        {
-            return None;
-        }
-        cost(rules, state, player, id, order.item)
-    })
+    player
+        .cities
+        .iter()
+        .filter_map(move |&id| {
+            let order = state.cities().get(id)?.active_order()?;
+            if order.has_progress()
+                || (player.kind != PlayerKind::Major && order.item.unit().is_some())
+            {
+                return None;
+            }
+            cost(rules, state, player, id, order.item)
+        })
+        .chain(player.minor_unit_reservations.iter().copied())
 }
 
-/// Spendable stock, excluding all current production reservations.
+/// BuildQueue::OnNewFrontUnit checks available stock even when CanTrain
+/// exempted a non-major. No reservation is made when resuming invested work.
+pub(super) fn reserve_unit_front(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+) -> bool {
+    let state = w.state();
+    let Some(c) = state.cities().get(city) else {
+        return false;
+    };
+
+    let Some(order) = c
+        .active_order()
+        .filter(|o| o.item.unit().is_some() && !o.has_progress())
+    else {
+        return true;
+    };
+    reserve_new_unit(rules, w, city, order.item)
+}
+pub(super) fn reserve_new_unit(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    item: ProductionItem,
+) -> bool {
+    let state = w.state();
+    let Some(player) = state
+        .cities()
+        .get(city)
+        .and_then(|c| state.players().get(c.owner))
+    else {
+        return false;
+    };
+    if player.kind == PlayerKind::Major {
+        return true;
+    }
+    let Some((resource, n)) = cost(rules, state, player, city, item) else {
+        return true;
+    };
+    if available(rules, state, player, resource) < n {
+        return false;
+    }
+    let owner = player.id;
+    w.player_mut(owner)
+        .unwrap()
+        .reserve_minor_unit_resource(resource, n);
+    true
+}
+
+/// Spendable stock may be negative after a non-major purchase.
 pub fn available(
     rules: &CompiledRules,
     state: &GameState,
@@ -133,6 +188,35 @@ pub(super) fn can_purchase(
     player.kind != PlayerKind::Major
         || cost(rules, state, player, city, item)
             .is_none_or(|(r, n)| available(rules, state, player, r) >= n)
+}
+
+/// XP2 Purchase::Start charges even a non-major purchaser. Queued
+/// production and direct grants never charge a non-major for a unit.
+pub(super) fn spend_minor_purchase(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    item: ProductionItem,
+) {
+    if item.unit().is_none() {
+        return;
+    }
+    let state = w.state();
+    let Some(p) = state
+        .cities()
+        .get(city)
+        .and_then(|c| state.players().get(c.owner))
+    else {
+        return;
+    };
+    if p.kind != PlayerKind::Major
+        && let Some((resource, n)) = cost(rules, state, p, city, item)
+    {
+        let owner = p.id;
+        let remaining = (p.strategic_amount(resource) - n).max(0);
+        w.player_mut(owner).unwrap().strategic_stock_mut()[resource.index()] = remaining;
+        consume(rules, w, owner, resource, n, Usage::Unit);
+    }
 }
 
 pub(super) fn spend(

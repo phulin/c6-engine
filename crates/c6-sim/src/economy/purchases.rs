@@ -95,6 +95,7 @@ pub(crate) fn purchase(
     city: CityId,
     item: ProductionItem,
 ) {
+    super::stockpile::spend_minor_purchase(r, w, city, item);
     complete_item(r, w, rt, city, item);
     // Unlike repeatable unit training, a completed site/building retires
     // its queue entry and any invested progress in the same account.

@@ -341,7 +341,11 @@ mod tests {
         visibility::refresh_all(r, &mut w, &mut rt);
         let v = PlayerView::new(r, ids, &state, &rt, actor).unwrap();
         let c = v.own_city(city).unwrap();
-        let m = Military::assess(&v, c, &[]);
+        let mut prior = c6_core::BitMask128::default();
+        for k in [ids.archer, ids.horseman] {
+            prior.insert(r.unit(k).prereq_tech.unwrap().index());
+        }
+        let m = Military::assess(&v, c, &[], prior);
         let eval = Evaluation::new(&v, c, &m, 256);
         test(&eval);
     }
@@ -484,12 +488,14 @@ mod tests {
     }
 
     #[test]
-    fn research_efficiency_uses_a_reachable_technology_but_not_a_civic_or_a_distant_unlock() {
+    fn research_efficiency_uses_prior_proposals_and_not_the_live_tech_frontier() {
         fixture(|eval| {
             let v = eval.v;
             let ids = v.stock_ids();
             let score = |k| eval.military.efficiencies(v, v.rules().unit(k)).1;
             assert_eq!(score(ids.warrior), 256);
+            let first = Military::assess(v, eval.c, &[], Default::default());
+            assert_eq!(first.efficiencies(v, v.rules().unit(ids.archer)).1, 0);
             assert_eq!(score(ids.archer), 256);
             assert_eq!(score(ids.bomber), 0);
             let ship = v
@@ -525,7 +531,7 @@ mod tests {
                 plot: eval.c.plot,
             };
             let report = |units: &[Sighting]| {
-                Military::assess(v, eval.c, units)
+                Military::assess(v, eval.c, units, Default::default())
                     .efficiencies(v, v.rules().unit(ids.warrior))
                     .1
             };

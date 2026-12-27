@@ -511,3 +511,29 @@ fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() 
         );
     }
 }
+
+#[test]
+fn discarded_idle_order_does_not_repeat_or_skip_the_next_city_after_restore() {
+    let (_, i) = stock_rules();
+    let (sim, first) = minor(|w, _| {
+        w.set_resource(plot(12), i.wheat);
+        let second = found(w, C, 16);
+        w.edit_city(second, |c| c.queue.clear());
+        w.set_resource(plot(17), i.wheat);
+    });
+    let mut driver = NpcDriver::new();
+    assert!(
+        matches!(next(&sim,&mut driver),Command::City(CityOrder::SetProduction {city,..}) if city==first)
+    );
+    // An immediate front rejection leaves the queue empty.
+    let mut restored = NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+    );
+    let second = next(&sim, &mut restored);
+    assert_eq!(second, next(&sim, &mut driver));
+    assert!(matches!(second,Command::City(CityOrder::SetProduction {city,..}) if city!=first));
+    assert!(!matches!(
+        next(&sim, &mut restored),
+        Command::City(CityOrder::SetProduction { .. })
+    ));
+}

@@ -25,6 +25,9 @@ pub(super) enum EconomicActivation {
     Focus(usize),
     Review(usize),
     Fill(usize),
+    // CanTrain may allow a unit that OnNewFrontUnit discards. CityBuild
+    // issues one idle order per city, even if the queue remains empty.
+    Ordered(usize),
     Complete,
 }
 
@@ -33,6 +36,7 @@ pub(super) fn choose(
     active: &mut Contracts,
     budget: &mut Savings,
     memory: &[Sighting],
+    prior_techs: c6_core::BitMask128,
     step: &mut EconomicActivation,
 ) -> Option<Command> {
     use EconomicActivation::*;
@@ -61,12 +65,12 @@ pub(super) fn choose(
             }
             Upgrade => {
                 *step = Focus(0);
-                if let Some(order) = military::upgrade(v, budget, memory) {
+                if let Some(order) = military::upgrade(v, budget, memory, prior_techs) {
                     return Some(Command::Unit(order));
                 }
                 continue;
             }
-            Focus(i) | Review(i) | Fill(i) => i,
+            Focus(i) | Review(i) | Fill(i) | Ordered(i) => i,
         };
         let Some(&city) = v.player().cities.get(index) else {
             *step = Complete;
@@ -85,10 +89,13 @@ pub(super) fn choose(
         }
         // An emptied queue must be refilled. Never defensively cancel the
         // replacement, but keep testing purchases after a successful order.
-        if c.queue.is_empty() {
+        if c.queue.is_empty() && !matches!(*step, Ordered(_)) {
             *step = Fill(index);
         }
-        if let Some(order) = city_order(v, c, matches!(*step, Review(_)), budget, memory, active) {
+        if let Some(order) = city_order(v, c, *step, budget, memory, prior_techs, active) {
+            if matches!(order, CityOrder::SetProduction { .. }) {
+                *step = Ordered(index);
+            }
             return Some(Command::City(order));
         }
         *step = Focus(index + 1);
@@ -128,15 +135,17 @@ fn buy(
 fn city_order(
     v: &PlayerView<'_>,
     c: &City,
-    review_queue: bool,
+    step: EconomicActivation,
     budget: &mut Savings,
     memory: &[Sighting],
+    prior_techs: c6_core::BitMask128,
     active: &mut Contracts,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
-    let idle = c.queue.is_empty();
-    let military = Military::assess(v, c, memory);
+    let review_queue = matches!(step, EconomicActivation::Review(_));
+    let idle = c.queue.is_empty() && !matches!(step, EconomicActivation::Ordered(_));
+    let military = Military::assess(v, c, memory, prior_techs);
     let mut worker = None;
     let mut defense = None;
     let mut selected = None;

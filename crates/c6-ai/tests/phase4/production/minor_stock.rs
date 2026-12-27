@@ -1,0 +1,175 @@
+use super::*;
+
+fn minor(stock: i32) -> (Simulator, CityId) {
+    let (_, i) = stock_rules();
+    scenario(
+        &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
+        |w| {
+            let city = found(w, A, 2);
+            found(w, B, 14);
+            found(w, C, 21);
+            w.edit_city(city, |c| {
+                c.queue.clear();
+                c.population = 3;
+            });
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_tech(i.iron_working);
+            p.set_gold(150000);
+            p.strategic_stock_mut()[i.iron.index()] = stock;
+            city
+        },
+    )
+}
+
+fn check(s: &GameState, total: i32, free: i32) {
+    let (r, i) = stock_rules();
+    let p = s.players().get(A).unwrap();
+    assert_eq!(p.strategic_amount(i.iron), total);
+    assert_eq!(economy::stockpile::available(r, s, p, i.iron), free);
+}
+
+#[test]
+fn initial_settler_can_found_but_civilization_level_blocks_production_and_purchase() {
+    let (sim, city) = minor(0);
+    let (_, i) = stock_rules();
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    let item = Train(i.settler);
+    assert!(!v.trainable_unit_type(i.settler));
+    assert!(!v.iter_city_construction(city).any(|x| x == item));
+    assert_eq!(v.gold_purchase_cost(city, item), None);
+    assert!(
+        sim.validate(A, &Command::City(CityOrder::PurchaseGold { city, item }))
+            .is_err()
+    );
+    let mut p = v.player().clone();
+    for kind in [
+        PlayerKind::FreeCities,
+        PlayerKind::Barbarian,
+        PlayerKind::Major,
+    ] {
+        p.kind = kind;
+        assert_eq!(
+            economy::trainable_unit_type(sim.rules(), &p, i.settler),
+            kind == PlayerKind::Major
+        );
+    }
+}
+
+#[test]
+fn short_front_drops_and_tries_next_even_though_training_is_offered() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) = minor(19);
+    let sword = Train(i.swordsman);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_city_construction(city)
+            .any(|item| item == sword)
+    );
+    set(&mut sim, city, sword);
+    assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
+    set(&mut sim, city, Train(i.warrior));
+    for item in [sword, Train(i.slinger)] {
+        sim.execute(A, Command::City(CityOrder::QueueProduction { city, item }))
+            .unwrap();
+    }
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .item,
+        Train(i.slinger)
+    );
+    check(sim.state(), 19, 19);
+    sim.execute(
+        A,
+        Command::City(CityOrder::PurchaseGold { city, item: sword }),
+    )
+    .unwrap();
+    check(sim.state(), 0, 0);
+}
+
+#[test]
+fn minor_holds_survive_cancellation_restore_first_credit_completion_and_transfer() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) = minor(40);
+    let sword = Train(i.swordsman);
+    set(&mut sim, city, sword);
+    check(sim.state(), 40, 20);
+    sim.execute(
+        A,
+        Command::City(CityOrder::QueueProduction {
+            city,
+            item: Train(i.slinger),
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 1 }),
+    )
+    .unwrap();
+    check(sim.state(), 40, 20);
+    sim.execute(
+        A,
+        Command::City(CityOrder::CancelProduction { city, index: 0 }),
+    )
+    .unwrap();
+    check(sim.state(), 40, 20);
+    set(&mut sim, city, sword);
+    check(sim.state(), 40, 0);
+    assert_eq!(credit(&mut sim, city, 100), None);
+    check(sim.state(), 40, 0);
+    set(&mut sim, city, Train(i.slinger));
+    set(&mut sim, city, sword);
+    assert_eq!(work(&sim, city), (100, 0));
+    assert_eq!(credit(&mut sim, city, 10000), Some(sword));
+    check(sim.state(), 40, 0);
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).transfer_city(city, B);
+    check(&state, 40, 0);
+    assert!(
+        state
+            .players()
+            .get(B)
+            .unwrap()
+            .minor_unit_reservations
+            .is_empty()
+    );
+}
+
+#[test]
+fn purchase_charges_owned_stock_and_cannot_use_an_alternate_spawn_plot() {
+    let (_, i) = stock_rules();
+    let (mut sim, city) = minor(20);
+    let item = Train(i.swordsman);
+    set(&mut sim, city, item);
+    let cmd = Command::City(CityOrder::PurchaseGold { city, item });
+    sim.execute(A, cmd.clone()).unwrap();
+    check(sim.state(), 0, -20);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .gold_purchase_cost(city, item),
+        None
+    );
+    assert!(sim.execute(A, cmd).is_err());
+    assert_eq!(credit(&mut sim, city, 10000), Some(item));
+    check(sim.state(), 0, -20);
+    assert_eq!(
+        sim.state()
+            .units()
+            .iter()
+            .filter(|(_, u)| u.owner == A && u.kind == i.swordsman)
+            .count(),
+        2
+    );
+}
