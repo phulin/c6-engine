@@ -5,7 +5,7 @@ mod trade;
 mod values;
 use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
-use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
+use c6_rules::{DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
 use c6_state::{CitizenFocus, City, PlayerKind, ProductionItem};
 use c6_view::PlayerView;
@@ -342,16 +342,13 @@ fn select(best: &mut Option<Choice>, score: i32, class: u8, index: u16, item: Pr
     }
 }
 
-fn specialty(category: CityStateCategory) -> DistrictRole {
-    use CityStateCategory::*;
-    match category {
-        Scientific => DistrictRole::Campus,
-        Religious => DistrictRole::HolySite,
-        Trade => DistrictRole::CommercialHub,
-        Cultural => DistrictRole::TheaterSquare,
-        Militaristic => DistrictRole::Encampment,
-        Industrial => DistrictRole::IndustrialZone,
-    }
+// MinorCivDistricts excludes the other specialty choices from planning.
+// The category override raises just one district's present value by 50%.
+// Harbor and Neighborhood retain neutral preference.
+fn specialty(v: &PlayerView<'_>) -> Option<DistrictKind> {
+    v.player()
+        .city_state
+        .map(|k| v.stock_ids().city_state_district(k.category()))
 }
 
 use c6_core::{DistrictKind, TechKind};
@@ -503,10 +500,7 @@ impl Contracts {
         v.production_cost(city, goal.item())?;
         // QueueNextBuild updates each validated contract before comparing
         // bids. Keep the highest value seen while this site stays reserved.
-        let favored = v
-            .player()
-            .city_state
-            .is_some_and(|k| specialty(k.category()) == v.rules().district(goal.kind).role);
+        let favored = specialty(v) == Some(goal.kind);
         if let Some(now) = eval.district(goal.kind, goal.plot, goal.item(), favored) {
             goal.value = goal.value.max(now);
         }
@@ -559,14 +553,14 @@ fn district(
     let forecast = outputs[index];
     let c = forecast.city();
     let eval = Evaluation::new(v, forecast, outputs, research, Military::default(), 0);
-    let favored = v.player().city_state.map(|k| specialty(k.category()));
+    let favored = specialty(v);
     let mut candidates: Vec<_> = v
         .rules()
         .districts
         .iter()
         .filter(|d| {
-            Some(d.role) == favored
-                || matches!(d.role, DistrictRole::Harbor | DistrictRole::Neighborhood)
+            Some(d.kind) == favored
+                || !d.unique && matches!(d.role, DistrictRole::Harbor | DistrictRole::Neighborhood)
         })
         .collect();
     candidates.sort_unstable_by_key(|d| d.collection_index);
@@ -575,7 +569,7 @@ fn district(
         for d in &candidates {
             let kind = d.kind;
             let item = ProductionItem::District { kind, plot };
-            if let Some(value) = eval.district(kind, plot, item, Some(d.role) == favored)
+            if let Some(value) = eval.district(kind, plot, item, Some(d.kind) == favored)
                 && worker.is_none_or(|(site, score)| site != plot || value > score / 256 * 256)
                 && best
                     .is_none_or(|old| value > old.value || value == old.value && rng.below(2) != 0)
@@ -615,14 +609,7 @@ fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Cont
             if !v.rules().district(kind).defensible {
                 return true;
             }
-            eval.district(
-                kind,
-                plot,
-                order.item,
-                v.player()
-                    .city_state
-                    .is_some_and(|k| specialty(k.category()) == v.rules().district(kind).role),
-            )
+            eval.district(kind, plot, order.item, specialty(v) == Some(kind))
         }
         RepairDistrict(id) => {
             return v

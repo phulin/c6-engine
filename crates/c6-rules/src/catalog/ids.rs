@@ -214,3 +214,19 @@ pub struct StockIds {
     pub lagrange_laser: ProjectKind,
     pub terrestrial_laser: ProjectKind,
 }
+
+impl StockIds {
+    /// The six minor leader traits favor and subsidize the same base
+    /// districts. The default Harbor bonus is independent of category.
+    pub fn city_state_district(&self, category: crate::CityStateCategory) -> DistrictKind {
+        use crate::CityStateCategory::*;
+        match category {
+            Scientific => self.campus,
+            Religious => self.holy_site,
+            Trade => self.commercial_hub,
+            Cultural => self.theater_square,
+            Militaristic => self.encampment,
+            Industrial => self.industrial_zone,
+        }
+    }
+}

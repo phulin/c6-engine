@@ -184,3 +184,184 @@ fn upgrade_discount_still_requires_the_speed_minimum_and_never_follows_a_transfe
         assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
     }
 }
+
+#[test]
+fn each_category_gets_one_sixfold_rate_plus_the_independent_harbor_rate() {
+    use c6_rules::CityStateCategory::*;
+    let (r, i) = stock_rules();
+    let pairs = [
+        (Scientific, i.campus),
+        (Religious, i.holy_site),
+        (Trade, i.commercial_hub),
+        (Cultural, i.theater_square),
+        (Militaristic, i.encampment),
+        (Industrial, i.industrial_zone),
+    ];
+    for (category, favored) in pairs {
+        let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 14);
+            found(w, C, 19);
+            w.claim_plot_for_city(city, plot(5));
+            w.set_terrain(plot(2), Terrain::Coast, false);
+            w.edit_city(city, |c| c.queue.clear());
+            let mut p = w.player_mut(A).unwrap();
+            p.set_city_state(Some(
+                c6_rules::CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == category)
+                    .unwrap(),
+            ));
+            for kind in pairs.map(|(_, k)| k).into_iter().chain([i.harbor]) {
+                let def = r.district(kind);
+                if let Some(tech) = def.prereq_tech {
+                    p.insert_tech(tech);
+                }
+                if let Some(civic) = def.prereq_civic {
+                    p.insert_civic(civic);
+                }
+            }
+            city
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let (_, forecasts) = v.research_and_production();
+        let forecast = forecasts[0];
+        let base = i64::from(forecast.yields().production) * 64 / 25;
+        assert!(base > 0);
+        // Preference affects the planner, never CanZone. Other standard
+        // districts are legal when their own prerequisites and site permit.
+        for kind in pairs.map(|(_, k)| k).into_iter().chain([i.harbor]) {
+            let item = District {
+                kind,
+                plot: if kind == i.harbor { plot(2) } else { plot(5) },
+            };
+            let cost = v.production_cost(city, item).expect("legal district site");
+            let rate = if kind == favored || kind == i.harbor {
+                6 * base
+            } else {
+                base
+            };
+            let expected = Some(((i64::from(cost) * 64 / 25 + rate - 1) / rate) as i32);
+            assert_eq!(forecast.turns(item), expected, "{category:?} {item:?}");
+            assert_eq!(v.production_turns(city, item), expected);
+        }
+        assert!(
+            v.production_cost(
+                city,
+                District {
+                    kind: i.encampment,
+                    plot: plot(4)
+                }
+            )
+            .is_none()
+        );
+        assert!(
+            v.production_cost(
+                city,
+                District {
+                    kind: i.harbor,
+                    plot: plot(4)
+                }
+            )
+            .is_none()
+        );
+        set(
+            &mut sim,
+            city,
+            District {
+                kind: favored,
+                plot: plot(5),
+            },
+        );
+        assert_eq!(credit(&mut sim, city, 100), None);
+        assert_eq!(work(&sim, city), (600, 0));
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(
+            v.production_cost(
+                city,
+                District {
+                    kind: i.harbor,
+                    plot: plot(2)
+                }
+            )
+            .is_none(),
+            "one specialty slot already used"
+        );
+    }
+}
+
+#[test]
+fn captured_sites_repair_at_the_current_category_rate_without_a_role_bonus_for_uniques() {
+    let (r, i) = stock_rules();
+    let replacement = r
+        .districts
+        .iter()
+        .find(|d| d.unique && d.role == c6_rules::DistrictRole::HolySite)
+        .unwrap()
+        .kind;
+    for (kind, expected) in [(i.holy_site, 600), (replacement, 100), (i.campus, 100)] {
+        let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
+            found(w, A, 3);
+            let city = found(w, B, 12);
+            found(w, C, 19);
+            w.player_mut(A)
+                .unwrap()
+                .set_city_state(Some(c6_rules::CityState::Jerusalem));
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                District {
+                    kind,
+                    plot: plot(13),
+                },
+            );
+            let d = w.state().board().district(plot(13)).unwrap();
+            w.transfer_city(city, A);
+            w.edit_district(d, |site| site.pillaged = true);
+            city
+        });
+        let d = sim.state().board().district(plot(13)).unwrap();
+        set(&mut sim, city, ProductionItem::RepairDistrict(d));
+        assert_eq!(credit(&mut sim, city, 100), None);
+        assert_eq!(work(&sim, city), (expected, 0));
+    }
+}
+
+#[test]
+fn commercial_hub_and_harbor_each_multiply_ik_kil_once_in_trade_city_states() {
+    let (r, i) = stock_rules();
+    let wonder = c6_core::NaturalWonderKind::new(
+        r.natural_wonders
+            .iter()
+            .position(|w| w.name == "Ik-Kil")
+            .unwrap() as u16,
+    );
+    for kind in [i.commercial_hub, i.harbor] {
+        let (mut sim, city) = scenario(&[CityState, Major, Major], |w| {
+            let city = found(w, A, 3);
+            found(w, B, 15);
+            found(w, C, 20);
+            w.set_natural_wonder(plot(5), wonder);
+            if kind == i.harbor {
+                w.set_terrain(plot(4), Terrain::Coast, false);
+            }
+            let mut p = w.player_mut(A).unwrap();
+            p.set_city_state(Some(c6_rules::CityState::Cahokia));
+            p.insert_tech(r.district(kind).prereq_tech.unwrap());
+            city
+        });
+        set(
+            &mut sim,
+            city,
+            District {
+                kind,
+                plot: plot(4),
+            },
+        );
+        assert_eq!(credit(&mut sim, city, 100), None);
+        assert_eq!(work(&sim, city), (900, 0));
+    }
+}

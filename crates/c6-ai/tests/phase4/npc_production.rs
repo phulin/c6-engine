@@ -538,3 +538,54 @@ fn discarded_idle_order_does_not_repeat_or_skip_the_next_city_after_restore() {
         Command::City(CityOrder::SetProduction { .. })
     ));
 }
+
+#[test]
+fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
+    use CityStateCategory::*;
+    let (r, i) = stock_rules();
+    let choices = [
+        (Scientific, i.campus),
+        (Religious, i.holy_site),
+        (Trade, i.commercial_hub),
+        (Cultural, i.theater_square),
+        (Militaristic, i.encampment),
+        (Industrial, i.industrial_zone),
+    ];
+    for (category, expected) in choices {
+        let (sim, city) = minor(|w, city| {
+            spawn(w, C, i.builder, 11);
+            w.claim_plot_for_city(city, plot(13));
+            w.set_terrain(plot(10), Terrain::Plains, true);
+            w.edit_city(city, |c| c.worked_plots = vec![plot(10)]);
+            let mut p = w.player_mut(C).unwrap();
+            p.set_city_state(
+                CityState::ALL
+                    .into_iter()
+                    .find(|k| k.category() == category),
+            );
+            for (_, kind) in choices {
+                let d = r.district(kind);
+                if let Some(t) = d.prereq_tech {
+                    p.insert_tech(t);
+                }
+                if let Some(c) = d.prereq_civic {
+                    p.insert_civic(c);
+                }
+            }
+        });
+        let mut ai = NpcDriver::new();
+        let _ = next(&sim, &mut ai);
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let goals = ai.state().seats[C.index()].development.district_goals(&v);
+        assert_eq!(goals.len(), 1, "{category:?}");
+        let (kind, site, _) = goals[0];
+        assert_eq!(kind, expected);
+        assert!(
+            v.production_cost(city, ProductionItem::District { kind, plot: site })
+                .is_some()
+        );
+        if category == Militaristic {
+            assert!(v.distance(site, plot(11)) > 1);
+        }
+    }
+}

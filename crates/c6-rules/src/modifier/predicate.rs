@@ -154,6 +154,7 @@ pub enum Predicate {
         last: Era,
     },
     CityStatePlayer,
+    CityStateOfCategory(crate::CityStateCategory),
     CombatUnitsAtLeast(u8),
     ProducingDistrictType(DistrictKind),
 }

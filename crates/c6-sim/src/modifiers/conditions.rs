@@ -24,6 +24,12 @@ pub fn predicate_matches(
             .players()
             .get(ctx.player)
             .is_some_and(|p| p.kind == PlayerKind::CityState),
+        Predicate::CityStateOfCategory(category) => {
+            state.players().get(ctx.player).is_some_and(|p| {
+                p.kind == PlayerKind::CityState
+                    && p.city_state.is_some_and(|k| k.category() == *category)
+            })
+        }
         // Player::Stats counts surviving combat units. Formation size and
         // noncombat support units don't contribute extra entries.
         Predicate::CombatUnitsAtLeast(n) => state.players().get(ctx.player).is_some_and(|p| {

@@ -313,4 +313,15 @@ pub(super) fn city_states(r: &mut Ruleset, ids: StockIds) {
             op: AddPercent(200),
         },
     ]);
+    for category in crate::CityStateCategory::ALL {
+        r.global_modifiers.push(ModifierDef {
+            target: City,
+            channel: DistrictProductionPercent,
+            predicate: All(vec![
+                CityStateOfCategory(category),
+                ProducingDistrictType(ids.city_state_district(category)),
+            ]),
+            op: AddPercent(500),
+        });
+    }
 }
