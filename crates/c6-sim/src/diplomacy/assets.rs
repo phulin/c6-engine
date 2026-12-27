@@ -7,28 +7,23 @@ use c6_rules::{CompiledRules, StockIds};
 use c6_state::{
     GameState, PlayerKind, WorldMut,
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
-    works::{Slot, Work},
+    works::{Work, WorkIdentity},
 };
 use settlement::{Item, Ledger};
 
 #[derive(Default)]
 pub(super) struct Plan {
     steps: Vec<Step>,
-    held: Vec<(Work, Slot)>,
 }
 
 pub fn tradable_city(s: &GameState, id: CityId, from: PlayerId, to: PlayerId, peace: bool) -> bool {
     let Some(city) = s.cities().get(id) else {
         return false;
     };
-    if city.owner != from
+    if !valid_city(s, id, from)
         || city.occupied
         || city.districts.is_empty()
         || s.players().get(from).is_none_or(|p| p.capital == id)
-        || city.is_original_capital
-            && s.players()
-                .get(city.original_owner)
-                .is_some_and(|p| p.kind == PlayerKind::Major)
     {
         return false;
     }
@@ -44,18 +39,22 @@ pub fn tradable_city(s: &GameState, id: CityId, from: PlayerId, to: PlayerId, pe
         })
 }
 
-pub(super) fn attached(t: &Terms, id: CityId) -> bool {
-    t.give.cities.contains(&id)
-        || t.request.cities.contains(&id)
-        || t.peace
-            .iter()
-            .flatten()
-            .any(|i| i.city == id && i.settlement == CitySettlement::Return)
+/// Cities::IsValid checks the negotiated city identity and original-capital
+/// restriction. Damage only limits the initial CreatePossible selection.
+fn valid_city(s: &GameState, id: CityId, from: PlayerId) -> bool {
+    s.cities().get(id).is_some_and(|city| {
+        city.owner == from
+            && (city.occupied
+                || !city.is_original_capital
+                || s.players()
+                    .get(city.original_owner)
+                    .is_none_or(|p| p.kind != PlayerKind::Major))
+    })
 }
 
 enum Step {
     Item(PlayerId, Item),
-    Work(Work, Option<Slot>),
+    Work(PlayerId, WorkIdentity),
     City(CityId, PlayerId, PlayerId),
     Captive(PlayerId, PlayerId, u16),
     Peace(CityTerm),
@@ -112,7 +111,8 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
                     continue;
                 };
                 let def = r.resource(kind);
-                if !s.sees_resource(player, def)
+                if b.owner(plot) != Some(from)
+                    || !s.sees_resource(player, def)
                     || !matches!(
                         def.class,
                         c6_rules::ResourceClass::Strategic | c6_rules::ResourceClass::Luxury
@@ -158,21 +158,38 @@ pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(),
     Ok(())
 }
 
-fn find_work(
-    s: &GameState,
+/// CreatePossible and IsInCity walk the player's city list, then each
+/// collection and slot in insertion order, including repeated collections.
+pub fn tradable_works<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
     from: PlayerId,
-    id: c6_state::works::WorkIdentity,
-) -> Result<Work, &'static str> {
+) -> impl Iterator<Item = Work> + 'a {
     s.players()
         .get(from)
+        .into_iter()
+        .flat_map(|p| p.cities_in_slot_order())
+        .filter_map(|id| s.cities().get(id))
+        .flat_map(move |c| {
+            works::receiving_slots(r, s, c)
+                .filter_map(move |slot| c.works.iter().find(|work| work.slot == slot).copied())
+        })
+}
+
+fn receive(r: &CompiledRules, w: &mut WorldMut<'_>, to: PlayerId, work: Work) -> bool {
+    let s = w.state();
+    let Some(slot) = s
+        .players()
+        .get(to)
         .unwrap()
-        .cities
-        .iter()
-        .filter_map(|&i| s.cities().get(i))
-        .flat_map(|c| &c.works)
-        .find(|w| w.identity() == Some(id))
-        .copied()
-        .ok_or("Great Work unavailable")
+        .cities_in_slot_order()
+        .find_map(|id| works::vacancy(r, s, s.cities().get(id)?, work))
+    else {
+        return false;
+    };
+    w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
+    works::inspire_if_themed(r, w, slot);
+    true
 }
 
 #[derive(Default)]
@@ -183,6 +200,8 @@ struct Outgoing {
 }
 
 fn outgoing(
+    r: &CompiledRules,
+    accepting: bool,
     s: &GameState,
     t: &Terms,
     from: PlayerId,
@@ -190,7 +209,11 @@ fn outgoing(
     p: &Payment,
 ) -> Result<Outgoing, &'static str> {
     for (i, &id) in p.cities.iter().enumerate() {
-        if p.cities[..i].contains(&id) || !tradable_city(s, id, from, to, t.peace.is_some()) {
+        if p.cities[..i].contains(&id)
+            || t.peace.iter().flatten().any(|term| term.city == id)
+            || !valid_city(s, id, from)
+            || (!accepting && !tradable_city(s, id, from, to, t.peace.is_some()))
+        {
             return Err("invalid or duplicate city exchange");
         }
     }
@@ -219,17 +242,21 @@ fn outgoing(
         }
         out.prisoners.push(actual);
     }
+    let find_work = |id| {
+        tradable_works(r, s, from)
+            .find(|work| work.identity() == Some(id))
+            .ok_or("Great Work unavailable")
+    };
     for a in &t.attachments {
         if let Attachment::Work { city, work } = *a
             && s.cities().get(city).is_some_and(|c| c.owner == from)
         {
-            out.attached.push(find_work(s, from, work)?);
+            out.attached.push(find_work(work)?);
         }
     }
     for (i, &id) in p.works.iter().enumerate() {
-        let work = find_work(s, from, id)?;
-        if p.works[..i].contains(&id) || attached(t, work.slot.city) || out.attached.contains(&work)
-        {
+        let work = find_work(id)?;
+        if p.works[..i].contains(&id) || out.attached.contains(&work) {
             return Err("duplicate or attached Great Work");
         }
         out.works.push(work);
@@ -290,11 +317,12 @@ impl Plan {
         r: &CompiledRules,
         s: &GameState,
         d: &Deal,
+        accepting: bool,
     ) -> Result<Self, &'static str> {
         use Exchange::*;
         let t = &d.terms;
-        let give = outgoing(s, t, d.from, d.to, &t.give)?;
-        let take = outgoing(s, t, d.to, d.from, &t.request)?;
+        let give = outgoing(r, accepting, s, t, d.from, d.to, &t.give)?;
+        let take = outgoing(r, accepting, s, t, d.to, d.from, &t.request)?;
         check_slots(r, s, d.to, &give, &take)?;
         check_slots(r, s, d.from, &take, &give)?;
         let mut plan = Self::default();
@@ -343,33 +371,6 @@ impl Plan {
         if count == 0 {
             return Ok(plan);
         }
-        let mut held = Vec::new();
-        // Model physical occupancy in enactment order. A held work frees its
-        // old slot immediately. It is retried after the final item.
-        let mut slots = Vec::new();
-        if !give.works.is_empty() || !take.works.is_empty() {
-            for owner in [d.from, d.to] {
-                for id in s.players().get(owner).unwrap().cities_in_slot_order() {
-                    let c = s.cities().get(id).unwrap();
-                    for slot in works::receiving_slots(r, s, c) {
-                        slots.push((
-                            owner,
-                            slot,
-                            attached(t, id) || c.works.iter().any(|w| w.slot == slot),
-                        ));
-                    }
-                }
-            }
-        }
-        let place = |slots: &mut Vec<(PlayerId, Slot, bool)>, to, work: Work| {
-            let (_, slot, occupied) = slots.iter_mut().find(|(owner, slot, busy)| {
-                *owner == to
-                    && !*busy
-                    && works::compatible(r, s, s.cities().get(slot.city).unwrap(), *slot, &work)
-            })?;
-            *occupied = true;
-            Some(*slot)
-        };
         let mut order = t.exchange_order.iter();
         for _ in 0..count {
             let &(next, _) = lists.iter().find(|(_, n)| *n > 0).unwrap();
@@ -399,19 +400,7 @@ impl Plan {
                     let (kind, n) = p.resources[p.resources.len() - *n];
                     Step::Item(from, Item::Resource(kind, n))
                 }
-                GiveWork | RequestWork => {
-                    let work = out.works[out.works.len() - *n];
-                    let src = slots
-                        .iter_mut()
-                        .find(|(_, slot, _)| *slot == work.slot)
-                        .ok_or("missing source slot")?;
-                    src.2 = false;
-                    let dest = place(&mut slots, to, work);
-                    if dest.is_none() {
-                        held.push((to, work))
-                    }
-                    Step::Work(work, dest)
-                }
+                GiveWork | RequestWork => Step::Work(from, p.works[p.works.len() - *n]),
                 GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - *n], from, to),
                 GiveCaptive | RequestCaptive => {
                     Step::Captive(from, to, out.prisoners[out.prisoners.len() - *n])
@@ -422,33 +411,7 @@ impl Plan {
                 }
             };
             *n -= 1;
-            let moved = match step {
-                Step::City(id, _, recipient) => Some((id, recipient)),
-                Step::Peace(term) if term.settlement == CitySettlement::Return => {
-                    Some((term.city, d.partner(term.occupier).unwrap()))
-                }
-                _ => None,
-            };
-            if let Some((id, recipient)) = moved {
-                slots.sort_by_key(|(_, slot, _)| slot.city == id);
-                for (owner, slot, busy) in &mut slots {
-                    if slot.city == id {
-                        *owner = recipient;
-                        *busy = s
-                            .cities()
-                            .get(id)
-                            .unwrap()
-                            .works
-                            .iter()
-                            .any(|w| w.slot == *slot)
-                    }
-                }
-            }
             plan.steps.push(step);
-        }
-        for (to, work) in held {
-            let slot = place(&mut slots, to, work).ok_or("no slot after exchange")?;
-            plan.held.push((work, slot));
         }
         Ok(plan)
     }
@@ -461,18 +424,22 @@ impl Plan {
         d: &Deal,
         events: &mut Vec<GameEvent>,
     ) {
-        let place = |w: &mut WorldMut<'_>, work: Work, slot: Slot| {
-            w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
-            works::inspire_if_themed(r, w, slot);
-        };
+        let mut held = Vec::new();
         let mut ledger = Ledger::default();
         for step in self.steps {
             match step {
                 Step::Item(from, item) => ledger.enact(r, ids, w, d, from, item),
-                Step::Work(work, slot) => {
-                    w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
-                    if let Some(slot) = slot {
-                        place(w, work, slot)
+                Step::Work(from, id) => {
+                    // City transfers may already have moved the work, rebuilt
+                    // its venue or recycled an earlier receiving city slot.
+                    let source =
+                        tradable_works(r, w.state(), from).find(|work| work.identity() == Some(id));
+                    if let Some(work) = source {
+                        w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
+                        let to = d.partner(from).unwrap();
+                        if !receive(r, w, to, work) {
+                            held.push((to, work));
+                        }
                     }
                 }
                 Step::City(id, from, to) => super::conquest::exchange(r, w, id, from, to),
@@ -497,8 +464,20 @@ impl Plan {
                 settlement::ship(w, from, to, kind, amount);
             }
         }
-        for (work, slot) in self.held {
-            place(w, work, slot)
+        // GreatWork::PostEnact makes exactly one more attempt. A work
+        // with no remaining host stays out of every city's collection.
+        for (to, work) in held {
+            receive(r, w, to, work);
+        }
+        // GetNextCapturedCityID scans the finished recipient list. A
+        // later transfer can reuse an earlier slot than the first gift.
+        let actor = w.state().active_player();
+        if d.partner(actor).is_some()
+            && (!d.terms.give.cities.is_empty()
+                || !d.terms.request.cities.is_empty()
+                || d.terms.peace.is_some())
+        {
+            crate::lifecycle::ownership::queue_accession(w, actor);
         }
         // Friendship persists under an alliance until their common end.
         // Retire its standalone clock after all payment indices are consumed.

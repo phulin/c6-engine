@@ -418,7 +418,8 @@ pub(crate) fn prepare(
         plan.status == Status::Accepted,
     )?;
     super::agreements::validate(rules, ids, state, &plan.deal)?;
-    plan.assets = super::assets::Plan::prepare(rules, state, &plan.deal)?;
+    plan.assets =
+        super::assets::Plan::prepare(rules, state, &plan.deal, plan.status == Status::Accepted)?;
     Ok(plan)
 }
 

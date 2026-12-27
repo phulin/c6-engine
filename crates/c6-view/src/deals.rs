@@ -376,16 +376,10 @@ impl PlayerView<'_> {
         }
         let peace = self.state.is_at_war(from, to);
         let cities = payer
-            .cities
-            .iter()
-            .copied()
+            .cities_in_slot_order()
             .filter(|&id| diplomacy::assets::tradable_city(self.state, id, from, to, peace))
             .collect();
-        let works = payer
-            .cities
-            .iter()
-            .filter_map(|&id| self.state.cities().get(id))
-            .flat_map(|c| &c.works)
+        let works = diplomacy::assets::tradable_works(self.rules, self.state, from)
             .filter_map(|w| w.identity())
             .collect();
         let captives = recipient.captives_held_by(from).collect();

@@ -342,9 +342,6 @@ pub(super) fn exchange(
         c.owner_before_occupation = Some(to);
         c.identity.gifted_from = decision.then_some(from);
     });
-    if decision && w.state().active_player() == to {
-        ownership::queue_accession(w, to);
-    }
     crate::movement::borders::transferred(rules, w, id, false);
     economy::reassign_citizens(rules, w, id);
     for (observer, amount) in ledger {

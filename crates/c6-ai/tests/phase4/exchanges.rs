@@ -277,7 +277,7 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
 }
 
 #[test]
-fn a_city_offered_away_cannot_supply_a_receiving_slot_and_damage_invalidates_an_offer() {
+fn receiving_a_work_before_giving_away_its_host_and_damage_after_negotiation() {
     let (mut sim, (city, item)) = setup(|w, a, b, _| {
         let city = found(w, A, 9);
         venue(w, city, 10, "museum_art");
@@ -285,7 +285,16 @@ fn a_city_offered_away_cannot_supply_a_receiving_slot_and_damage_invalidates_an_
         let art = authored(w, slot(b, stock_rules().1.palace, 0), "donatello", 0);
         (city, art)
     });
-    reject(&mut sim, A, offer(B, city_payment(city), works(&[item])));
+    // The only art slot is in the city A gives up. The work arrives
+    // there first and follows its host back to B.
+    let mut branch = reload(&sim, A, 1);
+    branch
+        .execute(A, offer(B, city_payment(city), works(&[item])))
+        .unwrap();
+    branch.execute(B, accept(A)).unwrap();
+    let received = branch.state().cities().get(city).unwrap();
+    assert_eq!(received.owner, B);
+    assert_eq!(received.works[0].identity(), Some(item));
     sim.execute(A, propose(B, city_payment(city))).unwrap();
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -294,7 +303,16 @@ fn a_city_offered_away_cannot_supply_a_receiving_slot_and_damage_invalidates_an_
     let id = w.state().board().district(plot(10)).unwrap();
     w.edit_district(id, |d| d.hp -= 1);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
-    reject(&mut sim, B, accept(A));
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .deal_assets(A, B)
+            .unwrap()
+            .cities
+            .contains(&city)
+    );
+    sim.execute(B, accept(A)).unwrap();
+    assert_eq!(sim.state().cities().get(city).unwrap().owner, B);
 }
 
 #[test]
