@@ -239,6 +239,9 @@ pub(in crate::combat) fn select(
             projection,
         )
     };
+    // GetBestAntiAir prefers the target hex, even to a stronger neighbor.
+    // Test the arriving formation there, after any stationary occupants.
+    let follows = |u: &Unit| projection.is_some_and(|p| p.follows(rules, state, u, plot));
     let neighbors = state.board().geometry().neighbors_raw(plot);
     let (mut center_air, mut center_aa) = (!air, false);
     for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
@@ -257,17 +260,26 @@ pub(in crate::combat) fn select(
         if center_aa {
             continue;
         }
+        let arrivals = projection
+            .filter(|_| tile == plot)
+            .into_iter()
+            .flat_map(|p| state.escort_group(p.primary).others(p.primary))
+            .filter_map(|id| state.units().get(id))
+            .filter(|u| follows(u));
         for u in runtime
             .units_at(tile)
             .filter_map(|id| state.units().get(id))
+            .filter(|u| !follows(u))
+            .chain(arrivals)
         {
             let d = rules.unit(u.kind);
-            if eligible(u)
-                && d.anti_air > 0
-                && (!u.embarked
-                    || d.flags.fights_embarked
-                    || matches!(source, CombatTarget::City(_)))
-            {
+            if d.anti_air == 0 || !eligible(u) {
+                continue;
+            }
+            let embarked = projection.filter(|_| follows(u)).map_or(u.embarked, |p| {
+                crate::movement::projected_embarked(rules, state, p.viewer, u, plot)
+            });
+            if !embarked || d.flags.fights_embarked || matches!(source, CombatTarget::City(_)) {
                 let value = score(u);
                 if value > best_aa {
                     best_aa = value;
@@ -339,7 +351,11 @@ pub(in crate::combat) fn support_bonus(
         if u.owner != defender.owner
             || u.id == defender.id
             || u.hp <= 0
-            || projection.is_some_and(|p| p.primary == u.id || !p.observes(rules, state, u))
+            || projection.is_some_and(|p| {
+                p.primary == u.id
+                    || p.follows(rules, state, u, plot)
+                    || !p.observes(rules, state, u)
+            })
         {
             return 0;
         }

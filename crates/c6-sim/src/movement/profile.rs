@@ -709,15 +709,9 @@ impl UnitMoveProfile {
         self.member_allowance(0, territory, water, clear)
     }
     pub fn allowance(&self, territory: usize, water: bool) -> Mp {
-        self.commanded(territory, water, false, [false; CAPACITY])
+        self.commanded(territory, water, false, [0; CAPACITY])
     }
-    pub fn commanded(
-        &self,
-        territory: usize,
-        water: bool,
-        clear: bool,
-        led: [bool; CAPACITY],
-    ) -> Mp {
+    pub fn commanded(&self, territory: usize, water: bool, clear: bool, led: [u8; CAPACITY]) -> Mp {
         let mp = |index: usize| {
             self.member_allowance(index, territory, water, clear)
                 .add_signed_whole(i32::from(led[index]))
@@ -738,7 +732,7 @@ impl UnitMoveProfile {
         self.escort.iter().copied().map_while(|x| x)
     }
     pub fn maximum(&self) -> Mp {
-        let clear = |territory| self.commanded(territory, false, true, [false; CAPACITY]);
+        let clear = |territory| self.commanded(territory, false, true, [0; CAPACITY]);
         let land = clear(0).max(clear(1)).max(clear(2));
         if (self.lead.domain == Domain::Land && self.lead.can_embark) || self.naval_lead() {
             land.max(self.allowance(0, true))

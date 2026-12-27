@@ -127,7 +127,7 @@ pub fn predicate_matches(
         Predicate::InEscort => ctx
             .unit
             .and_then(|id| state.units().get(id))
-            .is_some_and(|u| u.escort.is_some()),
+            .is_some_and(|u| u.escort.is_some() && !ctx.combat.is_some_and(|c| c.detached)),
         Predicate::DistrictNearShallowWater(kind) => ctx
             .city
             .and_then(|id| state.cities().get(id))
@@ -892,6 +892,18 @@ pub fn predicate_matches(
             } else {
                 ctx.combat.map(|c| c.defender_plot)
             };
+            // IsDefensible always accepts the city center. The separate
+            // PlotHasAnyDistrict and PlotUnitCityHasAnyDistrict requirements
+            // default MustBeFunctioning to true, even at a city center.
+            let matches_district = |kind, active: bool, garrison: bool| {
+                let def = rules.district(kind);
+                if matches!(pred, Predicate::DefenderOnDefensibleDistrict) {
+                    def.role == c6_rules::DistrictRole::Center
+                        || active && def.defensible && garrison
+                } else {
+                    active
+                }
+            };
             if let Some(p) = plot
                 && let Some(observer) = ctx
                     .combat
@@ -900,30 +912,16 @@ pub fn predicate_matches(
                 && !observer.visible.contains(p.index())
             {
                 let m = observer.remembered[p.index()];
-                return m
-                    .district_kind
-                    .is_some()
-                    .then_some(m.district_kind)
-                    .is_some_and(|k| {
-                        let def = rules.district(k);
-                        def.role == c6_rules::DistrictRole::Center
-                            || (m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0
-                                && (!matches!(pred, Predicate::DefenderOnDefensibleDistrict)
-                                    || (def.defensible
-                                        && m.navigation & c6_state::RememberedPlot::NO_GARRISON
-                                            == 0)))
-                    });
+                return m.district_kind.is_some()
+                    && matches_district(
+                        m.district_kind,
+                        m.navigation & c6_state::RememberedPlot::DISTRICT_ACTIVE != 0,
+                        m.navigation & c6_state::RememberedPlot::NO_GARRISON == 0,
+                    );
             }
             plot.and_then(|p| state.board().district(p))
                 .and_then(|id| state.districts().get(id))
-                .is_some_and(|d| {
-                    let def = rules.district(d.kind);
-                    def.role == c6_rules::DistrictRole::Center
-                        || (d.completed
-                            && !d.pillaged
-                            && (!matches!(pred, Predicate::DefenderOnDefensibleDistrict)
-                                || (def.defensible && d.max_hp > 0)))
-                })
+                .is_some_and(|d| matches_district(d.kind, d.completed && !d.pillaged, d.max_hp > 0))
         }
         Predicate::AttackerOnDefensiveImprovement => ctx.combat.is_some_and(|c| {
             let b = state.board();

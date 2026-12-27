@@ -409,3 +409,103 @@ fn ground_crews_cannot_retroactively_heal_a_patrol_but_apply_at_next_restoration
     pass_to(&mut game, A);
     assert_eq!(view(&game).own_unit(fighter).unwrap().hp, 70);
 }
+
+#[test]
+fn trained_patrol_keeps_pending_veteran_promotion_after_replacement() {
+    use c6_rules::training::Training;
+    let (r, i) = stock_rules();
+    let (mut sim, (old, home, plot)) = duel(|w, rome, _| {
+        let home = Base::Center(rome);
+        let plot = home.plot(w.state()).unwrap();
+        let old = plane(
+            w,
+            A,
+            r.units.iter().find(|d| d.key == "biplane").unwrap().kind,
+            home,
+        );
+        w.patrol(old, Some(plot));
+        for key in ["dogfighting", "interceptor", "ground_crews"] {
+            promote(w, old, key);
+        }
+        w.edit_unit(old, |u| {
+            u.level = 3;
+            u.xp = 150;
+            u.hp = 37;
+        });
+        w.edit_unit_grants(old, |g| {
+            g.training.insert(Training::Hangar);
+            g.training.insert(Training::Airport);
+        });
+        (old, home, plot)
+    });
+    issue(
+        &mut sim,
+        Command::Unit(UnitOrder::UpgradeUnit { unit: old }),
+    );
+    let v = view(&sim);
+    let (unit, u) = v.owned_units().find(|(_, u)| u.kind == i.fighter).unwrap();
+    assert_eq!((u.xp, u.level, u.hp), (150, 3, 37));
+    assert!(u.can_promote() && v.legal_promotions(unit).is_empty());
+    let grants = sim.state().unit_grants(unit);
+    assert_eq!(
+        (grants.training.xp_bonus(), grants.experience_percent),
+        (75, 1)
+    );
+    assert_eq!(v.flight(unit).unwrap().base, home);
+    assert_eq!(v.flight(unit).unwrap().patrol, Some(plot));
+    pass_to(&mut sim, A);
+    let promotion = r
+        .promotions
+        .iter()
+        .find(|d| d.key == "drop_tanks")
+        .unwrap()
+        .kind;
+    let v = view(&sim);
+    assert!(v.legal_promotions(unit).contains(&promotion));
+    assert_eq!(v.attack_range(unit, AttackMode::Ranged), Some(5));
+    let hp = v.own_unit(unit).unwrap().hp;
+    issue(
+        &mut sim,
+        Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
+    );
+    let v = view(&sim);
+    let u = v.own_unit(unit).unwrap();
+    assert_eq!((u.level, u.xp, u.hp), (4, 150, (hp + 50).min(100)));
+    assert_eq!(v.attack_range(unit, AttackMode::Ranged), Some(7));
+    assert!(u.eligible_to_heal && u.movement.is_zero());
+}
+
+#[test]
+fn promoted_bomber_can_pillage_below_half_health_and_still_heal() {
+    let (_, i) = stock_rules();
+    let (mut sim, (unit, target)) = duel(|w, rome, _| {
+        let home = Base::Center(rome);
+        let unit = plane(w, A, i.bomber, home);
+        let target = strip_site(w.state(), home.plot(w.state()).unwrap(), 2, 3);
+        strip(w, B, target);
+        for key in [
+            "box_formation",
+            "torpedo_bomber",
+            "tactical_maintenance",
+            "superfortress",
+        ] {
+            promote(w, unit, key);
+        }
+        w.edit_unit(unit, |u| {
+            u.hp = 30;
+            u.level = 4;
+            u.xp = 150;
+        });
+        (unit, target)
+    });
+    let v = view(&sim);
+    assert!(v.forecast_air_strike(unit, target).unwrap().combat.pillaged);
+    assert_eq!(
+        v.attack_experience(unit, AttackMode::Bombard, target),
+        Some(0)
+    );
+    issue(&mut sim, strike(unit, target, AttackMode::Bombard));
+    assert!(sim.state().board().is_improvement_pillaged(target));
+    assert_eq!(view(&sim).unit_recovery(unit), Some(20));
+    assert_eq!(view(&sim).own_unit(unit).unwrap().xp, 150);
+}

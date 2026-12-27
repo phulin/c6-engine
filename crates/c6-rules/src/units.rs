@@ -108,6 +108,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 unobstructed_view: matches!(Domain::$domain, Domain::Air) || matches!($key, "observation_balloon" | "drone"),
                 observation: matches!($key, "observation_balloon" | "drone"),
                 drone: $key == "drone",
+                grants_land_movement: $key == "supply_convoy",
                 forward_observer: matches!($key, "catapult" | "trebuchet" | "bombard" | "artillery" | "rocket_artillery"),
                 targeting_assist: matches!($key, "artillery" | "rocket_artillery"),
                 ordu_ranged_cavalry: $key=="mongolian_keshig",

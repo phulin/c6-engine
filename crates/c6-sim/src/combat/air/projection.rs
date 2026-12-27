@@ -14,6 +14,23 @@ pub(in crate::combat) struct Projection {
 }
 
 impl Projection {
+    // Formation movement places land members together. Ships detach on
+    // landing. A displaced escort stays put when forecasting from rest.
+    pub(in crate::combat) fn follows(
+        self,
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        plot: PlotId,
+    ) -> bool {
+        u.escort.is_some()
+            && s.units()
+                .get(self.primary)
+                .is_some_and(|lead| lead.plot != plot && lead.escort == u.escort)
+            && (r.unit(u.kind).domain != Domain::Sea
+                || !crate::movement::projected_mooring(r, s, self.viewer, plot))
+    }
+
     pub(super) fn observes(self, r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
         u.owner == self.viewer
             || s.players()

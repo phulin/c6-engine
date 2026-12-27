@@ -317,6 +317,7 @@ pub struct UnitFlags {
     pub unobstructed_view: bool,
     pub observation: bool,
     pub drone: bool,
+    pub grants_land_movement: bool,
     pub forward_observer: bool,
     pub targeting_assist: bool,
     pub unique: bool,

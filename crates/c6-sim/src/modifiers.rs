@@ -40,6 +40,8 @@ pub struct CombatEvalFacts {
     /// Only tactical projections restrict site data to an observer.
     pub observer: Option<PlayerId>,
     pub attacking: bool,
+    /// A ship parked by a projected landing has left its escort.
+    pub detached: bool,
     /// Air support selection precedes the specific melee or ranged exchange.
     pub method: Option<AttackMode>,
     pub opponent_owner: Option<PlayerId>,

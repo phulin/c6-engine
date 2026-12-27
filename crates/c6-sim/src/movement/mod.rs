@@ -264,6 +264,7 @@ pub(crate) fn allowance_in(
             + clear_bonus
             + state.congress().emergency_movement(u.owner, owner)
             + i32::from(commander)
+            + i32::from(search::supplied(rules, state, u, plot, view))
             + state.unit_grants(unit_id).training.movement(),
     )
 }

@@ -466,15 +466,19 @@ pub(super) fn observed_strength_q8(
         .and_then(|id| state.players().get(id))
         .filter(|p| !p.visible.contains(defender_plot.index()))
         .map(|p| p.remembered[defender_plot.index()]);
-    let projected = |id| observer.is_some() && projection.is_none_or(|p| p.primary == id);
+    let projected = |u: &Unit| {
+        observer.is_some()
+            && projection
+                .is_none_or(|p| p.primary == u.id || p.follows(rules, state, u, defender_plot))
+    };
     let turns = defender.map_or(0, |d| {
-        if projected(d.id) && d.plot != defender_plot {
+        if projected(d) && d.plot != defender_plot {
             crate::movement::placement::defenses(rules, state, defender_plot, memory).1
         } else {
             d.fortified_turns
         }
     });
-    let unit_plot = if !attacking && projected(unit_id) {
+    let unit_plot = if !attacking && projected(unit) {
         defender_plot
     } else {
         air::position(rules, state, unit)
@@ -507,6 +511,15 @@ pub(super) fn observed_strength_q8(
         combat: Some(CombatEvalFacts {
             observer,
             attacking,
+            detached: unit.escort.is_some()
+                && def.domain == Domain::Sea
+                && projection.is_some_and(|p| {
+                    state.units().get(p.primary).is_some_and(|lead| {
+                        lead.id != unit.id
+                            && lead.plot != defender_plot
+                            && lead.escort == unit.escort
+                    }) && crate::movement::projected_mooring(rules, state, p.viewer, defender_plot)
+                }),
             // Proposed combats use the weapon, even when the final result
             // is classified as air combat.
             method: (role != StrengthRole::SupportComparison).then_some(method),

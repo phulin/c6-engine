@@ -11,7 +11,7 @@ pub(in crate::movement) struct Start {
 pub(super) struct Refill {
     pub profile: UnitMoveProfile,
     pub landing: Option<Box<(UnitMoveProfile, [usize; crate::movement::profile::CAPACITY])>>,
-    pub commanders: Vec<(usize, Option<PlotId>, u32)>,
+    pub commanders: Vec<commanders::Source>,
     pub(super) emergencies: Vec<(c6_core::PlayerId, i32)>,
     pub maximum: Mp,
 }
@@ -87,7 +87,15 @@ impl Start {
             let maximum = profile
                 .maximum()
                 .max(landing.as_deref().map_or(Mp::ZERO, |v| v.0.maximum()))
-                .add_signed_whole(extra + i32::from(!commanders.is_empty()));
+                .add_signed_whole(
+                    extra
+                        + i32::from(
+                            commanders::bonuses(&commanders, |_| true)
+                                .into_iter()
+                                .max()
+                                .unwrap(),
+                        ),
+                );
             self.refill = Some(Refill {
                 profile,
                 landing,
@@ -170,10 +178,7 @@ impl Query<'_> {
                 .profile
                 .lead_allowance(self.nav.territory(plot), water, clear);
         }
-        let mut led = [false; crate::movement::profile::CAPACITY];
-        for &(index, source, radius) in &self.commanders {
-            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= radius);
-        }
+        let led = self.bonuses_at(plot);
         if detached && let Some((land, i)) = self.landing.as_deref() {
             let led = i.map(|k| led[k]);
             return land.commanded(self.nav.territory(plot), water, clear, led);
@@ -185,9 +190,7 @@ impl Query<'_> {
     // The attacker's own movement can outlast a slower escort or
     // run out while another member is sharing movement.
     pub(super) fn lead_refill(&self, at: Arrival) -> Mp {
-        let led = self.commanders.iter().any(|&(index, source, radius)| {
-            index == 0 && source.is_none_or(|p| self.geom.distance(p, at.plot) <= radius)
-        });
+        let led = self.bonuses_at(at.plot)[0];
         self.profile
             .lead_allowance(
                 self.nav.territory(at.plot),

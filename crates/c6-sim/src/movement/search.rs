@@ -274,7 +274,7 @@ struct Query<'a> {
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
-    commanders: Vec<(usize, Option<PlotId>, u32)>,
+    commanders: Vec<commanders::Source>,
     pub(super) emergencies: Vec<(c6_core::PlayerId, i32)>,
     profile: UnitMoveProfile,
     landing: Option<Box<(UnitMoveProfile, [usize; super::profile::CAPACITY])>>,
@@ -417,7 +417,8 @@ impl Query<'_> {
 
 mod commanders;
 mod traverse;
-pub(super) use commanders::commanders;
+use commanders::commanders;
+pub(super) use commanders::supplied;
 mod setup;
 pub(super) use setup::{Start, run};
 pub(super) fn run_prepared<const SINGLE: bool>(
