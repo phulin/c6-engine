@@ -414,3 +414,145 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
         sim.runtime().verify_matches_rebuild(s).unwrap();
     }
 }
+
+#[test]
+fn minor_settler_fallback_replaces_short_moves_and_consumes_one_policy_draw() {
+    let (r, ids) = stock_rules();
+    let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 20);
+        w.set_active_player(C);
+        for x in 0..24 {
+            for y in [2, 4] {
+                w.set_terrain(PlotId::new(y * 24 + x), Terrain::Mountain, false);
+            }
+        }
+        for x in [8, 9, 10, 11, 12] {
+            w.set_feature(plot(x), c6_rules::Feature::Oasis);
+        }
+        w.set_terrain(plot(7), Terrain::Mountain, false);
+        w.set_terrain(plot(14), Terrain::Mountain, false);
+        let seen = c6_sim::visibility::snapshot_plot_for_player(r, w.state(), C, plot(13));
+        w.remember_plot(C, plot(13), seen);
+        spawn(w, C, ids.settler, 10)
+    });
+    let mut ai = NpcDriver::new();
+    let mut rng = c6_core::Rng::from_seed(17);
+    let mut expected = rng;
+    expected.draw_index(50);
+    let cmd = ai.choose_command(&PlayerView::from_simulator(&sim, C).unwrap(), &mut rng);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveTo {
+            unit,
+            destination: plot(13)
+        })
+    );
+    assert_eq!(rng, expected);
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(12));
+    let mut restored = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    assert_eq!(npc_order(&sim, &mut restored), Command::EndTurn);
+    assert_eq!(npc_order(&sim, &mut ai), Command::EndTurn);
+}
+
+#[test]
+fn minor_uses_home_instead_of_founding_another_city() {
+    let (_, ids) = stock_rules();
+    let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        found(w, C, 10);
+        w.set_active_player(C);
+        spawn(w, C, ids.settler, 14)
+    });
+    let mut ai = NpcDriver::new();
+    for _ in 0..15 {
+        let cmd = npc_order(&sim, &mut ai);
+        assert!(!matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. })));
+        if let Command::Movement(MovementOrder::MoveTo {
+            unit: id,
+            destination,
+        }) = cmd
+        {
+            assert_eq!((id, destination), (unit, plot(10)));
+            sim.execute(C, cmd).unwrap();
+            return;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    panic!("no homeland move");
+}
+
+#[test]
+fn city_spacing_uses_landmass_and_rehomes_a_center_from_friendly_territory() {
+    let (r, ids) = stock_rules();
+    for island in [false, true] {
+        let (sim, unit) = scenario(&[Major, Major], |w| {
+            found(w, A, 4);
+            w.set_continent(plot(7), if island { 0 } else { 1 });
+            if island {
+                for y in 0..8 {
+                    w.set_terrain(PlotId::new(y * 24 + 6), Terrain::Coast, false);
+                }
+            }
+            spawn(w, A, ids.settler, 7)
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.can_found_city(unit), island);
+        assert_eq!(v.observed_found_site(plot(7)), island);
+    }
+    let (mut sim, (old, id)) = scenario(&[Major, Major], |w| {
+        let old = found(w, A, 4);
+        w.claim_plot_for_city(old, plot(8));
+        (old, spawn(w, A, ids.settler, 8))
+    });
+    assert_eq!(
+        lifecycle::can_found_city(r, sim.state(), A, id),
+        Ok(plot(8))
+    );
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::FoundCity {
+            settler: id,
+            name: "Second".into(),
+        }),
+    )
+    .unwrap();
+    let (new, city) = sim.state().city_at_plot(plot(8)).unwrap();
+    assert_ne!(old, new);
+    assert!(city.territory.contains(&plot(8)));
+    assert!(
+        !sim.state()
+            .cities()
+            .get(old)
+            .unwrap()
+            .territory
+            .contains(&plot(8))
+    );
+}
+
+#[test]
+fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
+    let (_, ids) = stock_rules();
+    let (sim, ()) = scenario(&[Major, Major, CityState], |w| {
+        w.set_active_player(C);
+        for n in w.state().board().geometry().neighbors_raw(plot(10)) {
+            w.set_terrain(n, Terrain::Mountain, false);
+        }
+        w.set_feature(plot(10), c6_rules::Feature::Oasis);
+        spawn(w, C, ids.settler, 10);
+    });
+    let mut ai = NpcDriver::new();
+    let mut rng = c6_core::Rng::from_seed(1);
+    let mut expected = rng;
+    expected.draw_index(1);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    for _ in 0..2 {
+        assert_eq!(ai.choose_command(&v, &mut rng), Command::EndTurn);
+        assert_eq!(rng, expected);
+    }
+}

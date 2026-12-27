@@ -1,0 +1,104 @@
+//! XP2 city placement. Only the outer ring of the exclusion radius depends
+//! on a shared landmass. Peaks connect land even though a settler cannot cross.
+use super::*;
+use c6_core::BitSet;
+use c6_rules::{DistrictRole, Feature};
+
+pub fn observed_found_site(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+) -> bool {
+    site(r, s, actor, plot, true).is_ok()
+}
+
+pub(super) fn site(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    plot: PlotId,
+    observed: bool,
+) -> Result<(), &'static str> {
+    let b = s.board();
+    let p = s.players().get(actor).ok_or("unknown player")?;
+    if plot.index() >= b.plot_count() || observed && !p.discovered.contains(plot.index()) {
+        return Err("unknown site");
+    }
+    let (terrain, feature, owner, occupied) = if observed {
+        let m = p.remembered[plot.index()];
+        (
+            m.terrain,
+            m.feature,
+            m.owner(),
+            m.district_kind.is_some() || m.wonder.is_some(),
+        )
+    } else {
+        (
+            b.terrain(plot),
+            b.feature(plot),
+            b.owner(plot),
+            b.has_structure(plot),
+        )
+    };
+    if !terrain.is_passable_land()
+        || matches!(feature, Feature::Ice | Feature::Oasis)
+        || occupied
+        || b.natural_wonder(plot).is_some()
+        || owner.is_some_and(|id| id != actor)
+    {
+        return Err("invalid plot for city founding");
+    }
+    let g = b.geometry();
+    let nearby = || {
+        g.in_radius(plot, CITY_MIN_RANGE).filter(|(tile, _)| {
+            if !observed {
+                return s.city_at_plot(*tile).is_some();
+            }
+            let i = tile.index();
+            p.discovered.contains(i)
+                && r.districts
+                    .get(p.remembered[i].district_kind.index())
+                    .is_some_and(|d| d.role == DistrictRole::Center)
+        })
+    };
+    let mut connected = None;
+    for (tile, dist) in nearby() {
+        if dist < CITY_MIN_RANGE
+            || connected
+                .get_or_insert_with(|| landmass(b, plot, observed.then_some(p)))
+                .contains(tile.index())
+        {
+            return Err("too close to an existing city");
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn landmass(
+    b: &c6_state::Board,
+    plot: PlotId,
+    observer: Option<&c6_state::Player>,
+) -> BitSet {
+    let g = b.geometry();
+    let mut land = BitSet::new(b.plot_count());
+    let mut open = vec![plot];
+    land.insert(plot.index());
+    while let Some(here) = open.pop() {
+        for n in g
+            .neighbors_raw(here)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            let i = n.index();
+            let is_land = match observer {
+                Some(p) => p.discovered.contains(i) && !p.remembered[i].terrain.is_water(),
+                None => !b.terrain(n).is_water(),
+            };
+            if is_land && land.insert(i) {
+                open.push(n);
+            }
+        }
+    }
+    land
+}

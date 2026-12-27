@@ -131,17 +131,11 @@ impl MinorSeat {
         loop {
             self.activation.phase = match self.activation.phase {
                 Setup => {
-                    if kind == PlayerKind::CityState {
-                        for (settler, u) in v.owned_units() {
-                            if v.rules().unit(u.kind).flags.can_found_city
-                                && v.can_found_city(settler)
-                            {
-                                return Command::Unit(UnitOrder::FoundCity {
-                                    settler,
-                                    name: v.player().name.clone(),
-                                });
-                            }
-                        }
+                    if kind == PlayerKind::CityState
+                        && (v.player().cities.is_empty() || self.activation.settlers.is_some())
+                        && let Some(cmd) = self.activation.settle(v, rng, scratch)
+                    {
+                        return cmd;
                     }
                     self.plan(v, scratch);
                     if kind == PlayerKind::CityState {

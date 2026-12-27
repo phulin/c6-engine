@@ -112,6 +112,11 @@ impl MinorSeat {
             let d = v.rules().district(kind);
             requests.push((d.prereq_tech, d.prereq_civic, bid));
         }
+        requests.extend(
+            self.development
+                .clearance_goals(v)
+                .map(|(tech, bid)| (Some(tech), None, bid)),
+        );
         for science in [true, false] {
             if (science && !technology) || (!science && p.current_civic.is_some()) {
                 continue;

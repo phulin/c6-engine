@@ -16,6 +16,16 @@ pub(super) fn clearing(
     required_features: u16,
     plot: PlotId,
 ) -> Result<Clearing, &'static str> {
+    clearable::<false>(rules, state, player, required_features, plot)
+}
+
+fn clearable<const FORECAST: bool>(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    required_features: u16,
+    plot: PlotId,
+) -> Result<Clearing, &'static str> {
     let b = state.board();
     let feature = b.feature(plot);
     let remove = if required_features != 0 {
@@ -37,7 +47,7 @@ pub(super) fn clearing(
             _ if rules
                 .feature_removal
                 .iter()
-                .any(|(f, h)| *f == feature && player.has_tech(h.tech)) =>
+                .any(|(f, h)| *f == feature && (FORECAST || player.has_tech(h.tech))) =>
             {
                 true
             }
@@ -49,7 +59,9 @@ pub(super) fn clearing(
         .map(|k| rules.resource(k))
         .filter(|res| state.sees_resource(player, res));
     if let Some(res) = resource
-        && (!res.harvest.is_some_and(|h| player.has_tech(h.tech))
+        && (!res
+            .harvest
+            .is_some_and(|h| FORECAST || player.has_tech(h.tech))
             || !super::actions::resource_harvest_allowed(rules, state, player.id))
     {
         return Err("resource cannot be harvested");
@@ -186,6 +198,30 @@ pub fn valid(
     def: &DistrictDef,
     plot: PlotId,
 ) -> Result<(), &'static str> {
+    district_site::<false>(rules, state, city, player, def, plot)
+}
+
+/// CityPlotEvaluation admits removable features and harvestable resources
+/// before their technologies. Permanent blockers still disqualify the site.
+pub fn forecast(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    def: &DistrictDef,
+    plot: PlotId,
+) -> Result<(), &'static str> {
+    district_site::<true>(rules, state, city, player, def, plot)
+}
+
+fn district_site<const FORECAST: bool>(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    def: &DistrictDef,
+    plot: PlotId,
+) -> Result<(), &'static str> {
     let b = state.board();
     let neighbors = || {
         b.geometry()
@@ -215,7 +251,12 @@ pub fn valid(
     } else if !b.is_passable_land(plot) {
         return Err("district requires passable land");
     }
-    clearing(rules, state, player, feature_mask(def), plot)?;
+    if b.improvement(plot)
+        .is_some_and(|i| !rules.improvement(i).removable)
+    {
+        return Err("permanent improvement");
+    }
+    clearable::<FORECAST>(rules, state, player, feature_mask(def), plot)?;
     match def.role {
         DistrictRole::Encampment | DistrictRole::Preserve
             if neighbors().any(|n| state.city_at_plot(n).is_some()) =>

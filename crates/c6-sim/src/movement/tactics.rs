@@ -896,3 +896,48 @@ impl<'a> SpatialQueries<'a> {
         &self.scratch.danger
     }
 }
+
+impl SpatialQueries<'_> {
+    /// Nearest revealed deployment location around a friendly center.
+    /// The current tile can win, unlike a forced displacement.
+    pub fn alternate_by_city(
+        &mut self,
+        unit: UnitId,
+        city: c6_core::CityId,
+        range: u16,
+    ) -> Option<PlotId> {
+        let u = self.own(unit)?;
+        let center = self
+            .state
+            .cities()
+            .get(city)
+            .filter(|c| c.owner == self.actor)?
+            .plot;
+        let player = self.state.players().get(self.actor)?;
+        let profile = super::profile::UnitMoveProfile::new(self.rules, self.state, u)?;
+        self.observe();
+        let nav = &mut self.scratch.nav;
+        nav.prepare(
+            self.rules,
+            self.state,
+            self.actor,
+            NavView::Observed(self.actor),
+        )?;
+        let valid = |p: PlotId| {
+            player.discovered.contains(p.index())
+                && (u.plot == p || nav.passable(&profile, p) && !nav.conflict(&profile, p))
+        };
+        if valid(center) {
+            return Some(center);
+        }
+        let b = self.state.board();
+        let area = crate::lifecycle::settlement::landmass(b, center, Some(player));
+        super::placement::ranked(
+            b.geometry(),
+            center,
+            range.into(),
+            |p| area.contains(p.index()),
+            valid,
+        )
+    }
+}

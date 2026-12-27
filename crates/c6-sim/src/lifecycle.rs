@@ -2,7 +2,9 @@
 
 pub(crate) mod free_cities;
 pub mod ownership;
+pub(crate) mod settlement;
 mod structures;
+pub use settlement::observed_found_site;
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;
@@ -48,23 +50,7 @@ pub fn can_found_city(
         return Err("settler cannot found here");
     }
     let plot = unit.plot;
-    let b = state.board();
-    if !b.is_passable_land(plot) || b.natural_wonder(plot).is_some() || b.owner(plot).is_some() {
-        return Err("invalid plot for city founding");
-    }
-    let geom = b.geometry();
-    for (_, city) in state.cities().iter() {
-        let dist = geom.distance(city.plot, plot);
-        let same_continent = b.continent(city.plot) == b.continent(plot);
-        let min_dist = if same_continent {
-            CITY_MIN_RANGE + 1
-        } else {
-            CITY_MIN_RANGE
-        };
-        if dist < min_dist {
-            return Err("too close to an existing city");
-        }
-    }
+    settlement::site(rules, state, actor, plot, false)?;
     Ok(plot)
 }
 
@@ -89,7 +75,12 @@ pub fn apply_found_city(
 
     // Claim center + unowned ring-1 plots.
     let mut territory = Vec::with_capacity(7);
-    territory.push(plot);
+    // Let transfer_territory detach the center's old workers and locks
+    // before the board is indexed under the new city.
+    let previous = world.state().board().city_owner(plot);
+    if previous.is_none() {
+        territory.push(plot);
+    }
     let adjacent = world.state().board().geometry().neighbors_raw(plot);
     for n in adjacent {
         if let Some(np) = n.into_option()
@@ -184,6 +175,10 @@ pub fn apply_found_city(
         faiths: Vec::new(),
     });
 
+    if let Some(old) = previous {
+        world.transfer_territory(city_id, plot);
+        economy::reassign_citizens(rules, world, old);
+    }
     for p in rebuilt {
         crate::progression::constructed_improvement(rules, world, p);
     }

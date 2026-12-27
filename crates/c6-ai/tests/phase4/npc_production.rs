@@ -459,3 +459,55 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     assert!(shot);
     assert_eq!(ended, [C, D]);
 }
+
+#[test]
+fn blocked_campus_first_requests_research_for_the_site_without_issuing_a_chop() {
+    let (_, i) = stock_rules();
+    for resource in [false, true] {
+        let (sim, city) = minor(|w, city| {
+            for p in w.state().cities().get(city).unwrap().territory.clone() {
+                if p != plot(11) && p != plot(12) {
+                    w.set_terrain(p, Terrain::Mountain, false);
+                }
+            }
+            if resource {
+                w.set_resource(plot(12), i.cattle);
+            } else {
+                w.set_feature(plot(12), c6_rules::Feature::Woods);
+            }
+            w.set_terrain(plot(11), Terrain::Plains, true);
+            let mut p = w.player_mut(C).unwrap();
+            p.set_city_state(
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Scientific),
+            );
+            p.insert_tech(i.writing);
+            p.insert_tech(i.bronze_working);
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        let item = ProductionItem::District {
+            kind: i.campus,
+            plot: plot(12),
+        };
+        assert!(v.district_forecast_cost(city, i.campus, plot(12)).is_some());
+        assert!(v.production_cost(city, item).is_none());
+        let mut ai = NpcDriver::new();
+        let cmd = next(&sim, &mut ai);
+        assert!(
+            !matches!(cmd,Command::City(CityOrder::SetProduction{item:order,..}) if order==item)
+        );
+        let c = &ai.state().seats[C.index()].development;
+        let goals = c.district_goals(&v);
+        assert_eq!(goals.len(), 1);
+        let tech = if resource {
+            i.animal_husbandry
+        } else {
+            i.mining
+        };
+        assert_eq!(
+            c.clearance_goals(&v).collect::<Vec<_>>(),
+            vec![(tech, goals[0].2)]
+        );
+    }
+}

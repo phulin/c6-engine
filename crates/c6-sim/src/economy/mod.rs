@@ -19,7 +19,9 @@ pub(crate) mod district_cost;
 pub(crate) mod envoys;
 pub mod luxuries;
 mod placement;
-pub use placement::{can_train_naval, valid as valid_district_terrain};
+pub use placement::{
+    can_train_naval, forecast as forecast_district_terrain, valid as valid_district_terrain,
+};
 pub mod power;
 mod production;
 pub use production::production_turns;

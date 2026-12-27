@@ -784,6 +784,10 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    /// Hypothetical site based on remembered terrain and known city centers.
+    pub fn observed_found_site(&self, plot: PlotId) -> bool {
+        lifecycle::observed_found_site(self.rules, self.state, self.actor, plot)
+    }
     pub fn can_found_city(&self, settler: UnitId) -> bool {
         lifecycle::can_found_city(self.rules, self.state, self.actor, settler).is_ok()
     }

@@ -154,7 +154,6 @@ pub(crate) fn search(
 ) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
-    let origin = g.coord(u.plot);
     let member = Member::resolve(r, s, u).ok()?;
     let mut escort = Vec::new();
     if u.escort.is_some() {
@@ -163,6 +162,26 @@ pub(crate) fn search(
             escort.push((unit, Member::resolve(r, s, unit).ok()?));
         }
     }
+    ranked(g, u.plot, range, preferred, |p| {
+        !reject(p)
+            && seen.contains(p.index())
+            && (b.is_passable_land(p) || b.is_navigable_water(p))
+            && admissible(r, s, u, &member, p)
+            && escort
+                .iter()
+                .all(|(other, m)| admissible(r, s, other, m, p))
+    })
+}
+
+/// Common axial tie order and out-of-area penalty for alternate placement.
+pub(super) fn ranked(
+    g: &c6_core::HexGeometry,
+    center: PlotId,
+    range: i32,
+    preferred: impl Fn(PlotId) -> bool,
+    accept: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
+    let origin = g.coord(center);
     let mut best = None;
     let mut score = u32::MAX;
     for dx in -range..=range {
@@ -181,19 +200,8 @@ pub(crate) fn search(
             let Some(p) = g.plot_at(x as u16, y as u16) else {
                 continue;
             };
-            let rank = g.distance(p, u.plot) * if preferred(p) { 1 } else { 3 };
-            if rank >= score
-                || reject(p)
-                || !seen.contains(p.index())
-                || !(b.is_passable_land(p) || b.is_navigable_water(p))
-            {
-                continue;
-            }
-            if !admissible(r, s, u, &member, p)
-                || escort
-                    .iter()
-                    .any(|(other, m)| !admissible(r, s, other, m, p))
-            {
+            let rank = g.distance(p, center) * if preferred(p) { 1 } else { 3 };
+            if rank >= score || !accept(p) {
                 continue;
             }
             score = rank;

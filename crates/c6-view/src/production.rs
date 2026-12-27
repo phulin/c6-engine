@@ -250,7 +250,7 @@ impl<'a> PlayerView<'a> {
     }
 
     /// Terrain, occupancy and working-city checks without the district's
-    /// tech, civic or population requirements.
+    /// tech, civic, clearance research or population requirements.
     pub fn district_site_valid(
         &self,
         city: CityId,
@@ -274,7 +274,7 @@ impl<'a> PlayerView<'a> {
             && self.distance(c.plot, plot) <= economy::CITY_WORK_RADIUS
             && !self.state.board().has_structure(plot)
             && !self.state.in_park(plot)
-            && economy::valid_district_terrain(self.rules, self.state, c, self.player, d, plot)
+            && economy::forecast_district_terrain(self.rules, self.state, c, self.player, d, plot)
                 .is_ok()
     }
 

@@ -6,6 +6,7 @@ use c6_sim::{CityOrder, UnitOrder};
 pub(crate) mod development;
 mod dispatch;
 mod homeland;
+mod settlement;
 pub use dispatch::ActivationPhase;
 pub use homeland::Sighting;
 mod orders;

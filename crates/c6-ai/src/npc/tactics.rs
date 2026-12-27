@@ -41,7 +41,8 @@ pub struct Activation {
     steps: Vec<(UnitId, PlotId, PlotId, Option<Mission>)>,
     // Sparse routes keyed by the number of steps left after popping.
     transits: Vec<(usize, Vec<PlotId>)>,
-    done: Vec<UnitId>,
+    pub(super) done: Vec<UnitId>,
+    pub(super) settlers: Option<Vec<super::settlement::Order>>,
     sheltered: Vec<PlotId>,
     volley: attacks::Volley,
     exploration: exploration::Exploration,
@@ -212,6 +213,12 @@ impl MinorSeat {
                     Workers
                 }
                 Workers => {
+                    if v.player().kind == c6_state::PlayerKind::CityState
+                        && let Some(cmd) = self.activation.settle(v, rng, scratch)
+                    {
+                        return cmd;
+                    }
+
                     if v.player().kind == c6_state::PlayerKind::CityState
                         && let Some(cmd) =
                             self.development

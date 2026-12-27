@@ -329,7 +329,7 @@ fn specialty(category: CityStateCategory) -> DistrictRole {
     }
 }
 
-use c6_core::DistrictKind;
+use c6_core::{DistrictKind, TechKind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct DistrictGoal {
@@ -337,8 +337,27 @@ pub(super) struct DistrictGoal {
     kind: DistrictKind,
     plot: PlotId,
     value: i32,
-    since: u32,
+    stage: Stage,
+    waited: u8,
 }
+/// Contract Manager Decorator checks elapsed updates before incrementing.
+/// Submission, completion and work in progress reset the timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum Stage {
+    Unlock,
+    Clear(TechKind),
+    Build,
+}
+impl Stage {
+    fn limit(self) -> u8 {
+        match self {
+            Self::Unlock => 8,
+            Self::Clear(_) => 10,
+            Self::Build => 15,
+        }
+    }
+}
+
 impl DistrictGoal {
     fn item(self) -> ProductionItem {
         ProductionItem::District {
@@ -346,17 +365,86 @@ impl DistrictGoal {
             plot: self.plot,
         }
     }
-    fn active(self, v: &PlayerView<'_>) -> bool {
-        if v.production_cost(self.city, self.item()).is_some() {
-            return true;
+
+    fn stage(v: &PlayerView<'_>, kind: DistrictKind, plot: PlotId) -> Stage {
+        let d = v.rules().district(kind);
+        let p = v.player();
+        if d.prereq_tech.is_some_and(|t| !p.has_tech(t))
+            || d.prereq_civic.is_some_and(|c| !p.has_civic(c))
+        {
+            return Stage::Unlock;
         }
+        // CheckPlot disallows automatic removal. AddGoalTech uses the
+        // resource connector instead of the harvest operation's technology.
+        let Some(m) = v.remembered_plot(plot) else {
+            return Stage::Build;
+        };
+        if m.resource.is_some() {
+            let res = v.rules().resource(m.resource);
+            let connector = res.improvement_on(m.terrain);
+            if let Some(t) = v
+                .rules()
+                .improvements
+                .get(connector.index())
+                .and_then(|i| i.prereq_tech)
+                && !p.has_tech(t)
+            {
+                return Stage::Clear(t);
+            }
+            if !res.requires_feature_removal(m.terrain) {
+                return Stage::Build;
+            }
+        }
+        if !d.requires_forest
+            && let Some((_, h)) = v
+                .rules()
+                .feature_removal
+                .iter()
+                .find(|(f, _)| *f == m.feature)
+            && !p.has_tech(h.tech)
+        {
+            return Stage::Clear(h.tech);
+        }
+        // The district tree's Priority jumps directly to the build
+        // request on a successful builder search. No mandatory chop.
+        Stage::Build
+    }
+
+    fn active(self, v: &PlayerView<'_>) -> bool {
+        v.production_cost(self.city, self.item()).is_some()
+            || v.district_forecast_cost(self.city, self.kind, self.plot)
+                .is_some()
+    }
+    fn refresh(&mut self, v: &PlayerView<'_>) -> bool {
+        if !self.active(v) {
+            return false;
+        }
+        let stage = Self::stage(v, self.kind, self.plot);
         let d = v.rules().district(self.kind);
         let p = v.player();
-        let underway = d.prereq_tech.is_some() && d.prereq_tech == p.current_tech
-            || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic;
-        (underway || v.turn().saturating_sub(self.since) < 8)
-            && v.district_forecast_cost(self.city, self.kind, self.plot)
-                .is_some()
+        let underway = match stage {
+            Stage::Unlock => {
+                d.prereq_tech.is_some() && d.prereq_tech == p.current_tech
+                    || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic
+            }
+            Stage::Clear(t) => Some(t) == p.current_tech,
+            Stage::Build => v
+                .own_city(self.city)
+                .and_then(|c| c.active_order())
+                .is_some_and(|order| order.item == self.item()),
+        };
+        self.advance(stage, underway)
+    }
+    fn advance(&mut self, stage: Stage, underway: bool) -> bool {
+        if self.stage != stage || underway {
+            self.stage = stage;
+            self.waited = 0;
+        } else if self.waited >= stage.limit() {
+            return false;
+        } else {
+            self.waited += 1;
+        }
+        true
     }
 }
 
@@ -368,13 +456,22 @@ impl Contracts {
             .map(|g| (g.kind, g.plot, g.value))
             .collect()
     }
+    pub fn clearance_goals(&self, v: &PlayerView<'_>) -> impl Iterator<Item = (TechKind, i32)> {
+        self.districts.iter().filter_map(move |g| match g.stage {
+            Stage::Clear(t) if !v.player().has_tech(t) && g.active(v) => Some((t, g.value)),
+            _ => None,
+        })
+    }
     fn district_request(
-        &self,
+        &mut self,
         v: &PlayerView<'_>,
         city: CityId,
         military: &Military,
     ) -> Option<(i32, ProductionItem)> {
-        let goal = self.districts.iter().find(|g| g.city == city)?;
+        let goal = self
+            .districts
+            .iter_mut()
+            .find(|g| g.city == city && g.stage == Stage::Build)?;
         if military.defensive && !v.rules().district(goal.kind).defensible {
             return None;
         }
@@ -389,19 +486,21 @@ fn replaces(offer: i32, held: i32) -> bool {
     offer / 256 > held / 256 + 20
 }
 pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
+    let mut expired = Vec::new();
     active.districts.retain_mut(|g| {
-        let d = v.rules().district(g.kind);
-        if d.prereq_tech.is_some() && d.prereq_tech == v.player().current_tech
-            || d.prereq_civic.is_some() && d.prereq_civic == v.player().current_civic
-        {
-            g.since = v.turn()
+        if g.refresh(v) {
+            true
+        } else {
+            expired.push(g.city);
+            false
         }
-        g.active(v)
     });
     for (city, c) in v.owned_cities() {
         let site = if let Some(g) = active.districts.iter().find(|g| g.city == city) {
             Some(g.plot)
-        } else if let Some(g) = district(v, c, active.reservation(v, city), rng) {
+        } else if !expired.contains(&city)
+            && let Some(g) = district(v, c, active.reservation(v, city), rng)
+        {
             active.districts.push(g);
             Some(g.plot)
         } else {
@@ -445,7 +544,8 @@ fn district(
                     kind,
                     plot,
                     value,
-                    since: v.turn(),
+                    stage: DistrictGoal::stage(v, kind, plot),
+                    waited: 0,
                 });
             }
         }
@@ -499,6 +599,7 @@ fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Cont
         .is_some_and(|score| score >= required)
         || active.districts.iter().any(|g| {
             g.city == c.id
+                && g.stage == Stage::Build
                 && g.item() != order.item
                 && g.value >= required
                 && v.production_cost(c.id, g.item()).is_some()
@@ -514,6 +615,38 @@ fn must_clear(v: &PlayerView<'_>, c: &City, eval: &Evaluation<'_>, active: &Cont
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    #[test]
+    fn district_claim_limits_reset_at_each_stage_and_while_underway() {
+        let i = c6_rules::stock_rules().1;
+        let mut goal = DistrictGoal {
+            city: CityId::new(0),
+            kind: i.campus,
+            plot: PlotId::new(1),
+            value: 1,
+            stage: Stage::Unlock,
+            waited: 0,
+        };
+        for (stage, limit) in [
+            (Stage::Unlock, 8),
+            (Stage::Clear(i.mining), 10),
+            (Stage::Build, 15),
+        ] {
+            if goal.stage != stage {
+                assert!(goal.advance(stage, false));
+            }
+            assert_eq!(goal.waited, 0);
+            for _ in 0..limit {
+                assert!(goal.advance(stage, false));
+            }
+            let mut expired = goal;
+            assert!(!expired.advance(stage, false));
+            assert!(goal.advance(stage, true));
+            assert_eq!(goal.waited, 0);
+            assert!(goal.advance(stage, false));
+        }
+    }
+
     #[test]
     fn district_worker_reservation_requires_more_than_twenty_whole_points() {
         assert!(!super::replaces(120 * 256 + 255, 100 * 256));
