@@ -48,10 +48,11 @@ pub(super) fn roll(w: &mut WorldMut<'_>, limit: u32) -> u32 {
 }
 
 fn expected_turns(state: &GameState) -> u32 {
-    match state.turn_limit() {
-        0 => state.game_speed().turn_limit(),
-        n => n,
-    }
+    state
+        .end_turn()
+        .map(|end| end.saturating_sub(u64::from(state.start_turn())) as u32)
+        .filter(|&duration| duration > 0)
+        .unwrap_or_else(|| state.game_speed().turn_limit())
 }
 
 fn activity(w: &mut WorldMut<'_>, turns: u32) {
@@ -165,9 +166,6 @@ pub(crate) fn advance(
     forced: bool,
     events: &mut Vec<GameEvent>,
 ) {
-    if w.state().turn() < 2 {
-        return;
-    }
     super::weather::resume(r, w, events);
     discover(w);
     let turns = expected_turns(w.state());
@@ -424,5 +422,31 @@ fn disaster_expected_turns_use_explicit_limit_then_speed_calendar() {
             );
             assert_eq!(expected_turns(&state), total);
         }
+    }
+}
+
+#[test]
+fn disaster_expected_turns_count_only_rounds_after_the_opening() {
+    use c6_rules::{Era, GameSpeed};
+    for (limit, custom) in [(500, false), (150, true), (0, false), (10, false)] {
+        let s = GameState::new_at_era(
+            1,
+            2,
+            limit,
+            c6_state::Board::new(8, 8, true, Terrain::Plains),
+            0,
+            GameSpeed::Standard,
+            Era::Industrial,
+            custom,
+        );
+        assert!(s.start_turn() > 11);
+        assert_eq!(
+            expected_turns(&s),
+            match limit {
+                500 => 501 - s.start_turn(),
+                150 => 150,
+                _ => 500,
+            }
+        );
     }
 }

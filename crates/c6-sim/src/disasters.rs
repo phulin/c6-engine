@@ -18,9 +18,17 @@ pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, 
     if !d.completed || def.role == DistrictRole::Center {
         return;
     }
-    let (city, kind, pillaged) = (d.city, d.kind, d.pillaged);
+    let (city, kind, pillaged, plot) = (d.city, d.kind, d.pillaged, d.plot);
     for b in &rules.buildings {
-        if b.pillageable && (b.district == kind || def.replaces == Some(b.district)) {
+        if b.pillageable
+            && (b.district == kind || def.replaces == Some(b.district))
+            && world
+                .state()
+                .cities()
+                .get(city)
+                .and_then(|c| c.building_plot(b.kind))
+                .is_none_or(|site| site == plot)
+        {
             world.pillage_building(city, b.kind);
         }
     }
@@ -45,14 +53,12 @@ pub(crate) fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>,
     {
         return;
     }
-    let improved = board.improvement(plot).is_some();
-    if let Some(id) = board.district(plot)
+    if board.improvement(plot).is_some() {
+        world.set_improvement_pillaged(plot, true);
+    } else if let Some(id) = board.district(plot)
         && board.wonder_site(plot).is_none()
     {
         pillage_district(rules, world, id);
-    }
-    if improved {
-        world.set_improvement_pillaged(plot, true);
     }
 }
 

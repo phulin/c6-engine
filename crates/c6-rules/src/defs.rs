@@ -455,12 +455,13 @@ impl UnitDef {
     // The five primary formation slots share one combat layer. The three
     // other layers each have their own civilian slot.
     pub const PRIMARY: u8 = 0b0001_1111;
+    pub const TRADE: u8 = 1 << 5;
     pub const RELIGIOUS: u8 = 1 << 7;
 
     #[inline]
     pub fn stack_bit(&self) -> u8 {
         if self.flags.is_trader {
-            1 << 5
+            Self::TRADE
         } else if self.flags.spy {
             1 << 6
         } else if self.class == UnitClass::Religious {

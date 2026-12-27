@@ -152,6 +152,34 @@ pub(super) fn tile(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, guest: Op
     }
 }
 
+/// The lowland handler validates each layer before replacing land with coast.
+/// A valid formation stays in place. Only an alternate placement triggers Set,
+/// without waking the unit or destroying a stranded group. Spies use the
+/// separate city roster and are handled by the district removal path.
+pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
+    let mut units = Vec::new();
+    for layer in [
+        c6_rules::UnitDef::PRIMARY,
+        c6_rules::UnitDef::TRADE,
+        c6_rules::UnitDef::RELIGIOUS,
+    ] {
+        let s = w.state();
+        units.clear();
+        units.extend(s.units().iter().filter_map(|(id, u)| {
+            (r.unit(u.kind).layer_mask() == layer && air::position(r, s, u) == p)
+                .then(|| (s.arrival_order(id), id))
+        }));
+        units.sort_unstable();
+        for &(_, id) in &units {
+            if layer == c6_rules::UnitDef::TRADE {
+                placement::trader(w, id);
+            } else {
+                check(r, w, id, Cause::Tile);
+            }
+        }
+    }
+}
+
 fn plots(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,

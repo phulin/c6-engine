@@ -103,7 +103,7 @@ fn sea_ice_melts_in_its_scheduled_phase_and_only_unprotected_lowlands_flood() {
 }
 
 #[test]
-fn submerged_district_loses_buildings_but_oil_remains_and_unit_leaves() {
+fn submerged_district_loses_buildings_but_keeps_oil_and_valid_occupants() {
     let (r, ids) = stock_rules();
     let (mut sim, (city, district, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = rising(w, 1);
@@ -171,7 +171,7 @@ fn submerged_district_loses_buildings_but_oil_remains_and_unit_leaves() {
             .unwrap()
             .has_building(ids.library)
     );
-    assert_ne!(sim.state().units().get(unit).unwrap().plot, plot(3));
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(3));
 }
 
 #[test]
@@ -238,4 +238,160 @@ fn barrier_scores_once_for_preventing_floods_but_not_submersion() {
         );
         assert!(!sim.state().board().is_flooded(plot(3)));
     }
+}
+
+#[test]
+fn submergence_validates_before_water_replaces_land_and_relocates_idle_trade_layer() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (escort, builder, trader)) = scenario(&[PlayerKind::Major; 2], |w| {
+        rising(w, 3);
+        w.set_lowland(plot(3), Lowland::OneMeter);
+        let escort = spawn(w, A, ids.warrior, 3);
+        let builder = spawn(w, A, ids.builder, 3);
+        w.link_escort(escort, builder);
+        for id in [escort, builder] {
+            w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+        }
+        let trader = spawn(w, A, ids.trader, 3);
+        w.edit_unit(trader, |u| u.standing_order = StandingOrder::Sleep);
+        (escort, builder, trader)
+    });
+    round(&mut sim, 4);
+    let s = sim.state();
+    assert_eq!(s.board().terrain(plot(3)), Terrain::Coast);
+    for id in [escort, builder] {
+        let u = s.units().get(id).unwrap();
+        assert_eq!(u.plot, plot(3));
+        assert_eq!(u.standing_order, StandingOrder::Sleep);
+        assert!(!u.embarked);
+    }
+    assert_eq!(
+        s.escort_group(escort).members().collect::<Vec<_>>(),
+        [escort, builder]
+    );
+    let u = s.units().get(trader).unwrap();
+    assert_eq!(u.plot, plot(2));
+    assert_eq!(u.standing_order, StandingOrder::None);
+}
+
+#[test]
+fn submergence_aborts_district_jobs_but_keeps_the_station_and_city_operations() {
+    use c6_state::espionage::{Assignment, Mission, Spy, Station};
+    let (r, ids) = stock_rules();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = rising(w, 3);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            District {
+                kind: ids.commercial_hub,
+                plot: plot(3),
+            },
+        );
+        w.set_lowland(plot(3), Lowland::OneMeter);
+        let id = w.state().board().district(plot(3)).unwrap();
+        for (actor, mission) in [
+            (A, Mission::GuardDistrict(id)),
+            (B, Mission::SiphonFunds),
+            (A, Mission::Counterspy),
+        ] {
+            w.edit_spies(actor, |spies| {
+                spies.push(Some(Spy {
+                    station: Some(Station {
+                        city,
+                        owner: A,
+                        assignment: Some(Assignment {
+                            mission,
+                            completes: 50,
+                            siphon: 11,
+                        }),
+                    }),
+                    ..Default::default()
+                }))
+            });
+        }
+        city
+    });
+    round(&mut sim, 4);
+    let station = |owner, index: usize| {
+        sim.state().players().get(owner).unwrap().espionage.spies[index]
+            .unwrap()
+            .station
+            .unwrap()
+    };
+    for actor in [A, B] {
+        let s = station(actor, 0);
+        assert_eq!(s.city, city);
+        assert!(s.assignment.is_none());
+    }
+    assert_eq!(
+        station(A, 1).assignment.unwrap().mission,
+        Mission::Counterspy
+    );
+}
+
+#[test]
+fn a_flooded_airstrip_rebases_aircraft_at_activation_while_an_unaffected_patrol_stays() {
+    use c6_state::air::Base;
+    let (_, ids) = stock_rules();
+    let (mut sim, (city, plane, patrol)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = rising(w, 1);
+        w.set_lowland(plot(3), Lowland::OneMeter);
+        w.set_improvement(plot(3), ids.airstrip);
+        let plane = spawn(w, A, ids.fighter, 3);
+        w.base_aircraft(plane, Base::Airstrip(plot(3)));
+        let patrol = spawn(w, A, ids.fighter, 1);
+        w.set_improvement(plot(1), ids.airstrip);
+        w.base_aircraft(patrol, Base::Airstrip(plot(1)));
+        w.patrol(patrol, Some(plot(3)));
+        (city, plane, patrol)
+    });
+    round(&mut sim, 2);
+    assert!(sim.state().board().is_improvement_pillaged(plot(3)));
+    assert_eq!(sim.state().flight(plane).unwrap().base, Base::Center(city));
+    for phase in 3..=4 {
+        round(&mut sim, phase);
+    }
+    assert_eq!(
+        sim.state().flight(patrol).unwrap().base,
+        Base::Airstrip(plot(1))
+    );
+    assert_eq!(sim.state().flight(patrol).unwrap().patrol, Some(plot(3)));
+}
+
+#[test]
+fn removing_a_canal_revalidates_the_ship_before_coast_is_installed() {
+    let (r, ids) = stock_rules();
+    let kind = r
+        .districts
+        .iter()
+        .find(|d| d.role == c6_rules::DistrictRole::Canal)
+        .unwrap()
+        .kind;
+    let (mut sim, ship) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = rising(w, 3);
+        w.set_terrain(plot(4), Terrain::Coast, false);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            District {
+                kind,
+                plot: plot(3),
+            },
+        );
+        w.set_lowland(plot(3), Lowland::OneMeter);
+        let id = spawn(w, A, ids.galley, 3);
+        w.edit_unit(id, |u| u.standing_order = StandingOrder::Sleep);
+        id
+    });
+    round(&mut sim, 4);
+    let u = sim.state().units().get(ship).unwrap();
+    assert_eq!(u.plot, plot(4));
+    assert_eq!(u.standing_order, StandingOrder::Sleep);
 }

@@ -1,36 +1,10 @@
-//! Forced alternate placement on submergence. Unlike a normal step, this
+//! Forced alternate placement. Unlike a normal step, this
 //! searches revealed locations by distance, without charging movement.
 use super::{borders, infrastructure, profile::Member};
 use c6_core::EntityId;
 use c6_core::{BitSet, MovementPoints, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
-
-pub(crate) fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    let units: Vec<_> = w
-        .state()
-        .units()
-        .iter()
-        .filter_map(|(id, u)| (u.plot == p).then_some(id))
-        .collect();
-    for id in units {
-        let s = w.state();
-        let Some(u) = s.units().get(id).filter(|u| u.plot == p) else {
-            continue;
-        };
-        let def = r.unit(u.kind);
-        if def.flags.is_trader {
-            trader(w, id);
-            continue;
-        }
-        if def.domain == Domain::Air {
-            continue;
-        }
-        if let Some(to) = alternate(r, s, u, |_| false) {
-            relocate(r, w, id, to);
-        }
-    }
-}
 
 pub(super) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
     let b = s.board();
@@ -67,7 +41,7 @@ pub(super) fn relocate_prefix(
     }
 }
 
-fn trader(w: &mut WorldMut<'_>, id: UnitId) {
+pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
     let s = w.state();
     let active = s
         .trade_routes()
@@ -87,12 +61,14 @@ fn trader(w: &mut WorldMut<'_>, id: UnitId) {
         .filter_map(|&k| s.cities().get(k))
         .map(|c| c.plot)
         .min_by_key(|&to| s.board().geometry().distance(u.plot, to));
-    if let Some(to) = nearest {
+    if let Some(to) = nearest.filter(|&to| to != u.plot) {
+        super::orders::clear(w, id, true);
         w.move_unit(id, to);
         w.edit_unit(id, |u| {
             u.movement = MovementPoints::ZERO;
+            u.exit_cost = MovementPoints::ZERO;
+            u.acted_this_turn = true;
             u.embarked = false;
-            u.standing_order = StandingOrder::None;
         });
     }
 }

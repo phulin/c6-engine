@@ -38,14 +38,22 @@ impl GameState {
     pub fn victory_options(&self) -> VictoryOptions {
         self.victory_options
     }
-    /// The first activation after the last playable round reaches the limit.
-    pub fn reached_turn_limit(&self) -> bool {
-        self.turn_limit() != 0
-            && if self.custom_turn_limit {
-                self.elapsed_turns() >= self.turn_limit()
+    /// The first activation after the last playable round. A custom
+    /// duration runs from the selected era's start. The speed calendar
+    /// always ends at the same date, including in later-era games.
+    pub fn end_turn(&self) -> Option<u64> {
+        (self.turn_limit() != 0).then(|| {
+            let start = if self.custom_turn_limit {
+                self.start_turn()
             } else {
-                self.turn() > self.turn_limit()
-            }
+                1
+            };
+            u64::from(start) + u64::from(self.turn_limit())
+        })
+    }
+    pub fn reached_turn_limit(&self) -> bool {
+        self.end_turn()
+            .is_some_and(|end| u64::from(self.turn()) >= end)
     }
     pub fn can_extend_game(&self, actor: PlayerId) -> bool {
         self.victory_options.allow_extended_play

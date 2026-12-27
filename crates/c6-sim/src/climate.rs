@@ -180,10 +180,14 @@ pub(crate) fn advance(
     let phase = c.phase;
     // Sea level replaces the weighted draw, but only after ongoing storms
     // have moved and applied their damage under the preceding climate phase.
-    let forced = turn >= 2
-        && phase < 7
-        && c.level(rules, world.state().game_speed()) >= i32::from(phase) + 2;
-    crate::disasters::advance(rules, world, forced, events);
+    // RANDOM_EVENT_START_TURN = 2 counts from the selected opening.
+    // The same gate applies to ongoing events and the forced sea-level roll.
+    let enabled = world.state().elapsed_turns() >= 1;
+    let forced =
+        enabled && phase < 7 && c.level(rules, world.state().game_speed()) >= i32::from(phase) + 2;
+    if enabled {
+        crate::disasters::advance(rules, world, forced, events);
+    }
     if forced {
         let phase = phase + 1;
         coast::apply(rules, world, phase);

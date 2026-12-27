@@ -168,3 +168,33 @@ fn quick_climate_divides_before_scaling_and_subtracts_unscaled_capture() {
     assert_eq!(account.co2(r, speed, true), 0);
     assert_eq!(account.co2(r, speed, false), 6);
 }
+
+#[test]
+fn climate_later_opening_waits_one_round_even_when_a_sea_event_is_due() {
+    let (r, ids) = stock_rules();
+    let mut state = Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        crate::StockSetup {
+            start_era: c6_rules::Era::Industrial,
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let start = w.state().start_turn();
+    assert_eq!(w.state().turn(), start);
+    assert!(start > 2);
+    consume(r, &mut w, A, ids.coal, 763, Usage::Power);
+    let rng = *w.gameplay_rng();
+    let mut events = Vec::new();
+    advance(r, &mut w, &mut events);
+    assert_eq!(*w.gameplay_rng(), rng);
+    assert!(events.is_empty());
+    assert_eq!(w.state().climate().phase, 0);
+    w.set_turn(start + 1);
+    advance(r, &mut w, &mut events);
+    assert_ne!(*w.gameplay_rng(), rng);
+    assert_eq!(events, [GameEvent::ClimatePhaseChanged { phase: 1 }]);
+}

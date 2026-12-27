@@ -59,6 +59,7 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
 
 pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
     let mut affected = Vec::new();
+    let mut mitigated = Vec::new();
     let mut changed_terrain = false;
     for i in 0..w.state().board().lowland_order().len() {
         let p = w.state().board().lowland_order()[i];
@@ -75,16 +76,10 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
             // Only the first sea-level event for an elevation dispatches
             // OnCoastalFloodMitigated. Submersion is a separate operation.
             if phase == zone.flood_phase()
-                && let Some(owner) = s.board().owner(p)
+                && let Some(city) = s.board().city_owner(p)
+                && !mitigated.contains(&city)
             {
-                crate::progression::ages::record_with_rules(
-                    r,
-                    w,
-                    owner,
-                    crate::progression::ages::Moment::First(
-                        c6_state::MomentKey::CoastalFloodPrevented,
-                    ),
-                );
+                mitigated.push(city);
             }
             continue;
         }
@@ -100,6 +95,16 @@ pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
         } else {
             submerge(r, w, p);
             changed_terrain = true;
+        }
+    }
+    for city in mitigated {
+        if let Some(c) = w.state().cities().get(city) {
+            crate::progression::ages::record_with_rules(
+                r,
+                w,
+                c.owner,
+                crate::progression::ages::Moment::First(c6_state::MomentKey::CoastalFloodPrevented),
+            );
         }
     }
     if changed_terrain {
@@ -148,7 +153,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         }
     }
     w.set_route(p, RouteTier::None);
-    crate::movement::placement::evacuate(r, w, p);
+    crate::movement::borders::submerging(r, w, p);
     w.set_feature(p, Feature::None);
     w.remove_coastal_edges(p);
     w.set_terrain(p, Terrain::Coast, false);
@@ -225,7 +230,7 @@ fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: Dis
                 continue;
             };
             if job.mission == Mission::GuardDistrict(id)
-                || crate::espionage::district(r, w.state(), city, job.mission) == Some(id)
+                || crate::espionage::mission_site(r, w.state(), city, job.mission) == Some(id)
             {
                 abort.push((player, i));
             }

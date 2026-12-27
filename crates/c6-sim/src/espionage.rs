@@ -97,6 +97,27 @@ pub(crate) fn district(
     city: CityId,
     mission: Mission,
 ) -> Option<DistrictId> {
+    let first = state
+        .districts()
+        .get(mission_site(rules, state, city, mission)?)?;
+    let eligible = match mission {
+        Mission::DisruptRocketry | Mission::BreachDam | Mission::RecruitPartisans => {
+            first.completed && !first.pillaged
+        }
+        Mission::StealTechBoost => true,
+        _ => first.completed,
+    };
+    eligible.then_some(first.id)
+}
+
+/// A mission already in progress occupies this district even when damage
+/// has since made it ineligible to start another operation.
+pub(crate) fn mission_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    mission: Mission,
+) -> Option<DistrictId> {
     let role = match mission {
         Mission::RecruitPartisans => DistrictRole::Neighborhood,
         Mission::BreachDam => DistrictRole::Dam,
@@ -114,14 +135,7 @@ pub(crate) fn district(
         .iter()
         .filter_map(|&id| state.districts().get(id))
         .find(|d| rules.district(d.kind).role == role)?;
-    let eligible = match mission {
-        Mission::DisruptRocketry | Mission::BreachDam | Mission::RecruitPartisans => {
-            first.completed && !first.pillaged
-        }
-        Mission::StealTechBoost => true,
-        _ => first.completed,
-    };
-    eligible.then_some(first.id)
+    Some(first.id)
 }
 
 fn mission_allowed(
