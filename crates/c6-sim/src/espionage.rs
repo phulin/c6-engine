@@ -608,17 +608,30 @@ pub fn settle(
     actor: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
+    return_spies(rules, world, actor, events);
+    check_operations(rules, ids, world, actor, events);
+}
+
+/// Player::Espionage returns every off-map agent before any on-map operation.
+/// Even a higher-index return can therefore influence a lower-index mission.
+pub(crate) fn return_spies(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) -> bool {
+    let mut changed = false;
     let turn = world.state().turn();
     world.expire_spy_sources(actor);
-    for index in 0..world
+    let count = world
         .state()
         .players()
         .get(actor)
         .unwrap()
         .espionage
         .spies
-        .len()
-    {
+        .len();
+    for index in 0..count {
         let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
         else {
             continue;
@@ -627,16 +640,20 @@ pub fn settle(
             continue;
         }
         let Some(mut s) = spy.station else { continue };
-        let travel = s.assignment.filter(|a| a.mission == Mission::Travel);
+        let Some(job) = s.assignment.filter(|a| a.mission == Mission::Travel) else {
+            continue;
+        };
         let valid = world
             .state()
             .cities()
             .get(s.city)
             .is_some_and(|c| c.owner == s.owner)
             && !world.state().diplomacy().get(actor, s.owner).alliance;
-        if travel.is_some_and(|a| !valid || a.completes <= turn) {
-            restore_promotions(rules, world, actor, spy);
+        if valid && job.completes > turn {
+            continue;
         }
+        changed = true;
+        restore_promotions(rules, world, actor, spy);
         if !valid {
             let capital = world
                 .state()
@@ -653,13 +670,53 @@ pub fn settle(
             });
             continue;
         }
+        s.assignment = None;
+        spy.station = Some(s);
+        world.edit_spies(actor, |agents| agents[index] = Some(spy));
+        events.push(GameEvent::SpyMissionResolved {
+            player: actor,
+            spy: index as u16,
+            city: s.city,
+            mission: Mission::Travel,
+            outcome: Outcome::Success,
+        });
+    }
+    changed
+}
+
+/// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
+pub(crate) fn check_operations(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
+    let turn = world.state().turn();
+    let count = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .espionage
+        .spies
+        .len();
+    for index in 0..count {
+        let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index]
+        else {
+            continue;
+        };
+        if spy.escape.is_some() {
+            continue;
+        }
+        let Some(mut s) = spy.station else { continue };
         let Some(job) = s.assignment else {
             continue;
         };
         let mission = job.mission;
         let valid = match mission {
-            Mission::Travel
-            | Mission::SiphonFunds
+            Mission::Travel => continue,
+            Mission::SiphonFunds
             | Mission::FomentUnrest
             | Mission::ListeningPost
             | Mission::GainSources

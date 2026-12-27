@@ -567,8 +567,8 @@ impl Simulator {
         self.settle_after_action(events);
     }
 
-    /// Start-of-turn settlement in exact verified Civ VI order:
-    /// Science -> Gold -> Culture -> Faith -> Influence -> Resources -> Per-City (Prod/Growth/Borders/Citizens) -> Units readiness.
+    /// Player::TurnManager runs empire income, player components, each city,
+    /// pending loyalty transfers, resource maintenance and finally unit operations.
     fn begin_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         diplomacy::intelligence::gossip::flush(&mut self.state.world_mut(&mut self.deltas));
         events.push(GameEvent::TurnStarted {
@@ -627,60 +627,15 @@ impl Simulator {
                 actor,
             );
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            if self
-                .state
-                .players()
-                .get(actor)
-                .is_some_and(|p| !p.espionage.spies.is_empty())
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                crate::espionage::settle(&self.rules, self.stock_ids, &mut world, actor, events);
-            }
-            // Aggregate empire opening yields across all owned cities.
-            {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                if world
-                    .state()
-                    .players()
-                    .get(actor)
-                    .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
-                {
-                    let influence =
-                        diplomacy::influence::Influence::ambassador(world.state(), actor);
-                    if world.advance_governors(actor) {
-                        if let Some(before) = influence {
-                            before.resolve(&self.rules, &mut world, actor);
-                        }
-                        diplomacy::war::align_minors(&self.rules, &mut world, events);
-                    }
-                }
                 diplomacy::levy::settle_with_rules(&self.rules, &mut world);
                 diplomacy::statements::settle(&mut world, actor, events);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             self.opening_income(actor, &mut cities, events);
 
-            // 4. Influence, Strategic Resources, Passive Religion, Great People, and Trade Routes.
-            let extracted = {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                diplomacy::influence_income(&self.rules, &mut world, actor);
-                progression::religion::settle_pressure(&self.rules, &mut world, actor);
-                progression::great_people::settle_great_people(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    actor,
-                );
-                // Player diplomacy runs after empire income. Only the
-                // subsequent luxury allocation and city turns see the new
-                // weariness penalties, including recovery after peace.
-                diplomacy::weariness::settle(&mut world, actor);
-                crate::climate::reset_consumption(&mut world, actor);
-                let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
-                economy::allocate_luxuries(&self.rules, &mut world, actor);
-                economy::power::military_upkeep(&self.rules, &mut world, actor);
-                extracted
-            };
+            let extracted = self.activate_components(actor, events);
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
@@ -773,6 +728,23 @@ impl Simulator {
                 actor,
                 events,
             );
+        }
+
+        if player_kind != PlayerKind::Barbarian
+            && self
+                .state
+                .players()
+                .get(actor)
+                .is_some_and(|p| !p.espionage.spies.is_empty())
+        {
+            crate::espionage::check_operations(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                events,
+            );
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
         }
 
         // 6. Units readiness restore.

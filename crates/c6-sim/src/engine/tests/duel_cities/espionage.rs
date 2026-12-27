@@ -59,12 +59,12 @@ fn end(s: &GameState, i: usize) -> u32 {
         .completes
 }
 
-fn seed(draw: u32, prior_draw: bool) -> StockRng {
+fn seed(draw: u32, prior_draws: usize) -> StockRng {
     (0..100_000)
         .map(StockRng::from_seed)
         .find(|&rng| {
             let mut copy = rng;
-            if prior_draw {
+            for _ in 0..prior_draws {
                 copy.below(1);
             }
             copy.below(216) == draw
@@ -79,7 +79,7 @@ fn resolve(s: &GameState, turn: u32, draw: u32) -> (Simulator, Vec<GameEvent>) {
         let mut w = state.world_mut(&mut log);
         w.set_active_player(ROME);
         w.set_turn(turn);
-        *w.gameplay_rng() = seed(draw, false);
+        *w.gameplay_rng() = seed(draw, 0);
         let mut events = vec![];
         spies::settle(r, ids, &mut w, ROME, &mut events);
         let mut rt = SimRuntime::rebuild(w.state());
@@ -204,7 +204,7 @@ fn exposed_unrest_changes_fractional_loyalty_before_escape_and_capture() {
     ));
     assert_eq!(exposed.state().cities().get(city).unwrap().loyalty_q8(), 71);
     let mut state = exposed.snapshot();
-    *state.world_mut(&mut log).gameplay_rng() = seed(108, true);
+    *state.world_mut(&mut log).gameplay_rng() = seed(108, 1);
     let escape = Command::Espionage(Order::Escape {
         spy: 0,
         route: ids.city_center,
@@ -651,8 +651,8 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     w.set_turn(arrival + 8);
     w.set_active_player(ROME);
     // Roman intelligence records first contact at deactivation, drawing
-    // one citizen name before Qin rolls for the mission.
-    *w.gameplay_rng() = seed(215, true);
+    // one citizen name. Qin previews a border plot before the mission roll.
+    *w.gameplay_rng() = seed(215, 2);
     let mut sim = loaded(w.state());
     sim.execute(
         ROME,
@@ -687,3 +687,4 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     assert_eq!(sim.state().cities().get(city).unwrap().loyalty, 80);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
+mod activation;

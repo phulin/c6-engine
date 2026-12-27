@@ -1,0 +1,428 @@
+//! Replay the previous seat's EndTurn, including the round wrap into Rome.
+use super::*;
+use c6_rules::GovernorKind::{self, Amani, Pingala, Victor};
+use c6_state::income::{CENT, TICK};
+
+fn assign(governor: GovernorKind, city: CityId) -> Command {
+    Command::Progression(ProgressionOrder::AssignGovernor { governor, city })
+}
+
+fn activate(mut state: GameState, actor: PlayerId) -> (Simulator, Vec<GameEvent>) {
+    let previous = if actor == ROME {
+        state
+            .players()
+            .iter()
+            .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+            .unwrap()
+            .0
+    } else {
+        ROME
+    };
+    state
+        .world_mut(&mut DeltaLog::new())
+        .set_active_player(previous);
+    let mut sim = loaded(&state);
+    if previous == ROME {
+        let (_, ids) = stock_rules();
+        sim.execute(
+            ROME,
+            Command::Progression(ProgressionOrder::ChooseTech { tech: ids.mining }),
+        )
+        .unwrap();
+        sim.execute(
+            ROME,
+            Command::City(CityOrder::SetProduction {
+                city: capital(&state, ROME),
+                item: ProductionItem::Unit(ids.warrior),
+            }),
+        )
+        .unwrap();
+    }
+    let mut resumed = loaded(sim.state());
+    let events = sim.execute(previous, Command::EndTurn).unwrap().events;
+    assert_eq!(
+        resumed.execute(previous, Command::EndTurn).unwrap().events,
+        events
+    );
+    assert_eq!(sim.state(), resumed.state());
+    assert_eq!(sim.state().active_player(), actor);
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    (sim, events)
+}
+
+#[test]
+fn returning_pingala_misses_empire_income_but_credits_the_new_border_rate() {
+    let (r, ids) = stock_rules();
+    for actor in [ROME, CHINA] {
+        let mut state = duel();
+        let city = capital(&state, actor);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_active_player(actor);
+        w.player_mut(actor).unwrap().set_governor_titles(2);
+        w.assign_governor(actor, Pingala, city);
+        for _ in 0..Pingala.turns_to_establish() {
+            w.advance_governors(actor);
+        }
+        let mut sim = loaded(w.state());
+        sim.execute(actor, assign(Victor, city)).unwrap();
+        let mut state = sim.snapshot();
+        state.world_mut(&mut log).advance_governors(actor);
+        let mut sim = loaded(&state);
+        sim.execute(actor, assign(Pingala, city)).unwrap();
+        let mut state = sim.snapshot();
+        let mut w = state.world_mut(&mut log);
+        let mut p = w.player_mut(actor).unwrap();
+        assert!(!p.is_established(Pingala));
+        assert_eq!(p.governor_titles, 0);
+        p.set_current_tech(None);
+        p.set_science_overflow_precise(0);
+        p.set_current_civic(None);
+        p.set_culture_overflow_precise(0);
+        drop(p);
+        let income = |s: &GameState| economy::treasury::budget(r, ids, s, actor, |_, _| {}).total;
+        let before = income(&state);
+        let mut established = state.clone();
+        established.world_mut(&mut log).advance_governors(actor);
+        let after = income(&established);
+        assert!(after.science > before.science && after.culture > before.culture);
+        let border = economy::opening_yields(
+            &mut crate::modifiers::YieldBatch::new(r, &established),
+            city,
+        )
+        .income
+        .culture;
+        let (sim, _) = activate(state, actor);
+        let p = sim.state().players().get(actor).unwrap();
+        assert!(p.is_established(Pingala));
+        assert_eq!(p.science_overflow_precise(), before.science * TICK);
+        assert_eq!(p.culture_overflow_precise(), before.culture * TICK);
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(
+            i64::from(c.culture_stored) * CENT + i64::from(c.culture_fraction),
+            border * TICK
+        );
+    }
+}
+
+#[test]
+fn amani_establishes_after_research_and_before_luxury_sensitive_production() {
+    let (r, ids) = stock_rules();
+    let minor = PlayerId::new(3);
+    for actor in [ROME, CHINA] {
+        let mut state = duel();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_active_player(actor);
+        let home = capital(w.state(), actor);
+        let city = capital(w.state(), minor);
+        let plot = w.state().cities().get(city).unwrap().plot;
+        w.set_met(actor, minor);
+        visibility::reveal_capital(r, &mut w, actor, plot);
+        w.add_envoys(actor, minor, 1);
+        *w.player_mut(minor).unwrap().free_luxuries_mut() = vec![(ids.jeans, 1), (ids.toys, 1)];
+        w.player_mut(actor).unwrap().set_governor_titles(1);
+        w.player_mut(actor).unwrap().set_current_tech(None);
+        w.player_mut(actor).unwrap().set_science_overflow_precise(0);
+        let mut sim = loaded(w.state());
+        sim.execute(actor, assign(Amani, city)).unwrap();
+        sim.execute(
+            actor,
+            Command::City(CityOrder::SetProduction {
+                city: home,
+                item: ProductionItem::Unit(ids.warrior),
+            }),
+        )
+        .unwrap();
+        let mut state = sim.snapshot();
+        for _ in 1..Amani.turns_to_establish() {
+            state.world_mut(&mut log).advance_governors(actor);
+        }
+        assert_eq!(state.effective_envoys(actor, minor), 1);
+        assert!(
+            !state
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(plot.index())
+        );
+        let before = economy::treasury::budget(r, ids, &state, actor, |_, _| {});
+        let production = economy::city_yields(r, &state, home).production;
+        let (mut sim, _) = activate(state, actor);
+        let p = sim.state().players().get(actor).unwrap();
+        assert_eq!(p.science_overflow_precise(), before.total.science * TICK);
+        assert_eq!(sim.state().effective_envoys(actor, minor), 3);
+        assert_eq!(sim.state().suzerain(minor), Some(actor));
+        assert!(p.visible.contains(plot.index()));
+        let c = sim.state().cities().get(home).unwrap();
+        assert_eq!(c.luxury_amenities, 2);
+        assert!(c.queue[0].progress > production);
+        sim.execute(actor, assign(Amani, home)).unwrap();
+        assert_eq!(sim.state().effective_envoys(actor, minor), 1);
+        assert!(
+            !sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(plot.index())
+        );
+        sim.execute(actor, assign(Amani, city)).unwrap();
+        assert_eq!(sim.state().effective_envoys(actor, minor), 3);
+        assert!(
+            sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(plot.index())
+        );
+    }
+}
+
+#[test]
+fn off_map_return_precedes_production_and_sabotage_follows_it() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(CHINA);
+    let home = capital(w.state(), CHINA);
+    let target = capital(w.state(), ROME);
+    let minor = PlayerId::new(3);
+    let destination = capital(w.state(), minor);
+    for who in [ROME, minor] {
+        w.set_met(CHINA, who);
+        let at = w
+            .state()
+            .cities()
+            .get(capital(w.state(), who))
+            .unwrap()
+            .plot;
+        visibility::reveal_capital(r, &mut w, CHINA, at);
+        recruit(&mut w, CHINA);
+    }
+    let center = w.state().cities().get(target).unwrap().plot;
+    let b = w.state().board();
+    let plot = b
+        .geometry()
+        .neighborhood(center, 1)
+        .find(|&p| b.is_passable_land(p) && b.district(p).is_none())
+        .unwrap();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        target,
+        ProductionItem::District {
+            kind: ids.industrial_zone,
+            plot,
+        },
+    );
+    w.add_city_building(target, ids.workshop);
+    w.add_city_building(target, ids.factory);
+    let mut sim = loaded(w.state());
+    sim.execute(CHINA, dispatch(0, target)).unwrap();
+    let due = |s: &GameState, index| {
+        agent(s, CHINA, index)
+            .station
+            .unwrap()
+            .assignment
+            .unwrap()
+            .completes
+    };
+    let mut state = sim.snapshot();
+    let arrival = due(&state, 0);
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(arrival);
+    spies::settle(r, ids, &mut w, CHINA, &mut vec![]);
+    let mut sim = loaded(w.state());
+    sim.execute(CHINA, operate(0, Mission::SabotageProduction))
+        .unwrap();
+    sim.execute(CHINA, dispatch(1, destination)).unwrap();
+    let item = ProductionItem::Building(ids.monument);
+    sim.execute(
+        CHINA,
+        Command::City(CityOrder::SetProduction { city: home, item }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let turn = due(&state, 0).max(due(&state, 1));
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(turn);
+    w.add_spy_sources(CHINA, ROME, target, turn);
+    w.edit_city(home, |c| c.queue[0].progress = c.queue[0].cost - 1);
+    w.player_mut(CHINA).unwrap().set_gold(10000);
+    *w.gameplay_rng() = seed(215, 2);
+    let before = economy::treasury::budget(r, ids, &state, CHINA, |_, _| {});
+    let balance = state.players().get(CHINA).unwrap().gold_precise();
+    let (sim, events) = activate(state, CHINA);
+    let position = |e: GameEvent| {
+        events
+            .iter()
+            .position(|x| x == &e)
+            .unwrap_or_else(|| panic!("{events:?}"))
+    };
+    let resolved = |spy, city, mission| {
+        position(GameEvent::SpyMissionResolved {
+            player: CHINA,
+            spy,
+            city,
+            mission,
+            outcome: Outcome::Success,
+        })
+    };
+    let production = position(GameEvent::ProductionCompleted { city: home, item });
+    assert!(resolved(1, destination, Mission::Travel) < production);
+    assert!(production < resolved(0, target, Mission::SabotageProduction));
+    let s = sim.state();
+    let p = s.players().get(CHINA).unwrap();
+    assert_eq!(p.gold_precise(), balance + before.net_precise());
+    assert_eq!(p.espionage.sources_until(ROME, target), 0);
+    assert!(
+        p.visible
+            .contains(s.cities().get(destination).unwrap().plot.index())
+    );
+    assert_eq!(p.espionage.missions()[0].plot, plot);
+    for building in [ids.factory, ids.workshop] {
+        assert!(
+            !s.cities()
+                .get(target)
+                .unwrap()
+                .has_operating_building(building)
+        );
+    }
+}
+
+#[test]
+fn romes_opening_research_removes_the_last_eligible_boost_before_the_spy_rolls() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = contact(&mut w, CHINA);
+    recruit(&mut w, ROME);
+    let c = w.state().cities().get(city).unwrap();
+    let plot = *c
+        .territory
+        .iter()
+        .find(|&&p| p != c.plot && w.state().board().is_passable_land(p))
+        .unwrap();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: ids.campus,
+            plot,
+        },
+    );
+    let tech = ids.mining;
+    w.player_mut(CHINA).unwrap().insert_tech(tech);
+    let mut sim = loaded(w.state());
+    sim.execute(ROME, dispatch(0, city)).unwrap();
+    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    sim.execute(ROME, operate(0, Mission::StealTechBoost))
+        .unwrap();
+    sim.execute(
+        ROME,
+        Command::Progression(ProgressionOrder::ChooseTech { tech }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let turn = end(&state, 0);
+    let t = r.tech(tech);
+    let cost = i64::from(crate::progression::scaled_research_cost(
+        t.cost,
+        t.era,
+        state.world_era(),
+    )) * CENT;
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(turn - 1);
+    w.player_mut(ROME)
+        .unwrap()
+        .set_tech_progress_precise(tech.index(), cost - TICK);
+    assert_eq!(spies::best_boost(r, w.state(), ROME, CHINA), Some(tech));
+    let (sim, events) = activate(state, ROME);
+    let done = events
+        .iter()
+        .position(|e| *e == GameEvent::TechCompleted { player: ROME, tech })
+        .unwrap();
+    assert!(events[done + 1..].contains(&GameEvent::SpyMissionResolved {
+        player: ROME,
+        spy: 0,
+        city,
+        mission: Mission::StealTechBoost,
+        outcome: Outcome::Aborted,
+    }));
+    assert!(
+        agent(sim.state(), ROME, 0)
+            .station
+            .unwrap()
+            .assignment
+            .is_none()
+    );
+    assert!(
+        sim.state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .espionage
+            .missions()
+            .is_empty()
+    );
+}
+
+#[test]
+fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalty() {
+    use c6_rules::GovernorPromotion::GarrisonCommander;
+    let (r, _) = stock_rules();
+    for actor in [ROME, CHINA] {
+        let mut state = duel();
+        let city = capital(&state, actor);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_active_player(actor);
+        w.player_mut(actor).unwrap().set_governor_titles(2);
+        w.appoint_governor(actor, Victor);
+        w.promote_governor(actor, GarrisonCommander);
+        w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
+        let order = assign(Victor, city);
+        assert!(loaded(w.state()).validate(actor, &order).is_err());
+        let (mut sim, _) = activate(state, actor);
+        sim.execute(actor, order).unwrap();
+        let mut state = sim.snapshot();
+        let mut w = state.world_mut(&mut log);
+        if actor == CHINA {
+            w.player_mut(ROME).unwrap().set_current_tech(None);
+            w.edit_city(capital(w.state(), ROME), |c| c.queue.clear());
+        }
+        for _ in 1..Victor.turns_to_establish() {
+            w.advance_governors(actor);
+        }
+        let initial = 50 * 256 + 7;
+        w.edit_city(city, |c| c.set_loyalty_q8(initial));
+        let before = diplomacy::loyalty::loyalty_per_turn_q8(
+            r,
+            w.state(),
+            &SimRuntime::rebuild(w.state()),
+            city,
+        );
+        let (sim, _) = activate(state, actor);
+        assert!(
+            sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .is_established(Victor)
+        );
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().loyalty_q8(),
+            initial + before + 4 * 256
+        );
+    }
+}

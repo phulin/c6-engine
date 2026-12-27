@@ -111,4 +111,64 @@ impl Simulator {
             opening.total.faith * c6_state::income::TICK,
         ));
     }
+
+    /// From passive religion through Governors::DoTurn. Return extraction
+    /// at collection time for power dispatch following city turns.
+    pub(super) fn activate_components(
+        &mut self,
+        actor: PlayerId,
+        events: &mut Vec<GameEvent>,
+    ) -> [i32; 64] {
+        let mut sight_changed;
+        let extracted = {
+            let mut world = self.state.world_mut(&mut self.deltas);
+            progression::religion::settle_pressure(&self.rules, &mut world, actor);
+            progression::great_people::settle_great_people(
+                &self.rules,
+                self.stock_ids,
+                &mut world,
+                actor,
+            );
+            diplomacy::influence_income(&self.rules, &mut world, actor);
+            // Player diplomacy runs after empire income. Only the
+            // subsequent luxury allocation and city turns see the new
+            // weariness penalties, including recovery after peace.
+            diplomacy::weariness::settle(&mut world, actor);
+            sight_changed = crate::espionage::return_spies(&self.rules, &mut world, actor, events);
+            crate::climate::reset_consumption(&mut world, actor);
+            let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
+            economy::allocate_luxuries(&self.rules, &mut world, actor);
+            economy::power::military_upkeep(&self.rules, &mut world, actor);
+            // Governors establish after empire income and stockpiling,
+            // in time for this activation's individual city turns.
+            if world
+                .state()
+                .players()
+                .get(actor)
+                .is_some_and(|p| p.governors.need_tick(&p.governor_assignments))
+            {
+                let influence = diplomacy::influence::Influence::ambassador(world.state(), actor);
+                if world.advance_governors(actor)
+                    && let Some(before) = influence
+                {
+                    sight_changed = true;
+                    before.resolve(&self.rules, &mut world, actor);
+                    diplomacy::war::align_minors(&self.rules, &mut world, events);
+                    diplomacy::levy::settle_with_rules(&self.rules, &mut world);
+                    // A new suzerain or Affluence can change imports
+                    // immediately, after the normal resource allocation.
+                    economy::reconcile_luxury_amenities(&self.rules, &mut world);
+                }
+            }
+            extracted
+        };
+        if sight_changed {
+            // Preserve what was seen on arrival even if a later operation
+            // or city transfer removes the source this turn.
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        }
+        extracted
+    }
 }
