@@ -314,3 +314,26 @@ fn pairidaeza_requires_early_empire_clear_land_and_no_adjacent_copy_even_if_pill
         assert!(!legal(w));
     });
 }
+
+#[test]
+fn new_units_start_with_diplomatic_moves_while_existing_units_wait_for_refill() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        persia(w, A);
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.set_met(A, B);
+        w.set_turn(4);
+        w.begin_war(A, B, WarCause::Surprise);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, ProductionItem::Unit(i.builder));
+        let (_, u) = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == i.builder)
+            .unwrap();
+        assert_eq!(u.movement, MovementPoints::from_whole(4));
+        assert_eq!(u.movement_start, max_movement(r, w.state(), u.id));
+    });
+}

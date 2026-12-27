@@ -207,6 +207,9 @@ pub enum Channel {
     JointWarExperienceRange,
     KillFaithPercent,
     DistrictChargePercent,
+    WonderChargePercent,
+    WonderEraTechBoosts,
+    WonderEraCivicBoosts,
     OwnedLuxuryAmenities,
     OwnedLuxuryAttack,
     WorkYield,
@@ -325,6 +328,7 @@ impl Channel {
             | TourismReduction
             | ProjectChargePercent
             | DistrictChargePercent
+            | WonderChargePercent
             | KillFaithPercent
             | WoundPenaltyDiscount
             | InfluencePercent

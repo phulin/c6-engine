@@ -143,26 +143,7 @@ pub(super) fn reward(
                 crate::espionage::promote_roster(rules, world, owner);
             }
             Inspiration(era) => {
-                let p = world.state().players().get(owner).unwrap();
-                let pool = rules
-                    .civics
-                    .iter()
-                    .filter(|c| {
-                        c.era == era
-                            && c.has_boost
-                            && !p.has_civic(c.kind)
-                            && !p.civic_boosts.contains(c.kind.index())
-                    })
-                    .map(|c| (c.era, c.collection_index, c.kind))
-                    .collect();
-                progression::great_people::actions::boosts(
-                    rules,
-                    world,
-                    owner,
-                    Some(1),
-                    pool,
-                    progression::boost_civic,
-                );
+                progression::boosts::inspirations(rules, world, owner, era, era, Some(1));
             }
             EurekasThrough(era) => {
                 for t in rules.techs.iter().filter(|t| t.era <= era) {

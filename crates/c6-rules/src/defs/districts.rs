@@ -154,6 +154,7 @@ pub enum EncampmentBuilding {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingDef {
+    pub engineer_charge_percent: u8,
     /// Effects with empire-wide recipients even when the target is a city or unit.
     #[serde(default)]
     pub empire_modifiers: Vec<ModifierDef>,

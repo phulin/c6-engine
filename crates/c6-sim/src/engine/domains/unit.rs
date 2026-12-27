@@ -58,6 +58,12 @@ pub enum UnitOrder {
         plot: PlotId,
         improvement: ImprovementKind,
     },
+    BuildingProduction {
+        unit: UnitId,
+    },
+    WonderProduction {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -92,6 +98,22 @@ impl Simulator {
         command: &UnitOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            UnitOrder::BuildingProduction { unit } => {
+                economy::district_charge::prepare_building(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::Contribution)
+                    .ok_or_else(|| {
+                        CommandError::Rule(
+                            "cannot contribute a build charge to this building".into(),
+                        )
+                    })
+            }
+            UnitOrder::WonderProduction { unit } => {
+                economy::district_charge::prepare_wonder(&self.rules, &self.state, actor, *unit)
+                    .map(Plan::Contribution)
+                    .ok_or_else(|| {
+                        CommandError::Rule("cannot contribute a build charge to this wonder".into())
+                    })
+            }
             UnitOrder::ProjectProduction { unit } => {
                 economy::district_charge::prepare_project(&self.rules, &self.state, actor, *unit)
                     .map(Plan::Contribution)

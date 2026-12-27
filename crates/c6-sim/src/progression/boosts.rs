@@ -7,8 +7,10 @@ use c6_state::{GameState, Player, PlayerKind, WorldMut};
 
 mod construction;
 mod military;
+mod random;
 pub(crate) use construction::*;
 pub(crate) use military::*;
+pub(crate) use random::{eurekas, inspirations};
 
 fn fire(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, reward: Reward) {
     match reward {

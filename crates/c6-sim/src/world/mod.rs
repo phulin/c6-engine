@@ -40,7 +40,7 @@ pub struct MapOptions {
     pub sea_level: SeaLevel,
 }
 
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, Feature, StockIds, Terrain};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit};
 
@@ -488,7 +488,7 @@ pub(crate) fn fresh_unit(
     tribe: Option<c6_core::TribeId>,
 ) -> Unit {
     let def = rules.unit(kind);
-    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    let mp = crate::movement::initial_movement(rules, state, owner, def);
     Unit {
         tribe,
         id: UnitId::NONE,

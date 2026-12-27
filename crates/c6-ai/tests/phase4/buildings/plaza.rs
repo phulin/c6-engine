@@ -492,3 +492,32 @@ fn royal_society_completes_immediately_with_no_new_overflow() {
     assert!(c.used_project_charge && c.active_order().is_none());
     assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
 }
+
+#[test]
+fn toa_charge_can_fund_research_but_park_and_spread_charges_cannot() {
+    let (r, i) = stock_rules();
+    let toa = r.leader(Some(Leader::Kupe)).unwrap().unit(i.swordsman);
+    let mountie = r
+        .units
+        .iter()
+        .find(|u| u.key == "canada_mountie")
+        .unwrap()
+        .kind;
+    assert_eq!(r.units.iter().filter(|d| d.build_charges).count(), 5);
+    for kind in [toa, mountie, i.missionary, i.naturalist] {
+        let (mut sim, _, city, unit) = royal(None, kind);
+        let charges = sim.state().units().get(unit).unwrap().charges;
+        assert_ne!(charges, 0);
+        assert_eq!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .can_contribute_project_production(unit),
+            kind == toa
+        );
+        assert_eq!(sim.execute(A, project_command(unit)).is_ok(), kind == toa);
+        if kind == toa {
+            assert!(sim.state().units().get(unit).is_none());
+            assert!(sim.state().cities().get(city).unwrap().used_project_charge);
+        }
+    }
+}

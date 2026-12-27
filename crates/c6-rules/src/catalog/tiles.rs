@@ -116,6 +116,8 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             food_tourism_tech: None,
             culture_tourism_tech: None,
             district_yields: Vec::new(),
+            build_on_frontier: key == "great_wall",
+            build_in_line: key == "great_wall",
             excludes_adjacent_copy: false,
             seaside_resort: key == "beach_resort",
             appeal_tourism: matches!(key, "beach_resort" | "ski_resort"),
@@ -139,7 +141,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
                 "mountain_tunnel" | "mountain_road" | "ski_resort" | "great_wall"
             ),
             air_slots: if key == "airstrip" { 3 } else { 0 },
-            grant_fortification: if matches!(key, "fort" | "roman_fort") {
+            grant_fortification: if matches!(key, "fort" | "roman_fort" | "great_wall") {
                 2
             } else {
                 0
@@ -554,6 +556,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
+    let great_wall = add_imp(
+        "great_wall",
+        "Great Wall",
+        Some(masonry),
+        Yields::whole(0, 0, 2, 0, 0, 0),
+        0,
+        4,
+        PlunderKind::Gold,
+        false,
+        false,
+        land,
+    );
     let def = &mut r.improvements[feitoria.index()];
     def.civilization = Some(crate::Civilization::Portugal);
     def.adjacent_land = true;
@@ -629,6 +643,28 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         steam,
         None,
     ));
+    let def = &mut r.improvements[great_wall.index()];
+    def.civilization = Some(crate::Civilization::China);
+    def.clear_site_hills = Some(land);
+    def.plunder_amount = 50;
+    def.culture_tourism_tech = Some(tech("flight"));
+    def.valid_features.push((Feature::VolcanicSoil, None));
+    def.adjacency = vec![
+        adjacent(
+            great_wall,
+            1,
+            Yields::whole(0, 0, 2, 0, 0, 0),
+            Some(masonry),
+            None,
+        ),
+        adjacent(
+            great_wall,
+            1,
+            culture + culture,
+            Some(tech("castles")),
+            None,
+        ),
+    ];
     let def = &mut r.improvements[kampung.index()];
     def.civilization = Some(crate::Civilization::Indonesia);
     def.adjacent_sea_resource = true;

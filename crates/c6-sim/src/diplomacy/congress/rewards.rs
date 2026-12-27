@@ -130,51 +130,28 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
                         2 => p.top,
                         _ => p.bottom,
                     } {
-                        let player = w.state().players().get(p.actor).unwrap();
                         if event.kind == NobelPhysics {
                             let max = if tier == 1 {
                                 Era::Future
                             } else {
                                 Era::Information
                             };
-                            let choices = r
-                                .techs
-                                .iter()
-                                .filter(|t| {
-                                    t.has_boost
-                                        && (Era::Industrial..=max).contains(&t.era)
-                                        && !player.has_tech(t.kind)
-                                        && !player.tech_boosts.contains(t.kind.index())
-                                })
-                                .map(|t| (t.era, t.collection_index, t.kind))
-                                .collect();
-                            great_people::actions::boosts(
+                            progression::boosts::eurekas(
                                 r,
                                 w,
                                 p.actor,
+                                Era::Industrial,
+                                max,
                                 Some(1),
-                                choices,
-                                progression::boost_tech,
                             );
                         } else if tier != 1 {
-                            let choices = r
-                                .civics
-                                .iter()
-                                .filter(|c| {
-                                    c.has_boost
-                                        && (Era::Industrial..=Era::Information).contains(&c.era)
-                                        && !player.has_civic(c.kind)
-                                        && !player.civic_boosts.contains(c.kind.index())
-                                })
-                                .map(|c| (c.era, c.collection_index, c.kind))
-                                .collect();
-                            great_people::actions::boosts(
+                            progression::boosts::inspirations(
                                 r,
                                 w,
                                 p.actor,
+                                Era::Industrial,
+                                Era::Information,
                                 Some(if tier == 2 { 2 } else { 1 }),
-                                choices,
-                                progression::boost_civic,
                             );
                         }
                     }

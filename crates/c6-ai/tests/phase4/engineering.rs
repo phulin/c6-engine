@@ -312,7 +312,7 @@ fn religious_charges_do_not_repair_and_advanced_route_pillage_costs_one_move() {
 }
 
 #[test]
-fn engineers_and_legions_can_clear_woods_but_harvesting_needs_a_civilian() {
+fn engineers_legions_and_toa_can_clear_woods_but_harvesting_needs_a_civilian() {
     let (r, ids) = stock_rules();
     let legion = r
         .units
@@ -320,7 +320,11 @@ fn engineers_and_legions_can_clear_woods_but_harvesting_needs_a_civilian() {
         .find(|d| d.key == "roman_legion")
         .unwrap()
         .kind;
-    for kind in [legion, ids.military_engineer] {
+    let toa = r
+        .leader(Some(c6_rules::Leader::Kupe))
+        .unwrap()
+        .unit(ids.swordsman);
+    for kind in [legion, ids.military_engineer, toa] {
         let (mut sim, (chopper, harvester)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 16);

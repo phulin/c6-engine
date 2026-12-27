@@ -226,6 +226,40 @@ pub fn projected_improvement_site(
     {
         return Err("requires breathtaking coast");
     }
+    if idef.build_on_frontier
+        && b.owner(plot) == Some(actor)
+        && !b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .any(|p| b.owner(p) != Some(actor))
+    {
+        return Err("requires a frontier plot");
+    }
+    if idef.build_in_line {
+        // Stock counts even pillaged segments. Bends are allowed, branches and triangles are not.
+        let segments = |p| {
+            b.geometry()
+                .neighbors_raw(p)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .filter(|&p| b.improvement(p) == Some(kind))
+        };
+        let mut adjacent = segments(plot);
+        if let Some(first) = adjacent.next() {
+            if segments(first).count() > 1 {
+                return Err("would branch an existing line");
+            }
+            if let Some(second) = adjacent.next()
+                && (adjacent.next().is_some()
+                    || segments(second).count() > 1
+                    || b.geometry().distance(first, second) == 1)
+            {
+                return Err("cannot form a branch or triangle");
+            }
+        }
+    }
     if idef.excludes_adjacent_copy
         && b.geometry()
             .neighbors_raw(plot)

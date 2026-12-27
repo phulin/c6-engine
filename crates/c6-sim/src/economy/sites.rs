@@ -42,6 +42,9 @@ pub(super) fn unlocked(
     }
     if let Some(t) = def.prereq_tech
         && !player.has_tech(t)
+        && !leader
+            .and_then(|l| l.district_tech_unlock)
+            .is_some_and(|(district, tech)| district == kind && player.has_tech(tech))
     {
         return Err("missing prerequisite technology");
     }

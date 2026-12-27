@@ -239,7 +239,12 @@ pub(crate) fn populate(
             ),
         ],
         C::Babylon => vec![player(EurekaPercent, 100), local(Always, 0, -50, 0)],
-        C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
+        C::China => vec![
+            player(EurekaPercent, 10),
+            player(InspirationPercent, 10),
+            player(WonderEraTechBoosts, 1),
+            player(WonderEraCivicBoosts, 1),
+        ],
         C::Russia => vec![
             plot(Terrain(T::Tundra), production + faith),
             player(FoundingTiles, 5),
@@ -523,7 +528,7 @@ pub(crate) fn populate(
             FriendlyTerritory,
             PerTerritoryTerrain(T::Mountain, food),
         )],
-        Leader::QinShiHuang => vec![player(BuilderCharges, 1)],
+        Leader::QinShiHuang => vec![player(BuilderCharges, 1), player(WonderChargePercent, 15)],
         Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5)],
         Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
         Leader::Cleopatra => vec![

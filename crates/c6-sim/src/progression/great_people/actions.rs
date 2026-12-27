@@ -3,7 +3,7 @@ use super::{CompiledRules, GameState, MovementPoints, PlayerId, StockIds, Unit, 
 use crate::{GameEvent, SimRuntime, economy, progression};
 use c6_core::{CityId, DistrictId};
 use c6_rules::{
-    DistrictRole, Era, Feature, Terrain, WorkKind,
+    DistrictRole, Feature, Terrain, WorkKind,
     great_people::actions::{Action, Building, Effect, Luxury, Site, Surrounding, Technology},
 };
 use c6_state::ProductionItem;
@@ -233,25 +233,6 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
         .sum()
 }
 
-pub(crate) fn boosts<K>(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    owner: PlayerId,
-    n: Option<u8>,
-    mut choices: Vec<(Era, u16, K)>,
-    apply: fn(&CompiledRules, &mut WorldMut<'_>, PlayerId, K) -> bool,
-) {
-    choices.sort_unstable_by_key(|c| (c.0, c.1));
-    for _ in 0..n.map_or(choices.len(), usize::from).min(choices.len()) {
-        let i = if n.is_some() {
-            w.gameplay_rng().draw_index(choices.len())
-        } else {
-            0
-        };
-        apply(r, w, owner, choices.remove(i).2);
-    }
-}
-
 impl Activation {
     pub(crate) fn apply(
         self,
@@ -287,32 +268,10 @@ impl Activation {
                         AllEurekas(era) => (era, era, None),
                         _ => unreachable!(),
                     };
-                    let choices = r
-                        .techs
-                        .iter()
-                        .filter(|d| {
-                            d.has_boost
-                                && (lo..=hi).contains(&d.era)
-                                && !p.has_tech(d.kind)
-                                && !p.tech_boosts.contains(d.kind.index())
-                        })
-                        .map(|d| (d.era, d.collection_index, d.kind))
-                        .collect();
-                    boosts(r, w, actor, n, choices, progression::boost_tech);
+                    progression::boosts::eurekas(r, w, actor, lo, hi, n);
                 }
                 Inspirations(lo, hi, n) => {
-                    let choices = r
-                        .civics
-                        .iter()
-                        .filter(|d| {
-                            d.has_boost
-                                && (lo..=hi).contains(&d.era)
-                                && !p.has_civic(d.kind)
-                                && !p.civic_boosts.contains(d.kind.index())
-                        })
-                        .map(|d| (d.era, d.collection_index, d.kind))
-                        .collect();
-                    boosts(r, w, actor, Some(n), choices, progression::boost_civic);
+                    progression::boosts::inspirations(r, w, actor, lo, hi, Some(n));
                 }
                 Eureka(tech) => {
                     progression::boost_tech(

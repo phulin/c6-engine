@@ -1,4 +1,4 @@
-//! Immediate district and district-project contributions by units with build charges.
+//! Immediate production contributions by units with build charges.
 use crate::{
     SimRuntime,
     modifiers::{self, EvalContext},
@@ -16,23 +16,26 @@ pub struct Contribution {
     project: bool,
 }
 
+fn worker<'a>(
+    r: &CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> Option<&'a c6_state::Unit> {
+    let u = super::actions::available_builder(r, s, actor, unit)?;
+    if r.unit(u.kind).great_person || s.board().owner(u.plot).is_some_and(|p| p != actor) {
+        return None;
+    }
+    Some(u)
+}
+
 pub fn prepare(
     r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
     unit: UnitId,
 ) -> Option<Contribution> {
-    let u = s.units().get(unit)?;
-    let def = r.unit(u.kind);
-    if u.owner != actor
-        || u.movement.is_zero()
-        || u.charges == 0
-        || !def.build_charges
-        || def.great_person
-        || s.board().owner(u.plot).is_some_and(|p| p != actor)
-    {
-        return None;
-    }
+    let u = worker(r, s, actor, unit)?;
     let district = s.districts().get(s.board().district(u.plot)?)?;
     let d = r.district(district.kind);
     if district.completed || d.role == DistrictRole::Center {
@@ -51,7 +54,7 @@ pub fn prepare(
         Channel::DistrictChargePercent,
         &EvalContext::for_player(actor),
     );
-    if percent <= 0 && def.flags.engineer {
+    if percent <= 0 && r.unit(u.kind).flags.engineer {
         percent = i32::from(d.engineer_charge_percent);
     }
     (percent > 0).then_some(Contribution {
@@ -59,6 +62,76 @@ pub fn prepare(
         unit,
         project: false,
         cost: order.cost / 100,
+        percent,
+    })
+}
+
+pub fn prepare_building(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> Option<Contribution> {
+    let u = worker(r, s, actor, unit)?;
+    let district = s.districts().get(s.board().district(u.plot)?)?;
+    if !district.completed || !r.unit(u.kind).flags.engineer {
+        return None;
+    }
+    let city = s.cities().get(district.city)?;
+    let item = city.active_order()?.item;
+    let ProductionItem::Building(kind) = item else {
+        return None;
+    };
+    let percent = i32::from(r.building(kind).engineer_charge_percent);
+    (percent > 0 && city.building_plot(kind) == Some(u.plot)).then(|| Contribution {
+        city: city.id,
+        unit,
+        project: false,
+        cost: super::city_production_cost_hundredths(r, s, city, item) / 100,
+        percent,
+    })
+}
+
+pub fn prepare_wonder(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    unit: UnitId,
+) -> Option<Contribution> {
+    let u = worker(r, s, actor, unit)?;
+    let site = s.board().wonder_site(u.plot)?;
+    let city = s.cities().get(site.city)?;
+    let item = city.active_order()?.item;
+    if item
+        != (ProductionItem::Wonder {
+            kind: site.kind,
+            plot: u.plot,
+        })
+    {
+        return None;
+    }
+    // UnitCommands.MaxEra is a one-based chronology index of the prerequisite,
+    // independent of the current game or player era.
+    let d = r.wonder(site.kind);
+    if d.prereq_tech
+        .is_some_and(|t| r.tech(t).era > c6_rules::Era::Classical)
+        || d.prereq_civic
+            .is_some_and(|c| r.civic(c).era > c6_rules::Era::Classical)
+    {
+        return None;
+    }
+    let percent = modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::Player,
+        Channel::WonderChargePercent,
+        &EvalContext::for_player(actor),
+    );
+    (percent > 0).then(|| Contribution {
+        city: city.id,
+        unit,
+        project: false,
+        cost: super::city_production_cost_hundredths(r, s, city, item) / 100,
         percent,
     })
 }
@@ -71,17 +144,7 @@ pub fn prepare_project(
     actor: PlayerId,
     unit: UnitId,
 ) -> Option<Contribution> {
-    let u = s.units().get(unit)?;
-    let def = r.unit(u.kind);
-    if u.owner != actor
-        || u.movement.is_zero()
-        || u.charges == 0
-        || !def.build_charges
-        || def.great_person
-        || s.board().owner(u.plot).is_some_and(|p| p != actor)
-    {
-        return None;
-    }
+    let u = worker(r, s, actor, unit)?;
     let district = s.districts().get(s.board().district(u.plot)?)?;
     let city = s.cities().get(district.city)?;
     if city.owner != actor || city.used_project_charge {

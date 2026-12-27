@@ -282,9 +282,12 @@ fn every_completed_dockyard_gives_victoria_the_strongest_ship_but_repairs_do_not
             // XP2 ranks by strongest weapon. Galley (30) beats Quadrireme (25).
             let expected = if x == 10 { ship } else { unit("galley") };
             assert_eq!(u.kind, expected);
+            let base = u32::from(r.unit(expected).base_movement);
+            assert_eq!(u.movement, MovementPoints::from_whole(base));
+            assert_eq!(u.movement_start, u.movement);
             assert_eq!(
-                u.movement,
-                MovementPoints::from_whole(u32::from(r.unit(expected).base_movement) + 1)
+                c6_sim::movement::max_movement(r, w.state(), id),
+                MovementPoints::from_whole(base + 1)
             );
             let district = w.state().board().district(site).unwrap();
             w.edit_district(district, |d| d.pillaged = true);

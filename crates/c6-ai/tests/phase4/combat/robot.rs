@@ -65,6 +65,10 @@ fn existing_and_new_robots_gain_tech_upgrades_without_levels_or_xp() {
         assert_eq!(u.promotions.iter_ones().count(), 4);
         assert_eq!((u.level, u.xp), (0, 0));
         assert_eq!(
+            u.movement,
+            MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))
+        );
+        assert_eq!(
             view.movement_allowance(id),
             Some(MovementPoints::from_whole(8))
         );
@@ -260,6 +264,17 @@ fn jump_cannot_escape_zone_of_control_or_land_in_fog() {
             }
             robot
         });
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        // Cybernetics increases the maximum after initialization. Jump
+        // remains unavailable until the unit actually refills to that amount.
+        assert!(!view.can_jump(robot, plot(4)));
+        let mp = view.movement_allowance(robot).unwrap();
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new()).edit_unit(robot, |u| {
+            u.movement = mp;
+            u.movement_start = mp;
+        });
+        let sim = Simulator::from_snapshot(s);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.can_jump(robot, plot(4)), !zoc);
         assert!(!view.can_jump(robot, plot(10)));

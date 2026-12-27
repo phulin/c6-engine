@@ -354,6 +354,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             };
             let (citizen_slots,citizen_yields)=specialist($key,$worship);
             r.buildings.push(BuildingDef {
+                engineer_charge_percent: if $key=="flood_barrier" {20} else {0},
                 empire_modifiers: Vec::new(),
                 faith_per_era:if $key=="dar_e_mehr"{1}else{0},
                 collection_index: building_index($key),

@@ -126,6 +126,7 @@ pub enum Unlock {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaderDef {
     pub leader: Leader,
+    pub district_tech_unlock: Option<(DistrictKind, c6_core::TechKind)>,
     pub move_capital_project: Option<c6_core::ProjectKind>,
     pub civilization: Civilization,
     pub avoids_floods: bool,
@@ -597,6 +598,8 @@ impl Leader {
                 None
             },
             leader: self,
+            district_tech_unlock: (self == Leader::QinShiHuang)
+                .then(|| (district("canal"), ids.masonry)),
             move_capital_project: (self == Leader::Dido).then(|| {
                 r.projects
                     .iter()

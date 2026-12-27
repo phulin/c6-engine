@@ -236,3 +236,48 @@ mod naval_promotions;
 
 #[path = "combat/promotion_grants.rs"]
 mod promotion_grants;
+
+#[test]
+fn merging_preserves_maximum_remaining_build_or_park_charges() {
+    use c6_rules::MilitaryFormation;
+    let (r, i) = stock_rules();
+    for (key, prior, other, expected) in [
+        ("maori_toa", 0, 1, 1),
+        ("roman_legion", 1, 1, 1),
+        ("canada_mountie", 1, 2, 2),
+        ("portuguese_nau", 2, 1, 2),
+    ] {
+        let kind = r.units.iter().find(|u| u.key == key).unwrap().kind;
+        for rank in [MilitaryFormation::Single, MilitaryFormation::Corps] {
+            let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
+                found(w, A, 2);
+                found(w, B, 19);
+                let mut p = w.player_mut(A).unwrap();
+                p.insert_civic(i.c_nationalism);
+                p.insert_civic(i.c_mobilization);
+                if r.unit(kind).domain == c6_rules::Domain::Sea {
+                    for x in [6, 7] {
+                        w.set_terrain(plot(x), Terrain::Coast, false);
+                    }
+                }
+                let a = spawn(w, A, kind, 6);
+                let b = spawn(w, A, kind, 7);
+                w.edit_unit(a, |u| {
+                    u.formation = rank;
+                    u.charges = prior;
+                });
+                w.edit_unit(b, |u| u.charges = other);
+                (a, b)
+            });
+            sim.execute(
+                A,
+                Command::Unit(UnitOrder::MergeUnits {
+                    primary,
+                    reinforcement,
+                }),
+            )
+            .unwrap();
+            assert_eq!(sim.state().units().get(primary).unwrap().charges, expected);
+        }
+    }
+}

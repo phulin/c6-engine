@@ -232,7 +232,7 @@ fn grant_at_origin(
     } else {
         0
     };
-    let max_mp = MovementPoints::from_whole(def.base_movement as u32);
+    let max_mp = crate::movement::initial_movement(rules, world.state(), owner, def);
     let unit_religion = if def.tracks_religion() {
         let p = world.state().players().get(owner)?;
         Some(
@@ -279,7 +279,8 @@ fn grant_at_origin(
             return None;
         };
         recruit.plot = free;
-        recruit.embarked = world.state().board().terrain(free).is_water()
+        recruit.embarked = def.domain == Domain::Land
+            && world.state().board().terrain(free).is_water()
             && !crate::movement::infrastructure::bridge(rules, world.state(), free);
     }
     let spawn_plot = recruit.plot;
@@ -308,13 +309,6 @@ fn grant_at_origin(
         world.edit_unit_grants(unit, |g| g.training.merge(training));
     }
     crate::progression::unit_created(rules, world, unit);
-    if def.religious_strength > 0 || def.domain == Domain::Sea {
-        let mp = crate::movement::max_movement(rules, world.state(), unit);
-        world.edit_unit(unit, |u| {
-            u.movement = mp;
-            u.movement_start = mp;
-        });
-    }
     if rank != c6_rules::MilitaryFormation::Single {
         crate::progression::ages::military::formed(rules, world, unit);
     }

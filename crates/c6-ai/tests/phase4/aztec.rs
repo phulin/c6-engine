@@ -463,3 +463,40 @@ fn self_play_purchase_uses_the_legal_starting_replacement() {
     }
     panic!("expected a purchase after resolving opening obligations");
 }
+
+#[test]
+fn eagle_conversion_copies_only_positive_build_charges() {
+    let (r, i) = stock_rules();
+    for (key, left, expected) in [
+        ("maori_toa", 1, 1),
+        ("maori_toa", 0, 3),
+        ("canada_mountie", 2, 3),
+    ] {
+        let kind = r.units.iter().find(|d| d.key == key).unwrap().kind;
+        let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            aztec(w);
+            found(w, A, 2);
+            found(w, B, 18);
+            w.set_war(A, B, true);
+            let a = spawn(w, A, eagle(), 7);
+            let b = spawn(w, B, kind, 8);
+            w.edit_unit(b, |u| {
+                u.hp = 1;
+                u.charges = left;
+            });
+            a
+        });
+        let mut s = sim.snapshot();
+        *s.world_mut(&mut DeltaLog::new()).gameplay_rng() =
+            super::combat::capture_seed(AttackMode::Melee, 0);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        attack(&mut sim, unit, 8);
+        let (_, builder) = sim
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == i.builder)
+            .unwrap();
+        assert_eq!(builder.charges, expected);
+    }
+}

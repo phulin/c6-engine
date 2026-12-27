@@ -396,3 +396,141 @@ fn unbridged_river_adds_two_to_flat_cost_and_preserves_horseman_remainder() {
         MovementPoints::ONE
     );
 }
+
+#[test]
+fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_owner_only() {
+    let (r, i) = stock_rules();
+    let (mut sim, (guard, worker)) = scenario(&[PlayerKind::Major; 2], |w| {
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::QinShiHuang));
+        found(w, A, 2);
+        found(w, B, 20);
+        w.set_war(A, B, true);
+        w.set_terrain(plot(11), Terrain::Coast, false);
+        let guard = spawn(w, A, i.warrior, 9);
+        let worker = spawn(w, B, i.builder, 10);
+        w.edit_unit(worker, |u| u.charges = 1);
+        (guard, worker)
+    });
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: guard,
+            to: plot(10),
+        }),
+    )
+    .unwrap();
+    assert!(sim.state().units().get(worker).is_none());
+    let id = *sim.state().players().get(A).unwrap().units.last().unwrap();
+    assert_eq!(sim.state().captured_from(id), Some(B));
+    let captive = sim.state().units().get(id).unwrap();
+    assert_eq!(captive.charges, 1);
+    assert!(captive.movement.is_zero());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).edit_unit(id, |u| {
+        u.movement = u.movement_start;
+        u.acted_this_turn = false;
+    });
+    let before = Simulator::from_snapshot(s.clone());
+    assert!(
+        !PlayerView::from_simulator(&before, A)
+            .unwrap()
+            .can_step(id, plot(11))
+    );
+    {
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.player_mut(B).unwrap().insert_tech(i.sailing);
+        w.player_mut(B).unwrap().insert_tech(r.ocean_tech.unwrap());
+    }
+    let mut game =
+        Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(&s).unwrap()).unwrap())
+            .with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&game, A).unwrap();
+    assert!(view.can_step(id, plot(11)));
+    assert!(
+        view.spatial_queries()
+            .reach(id, 1)
+            .iter()
+            .any(|p| p.plot == plot(11) && p.can_stop)
+    );
+    game.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: id,
+            to: plot(11),
+        }),
+    )
+    .unwrap();
+    assert!(game.state().units().get(id).unwrap().embarked);
+    s.world_mut(&mut DeltaLog::new())
+        .set_terrain(plot(11), Terrain::Ocean, false);
+    let ocean = Simulator::from_snapshot(s);
+    assert!(
+        !PlayerView::from_simulator(&ocean, A)
+            .unwrap()
+            .can_step(id, plot(11))
+    );
+}
+
+#[test]
+fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_after_upgrade() {
+    use c6_sim::DiplomacyOrder;
+    let (r, i) = stock_rules();
+    let (mut sim, old) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 10);
+            found(w, C, 19);
+            w.set_met(A, C);
+            w.add_envoys(A, C, 3);
+            let mut p = w.player_mut(A).unwrap();
+            p.set_gold(100000);
+            p.insert_tech(i.iron_working);
+            p.strategic_stock_mut()[i.iron.index()] = 20;
+            w.player_mut(C).unwrap().insert_tech(i.shipbuilding);
+            w.set_terrain(plot(18), Terrain::Coast, false);
+            let id = spawn(w, C, i.warrior, 18);
+            w.edit_unit(id, |u| u.embarked = true);
+            id
+        },
+    );
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::Levy { city_state: C }),
+    )
+    .unwrap();
+    assert!(sim.state().units().get(old).is_none());
+    let id = sim.state().diplomacy().levies()[0].units[0];
+    let u = sim.state().units().get(id).unwrap();
+    assert_eq!(
+        (u.plot, u.embarked, sim.state().captured_from(id)),
+        (plot(18), true, Some(C))
+    );
+    let mut s = sim.snapshot();
+    {
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.move_unit(id, plot(19));
+        w.edit_unit(id, |u| {
+            u.movement = u.movement_start;
+            u.embarked = false;
+            u.acted_this_turn = false;
+        });
+    }
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit: id }))
+        .unwrap();
+    let upgraded = sim.state().diplomacy().levies()[0].units[0];
+    assert_ne!(id, upgraded);
+    assert_eq!(sim.state().captured_from(upgraded), Some(C));
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new()).edit_unit(upgraded, |u| {
+        u.movement = u.movement_start;
+        u.acted_this_turn = false;
+    });
+    let sim = Simulator::from_snapshot(s);
+    assert!(prepare_step(r, sim.state(), sim.runtime(), A, upgraded, plot(18)).is_ok());
+}

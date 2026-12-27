@@ -63,6 +63,8 @@ pub struct ImprovementDef {
     pub food_tourism_tech: Option<TechKind>,
     pub culture_tourism_tech: Option<TechKind>,
     pub district_yields: Vec<(DistrictKind, Yields)>,
+    pub build_on_frontier: bool,
+    pub build_in_line: bool,
     pub excludes_adjacent_copy: bool,
     pub disaster_resistant: bool,
     pub drought_vulnerable: bool,

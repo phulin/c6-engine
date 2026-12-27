@@ -110,6 +110,27 @@ fn airbase(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotI
 }
 
 pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
+    use crate::modifiers::{EvalContext, sum_i32};
+    use c6_rules::{Channel, TargetKind};
+    let count = |s: &GameState, channel| {
+        sum_i32(
+            r,
+            s,
+            TargetKind::Player,
+            channel,
+            &EvalContext::for_player(owner),
+        )
+        .max(0) as u8
+    };
+    // Player::EventManager dispatches original construction to Techs before Culture.
+    let tech = count(w.state(), Channel::WonderEraTechBoosts);
+    if tech > 0 {
+        eurekas(r, w, owner, era, era, Some(tech));
+    }
+    let civic = count(w.state(), Channel::WonderEraCivicBoosts);
+    if civic > 0 {
+        inspirations(r, w, owner, era, era, Some(civic));
+    }
     let Some(b) = &r.boosts else { return };
     boost_civic(r, w, owner, b.wonder);
     if era >= Era::Classical {

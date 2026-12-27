@@ -826,6 +826,8 @@ mod borders;
 mod camps;
 #[path = "phase4/casus.rs"]
 mod casus;
+#[path = "phase4/china.rs"]
+mod china;
 #[path = "phase4/city_bonuses.rs"]
 mod city_bonuses;
 #[path = "phase4/coastal_raids.rs"]

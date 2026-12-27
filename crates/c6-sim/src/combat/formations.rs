@@ -89,7 +89,11 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge
         .expect("validated reinforcement");
     world.edit_unit(plan.primary, |a| {
         a.formation = plan.formation;
-        let class = rules.unit(a.kind).promotion_class;
+        let def = rules.unit(a.kind);
+        if def.build_charges || def.flags.can_create_park {
+            a.charges = a.charges.max(b.charges);
+        }
+        let class = def.promotion_class;
         for i in b.promotions.iter_ones() {
             let k = c6_core::PromotionKind::new(i as u16);
             if crate::progression::choices::eligible(rules, class, &a.promotions, k) {

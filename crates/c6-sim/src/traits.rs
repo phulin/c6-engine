@@ -195,11 +195,6 @@ pub(crate) fn grant_researched_promotions(
                 }
             }
         });
-        let mp = crate::movement::max_movement(rules, world.state(), unit);
-        world.edit_unit(unit, |u| {
-            u.movement = mp;
-            u.movement_start = mp;
-        });
     }
 }
 pub(crate) fn researched(

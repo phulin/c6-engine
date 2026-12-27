@@ -157,7 +157,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 prereq_building:match $key {"military_engineer"=>Some("armory"),"archaeologist"=>Some("museum_artifact"),"missionary"=>Some("shrine"),"apostle"|"inquisitor"|"guru"|"warrior_monk"=>Some("temple"),_=>None}.map(|key|r.buildings.iter().find(|b|b.key==key).expect("unit building prerequisite").kind),
                 blast_resistance: if $key=="giant_death_robot" {50} else {0},
                 fallout_resistance: if $key=="giant_death_robot" {100} else {0},
-                build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"|"portuguese_nau"),
+                build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"|"portuguese_nau"|"maori_toa"),
                 charges: match $key { "great_writer" | "great_musician" => 2, "great_artist" => 3, _ => $charges },
                 cost_progression: $progression, population_cost: $pop,
                 progress_target_percent: ($key=="lahore_nihang").then_some(400),
@@ -291,7 +291,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(111, "cuirassier", "Cuirassier", Land, LandCombat, HeavyCavalry, Tech("ballistics"), 330, 4, 2, 5, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 20, 0, "combustion", "tank", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc]);
     unit!(112, "giant_death_robot", "Giant Death Robot", Land, LandCombat, Melee, Tech("robotics"), 1500, 5, 3, 15, 130, 120, 0, 3, 90, 0, 0, 0, 0, 0, "uranium", 1, 3, "", "", [major_civ_only, fights_embarked, exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(113, "rock_band", "Rock Band", Land, Civilian, Civilian, Civic("cold_war"), 300, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0, "", 0, 0, "", "", [ignores_closed_borders, untrainable, faith_purchase]);
-    unit!(114, "canada_mountie", "Canada Mountie", Land, LandCombat, LightCavalry, Civic("conservation"), 290, 5, 4, 3, 62, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
+    unit!(114, "canada_mountie", "Canada Mountie", Land, LandCombat, LightCavalry, Civic("conservation"), 290, 5, 4, 3, 62, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, can_create_park, unique]);
     unit!(115, "hungary_black_army", "Hungary Black Army", Land, LandCombat, LightCavalry, Tech("castles"), 205, 5, 2, 3, 49, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "synthetic_materials", "cavalry", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!(116, "hungary_huszar", "Hungary Huszar", Land, LandCombat, LightCavalry, Tech("military_science"), 335, 5, 2, 5, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "", "helicopter", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!(117, "inca_warakaq", "Inca Warakaq", Land, LandCombat, Recon, Tech("machinery"), 165, 3, 2, 2, 20, 40, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "ranger", [can_attack_after_moving, unique], Ranged);

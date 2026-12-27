@@ -180,3 +180,58 @@ fn destroying_the_first_park_does_not_reset_the_world_first_after_reload() {
 }
 #[path = "culture/venues.rs"]
 mod venues;
+
+#[test]
+fn mountie_spends_both_park_charges_and_stays_in_service() {
+    use c6_sim::progression::parks;
+    let (r, _) = stock_rules();
+    let kind = r
+        .units
+        .iter()
+        .find(|d| d.key == "canada_mountie")
+        .unwrap()
+        .kind;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 5);
+        found(w, B, 19);
+        for x in [3, 7] {
+            for p in parks::site(w.state(), plot(x)).unwrap() {
+                w.claim_plot_for_city(home, p);
+                w.set_feature(p, c6_rules::Feature::Woods);
+            }
+        }
+        spawn(w, A, kind, 3)
+    });
+    for (x, left) in [(3, 1), (7, 0)] {
+        if x == 7 {
+            let mut s = sim.snapshot();
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.move_unit(unit, plot(7));
+            w.edit_unit(unit, |u| {
+                u.movement = u.movement_start;
+                u.acted_this_turn = false;
+            });
+            sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        }
+        let north = plot(x);
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .iter_park_sites(unit)
+                .any(|p| p == north)
+        );
+        sim.execute(
+            A,
+            Command::Culture(CultureOrder::CreatePark {
+                naturalist: unit,
+                north,
+            }),
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        assert_eq!(u.charges, left);
+        assert!(u.movement.is_zero() && u.acted_this_turn);
+    }
+    assert_eq!(sim.state().parks().len(), 2);
+}

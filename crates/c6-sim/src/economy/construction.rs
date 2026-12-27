@@ -6,7 +6,7 @@ use super::{queue, reassign_citizens, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
-use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Channel, CompiledRules, Domain, StockIds, TargetKind};
 pub use improvements::*;
 mod cost;

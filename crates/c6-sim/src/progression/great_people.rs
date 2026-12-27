@@ -631,7 +631,7 @@ fn grant(
         return false;
     };
     let def = rules.unit(kind);
-    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    let mp = crate::movement::initial_movement(rules, world.state(), actor, def);
     let depleted = !matches!(method, Recruitment::Points);
     let charges = if person.works().is_empty() {
         let extra = rules

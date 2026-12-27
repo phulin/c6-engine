@@ -455,6 +455,10 @@ fn meenakshi_grants_two_guides_with_three_heals_and_discounts_only_gurus() {
         for (id, x) in guides.into_iter().zip([6, 18]) {
             let u = w.state().units().get(id).unwrap();
             assert_eq!((u.religion, u.charges), (Some(rel), 3));
+            assert_eq!(
+                u.movement,
+                MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))
+            );
             w.move_unit(id, plot(x));
         }
         let missionary = spawn(w, A, i.missionary, 7);

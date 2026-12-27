@@ -108,6 +108,17 @@ pub(crate) fn alternate(
     u: &Unit,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
+    let member = Member::resolve(r, s, u).ok()?;
+    alternate_for(r, s, u, &member, reject)
+}
+
+pub(super) fn alternate_for(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    member: &Member,
+    reject: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
     let owner = s.players().get(u.owner)?;
@@ -146,10 +157,10 @@ pub(crate) fn alternate(
         }
     }
     // The XP2 no-range-limit search is capped at ten hexes.
-    search(
+    search_for(
         r,
         s,
-        u,
+        (u, member),
         10,
         &owner.discovered,
         |p| area.contains(p.index()),
@@ -168,9 +179,21 @@ pub(crate) fn search(
     preferred: impl Fn(PlotId) -> bool,
     reject: impl Fn(PlotId) -> bool,
 ) -> Option<PlotId> {
+    let member = Member::resolve(r, s, u).ok()?;
+    search_for(r, s, (u, &member), range, seen, preferred, reject)
+}
+
+fn search_for(
+    r: &CompiledRules,
+    s: &GameState,
+    (u, member): (&Unit, &Member),
+    range: i32,
+    seen: &BitSet,
+    preferred: impl Fn(PlotId) -> bool,
+    reject: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
-    let member = Member::resolve(r, s, u).ok()?;
     let mut escort = Vec::new();
     if u.escort.is_some() {
         for other in s.escort_group(u.id).others(u.id) {
@@ -182,7 +205,7 @@ pub(crate) fn search(
         !reject(p)
             && seen.contains(p.index())
             && (b.is_passable_land(p) || b.is_navigable_water(p))
-            && admissible(r, s, u, &member, p)
+            && admissible(r, s, u, member, p)
             && escort
                 .iter()
                 .all(|(other, m)| admissible(r, s, other, m, p))

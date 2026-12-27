@@ -36,6 +36,41 @@ use c6_state::{GameState, StandingOrder, WorldMut};
 
 pub use search::{Arrival, find_path, reachable_plots, route, tactical_reach};
 
+/// XP2 restores movement before unit creation and initialization signals.
+/// Diplomatic movement already belongs to the player, whereas unit abilities,
+/// training, auras and territory bonuses cannot top up the new unit's moves.
+pub(crate) fn initial_movement(
+    r: &CompiledRules,
+    s: &GameState,
+    owner: PlayerId,
+    def: &c6_rules::UnitDef,
+) -> MovementPoints {
+    use c6_rules::{ModifierOp, Predicate};
+    let leader = s.players().get(owner).and_then(|p| p.leader);
+    let ctx = EvalContext::for_player(owner);
+    let bonus = r
+        .modifiers
+        .traits(leader, TargetKind::Unit, Channel::MovementAllowance)
+        .iter()
+        .filter_map(|m| {
+            if let ModifierOp::Add(n) = m.def.op
+                && matches!(
+                    m.def.predicate,
+                    Predicate::RecentLiberationWar
+                        | Predicate::RecentTerritorialWar
+                        | Predicate::RecentSurpriseWar
+                )
+                && modifiers::predicate_matches(r, s, &ctx, &m.def.predicate)
+            {
+                Some(n)
+            } else {
+                None
+            }
+        })
+        .sum();
+    MovementPoints::from_whole(u32::from(def.base_movement)).add_signed_whole(bonus)
+}
+
 /// Maximum movement allowance for `unit_id` at the start of a turn.
 #[inline]
 pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -> MovementPoints {

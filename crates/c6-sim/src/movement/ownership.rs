@@ -16,8 +16,15 @@ pub(crate) enum Source {
     Recall,
 }
 
-fn destination(r: &CompiledRules, s: &GameState, u: &Unit, source: Source) -> Option<PlotId> {
-    let member = Member::resolve(r, s, u).ok()?;
+fn destination(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    original: PlayerId,
+    source: Source,
+) -> Option<PlotId> {
+    // ChangeOwner sets the original owner before validating either location.
+    let member = Member::resolve_from(r, s, u, Some(original)).ok()?;
     let b = s.board();
     // XP2 checks the location before the new unit has a map layer. Its
     // defender query therefore sees no occupants at the original location.
@@ -33,7 +40,7 @@ fn destination(r: &CompiledRules, s: &GameState, u: &Unit, source: Source) -> Op
     if source == Source::GreatPerson {
         return None;
     }
-    placement::alternate(r, s, u, excluded)
+    placement::alternate_for(r, s, u, &member, excluded)
 }
 
 pub(crate) fn change(
@@ -51,7 +58,7 @@ pub(crate) fn change(
     // encounter their IDs later in the frozen list of eligible units.
     let old = w.remove_unit(id)?;
     let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
-    let location = destination(r, w.state(), &replacement, source);
+    let location = destination(r, w.state(), &replacement, original, source);
     if let Some(plot) = location {
         replacement.plot = plot;
         replacement.embarked = r.unit(old.kind).domain == c6_rules::Domain::Land

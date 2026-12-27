@@ -186,7 +186,17 @@ pub(crate) fn apply(
     if let Some(b) = &rules.boosts {
         super::boost_tech(rules, world, actor, b.park);
     }
-    crate::economy::consume_builder_charge(world, unit);
+    // DesignatePark consumes only civilians on their final park charge.
+    let u = world.state().units().get(unit).unwrap();
+    if u.charges == 1 && rules.unit(u.kind).formation == c6_rules::FormationClass::Civilian {
+        world.remove_unit(unit);
+    } else {
+        world.edit_unit(unit, |u| {
+            u.charges -= 1;
+            u.movement = c6_core::MovementPoints::ZERO;
+            u.acted_this_turn = true;
+        });
+    }
 }
 
 pub fn amenities(state: &GameState, city: CityId) -> i32 {

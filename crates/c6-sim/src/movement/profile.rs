@@ -265,9 +265,32 @@ impl Member {
     }
     #[inline]
     pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
+        Self::resolve_from(r, s, u, None)
+    }
+    pub(super) fn resolve_from(
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        original: Option<c6_core::PlayerId>,
+    ) -> Result<Self, MoveError> {
         let def = r.unit(u.kind);
         let f = &def.flags;
         let p = s.players().get(u.owner).ok_or(MoveError::UnknownUnit)?;
+        // Embarkation alone consults both owners. Ocean access and embarked
+        // movement bonuses still belong to the current controller.
+        let embark = |p: &c6_state::Player| {
+            p.kind != c6_state::PlayerKind::Barbarian
+                && (r.embark_tech.is_some_and(|t| p.has_tech(t))
+                    || def.early_embark.is_some_and(|t| p.has_tech(t))
+                    || (f.is_trader
+                        && modifiers::has_flag(
+                            r,
+                            s,
+                            RuleFlag::TraderEmbark,
+                            &modifiers::EvalContext::for_player(p.id),
+                        )))
+        };
+
         let ability = |flag| modifiers::has_ability(r, s, u, flag);
         Ok(Self {
             domain: def.domain,
@@ -278,16 +301,12 @@ impl Member {
             ranged_dominant: def.ranged.max(def.bombard) > def.melee,
             started_embarked: u.embarked,
             captures: def.can_capture_on_entry(),
-            can_embark: p.kind != c6_state::PlayerKind::Barbarian
-                && (r.embark_tech.is_some_and(|t| p.has_tech(t))
-                    || def.early_embark.is_some_and(|t| p.has_tech(t))
-                    || (f.is_trader
-                        && modifiers::has_flag(
-                            r,
-                            s,
-                            RuleFlag::TraderEmbark,
-                            &modifiers::EvalContext::for_player(u.owner),
-                        ))),
+            can_embark: def.domain != Domain::Sea
+                && (embark(p)
+                    || original
+                        .or_else(|| s.captured_from(u.id))
+                        .and_then(|id| s.players().get(id))
+                        .is_some_and(embark)),
             ocean: f.can_enter_ocean
                 || ability(RuleFlag::OceanAccess)
                 || (def.domain == Domain::Sea

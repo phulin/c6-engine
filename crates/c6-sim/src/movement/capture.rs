@@ -88,7 +88,9 @@ fn replace_as(
     }
     placed(w, id);
     w.edit_unit(id, |u| {
-        if previous.charges > 0 {
+        // Capture restores positive build charges alone. A Mountie's park
+        // charges must not become the Eagle Warrior's builder charges.
+        if previous.charges > 0 && r.unit(previous.kind).build_charges {
             u.charges = previous.charges;
         }
         u.hp = match convert {
