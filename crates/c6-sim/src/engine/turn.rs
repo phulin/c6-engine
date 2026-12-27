@@ -357,12 +357,12 @@ impl Simulator {
                     economy::reassign_citizens(&self.rules, &mut world, city);
                 }
                 diplomacy::deals::start_round(&self.rules, self.stock_ids, &mut world, events);
+                crate::climate::warming(&self.rules, &mut world);
+                // XP2 resolves outstanding claims before random events and
+                // the era change. Successors draw at the outgoing era price.
+                progression::great_people::begin_round(&self.rules, &mut world);
+                crate::climate::advance_events(&self.rules, &mut world, events);
             }
-            crate::climate::advance(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                events,
-            );
             self.settle_round_boundary(events);
             if self.state.phase() == Phase::Finished {
                 return;
@@ -554,7 +554,6 @@ impl Simulator {
             });
         }
 
-        progression::great_people::begin_round(&self.rules, &mut world);
         diplomacy::congress::emergency::settle(&self.rules, self.stock_ids, &mut world, events);
         diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
         income::report_progress(&mut world, events);

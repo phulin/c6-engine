@@ -382,12 +382,10 @@ pub fn creation(
     {
         return None;
     }
-    let formation = r.unit(unit.kind).formation;
-    if s.players().get(actor)?.units.iter().any(|&other| {
-        other != creator
-            && s.units()
-                .get(other)
-                .is_some_and(|u| u.plot == unit.plot && r.unit(u.kind).formation == formation)
+    if crate::movement::orders::crowded_with(r, s, unit, || {
+        s.units()
+            .iter()
+            .filter_map(|(id, other)| (other.plot == unit.plot).then_some(id))
     }) {
         return None;
     }

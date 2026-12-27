@@ -5,7 +5,9 @@ use c6_core::{BitSet, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, DistrictRole, Terrain};
 use c6_state::GameState;
 
-/// Coastal city centers admit both domains even on a one-tile lake.
+/// Coastal centers include one-tile lakes. Completing a Canal or Panama
+/// also marks every adjacent city navigable, regardless of ownership.
+/// Pillage closes the district itself without clearing the city's domain.
 pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
     let b = state.board();
     (state.city_at_plot(plot).is_some()
@@ -13,7 +15,15 @@ pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId
             .neighbors_raw(plot)
             .into_iter()
             .filter_map(PlotId::into_option)
-            .any(|n| b.terrain(n).is_water()))
+            .any(|n| {
+                b.terrain(n).is_water()
+                    || b.district(n)
+                        .and_then(|id| state.districts().get(id))
+                        .is_some_and(|d| {
+                            d.completed && rules.district(d.kind).role == DistrictRole::Canal
+                        })
+                    || b.wonder(n).is_some_and(|k| rules.wonder(k).canal)
+            }))
         || canal(rules, state, plot)
         || bridge(rules, state, plot)
 }

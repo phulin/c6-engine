@@ -252,49 +252,53 @@ fn spawn_plot(
     class: Class,
 ) -> Option<PlotId> {
     let player = s.players().get(actor)?;
-    let sea = class == Class::Admiral;
-    let mut best = None;
+    let cities = player.cities.iter().filter_map(|&id| s.cities().get(id));
+    if class != Class::Admiral {
+        return cities
+            .filter(|city| {
+                city.districts
+                    .iter()
+                    .filter_map(|&id| s.districts().get(id))
+                    .any(|d| {
+                        let def = rules.district(d.kind);
+                        d.completed && def.role == class.district_role() && def.replaces.is_none()
+                    })
+            })
+            .min_by_key(|city| std::cmp::Reverse(city.population))
+            .or_else(|| s.cities().get(player.capital))
+            .map(|city| city.plot)
+            .or(player.start_plot);
+    }
+
+    // XP2 visits the player's districts in creation order. The first
+    // Harbor at the highest population wins, otherwise use the last
+    // sea-valid district. A Harbor need not be finished or repaired.
+    let mut harbor = None;
     let mut fallback = None;
-    for &id in &player.cities {
-        let Some(city) = s.cities().get(id) else {
-            continue;
-        };
-        if sea && crate::movement::infrastructure::dual_domain(rules, s, city.plot) {
-            fallback = Some(city.plot);
-        }
-        for district in city
+    for city in cities {
+        for d in city
             .districts
             .iter()
             .filter_map(|&id| s.districts().get(id))
         {
-            let d = rules.district(district.kind);
-            if sea {
-                if !s.board().is_navigable_water(district.plot)
-                    && !crate::movement::infrastructure::dual_domain(rules, s, district.plot)
-                {
-                    continue;
-                }
-                if d.role != class.district_role() {
-                    fallback = Some(district.plot);
-                    continue;
-                }
-            } else if !district.completed || d.role != class.district_role() || d.replaces.is_some()
+            if !s.board().terrain(d.plot).is_water()
+                && !crate::movement::infrastructure::dual_domain(rules, s, d.plot)
             {
                 continue;
             }
-            if best.is_none_or(|(pop, _)| city.population > pop) {
-                best = Some((city.population, if sea { district.plot } else { city.plot }));
+            if rules.district(d.kind).role == class.district_role() {
+                let key = (city.population, std::cmp::Reverse(d.id.index()));
+                if harbor.is_none_or(|(best, _)| key > best) {
+                    harbor = Some((key, d.plot));
+                }
+            } else if fallback.is_none_or(|(last, _)| d.id.index() > last) {
+                fallback = Some((d.id.index(), d.plot));
             }
         }
     }
-    if !sea {
-        fallback = s
-            .cities()
-            .get(player.capital)
-            .map(|c| c.plot)
-            .or(player.start_plot);
-    }
-    best.map(|(_, plot)| plot).or(fallback)
+    harbor
+        .map(|(_, plot)| plot)
+        .or_else(|| fallback.map(|(_, plot)| plot))
 }
 
 pub(crate) fn can_earn_class(

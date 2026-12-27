@@ -60,23 +60,33 @@ fn human(s: &GameState, owner: PlayerId) -> bool {
 // Placement uses the largest count for any single member. Cargo,
 // commercial units, spies and religious rivals do not use a friendly slot.
 pub(crate) fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {
+    crowded_with(r, s, u, || rt.units_at(u.plot))
+}
+
+/// Great Work previews can query placement without a spatial runtime.
+pub(crate) fn crowded_with<I: Iterator<Item = UnitId>>(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    occupants: impl Fn() -> I,
+) -> bool {
     let layer = r.unit(u.kind).layer_mask();
     s.escort_group(u.id).members().any(|id| {
         let member = s.units().get(id).unwrap();
-        crowded_member(r, s, rt, member, layer, false)
+        crowded_member(r, s, occupants(), member, layer, false)
     })
 }
 
 fn crowded_member(
     r: &CompiledRules,
     s: &GameState,
-    rt: &crate::SimRuntime,
+    occupants: impl Iterator<Item = UnitId>,
     u: &Unit,
     layer: u8,
     observed: bool,
 ) -> bool {
     let d = r.unit(u.kind);
-    rt.units_at(u.plot)
+    occupants
         .filter_map(|id| s.units().get(id))
         .filter(|other| {
             let b = r.unit(other.kind);
@@ -118,7 +128,7 @@ pub(crate) fn must_disperse(
     !d.flags.spy
         && !d.flags.is_trader
         && d.domain != Domain::Air
-        && crowded_member(r, s, rt, u, d.layer_mask(), true)
+        && crowded_member(r, s, rt.units_at(u.plot), u, d.layer_mask(), true)
 }
 
 pub fn needs_dispersion(

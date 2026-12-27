@@ -40,19 +40,8 @@ pub fn prepare(
         return None;
     }
     let def = r.unit(u.kind);
-    for other in rt.units_at(plot).filter_map(|id| s.units().get(id)) {
-        if other.id == unit || other.owner != actor {
-            continue;
-        }
-        let d = r.unit(other.kind);
-        if !d.flags.is_trader
-            && !d.flags.spy
-            && d.layer_mask() == def.layer_mask()
-            && d.domain == def.domain
-            && d.formation == def.formation
-        {
-            return None;
-        }
+    if crate::movement::orders::crowded(r, s, rt, u) {
+        return None;
     }
     let mut district = None;
     let mut host = None;
@@ -247,6 +236,7 @@ impl Activation {
         // An engineer who finishes a wonder with the last activation
         // is already expended before the wonder's modifiers take effect.
         let expended = w.state().units().get(self.unit).unwrap().charges == 1;
+        w.edit_unit(self.unit, |u| u.charges -= 1);
         // ScaleByGameSpeed applies to each modifier argument before effect-specific counts.
         let speed = w.state().game_speed();
         for &effect in self.action.effects {
@@ -457,7 +447,6 @@ impl Activation {
             w.remove_unit(self.unit);
         } else {
             w.edit_unit(self.unit, |u| {
-                u.charges -= 1;
                 u.movement = MovementPoints::ZERO;
             });
         }

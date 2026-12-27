@@ -175,6 +175,14 @@ pub(crate) fn advance(
     events: &mut Vec<GameEvent>,
 ) {
     warming(rules, world);
+    advance_events(rules, world, events);
+}
+
+pub(crate) fn advance_events(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) {
     let turn = world.state().turn();
     let c = world.state().climate();
     let phase = c.phase;
@@ -214,7 +222,7 @@ pub(crate) fn advance(
     }
 }
 
-fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+pub(crate) fn warming(rules: &CompiledRules, world: &mut WorldMut<'_>) {
     let state = world.state();
     let climate = state.climate();
     if climate.initial_removable.is_none() {
