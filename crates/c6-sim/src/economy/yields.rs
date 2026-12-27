@@ -355,23 +355,29 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     hundredths.max(0) / 100
 }
 
-pub(crate) fn garrisoned(rules: &CompiledRules, state: &GameState, city: &c6_state::City) -> bool {
-    state.players().get(city.owner).is_some_and(|owner| {
-        owner.units.iter().any(|&id| {
-            state.units().get(id).is_some_and(|u| {
-                let def = rules.unit(u.kind);
-                def.domain != c6_rules::Domain::Air
-                    && def.is_combat()
-                    && state
-                        .board()
-                        .district(u.plot)
-                        .and_then(|did| state.districts().get(did))
-                        .is_some_and(|d| {
-                            d.city == city.id && d.completed && rules.district(d.kind).defensible
-                        })
-            })
+/// Retainers and martial law both test HasGarrisonedUnit on defensible
+/// districts. A pillaged Encampment no longer qualifies. The city center
+/// can also count a based aircraft, and the defender test has no owner filter.
+pub(crate) fn garrisoned(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &c6_state::City,
+    runtime: Option<&crate::SimRuntime>,
+) -> bool {
+    city.districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .any(|d| {
+            d.completed
+                && (d.plot == city.plot
+                    || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
+                && match runtime {
+                    Some(rt) => crate::combat::garrison(rules, state, rt, d.plot, true).is_some(),
+                    None => state.units().iter().any(|(_, u)| {
+                        u.plot == d.plot && crate::combat::can_garrison(rules, u, true)
+                    }),
+                }
         })
-    })
 }
 
 /// XP2 Economic::GetAmenitiesNeeded, with two population per

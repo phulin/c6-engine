@@ -57,6 +57,14 @@ pub(crate) fn outer_hp(d: &District, capacity: i16) -> i16 {
     (capacity - damage).clamp(0, capacity)
 }
 
+pub(crate) fn can_garrison(rules: &CompiledRules, u: &Unit, include_air: bool) -> bool {
+    let def = rules.unit(u.kind);
+    u.hp > 0
+        && (def.domain != Domain::Air || include_air)
+        && def.on_primary_layer()
+        && def.is_combat()
+}
+
 pub(crate) fn garrison<'a>(
     rules: &CompiledRules,
     s: &'a GameState,
@@ -66,13 +74,7 @@ pub(crate) fn garrison<'a>(
 ) -> Option<&'a Unit> {
     rt.units_at(plot)
         .filter_map(|id| s.units().get(id))
-        .filter(|u| {
-            let def = rules.unit(u.kind);
-            u.hp > 0
-                && (def.domain != Domain::Air || include_air)
-                && def.on_primary_layer()
-                && def.is_combat()
-        })
+        .filter(|u| can_garrison(rules, u, include_air))
         .min_by_key(|u| std::cmp::Reverse(air::combat_base(rules, s, u)))
 }
 

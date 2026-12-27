@@ -334,18 +334,7 @@ fn local(
                 &ctx,
             );
     }
-    if city.districts.iter().any(|&id| {
-        state.districts().get(id).is_some_and(|d| {
-            // Both martial law and CityHasGarrisonUnit require IsDefensible.
-            // A pillaged Encampment still admits troops but gives no bonus.
-            d.completed
-                && (d.plot == city.plot
-                    || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
-                // HasGarrisonedUnit queries the best defender without an
-                // owner or domain filter, including aircraft at their base.
-                && crate::combat::garrison(rules, state, runtime, d.plot, true).is_some()
-        })
-    }) {
+    if economy::garrisoned(rules, state, city, Some(runtime)) {
         if city.occupied {
             points += 8 + sum_i32(
                 rules,
@@ -453,6 +442,17 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
     }
 }
 
+fn loyalty_floor(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
+    sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::LoyaltyFloor,
+        &EvalContext::for_city(city.owner, city.id),
+    )
+    .clamp(0, 100)
+}
+
 /// The owner sees current aggregate identity pressure, not the separate
 /// foreign inputs. Recalculating a ratio after a domestic population or
 /// project change could disclose the strength of an unseen rival city.
@@ -477,6 +477,11 @@ pub(crate) fn can_project(
     }
     let old = pressure(r, before, c, &mut [0; 64]);
     let c = after.cities().get(city).unwrap();
+    // IsAlwaysFullyLoyal overrides even an unknown pressure ratio. Use
+    // the live status after this city's production (including a new Statue).
+    if loyalty_floor(r, after, c) == 100 {
+        return true;
+    }
     let new = pressure(r, after, c, &mut [0; 64]);
     if old.domestic == new.domestic {
         return true;
@@ -512,14 +517,7 @@ pub(crate) fn settle(
     let mut totals = [0; 64];
     let delta = pressure(rules, state, city, &mut totals).delta()
         + local(rules, state, runtime, city, opening);
-    let floor = sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::LoyaltyFloor,
-        &EvalContext::for_city(city.owner, id),
-    )
-    .clamp(0, 100);
+    let floor = loyalty_floor(rules, state, city);
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
     if next != city.loyalty_q8() || free {
         world.edit_city(id, |c| {

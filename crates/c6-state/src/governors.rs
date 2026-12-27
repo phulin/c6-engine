@@ -27,6 +27,9 @@ pub struct Governors {
     pub building_titles: c6_core::BitMask128,
     pub neutralized: [u8; G::COUNT],
     pub earned: [u8; G::COUNT],
+    /// Player::Governors ticks its roster in appointment order. A posting
+    /// can be reassigned or decay without changing this position.
+    pub appointments: Vec<G>,
     pub sites: Vec<(G, CityId, u8)>,
 }
 
@@ -65,6 +68,7 @@ impl Player {
     }
     pub(crate) fn appoint_governor(&mut self, g: G, log: &mut DeltaLog) {
         if !self.has_governor(g) {
+            self.governors.appointments.push(g);
             self.governors.considered = false;
             self.governor_titles = self.governor_titles.saturating_sub(1);
             log.push(Delta::GovernorChanged {
@@ -120,15 +124,13 @@ impl Player {
     }
     pub(crate) fn advance_governors(&mut self, log: &mut DeltaLog) {
         let mut seen = 0u8;
+        let mut established = 0u8;
         self.governors.sites.retain_mut(|(g, city, n)| {
             if self.governor_assignments[*g as usize] == *city {
                 if *n < g.turns_to_establish() {
                     *n += 1;
                     if *n == g.turns_to_establish() {
-                        log.push(Delta::GovernorChanged {
-                            player: self.id,
-                            event: GovernorEvent::Established(*g, *city),
-                        });
+                        established |= 1 << (*g as usize);
                     }
                 }
                 seen |= 1 << (*g as usize);
@@ -137,7 +139,21 @@ impl Player {
             }
             *n > 0
         });
-        for g in G::ALL {
+        // Scenarios can seed assignments directly without appointments.
+        // Visit any such entries last, in the default roster order.
+        let roster = &self.governors.appointments;
+        for g in roster
+            .iter()
+            .copied()
+            .chain(G::ALL.into_iter().filter(|g| !roster.contains(g)))
+        {
+            let city = self.governor_assignments[g as usize];
+            if established & (1 << (g as usize)) != 0 {
+                log.push(Delta::GovernorChanged {
+                    player: self.id,
+                    event: GovernorEvent::Established(g, city),
+                });
+            }
             let turns = &mut self.governors.neutralized[g as usize];
             if *turns > 0 {
                 *turns -= 1;
@@ -148,7 +164,6 @@ impl Player {
                     });
                 }
             }
-            let city = self.governor_assignments[g as usize];
             if city.is_some() && seen & (1 << (g as usize)) == 0 {
                 self.governors.sites.push((g, city, 1));
             }

@@ -89,7 +89,7 @@ pub enum CombatError {
 mod damage;
 mod district;
 pub use district::besieged;
-pub(crate) use district::{garrison, outer_hp as district_outer_hp};
+pub(crate) use district::{can_garrison, garrison, outer_hp as district_outer_hp};
 pub(crate) mod efficiency;
 pub use damage::compute_damage;
 pub use efficiency::against as neutral_efficiency;

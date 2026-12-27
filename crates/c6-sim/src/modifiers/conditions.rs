@@ -545,7 +545,7 @@ pub fn predicate_matches(
         Predicate::HasGarrison => ctx
             .city
             .and_then(|id| state.cities().get(id))
-            .is_some_and(|c| crate::economy::garrisoned(rules, state, c)),
+            .is_some_and(|c| crate::economy::garrisoned(rules, state, c, None)),
         Predicate::ProducingBuildingIn(_)
         | Predicate::ProducingWeaponProject
         | Predicate::ProducingWalls
