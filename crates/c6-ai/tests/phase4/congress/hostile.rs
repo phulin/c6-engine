@@ -337,8 +337,9 @@ fn capture_scores_attack_and_persistent_rewards_require_participation() {
     let sim = step(&sim, 33);
     assert_eq!([era(&sim, B), era(&sim, C)], before.map(|value| value + 3));
     assert!(sim.state().congress().emergency(k).unwrap().success);
-    assert!(favor(&sim, B) >= b + 100);
-    assert!(favor(&sim, C) < c + 100);
+    // Only B scored. The same round charges B for keeping A's original capital.
+    assert_eq!(favor(&sim, B), b + 100 - 5);
+    assert_eq!(favor(&sim, C), c);
     let sim = step(&sim, 34);
     let congress = sim.state().congress();
     assert!(congress.emergency(k).is_none());
