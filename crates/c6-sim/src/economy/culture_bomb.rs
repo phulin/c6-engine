@@ -119,6 +119,15 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             super::queue::activate_front(r, w, loser);
         }
         let mut history = w.state().diplomacy().get(owner, previous).history;
+        if history.tiles_culture_bombed == 0 {
+            // The requirement becomes AlwaysMet on the first stolen tile.
+            crate::diplomacy::opinion::incident(
+                w,
+                previous,
+                owner,
+                c6_rules::modifier::opinion::Opinion::CultureBomb,
+            );
+        }
         history.tiles_culture_bombed += 1;
         w.set_diplomatic_history(owner, previous, history);
         super::reassign_citizens(r, w, loser);

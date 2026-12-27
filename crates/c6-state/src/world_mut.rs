@@ -17,6 +17,7 @@ mod regions;
 mod retaliation;
 mod structures;
 pub use player::PlayerEdit;
+mod opinion;
 mod orders;
 mod terrain;
 mod trade;

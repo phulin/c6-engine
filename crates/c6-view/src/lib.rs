@@ -16,7 +16,7 @@ pub use production::ProductionForecast;
 mod trade;
 mod turn;
 mod workers;
-pub use deals::DealAssets;
+pub use deals::{DealAssets, OpinionModifier};
 pub use turn::{ReadyUnit, TurnReview};
 
 use c6_core::{

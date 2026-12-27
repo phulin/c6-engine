@@ -104,7 +104,25 @@ impl WorldMut<'_> {
         b: PlayerId,
         history: crate::diplomacy::DiplomaticHistory,
     ) {
+        let signal = self.state.diplomacy.get(a, b).history.denounced_on != history.denounced_on;
         self.state.diplomacy.set_history(a, b, history);
+        if signal {
+            // Denounced and DenounceEnded are filtered by recipient only.
+            // Recheck all subjects, including issuers whose notice was
+            // silently removed by a declaration of war.
+            use c6_rules::modifier::opinion::Opinion::Denounced;
+            for i in 0..self.state.players().slot_count() {
+                let other = PlayerId::new(i as u32);
+                let d = &mut self.state.diplomacy;
+                let active = d.get(other, b).history.denounced_on.is_some();
+                let old = d.opinion(b, other, Denounced);
+                d.requirement(b, other, Denounced, active);
+                if other != a && old != d.opinion(b, other, Denounced) {
+                    self.deltas
+                        .push(Delta::DiplomaticOpinionChanged { a: b, b: other });
+                }
+            }
+        }
         self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 

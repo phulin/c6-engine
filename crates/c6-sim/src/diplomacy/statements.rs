@@ -2,6 +2,7 @@
 //! and the right to claim retribution when a promise is broken.
 use crate::GameEvent;
 use c6_core::{CityId, EntityId, PlayerId, ReligionId};
+use c6_rules::modifier::opinion::Opinion;
 use c6_state::{City, GameState, PlayerKind, WorldMut, diplomacy::Promise};
 
 pub(super) fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
@@ -16,7 +17,7 @@ pub(super) fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 }
 
 pub fn can_denounce(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    if !partners(s, a, b) {
+    if !partners(s, a, b) || super::meetings::busy(s, a, b) {
         return false;
     }
     let rel = s.diplomacy().get(a, b);
@@ -51,7 +52,10 @@ pub fn can_answer(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 }
 
 pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
-    if !partners(s, a, b) || s.players().get(a).unwrap().diplomatic_favor < FAVOR {
+    if !partners(s, a, b)
+        || super::meetings::busy(s, a, b)
+        || s.players().get(a).unwrap().diplomatic_favor < FAVOR
+    {
         return false;
     }
     let h = s.diplomacy().promise(a, b, kind);
@@ -230,6 +234,10 @@ pub(crate) fn incursion(
     let mut h = w.state().diplomacy().promise(victim, actor, kind);
     let turn = w.state().turn();
     h.incursion = Some(turn);
+    w.record_incursion(victim, actor, kind);
+    if kind == PromiseKind::Espionage && turn > 0 {
+        super::opinion::incident(w, victim, actor, Opinion::Espionage);
+    }
     // Spy detection records a new incursion, but unlike a dig, settlement
     // or active spread it does not call the promise violation handler.
     if kind != PromiseKind::Espionage
@@ -302,24 +310,23 @@ fn process(
 
 pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec<GameEvent>) {
     let turn = w.state().turn();
+    w.recover_opinions(requester);
+    w.expire_incursions(requester);
+    let meeting = Opinion::FriendlyMeeting.def();
     for i in 0..w.state().players().slot_count() {
         let target = PlayerId::from_index(i);
         let previous = w.state().diplomacy().get(requester, target).history;
         let mut h = previous;
         // The blackboard ticks once on the recipient's activation.
         if h.had_friendly_meeting
-            && h.meeting_cooldown < 20
+            && h.meeting_cooldown < meeting.recovery * meeting.amount as u8
             && w.state().is_at_war(requester, target)
         {
             h.meeting_cooldown += 1;
         }
-        if h.demands.value < 0 {
-            h.demands.turns_since_change += 1;
-            if h.demands.turns_since_change >= 5 {
-                h.demands.value += 1;
-                h.demands.turns_since_change = 0;
-            }
-        }
+        Opinion::Demand
+            .def()
+            .recover(&mut h.demands.value, &mut h.demands.turns_since_change);
         if h.denounced_on.is_some_and(|start| {
             turn.saturating_sub(start) > w.state().game_speed().half(30) as u32
         }) {

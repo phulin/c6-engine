@@ -1,0 +1,286 @@
+use super::*;
+use c6_rules::{
+    Alliance as Pact,
+    modifier::opinion::Opinion::{self, *},
+};
+use c6_state::diplomacy::{Deal, OpinionScore, Payment, PromiseKind, Terms};
+use diplomacy::{opinion, statements};
+
+fn pair() -> GameState {
+    let mut s = duel();
+    s.world_mut(&mut DeltaLog::new()).set_met(ROME, CHINA);
+    s
+}
+fn tick(w: &mut WorldMut<'_>, id: PlayerId) {
+    opinion::start(w, id);
+    statements::settle(w, id, &mut Vec::new());
+}
+fn score(w: &WorldMut<'_>, kind: Opinion) -> OpinionScore {
+    w.state().diplomacy().opinion(CHINA, ROME, kind)
+}
+fn save(s: &GameState) -> GameState {
+    let saved = serde_json::to_vec(s).unwrap();
+    let state: GameState = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(s, &state);
+    Simulator::from_snapshot(state)
+        .with_runtime_verification(true)
+        .snapshot()
+}
+
+#[test]
+fn independent_access_and_treaty_expiry_with_reactivation() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let deal = |terms| Deal {
+        from: ROME,
+        to: CHINA,
+        active: true,
+        terms,
+        expires: 30,
+    };
+    let borders = deal(Terms {
+        give: Payment {
+            open_borders: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    w.add_deal(borders.clone());
+    assert_eq!(score(&w, OpenBorders).value, 3);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, OpenBorders)
+            .value,
+        0
+    );
+    w.add_deal(deal(Terms {
+        friendship: true,
+        ..Default::default()
+    }));
+    let pact = deal(Terms {
+        alliance: Some(Pact::Economic),
+        ..Default::default()
+    });
+    w.add_deal(pact.clone());
+    w.remove_deal(1);
+    w.remove_deal(0);
+    for _ in 0..26 {
+        tick(&mut w, CHINA);
+    }
+    assert_eq!(score(&w, OpenBorders).value, 3);
+    assert_eq!(score(&w, Peace).value, 0);
+    assert_eq!(score(&w, Friendship).value, 9);
+    assert_eq!(score(&w, Opinion::Alliance).value, 18);
+    w.add_deal(borders);
+    w.remove_deal(0);
+    assert_eq!(score(&w, OpenBorders).value, 3);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, OpenBorders)
+            .value,
+        0
+    );
+    assert!(!score(&w, Friendship).active);
+    for _ in 0..9 {
+        tick(&mut w, CHINA);
+    }
+    let mut s = save(w.state());
+    let mut w = s.world_mut(&mut log);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Friendship).value, 8);
+    assert_eq!(score(&w, Opinion::Alliance).value, 17);
+    assert_eq!(
+        w.state().diplomacy().opinion(ROME, CHINA, Friendship).value,
+        9
+    );
+    w.add_deal(pact);
+    assert_eq!(
+        score(&w, Opinion::Alliance),
+        OpinionScore {
+            value: 18,
+            active: true,
+            recovery_turns: 0
+        }
+    );
+    // Rome's score never dropped below its initial value. Reapplication
+    // therefore skips Activate on that side alone.
+    assert!(
+        !w.state()
+            .diplomacy()
+            .opinion(ROME, CHINA, Friendship)
+            .active
+    );
+}
+
+#[test]
+fn denouncement_war_and_peace_use_the_holders_signed_balance() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    assert_eq!(score(&w, Denounced).value, -9);
+    assert_eq!(
+        w.state().diplomacy().opinion(ROME, CHINA, Denounced).value,
+        0
+    );
+    assert_eq!(score(&w, Grievances).value, 0);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Grievances).value, -5);
+    w.add_grievances(CHINA, ROME, 16);
+    w.set_war(ROME, CHINA, true);
+    assert!(
+        w.state()
+            .diplomacy()
+            .get(ROME, CHINA)
+            .history
+            .denounced_on
+            .is_none()
+    );
+    assert!(score(&w, Denounced).active);
+    for _ in 0..10 {
+        tick(&mut w, CHINA);
+    }
+    assert_eq!(score(&w, Denounced).value, -9);
+    assert_eq!(score(&w, Grievances).value, -1);
+    w.add_grievances(ROME, CHINA, 400);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Grievances).value, -60);
+    w.set_occupation_claim(ROME, CHINA, true);
+    w.set_war(ROME, CHINA, false);
+    assert_eq!(score(&w, Occupation).value, -18);
+    w.set_occupation_claim(ROME, CHINA, false);
+    assert_eq!(score(&w, Occupation).value, 0);
+    w.add_grievances(CHINA, ROME, 420);
+    tick(&mut w, CHINA);
+    tick(&mut w, ROME);
+    assert_eq!(score(&w, Grievances).value, 0);
+    assert_eq!(
+        w.state().diplomacy().opinion(ROME, CHINA, Grievances).value,
+        -2
+    );
+}
+
+#[test]
+fn promise_refusal_and_breach_use_grievances_while_each_incursion_ages_separately() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut events = vec![];
+    w.set_turn(2);
+    w.player_mut(CHINA).unwrap().set_diplomatic_favor(60);
+    for (kind, accepted) in [
+        (PromiseKind::Settlement, false),
+        (PromiseKind::Excavation, true),
+    ] {
+        statements::incursion(&mut w, CHINA, ROME, kind);
+        statements::request(kind, &mut w, CHINA, ROME, &mut events);
+        statements::answer(kind, &mut w, ROME, CHINA, accepted, &mut events);
+    }
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Grievances).value, -5);
+    assert_eq!(score(&w, SettledNearby).value, -3);
+    assert_eq!(score(&w, Archaeology).value, -5);
+    w.set_turn(5);
+    for kind in [PromiseKind::Settlement, PromiseKind::Excavation] {
+        statements::incursion(&mut w, CHINA, ROME, kind);
+    }
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Grievances).value, -30);
+    assert_eq!(score(&w, SettledNearby).value, -6);
+    assert_eq!(score(&w, Archaeology).value, -10);
+    let mut s = save(w.state());
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(53);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, SettledNearby).value, -6);
+    w.set_turn(54);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, SettledNearby).value, -3);
+    assert_eq!(score(&w, Archaeology).value, -5);
+    w.set_turn(56);
+    tick(&mut w, CHINA);
+    w.set_turn(57);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, SettledNearby).value, 0);
+    assert_eq!(score(&w, Archaeology).value, 0);
+}
+
+#[test]
+fn spy_incidents_accumulate_and_recover_only_on_host_turns() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(4);
+    statements::detected(&mut w, CHINA, ROME);
+    statements::detected(&mut w, CHINA, ROME);
+    assert_eq!(score(&w, Espionage).value, -10);
+    for _ in 0..14 {
+        tick(&mut w, CHINA);
+        tick(&mut w, ROME);
+    }
+    assert_eq!(score(&w, Espionage).value, -10);
+    tick(&mut w, CHINA);
+    assert_eq!(score(&w, Espionage).value, -9);
+    w.set_war(ROME, CHINA, true);
+    statements::detected(&mut w, CHINA, ROME);
+    assert_eq!(score(&w, Espionage).value, -9);
+}
+
+#[test]
+fn hostile_emergency_and_city_losses_have_distinct_clocks() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_emergency_access(ROME, CHINA, true);
+    assert_eq!(score(&w, SharedEmergency).value, 4);
+    assert_eq!(score(&w, OpenBorders).value, 3);
+    w.set_emergency_access(ROME, CHINA, false);
+    assert_eq!(score(&w, OpenBorders).value, 0);
+    opinion::incident(&mut w, CHINA, ROME, RazedCity);
+    opinion::incident(&mut w, CHINA, ROME, CultureBomb);
+    for _ in 0..20 {
+        tick(&mut w, CHINA);
+    }
+    assert_eq!(score(&w, SharedEmergency).value, 1);
+    assert_eq!(score(&w, CultureBomb).value, -8);
+    assert_eq!(score(&w, RazedCity).value, -19);
+    let mut s = save(w.state());
+    let mut w = s.world_mut(&mut log);
+    opinion::incident(&mut w, CHINA, ROME, RazedCity);
+    assert_eq!(score(&w, RazedCity).value, -19);
+    assert_eq!(
+        w.state().diplomacy().get(ROME, CHINA).history.cities_razed,
+        2
+    );
+    opinion::incident(&mut w, CHINA, ROME, LiberatedCity);
+    for _ in 0..20 {
+        tick(&mut w, CHINA);
+    }
+    assert_eq!(score(&w, LiberatedCity).value, 20);
+    assert_eq!(score(&w, SharedEmergency).value, 0);
+}
+
+#[test]
+fn notice_ends_on_issuer_activation_but_recovers_on_recipient_activations() {
+    let mut s = pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(3);
+    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    w.set_turn(33);
+    tick(&mut w, ROME);
+    assert!(score(&w, Denounced).active);
+    w.set_turn(34);
+    tick(&mut w, ROME);
+    assert!(!score(&w, Denounced).active);
+    for _ in 0..10 {
+        tick(&mut w, CHINA);
+    }
+    assert_eq!(score(&w, Denounced).value, -8);
+    statements::denounce(&mut w, ROME, CHINA, &mut vec![]);
+    assert_eq!(score(&w, Denounced).value, -9);
+    assert!(score(&w, Denounced).active);
+}

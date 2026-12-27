@@ -617,6 +617,9 @@ impl Simulator {
             return;
         };
 
+        if player_kind == PlayerKind::Major {
+            diplomacy::opinion::start(&mut self.state.world_mut(&mut self.deltas), actor);
+        }
         diplomacy::congress::emergency::review(&mut self.state.world_mut(&mut self.deltas), actor);
         // XP2 publishes the turn-start signal before freezing the score or
         // applying income. Finish the activation so extended play can resume.

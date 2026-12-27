@@ -1,0 +1,60 @@
+use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
+use c6_core::PlayerId;
+use c6_rules::modifier::opinion::Opinion;
+impl crate::WorldMut<'_> {
+    pub fn set_opinion(&mut self, a: PlayerId, b: PlayerId, kind: Opinion, score: OpinionScore) {
+        if self.state().diplomacy().opinion(a, b, kind) != score {
+            self.state.diplomacy.set_opinion(a, b, kind, score);
+            self.deltas
+                .push(crate::Delta::DiplomaticOpinionChanged { a, b });
+        }
+    }
+
+    /// The warning stores only the latest turn. Opinion counts each
+    /// settlement and dig independently, even on the same turn.
+    pub fn record_incursion(&mut self, a: PlayerId, b: PlayerId, kind: PromiseKind) {
+        let turn = self.state().turn();
+        if turn > 0 && matches!(kind, PromiseKind::Settlement | PromiseKind::Excavation) {
+            self.state.diplomacy.incursions.push(Incursion {
+                owner: a,
+                other: b,
+                kind,
+                turn,
+            });
+            self.deltas
+                .push(crate::Delta::DiplomaticOpinionChanged { a, b });
+        }
+    }
+
+    pub fn expire_incursions(&mut self, owner: PlayerId) {
+        let turn = self.state().turn();
+        self.state.diplomacy.incursions.retain(|e| {
+            if e.owner == owner && turn.saturating_sub(e.turn) > 50 {
+                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
+                    a: owner,
+                    b: e.other,
+                });
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    pub fn recover_opinions(&mut self, owner: PlayerId) {
+        self.state.diplomacy.opinions.retain_mut(|entry| {
+            let score = &mut entry.score;
+            if entry.owner == owner && !score.active {
+                entry
+                    .kind
+                    .def()
+                    .recover(&mut score.value, &mut score.recovery_turns);
+                self.deltas.push(crate::Delta::DiplomaticOpinionChanged {
+                    a: owner,
+                    b: entry.other,
+                });
+            }
+            score.value != 0
+        });
+    }
+}

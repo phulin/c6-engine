@@ -70,6 +70,7 @@ fn eligible(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
 
 pub fn can_demand(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
     eligible(s, actor, target)
+        && !super::meetings::busy(s, actor, target)
         && !s
             .diplomacy()
             .deals()
@@ -192,6 +193,9 @@ pub(crate) fn prepare(
         other => other,
     };
     let propose = |to, mut terms: Terms, index: Option<usize>| {
+        if super::meetings::busy(state, actor, to) {
+            return Err("first meeting in progress");
+        }
         terms.attachments.clear();
         if index.is_none() && deals.iter().any(|d| !d.active && d.between(actor, to)) {
             return Err("already negotiating");
@@ -447,7 +451,9 @@ pub(crate) fn apply(
             notify(world, Gossip::Deal, from, Some(to));
             if d.terms.demand {
                 let mut h = world.state().diplomacy().get(to, from).history;
-                h.demands.value = h.demands.value.saturating_sub(5);
+                h.demands.value = c6_rules::modifier::opinion::Opinion::Demand
+                    .def()
+                    .incident(h.demands.value);
                 h.demands.turns_since_change = 0;
                 world.set_diplomatic_history(to, from, h);
             }

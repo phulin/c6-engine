@@ -635,3 +635,33 @@ fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
 mod insolvency;
 mod markets;
 mod settlements;
+
+#[test]
+fn opinion_samples_a_route_in_both_directions_only_on_owner_activation() {
+    use c6_rules::modifier::opinion::Opinion::Trade;
+    let (mut s, _, port, _, trader) = crossing();
+    unlock(&mut s.world_mut(&mut DeltaLog::new()));
+    let mut sim = checkpoint(&s);
+    send(&mut sim, trader, port);
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let scores = |w: &WorldMut<'_>| {
+        [
+            w.state().diplomacy().opinion(ROME, CHINA, Trade).value,
+            w.state().diplomacy().opinion(CHINA, ROME, Trade).value,
+        ]
+    };
+    assert_eq!(scores(&w), [0, 0]);
+    diplomacy::opinion::start(&mut w, CHINA);
+    assert_eq!(scores(&w), [0, 2]);
+    diplomacy::opinion::start(&mut w, ROME);
+    assert_eq!(scores(&w), [2, 2]);
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    let id = w.state().trade_routes().iter().next().unwrap().0;
+    w.cancel_trade_route(id);
+    assert_eq!(scores(&w), [2, 2]);
+    diplomacy::opinion::start(&mut w, ROME);
+    assert_eq!(scores(&w), [0, 2]);
+}

@@ -164,6 +164,15 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
                 .contains(s.stock_ids().c_nationalism.index())
         );
     }
+    for (owner, other) in [(A, B), (B, A)] {
+        let opinion = s.state().diplomacy().opinion(
+            owner,
+            other,
+            c6_rules::modifier::opinion::Opinion::JointWar,
+        );
+        assert!(opinion.active);
+        assert_eq!(opinion.value, 5);
+    }
     assert_eq!(view(&s, B).joint_war_target(A), Some(C));
     assert_eq!(view(&s, A).joint_war_target(B), Some(C));
 }
@@ -263,6 +272,13 @@ fn peace_ends_a_commitment_at_settlement_without_ending_payment_and_expiry_never
     super::pacts::accept_peace(&mut early, A, C);
     let early = boundary(&early, 21);
     assert_eq!(view(&early, A).joint_war_target(B), None);
+    let opinion =
+        early
+            .state()
+            .diplomacy()
+            .opinion(A, B, c6_rules::modifier::opinion::Opinion::JointWar);
+    assert!(!opinion.active);
+    assert_eq!(opinion.value, 5);
     assert!(early.state().is_at_war(B, C));
     assert_eq!(view(&early, A).iter_deals().count(), 1);
     assert_eq!(

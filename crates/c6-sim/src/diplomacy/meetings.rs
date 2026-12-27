@@ -61,6 +61,15 @@ pub(crate) fn contact(
     crate::progression::boosts::met(r, w, first, second);
 }
 
+/// The unordered pair has one open statement session. Declarations of
+/// war can still interrupt and close it.
+pub(super) fn busy(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    s.diplomacy()
+        .first_meetings()
+        .iter()
+        .any(|m| (m.human, m.computer) == (a, b) || (m.human, m.computer) == (b, a))
+}
+
 pub fn pending(s: &GameState, actor: PlayerId) -> Option<(PlayerId, Stage)> {
     let meeting = s.diplomacy().first_meetings().iter().find(|m| {
         m.human == actor

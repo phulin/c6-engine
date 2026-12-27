@@ -1,0 +1,105 @@
+//! Directed, independently timed standard major-civilization modifiers.
+//! Values come from Leaders and the XP2 overrides.
+use serde::{Deserialize, Serialize};
+
+indexed_enum! {
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Opinion {
+    Friendship, Alliance, Denounced, JointWar, SharedEmergency, Espionage,
+    RazedCity, CultureBomb, Trade, SettledNearby, Archaeology, Grievances,
+    ThirdPartyGrievances, LiberatedCity, OpenBorders, Delegation, Embassy,
+    Occupation, Conversion, FriendlyMeeting, Demand, Peace,
+}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpinionDef {
+    pub kind: Opinion,
+    /// Initial amount, per-incident amount or signed percentage.
+    pub amount: i32,
+    /// Owner activations per point after removal. Zero clears immediately.
+    pub recovery: u8,
+}
+
+impl OpinionDef {
+    pub fn for_grievances(self, balance: i32) -> i32 {
+        let floor = match self.kind {
+            Opinion::Grievances => -60,
+            Opinion::ThirdPartyGrievances => -40,
+            _ => unreachable!(),
+        };
+        (balance.max(0).saturating_mul(self.amount) / 100).max(floor)
+    }
+
+    /// Simple Accumulates passes the previous score along with the initial
+    /// amount to an already additive operation. Espionage passes only its
+    /// transgression amount.
+    pub fn incident(self, current: i32) -> i32 {
+        let extra = match self.kind {
+            Opinion::Demand | Opinion::RazedCity | Opinion::CultureBomb => current,
+            _ => 0,
+        };
+        current.saturating_add(extra).saturating_add(self.amount)
+    }
+
+    pub fn recover(self, value: &mut i32, turns: &mut u8) {
+        if *value != 0 {
+            *turns += 1;
+            if *turns >= self.recovery {
+                *turns = 0;
+                *value -= value.signum();
+            }
+        }
+    }
+}
+
+impl Opinion {
+    pub const fn def(self) -> OpinionDef {
+        DEFINITIONS[self as usize]
+    }
+}
+
+use Opinion::*;
+const fn row(kind: Opinion, amount: i32, recovery: u8) -> OpinionDef {
+    OpinionDef {
+        kind,
+        amount,
+        recovery,
+    }
+}
+
+pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
+    row(Friendship, 9, 10),
+    row(Alliance, 18, 10),
+    row(Denounced, -9, 10),
+    row(JointWar, 5, 20),
+    row(SharedEmergency, 4, 6),
+    row(Espionage, -5, 15),
+    row(RazedCity, -20, 20),
+    row(CultureBomb, -10, 10),
+    row(Trade, 2, 0),
+    row(SettledNearby, -3, 10),
+    row(Archaeology, -5, 0),
+    row(Grievances, -20, 2),
+    row(ThirdPartyGrievances, -10, 0),
+    row(LiberatedCity, 20, 20),
+    row(OpenBorders, 3, 0),
+    row(Delegation, 3, 0),
+    row(Embassy, 5, 0),
+    row(Occupation, -18, 0),
+    row(Conversion, -9, 10),
+    row(FriendlyMeeting, 2, 10),
+    row(Demand, -5, 5),
+    // Simple effects activate only when initial != current. The nominal
+    // +1/25 (maximum 5) never starts from the default zero.
+    row(Peace, 0, 0),
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < DEFINITIONS.len() {
+        assert!(DEFINITIONS[i].kind as usize == i);
+        i += 1;
+    }
+};

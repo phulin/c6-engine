@@ -1,0 +1,158 @@
+//! Only sampled effects and effects that can outlive their requirements need
+//! authoritative storage. Keep these sparse, outside the hot relation matrix.
+use super::{DiplomacyMatrix, DiplomaticMission, PromiseKind, Representation};
+use c6_core::PlayerId;
+use c6_rules::modifier::opinion::Opinion::{self, *};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpinionScore {
+    pub value: i32,
+    pub active: bool,
+    pub recovery_turns: u8,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Entry {
+    pub owner: PlayerId,
+    pub other: PlayerId,
+    pub kind: Opinion,
+    pub score: OpinionScore,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Incursion {
+    pub owner: PlayerId,
+    pub other: PlayerId,
+    pub kind: PromiseKind,
+    pub turn: u32,
+}
+
+impl DiplomacyMatrix {
+    /// Opinion held by owner concerning other. Instant effects use the
+    /// incoming direction of access and representation.
+    pub fn opinion(&self, owner: PlayerId, other: PlayerId, kind: Opinion) -> OpinionScore {
+        let r = self.get(owner, other);
+        let incoming = self.get(other, owner);
+        let active = match kind {
+            OpenBorders => !r.at_war && self.has_open_borders(other, owner),
+            Delegation => {
+                !r.at_war
+                    && incoming.representation
+                        == Representation::Present(DiplomaticMission::Delegation)
+            }
+            Embassy => {
+                !r.at_war
+                    && incoming.representation
+                        == Representation::Present(DiplomaticMission::Embassy)
+            }
+            Occupation => incoming.occupies_original_city,
+            Conversion => r.history.converted_on.is_some(),
+            Peace => false,
+            FriendlyMeeting => {
+                return OpinionScore {
+                    value: r.friendly_meeting_opinion().into(),
+                    active: !r.at_war && r.history.had_friendly_meeting,
+                    recovery_turns: r.history.meeting_cooldown % kind.def().recovery,
+                };
+            }
+            Demand => {
+                return OpinionScore {
+                    value: r.history.demands.value,
+                    recovery_turns: r.history.demands.turns_since_change,
+                    active: false,
+                };
+            }
+            _ => {
+                return self
+                    .opinions
+                    .iter()
+                    .find(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
+                    .map_or_else(Default::default, |e| e.score);
+            }
+        };
+        OpinionScore {
+            value: if active { kind.def().amount } else { 0 },
+            active,
+            recovery_turns: 0,
+        }
+    }
+
+    pub fn incursions(&self, owner: PlayerId, other: PlayerId, kind: PromiseKind) -> i32 {
+        self.incursions
+            .iter()
+            .filter(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
+            .count() as i32
+    }
+
+    pub(crate) fn set_opinion(
+        &mut self,
+        owner: PlayerId,
+        other: PlayerId,
+        kind: Opinion,
+        score: OpinionScore,
+    ) {
+        if let Some(i) = self
+            .opinions
+            .iter()
+            .position(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
+        {
+            if score.value == 0 {
+                self.opinions.remove(i);
+            } else {
+                self.opinions[i].score = score;
+            }
+        } else if score.value != 0 {
+            self.opinions.push(Entry {
+                owner,
+                other,
+                kind,
+                score,
+            });
+        }
+    }
+
+    pub(crate) fn requirement(
+        &mut self,
+        owner: PlayerId,
+        other: PlayerId,
+        kind: Opinion,
+        met: bool,
+    ) {
+        let old = self.opinion(owner, other, kind);
+        let value = kind.def().amount;
+        // A simple effect only calls Activate on a change of value.
+        if met && old.value != value {
+            self.set_opinion(
+                owner,
+                other,
+                kind,
+                OpinionScore {
+                    value,
+                    active: true,
+                    recovery_turns: 0,
+                },
+            );
+        } else if !met && old.active {
+            self.set_opinion(
+                owner,
+                other,
+                kind,
+                OpinionScore {
+                    active: false,
+                    ..old
+                },
+            );
+        }
+    }
+
+    pub(super) fn treaties(&mut self, a: PlayerId, b: PlayerId) {
+        let rel = self.get(a, b);
+        let joint = self.joint_war_target(a, b).is_some();
+        for (owner, other) in [(a, b), (b, a)] {
+            self.requirement(owner, other, Friendship, rel.friendship && !rel.at_war);
+            self.requirement(owner, other, Alliance, rel.alliance && !rel.at_war);
+            self.requirement(owner, other, JointWar, joint);
+        }
+    }
+}

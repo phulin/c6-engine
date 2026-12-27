@@ -192,7 +192,8 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
     sim.execute(A, ask).unwrap();
     sim = switch(&sim, B);
     sim.execute(B, accept()).unwrap();
-    check(&sim, -9, 0);
+    // Accumulates adds the previous value twice, then applies -5.
+    check(&sim, -13, 0);
 }
 
 #[test]

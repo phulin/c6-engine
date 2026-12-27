@@ -1,0 +1,113 @@
+use c6_core::PlayerId;
+use c6_rules::{Difficulty, Leader, modifier::opinion::Opinion};
+use c6_sim::{Command, DiplomacyOrder, Simulator};
+use c6_state::{
+    DeltaLog, GameState,
+    diplomacy::{DiplomaticMission, FirstMeeting, FirstMeetingStage, Representation},
+};
+use c6_view::{OpinionModifier, PlayerView};
+
+const A: PlayerId = PlayerId::new(0);
+const B: PlayerId = PlayerId::new(1);
+
+fn duel() -> GameState {
+    Simulator::new_stock_with_leaders(Default::default(), &[Leader::Trajan, Leader::QinShiHuang])
+        .snapshot()
+}
+fn view(sim: &Simulator, actor: PlayerId) -> PlayerView<'_> {
+    PlayerView::from_simulator(sim, actor).unwrap()
+}
+
+#[test]
+fn access_reveals_reasons_but_only_the_host_values_a_mission() {
+    let mut s = duel();
+    let sim = Simulator::from_snapshot(s.clone());
+    assert_eq!(view(&sim, A).opinion_of_me(B), None);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(A, B);
+    w.set_met(A, PlayerId::new(2));
+    w.set_open_borders(A, B, true);
+    w.set_representation(
+        A,
+        B,
+        Representation::Proposed(DiplomaticMission::Delegation),
+    );
+    let sim = Simulator::from_snapshot(s.clone());
+    assert_eq!(view(&sim, A).opinion_of_me(A), None);
+    assert_eq!(view(&sim, A).opinion_of_me(PlayerId::new(2)), None);
+    assert_eq!(
+        view(&sim, A).opinion_of_me(B),
+        Some(vec![OpinionModifier {
+            reason: None,
+            value: 3
+        }])
+    );
+    for (mission, reason, value) in [
+        (DiplomaticMission::Delegation, Opinion::Delegation, 3),
+        (DiplomaticMission::Embassy, Opinion::Embassy, 5),
+    ] {
+        s.world_mut(&mut log)
+            .set_representation(A, B, Representation::Present(mission));
+        let sim = Simulator::from_snapshot(s.clone()).with_runtime_verification(true);
+        assert_eq!(
+            view(&sim, A).opinion_of_me(B),
+            Some(vec![
+                OpinionModifier {
+                    reason: Some(Opinion::OpenBorders),
+                    value: 3
+                },
+                OpinionModifier {
+                    reason: Some(reason),
+                    value
+                },
+            ])
+        );
+        assert_eq!(view(&sim, B).opinion_of_me(A), Some(vec![]));
+    }
+    s.world_mut(&mut log).set_war(A, B, true);
+    let sim = Simulator::from_snapshot(s);
+    assert_eq!(view(&sim, A).opinion_of_me(B), Some(vec![]));
+}
+
+#[test]
+fn first_meeting_owns_the_pair_until_closed() {
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(A, B);
+    for id in [A, B] {
+        *w.player_mut(id).unwrap().gold_mut() = 5000;
+    }
+    w.player_mut(A)
+        .unwrap()
+        .set_human_difficulty(Some(Difficulty::Prince));
+    w.set_first_meeting(FirstMeeting {
+        human: A,
+        computer: B,
+        stage: FirstMeetingStage::NeutralGround,
+        hospitality: None,
+    });
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    for (actor, other) in [(A, B), (B, A)] {
+        let v = view(&sim, actor);
+        assert!(!v.can_offer_friendship(other));
+        assert!(!v.can_demand(other));
+        assert!(!v.can_denounce(other));
+        assert_eq!(v.available_mission(other), None);
+    }
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::AnswerFirstMeeting {
+            sender: B,
+            stage: FirstMeetingStage::NeutralGround,
+            positive: false,
+        }),
+    )
+    .unwrap();
+    let v = view(&sim, A);
+    assert!(v.can_offer_friendship(B));
+    assert!(v.can_demand(B));
+    assert!(v.can_denounce(B));
+    assert_eq!(v.available_mission(B), Some(DiplomaticMission::Delegation));
+}

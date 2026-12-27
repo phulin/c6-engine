@@ -1,6 +1,9 @@
 //! Flat N x N diplomacy matrix with O(1) bitmask fast-paths for war/contact checks.
 
+pub(crate) mod opinion;
 use c6_core::{BitMask64, PlayerId};
+use c6_rules::modifier::opinion::Opinion;
+pub use opinion::OpinionScore;
 use serde::{Deserialize, Serialize};
 
 /// The initiating direction records the cause. An inherited city-state war
@@ -74,6 +77,7 @@ pub struct DiplomaticHistory {
     #[serde(default)]
     pub demands: DemandOpinion,
     pub tiles_culture_bombed: u32,
+    pub cities_razed: u32,
     pub denounced_on: Option<u32>,
     /// Last attributed incursion, kept for Holy War even after the warning window closes.
     pub converted_on: Option<u32>,
@@ -200,6 +204,8 @@ pub struct FirstMeeting {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    pub(crate) opinions: Vec<opinion::Entry>,
+    pub(crate) incursions: Vec<opinion::Incursion>,
     pub(crate) introductions: Vec<FirstMeeting>,
     pub(crate) city_reports: Vec<CityReport>,
     /// Keep warning history sparse, separate from the hot relation matrix.
@@ -237,7 +243,8 @@ pub(crate) struct CityReport {
 impl Relation {
     pub fn friendly_meeting_opinion(self) -> u8 {
         if self.history.had_friendly_meeting {
-            2_u8.saturating_sub(self.history.meeting_cooldown / 10)
+            let def = Opinion::FriendlyMeeting.def();
+            (def.amount as u8).saturating_sub(self.history.meeting_cooldown / def.recovery)
         } else {
             0
         }
@@ -327,11 +334,14 @@ impl DiplomacyMatrix {
             self.cells[idx].permanent_alliance = true;
             self.cells[idx].friendship = true;
         }
+        self.treaties(a, b);
     }
     pub(crate) fn emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
         for i in [self.idx(a, b), self.idx(b, a)] {
             self.cells[i].shared_emergency = open;
         }
+        self.requirement(a, b, Opinion::SharedEmergency, open);
+        self.requirement(b, a, Opinion::SharedEmergency, open);
     }
     pub(crate) fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         for idx in [self.idx(a, b), self.idx(b, a)] {
@@ -385,6 +395,7 @@ impl DiplomacyMatrix {
         }
         self.set_open_borders(a, b, ab || alliance.is_some());
         self.set_open_borders(b, a, ba || alliance.is_some());
+        self.treaties(a, b);
     }
 
     pub fn new(player_count: usize) -> Self {
@@ -393,6 +404,8 @@ impl DiplomacyMatrix {
             "bitmask fast-path supports up to 64 players"
         );
         Self {
+            opinions: Vec::new(),
+            incursions: Vec::new(),
             deals: Vec::new(),
             city_reports: Vec::new(),
             warnings: Vec::new(),
@@ -552,6 +565,8 @@ impl DiplomacyMatrix {
             self.cells[ba].representation = Representation::None;
             self.cells[ab].history.denounced_on = None;
             self.cells[ba].history.denounced_on = None;
+            // ResetDenouncement clears eligibility without dispatching
+            // DenounceEnded. Only a statement signal retests the opinion.
             self.cells[ab].met = true;
             self.cells[ba].met = true;
             self.cells[ab].open_borders = false;
@@ -585,6 +600,7 @@ impl DiplomacyMatrix {
             self.war_masks[a.index()].remove(b.index());
             self.war_masks[b.index()].remove(a.index());
         }
+        self.treaties(a, b);
     }
 
     pub(crate) fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {

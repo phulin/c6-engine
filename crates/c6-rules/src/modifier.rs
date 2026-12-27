@@ -44,6 +44,8 @@ macro_rules! indexed_enum {
     };
 }
 
+pub mod opinion;
+
 indexed_enum! {
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

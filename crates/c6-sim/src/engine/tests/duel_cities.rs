@@ -612,5 +612,6 @@ mod training_sites;
 mod war_recovery;
 
 mod contacts;
+mod opinions;
 mod regional_power;
 mod turn_review;

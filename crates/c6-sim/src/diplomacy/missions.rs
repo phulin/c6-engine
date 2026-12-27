@@ -13,7 +13,7 @@ pub fn available(
     sender: PlayerId,
     host: PlayerId,
 ) -> Option<Mission> {
-    if !super::statements::partners(s, sender, host) {
+    if !super::statements::partners(s, sender, host) || super::meetings::busy(s, sender, host) {
         return None;
     }
     let rel = s.diplomacy().get(sender, host);
