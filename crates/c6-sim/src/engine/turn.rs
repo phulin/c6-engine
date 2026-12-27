@@ -682,7 +682,15 @@ impl Simulator {
                 diplomacy::statements::settle(&mut world, actor, events);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
-            self.opening_income(actor, &mut cities, events);
+            income::opening_income(
+                &self.rules,
+                self.stock_ids,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                &mut cities,
+                events,
+                income::Scope::Live,
+            );
 
             let extracted = self.activate_components(actor, events);
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);

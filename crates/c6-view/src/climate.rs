@@ -87,7 +87,9 @@ impl PlayerView<'_> {
     /// Pass a legal regional building, power or recapture order to replace
     /// the front and complete it on the host city's production step. The
     /// forecast separates opening income, each city's production and the
-    /// rates after dispatch. Random rewards preclude a forecast. See PowerForecast.
+    /// rates after dispatch. Includes research, taxation, disbands and
+    /// policy expiry. Random draws or resource reveals preclude a forecast.
+    /// See PowerForecast for which other turn components are held fixed.
     pub fn power_forecast(
         &self,
         order: Option<(CityId, c6_state::ProductionItem)>,

@@ -10,6 +10,7 @@ mod orders;
 #[cfg(test)]
 mod tests;
 mod turn;
+pub(crate) use turn::income::{Scope as IncomeScope, opening_income};
 mod validation;
 
 pub use commands::{Command, CommandError, CommandReport, GameEvent, Obligation};

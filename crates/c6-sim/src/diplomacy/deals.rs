@@ -481,7 +481,7 @@ pub(crate) fn start_round(
     events: &mut Vec<GameEvent>,
 ) {
     super::alliances::advance(rules, ids, world);
-    expire(rules, world, events, false);
+    expire(rules, world, events, Sweep::Round);
 }
 
 /// XP2's manager sweeps expired deals globally after taxation, before culture.
@@ -491,20 +491,45 @@ pub(crate) fn after_tax(
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) -> bool {
-    expire(rules, world, events, true)
+    expire(rules, world, events, Sweep::AfterTax)
+}
+
+/// A private activation evaluates only the owner's scheduled items. Never
+/// inspect other players' agreements or simulate their border expulsions.
+pub(crate) fn forecast_after_tax(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) -> bool {
+    expire(rules, world, events, Sweep::Forecast(actor))
+}
+
+#[derive(Clone, Copy)]
+enum Sweep {
+    Round,
+    AfterTax,
+    Forecast(PlayerId),
 }
 
 fn expire(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
-    after_tax: bool,
+    sweep: Sweep,
 ) -> bool {
+    let after_tax = !matches!(sweep, Sweep::Round);
     let mut changed = false;
     // The manager walks deals in insertion order. Removing one shifts
     // the next deal into the same slot.
     let mut i = 0;
     while let Some(d) = world.state().diplomacy().deals().get(i) {
+        if let Sweep::Forecast(actor) = sweep
+            && (!d.active || d.partner(actor).is_none() || d.expires > world.state().turn())
+        {
+            i += 1;
+            continue;
+        }
         let (from, to, expires) = (d.from, d.to, d.expires);
         let alliance = d.active && d.terms.alliance.is_some();
         let treaty = alliance || d.active && d.terms.friendship;
@@ -520,8 +545,8 @@ fn expire(
             i += 1;
             continue;
         }
-        let valid =
-            super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
+        let valid = matches!(sweep, Sweep::Forecast(_))
+            || super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
         let due = world.state().turn() == expires && !treaty && (!d.active || after_tax);
         if !valid || world.state().turn() > expires || due {
             let luxury = d.active
@@ -529,6 +554,13 @@ fn expire(
             let give = d.active && d.terms.give.open_borders;
             let request = d.active && d.terms.request.open_borders;
             changed |= d.active;
+            if let Sweep::Forecast(actor) = sweep {
+                world.remove_deal(i);
+                if luxury {
+                    crate::economy::allocate_luxuries(rules, world, actor);
+                }
+                continue;
+            }
             let mut access = [
                 (from, to, give || alliance),
                 (to, from, request || alliance),

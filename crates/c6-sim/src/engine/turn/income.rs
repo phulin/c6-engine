@@ -35,77 +35,105 @@ pub(in crate::engine) fn report_progress(
     }
 }
 
-impl Simulator {
-    pub(super) fn opening_income(
-        &mut self,
-        actor: PlayerId,
-        cities: &mut Vec<(CityId, economy::OpeningYields)>,
-        events: &mut Vec<GameEvent>,
-    ) {
-        let budget = |state: &GameState, cities: &mut Vec<_>| {
-            cities.clear();
-            economy::treasury::budget(&self.rules, self.stock_ids, state, actor, |cid, opening| {
-                cities.push((cid, opening))
-            })
-        };
-        let mut world = self.state.world_mut(&mut self.deltas);
-        let mut opening = budget(world.state(), cities);
-        if progression::credit_science_q8(&self.rules, &mut world, actor, opening.total.science)
-            .is_some()
-        {
-            opening = budget(world.state(), cities);
-        }
-        report_progress(&mut world, events);
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Scope {
+    Live,
+    /// Leave other players' diplomacy and tourism clocks alone.
+    OwnerForecast,
+}
 
-        if opening.gold.siphoned > 0 {
-            economy::treasury::apply_siphon_losses(&mut world, cities);
-        }
-        let p = world.state().players().get(actor).unwrap();
-        // A repeated deficit can lose a Retainers garrison even when
-        // the bankruptcy penalty itself stays in the same tier.
-        let before_tax = (p.bankruptcy_amenities, p.units.len());
-        economy::treasury::settle_precise(
-            &self.rules,
-            &mut world,
-            actor,
-            opening.net_precise(),
-            opening.unit_disc,
-            events,
-        );
+pub(crate) struct Statement {
+    pub gross: economy::IncomeQ8,
+    pub tax: economy::treasury::GoldBudget,
+    pub net_precise: i64,
+}
 
-        let expired_deals = diplomacy::deals::after_tax(&self.rules, &mut world, events);
+/// Sample each rate exactly when its component runs. A single pre-research
+/// snapshot misses unlocks, disbands, anarchy recovery and obsolete policies.
+pub(crate) fn opening_income(
+    rules: &c6_rules::CompiledRules,
+    ids: c6_rules::StockIds,
+    world: &mut c6_state::WorldMut<'_>,
+    actor: PlayerId,
+    cities: &mut Vec<(CityId, economy::OpeningYields)>,
+    events: &mut Vec<GameEvent>,
+    scope: Scope,
+) -> Statement {
+    let budget = |state: &GameState, cities: &mut Vec<_>| {
+        cities.clear();
+        economy::treasury::budget(rules, ids, state, actor, |cid, opening| {
+            cities.push((cid, opening))
+        })
+    };
 
-        // DoCulture resets the review target, but keeps the free change flag
-        // from any earlier inspiration. Anarchy ends after taxation.
-        world
-            .player_mut(actor)
-            .unwrap()
-            .set_government_review(GovernmentReview::None);
-        let restored = progression::government::restore(&self.rules, &mut world, actor);
-        let p = world.state().players().get(actor).unwrap();
-        if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
-            opening = budget(world.state(), cities);
-        }
-        let first_era_turn = world.state().turn() == world.state().era_start_turn();
-        let mut p = world.player_mut(actor).unwrap();
-        if p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal {
-            p.set_policy_unlocked_this_turn(true);
-        }
-        let completed =
-            progression::credit_culture_q8(&self.rules, &mut world, actor, opening.total.culture);
-        report_progress(&mut world, events);
-        progression::culture::settle_tourism(&self.rules, &mut world, actor);
-        let expired = progression::expire_policies(&self.rules, &mut world, actor);
-        if expired || completed.is_some() {
-            opening = budget(world.state(), cities);
-        }
-        let mut p = world.player_mut(actor).unwrap();
-        p.set_faith_precise(c6_state::income::balance_after(
-            p.faith_precise(),
-            opening.total.faith * c6_state::income::TICK,
-        ));
+    let mut opening = budget(world.state(), cities);
+    let science = opening.total.science;
+    if progression::credit_science_q8(rules, world, actor, opening.total.science).is_some() {
+        opening = budget(world.state(), cities);
     }
+    report_progress(world, events);
 
+    let tax = opening.gold;
+    let net_precise = opening.net_precise();
+    let gold = opening.total.gold;
+    if opening.gold.siphoned > 0 {
+        economy::treasury::apply_siphon_losses(world, cities);
+    }
+    let p = world.state().players().get(actor).unwrap();
+    // A repeated deficit can lose a Retainers garrison even when
+    // the bankruptcy penalty itself stays in the same tier.
+    let before_tax = (p.bankruptcy_amenities, p.units.len());
+    economy::treasury::settle_precise(rules, world, actor, net_precise, opening.unit_disc, events);
+
+    let expired_deals = match scope {
+        Scope::Live => diplomacy::deals::after_tax(rules, world, events),
+        Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(rules, world, actor, events),
+    };
+
+    // DoCulture resets the review target, but keeps the free change flag
+    // from any earlier inspiration. Anarchy ends after taxation.
+    world
+        .player_mut(actor)
+        .unwrap()
+        .set_government_review(GovernmentReview::None);
+    let restored = progression::government::restore(rules, world, actor);
+    let p = world.state().players().get(actor).unwrap();
+    if expired_deals || restored || (p.bankruptcy_amenities, p.units.len()) != before_tax {
+        opening = budget(world.state(), cities);
+    }
+    let first_era_turn = world.state().turn() == world.state().era_start_turn();
+    let mut p = world.player_mut(actor).unwrap();
+    if p.current_civic.is_none() || first_era_turn && p.ages.age != c6_rules::Age::Normal {
+        p.set_policy_unlocked_this_turn(true);
+    }
+    let culture = opening.total.culture;
+    let completed = progression::credit_culture_q8(rules, world, actor, opening.total.culture);
+    report_progress(world, events);
+    if scope == Scope::Live {
+        progression::culture::settle_tourism(rules, world, actor);
+    }
+    let expired = progression::expire_policies(rules, world, actor);
+    if expired || completed.is_some() {
+        opening = budget(world.state(), cities);
+    }
+    let mut p = world.player_mut(actor).unwrap();
+    p.set_faith_precise(c6_state::income::balance_after(
+        p.faith_precise(),
+        opening.total.faith * c6_state::income::TICK,
+    ));
+    Statement {
+        gross: economy::IncomeQ8 {
+            science,
+            gold,
+            culture,
+            faith: opening.total.faith,
+        },
+        tax,
+        net_precise,
+    }
+}
+
+impl Simulator {
     /// From passive religion through Governors::DoTurn. Return extraction
     /// at collection time for power dispatch following city turns.
     pub(super) fn activate_components(

@@ -300,3 +300,5 @@ fn a_funded_repair_keeps_a_real_wonder_completion_independent_of_future_draws() 
     *s.world_mut(&mut log).gameplay_rng() = c6_core::StockRng::from_seed(983);
     assert_eq!(forecast, predict(&s, Some((other, repair))));
 }
+
+mod budgets;

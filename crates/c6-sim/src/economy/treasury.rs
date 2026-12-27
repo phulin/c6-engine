@@ -154,7 +154,13 @@ pub(crate) fn settle_precise(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GoldBudget {
     pub income: i64,
+    /// Total of unit, building, district, weapon and outgoing deal costs.
     pub maintenance: i64,
+    pub units: i64,
+    pub buildings: i64,
+    pub districts: i64,
+    pub weapons: i64,
+    pub outgoing: i64,
     pub siphoned: i64,
 }
 
@@ -197,6 +203,7 @@ pub(crate) fn budget(
         &EvalContext::for_player(actor),
     ));
     let mut bldg_maint = 0i32;
+    let mut district_maint = 0i32;
     let mut siphoned = 0;
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
@@ -218,12 +225,16 @@ pub(crate) fn budget(
                     };
                 }
             }
+            // Treasury checks HasDistrict and AreAllPillaged once per type.
+            let mut charged = c6_core::BitMask64::EMPTY;
             for &did in &c.districts {
                 if let Some(d) = state.districts().get(did)
                     && d.completed
                     && !d.pillaged
+                    && !charged.contains(d.kind.index())
                 {
-                    bldg_maint += rules.district(d.kind).maintenance;
+                    charged.insert(d.kind.index());
+                    district_maint += rules.district(d.kind).maintenance;
                 }
             }
         }
@@ -296,7 +307,14 @@ pub(crate) fn budget(
         unit_disc,
         gold: GoldBudget {
             income: total.gold * 100 / 256,
-            maintenance: i64::from(bldg_maint + unit_maint) * 100 + i64::from(weapons) + outgoing,
+            maintenance: i64::from(bldg_maint + district_maint + unit_maint) * 100
+                + i64::from(weapons)
+                + outgoing,
+            units: i64::from(unit_maint) * 100,
+            buildings: i64::from(bldg_maint) * 100,
+            districts: i64::from(district_maint) * 100,
+            weapons: i64::from(weapons),
+            outgoing,
             siphoned,
         },
     }

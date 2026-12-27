@@ -1,7 +1,9 @@
 //! Owner-only power forecasts for a single activation.
 use super::{Delivery, dispatch, military_upkeep};
 use crate::{
+    GameEvent,
     economy::{self, stockpile, treasury},
+    engine, progression,
     runtime::SimRuntime,
 };
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
@@ -84,6 +86,8 @@ pub struct CityActivation {
     /// Q8 production before overflow and order-specific bonuses.
     pub production_q8: i64,
     pub completed: Option<ProductionItem>,
+    /// Remaining front, including fractional investment after this turn.
+    pub front: Option<ProductionOrder>,
     /// Growth credit after production, before threshold and starvation handling.
     pub food_change_q8: i64,
     pub population: u16,
@@ -94,16 +98,32 @@ pub struct CityActivation {
     pub worked_plots: Vec<PlotId>,
 }
 
-/// One activation at today's extraction rates. Stock is capped before
+/// Owner results through faith, before collection or any city production.
+/// Balances retain 1/6400 units. The tax bill is in display hundredths.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct OpeningSettlement {
+    pub tax: treasury::GoldBudget,
+    pub gold_precise: i64,
+    pub faith_precise: i64,
+    pub bankruptcy_amenities: u16,
+    pub disbanded: Vec<c6_state::UnitInstance>,
+    pub technologies: Vec<c6_core::TechKind>,
+    pub civics: Vec<c6_core::CivicKind>,
+    pub active_policies: Vec<c6_core::PolicyKind>,
+}
+
+/// One activation at today's turn date. Stock is capped before
 /// collection and unit maintenance precedes production. All city queues,
 /// population and assignments advance in order. An explicit power order
 /// is assumed funded on its production step. Other orders earn normal credit.
-/// Holds borders, loyalty and diplomacy fixed. No intervening turns,
-/// research income, random era boosts, transfers or aging. Other random
-/// rewards make the forecast unavailable.
+/// Owner payments and imports expire after tax on their due date.
+/// Holds borders, loyalty and other diplomacy fixed. No intervening turns,
+/// passive conversions, random era boosts, transfers or aging. Random
+/// rewards and newly revealed resource types make the forecast unavailable.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
-    /// Gross opening income before construction and fuel dispatch.
+    pub opening: OpeningSettlement,
+    /// Gross rates sampled separately at science, tax, culture and faith.
     pub opening_income_q8: economy::IncomeQ8,
     /// Opening gold after maintenance and siphoning in 1/6400 units.
     pub opening_net_gold_precise: i64,
@@ -125,6 +145,7 @@ pub struct PowerForecast {
     pub project_accords_points: i32,
     /// Post-dispatch empire rates in hundredths. Gold includes maintenance and siphoning.
     pub net_yields: Yields,
+    pub gold_budget: treasury::GoldBudget,
 }
 
 pub fn forecast(
@@ -189,9 +210,46 @@ pub fn forecast(
             false,
         );
     }
-    let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
-    let opening = treasury::budget(r, ids, w.state(), actor, |id, _| roster.push(id));
     stockpile::trim(r, &mut w, actor);
+    let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
+    let mut events = vec![];
+    let statement = engine::opening_income(
+        r,
+        ids,
+        &mut w,
+        actor,
+        &mut roster,
+        &mut events,
+        engine::IncomeScope::OwnerForecast,
+    );
+    let p = w.state().players().get(actor)?;
+    let mut opening = OpeningSettlement {
+        tax: statement.tax,
+        gold_precise: p.gold_precise(),
+        faith_precise: p.faith_precise(),
+        bankruptcy_amenities: p.bankruptcy_amenities,
+        active_policies: p.active_policies.clone(),
+        technologies: vec![],
+        civics: vec![],
+        disbanded: vec![],
+    };
+    for event in events {
+        match event {
+            GameEvent::TechCompleted { player, tech } if player == actor => {
+                opening.technologies.push(tech)
+            }
+            GameEvent::CivicCompleted { player, civic } if player == actor => {
+                opening.civics.push(civic)
+            }
+            GameEvent::UnitDisbanded { player, unit } if player == actor => {
+                opening.disbanded.push(c6_state::UnitInstance::Unit(unit))
+            }
+            GameEvent::SpyDisbanded { player, spy } if player == actor => {
+                opening.disbanded.push(c6_state::UnitInstance::Spy(spy))
+            }
+            _ => {}
+        }
+    }
     crate::diplomacy::weariness::settle(&mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
@@ -200,10 +258,17 @@ pub fn forecast(
     // Local promotions become effective after collection, before construction
     // and regional dispatch. Do not advance foreign turns or diplomacy.
     w.advance_governors(actor);
+    progression::activate_era(r, &mut w, actor);
+    let favor = w.state().players().get(actor)?.diplomatic_favor;
     let mut activation = Vec::with_capacity(roster.len());
     let mut spatial = std::borrow::Cow::Borrowed(runtime);
     let mut checked = 0;
-    for (index, city) in roster.iter().copied().enumerate() {
+    // Tax can vacate a training site before even the first city acts.
+    for (city, _) in roster {
+        if check_projection(r, state, &w, actor, &mut checked)? {
+            spatial.to_mut().sync_spatial(&projected, &mut log);
+            w = projected.world_mut(&mut log);
+        }
         let s = w.state();
         let c = s.cities().get(city)?;
         let output = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city);
@@ -223,6 +288,7 @@ pub fn forecast(
             before_production,
             production_q8: output.production_q8,
             completed: step.completed,
+            front: c.active_order().copied(),
             food_change_q8: step.food_change_q8,
             population: c.population,
             housing: economy::city_housing(r, s, city),
@@ -230,31 +296,9 @@ pub fn forecast(
             food_fraction: c.food_fraction,
             worked_plots: c.worked_plots.clone(),
         });
-        // A completed order can place units. Later placements must see
-        // them, without writing through to the caller's derived indexes.
-        let changes = w.pending_changes().entries();
-        let mut moved = false;
-        for delta in &changes[checked..] {
-            match delta {
-                // Even indirect draws inside rewards must never influence
-                // the result or the simulated inputs of subsequent cities.
-                Delta::GameplayRngAccessed | Delta::MapRngAccessed | Delta::PolicyRngAccessed => {
-                    return None;
-                }
-                Delta::UnitSpawned { .. }
-                | Delta::UnitRemoved { .. }
-                | Delta::UnitMoved { .. }
-                | Delta::FullRebuild => moved = true,
-                _ => {}
-            }
-        }
-        checked = changes.len();
-        if moved && index + 1 < roster.len() {
-            spatial.to_mut().sync_spatial(&projected, &mut log);
-            w = projected.world_mut(&mut log);
-        }
     }
     let deliveries = dispatch(r, &mut w, actor, Some(extracted));
+    check_projection(r, state, &w, actor, &mut checked)?;
     let s = w.state();
     let p = s.players().get(actor)?;
     let mut cities = Vec::with_capacity(p.cities.len());
@@ -276,14 +320,16 @@ pub fn forecast(
             .unwrap_or(0)
     };
     Some(PowerForecast {
-        opening_income_q8: opening.total,
-        opening_net_gold_precise: opening.net_precise(),
+        opening,
+        opening_income_q8: statement.gross,
+        opening_net_gold_precise: statement.net_precise,
+        gold_budget: budget.gold,
         activation,
         owner_co2: s
             .climate()
             .account(actor)
             .map_or(0, |a| a.co2(r, s.game_speed(), false)),
-        project_favor: p.diplomatic_favor - state.players().get(actor)?.diplomatic_favor,
+        project_favor: p.diplomatic_favor - favor,
         project_accords_points: accords_score(s) - accords_score(state),
         cities,
         deliveries,
@@ -294,4 +340,40 @@ pub fn forecast(
         power_emissions: s.climate().power_emissions - state.climate().power_emissions,
         net_yields,
     })
+}
+
+/// Reject a new *type* even when no deposit exists. Testing the actual
+/// map here would itself signal a hidden deposit through forecast availability.
+fn check_projection(
+    rules: &CompiledRules,
+    before: &GameState,
+    w: &c6_state::WorldMut<'_>,
+    actor: PlayerId,
+    checked: &mut usize,
+) -> Option<bool> {
+    let changes = w.pending_changes().entries();
+    let mut moved = false;
+    for delta in &changes[*checked..] {
+        match delta {
+            Delta::GameplayRngAccessed | Delta::MapRngAccessed | Delta::PolicyRngAccessed => {
+                return None;
+            }
+            Delta::UnitSpawned { .. }
+            | Delta::UnitRemoved { .. }
+            | Delta::UnitMoved { .. }
+            | Delta::FullRebuild => moved = true,
+            _ => {}
+        }
+    }
+    *checked = changes.len();
+    let prior = before.players().get(actor)?.resource_knowledge();
+    let now = w.state().players().get(actor)?.resource_knowledge();
+    if rules
+        .resources
+        .iter()
+        .any(|d| !prior.sees_resource(d) && now.sees_resource(d))
+    {
+        return None;
+    }
+    Some(moved)
 }

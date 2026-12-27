@@ -125,3 +125,83 @@ fn unused_points_and_projects_join_the_same_balances_before_rounding() {
     assert_eq!(p.faith_precise(), 100 * CENT);
     assert_eq!(p.income_fractions.faith, 0);
 }
+
+#[test]
+fn forecast_samples_castles_culture_and_god_king_tax_before_theology_retires_it() {
+    let (r, i) = stock_rules();
+    let mut s = start();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = w.state().players().get(QIN).unwrap().capital;
+    let center = w.state().cities().get(city).unwrap().plot;
+    let ring = w.state().board().geometry().neighbors_raw(center);
+    let wall = r
+        .improvements
+        .iter()
+        .find(|d| d.key == "great_wall")
+        .unwrap()
+        .kind;
+    for plot in [ring[0], ring[1]] {
+        w.set_improvement(plot, wall);
+    }
+    w.edit_city(city, |c| {
+        c.worked_plots = vec![ring[0]];
+        c.siphoned_gold = 2;
+    });
+    let theology = r.policy(i.god_king).obsolete_civic.unwrap();
+    let mut p = w.player_mut(QIN).unwrap();
+    p.insert_tech(i.masonry);
+    p.insert_tech(i.construction);
+    p.insert_civic(i.c_code_of_laws);
+    p.set_current_tech(Some(i.castles));
+    p.set_current_civic(Some(theology));
+    p.set_science_overflow(100000);
+    p.set_culture_overflow(100000);
+    *p.active_policies_mut() = vec![i.discipline, i.god_king];
+    drop(p);
+    let mut sim = restore(&s);
+    let v = PlayerView::from_simulator(&sim, QIN).unwrap();
+    let initial = v.income_q8();
+    let forecast = v.power_forecast(None).unwrap();
+    assert_eq!(sim.state(), &s);
+    let opening = &forecast.opening;
+    assert_eq!(opening.technologies, [i.castles]);
+    assert_eq!(opening.civics, [theology]);
+    assert_eq!(opening.active_policies, [i.discipline]);
+    assert_eq!(opening.tax.siphoned, 200);
+    assert_eq!(forecast.gold_budget.siphoned, 0);
+    assert_eq!(forecast.opening_income_q8.science, initial.science);
+    assert!(forecast.opening_income_q8.culture > initial.culture);
+    assert!(forecast.opening_income_q8.faith < initial.faith);
+    assert!(opening.tax.income > forecast.gold_budget.income);
+    sim.execute(ROME, Command::EndTurn).unwrap();
+    let sim = restore(sim.state());
+    let v = PlayerView::from_simulator(&sim, QIN).unwrap();
+    let p = v.player();
+    assert_eq!(p.active_policies, opening.active_policies);
+    assert_eq!(p.gold_precise(), opening.gold_precise);
+    assert_eq!(p.faith_precise(), opening.faith_precise);
+    assert_eq!(v.gold_budget(), forecast.gold_budget);
+    assert_eq!(v.city_power(city).unwrap(), forecast.cities[0]);
+}
+
+#[test]
+fn forecasting_bronze_working_never_reports_a_hidden_iron_deposit() {
+    let (r, i) = stock_rules();
+    let mut s = start();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = w.state().players().get(QIN).unwrap().capital;
+    let tile = w.state().cities().get(city).unwrap().plot;
+    let mut p = w.player_mut(QIN).unwrap();
+    p.set_current_tech(r.resource(i.iron).reveal_tech);
+    p.set_science_overflow(100000);
+    drop(p);
+    for kind in [i.iron, c6_core::ResourceKind::NONE] {
+        w.set_resource(tile, kind);
+        let sim = restore(w.state());
+        let v = PlayerView::from_simulator(&sim, QIN).unwrap();
+        assert!(v.power_forecast(None).is_none());
+        assert_eq!(sim.state(), w.state());
+    }
+}
