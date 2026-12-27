@@ -47,6 +47,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         let cmd = if a != ROME && a != QIN {
             npc.choose_from_simulator(&sim, &mut rng)
         } else {
+            npc.observe_major(&v);
             let cmd = orders(&sim, &v, &mut acted).unwrap_or_else(|| {
                 if v.iter_obligations().next().is_some() {
                     policy[a.index()].choose_command(&v, &mut rng)
@@ -55,6 +56,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                 }
             });
             if cmd == Command::EndTurn {
+                npc.finish_major(&v);
                 acted.clear()
             }
             cmd
@@ -269,12 +271,12 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         };
     }
     if rome && launch_site.is_some() {
-        // New research can unlock a launch mid-grant. Switch immediately
-        // and let the other campuses keep working on the next unlock.
+        // Start a newly unlocked launch even if Rome is training a trader
+        // or building campus infrastructure. Keep an active launch intact.
         if v.own_city(capital)?
             .queue
             .first()
-            .is_some_and(|o| matches!(o.item, Project(k) if r.project(k).space.is_none()))
+            .is_some_and(|o| !matches!(o.item, Project(k) if r.project(k).space.is_some()))
             && let Some(item) = v
                 .producible_items(capital)
                 .into_iter()
@@ -285,9 +287,16 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
                 item,
             }));
         }
+    }
+    // Let new cities grow before switching their farms to specialist jobs.
+    if rome {
         for (city, c) in v.owned_cities() {
             let focus = c6_state::CitizenFocus::Science;
-            if city != capital && c.citizen_focus != focus && c.has_building(i.university) {
+            if city != capital
+                && c.population >= 7
+                && c.citizen_focus != focus
+                && c.has_building(i.university)
+            {
                 return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
             }
         }
@@ -450,7 +459,7 @@ fn cards(v: &PlayerView) -> Command {
 }
 
 // Rome builds the Spaceport. Its neighbors supply settlers, traders and
-// Royal Society builders while archers defend the first three cities.
+// Royal Society builders while archers defend the settlements.
 fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<Command> {
     let p = v.player();
     let i = v.stock_ids();
@@ -467,7 +476,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             .count();
     // Hold the settlement corridor even after the original escorts fall.
     let needs_guard = rome
-        && p.cities.iter().take(3).any(|&id| id == city)
+        && !p.has_tech(r.building(i.factory).prereq_tech.unwrap())
         && !v.owned_units().any(|(_, u)| {
             r.unit(u.kind).class == c6_rules::UnitClass::Ranged
                 && v.distance(u.plot, town.plot) <= 1
@@ -502,7 +511,9 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         District { kind, .. }
             if kind == i.government_plaza && rome && p.cities.get(1) == Some(&city) =>
         {
-            840
+            // Build the Ancestral Hall early enough to supply expansion
+            // cities with a builder on founding.
+            865
         }
         Building(k)
             if matches!(
@@ -510,7 +521,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
                 "gov_wide" | "gov_citystates" | "gov_science"
             ) =>
         {
-            845
+            865
         }
         Unit(k) if k == i.trader && city == capital && p.cities.len() >= 2 => 855,
         Building(k) if k == i.monument => 920,
