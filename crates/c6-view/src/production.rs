@@ -680,70 +680,8 @@ impl<'a> PlayerView<'a> {
 
     /// Project the building's own yield, prior to specialist reassignment.
     pub fn building_output(&self, city: CityId, kind: c6_core::BuildingKind) -> Option<Yields> {
-        use c6_rules::{
-            Channel::*, DistrictCopy, DistrictRole, ModifierOp, Predicate, TargetKind::City,
-        };
-        use c6_sim::modifiers::{self, EvalContext};
-        let c = self
-            .state
-            .cities()
-            .get(city)
-            .filter(|c| c.owner == self.actor)?;
-        let b = self.rules.buildings.get(kind.index())?;
-        let mut y = b.yields;
-        let mut ctx = EvalContext::for_city(self.actor, city);
-        let flat = |channel, ctx: &EvalContext| {
-            modifiers::sum_i32(self.rules, self.state, City, channel, ctx)
-        };
-        let local = modifiers::sum_yields(self.rules, self.state, City, LocalYieldPercent, &ctx);
-        let pct =
-            flat(YieldPercent, &ctx) + economy::amenity_modifiers(self.city_net_amenities(city)?).1;
-        let role = self.rules.district(b.district).role;
-        if let Some(d) = c
-            .districts
-            .iter()
-            .filter_map(|&id| self.own_district(id))
-            .find(|d| d.completed && self.rules.district(d.kind).role == role)
-        {
-            ctx.plot = Some(d.plot);
-            let adj = self
-                .district_site_yields(d.kind, d.plot)?
-                .scale_percent(flat(DistrictAdjacencyPercent, &ctx));
-            let mut bonus = Yields::ZERO;
-            match b.district_copy.as_ref() {
-                Some(DistrictCopy::ScienceToFaith) => bonus.faith = adj.science,
-                Some(DistrictCopy::GoldToProduction) => bonus.production = adj.gold,
-                Some(DistrictCopy::ProductionToProduction) => bonus.production = adj.production,
-                None => {}
-            }
-            ctx.adjacency = match role {
-                DistrictRole::Campus => adj.science,
-                DistrictRole::HolySite => adj.faith,
-                DistrictRole::CommercialHub => adj.gold,
-                DistrictRole::TheaterSquare => adj.culture,
-                _ => 0,
-            } / 100;
-            y = y.scale_percent(flat(BuildingYieldPercent, &ctx));
-            y += bonus;
-        }
-        for m in &b.modifiers {
-            if m.channel == YieldFlat
-                && m.target == City
-                && (m.predicate == Predicate::Always
-                    || (m.predicate == Predicate::CityPowered && c.fully_powered(self.rules)))
-                && let ModifierOp::AddYields(extra) = m.op
-            {
-                y += extra;
-            }
-        }
-        let apply = |n: i32, m: i32| n * (100 + m).max(0) / 100;
-        y.food = apply(y.food, local.food);
-        y.production = apply(y.production, pct + local.production);
-        y.gold = apply(y.gold, pct + local.gold);
-        y.culture = apply(y.culture, pct + local.culture);
-        y.faith = apply(y.faith, pct + local.faith);
-        y.science = apply(y.science, pct + local.science);
-        Some(y)
+        self.own_city(city)?;
+        economy::building_output(self.rules, self.state, city, kind)
     }
 
     pub fn iter_city_projects(&self, city: CityId) -> impl Iterator<Item = ProductionItem> + '_ {

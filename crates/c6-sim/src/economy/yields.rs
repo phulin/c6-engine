@@ -7,6 +7,9 @@ use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::GameState;
 
+mod buildings;
+pub use buildings::building_output;
+
 pub const CITY_WORK_RADIUS: u32 = 3;
 
 /// Base yields of a single plot (in hundredths).
@@ -62,6 +65,7 @@ fn tile<const NATURAL: bool>(
     // applies once even when both tiles of one wonder are neighbors.
     let terrain_yields = y;
     let mut doubled = false;
+    let mut adjacent = Yields::ZERO;
     if let Some(site) = b.landmark(plot) {
         y = site.yields;
         if let Some((era, bonus)) = site.era_yields
@@ -104,7 +108,7 @@ fn tile<const NATURAL: bool>(
                 y += terrain_yields;
                 doubled = true;
             }
-            y += w.adjacent;
+            adjacent += w.adjacent;
         }
         if !NATURAL
             && let Some(k) = b.improvement(n)
@@ -114,23 +118,26 @@ fn tile<const NATURAL: bool>(
             && let Some(p) = b.owner(plot).and_then(|id| state.players().get(id))
         {
             // Each intact line modifies adjacent plots of its owner, across city borders.
-            y.faith += 100;
+            adjacent.faith += 100;
             if b.resource(plot)
                 .is_some_and(|k| state.sees_resource(p, rules.resource(k)))
             {
-                y.faith += 100;
+                adjacent.faith += 100;
             }
             if b.terrain(plot) == c6_rules::Terrain::Desert && p.has_civic(food) {
-                y.food += 100;
+                adjacent.food += 100;
             }
             if !b.is_hills(plot) && p.has_tech(production) {
-                y.production += 100;
+                adjacent.production += 100;
             }
         }
         // XP2 evaluates each adjacent district independently. The receiving
         // tile can belong to a different city of the same player. Only
         // pillaging the source building itself suppresses this bonus.
-        if unimproved && let Some(d) = b.district(n).and_then(|id| state.districts().get(id)) {
+        if !NATURAL
+            && unimproved
+            && let Some(d) = b.district(n).and_then(|id| state.districts().get(id))
+        {
             let rows = &rules.district(d.kind).adjacent_appeal_yields;
             if !rows.is_empty()
                 && let Some(source) = state.cities().get(d.city)
@@ -142,7 +149,7 @@ fn tile<const NATURAL: bool>(
                             crate::progression::parks::appeal(rules, state, plot)
                         });
                         if (row.minimum..=row.maximum).contains(&value) {
-                            y += row.yields;
+                            adjacent += row.yields;
                         }
                     }
                 }
@@ -191,6 +198,12 @@ fn tile<const NATURAL: bool>(
             y.gold += 100 * crate::progression::parks::appeal(rules, state, plot);
         }
     }
+    // XP2 raises the developed terrain, feature and resource yields to the
+    // center minimum before adjacent features, plot effects and drought.
+    if !NATURAL && state.city_at_plot(plot).is_some() {
+        y = center_minimum(y);
+    }
+    y += adjacent;
     if !NATURAL && crate::progression::parks::forestry(state, plot) {
         y.gold += 200;
     }
@@ -215,7 +228,7 @@ pub fn city_center_yields(
     plot: PlotId,
     owner: PlayerId,
 ) -> Yields {
-    center_minimum(plot_yields(rules, state, plot, Some(owner)))
+    plot_yields(rules, state, plot, Some(owner))
 }
 fn center_minimum(mut y: Yields) -> Yields {
     if y.food < 200 {
@@ -558,7 +571,7 @@ pub(super) fn opening_for_workers(
     let city_id = city.id;
     let (rules, state) = batch.snapshot();
     let output = |p| prepared_plot(rules, state, p, city.owner, sources);
-    let mut y = center_minimum(output(city.plot));
+    let mut y = output(city.plot);
 
     for &plot in &city.territory {
         if let Some(kind) = state.board().wonder(plot) {
@@ -607,53 +620,21 @@ pub(super) fn opening_for_workers(
                 Channel::DistrictAdjacencyPercent,
                 &ctx,
             );
-            let mut adj =
-                super::district_adjacency_yields(rules, state, d.kind, d.plot).scale_percent(pct);
+            let raw = super::district_adjacency_yields(rules, state, d.kind, d.plot);
+            let mut adj = raw.scale_percent(pct);
             specialties += i32::from(rules.district(d.kind).specialty);
             let role = rules.district(d.kind).role;
             use c6_rules::DistrictRole::*;
-            ctx.adjacency = match role {
-                Campus => adj.science,
-                CommercialHub => adj.gold,
-                TheaterSquare => adj.culture,
-                HolySite => adj.faith,
-                _ => 0,
-            } / 100;
-            if matches!(role, Campus | CommercialHub | TheaterSquare | HolySite) {
-                let boost = modifiers::sum_i32(
-                    rules,
-                    state,
-                    TargetKind::City,
-                    Channel::BuildingYieldPercent,
-                    &ctx,
-                );
-                if boost != 0 {
-                    for bi in city
-                        .buildings
-                        .iter_ones()
-                        .filter(|&i| !city.pillaged_buildings.contains(i))
-                    {
-                        let b = &rules.buildings[bi];
-                        if rules.district(b.district).role != role {
-                            continue;
-                        }
-                        let mut base = b.yields;
-                        if city.fully_powered(rules) {
-                            for m in &b.modifiers {
-                                if m.predicate == c6_rules::Predicate::CityPowered
-                                    && let c6_rules::ModifierOp::AddYields(v) = m.op
-                                {
-                                    base += v;
-                                }
-                            }
-                        }
-                        match role {
-                            Campus => y.science += base.science * boost / 100,
-                            CommercialHub => y.gold += base.gold * boost / 100,
-                            TheaterSquare => y.culture += base.culture * boost / 100,
-                            HolySite => y.faith += base.faith * boost / 100,
-                            _ => {}
-                        }
+            let boost = buildings::policy_percent(rules, state, ctx, role, raw);
+            if boost != 0 {
+                for bi in city
+                    .buildings
+                    .iter_ones()
+                    .filter(|&i| !city.pillaged_buildings.contains(i))
+                {
+                    let b = &rules.buildings[bi];
+                    if rules.district(b.district).role == role {
+                        y += buildings::policy_bonus(rules, state, &ctx, b, boost);
                     }
                 }
             }

@@ -568,6 +568,8 @@ fn trained_unit_xp_and_ordu_movement_follow_stock_ability_tags_and_survive_pilla
     }
 }
 
+#[path = "buildings/duel.rs"]
+mod duel;
 #[path = "buildings/formations.rs"]
 mod formations;
 

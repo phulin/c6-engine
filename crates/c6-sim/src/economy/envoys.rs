@@ -52,6 +52,58 @@ impl Schedule {
         schedule
     }
 
+    fn grant(
+        &self,
+        r: &CompiledRules,
+        flat: &mut Yields,
+        production: Option<Category>,
+        category: Category,
+        tier: usize,
+    ) {
+        let (idx, amount) = if r.content.ethiopia {
+            let base = tier.max(1);
+            (
+                base - 1,
+                base as i32 * if category == Trade { 2 } else { 1 },
+            )
+        } else {
+            if tier == 3 {
+                return;
+            }
+            (tier, if category == Trade && tier == 0 { 4 } else { 2 })
+        };
+        add(
+            flat,
+            category,
+            production,
+            100 * amount * self.thresholds[category as usize][idx],
+        );
+    }
+    pub(super) fn building(
+        &self,
+        r: &CompiledRules,
+        def: &c6_rules::BuildingDef,
+        production: Option<Category>,
+    ) -> Yields {
+        let mut flat = Yields::ZERO;
+        let mut apply = |category, tier| self.grant(r, &mut flat, production, category, tier);
+        match def.replaces.map_or(def, |k| r.building(k)).envoy {
+            Some(EnvoyBuilding::Category(category, tier)) => apply(category, tier.into()),
+            Some(EnvoyBuilding::Consulate) => {
+                for category in Category::ALL {
+                    apply(category, 2)
+                }
+            }
+            Some(EnvoyBuilding::Chancery) => {
+                for category in Category::ALL {
+                    apply(category, 3)
+                }
+            }
+            None => {}
+        }
+        flat
+    }
+
     /// Return base yield (hundredths) and additive yield percentage points.
     pub(crate) fn yields(
         &self,
@@ -75,29 +127,9 @@ impl Schedule {
         };
         let mut flat = Yields::ZERO;
         let mut percent = Yields::ZERO;
-        let mut apply = |category: Category, tier: usize| {
-            let (idx, amount) = if r.content.ethiopia {
-                let base = tier.max(1);
-                (
-                    base - 1,
-                    base as i32 * if category == Trade { 2 } else { 1 },
-                )
-            } else {
-                if tier == 3 {
-                    return;
-                }
-                (tier, if category == Trade && tier == 0 { 4 } else { 2 })
-            };
-            add(
-                &mut flat,
-                category,
-                production,
-                100 * amount * self.thresholds[category as usize][idx],
-            );
-        };
         if capital == c.id {
             for category in Category::ALL {
-                apply(category, 0)
+                self.grant(r, &mut flat, production, category, 0)
             }
         }
         for bi in c
@@ -106,20 +138,7 @@ impl Schedule {
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
             let def = &r.buildings[bi];
-            match def.replaces.map_or(def, |k| r.building(k)).envoy {
-                Some(EnvoyBuilding::Category(category, tier)) => apply(category, tier.into()),
-                Some(EnvoyBuilding::Consulate) => {
-                    for category in Category::ALL {
-                        apply(category, 2)
-                    }
-                }
-                Some(EnvoyBuilding::Chancery) => {
-                    for category in Category::ALL {
-                        apply(category, 3)
-                    }
-                }
-                None => {}
-            }
+            flat += self.building(r, def, production);
         }
         if let Some(host) = self.kilwa {
             for category in Category::ALL {
