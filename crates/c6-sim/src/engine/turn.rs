@@ -699,6 +699,13 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
             );
+            // Trade activation precedes city production and unit operations.
+            // A trader completed or returned this turn misses this refresh.
+            economy::trade::refresh_itineraries(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
             self.publish_claim(events);
@@ -820,13 +827,6 @@ impl Simulator {
             self.publish_sight();
         }
 
-        if player_kind != PlayerKind::Barbarian {
-            economy::trade::refresh_itineraries(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-            );
-        }
         if human {
             self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);

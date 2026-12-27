@@ -19,9 +19,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
                     (other != id && p.kind == c6_state::PlayerKind::Major).then_some(other)
                 })
                 .collect();
-            for other in others {
-                crate::economy::trade::cancel_routes_between(w, id, other);
-            }
+            w.cancel_trade_pairs(id, &others);
         }
         Target::Arms(id) => {
             if winner.support {

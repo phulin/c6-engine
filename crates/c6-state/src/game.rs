@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 156;
+pub const SNAPSHOT_VERSION: u32 = 157;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -204,9 +204,9 @@ pub struct GameState {
     pub(crate) veteran_names: Vec<(UnitId, String)>,
     pub(crate) unit_grants: Vec<crate::UnitGrants>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
-    /// Directed trade paths persist after expiry and failed itinerary
-    /// updates. An active route carries its own path instead of an entry here.
-    pub(crate) inactive_itineraries: Vec<crate::entities::Itinerary>,
+    /// Directed edges in creation order, including failed idle searches.
+    /// An active route holds its path until the edge becomes idle again.
+    pub(crate) trade_edges: Vec<crate::entities::Itinerary>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheon_founder: Option<PlayerId>,
     pub(crate) pantheons_claimed: BitMask64,
@@ -322,7 +322,7 @@ impl GameState {
             veteran_names: Vec::new(),
             unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),
-            inactive_itineraries: Vec::new(),
+            trade_edges: Vec::new(),
             religions: EntityStore::new(),
             pantheon_founder: None,
             pantheons_claimed: BitMask64::EMPTY,

@@ -1,0 +1,256 @@
+//! Reciprocal traffic in the seed-one Duel. The ballot must distinguish
+//! the routes it recalls from the fresh orders it prohibits.
+use super::*;
+use c6_state::congress::{Issue, Resolution, Target, Vote};
+
+fn dispatch(w: &mut WorldMut<'_>, from: CityId, to: CityId) -> UnitId {
+    let (r, ids) = stock_rules();
+    let c = w.state().cities().get(from).unwrap();
+    let (actor, plot) = (c.owner, c.plot);
+    let trader = spawn_unit(r, w, actor, ids.trader, plot, None);
+    let route = trade::prepare_route(r, w.state(), actor, trader, to).unwrap();
+    trade::apply_establish_route(r, ids, w, route);
+    trader
+}
+
+#[test]
+fn treaty_recalls_both_major_directions_but_blocks_only_fresh_minor_orders() {
+    let (r, _) = stock_rules();
+    let (mut s, home, port, _, spare) = crossing();
+    let minor = PlayerId::new(2);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let market = capital(w.state(), minor);
+    let domestic = found(&mut w, ROME, 32);
+    w.set_met(ROME, minor);
+    for actor in [ROME, CHINA, minor] {
+        w.player_mut(actor).unwrap().set_trade_capacity(4);
+        w.player_mut(actor)
+            .unwrap()
+            .insert_tech(r.trader_embark_tech.unwrap());
+        visibility::survey_world(r, &mut w, actor);
+    }
+    let incoming = dispatch(&mut w, port, home);
+    let outgoing = dispatch(&mut w, home, port);
+    let from_minor = dispatch(&mut w, market, home);
+    let to_minor = dispatch(&mut w, home, market);
+    let local = dispatch(&mut w, home, domestic);
+    let paths = [(home, port), (port, home)]
+        .map(|(a, b)| w.state().trade_itinerary(a, b).unwrap().to_vec());
+    let visibility = |s: &GameState| {
+        [
+            diplomacy::intelligence::visibility(r, s, ROME, CHINA),
+            diplomacy::intelligence::visibility(r, s, CHINA, ROME),
+        ]
+    };
+    let old = visibility(w.state());
+    let minor_income = trade::city_trade_route_yields(r, w.state(), market);
+    w.edit_congress(|session| {
+        session.agenda = vec![Issue::TradeTreaty];
+        for actor in [ROME, CHINA] {
+            session.ballots.push((
+                actor,
+                Vote {
+                    choice: Resolution {
+                        target: Target::Trade(ROME),
+                        support: false,
+                    },
+                    votes: 1,
+                },
+            ));
+        }
+    });
+    let mut s = checkpoint(w.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    diplomacy::congress::resolve(r, &mut w, &mut vec![]);
+    let s = w.state();
+    assert_eq!(s.congress().outcome(Target::Trade(ROME)), Some(false));
+    assert_eq!(s.trade_routes().len(), 3);
+    for trader in [local, to_minor, from_minor] {
+        assert!(trade::is_active_trader(s, trader));
+    }
+    assert_eq!(trade::city_trade_route_yields(r, s, market), minor_income);
+    assert_eq!(trade::city_trade_route_yields(r, s, port), Yields::ZERO);
+    assert_eq!(
+        s.cities().get(port).unwrap().foreign_routes_passing_through,
+        0
+    );
+    assert_eq!(
+        s.cities().get(home).unwrap().foreign_routes_passing_through,
+        1
+    );
+    assert_eq!(visibility(s).map(|v| v + 1), old);
+    assert!(s.arrival_order(outgoing) < s.arrival_order(incoming));
+    for ((a, b), (trader, path)) in [(home, port), (port, home)]
+        .into_iter()
+        .zip([outgoing, incoming].into_iter().zip(paths))
+    {
+        assert_eq!(s.trade_itinerary(a, b), Some(path.as_slice()));
+        let u = s.units().get(trader).unwrap();
+        assert_eq!(u.plot, path[0]);
+        assert!(u.movement.is_zero() && !u.embarked);
+    }
+    w.remove_unit(from_minor);
+    w.remove_unit(to_minor);
+    let center = w.state().cities().get(market).unwrap().plot;
+    let new_minor = spawn_unit(r, &mut w, minor, stock_rules().1.trader, center, None);
+    for (actor, trader, to) in [
+        (minor, new_minor, home),
+        (ROME, spare, market),
+        (ROME, spare, port),
+    ] {
+        assert_eq!(
+            trade::prepare_route(r, w.state(), actor, trader, to).unwrap_err(),
+            "international trade prohibited by Congress"
+        );
+    }
+    w.remove_unit(local);
+    assert!(trade::prepare_route(r, w.state(), ROME, spare, domestic).is_ok());
+    w.edit_congress(|c| c.resolutions.clear());
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, spare, port);
+    assert_eq!(sim.state().units().get(spare).unwrap().plot, row(38));
+}
+
+#[test]
+fn capture_and_raze_recall_roman_roads_in_edge_order_before_idle_traders() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), ROME);
+    survey(&mut w, (32..=37).map(row));
+    let colony = found(&mut w, ROME, 32);
+    w.player_mut(ROME).unwrap().set_trade_capacity(2);
+    visibility::survey_world(r, &mut w, ROME);
+    let inbound = dispatch(&mut w, home, colony);
+    let outbound = dispatch(&mut w, colony, home);
+    let idle = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    w.set_war(ROME, CHINA, true);
+    let saved = checkpoint(w.state()).snapshot();
+    for raze in [false, true] {
+        let mut s = saved.clone();
+        let mut w = s.world_mut(&mut log);
+        if raze {
+            lifecycle::ownership::remove(r, &mut w, colony);
+        } else {
+            capture(&mut w, colony, CHINA);
+        }
+        let sim = checkpoint(w.state());
+        let s = sim.state();
+        assert_eq!(
+            s.cities().get(colony).map(|c| c.owner),
+            (!raze).then_some(CHINA)
+        );
+        assert!(s.trade_routes().is_empty());
+        for (a, b) in [(home, colony), (colony, home)] {
+            assert!(s.trade_itinerary(a, b).is_none());
+        }
+        for trader in [outbound, inbound] {
+            let u = s.units().get(trader).unwrap();
+            assert_eq!(u.plot, row(37));
+            assert!(u.movement.is_zero());
+        }
+        // Rome's road reserved the outbound edge before either dispatch.
+        assert!(s.arrival_order(outbound) < s.arrival_order(inbound));
+        // Combat clears the district's trade layer before transfer. Direct
+        // destruction instead displaces its idle Traders after the recalls.
+        if raze {
+            let u = s.units().get(idle).unwrap();
+            assert!(u.movement.is_zero());
+            assert_eq!(u.plot, row(37));
+            assert!(s.arrival_order(inbound) < s.arrival_order(idle));
+        } else {
+            assert!(s.units().get(idle).is_none());
+        }
+        sim.runtime().verify_matches_rebuild(s).unwrap();
+    }
+}
+
+#[test]
+fn damaged_capacity_keeps_the_food_supply_until_plunder_reopens_starvation() {
+    use c6_rules::{GovernorKind::Magnus, GovernorPromotion::SurplusLogistics};
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    survey(&mut w, (32..=37).map(row));
+    let origin = found(&mut w, ROME, 32);
+    let capital = capital(w.state(), ROME);
+    w.edit_governors(ROME, |gov, posts| {
+        posts[Magnus as usize] = capital;
+        gov.earned[Magnus as usize] = 1 | SurplusLogistics.bit();
+        gov.sites.push((Magnus, capital, 5));
+    });
+    w.edit_city(origin, |c| {
+        c.population = 2;
+        c.worked_plots.clear();
+    });
+    w.add_city_building(origin, ids.market);
+    w.set_war(ROME, CHINA, true);
+    let trader = dispatch(&mut w, origin, capital);
+    let raid = w.state().units().get(trader).unwrap().plot;
+    let unit = spawn_unit(r, &mut w, CHINA, ids.warrior, raid, None);
+    w.set_active_player(CHINA);
+    assert_eq!(trade::trade_capacity(r, w.state(), ROME), 1);
+    w.pillage_building(origin, ids.market);
+    assert_eq!(trade::trade_capacity(r, w.state(), ROME), 0);
+    let loyalty = |s: &GameState| {
+        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), origin)
+    };
+    let supplied = loyalty(w.state());
+    assert!(trade::city_trade_route_yields(r, w.state(), origin).food >= 200);
+    let mut sim = checkpoint(w.state());
+    sim.execute(
+        CHINA,
+        Command::Combat(CombatOrder::PlunderTradeRoute { unit }),
+    )
+    .unwrap();
+    let s = sim.state();
+    assert!(s.units().get(trader).is_none());
+    assert!(s.trade_routes().is_empty());
+    assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
+    assert_eq!(loyalty(s), supplied - 4 * 256);
+    assert!(s.trade_itinerary(origin, capital).is_some());
+}
+
+#[test]
+fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_redispatch() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    survey(&mut w, (32..=37).map(row));
+    let home = capital(w.state(), ROME);
+    let colony = found(&mut w, ROME, 32);
+    w.player_mut(ROME).unwrap().set_trade_capacity(2);
+    let out = dispatch(&mut w, home, colony);
+    let back = dispatch(&mut w, colony, home);
+    let path = w.state().trade_itinerary(home, colony).unwrap().to_vec();
+    let crossing = row(36);
+    w.move_unit(back, crossing);
+    let idle = spawn_unit(r, &mut w, ROME, ids.trader, crossing, None);
+    w.set_route(crossing, RouteTier::None);
+    crate::movement::borders::submerging(r, &mut w, crossing);
+    w.set_terrain(crossing, c6_rules::Terrain::Coast, false);
+    assert!(w.state().trade_routes().is_empty());
+    for (id, x) in [(out, 37), (back, 32), (idle, 37)] {
+        let trader = w.state().units().get(id).unwrap();
+        assert_eq!(trader.plot, row(x));
+        assert!(trader.movement.is_zero());
+        assert!(trade::legal_destinations(r, w.state(), ROME, id).is_empty());
+    }
+    // The stored edge remains valid even when an idle search would now
+    // have to detour. MoveTo places the unit directly on the old path.
+    let mut restored = checkpoint(w.state()).snapshot();
+    let mut w = restored.world_mut(&mut log);
+    w.edit_unit(out, |u| u.movement = u.movement_start);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, out, colony);
+    let s = sim.state();
+    assert_eq!(s.trade_itinerary(home, colony), Some(path.as_slice()));
+    let u = s.units().get(out).unwrap();
+    assert_eq!(u.plot, crossing);
+    assert!(!u.embarked && u.movement.is_zero());
+    assert_eq!(s.board().route(crossing), RouteTier::None);
+}

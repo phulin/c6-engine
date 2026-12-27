@@ -441,17 +441,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         self.expel_city_spies(city_id);
-        let routes: Vec<_> = self
-            .state
-            .trade_routes
-            .iter()
-            .filter(|(_, r)| r.origin == city_id || r.destination == city_id)
-            .map(|(id, _)| id)
-            .collect();
-        for id in routes {
-            self.cancel_trade_route(id);
-        }
-        self.forget_city_itineraries(city_id);
+        self.cancel_city_trade(city_id);
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {

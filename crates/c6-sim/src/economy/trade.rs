@@ -4,7 +4,7 @@
 mod income;
 mod path;
 mod travel;
-use c6_core::{CityId, PlayerId, PlotId, TradeRouteId, UnitId};
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
 pub use travel::settle_routes;
@@ -241,19 +241,7 @@ pub fn prepare_route(
 
 /// Cancel any active trade routes between two players who just entered war.
 pub fn cancel_routes_between(world: &mut WorldMut<'_>, a: PlayerId, b: PlayerId) {
-    let to_remove: Vec<TradeRouteId> = world
-        .state()
-        .trade_routes()
-        .iter()
-        .filter(|(_, r)| {
-            let dest_owner = world.state().cities().get(r.destination).map(|c| c.owner);
-            (r.owner == a && dest_owner == Some(b)) || (r.owner == b && dest_owner == Some(a))
-        })
-        .map(|(id, _)| id)
-        .collect();
-    for id in to_remove {
-        world.cancel_trade_route(id);
-    }
+    world.cancel_trade_pairs(a, &[b]);
 }
 
 /// The AOE_TRADER_REQUIREMENTS aura covers four hexes, with immunity
@@ -293,17 +281,23 @@ pub(crate) fn protected(
 
 /// PlunderTrader values both ends of the route. Truncate to whole gold
 /// before applying plunder modifiers and again when crediting the treasury.
-pub(crate) fn plunder_gold(
+pub(crate) fn plunder(
     rules: &CompiledRules,
-    state: &GameState,
+    world: &mut WorldMut<'_>,
     unit: &c6_state::Unit,
     trader: UnitId,
 ) -> i32 {
     let mut gold = 50;
-    if let Some((_, route)) = state
+    // The route ends before the reward and delayed death. A plundered
+    // trader is never recalled and its directed itinerary remains usable.
+    let id = world
+        .state()
         .trade_routes()
         .iter()
-        .find(|(_, r)| r.trader_unit == trader)
+        .find_map(|(id, r)| (r.trader_unit == trader).then_some(id));
+    let removed = id.and_then(|id| world.remove_trade_route(id));
+    let state = world.state();
+    if let Some(route) = removed
         && let (Some(origin), Some(destination)) = (
             state.cities().get(route.origin),
             state.cities().get(route.destination),

@@ -1,7 +1,7 @@
 //! A Trader advances once when dispatched and once per later activation.
 //! The era minimum is checked on returning home, even if the era changed en route.
 use super::path::Search;
-use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
+use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
 use c6_rules::{CompiledRules, Era};
 use c6_state::{StandingOrder, TradeRoute, WorldMut};
 
@@ -63,9 +63,8 @@ pub(crate) fn annex(
     };
     let g = state.board().geometry();
     let closest = owner
-        .cities
-        .iter()
-        .filter_map(|&id| {
+        .cities_in_slot_order()
+        .filter_map(|id| {
             let city = state.cities().get(id)?;
             let distance = g.distance(city.plot, plot);
             (distance <= u32::from(radius)).then_some((id, distance))
@@ -164,28 +163,41 @@ pub(crate) fn refresh_itineraries(
                 {
                     continue;
                 }
-                if let Some(c) = s.cities().get(dest)
-                    && search.fresh(dest, start, c.plot).is_ok()
-                {
-                    replacements.push((dest, search.take_path()));
+                if let Some(c) = s.cities().get(dest) {
+                    let path = search
+                        .fresh(dest, start, c.plot)
+                        .ok()
+                        .map(|_| search.take_path());
+                    replacements.push((dest, path));
                 }
             }
         }
         for (destination, path) in replacements {
-            world.remember_itinerary(origin, destination, path);
+            world.refresh_trade_edge(origin, destination, path);
         }
     }
 }
 
 pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    for i in 0..world.state().trade_routes().slot_count() {
-        let id = TradeRouteId::from_index(i);
+    // Queued operations run by unit, independently of the graph's edge
+    // order and the order in which routes were dispatched.
+    let state = world.state();
+    let Some(owner) = state.players().get(actor) else {
+        return;
+    };
+    let mut routes: Vec<_> = state
+        .trade_routes()
+        .iter()
+        .filter_map(|(id, route)| (route.owner == actor).then_some(id))
+        .collect();
+    routes.sort_by_cached_key(|&id| {
+        let trader = state.trade_routes().get(id).unwrap().trader_unit;
+        owner.units_in_slot_order().position(|unit| unit == trader)
+    });
+    for id in routes {
         let Some(r) = world.state().trade_routes().get(id) else {
             continue;
         };
-        if r.owner != actor {
-            continue;
-        }
         if r.path.is_empty() && resume(world, rules, id).is_none() {
             world.cancel_trade_route(id);
             continue;
@@ -225,11 +237,13 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 .is_some_and(|p| super::path::water_allowed(rules, state, p)));
     let earliest = minimum(state.game_speed(), state.world_era()) + 1;
     let remaining = step.max(earliest).div_ceil(cycle) * cycle - step;
+    let fortification = crate::movement::placement::fortification(rules, state, to);
     world.move_unit(trader, to);
     world.edit_unit(trader, |u| {
         u.movement = MovementPoints::ZERO;
         u.exit_cost = MovementPoints::ZERO;
         u.has_moved = true;
+        u.fortified_turns = fortification;
         u.acted_this_turn = true;
         u.embarked = embarked;
         u.standing_order = StandingOrder::None;

@@ -513,3 +513,28 @@ fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh(
         blocked.validate(C, &command).unwrap();
     }
 }
+
+#[test]
+fn replacement_trader_in_the_first_slot_dispatches_before_an_older_recruit() {
+    let ids = stock_rules().1;
+    let (sim, (first, second, dest)) = scenario(MINOR, |w| {
+        let dest = found(w, A, 2);
+        found(w, B, 21);
+        found(w, C, 9);
+        activate(w, 1);
+        spawn(w, C, ids.warrior, 3);
+        let retired = spawn(w, C, ids.trader, 9);
+        let second = spawn(w, C, ids.trader, 9);
+        w.remove_unit(retired);
+        (spawn(w, C, ids.trader, 9), second, dest)
+    });
+    assert!(second < first);
+    let cmd = choose(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader: first,
+            destination: dest
+        })
+    );
+}

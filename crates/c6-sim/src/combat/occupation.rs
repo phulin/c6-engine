@@ -137,7 +137,7 @@ impl Action {
                     });
                 }
                 Self::Plunder => {
-                    let gold = trade::plunder_gold(r, w.state(), &unit, other);
+                    let gold = trade::plunder(r, w, &unit, other);
                     if let Some(mut p) = w.player_mut(actor) {
                         p.change_gold(100 * i64::from(gold));
                     }

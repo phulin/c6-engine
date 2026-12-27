@@ -647,3 +647,5 @@ fn disband_respects_an_uninterruptible_trade_operation() {
     );
     assert!(sim.execute(A, cmd).is_err());
 }
+#[path = "trade/recall.rs"]
+mod recall;

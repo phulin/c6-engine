@@ -205,8 +205,13 @@ impl Trade {
     /// The list of units is stable until the Upgrade phase. No purchase
     /// or production completion occurs between Trader commands.
     pub(super) fn dispatch(&self, v: &PlayerView<'_>, cursor: &mut usize) -> Option<UnitOrder> {
-        while let Some(&trader) = v.player().units.get(*cursor) {
-            *cursor += 1;
+        // GetMyUnits walks the recycled owner slots, including holes left
+        // by delayed destruction. Resume from the next slot after dispatch.
+        while let Some((slot, member)) = v.player().next_unit_instance(*cursor) {
+            *cursor = slot + 1;
+            let c6_state::UnitInstance::Unit(trader) = member else {
+                continue;
+            };
             let Some(origin) = v.idle_trader_origin(trader) else {
                 continue;
             };

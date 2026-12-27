@@ -2,7 +2,7 @@
 //! searches revealed locations by distance, without charging movement.
 use super::{borders, infrastructure, profile::Member};
 use c6_core::EntityId;
-use c6_core::{BitSet, MovementPoints, PlotId, UnitId};
+use c6_core::{BitSet, PlotId, UnitId};
 use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
@@ -155,25 +155,7 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
         w.cancel_trade_route(key);
         return;
     }
-    let u = s.units().get(id).unwrap();
-    let Some(owner) = s.players().get(u.owner) else {
-        return;
-    };
-    let nearest = owner
-        .cities_in_slot_order()
-        .filter_map(|k| s.cities().get(k))
-        .map(|c| c.plot)
-        .min_by_key(|&to| s.board().geometry().distance(u.plot, to));
-    if let Some(to) = nearest.filter(|&to| to != u.plot) {
-        super::orders::clear(w, id, true);
-        w.move_unit(id, to);
-        w.edit_unit(id, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.exit_cost = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-            u.embarked = false;
-        });
-    }
+    w.relocate_trader(id, None);
 }
 
 /// Return the best revealed alternative. A territory callback can veto
