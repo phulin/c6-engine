@@ -164,6 +164,30 @@ impl WorldMut<'_> {
         }
     }
 
+    /// PlayerDefeated clears the prison but never calls RemoveOffMapSpy.
+    /// Keep the capacity charge independent of the replacement unit.
+    pub fn strand_spy_record(&mut self, player: PlayerId, index: usize) {
+        let p = self.state.players.get_mut(player).unwrap();
+        let agent = p.espionage.spies[index].unwrap();
+        debug_assert!(agent.captured_by.is_some());
+        p.espionage.stranded.push(agent.citizen);
+        self.deltas.push(Delta::EspionageChanged { player });
+    }
+
+    pub fn remove_stranded_records(
+        &mut self,
+        player: PlayerId,
+        citizen: crate::intelligence::CitizenId,
+    ) {
+        let p = self.state.players.get_mut(player).unwrap();
+        let records = &mut p.espionage.stranded;
+        let before = records.len();
+        records.retain(|&name| name != Some(citizen));
+        if records.len() != before {
+            self.deltas.push(Delta::EspionageChanged { player });
+        }
+    }
+
     pub fn edit_spies(
         &mut self,
         player: PlayerId,

@@ -318,12 +318,9 @@ pub fn iter_obligations<'a>(
                 )
         });
     let escapes = major.into_iter().flat_map(|p| {
-        p.espionage
-            .spies
-            .iter()
-            .enumerate()
-            .filter(|(_, agent)| agent.as_ref().is_some_and(|s| s.escape.is_some()))
-            .map(|(i, _)| Obligation::EscapeSpy(i as u16))
+        p.spies_in_slot_order()
+            .filter(|(_, agent)| agent.escape.is_some())
+            .map(|(i, _)| Obligation::EscapeSpy(i))
     });
     let votes = voter
         .into_iter()

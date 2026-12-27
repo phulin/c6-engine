@@ -52,7 +52,6 @@ pub(super) fn attached(t: &Terms, id: CityId) -> bool {
 }
 
 fn outgoing(
-    r: &CompiledRules,
     s: &GameState,
     t: &Terms,
     from: PlayerId,
@@ -64,15 +63,13 @@ fn outgoing(
             return Err("invalid or duplicate city exchange");
         }
     }
+    // Captive::IsValid checks the jailer's list. A capital is only
+    // required when enacting the item, after any city transfers.
+    let recipient = s.players().get(to).unwrap();
     for (i, &spy) in p.captives.iter().enumerate() {
-        if p.captives[..i].contains(&spy)
-            || s.cities()
-                .get(s.players().get(to).unwrap().capital)
-                .is_none()
-        {
-            return Err("duplicate captive or no capital for return");
+        if p.captives[..i].contains(&spy) || !recipient.captives_held_by(from).any(|id| id == spy) {
+            return Err("invalid or duplicate captive");
         }
-        espionage::validate(r, s, from, espionage::Order::Release { owner: to, spy })?;
     }
     let player = s.players().get(from).unwrap();
     p.works
@@ -173,8 +170,8 @@ impl Plan {
     ) -> Result<Self, &'static str> {
         let mut plan = Self::default();
         let t = &d.terms;
-        let give = outgoing(r, s, t, d.from, d.to, &t.give)?;
-        let take = outgoing(r, s, t, d.to, d.from, &t.request)?;
+        let give = outgoing(s, t, d.from, d.to, &t.give)?;
+        let take = outgoing(s, t, d.to, d.from, &t.request)?;
         plan.receive(r, s, t, d.to, &give, &take, false)?;
         plan.receive(r, s, t, d.from, &take, &give, true)?;
         Ok(plan)
@@ -211,14 +208,10 @@ impl Plan {
                 super::conquest::exchange(r, w, city, from, to);
             }
             for spy in p.captives.drain(..) {
-                espionage::apply(
-                    r,
-                    ids,
-                    w,
-                    from,
-                    espionage::Order::Release { owner: to, spy },
-                    events,
-                );
+                let release = espionage::Order::Release { owner: to, spy };
+                if espionage::validate(r, w.state(), from, release).is_ok() {
+                    espionage::apply(r, ids, w, from, release, events);
+                }
             }
             p.works.clear();
         }

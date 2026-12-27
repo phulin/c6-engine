@@ -79,10 +79,8 @@ fn listener(
 ) -> Option<&c6_state::espionage::Spy> {
     s.players()
         .get(observer)?
-        .espionage
-        .spies
-        .iter()
-        .flatten()
+        .spies_in_slot_order()
+        .map(|(_, spy)| spy)
         .find(|spy| {
             spy.station.is_some_and(|station| {
                 station.owner == target

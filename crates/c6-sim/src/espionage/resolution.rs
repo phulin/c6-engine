@@ -54,12 +54,8 @@ pub(super) fn result(
     };
     // GetCounterSpy takes the first eligible guard in the defender's
     // live unit list. A returning guard need not own its old slot.
-    let counter = defender.unit_instances().find_map(|member| {
-        let c6_state::UnitInstance::Spy(i) = member else {
-            return None;
-        };
+    let counter = defender.spies_in_slot_order().find_map(|(i, &agent)| {
         let index = usize::from(i);
-        let agent = defender.espionage.spies[index]?;
         let at = agent.station?;
         let assignment = at.assignment?;
         let post = super::placement::guard_plot(state, at.city, assignment.mission)?;

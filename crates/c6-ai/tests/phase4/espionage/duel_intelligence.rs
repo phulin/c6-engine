@@ -363,3 +363,6 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
 
 #[path = "duel_intelligence/unit_activation.rs"]
 mod unit_activation;
+
+#[path = "duel_intelligence/prisoners.rs"]
+mod prisoners;

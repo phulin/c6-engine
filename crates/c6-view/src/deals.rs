@@ -244,17 +244,7 @@ impl PlayerView<'_> {
             .flat_map(|c| &c.works)
             .filter_map(|w| w.identity())
             .collect();
-        let captives = recipient
-            .espionage
-            .spies
-            .iter()
-            .enumerate()
-            .filter_map(|(i, spy)| {
-                (spy.as_ref()?.captured_by == Some(from)
-                    && self.state.cities().get(recipient.capital).is_some())
-                .then_some(i as u16)
-            })
-            .collect();
+        let captives = recipient.captives_held_by(from).collect();
         Some(DealAssets {
             cities,
             works,

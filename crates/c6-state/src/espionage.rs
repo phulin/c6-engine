@@ -84,10 +84,18 @@ pub struct Espionage {
     pub(crate) armies: Vec<ArmyReport>,
     pub(crate) contacts: Vec<CombatContact>,
     pub spies: Vec<Option<Spy>>,
+    /// Indefinite off-map records left behind by player destruction.
+    /// Only a later captive exchange of the same citizen clears these.
+    pub(crate) stranded: Vec<Option<crate::intelligence::CitizenId>>,
     pub(crate) sources: Vec<(PlayerId, CityId, u32)>,
 }
 
 impl Espionage {
+    /// BuildQueue counts both units and the entire off-map list.
+    pub fn occupied_slots(&self) -> usize {
+        self.spies.iter().flatten().count() + self.stranded.len()
+    }
+
     pub fn missions(&self) -> &[MissionRecord] {
         &self.missions
     }

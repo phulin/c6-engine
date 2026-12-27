@@ -370,7 +370,14 @@ pub(crate) fn apply(
                     });
             });
         }
-        Order::Release { owner, spy } => return_captive(rules, world, owner, usize::from(spy)),
+        Order::Release { owner, spy } => {
+            let index = usize::from(spy);
+            let agent = world.state().players().get(owner).unwrap().espionage.spies[index].unwrap();
+            return_captive(rules, world, owner, index);
+            if let Some(name) = agent.citizen {
+                world.remove_stranded_records(owner, name);
+            }
+        }
     }
 }
 
@@ -505,21 +512,15 @@ pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, ac
     else {
         return;
     };
-    for index in 0..world
+    let eligible: Vec<_> = world
         .state()
         .players()
         .get(actor)
         .unwrap()
-        .espionage
-        .spies
-        .len()
-    {
-        let Some(spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
-            continue;
-        };
-        if !spy.on_map() || spy.choices.count() != 0 {
-            continue;
-        }
+        .spies_in_slot_order()
+        .filter_map(|(i, spy)| (spy.choices.count() == 0).then_some(usize::from(i)))
+        .collect();
+    for index in eligible {
         let choices = progression::choices::spy(rules, world, actor, kind);
         world.edit_spies(actor, |agents| {
             agents[index].as_mut().unwrap().choices = choices
@@ -556,30 +557,33 @@ pub(crate) fn defeated(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated
             continue;
         };
         if owner == defeated {
-            if p.espionage.spies.iter().any(Option::is_some) {
-                // Travel is stored in the off-map return queue, separate
-                // from both the destroyed units and the prison records.
-                world.edit_spies(owner, |spies| {
-                    for entry in spies {
-                        let traveling = entry
-                            .and_then(|spy| spy.station)
-                            .and_then(|s| s.assignment)
-                            .is_some_and(|job| job.mission == Mission::Travel);
-                        if !traveling {
-                            *entry = None;
-                        }
-                    }
-                });
+            // OnPlayerDestroyed drops the prison entries abroad. Both
+            // travelers and indefinite off-map records survive revival.
+            let prisoners: Vec<_> = p
+                .off_map_spies()
+                .iter()
+                .copied()
+                .filter(|&i| {
+                    p.espionage.spies[usize::from(i)].is_some_and(|s| s.captured_by.is_some())
+                })
+                .collect();
+            for i in prisoners {
+                world.strand_spy_record(owner, usize::from(i));
             }
+            world.edit_spies(owner, |spies| {
+                for entry in spies {
+                    if entry.is_some_and(|s| s.on_map() || s.captured_by.is_some()) {
+                        *entry = None;
+                    }
+                }
+            });
             continue;
         }
         let can_return = p.alive && p.capital.is_some();
-        for i in 0..p.espionage.spies.len() {
-            if !world.state().players().get(owner).unwrap().espionage.spies[i]
-                .is_some_and(|spy| spy.captured_by == Some(defeated))
-            {
-                continue;
-            }
+        let prisoners: Vec<_> = p.captives_held_by(defeated).collect();
+        for id in prisoners {
+            let i = usize::from(id);
+            world.strand_spy_record(owner, i);
             if can_return {
                 return_captive(rules, world, owner, i);
             } else {
@@ -665,13 +669,15 @@ pub(crate) fn return_spies(
             continue;
         }
         changed = true;
-        restore_promotions(rules, world, actor, spy);
         if !valid {
             let capital = world
                 .state()
                 .players()
                 .get(actor)
                 .map_or(CityId::NONE, |p| p.capital);
+            if capital.is_some() {
+                restore_promotions(rules, world, actor, spy);
+            }
             spy.station = Some(Station {
                 city: capital,
                 owner: actor,
@@ -682,6 +688,7 @@ pub(crate) fn return_spies(
             });
             continue;
         }
+        restore_promotions(rules, world, actor, spy);
         s.assignment = None;
         spy.station = Some(s);
         world.edit_spies(actor, |agents| agents[index] = Some(spy));

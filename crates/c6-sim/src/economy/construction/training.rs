@@ -79,7 +79,7 @@ pub(super) fn check(
                         .is_some_and(|order| order.item.unit() == Some(kind))
             })
             .count();
-        if training + player.espionage.spies.iter().flatten().count()
+        if training + player.espionage.occupied_slots()
             >= crate::espionage::capacity(rules, state, player)
         {
             return Err("no available spy slot");

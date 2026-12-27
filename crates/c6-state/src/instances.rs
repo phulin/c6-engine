@@ -136,6 +136,21 @@ impl Player {
         })
     }
 
+    pub fn spies_in_slot_order(&self) -> impl Iterator<Item = (u16, &crate::espionage::Spy)> + '_ {
+        self.unit_instances().filter_map(|member| match member {
+            UnitInstance::Spy(i) => Some((i, self.espionage.spies[usize::from(i)].as_ref()?)),
+            UnitInstance::Unit(_) => None,
+        })
+    }
+
+    /// Capture appends the same agent to the jailer's prison and the
+    /// owner's off-map queue, so filtering the latter gives prison order.
+    pub fn captives_held_by(&self, jailer: PlayerId) -> impl Iterator<Item = u16> + '_ {
+        self.off_map_spies().iter().copied().filter(move |&i| {
+            self.espionage.spies[usize::from(i)].is_some_and(|s| s.captured_by == Some(jailer))
+        })
+    }
+
     pub fn units_in_slot_order(&self) -> impl Iterator<Item = UnitId> + '_ {
         self.unit_instances().filter_map(|member| match member {
             UnitInstance::Unit(id) => Some(id),
