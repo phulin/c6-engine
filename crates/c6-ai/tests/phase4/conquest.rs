@@ -295,10 +295,13 @@ fn taking_the_final_major_city_charges_met_observers_and_cedes_earlier_occupatio
         (city, prior, spawn(w, A, stock_rules().1.warrior, 7))
     });
     attack(&mut sim, unit, 8);
-    resolve(&mut sim, city, Choice::Keep);
     assert!(!sim.state().players().get(B).unwrap().alive);
     assert!(!sim.state().is_at_war(B, A));
-    assert_eq!(points(&sim, C), 90 + 17);
+    assert!(!sim.state().is_at_war(C, B));
+    assert_eq!(points(&sim, C), 17);
+    // The observer is at peace by the time the last-city signal fires.
+    resolve(&mut sim, city, Choice::Keep);
+    assert_eq!(points(&sim, C), 150 + 17);
     for id in [city, prior] {
         assert!(!sim.state().cities().get(id).unwrap().occupied);
     }

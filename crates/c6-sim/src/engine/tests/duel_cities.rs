@@ -176,7 +176,9 @@ fn capture(w: &mut WorldMut<'_>, id: CityId, owner: PlayerId) {
         combat::apply_unit_attack(r, w, &rt, plan).city_captured,
         Some(id)
     );
-    lifecycle::ownership::resolve(r, w, id, CaptureDisposition::Keep);
+    if w.state().pending_capture().is_some() {
+        lifecycle::ownership::resolve(r, w, id, CaptureDisposition::Keep);
+    }
 }
 
 #[test]
@@ -254,6 +256,11 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 120);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
     capture(&mut w, id, CHINA);
+    assert!(w.state().pending_capture().is_none());
+    assert_eq!(
+        w.state().players().get(CHINA).unwrap().city_captured_turn,
+        None
+    );
     let c = w.state().cities().get(id).unwrap();
     assert!(!c.occupied && !c.has_building(ids.palace));
     assert_eq!(

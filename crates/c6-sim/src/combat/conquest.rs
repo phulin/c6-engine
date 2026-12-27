@@ -37,6 +37,10 @@ pub(super) fn take_city(
     let c = w.state().cities().get(city)?;
     let plot = c.plot;
     let previous_owner = c.owner;
+    let prior = c.owner_before_occupation.unwrap_or(previous_owner);
+    // The option count uses the pre-transfer predecessor, before the
+    // attacker replaces a peacetime predecessor with the immediate loser.
+    let automatic_return = prior == owner && c.original_owner == owner;
     let predecessor = if c.occupied {
         c.owner_before_occupation.unwrap_or(previous_owner)
     } else {
@@ -66,10 +70,13 @@ pub(super) fn take_city(
         );
         let percent = if retained == 0 { 75 } else { retained };
         ownership::transfer(rules, w, city, owner, 50);
-        w.set_pending_capture(Some(PendingCapture {
-            city,
-            previous_owner,
-        }));
+        w.check_occupation_claim(owner, prior);
+        if !automatic_return {
+            w.set_pending_capture(Some(PendingCapture {
+                city,
+                previous_owner,
+            }));
+        }
         crate::progression::religion::benefits::change(rules, w, city, |c| {
             c.owner_before_occupation = Some(predecessor);
             c.hp = c.max_hp - c.max_hp / 2;

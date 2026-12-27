@@ -167,6 +167,7 @@ fn transfer_with_identity(
     economy::stockpile::remove_front(rules, world, city);
     let first_acquisition = !world.state().ever_had_city(recipient);
     world.transfer_city(city, recipient);
+    super::victory::city_acquired(world);
     let center = world.state().cities().get(city).unwrap().plot;
     movement::placement::lost_trade_center(rules, world, old, center);
     movement::borders::center(rules, world, center);
@@ -187,6 +188,7 @@ fn transfer_with_identity(
         // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
         // transfer. The territory and surviving buildings are restored
         // separately, without the former owner's progress or assignments.
+        c.siphoned_gold = 0;
         c.food_stored = 0;
         c.food_fraction = 0;
         c.culture_stored = 0;

@@ -254,8 +254,8 @@ pub fn apply_found_city(
     city_id
 }
 
-/// Capture decisions temporarily defer actual elimination, but XP2 charges
-/// the last-city penalty based on whether the prior owner survives the loss.
+/// PlayerDefaultDefeat checks the surviving cities before the captor
+/// decides whether to keep, raze or liberate the city.
 pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> bool {
     if !p.alive {
         return false;
@@ -316,6 +316,7 @@ pub(crate) fn defeats(
             crate::diplomacy::influence::destroyed(world, pid);
             world.edit_quests(|q| q.cancel_for(pid));
             world.forget_army(pid);
+            crate::espionage::defeated(world, pid);
             ownership::reset_occupation(world, pid, None);
             // OnPlayerDestroyed resets the war-change turn even for
             // peaceful pairs. A liberated player inherits that truce.

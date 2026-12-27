@@ -327,7 +327,9 @@ fn only_a_joint_partner_is_exempt_from_last_city_grievances() {
         .unwrap();
         assert!(!s.state().players().get(C).unwrap().alive);
         let d = s.state().diplomacy();
-        assert_eq!(d.get(A, B).grievances, if together { 0 } else { 90 });
+        // OnPlayerDestroyed ends the joiner's war before OnLastCityOccupied
+        // applies the war discount. Joint-war partners remain exempt.
+        assert_eq!(d.get(A, B).grievances, if together { 0 } else { 150 });
         assert_eq!(d.get(A, D).grievances, 150);
     }
 }

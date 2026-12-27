@@ -663,6 +663,57 @@ fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
     }
 }
 
+/// PlayerDefeated destroys spies on the map and OnPlayerDestroyed
+/// removes this player's captives from every foreign prison. Prisoners
+/// held by the defeated player return immediately, before a liberation
+/// can put their former jailer back into the game.
+pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
+    use c6_core::EntityId;
+    for slot in 0..world.state().players().slot_count() {
+        let owner = PlayerId::from_index(slot);
+        let Some(p) = world.state().players().get(owner) else {
+            continue;
+        };
+        if owner == defeated {
+            if p.espionage.spies.iter().any(Option::is_some) {
+                // Travel is stored in the off-map return queue, separate
+                // from both the destroyed units and the prison records.
+                world.edit_spies(owner, |spies| {
+                    for entry in spies {
+                        let traveling = entry
+                            .and_then(|spy| spy.station)
+                            .and_then(|s| s.assignment)
+                            .is_some_and(|job| job.mission == Mission::Travel);
+                        if !traveling {
+                            *entry = None;
+                        }
+                    }
+                });
+            }
+            continue;
+        }
+        let capital = p.capital;
+        let can_return = p.alive && capital.is_some();
+        for i in 0..p.espionage.spies.len() {
+            let Some(mut spy) = world.state().players().get(owner).unwrap().espionage.spies[i]
+                .filter(|spy| spy.captured_by == Some(defeated))
+            else {
+                continue;
+            };
+            if can_return {
+                restore_promotions(world, owner, spy);
+                spy.captured_by = None;
+                spy.station = Some(Station {
+                    city: capital,
+                    owner,
+                    assignment: None,
+                });
+            }
+            world.edit_spies(owner, |spies| spies[i] = can_return.then_some(spy));
+        }
+    }
+}
+
 fn offer_promotion(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -697,18 +748,6 @@ pub fn settle(
         else {
             continue;
         };
-        if let Some(jailer) = spy.captured_by
-            && !world.state().players().get(jailer).is_some_and(|p| p.alive)
-        {
-            restore_promotions(world, actor, spy);
-            world.edit_spies(actor, |agents| {
-                agents[index] = Some(Spy {
-                    captured_by: None,
-                    ..spy
-                })
-            });
-            continue;
-        }
         if spy.escape.is_some() {
             continue;
         }

@@ -142,10 +142,7 @@ pub(crate) fn activation_victory(
 /// Player destruction removes a rival from each opposing collection, so
 /// both comparisons can become satisfied between activations.
 pub(crate) fn action_victory(s: &GameState, lost_major: bool) -> Option<Victory> {
-    if s.victory().is_some()
-        || s.pending_capture().is_some()
-        || s.phase() == c6_state::Phase::Finished
-    {
+    if s.victory().is_some() || s.phase() == c6_state::Phase::Finished {
         return None;
     }
     if let Some(v) = s.pending_victory() {
@@ -163,6 +160,20 @@ pub(crate) fn action_victory(s: &GameState, lost_major: bool) -> Option<Victory>
             crate::progression::religion::evaluate_religious_victory(s),
         ],
     )
+}
+
+/// The transferred city dispatches OnCityBuilt before population and
+/// religion are restored. A satisfied TeamDominationVictory is permanent,
+/// even if the subsequent disposition gives the capital away.
+pub(super) fn city_acquired(world: &mut c6_state::WorldMut<'_>) {
+    let s = world.state();
+    if s.victory_options().domination
+        && s.victory().is_none()
+        && s.pending_victory().is_none()
+        && let Some(v) = conquest(s)
+    {
+        world.claim_victory(v);
+    }
 }
 
 fn conquest(s: &GameState) -> Option<Victory> {

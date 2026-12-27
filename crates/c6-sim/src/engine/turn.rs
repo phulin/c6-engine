@@ -59,9 +59,9 @@ impl Simulator {
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
         // 2. Defeat check (e.g. last city captured or last settler taken).
-        let defeated = if self.state.pending_capture().is_some() {
-            Vec::new()
-        } else {
+        // PlayerDefaultDefeat observes the outgoing city's delayed death
+        // even during transfer. The captor's disposition is a later order.
+        let defeated = {
             let mut world = self.state.world_mut(&mut self.deltas);
             lifecycle::reconcile_defeats(&self.rules, &mut world)
         };
@@ -128,7 +128,11 @@ impl Simulator {
 
         // 6. Victory check.
         if let Some(v) = lifecycle::action_victory(&self.state, lost_major) {
-            self.declare_victory(v, events);
+            if self.state.pending_capture().is_some() {
+                self.state.world_mut(&mut self.deltas).claim_victory(v);
+            } else {
+                self.declare_victory(v, events);
+            }
         } else if self.state.starting_majors() > 0
             && !self
                 .state

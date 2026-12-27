@@ -426,10 +426,13 @@ fn pending_capture_preserves_earlier_religious_claim_through_save_and_competing_
         w.set_war(A, B, true);
         (a, b, spawn(w, A, stock_rules().1.warrior, 7), f)
     });
-    attack(&mut sim, unit, 8);
+    // Deliver the conversion before OnCityBuilt claims the last capital.
     let mut s = sim.snapshot();
-    assert_eq!(s.pending_capture().unwrap().city, b);
     progression::religion::settle_passive_pressure(&mut s.world_mut(&mut DeltaLog::new()), B);
+    sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    attack(&mut sim, unit, 8);
+    let s = sim.snapshot();
+    assert_eq!(s.pending_capture().unwrap().city, b);
     assert_eq!(s.cities().get(a).unwrap().majority_religion(), Some(f));
     let claim = s.pending_victory().unwrap();
     assert_eq!((claim.winner, claim.kind), (B, VictoryKind::Religion));

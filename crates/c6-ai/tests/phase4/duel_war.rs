@@ -240,3 +240,6 @@ fn destruction_records_a_truce_for_the_returning_minor_even_with_noncombatants()
     }
     assert_eq!(sim.state().diplomacy().get(B, C).weariness, 2030);
 }
+
+#[path = "duel_war/domination.rs"]
+mod domination;

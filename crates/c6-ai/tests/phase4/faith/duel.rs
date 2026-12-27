@@ -237,12 +237,16 @@ fn founding_with_an_enhancer_scores_two_beliefs_and_scripture_spreads_in_order()
 #[test]
 fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
     let ids = stock_rules().1;
-    for population in [1, 4] {
+    for (population, capital) in [(1, false), (4, false), (1, true), (4, true)] {
         let (mut sim, (target, unit, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
             let converted = found(w, A, 2);
             found(w, A, 19);
-            let target = found(w, B, 8);
-            let holy = found(w, B, 14);
+            let (target, holy) = if capital {
+                (found(w, B, 8), found(w, B, 14))
+            } else {
+                let holy = found(w, B, 14);
+                (found(w, B, 8), holy)
+            };
             let prophet = spawn(w, B, ids.great_prophet, 14);
             let faith = religion::apply_found_religion(
                 w,
@@ -273,7 +277,16 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
             c.followers(ReligionId::NONE),
             if population == 1 { 0 } else { 1 }
         );
-        assert_eq!(sim.state().pending_victory().is_some(), population == 4);
+        // City creation precedes the population change on transfer.
+        let expected = if capital {
+            Some((A, VictoryKind::Domination))
+        } else {
+            (population == 4).then_some((B, VictoryKind::Religion))
+        };
+        assert_eq!(
+            sim.state().pending_victory().map(|v| (v.winner, v.kind)),
+            expected
+        );
         let mut sim = resume(&sim, |_| {});
         sim.execute(
             A,
@@ -283,13 +296,6 @@ fn conquest_refreshes_the_religious_vote_only_when_followers_change() {
             }),
         )
         .unwrap();
-        assert_eq!(
-            sim.state().victory().map(|v| (v.winner, v.kind)),
-            Some(if population == 4 {
-                (B, VictoryKind::Religion)
-            } else {
-                (A, VictoryKind::Domination)
-            })
-        );
+        assert_eq!(sim.state().victory().map(|v| (v.winner, v.kind)), expected);
     }
 }

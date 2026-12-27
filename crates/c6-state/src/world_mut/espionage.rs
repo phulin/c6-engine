@@ -181,6 +181,16 @@ impl WorldMut<'_> {
 
     pub(super) fn expel_city_spies(&mut self, city: CityId) {
         self.displace_spies(|_, post| post.city == city);
+        // Native source records use the old owner's local city ID. Our
+        // stable ID must not revive them on recapture of the same plot.
+        for (player, p) in self.state.players.iter_mut() {
+            let sources = &mut p.espionage.sources;
+            let before = sources.len();
+            sources.retain(|&(_, site, _)| site != city);
+            if sources.len() != before {
+                self.deltas.push(Delta::EspionageChanged { player });
+            }
+        }
     }
     pub(super) fn expel_allied_spies(&mut self, a: PlayerId, b: PlayerId) {
         self.displace_spies(|id, post| {
