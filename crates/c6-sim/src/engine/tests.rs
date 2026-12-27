@@ -416,4 +416,5 @@ fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
     ));
 }
 
+mod duel_captives;
 mod duel_cities;

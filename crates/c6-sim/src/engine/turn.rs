@@ -58,8 +58,8 @@ impl Simulator {
         // 1. Sync spatial index from command deltas.
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
-        // 2. A city loss has already run defeat callbacks. Reconcile
-        // remaining losses (notably the last Settler), then report both.
+        // 2. City and Settler losses run callbacks during destruction.
+        // Reconcile raw state changes and publish each elimination once.
         let defeated =
             lifecycle::reconcile_defeats(&self.rules, &mut self.state.world_mut(&mut self.deltas));
         let mut eliminated = false;

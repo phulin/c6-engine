@@ -7,14 +7,20 @@ use c6_state::{
     espionage::{Assignment, Mission, Station},
 };
 
-pub(super) fn damage(w: &mut WorldMut<'_>, id: UnitId, base: i32, resistance: u8) {
+pub(super) fn damage(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: UnitId,
+    base: i32,
+    resistance: u8,
+) {
     let reduction = base * strength::damage_fraction_q8(i32::from(resistance)) / 256;
     let hits = (base - reduction).max(0) as i16;
     if hits == 0 {
         return;
     }
     if w.state().units().get(id).is_some_and(|u| u.hp <= hits) {
-        w.remove_unit(id);
+        crate::lifecycle::destroy_unit(rules, w, id);
     } else {
         w.edit_unit(id, |u| u.hp -= hits);
     }
@@ -193,7 +199,7 @@ pub(super) fn detonate(
         if def.is_combat() {
             victims.insert(u.owner.index());
         }
-        damage(w, id, 100, def.blast_resistance);
+        damage(rules, w, id, 100, def.blast_resistance);
     }
     spies(rules, w, actor, &plots);
     diplomacy::congress::emergency::hostile::nuclear(w, actor);

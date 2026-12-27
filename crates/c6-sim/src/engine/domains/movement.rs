@@ -520,7 +520,7 @@ impl Simulator {
         let mut w = self.state.world_mut(&mut self.deltas);
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
-                w.remove_unit(unit);
+                crate::lifecycle::destroy_unit(&self.rules, &mut w, unit);
                 events.push(GameEvent::UnitDisbanded {
                     player: actor,
                     unit,

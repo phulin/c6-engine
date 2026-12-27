@@ -307,6 +307,10 @@ fn units(
     let mut affected = None;
     let mut killed = 0;
     for (id, hp, owner) in targets {
+        // Losing a Settler can remove the rest of this seat's roster.
+        if w.state().units().get(id).is_none() {
+            continue;
+        }
         let mut damage = if civilians {
             hp
         } else {
@@ -335,7 +339,7 @@ fn units(
         }
         affected = Some(owner);
         if damage >= hp {
-            w.remove_unit(id);
+            crate::lifecycle::destroy_unit(r, w, id);
             killed += 1;
         } else {
             w.take_waypoints(id);

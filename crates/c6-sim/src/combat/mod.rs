@@ -754,7 +754,7 @@ pub fn apply_unit_attack(
                         advance_won = false;
                     }
                 } else {
-                    world.remove_unit(def_id);
+                    crate::lifecycle::destroy_unit(rules, world, def_id);
                 }
                 defender_killed = true;
             } else {

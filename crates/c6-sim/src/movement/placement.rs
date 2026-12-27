@@ -398,6 +398,15 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     true
 }
 
+/// A fresh unit has no map layer yet. IsValidLocation checks its domain,
+/// terrain and diplomatic access but cannot see defenders on another layer.
+pub(super) fn initial(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member) -> bool {
+    let b = s.board();
+    (b.is_passable_land(u.plot) || b.is_navigable_water(u.plot))
+        && (member.ocean || b.terrain(u.plot) != c6_rules::Terrain::Ocean)
+        && permitted(r, s, u, member, u.plot)
+}
+
 /// Direct placement checks the terrain and foreign defenders. Only the
 /// alternative search additionally excludes same-class friendly occupants.
 pub(super) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {

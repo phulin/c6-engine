@@ -293,7 +293,11 @@ impl Simulator {
         match plan {
             Plan::Delete(unit) => {
                 // A voluntary deletion grants neither salvage nor kill credit.
-                self.state.world_mut(&mut self.deltas).remove_unit(unit);
+                crate::lifecycle::destroy_unit(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                );
                 events.push(GameEvent::UnitDisbanded {
                     player: actor,
                     unit,

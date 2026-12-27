@@ -126,7 +126,7 @@ pub(super) fn civilian(
         u.standing_order = c6_state::StandingOrder::None;
     });
     let captive = movement::capture::resolve(r, w, rt, attacker, id, None);
-    let killed = captive.is_none() && w.state().units().get(id).is_none();
+    let killed = matches!(captive, movement::capture::Resolution::Killed);
     let to = order.target_plot;
     let mut claimed_village = false;
     if !rt

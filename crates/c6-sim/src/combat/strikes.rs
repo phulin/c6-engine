@@ -269,7 +269,7 @@ pub(crate) fn apply(
         );
         crate::progression::boosts::kill(rules, world, owner, None, Some(plan.target), true);
         crate::progression::ages::quests::kill(rules, world, owner, None, plan.target);
-        world.remove_unit(plan.target);
+        crate::lifecycle::destroy_unit(rules, world, plan.target);
     } else {
         crate::movement::orders::attacked(world, plan.target);
     }

@@ -66,7 +66,6 @@ pub fn apply_found_city(
 ) -> CityId {
     let colonization =
         crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
-    world.remove_unit(settler_id);
 
     let first_acquisition = !world.state().ever_had_city(actor);
     let is_first_city = world
@@ -216,6 +215,10 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    victory::city_acquired(world);
+    // FoundCity::Start consumes the founder after the city exists. Release
+    // its civilian slot before resolving the new city's unit grants.
+    destroy_unit(rules, world, settler_id);
     if new_continent
         && world
             .state()
@@ -273,7 +276,7 @@ pub(crate) fn survives(rules: &CompiledRules, state: &GameState, p: &c6_state::P
             state
                 .units()
                 .get(id)
-                .is_some_and(|u| rules.unit(u.kind).flags.can_found_city)
+                .is_some_and(|u| u.hp > 0 && rules.unit(u.kind).flags.can_found_city)
         })
 }
 
@@ -306,6 +309,25 @@ pub(crate) fn defeats(
     defeated
 }
 
+/// PlayerDefaultDefeat listens to destruction of the founding unit. Run
+/// the callbacks before creating any replacement or continuing the move.
+/// Raw WorldMut removal is also used during defeat cleanup itself.
+pub(crate) fn destroy_unit(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    id: UnitId,
+) -> Option<c6_state::Unit> {
+    let unit = world.remove_unit(id)?;
+    if rules.unit(unit.kind).flags.can_found_city
+        && let Some(p) = world.state().players().get(unit.owner)
+        && p.alive
+        && !survives(rules, world.state(), p)
+    {
+        lose_seat(rules, world, unit.owner, p.kind == PlayerKind::Major);
+    }
+    Some(unit)
+}
+
 /// Cities::Destroy marks the outgoing city for delayed death before
 /// destroying its components. It still belongs to this seat, but cannot
 /// prevent PlayerDefaultDefeat, including during a transfer.
@@ -314,13 +336,16 @@ pub(crate) fn losing_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city:
     let p = world.state().players().get(owner).unwrap();
     if p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState) && p.cities == [city]
     {
-        let major = p.kind == PlayerKind::Major;
-        eliminate(rules, world, owner);
-        // OnPlayerDestroyed runs while the old city still exists. Only
-        // living capital holders count, even if a minor will receive it.
-        if let Some(v) = victory::action_victory(world.state(), major) {
-            world.claim_victory(v);
-        }
+        lose_seat(rules, world, owner, p.kind == PlayerKind::Major);
+    }
+}
+
+fn lose_seat(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, major: bool) {
+    eliminate(rules, world, owner);
+    // OnPlayerDestroyed runs before a capture creates the new unit or
+    // transfers the old city. Only living capital holders count.
+    if let Some(v) = victory::action_victory(world.state(), major) {
+        world.claim_victory(v);
     }
 }
 

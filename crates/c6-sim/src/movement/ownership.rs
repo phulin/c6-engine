@@ -30,10 +30,7 @@ fn destination(
     // defender query therefore sees no occupants at the original location.
     // Alternative sites, in contrast, explicitly use the default layer.
     let excluded = |p| b.terrain(p) == c6_rules::Terrain::Ocean && !member.ocean;
-    if !excluded(u.plot)
-        && (b.is_passable_land(u.plot) || b.is_navigable_water(u.plot))
-        && placement::permitted(r, s, u, &member, u.plot)
-    {
+    if placement::initial(r, s, u, &member) {
         return Some(u.plot);
     }
     // A Great Person's AdjustUnitOwner validates only the original tile.
@@ -56,7 +53,7 @@ pub(crate) fn change(
     let pos = crate::combat::air::position(r, s, old);
     // Killing a carrier also removes paired aircraft. The caller may
     // encounter their IDs later in the frozen list of eligible units.
-    let old = w.remove_unit(id)?;
+    let old = crate::lifecycle::destroy_unit(r, w, id)?;
     let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
     let location = destination(r, w.state(), &replacement, original, source);
     if let Some(plot) = location {
@@ -72,7 +69,7 @@ pub(crate) fn change(
     // only a successful placement, after the saved state has been restored.
     crate::progression::creation_effects(r, w, new, source == Source::Levy);
     if location.is_none() {
-        w.remove_unit(new);
+        crate::lifecycle::destroy_unit(r, w, new);
         return None;
     }
     w.edit_unit(new, |u| {

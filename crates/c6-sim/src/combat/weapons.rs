@@ -171,7 +171,7 @@ pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pla
             .fallout(air::position(rules, world.state(), u))
             > 0
         {
-            blast::damage(world, id, 50, rules.unit(u.kind).fallout_resistance);
+            blast::damage(rules, world, id, 50, rules.unit(u.kind).fallout_resistance);
         }
     }
 }

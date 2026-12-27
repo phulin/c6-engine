@@ -64,7 +64,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         placement::alternate_for_member(r, s, first, plot, |p| cause.excludes(r, s, first, p))
     else {
         if cause.lethal() {
-            w.remove_unit(id);
+            crate::lifecycle::destroy_unit(r, w, id);
         }
         return;
     };

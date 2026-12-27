@@ -18,7 +18,7 @@ pub(crate) fn compatible(
     if a.escort.is_none() {
         return true;
     }
-    if a.plot != b.plot {
+    if a.plot != b.plot || b.hp <= 0 {
         return false;
     }
     let class = |id| r.unit(s.units().get(id).unwrap().kind).formation;
@@ -35,7 +35,7 @@ pub(crate) fn replace(
     captor: UnitId,
     captive: UnitId,
     placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
-) -> UnitId {
+) -> Option<UnitId> {
     replace_as(r, w, captor, captive, None, placed)
 }
 
@@ -48,13 +48,7 @@ pub(crate) fn convert(
     captive: UnitId,
     kind: c6_core::UnitKind,
 ) -> Option<UnitId> {
-    let id = replace_as(r, w, captor, captive, Some(kind), |_, _| {});
-    let u = w.state().units().get(id).unwrap();
-    if !super::placement::valid_at(r, w.state(), u, u.plot) {
-        w.remove_unit(id);
-        return None;
-    }
-    Some(id)
+    replace_as(r, w, captor, captive, Some(kind), |_, _| {})
 }
 
 fn replace_as(
@@ -64,8 +58,8 @@ fn replace_as(
     captive: UnitId,
     convert: Option<c6_core::UnitKind>,
     placed: impl FnOnce(&mut WorldMut<'_>, UnitId),
-) -> UnitId {
-    let previous = w.remove_unit(captive).expect("validated captive");
+) -> Option<UnitId> {
+    let previous = crate::lifecycle::destroy_unit(r, w, captive)?;
     let actor = w.state().units().get(captor).expect("validated captor");
     let (owner, tribe) = (actor.owner, actor.tribe);
     let id = crate::world::spawn_unit(
@@ -76,7 +70,19 @@ fn replace_as(
         previous.plot,
         tribe,
     );
+    // Player::Units::Create dispatches OnUnitCreated even if placement
+    // later fails. TryCaptureUnit deliberately overwrites original ownership
+    // with the immediate predecessor, including recovery from barbarians.
+    crate::progression::unit_created(r, w, id);
     w.record_capture(id, previous.owner);
+    let s = w.state();
+    let u = s.units().get(id).unwrap();
+    if !super::profile::Member::resolve(r, s, u)
+        .is_ok_and(|member| super::placement::initial(r, s, u, &member))
+    {
+        crate::lifecycle::destroy_unit(r, w, id);
+        return None;
+    }
     if r.unit(previous.kind).formation == c6_rules::FormationClass::Civilian
         && convert.is_none()
         && w.state()
@@ -103,7 +109,15 @@ fn replace_as(
         u.movement = MovementPoints::ZERO;
         u.acted_this_turn = true;
     });
-    id
+    Some(id)
+}
+
+/// A failed placement still reports a capture to AttackInto. Only a
+/// failed capture attempt gives the attacker a kill.
+pub(crate) enum Resolution {
+    Captured(Option<UnitId>),
+    Retreated,
+    Killed,
 }
 
 pub(crate) fn resolve(
@@ -113,19 +127,20 @@ pub(crate) fn resolve(
     captor: UnitId,
     captive: UnitId,
     offlimits: Option<CityId>,
-) -> Option<UnitId> {
-    let u = w.state().units().get(captive)?;
+) -> Resolution {
+    let u = w.state().units().get(captive).expect("live target");
     let def = r.unit(u.kind);
     if def.retreats_when_captured()
         && let Some(plan) = super::transfer::retreat_excluding(r, w.state(), rt, u, offlimits)
     {
         plan.apply(w);
+        Resolution::Retreated
     } else if def.flags.capturable_civilian && compatible(r, w.state(), captor, captive) {
-        return Some(replace(r, w, captor, captive, |_, _| {}));
+        Resolution::Captured(replace(r, w, captor, captive, |_, _| {}))
     } else {
-        w.remove_unit(captive);
+        crate::lifecycle::destroy_unit(r, w, captive);
+        Resolution::Killed
     }
-    None
 }
 
 pub(crate) fn clear(
@@ -166,7 +181,10 @@ pub(crate) fn clear(
         })
         .collect();
     for id in targets.into_iter().rev() {
-        if let Some(new) = resolve(r, w, rt, captor, id, None) {
+        // Elimination can have removed later occupants of the frozen list.
+        if w.state().units().get(id).is_some()
+            && let Resolution::Captured(Some(new)) = resolve(r, w, rt, captor, id, None)
+        {
             created.push(new);
         }
     }

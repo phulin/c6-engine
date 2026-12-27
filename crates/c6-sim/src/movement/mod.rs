@@ -590,9 +590,41 @@ pub fn apply_step(
             world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
         }
     }
-    move_and_spend(rules, world, plan);
+    let mut plan = plan;
+    let before = *world.state().units().get(plan.unit).unwrap();
+    enter_plot(rules, world, plan);
+    let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
+    // Formation::MoveTo tests control after capture. Losing the last
+    // Settler removes the entire defending army before this check.
+    if plan.triggers_zoc
+        && !is_in_enemy_zoc(
+            rules,
+            world.state(),
+            runtime,
+            plan.unit,
+            plan.to,
+            plan.next_embarked,
+        )
+    {
+        plan.triggers_zoc = false;
+        let step = StepCost {
+            cost: plan.cost,
+            triggers_zoc: false,
+            next_embarked: plan.next_embarked,
+        };
+        plan.exit_cost = transition_exit(
+            rules,
+            world.state(),
+            &before,
+            plan.to,
+            step,
+            before.movement,
+            plan.parked,
+        );
+    }
+    spend_move(rules, world, plan);
     let mut outcome = StepOutcome {
-        captured_civilians: capture::clear(rules, world, runtime, plan.unit, plan.to),
+        captured_civilians,
         ..Default::default()
     };
     outcome.cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
@@ -601,6 +633,11 @@ pub fn apply_step(
 }
 
 pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
+    enter_plot(rules, world, plan);
+    spend_move(rules, world, plan);
+}
+
+fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     let group = world.state().escort_group(plan.unit);
     world.move_formation(plan.unit, plan.to);
     for id in group.members() {
@@ -609,6 +646,10 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
         }
         crate::visibility::scout_discoveries(rules, world, id);
     }
+}
+
+fn spend_move(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
+    let group = world.state().escort_group(plan.unit);
     let arrival = world
         .state()
         .units()
