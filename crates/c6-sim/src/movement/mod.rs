@@ -750,11 +750,12 @@ pub(crate) fn melee_approach(
     viewer: &c6_state::Player,
     u: &c6_state::Unit,
     target: PlotId,
+    parked: bool,
 ) -> bool {
     let Some(dir) = s.board().geometry().direction_between(u.plot, target) else {
         return false;
     };
-    let Ok(member) = profile::Member::resolve(r, s, u) else {
+    let Some(member) = profile::Melee::new(r, s, u) else {
         return false;
     };
     member.can_attack(
@@ -762,6 +763,7 @@ pub(crate) fn melee_approach(
         navigation::observed_tile(r, s, viewer, target),
         dir as usize,
         u.embarked,
+        parked,
     )
 }
 

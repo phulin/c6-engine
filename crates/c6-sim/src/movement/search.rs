@@ -420,6 +420,14 @@ impl Query<'_> {
         {
             return;
         }
+        // Attacking is resolved before an ordinary step could detach a ship.
+        if split
+            && self.projection.is_some_and(|p| p.attack)
+            && self.goal == Some(to)
+            && (edge.guarded == Some(true) || edge.occupants.enemy(self.profile.formations))
+        {
+            return;
+        }
         let detached = SOLO || a.land_remaining.is_none() || split;
         let active = if !SOLO && detached {
             self.landing.as_deref().map_or(&self.profile, |v| &v.0)

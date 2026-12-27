@@ -1,0 +1,395 @@
+//! Command-only campaign on the README map. Both capitals settle in place.
+//! The route is a scenario objective, even before the expedition reveals China.
+use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
+use c6_core::{PlayerId, PlotId, Rng, UnitId};
+use c6_rules::{AttackMode, Leader};
+use c6_sim::{
+    CaptureDisposition, CityOrder, CombatOrder, Command, DiplomacyOrder, GameEvent, MatchConfig,
+    MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder, combat::CombatTarget,
+};
+use c6_state::{Phase, PlayerKind, ProductionItem, VictoryKind};
+use c6_view::PlayerView;
+
+const ROME: PlayerId = PlayerId::new(0);
+const QIN: PlayerId = PlayerId::new(1);
+
+fn issue(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+    let s = sim.state();
+    let actor = s.active_player();
+    let t = s.turn();
+
+    sim.execute(actor, cmd.clone())
+        .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"))
+        .events
+}
+
+fn view(sim: &Simulator) -> PlayerView<'_> {
+    PlayerView::from_simulator(sim, sim.state().active_player()).unwrap()
+}
+
+// Rome trains an expeditionary force. Qin builds up the capital and pursues
+// science. Use the standard driver for other prompts such as dedications.
+fn prepare(sim: &mut Simulator, rng: &mut Rng) {
+    let mut policy = HeuristicPolicy::new();
+    loop {
+        let v = view(sim);
+        let ids = v.stock_ids();
+        let rome = v.actor() == ROME;
+        let cmd = if v.player().capital.is_none() {
+            let settler = v
+                .owned_units()
+                .find(|(_, u)| u.kind == ids.settler)
+                .unwrap()
+                .0;
+            Command::Unit(UnitOrder::FoundCity {
+                settler,
+                name: if rome { "Rome" } else { "Chang'an" }.into(),
+            })
+        } else if let Some(o) = v.iter_obligations().next() {
+            match o {
+                Obligation::ChooseTech => {
+                    let tech = v
+                        .iter_available_techs()
+                        .min_by_key(|&t| {
+                            (if rome {
+                                [ids.animal_husbandry, ids.archery]
+                            } else {
+                                [ids.pottery, ids.writing]
+                            })
+                            .iter()
+                            .position(|&x| x == t)
+                            .unwrap_or(2)
+                        })
+                        .unwrap();
+                    Command::Progression(ProgressionOrder::ChooseTech { tech })
+                }
+                Obligation::ChooseCivic => {
+                    let civic = v
+                        .iter_available_civics()
+                        .min_by_key(|&c| {
+                            [ids.c_craftsmanship, ids.c_military_tradition]
+                                .iter()
+                                .position(|&x| x == c)
+                                .unwrap_or(2)
+                        })
+                        .unwrap();
+                    Command::Progression(ProgressionOrder::ChooseCivic { civic })
+                }
+                Obligation::ChooseProduction(city) => {
+                    let items = v.producible_items(city);
+                    let archers = v
+                        .owned_units()
+                        .filter(|(_, u)| u.kind == ids.archer)
+                        .count();
+                    let item = if rome {
+                        if archers < 3
+                            && v.owned_units()
+                                .filter(|(_, u)| u.kind == ids.warrior)
+                                .count()
+                                >= 5
+                            && items.contains(&ProductionItem::Unit(ids.archer))
+                        {
+                            ProductionItem::Unit(ids.archer)
+                        } else {
+                            ProductionItem::Unit(ids.warrior)
+                        }
+                    } else {
+                        items
+                            .into_iter()
+                            .min_by_key(|&i| match i {
+                                ProductionItem::Building(_) => 0,
+                                ProductionItem::District { kind, .. } if kind == ids.campus => 1,
+                                ProductionItem::Project(_) => 2,
+                                ProductionItem::Wonder { .. } => 3,
+                                ProductionItem::Unit(k) if k == ids.builder => 4,
+                                _ => 5,
+                            })
+                            .unwrap()
+                    };
+                    Command::City(CityOrder::SetProduction { city, item })
+                }
+                _ => policy.choose_command(&v, rng),
+            }
+        } else {
+            break;
+        };
+        issue(sim, cmd);
+    }
+}
+
+fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
+    let plot = a.target_plot;
+    let v = view(sim);
+    assert!(v.can_attack(unit, a.mode, plot));
+    let city = if let CombatTarget::City(id) = a.target {
+        let siege = v.visible_siege(plot).unwrap();
+        let district = sim.state().board().district(plot).unwrap();
+        let defender = PlayerView::from_simulator(sim, QIN).unwrap();
+        assert_eq!(defender.is_besieged(district), Some(siege));
+        assert!(
+            v.visible_city_defenses(id)
+                .any(|(p, strength, _)| p == plot && strength > 0)
+        );
+        assert!(a.forecast.defender_damage > 0 && a.forecast.defender_strength > 0);
+        assert_eq!(a.forecast.attacker_damage > 0, a.mode == AttackMode::Melee);
+        Some(id)
+    } else {
+        None
+    };
+    let events = issue(
+        sim,
+        Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: a.mode,
+            plot,
+        }),
+    );
+    let (damage, captured) = events
+        .iter()
+        .find_map(|event| match event {
+            GameEvent::CombatResolved {
+                attacker,
+                target_plot,
+                defender_damage,
+                city_captured,
+                ..
+            } if *attacker == unit && *target_plot == plot => {
+                Some((*defender_damage, *city_captured))
+            }
+            _ => None,
+        })
+        .unwrap();
+    if let Some(id) = city {
+        let s = sim.state();
+        let c = s.cities().get(id).unwrap();
+        if let Some(taken) = captured {
+            assert_eq!(taken, id);
+            assert_eq!(a.mode, AttackMode::Melee);
+            assert!(events.contains(&GameEvent::PlayerEliminated { player: QIN }));
+            assert_eq!(c.owner, ROME);
+            assert_eq!(s.units().get(unit).unwrap().plot, plot);
+            assert_eq!(s.pending_capture().unwrap().city, id);
+            assert_eq!(s.pending_victory().unwrap().kind, VictoryKind::Domination);
+            assert!(s.victory().is_none());
+            assert_eq!(
+                view(sim).legal_dispositions(id).collect::<Vec<_>>(),
+                [CaptureDisposition::Keep]
+            );
+            let events = issue(
+                sim,
+                Command::City(CityOrder::ResolveCapture {
+                    city: id,
+                    disposition: CaptureDisposition::Keep,
+                }),
+            );
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
+                    .count(),
+                1
+            );
+        } else {
+            assert_eq!(i32::from(c.hp), (i32::from(a.target_hp) - damage).max(0));
+            assert_eq!(c.owner, QIN);
+        }
+    }
+}
+
+fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
+    let v = view(sim);
+    let Some(u) = v.own_unit(unit) else { return };
+    if !(u.kind == v.stock_ids().warrior || u.kind == v.stock_ids().archer) || u.movement.is_zero()
+    {
+        return;
+    }
+    let d = v.distance(u.plot, target);
+
+    let promotion = v.iter_legal_promotions(unit).next();
+    if let Some(promotion) = promotion {
+        issue(
+            sim,
+            Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
+        );
+        return;
+    }
+    // Keep the cordon intact while wounded warriors recover. Commit to
+    // melee once the surrounding units have cut off garrison healing.
+    let siege = v.visible_siege(target) == Some(true);
+    if let Some(a) = v
+        .iter_legal_attacks(unit)
+        .filter(|a| {
+            a.target_plot != target && d > 1
+                || a.mode == AttackMode::Ranged
+                || siege && (u.hp > 50 || a.target_hp < 25)
+        })
+        .min_by_key(|a| (a.target_plot != target, a.target_hp))
+    {
+        strike(sim, unit, a);
+        return;
+    }
+    if d <= 1 || u.hp < 55 {
+        return;
+    }
+    // Cross the isthmus westward, then rally east of the objective. Leave
+    // route selection and any interrupts to the ordinary MoveTo operation.
+    let g = sim.state().board().geometry();
+    if d > 6 {
+        let destination = if g.coord(u.plot).x > 25 {
+            g.plot_at(22, 12).unwrap()
+        } else {
+            g.plot_at(13, 12).unwrap()
+        };
+        issue(
+            sim,
+            Command::Movement(MovementOrder::MoveTo { unit, destination }),
+        );
+        return;
+    }
+    let mut q = v.spatial_queries();
+    let mut goals = v.neighbors(target).to_vec();
+    if u.kind == v.stock_ids().archer {
+        goals = goals
+            .iter()
+            .flat_map(|&p| v.neighbors(p))
+            .filter(|&p| v.distance(p, target) == 2 && p != u.plot)
+            .collect();
+    }
+    goals.sort_by_key(|&p| v.distance(u.plot, p));
+    if !v.is_at_war(QIN) {
+        goals.insert(0, target);
+    }
+    for destination in goals {
+        if q.exploration_route(unit, destination, false, false)
+            .is_some()
+        {
+            issue(
+                sim,
+                Command::Movement(MovementOrder::MoveTo { unit, destination }),
+            );
+            return;
+        }
+    }
+}
+
+fn invade(sim: &mut Simulator, target: PlotId) {
+    if view(sim).can_declare_war(QIN) {
+        issue(
+            sim,
+            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: QIN }),
+        );
+    }
+    let v = view(sim);
+    let ids = v.stock_ids();
+    let city = v.player().capital;
+    let item = ProductionItem::Unit(ids.warrior);
+    if v.gold_purchase_cost(city, item)
+        .is_some_and(|g| v.player().gold >= g)
+    {
+        issue(sim, Command::City(CityOrder::PurchaseGold { city, item }));
+    }
+    let v = view(sim);
+    let mut army = v
+        .owned_units()
+        .map(|(id, u)| ((u.kind != ids.archer, v.distance(u.plot, target)), id))
+        .collect::<Vec<_>>();
+    army.sort_by_key(|x| x.0);
+    for (_, id) in army {
+        march(sim, id, target);
+        if sim.state().victory().is_some() {
+            break;
+        }
+    }
+}
+
+fn garrison(sim: &mut Simulator) {
+    let v = view(sim);
+    let city = v.owned_cities().next().unwrap().1;
+    let garrison = v
+        .owned_units()
+        .find(|(_, u)| u.kind == v.stock_ids().warrior && v.can_step(u.id, city.plot))
+        .map(|p| p.0);
+    let to = city.plot;
+    if let Some(unit) = garrison {
+        issue(sim, Command::Movement(MovementOrder::MoveUnit { unit, to }));
+    }
+}
+
+#[test]
+fn trajan_conquers_qin_from_the_default_duel_opening() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut npc = NpcDriver::new();
+    let mut rng = sim.state().rng().policy;
+    let target = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == QIN && u.kind == sim.stock_ids().settler)
+        .unwrap()
+        .1
+        .plot;
+    let mut resumed = false;
+    while sim.state().turn() <= sim.state().turn_limit() && sim.state().victory().is_none() {
+        let v = view(&sim);
+        let actor = v.actor();
+        if v.player().kind != PlayerKind::Major {
+            let cmd = npc.choose_command(&v, &mut rng);
+            issue(&mut sim, cmd);
+            continue;
+        }
+        prepare(&mut sim, &mut rng);
+        if actor == QIN {
+            garrison(&mut sim);
+            issue(&mut sim, Command::EndTurn);
+            continue;
+        }
+        invade(&mut sim, target);
+        if sim.state().victory().is_some() {
+            break;
+        }
+        let s = sim.state();
+        let capital = s.players().get(QIN).unwrap().original_capital;
+        if !resumed
+            && view(&sim).visible_siege(target) == Some(true)
+            && let Some(c) = s.cities().get(capital)
+            && c.hp < c.max_hp
+        {
+            let hp = c.hp;
+            // Resume inside the siege, before China's healing check. Only the
+            // state, NPC plans and policy stream survive this boundary.
+            let save = MatchSnapshot {
+                state: sim.snapshot(),
+                npc_ai: npc.state().clone(),
+                policy_rng: rng,
+            };
+            let bytes = bincode::serialize(&save).unwrap();
+            let restored: MatchSnapshot = bincode::deserialize(&bytes).unwrap();
+            assert!(save == restored);
+            sim = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
+            npc = NpcDriver::from_state(restored.npc_ai);
+            rng = restored.policy_rng;
+            issue(&mut sim, Command::EndTurn);
+            assert_eq!(sim.state().active_player(), QIN);
+            assert_eq!(sim.state().cities().get(capital).unwrap().hp, hp);
+            resumed = true;
+        } else {
+            issue(&mut sim, Command::EndTurn);
+        }
+    }
+    let s = sim.state();
+    assert!(resumed);
+    assert_eq!(s.phase(), Phase::Finished);
+    let win = s.victory().unwrap();
+    assert_eq!(
+        (win.kind, win.winner, win.turn),
+        (VictoryKind::Domination, ROME, s.turn())
+    );
+    assert!(s.pending_capture().is_none() && s.pending_victory().is_none());
+    for p in [ROME, QIN] {
+        let original = s.players().get(p).unwrap().original_capital;
+        assert_eq!(s.cities().get(original).unwrap().owner, ROME);
+    }
+}

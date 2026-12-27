@@ -595,6 +595,14 @@ impl<'a> SpatialQueries<'a> {
             if turn == 1 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
             }
+            let parked = u.escort.is_some()
+                && plot != u.plot
+                && self
+                    .scratch
+                    .paths
+                    .arrival(plot)
+                    .or_else(|| self.scratch.paths.transit(plot))
+                    .is_some_and(|a| a.land_remaining.is_none());
             let ready = |p: &Unit| {
                 combat::prepare_attack_from(
                     self.rules,
@@ -604,6 +612,11 @@ impl<'a> SpatialQueries<'a> {
                     p,
                     mode,
                     target,
+                    if parked {
+                        combat::Approach::Landed
+                    } else {
+                        combat::Approach::Formation
+                    },
                 )
                 .is_ok()
             };
@@ -802,22 +815,21 @@ impl<'a> SpatialQueries<'a> {
                 let mobile = can_move && self.threat_origins(u, next);
                 let through = crate::visibility::through_features(self.rules, self.state, u);
                 let melee = if mode == AttackMode::Melee {
-                    let Ok(member) = super::profile::Member::resolve(self.rules, self.state, u)
-                    else {
+                    let Some(member) = super::profile::Melee::new(self.rules, self.state, u) else {
                         continue;
                     };
                     Some(member)
                 } else {
                     None
                 };
-                let mut scatter = |origin: PlotId, embarked: bool| {
+                let mut scatter = |origin: PlotId, embarked: bool, parked: bool| {
                     let mut hit = |i: usize| {
                         if self.scratch.attackers[i] != source {
                             self.scratch.attackers[i] = source;
                             self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
                         }
                     };
-                    if let Some(member) = melee {
+                    if let Some(member) = &melee {
                         let tile = |p| {
                             if mobile {
                                 self.scratch.nav.tile(p)
@@ -829,7 +841,7 @@ impl<'a> SpatialQueries<'a> {
                         for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
                             if p.is_some()
                                 && player.discovered.contains(p.index())
-                                && member.can_attack(from, tile(p), dir, embarked)
+                                && member.can_attack(from, tile(p), dir, embarked, parked)
                             {
                                 hit(p.index());
                             }
@@ -848,11 +860,11 @@ impl<'a> SpatialQueries<'a> {
                         );
                     }
                 };
-                scatter(u.plot, u.embarked);
+                scatter(u.plot, u.embarked, false);
                 if mobile {
                     for a in &self.scratch.paths.results {
                         if a.can_stop && a.unit_remaining.is_some_and(|m| !m.is_zero()) {
-                            scatter(a.plot, a.embarked);
+                            scatter(a.plot, a.embarked, a.land_remaining.is_none());
                         }
                     }
                 }

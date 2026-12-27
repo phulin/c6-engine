@@ -248,8 +248,32 @@ impl Exemptions {
     }
 }
 
-impl Member {
-    pub fn can_attack(&self, from: TileNav, to: TileNav, dir: usize, embarked: bool) -> bool {
+/// TestAttackInto validates the whole formation before combat. Ships can
+/// stay behind on an earlier movement step, never on the attack itself.
+pub(super) struct Melee {
+    lead: Member,
+    partners: Escorts,
+}
+impl Melee {
+    pub fn new(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<Self> {
+        let lead = Member::resolve(r, s, u).ok()?;
+        let mut partners = [None; CAPACITY - 1];
+        if u.escort.is_some() {
+            for (slot, id) in partners.iter_mut().zip(s.escort_group(u.id).others(u.id)) {
+                *slot = Some(Member::resolve(r, s, s.units().get(id)?).ok()?);
+            }
+        }
+        Some(Self { lead, partners })
+    }
+
+    pub fn can_attack(
+        &self,
+        from: TileNav,
+        to: TileNav,
+        dir: usize,
+        embarked: bool,
+        parked: bool,
+    ) -> bool {
         let edge = Edge {
             from,
             to,
@@ -259,9 +283,33 @@ impl Member {
             guarded: None,
             occupants: Default::default(),
         };
-        self.entry(edge, embarked, true).is_ok_and(|next| !next)
+        if self.partners[0].is_none() {
+            return self
+                .lead
+                .entry(edge, embarked, true)
+                .is_ok_and(|next| !next);
+        }
+        let partners = self
+            .partners
+            .iter()
+            .copied()
+            .map_while(|m| m)
+            .filter(|m| !parked || m.domain != Domain::Sea);
+        let exemptions = Exemptions::for_group(std::iter::once(self.lead).chain(partners.clone()));
+        let lead = Member {
+            exemptions,
+            ..self.lead
+        };
+        lead.entry(edge, embarked, true).is_ok_and(|next| !next)
+            && partners.into_iter().all(|m| {
+                Member { exemptions, ..m }
+                    .entry(edge, m.embarked_at(from), true)
+                    .is_ok()
+            })
     }
+}
 
+impl Member {
     #[inline]
     pub fn blocked_district(&self, guarded: Option<bool>) -> bool {
         !self.district_access && guarded.is_some_and(|hostile| !hostile || self.combat)

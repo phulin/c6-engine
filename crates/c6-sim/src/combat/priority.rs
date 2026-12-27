@@ -24,7 +24,7 @@ pub fn prepare_priority_target(
     } else {
         AttackMode::Ranged
     };
-    prepare_at(r, s, rt, actor, u, mode, plot, true)
+    prepare_attack_from(r, s, rt, actor, u, mode, plot, Approach::Priority)
 }
 
 pub(super) fn target(

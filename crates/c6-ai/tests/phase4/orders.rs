@@ -291,3 +291,6 @@ mod repair;
 
 #[path = "orders/attack_move.rs"]
 mod attack_move;
+
+#[path = "orders/conquest.rs"]
+mod conquest;

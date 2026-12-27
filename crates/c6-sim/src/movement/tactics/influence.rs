@@ -59,23 +59,23 @@ impl SpatialQueries<'_> {
                 }
             };
             let melee = if range == 0 && mobile {
-                super::super::profile::Member::resolve(r, s, &u).ok()
+                super::super::profile::Melee::new(r, s, &u)
             } else {
                 None
             };
-            let mut project = |from, embarked, can_attack: bool| {
+            let mut project = |from, embarked, can_attack: bool, parked: bool| {
                 for (p, _) in g.in_radius(from, range) {
                     add(p)
                 }
                 if !can_attack {
                     return;
                 }
-                if let Some(m) = melee {
+                if let Some(m) = &melee {
                     let nav = &self.scratch.nav;
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                         if p.is_some()
                             && player.discovered.contains(p.index())
-                            && m.can_attack(nav.tile(from), nav.tile(p), dir, embarked)
+                            && m.can_attack(nav.tile(from), nav.tile(p), dir, embarked, parked)
                         {
                             add(p)
                         }
@@ -92,14 +92,19 @@ impl SpatialQueries<'_> {
                     }
                 }
             };
-            project(plot, u.embarked, true);
+            project(plot, u.embarked, true, false);
             if mobile {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
                         && let Some(mp) = a.unit_remaining
                         && (range == 0 || !mp.is_zero())
                     {
-                        project(a.plot, a.embarked, !mp.is_zero())
+                        project(
+                            a.plot,
+                            a.embarked,
+                            !mp.is_zero(),
+                            a.land_remaining.is_none(),
+                        )
                     }
                 }
             }

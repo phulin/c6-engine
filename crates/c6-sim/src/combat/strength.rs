@@ -303,8 +303,21 @@ pub(super) fn unit_strength_q8(
     }
 
     // 1. Base strength for this role.
+    // XP2 ignores embarked strength only when landing on coastal land.
+    // A lake shore qualifies for neither that exception nor the penalty.
+    let amphibious = attacking
+        && method == AttackMode::Melee
+        && embarked
+        && state.board().is_coastal_land(defender_plot);
+    let use_embarked = embarked
+        && !def.flags.fights_embarked
+        && !matches!(
+            def.formation,
+            c6_rules::FormationClass::Support | c6_rules::FormationClass::Civilian
+        );
     let base = if attacking {
         match method {
+            AttackMode::Melee if use_embarked && !amphibious => embarked_strength(state, unit),
             AttackMode::Melee => def.melee as i32,
             AttackMode::Ranged if role == StrengthRole::AgainstBattery => def.melee as i32,
             AttackMode::Ranged => def.ranged as i32,
@@ -313,10 +326,7 @@ pub(super) fn unit_strength_q8(
         }
     } else if anti_air {
         air::anti_air_strength(rules, state, unit)
-    } else if embarked
-        && !def.flags.fights_embarked
-        && def.formation != c6_rules::FormationClass::Support
-    {
+    } else if use_embarked {
         embarked_strength(state, unit)
     } else {
         def.melee as i32
@@ -502,10 +512,8 @@ pub(super) fn unit_strength_q8(
         }
     }
     if attacking {
-        if method == AttackMode::Melee
-            && unit.embarked
+        if amphibious
             && !def.flags.fights_embarked
-            && state.board().is_coastal_land(defender_plot)
             && !modifiers::has_ability(rules, state, unit, c6_rules::RuleFlag::IgnoreShores)
         {
             total -= 10;

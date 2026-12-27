@@ -196,7 +196,16 @@ pub fn prepare_unit_attack(
         .units()
         .get(attacker_id)
         .ok_or(CombatError::UnknownUnit)?;
-    prepare_attack_from(rules, state, runtime, actor, unit, mode, target_plot)
+    prepare_attack_from(
+        rules,
+        state,
+        runtime,
+        actor,
+        unit,
+        mode,
+        target_plot,
+        Approach::Formation,
+    )
 }
 
 pub(crate) fn check_attack_readiness(
@@ -225,6 +234,14 @@ pub(crate) fn check_attack_readiness(
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Approach {
+    Formation,
+    /// A previous projected move has already detached the naval escorts.
+    Landed,
+    Priority,
+}
+
 pub(crate) fn prepare_attack_from(
     rules: &CompiledRules,
     state: &GameState,
@@ -233,20 +250,9 @@ pub(crate) fn prepare_attack_from(
     unit: &Unit,
     mode: AttackMode,
     target_plot: PlotId,
+    approach: Approach,
 ) -> Result<AttackPlan, CombatError> {
-    prepare_at(rules, state, runtime, actor, unit, mode, target_plot, false)
-}
-
-fn prepare_at(
-    rules: &CompiledRules,
-    state: &GameState,
-    runtime: &SimRuntime,
-    actor: PlayerId,
-    unit: &Unit,
-    mode: AttackMode,
-    target_plot: PlotId,
-    priority: bool,
-) -> Result<AttackPlan, CombatError> {
+    let priority = approach == Approach::Priority;
     let attacker_id = unit.id;
     if unit.owner != actor {
         return Err(CombatError::NotOwned);
@@ -267,7 +273,14 @@ fn prepare_at(
     }
 
     if mode == AttackMode::Melee
-        && !crate::movement::melee_approach(rules, state, player, unit, target_plot)
+        && !crate::movement::melee_approach(
+            rules,
+            state,
+            player,
+            unit,
+            target_plot,
+            approach == Approach::Landed,
+        )
     {
         return Err(CombatError::CannotAttack);
     }
