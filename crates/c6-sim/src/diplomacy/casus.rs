@@ -139,6 +139,8 @@ pub(super) fn justified(
         }
         Ideological => {
             civic(ids.c_ideology)
+                && actor.government.is_some()
+                && target.government.is_some()
                 && actor.government != target.government
                 && r.government(actor.government).tier == 3
                 && r.government(target.government).tier == 3

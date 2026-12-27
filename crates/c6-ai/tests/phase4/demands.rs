@@ -132,6 +132,24 @@ fn one_time_tribute_stacks_and_restarts_recipient_recovery_after_reload() {
         }),
     )
     .unwrap();
+    let v = view(&sim, A);
+    let policies = [
+        c6_rules::PolicySlotKind::Military,
+        c6_rules::PolicySlotKind::Economic,
+    ]
+    .map(|slot| {
+        v.available_policies()
+            .into_iter()
+            .find(|&card| v.rules().policy(card).slot == slot)
+            .unwrap()
+    });
+    sim.execute(
+        A,
+        Command::Progression(ProgressionOrder::SetPolicies {
+            policies: policies.into(),
+        }),
+    )
+    .unwrap();
     let ask = demand(gold(3));
     let wire = bincode::serialize(&ask).unwrap();
     assert_eq!(bincode::deserialize::<Command>(&wire).unwrap(), ask);

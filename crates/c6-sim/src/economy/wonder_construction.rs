@@ -101,7 +101,18 @@ pub(super) fn finish(
 ) {
     start(rules, w, city, kind, plot);
     resolve_site(rules, w, plot, true);
+    use crate::progression::government::{Layout, changes_slots};
+    let old = changes_slots(rules.wonder(kind)).then(|| {
+        Layout::before(
+            rules,
+            w.state(),
+            w.state().cities().get(city).unwrap().owner,
+        )
+    });
     w.complete_wonder(kind, city, plot);
+    if let Some(layout) = old {
+        layout.rebuild(rules, w);
+    }
     crate::progression::choices::wonder_acquired(rules, w, city, kind);
 
     // Orders waiting behind another item have not reserved a site. A

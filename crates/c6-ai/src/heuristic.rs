@@ -2,7 +2,7 @@
 
 use crate::Policy;
 use c6_core::{PlayerId, PlotId, Rng, UnitId};
-use c6_rules::PolicySlotKind;
+
 use c6_sim::{
     CityOrder, CombatOrder, CultureOrder, DiplomacyOrder, MovementOrder, ProgressionOrder,
     ReligionOrder, UnitOrder,
@@ -124,6 +124,12 @@ impl Policy for HeuristicPolicy {
                         return Command::Progression(ProgressionOrder::ChooseCivic { civic });
                     }
                 }
+                Obligation::ChoosePolicies => {
+                    self.policies_set_turn = view.turn();
+                    return Command::Progression(ProgressionOrder::SetPolicies {
+                        policies: cards(view),
+                    });
+                }
                 Obligation::ChooseProduction(city) => {
                     let options = view.producible_items(city);
                     let city_count = view.player().cities.len();
@@ -146,28 +152,13 @@ impl Policy for HeuristicPolicy {
         if (view.player().policy_unlocked_this_turn || view.player().active_policies.is_empty())
             && self.policies_set_turn != view.turn()
         {
-            let avail = view.available_policies();
-            if !avail.is_empty() {
-                let gov = view.rules().government(view.player().government);
-                let mut chosen = Vec::new();
-                let mut mil = 0;
-                let mut eco = 0;
-                for pk in avail {
-                    let slot = view.rules().policy(pk).slot;
-                    if slot == PolicySlotKind::Military && mil < gov.military_slots {
-                        chosen.push(pk);
-                        mil += 1;
-                    } else if slot == PolicySlotKind::Economic && eco < gov.economic_slots {
-                        chosen.push(pk);
-                        eco += 1;
-                    }
-                }
-                self.policies_set_turn = view.turn();
-                if !chosen.is_empty() && chosen != view.player().active_policies {
-                    return Command::Progression(ProgressionOrder::SetPolicies {
-                        policies: chosen,
-                    });
-                }
+            let chosen = cards(view);
+            self.policies_set_turn = view.turn();
+            if !chosen.is_empty()
+                && chosen != view.player().active_policies
+                && view.player().last_policy_change != Some(view.turn())
+            {
+                return Command::Progression(ProgressionOrder::SetPolicies { policies: chosen });
             }
         }
 
@@ -452,4 +443,27 @@ fn pick_production(
         return Some(b);
     }
     Some(options[rng.below(options.len() as u32) as usize])
+}
+
+fn cards(view: &PlayerView<'_>) -> Vec<c6_core::PolicyKind> {
+    let mut slots = view.policy_slots();
+    let mut cards = Vec::new();
+    let available = view.available_policies();
+    for &card in &available {
+        let slot = view.rules().policy(card).slot as usize;
+        if slot < 3 && slots[slot] > 0 {
+            slots[slot] -= 1;
+            cards.push(card);
+        }
+    }
+    for card in available {
+        if slots[3] == 0 {
+            break;
+        }
+        if !cards.contains(&card) {
+            cards.push(card);
+            slots[3] -= 1;
+        }
+    }
+    cards
 }

@@ -314,9 +314,27 @@ impl PlayerEdit<'_> {
     pub fn set_government(&mut self, gov: GovernmentKind) {
         if self.player.government != gov {
             self.player.government = gov;
+            if gov.is_some() {
+                self.player.governments_used.insert(gov.index());
+            }
             self.policies_changed();
         }
     }
+    pub fn change_government(
+        &mut self,
+        gov: GovernmentKind,
+        turn: u32,
+        pending: Option<crate::Anarchy>,
+    ) {
+        self.set_government(gov);
+        self.player.government_changed_on = Some(turn);
+        self.player.anarchy = pending;
+        self.player.active_policies.clear();
+        self.player.last_policy_change = None;
+        self.player.policy_unlocked_this_turn = gov.is_some();
+        self.policies_changed();
+    }
+
     pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
         self.policies_changed();
         &mut self.player.active_policies

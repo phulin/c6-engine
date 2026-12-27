@@ -8,7 +8,12 @@ pub(crate) mod choices;
 pub mod concerts;
 pub mod culture;
 pub(crate) mod experience;
+pub mod government;
 pub mod great_people;
+pub(crate) use government::expire_policies;
+pub use government::{
+    can_adopt_government, policy_available, policy_unlock_cost, validate_policies,
+};
 pub mod parks;
 pub mod religion;
 pub mod research;
@@ -16,8 +21,8 @@ pub mod space;
 pub mod works;
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
-use c6_rules::{CompiledRules, PolicySlotKind};
+use c6_core::{CivicKind, PlayerId, TechKind};
+use c6_rules::CompiledRules;
 use c6_state::{GameState, WorldMut};
 
 fn advance_era(
@@ -525,198 +530,6 @@ pub fn can_promote(
             .promotion_choices
             .is_none_or(|set| set.contains(&promotion))
         && choices::eligible(rules, class, &unit.promotions, promotion)
-}
-
-/// Slot-independent availability, shared by the view and command validation.
-pub fn policy_available(
-    p: &c6_state::Player,
-    era: c6_rules::Era,
-    def: &c6_rules::PolicyDef,
-) -> bool {
-    use c6_rules::PolicyRestriction::*;
-    def.prereq_civic.is_none_or(|c| p.has_civic(c))
-        && def.obsolete_civic.is_none_or(|c| !p.has_civic(c))
-        && def.alternate_obsolete_civic.is_none_or(|c| !p.has_civic(c))
-        && match def.restriction {
-            None => true,
-            Removed => false,
-            DarkAge(min, max) => p.ages.age == c6_rules::Age::Dark && (min..=max).contains(&era),
-            Government(gov) => p.government == gov,
-            Legacy(gov) => p.government != gov && p.government_legacies.contains(gov.index()),
-        }
-}
-
-pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let era = world.state().world_era();
-    let Some(mut p) = world.player_mut(actor) else {
-        return;
-    };
-    let mut cards = std::mem::take(p.active_policies_mut());
-    let before = cards.len();
-    cards.retain(|k| policy_available(&p, era, rules.policy(*k)));
-    *p.active_policies_mut() = cards;
-    if p.active_policies.len() != before {
-        p.set_last_policy_change(None);
-        p.set_policy_unlocked_this_turn(true);
-        crate::movement::borders::policies(rules, world, actor);
-    }
-}
-
-fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
-    let actor = p.id;
-    let gov = rules.government(p.government);
-    let bonus = |channel| {
-        crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            channel,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .clamp(0, 255) as u8
-    };
-    let military_slots = gov
-        .military_slots
-        .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
-    let converted = military_slots.min(bonus(c6_rules::Channel::MilitaryToWildcard));
-    let military_slots = military_slots - converted;
-    let wildcard_slots = gov
-        .wildcard_slots
-        .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
-        .saturating_add_signed(
-            match state
-                .congress()
-                .outcome(c6_state::congress::Target::Government(p.government))
-            {
-                Some(true) => 1,
-                Some(false) => -1,
-                None => 0,
-            },
-        )
-        .saturating_add(converted);
-    let economic_slots = gov
-        .economic_slots
-        .saturating_add(bonus(c6_rules::Channel::EconomicSlots));
-    let diplomatic_slots = gov
-        .diplomatic_slots
-        .saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
-    [
-        military_slots,
-        economic_slots,
-        diplomatic_slots,
-        wildcard_slots,
-    ]
-}
-
-/// Gold in hundredths. XP2 escalates and truncates each speed parameter
-/// separately, then rounds the final price down to a multiple of five.
-pub fn policy_unlock_cost(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
-    let Some(p) = state.players().get(actor) else {
-        return 0;
-    };
-    if p.policy_unlocked_this_turn
-        || p.active_policies.len()
-            < policy_slots(rules, state, p)
-                .into_iter()
-                .map(usize::from)
-                .sum::<usize>()
-    {
-        return 0;
-    }
-    let progress = crate::economy::actions::progress_percent(rules, state, actor);
-    let [max, drop, min] = state
-        .game_speed()
-        .policy_costs()
-        .map(|base| i64::from(base) * (100 + 9 * progress) / 100);
-    let elapsed = i64::from(state.turn()) - 1 - p.last_policy_change.map_or(-1, i64::from);
-    (max - elapsed * drop).max(min) / 5 * 500
-}
-
-/// Validate a policy card loadout against `actor`'s current government slots.
-pub fn validate_policies(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    policies: &[PolicyKind],
-) -> Result<(), &'static str> {
-    let p = state.players().get(actor).ok_or("unknown player")?;
-    let [
-        military_slots,
-        economic_slots,
-        diplomatic_slots,
-        wildcard_slots,
-    ] = policy_slots(rules, state, p);
-    let mut mil = 0u8;
-    let mut eco = 0u8;
-    let mut dip = 0u8;
-    let mut wild = 0u8;
-
-    for (i, &pk) in policies.iter().enumerate() {
-        if policies[..i].contains(&pk) {
-            return Err("duplicate policy card");
-        }
-        let def = rules.policies.get(pk.index()).ok_or("unknown policy")?;
-        if !policy_available(p, state.world_era(), def) {
-            return Err("policy is unavailable or obsolete");
-        }
-        match def.slot {
-            PolicySlotKind::Military => {
-                if mil < military_slots {
-                    mil += 1;
-                } else if wild < wildcard_slots {
-                    wild += 1;
-                } else {
-                    return Err("no military or wildcard slot available");
-                }
-            }
-            PolicySlotKind::Economic => {
-                if eco < economic_slots {
-                    eco += 1;
-                } else if wild < wildcard_slots {
-                    wild += 1;
-                } else {
-                    return Err("no economic or wildcard slot available");
-                }
-            }
-            PolicySlotKind::Diplomatic => {
-                if dip < diplomatic_slots {
-                    dip += 1;
-                } else if wild < wildcard_slots {
-                    wild += 1;
-                } else {
-                    return Err("no diplomatic or wildcard slot available");
-                }
-            }
-            // Stock governments have no dedicated Great Person slots.
-            PolicySlotKind::Wildcard | PolicySlotKind::GreatPerson => {
-                if wild < wildcard_slots {
-                    wild += 1;
-                } else {
-                    return Err("no wildcard slot available");
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-pub fn can_adopt_government(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    gov: GovernmentKind,
-) -> Result<(), &'static str> {
-    let p = state.players().get(actor).ok_or("unknown player")?;
-    let def = rules
-        .governments
-        .get(gov.index())
-        .ok_or("unknown government")?;
-    if let Some(c) = def.prereq_civic
-        && !p.has_civic(c)
-    {
-        return Err("government civic not unlocked");
-    }
-    Ok(())
 }
 
 fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i32) {

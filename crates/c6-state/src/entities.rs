@@ -275,7 +275,11 @@ pub struct Player {
     pub faith: i64,
     pub era: Era,
     pub ages: AgeProgress,
+    /// NONE while a previously used government is being restored.
     pub government: GovernmentKind,
+    pub governments_used: BitMask64,
+    pub government_changed_on: Option<u32>,
+    pub anarchy: Option<Anarchy>,
     #[serde(default)]
     pub government_legacies: BitMask64,
     #[serde(default)]
@@ -416,6 +420,14 @@ impl ResourceKnowledge {
     }
 }
 
+/// Pending government and the former slot assignments used at restoration.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Anarchy {
+    pub government: GovernmentKind,
+    pub ends: u32,
+    pub previous: Vec<(c6_rules::PolicySlotKind, PolicyKind)>,
+}
+
 impl Player {
     /// The land UNITAI_COMBAT slot excludes reconnaissance and units
     /// obsolete for this player. Existing assignments are grandfathered.
@@ -484,6 +496,13 @@ impl Player {
                 ..AgeProgress::default()
             },
             government: default_gov,
+            governments_used: if default_gov.is_some() {
+                BitMask64::bit(default_gov.index())
+            } else {
+                BitMask64::EMPTY
+            },
+            government_changed_on: None,
+            anarchy: None,
             government_legacies: BitMask64::EMPTY,
             revived_players: BitMask64::EMPTY,
             territorial_war_turn: None,

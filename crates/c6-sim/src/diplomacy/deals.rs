@@ -482,7 +482,11 @@ pub(crate) fn settle_with_rules(
                 (net.abs() * 100).min(world.state().players().get(payer).unwrap().gold.max(0));
             if payment > 0 {
                 *world.player_mut(payer).unwrap().gold_mut() -= payment;
-                *world.player_mut(recipient).unwrap().gold_mut() += payment;
+                if let Some(mut p) = world.player_mut(recipient)
+                    && p.anarchy.is_none()
+                {
+                    *p.gold_mut() += payment;
+                }
             }
         }
         if !valid || world.state().turn() > expires || (!treaty && world.state().turn() == expires)

@@ -150,7 +150,12 @@ pub(super) fn check_item(
             {
                 return Err("no remaining coastal lowland");
             }
-            if def.government_tier > rules.government(player.government).tier {
+            if def.government_tier
+                > rules
+                    .governments
+                    .get(player.government.index())
+                    .map_or(0, |g| g.tier)
+            {
                 return Err("higher government tier required");
             }
             if leader.is_some_and(|l| l.building(kind) != kind) {
@@ -437,7 +442,9 @@ pub(super) fn finish_funded(
                 && let Some(mut p) = world.player_mut(owner)
             {
                 p.grant_plaza_title(Some(kind));
-                if rules.government(p.government).tier == bdef.government_tier {
+                if p.government.is_some()
+                    && rules.government(p.government).tier == bdef.government_tier
+                {
                     p.insert_government_legacy(p.government);
                 }
             }

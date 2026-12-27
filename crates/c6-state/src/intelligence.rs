@@ -99,6 +99,7 @@ pub enum Gossip {
     Strike(Device),
     SpaceProject(ProjectKind),
     Government(GovernmentKind),
+    Anarchy(GovernmentKind),
     Besieged(CityId),
     Liberated(CityId),
     Razed,
@@ -147,6 +148,7 @@ impl Gossip {
             | Self::Denounced
             | Self::Deal
             | Self::Renege
+            | Self::Anarchy(_)
             | Self::Government(_)
             | Self::Besieged(_)
             | Self::Liberated(_)
@@ -220,6 +222,7 @@ impl Gossip {
                 | Self::ReligionFounded(_)
                 | Self::Strike(_)
                 | Self::SpaceProject(_)
+                | Self::Anarchy(_)
                 | Self::Government(_)
                 | Self::WeaponBuilt(_)
         )

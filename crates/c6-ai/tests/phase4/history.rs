@@ -73,7 +73,7 @@ fn boost_completions_count_eliminated_and_minor_rivals_and_stack_quest_points() 
 
 #[test]
 fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothing() {
-    let (r, ids) = stock_rules();
+    let (r, _) = stock_rules();
     let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
         found(w, B, 16);
@@ -93,7 +93,16 @@ fn each_government_tier_scores_once_after_restore_and_policy_changes_score_nothi
             let mut choices = r.governments.iter().filter(|g| g.tier == tier);
             let first = choices.next().unwrap().kind;
             let second = choices.next().unwrap().kind;
-            for government in [first, ids.chiefdom, second] {
+            for government in [first, second] {
+                let mut state = sim.snapshot();
+                let mut log = DeltaLog::new();
+                let turn = state.turn() + 1;
+                let mut w = state.world_mut(&mut log);
+                w.set_turn(turn);
+                w.player_mut(id)
+                    .unwrap()
+                    .set_policy_unlocked_this_turn(true);
+                sim = Simulator::from_snapshot(state).with_runtime_verification(true);
                 sim.execute(
                     id,
                     Command::Progression(ProgressionOrder::SetGovernment { government }),

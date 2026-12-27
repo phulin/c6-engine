@@ -105,7 +105,7 @@ pub(crate) fn resolve(
             ballots::tally(world.state(), &ballots, issue, &targets)
         })
         .collect();
-    effects::reset_policies(rules, world, &winners);
+    let layouts = effects::previous_layouts(rules, world, &winners);
     let mut previous = vec![];
     world.edit_congress(|session| std::mem::swap(&mut previous, &mut session.resolutions));
     for winner in winners {
@@ -153,6 +153,9 @@ pub(crate) fn resolve(
             }
         }
         events.push(GameEvent::ResolutionPassed(winner));
+    }
+    for layout in layouts {
+        layout.rebuild(rules, world);
     }
     crate::economy::congress::update_orders(rules, world, &previous);
     if let Some(kind) = competition {

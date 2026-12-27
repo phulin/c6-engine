@@ -137,6 +137,15 @@ impl<'a> PlayerView<'a> {
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
     }
+    /// Military, economic, diplomatic and wildcard capacities, including active modifiers.
+    pub fn policy_slots(&self) -> [u8; 4] {
+        progression::government::policy_slots(self.rules, self.state, self.player)
+    }
+
+    pub fn anarchy_turns(&self, gov: GovernmentKind) -> u32 {
+        progression::government::anarchy_turns(self.player, gov)
+    }
+
     pub fn policy_unlock_cost(&self) -> i64 {
         progression::policy_unlock_cost(self.rules, self.state, self.actor)
     }

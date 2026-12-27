@@ -48,15 +48,12 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
     w.edit_congress(|session| session.resolutions.push(winner));
 }
 
-// Adding and removing government slots both clear existing cards and
-// reopen policy changes for users of the government.
-pub(super) fn reset_policies(
+pub(super) fn previous_layouts(
     r: &c6_rules::CompiledRules,
-    w: &mut WorldMut<'_>,
+    w: &WorldMut<'_>,
     next: &[Resolution],
-) {
-    let changed: Vec<_> = w
-        .state()
+) -> Vec<crate::progression::government::Layout> {
+    w.state()
         .players()
         .iter()
         .filter_map(|(id, p)| {
@@ -66,11 +63,6 @@ pub(super) fn reset_policies(
                     || next.iter().any(|n| n.target == target)))
             .then_some(id)
         })
-        .collect();
-    for actor in changed {
-        let mut p = w.player_mut(actor).unwrap();
-        p.active_policies_mut().clear();
-        p.set_policy_unlocked_this_turn(true);
-        crate::movement::borders::policies(r, w, actor);
-    }
+        .map(|id| crate::progression::government::Layout::before(r, w.state(), id))
+        .collect()
 }

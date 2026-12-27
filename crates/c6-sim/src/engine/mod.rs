@@ -303,6 +303,10 @@ pub fn iter_obligations<'a>(
                 .into_iter()
                 .chain(civic.then_some(Obligation::ChooseCivic))
                 .chain(production)
+                .chain(
+                    progression::government::needs_cards(rules, state, p)
+                        .then_some(Obligation::ChoosePolicies),
+                )
         });
     let escapes = major.into_iter().flat_map(|p| {
         p.espionage

@@ -166,6 +166,12 @@ pub(crate) fn budget(
     );
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
+    if player.anarchy.is_some() {
+        total.gold = 0;
+        total.science = 0;
+        total.faith = 0;
+        total.culture = 0;
+    }
     OpeningBudget {
         total,
         unit_disc,
@@ -182,7 +188,11 @@ pub fn tradable_income(
     state: &GameState,
     actor: PlayerId,
 ) -> u32 {
-    if !state.players().get(actor).is_some_and(|p| p.alive) {
+    if !state
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.alive && p.anarchy.is_none())
+    {
         return 0;
     }
     let opening = budget(rules, ids, state, actor, |_, _| {});

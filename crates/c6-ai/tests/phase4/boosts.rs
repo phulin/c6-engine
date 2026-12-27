@@ -91,9 +91,9 @@ fn government_tiers_are_exact_and_tier_four_grants_ninety_percent_before_roundin
         let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 18);
-            w.player_mut(A)
-                .unwrap()
-                .insert_civic(gov.prereq_civic.unwrap());
+            let mut p = w.player_mut(A).unwrap();
+            p.insert_civic(gov.prereq_civic.unwrap());
+            p.set_policy_unlocked_this_turn(true);
         });
         sim.execute(
             A,

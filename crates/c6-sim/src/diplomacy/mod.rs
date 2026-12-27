@@ -186,7 +186,7 @@ pub(crate) fn influence_income(
     else {
         return;
     };
-    let gov = rules.government(p.government);
+    let gov = rules.governments.get(p.government.index());
     let bonus = crate::modifiers::sum_i32(
         rules,
         state,
@@ -210,16 +210,31 @@ pub(crate) fn influence_income(
                 })
                 .count() as i32
         });
+    if disabled {
+        return;
+    }
+    let points = gov.map_or(0, |g| g.influence as i32) + bonus + ally_bonus;
+    *world.player_mut(actor).unwrap().influence_points_mut() += points * 100;
+    check_envoys(rules, world, actor);
+}
+
+pub(crate) fn check_envoys(
+    rules: &c6_rules::CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
+    let state = world.state();
+    let Some(gov) = rules
+        .governments
+        .get(state.players().get(actor).unwrap().government.index())
+    else {
+        return;
+    };
     let threshold = state
         .game_speed()
         .adjust(i32::from(gov.influence_threshold))
         * 100;
     let mut p = world.player_mut(actor).unwrap();
-    if disabled {
-        return;
-    }
-    *p.influence_points_mut() += (gov.influence as i32 + bonus + ally_bonus) * 100;
-
     while threshold > 0 && p.influence_points >= threshold {
         *p.influence_points_mut() -= threshold;
         p.set_envoys_available(p.envoys_available.saturating_add(gov.envoys as u16));
@@ -292,7 +307,7 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
     else {
         return;
     };
-    let gov = rules.government(p.government);
+    let gov = rules.governments.get(p.government.index());
     let ctx = crate::modifiers::EvalContext::for_player(actor);
     let suzerainties = state
         .players()
@@ -344,7 +359,13 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
     let mut p = world.player_mut(actor).unwrap();
     p.set_diplomatic_favor(
         p.diplomatic_favor
-            .saturating_add(gov.favor + favor * suzerainties as i32 + allies + extra + pollution)
+            .saturating_add(
+                gov.map_or(0, |g| g.favor)
+                    + favor * suzerainties as i32
+                    + allies
+                    + extra
+                    + pollution,
+            )
             .max(0),
     );
 }

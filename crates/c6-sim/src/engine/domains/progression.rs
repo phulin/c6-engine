@@ -27,6 +27,7 @@ pub enum ProgressionOrder {
     SetGovernment {
         government: GovernmentKind,
     },
+    UnlockPolicies,
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
@@ -44,6 +45,7 @@ pub(in crate::engine) enum Plan {
     ChooseTech(TechKind),
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
+    UnlockPolicies(i64),
     SetPolicies(Vec<PolicyKind>, i64),
 }
 
@@ -95,6 +97,17 @@ impl Simulator {
                 progression::can_adopt_government(&self.rules, &self.state, actor, *government)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SetGovernment(*government))
+            }
+            ProgressionOrder::UnlockPolicies => {
+                let price = progression::policy_unlock_cost(&self.rules, &self.state, actor);
+                if price <= 0
+                    || player.last_policy_change == Some(self.state.turn())
+                    || player.gold < price
+                    || player.government.is_none()
+                {
+                    return Err(CommandError::Rule("cannot purchase a policy unlock".into()));
+                }
+                Ok(Plan::UnlockPolicies(price))
             }
             ProgressionOrder::SetPolicies { policies } => {
                 progression::validate_policies(&self.rules, &self.state, actor, policies)
@@ -174,27 +187,18 @@ impl Simulator {
                     p.set_current_civic(Some(civic));
                 }
             }
-            Plan::SetGovernment(gov) => {
+            Plan::UnlockPolicies(price) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.set_government(gov);
-                    p.set_last_policy_change(None);
-                    p.set_policy_unlocked_this_turn(true);
-                    p.active_policies_mut().clear();
-                    gossip::notify(&mut world, Gossip::Government(gov), actor, None);
-                }
-                movement::borders::policies(&self.rules, &mut world, actor);
-                progression::ages::record_with_rules(
+                let mut player = world.player_mut(actor).unwrap();
+                *player.gold_mut() -= price;
+                player.set_policy_unlocked_this_turn(true);
+            }
+            Plan::SetGovernment(gov) => {
+                progression::government::adopt(
                     &self.rules,
-                    &mut world,
+                    &mut self.state.world_mut(&mut self.deltas),
                     actor,
-                    progression::ages::Moment::GovernmentTier(self.rules.government(gov).tier),
-                );
-                progression::boosts::government(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    self.rules.government(gov).tier,
+                    gov,
                 );
             }
             Plan::SetPolicies(policies, price) => {

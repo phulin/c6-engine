@@ -778,6 +778,7 @@ fn government_plaza_legacy_needs_the_building_and_a_change_of_government() {
         let home = found(w, A, 2);
         found(w, B, 20);
         let mut p = w.player_mut(A).unwrap();
+        p.set_policy_unlocked_this_turn(true);
         p.insert_civic(ids.c_political_philosophy);
         p.set_government(ids.oligarchy);
         let plaza = r

@@ -1,5 +1,6 @@
 //! City ownership changes shared by combat, liberation and loyalty rebellions.
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::progression::government::{Layout, city_slots};
 use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
@@ -152,7 +153,14 @@ fn transfer_with_identity(
     economy::wonder_construction::abandon(rules, world, city);
     crate::combat::air::evacuate_city(rules, world, city);
     crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
+    let layouts = city_slots(rules, world.state(), city)
+        .then(|| [old, recipient].map(|id| Layout::before(rules, world.state(), id)));
     world.transfer_city(city, recipient);
+    if let Some(layouts) = layouts {
+        for layout in layouts {
+            layout.rebuild(rules, world);
+        }
+    }
     for wonder in &rules.wonders {
         if wonder.grants_promotion.is_some() && world.state().wonder_city(wonder.kind) == Some(city)
         {
@@ -233,7 +241,12 @@ pub(crate) fn resolve(
             conquest::capture(rules, world, city, previous, true);
             crate::combat::air::evacuate_city(rules, world, city);
             crate::progression::great_people::transfer_wonders(rules, world, city, None);
+            let layout = city_slots(rules, world.state(), city)
+                .then(|| Layout::before(rules, world.state(), actor));
             world.remove_city(city);
+            if let Some(layout) = layout {
+                layout.rebuild(rules, world);
+            }
         }
         CaptureDisposition::Liberate | CaptureDisposition::LiberatePrevious => {
             let c = world.state().cities().get(city).unwrap();

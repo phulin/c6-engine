@@ -304,6 +304,7 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
         p.set_government(ids.autocracy);
         p.active_policies_mut().push(ids.discipline);
         p.set_policy_unlocked_this_turn(false);
+        p.insert_civic(ids.c_code_of_laws);
         home
     });
     let output = |s: &Simulator| {
@@ -324,7 +325,8 @@ fn heritage_only_changes_tourism_and_ideology_reopens_policy_choices() {
     );
     assert_eq!(output(&s), (y, t * 2));
     let p = s.state().players().get(A).unwrap();
-    assert!(p.active_policies.is_empty() && p.policy_unlocked_this_turn);
+    assert_eq!(p.active_policies, [ids.discipline]);
+    assert!(p.policy_unlocked_this_turn);
     let s = enact(&s, &[(Heritage(WorkObject::Writing), false)]);
     assert_eq!(output(&s), (y, 0));
 }

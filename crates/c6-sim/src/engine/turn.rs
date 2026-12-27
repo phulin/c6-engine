@@ -668,10 +668,20 @@ impl Simulator {
                 } else {
                     0
                 };
-                let net_gold = (total.gold as i64)
-                    + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
-                    - losses
-                    - maintenance;
+                let income = if world
+                    .state()
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .anarchy
+                    .is_some()
+                {
+                    0
+                } else {
+                    i64::from(total.gold)
+                        + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
+                };
+                let net_gold = income - losses - maintenance;
                 economy::treasury::settle(
                     &self.rules,
                     &mut world,
@@ -680,9 +690,6 @@ impl Simulator {
                     unit_disc,
                     events,
                 );
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.set_faith(p.faith.saturating_add(total.faith.max(0) as i64));
-                }
             }
 
             // 3. Culture (Civics).
@@ -695,8 +702,26 @@ impl Simulator {
                 {
                     p.set_policy_unlocked_this_turn(true);
                 }
+                // DoCulture restores the government before culture and faith.
+                // Tax and research have already settled without their yields.
+                let yields = if progression::government::restore(&self.rules, &mut world, actor) {
+                    cities.clear();
+                    economy::treasury::budget(
+                        &self.rules,
+                        self.stock_ids,
+                        world.state(),
+                        actor,
+                        |city, opening| cities.push((city, opening)),
+                    )
+                    .total
+                } else {
+                    total
+                };
                 let completed =
-                    progression::credit_culture(&self.rules, &mut world, actor, total.culture);
+                    progression::credit_culture(&self.rules, &mut world, actor, yields.culture);
+                if let Some(mut p) = world.player_mut(actor) {
+                    p.set_faith(p.faith.saturating_add(yields.faith.max(0) as i64));
+                }
                 progression::culture::settle_tourism(&self.rules, &mut world, actor);
                 completed
             };

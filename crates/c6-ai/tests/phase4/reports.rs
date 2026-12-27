@@ -33,6 +33,7 @@ fn unfiltered_reports_use_the_saved_contact_and_settler_creation_waits() {
         contact(w, C, A, 3);
         let mut p = w.player_mut(A).unwrap();
         p.set_faith(5000);
+        p.set_policy_unlocked_this_turn(true);
         p.insert_civic(ids.c_political_philosophy);
     });
     let belief = ids.belief_religious_settlements;
