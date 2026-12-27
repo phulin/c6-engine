@@ -318,24 +318,27 @@ pub(crate) fn publish(
                         }
                         paths[i].visible += 1;
                         if !p.visible.contains(i) {
+                            let discovery = discoveries.as_mut().and_then(|found| {
+                                found.observe(
+                                    p.discovered,
+                                    b,
+                                    i,
+                                    true,
+                                    (src.owner == p.id).then_some(ch.id),
+                                )
+                            });
                             rt.scratch.introductions.view(
                                 src.owner,
                                 src.plot,
                                 i,
                                 order[src.owner.index()],
+                                discovery,
                             );
                             p.visible.insert(i);
                             if src.owner == p.id
                                 && let Some(d) = b.district(PlotId::from_index(i))
                             {
                                 districts_seen.push(d);
-                            }
-                            if let Some(found) = &mut discoveries {
-                                let plot = PlotId::from_index(i);
-                                if src.owner == p.id {
-                                    found.unit_sight(b, plot, ch.id, !p.discovered.contains(i));
-                                }
-                                found.visit(p.discovered, b, i, true);
                             }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);

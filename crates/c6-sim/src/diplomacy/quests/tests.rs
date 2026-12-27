@@ -356,3 +356,70 @@ fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
     assert_eq!(relocated.standing_order, c6_state::StandingOrder::None);
     assert_eq!(w.state().units().get(other).unwrap().plot, PlotId::new(108));
 }
+
+#[test]
+fn viewing_contact_before_a_wonder_can_complete_astrology_in_the_same_footprint() {
+    let (r, ids) = stock_rules();
+    for (contact, wonder, paid) in [(0, 1, true), (0, 0, true), (1, 0, false)] {
+        // Seed 3 draws the fourth of five families. Astrology is the only
+        // remaining Eureka. Seeing the wonder first removes that family.
+        let mut s = setup(3);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for d in &r.techs {
+            if d.era == Era::Ancient && d.has_boost && d.kind != ids.astrology {
+                w.player_mut(A)
+                    .unwrap()
+                    .trigger_boost(c6_rules::boosts::Reward::Eureka(d.kind));
+            }
+        }
+        let origin = PlotId::new(167);
+        let ring = w.state().board().geometry().neighbors_raw(origin);
+        spawn_unit(r, &mut w, A, ids.scout, origin, None);
+        spawn_unit(r, &mut w, M, ids.warrior, ring[contact], None);
+        w.set_natural_wonder(ring[wonder], c6_core::NaturalWonderKind::new(0));
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_player_mask(
+            r,
+            &mut w,
+            &mut rt,
+            c6_core::BitMask64::bit(A.index()),
+        );
+        assert!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .tech_boosts
+                .contains(ids.astrology.index())
+        );
+        // The second envoy also draws the next border plot.
+        assert_eq!(w.state().rng().gameplay.call_count(), 2 + u32::from(paid));
+        assert_eq!(w.state().effective_envoys(A, M), if paid { 2 } else { 1 });
+        assert_eq!(w.state().quest(A, M).is_none(), paid);
+        assert_eq!(w.state().quests().needs_cleanup(), paid);
+    }
+}
+
+#[test]
+fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
+    use c6_state::Delta;
+    let (r, ids) = stock_rules();
+    let mut s = setup(1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    assign(&mut w, A, Quest::SendTradeRoute);
+    w.player_mut(A).unwrap().set_trade_capacity(1);
+    let trader = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
+    crate::visibility::survey_world(r, &mut w, A);
+    let route = economy::trade::prepare_route(r, w.state(), A, trader, home(&w, M)).unwrap();
+    let mut log = DeltaLog::new();
+    economy::trade::apply_establish_route(r, ids, &mut s.world_mut(&mut log), route);
+    let index = |check: &dyn Fn(&Delta) -> bool| log.entries().iter().position(check).unwrap();
+    let envoy = index(&|d| matches!(d, Delta::DiplomacyChanged {a,b} if (*a,*b) == (A,M)));
+    let boost = index(
+        &|d| matches!(d, Delta::ResearchBoosted {player,reward:c6_rules::boosts::Reward::Eureka(t)} if *player == A && *t == ids.currency),
+    );
+    assert!(envoy < boost);
+    assert_eq!(s.effective_envoys(A, M), 1);
+}

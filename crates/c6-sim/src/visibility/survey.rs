@@ -1,6 +1,6 @@
 //! One-shot map reveals are gameplay events. Rebuilding sight paths after a
 //! load must never copy a partner's subsequently acquired third-party maps.
-use super::{Discoveries, add_sources, allied_sight, shares_with, snapshot};
+use super::{Discoveries, add_sources, allied_sight, contacts::Observation, shares_with, snapshot};
 use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
@@ -17,13 +17,18 @@ fn survey(
     // including units on known terrain. A fog-only reveal sees only land.
     let mut known = w.state().diplomacy().met_mask(observer);
     known.insert(observer.index());
-    let mut contacts = Vec::new();
-    let mut meet = |owner: PlayerId| {
-        if !known.contains(owner.index()) {
-            known.insert(owner.index());
-            contacts.push(owner);
-        }
-    };
+    let mut observations = Vec::new();
+    // Grants and fog surveys have no revealing source, even for humans.
+    let humans = w
+        .state()
+        .players()
+        .iter()
+        .fold(c6_core::BitMask64::EMPTY, |mut mask, (id, p)| {
+            if p.human_difficulty.is_some() {
+                mask.insert(id.index());
+            }
+            mask
+        });
     let units: Vec<_> = w
         .state()
         .units()
@@ -43,9 +48,18 @@ fn survey(
                 continue;
             }
             let plot = PlotId::from_index(i);
-            if let Some(found) = &mut discoveries {
-                found.visit(p.discovered, b, i, visible);
-            }
+            let discovery = discoveries
+                .as_mut()
+                .and_then(|found| found.observe(p.discovered, b, i, visible, None));
+            let mut meet = |owner: PlayerId| {
+                if known.insert(owner.index()) {
+                    observations.push(if humans.contains(owner.index()) {
+                        Observation::Meet(owner, observer)
+                    } else {
+                        Observation::Meet(observer, owner)
+                    });
+                }
+            };
             p.discovered.insert(i);
             p.remembered[i] = snapshot(r, b, districts, Some(p.resources), plot);
             if let Some(owner) = b.owner(plot) {
@@ -58,25 +72,17 @@ fn survey(
                     }
                 }
             }
+            if let Some(found) = discovery {
+                observations.push(Observation::Discover(observer, found));
+            }
             changed = true;
         }
     });
     if changed {
         w.mark_map_surveyed(observer);
     }
-    for owner in contacts {
-        // Grants and fog surveys have no revealing source, even for humans.
-        let (a, b) = if w
-            .state()
-            .players()
-            .get(owner)
-            .is_some_and(|p| p.human_difficulty.is_some())
-        {
-            (owner, observer)
-        } else {
-            (observer, owner)
-        };
-        crate::progression::boosts::met(r, w, a, b);
+    for observation in observations {
+        observation.apply(r, w);
     }
     if changed && let Some(found) = discoveries {
         found.finish(r, w, observer);

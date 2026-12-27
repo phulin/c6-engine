@@ -1,6 +1,7 @@
 //! XP2 calls ViewPlotContents on a transition into sight, then UnitMoved
 //! after the moving unit's footprint. A rebuild alone triggers neither.
 use super::*;
+use crate::progression::ages::exploration::Discovery;
 
 #[derive(Clone, Copy, Debug)]
 struct View {
@@ -8,21 +9,36 @@ struct View {
     source: PlotId,
     plot: PlotId,
     order: usize,
+    discovery: Option<Discovery>,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Meeting {
+pub(super) enum Observation {
+    Meet(PlayerId, PlayerId),
+    Discover(PlayerId, Discovery),
+}
+
+impl Observation {
+    pub(super) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+        match self {
+            Self::Meet(a, b) => crate::progression::boosts::met(r, w, a, b),
+            Self::Discover(actor, discovery) => discovery.apply(r, w, actor),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Ordered {
     // Source player, sight order, direct before shared.
     order: (usize, usize, bool),
-    first: PlayerId,
-    second: PlayerId,
+    event: Observation,
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Batch {
     arrival: Option<(PlayerId, PlotId)>,
     views: Vec<View>,
-    meetings: Vec<Meeting>,
+    events: Vec<Ordered>,
 }
 
 impl Batch {
@@ -30,12 +46,20 @@ impl Batch {
         self.arrival = Some((owner, plot));
     }
 
-    pub(super) fn view(&mut self, donor: PlayerId, source: PlotId, i: usize, order: usize) {
+    pub(super) fn view(
+        &mut self,
+        donor: PlayerId,
+        source: PlotId,
+        i: usize,
+        order: usize,
+        discovery: Option<Discovery>,
+    ) {
         self.views.push(View {
             donor,
             source,
             plot: PlotId::from_index(i),
             order,
+            discovery,
         });
     }
 
@@ -43,9 +67,8 @@ impl Batch {
         let mut known = s.diplomacy().met_mask(viewer);
         known.insert(viewer.index());
         for view in self.views.drain(..) {
-            if known.count() as usize == s.players().slot_count() {
-                break;
-            }
+            let order = (view.donor.index(), view.order, view.donor != viewer);
+            let needs_contact = (known.count() as usize) < s.players().slot_count();
             let mut meet = |id: PlayerId| {
                 if known.contains(id.index()) {
                     return;
@@ -59,17 +82,24 @@ impl Batch {
                 }
                 known.insert(id.index());
                 let (first, second) = if human { (id, viewer) } else { (viewer, id) };
-                self.meetings.push(Meeting {
-                    order: (view.donor.index(), view.order, view.donor != viewer),
-                    first,
-                    second,
+                self.events.push(Ordered {
+                    order,
+                    event: Observation::Meet(first, second),
                 });
             };
             // Territory precedes every unit, including concealed units.
-            if let Some(owner) = s.board().owner(view.plot) {
-                meet(owner);
+            if needs_contact {
+                if let Some(owner) = s.board().owner(view.plot) {
+                    meet(owner);
+                }
+                units::occupants(s, view.plot, future, meet);
             }
-            units::occupants(s, view.plot, future, meet);
+            if let Some(found) = view.discovery {
+                self.events.push(Ordered {
+                    order,
+                    event: Observation::Discover(viewer, found),
+                });
+            }
         }
     }
 
@@ -90,10 +120,9 @@ impl Batch {
                             .is_some_and(|u| other.visible.contains(u.plot.index()))
                     })
                 {
-                    self.meetings.push(Meeting {
+                    self.events.push(Ordered {
                         order: (owner.index(), usize::MAX, false),
-                        first: viewer,
-                        second: owner,
+                        event: Observation::Meet(viewer, owner),
                     });
                 }
             }
@@ -106,9 +135,9 @@ impl Batch {
         if arrival.is_none() {
             self.reconcile(s, targets);
         }
-        self.meetings.sort_by_key(|m| m.order);
-        for meeting in self.meetings.drain(..) {
-            crate::progression::boosts::met(r, w, meeting.first, meeting.second);
+        self.events.sort_by_key(|m| m.order);
+        for event in self.events.drain(..) {
+            event.event.apply(r, w);
         }
         // UnitMoved follows the entire footprint. Only a human observer
         // can make this introduction for a human mover.

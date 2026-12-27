@@ -95,7 +95,6 @@ pub(crate) fn apply_establish_route(
     // and the quest/boost signal. MakeTradeRoute advances only afterwards.
     let id = world.add_trade_route(route);
     crate::traits::route_started(rules, world, actor, origin, destination);
-    crate::progression::boosts::on_route_started(rules, ids, world, actor);
     if let Some(minor) = recipient {
         crate::diplomacy::quests::for_minor(
             rules,
@@ -105,6 +104,7 @@ pub(crate) fn apply_establish_route(
             c6_state::quests::Quest::SendTradeRoute,
         );
     }
+    crate::progression::boosts::on_route_started(rules, ids, world, actor);
     advance(rules, world, id);
 }
 

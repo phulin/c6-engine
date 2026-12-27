@@ -527,26 +527,15 @@ fn rebuild_paths(
                 && !player.visible.contains(i)
                 && let Some(batch) = &mut contacts
             {
-                batch.view(donor, source, i, order[donor.index()]);
+                let discovery = discoveries.as_mut().and_then(|found| {
+                    found.observe(&player.discovered, state.board(), i, true, unit)
+                });
+                batch.view(donor, source, i, order[donor.index()], discovery);
                 if unit.is_some()
                     && let Some(d) = state.board().district(PlotId::from_index(i))
                 {
                     districts_seen.push(d);
                 }
-            }
-            if let Some(found) = &mut discoveries
-                && paths[i].visible == 0
-                && !player.visible.contains(i)
-            {
-                if let Some(id) = unit {
-                    found.unit_sight(
-                        state.board(),
-                        PlotId::from_index(i),
-                        id,
-                        !player.discovered.contains(i),
-                    );
-                }
-                found.visit(&player.discovered, state.board(), i, true);
             }
             paths[i].visible += 1;
             visible.insert(i);

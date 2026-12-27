@@ -588,12 +588,6 @@ pub(super) fn finish_district(
     super::district_cost::refresh_type(rules, world, owner, kind);
     super::culture_bomb::trigger(rules, world, city_id, plot);
     crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
-    crate::diplomacy::quests::complete(
-        rules,
-        world,
-        owner,
-        c6_state::quests::Quest::ZoneDistrict(kind),
-    );
     crate::progression::boosts::district(rules, world, owner, kind, plot);
     crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
     if rules.district(kind).specialty {

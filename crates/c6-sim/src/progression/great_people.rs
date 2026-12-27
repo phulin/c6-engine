@@ -324,6 +324,15 @@ pub(crate) fn can_earn_class(
     !modifiers::has_flag(rules, s, RuleFlag::ExcludeGreatPerson, &ctx)
 }
 
+pub(crate) fn can_earn_here(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    class: Class,
+) -> bool {
+    can_earn_class(rules, s, actor, class) && spawn_plot(rules, s, actor, class).is_some()
+}
+
 fn eligible(
     rules: &CompiledRules,
     s: &GameState,
@@ -333,8 +342,7 @@ fn eligible(
 ) -> bool {
     offer.claimant.is_none_or(|id| id == actor)
         && !offer.passed.contains(actor.index())
-        && can_earn_class(rules, s, actor, class)
-        && spawn_plot(rules, s, actor, class).is_some()
+        && can_earn_here(rules, s, actor, class)
 }
 
 fn price(

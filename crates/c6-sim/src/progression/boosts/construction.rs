@@ -101,6 +101,14 @@ impl DistrictCounts {
         kind: DistrictKind,
         plot: PlotId,
     ) {
+        // OnDistrictConstructed fires for surviving sites rebuilt on
+        // transfer as well as original construction, before boost checks.
+        crate::diplomacy::quests::complete(
+            r,
+            w,
+            owner,
+            c6_state::quests::Quest::ZoneDistrict(kind),
+        );
         let Some(b) = &r.boosts else { return };
         let leader = r.leader(w.state().players().get(owner).unwrap().leader);
         let def = r.district(kind);

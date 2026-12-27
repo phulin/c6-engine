@@ -162,6 +162,10 @@ fn containment_switch_returns_survivors_before_new_patron_war_expulsion() {
     war::declare_agreed(r, ids, &mut w, ROME, CHINA, WarCause::Surprise, &mut vec![]);
     assert!(w.state().is_at_war(BOLOGNA, MOHENJO));
     assert!(diplomacy::can_send_envoy(w.state(), CHINA, BOLOGNA).is_ok());
+    // Publish the staged foundations, transferred units and border
+    // changes before taking a snapshot for the envoy command.
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
     w.set_active_player(CHINA);
     let execute = |state| {
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);

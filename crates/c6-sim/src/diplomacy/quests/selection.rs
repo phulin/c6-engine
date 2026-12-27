@@ -8,7 +8,7 @@ use std::mem::discriminant;
 
 fn prereq(r: &CompiledRules, tech: Option<TechKind>, civic: Option<CivicKind>) -> Option<Era> {
     tech.map(|k| r.tech(k).era)
-        .or_else(|| civic.map(|k| r.civic(k).era))
+        .max(civic.map(|k| r.civic(k).era))
 }
 
 fn unit_for(r: &CompiledRules, p: &Player, d: &UnitDef) -> bool {
@@ -105,11 +105,10 @@ pub(super) fn candidates(
             choices[6].push(Quest::Inspiration(d.kind));
         }
     }
-    use Class::*;
-    for class in [
-        General, Admiral, Engineer, Merchant, Prophet, Scientist, Writer, Artist, Musician,
-    ] {
-        if crate::progression::great_people::can_earn_class(r, s, p.id, class)
+    // Quests check for a valid spawn location, even before the actor
+    // has enough points. Passing on the current individual is immaterial.
+    for class in Class::TIMELINE {
+        if crate::progression::great_people::can_earn_here(r, s, p.id, class)
             && let Some(person) = s
                 .great_people()
                 .offer(class)

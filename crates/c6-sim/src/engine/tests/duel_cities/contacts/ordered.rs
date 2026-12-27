@@ -327,3 +327,69 @@ fn later_sentry_checks_the_detector_after_its_queued_move() {
     assert_eq!(late.standing_order, StandingOrder::None);
     assert_eq!((early.fortified_turns, late.fortified_turns), (2, 2));
 }
+
+#[test]
+fn moving_onto_a_second_continents_frontier_completes_the_new_inspiration_quest() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let mover = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, -1), None);
+    let frontier = shift(at, 2);
+    spawn_unit(r, &mut w, BOLOGNA, ids.warrior, frontier, None);
+    let home = w.state().board().continent(
+        w.state()
+            .cities()
+            .get(capital(w.state(), ROME))
+            .unwrap()
+            .plot,
+    );
+    let area = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(at, 3)
+        .collect::<Vec<_>>();
+    for plot in area {
+        w.set_continent(plot, home);
+    }
+    w.set_continent(frontier, home + 1);
+    publish(&mut sim);
+    assert!(!sim.state.diplomacy().has_met(ROME, BOLOGNA));
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    // With six valid families seed 3 selects Inspiration. Foreign Trade
+    // is the only remaining Ancient target, including on the cold path.
+    for c in &r.civics {
+        if c.era == c6_rules::Era::Ancient && c.has_boost && c.kind != ids.c_foreign_trade {
+            w.player_mut(ROME)
+                .unwrap()
+                .trigger_boost(c6_rules::boosts::Reward::Inspiration(c.kind));
+        }
+    }
+    assert!(
+        !w.state()
+            .players()
+            .get(ROME)
+            .unwrap()
+            .civic_boosts
+            .contains(ids.c_foreign_trade.index())
+    );
+    *w.gameplay_rng() = c6_core::StockRng::from_seed(3);
+    execute(
+        &mut sim,
+        ROME,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: mover,
+            to: at,
+        }),
+    );
+    assert_eq!(sim.state.effective_envoys(ROME, BOLOGNA), 2);
+    assert!(sim.state.quest(ROME, BOLOGNA).is_none());
+    assert!(
+        sim.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .civic_boosts
+            .contains(ids.c_foreign_trade.index())
+    );
+}

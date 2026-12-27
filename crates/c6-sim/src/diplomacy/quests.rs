@@ -26,7 +26,11 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         {
             continue;
         }
-        if let Some(c) = capital(s, minor) {
+        // The game quest manager subscribes before player influence.
+        // The survey can introduce a third player and the free envoy
+        // can convert this capital, completing the new assignment.
+        selection::assign(r, w, actor, minor);
+        if let Some(c) = capital(w.state(), minor) {
             crate::visibility::reveal_capital(r, w, actor, c.plot);
         }
         let s = w.state();
@@ -38,7 +42,6 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         {
             super::give_free_envoy(r, w, actor, minor);
         }
-        selection::assign(r, w, actor, minor);
         return;
     }
 }

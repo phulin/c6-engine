@@ -61,6 +61,12 @@ impl Influence {
         // to the Puppeteer multiplier dispatch no religious pressure.
         let real_change = s.diplomacy().get(actor, minor).envoys_sent != sent;
         let gained = s.effective_envoys(actor, minor) > tokens;
+        // UpdateSuzerain shares sight before applying the sender's
+        // religious pressure. A nested conversion quest can change the
+        // lead again and dispatches its own sight update.
+        if let Some(patron) = s.suzerain(minor).filter(|&p| Some(p) != previous) {
+            crate::visibility::grant_map(r, w, minor, patron);
+        }
         if real_change {
             crate::progression::religion::benefits::on_envoy(r, w, actor, minor);
         }
@@ -88,9 +94,6 @@ impl Influence {
                 // player's withdrawal also consumes this city's first change.
                 w.remember_moment(first, key);
             }
-        }
-        if let Some(patron) = current {
-            crate::visibility::grant_map(r, w, minor, patron);
         }
         if let Some(old) = previous
             && old != actor

@@ -87,94 +87,29 @@ pub(crate) fn post(
     record(r, w, actor, Moment::First(key));
 }
 
-/// Batch distinct features before publishing discovery effects. Sight
-/// remembers plots. History retains feature identities across terrain edits.
-#[derive(Default)]
-pub(crate) struct Discoveries {
-    wonders: BitMask64,
-    hazard_sites: Vec<c6_core::PlotId>,
-    // Sparse because most sight batches reveal no natural wonders.
-    witnesses: Vec<(NaturalWonderKind, UnitId)>,
-    continents: [BitMask64; 4],
-    first_continent: Option<u8>,
-    new_visible: bool,
+/// Plot contents are inspected after diplomatic contact on that plot,
+/// before the next introduction in the footprint. Either discovery can
+/// change the set of boosts available for the next city-state quest.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Discovery {
+    continent: Option<u8>,
+    wonder: Option<NaturalWonderKind>,
+    witness: Option<UnitId>,
 }
-impl Discoveries {
-    pub(crate) fn start(s: &GameState, actor: PlayerId) -> Option<Self> {
-        major(s, actor).then(Self::default)
-    }
 
-    /// Mapping and shared vision do not run Unit::Sight's discovery hook.
-    /// Direct sight can still name a previously mapped river or volcano.
-    pub(crate) fn unit_sight(
-        &mut self,
-        b: &c6_state::Board,
-        plot: c6_core::PlotId,
-        unit: UnitId,
-        first: bool,
-    ) {
-        if b.has_any_river(plot) || b.feature(plot) == c6_rules::Feature::Volcano {
-            self.hazard_sites.push(plot);
-        }
-        if first
-            && let Some(wonder) = b.natural_wonder(plot)
-            && !self.witnesses.iter().any(|&(k, _)| k == wonder)
-        {
-            self.witnesses.push((wonder, unit));
-        }
-    }
-
-    pub(crate) fn visit(
-        &mut self,
-        discovered: &c6_core::BitSet,
-        b: &c6_state::Board,
-        i: usize,
-        visible: bool,
-    ) {
-        let plot = c6_core::PlotId::new(i as u32);
-        // Mapping terrain alone can discover wonders. Continents require
-        // visibility, even if this plot has been surveyed before.
-        if visible {
-            let c = b.continent(plot);
-            if c != 0 {
-                self.first_continent.get_or_insert(c);
-                self.continents[usize::from(c) / 64].insert(usize::from(c) % 64);
-            }
-        }
-        if !discovered.contains(i) {
-            self.new_visible |= visible;
-            if let Some(k) = b.natural_wonder(plot) {
-                self.wonders.insert(k.index());
-            }
-        }
-    }
-    pub(crate) fn finish(mut self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-        for plot in self.hazard_sites {
-            w.discover_hazards(plot);
-        }
+impl Discovery {
+    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
         let quest = |w: &mut WorldMut<'_>| {
             super::quests::award(r, w, actor, c6_rules::Dedication::HicSuntDracones, 3)
         };
-        if let Some(c) = self.first_continent.take() {
-            self.continents[usize::from(c) / 64].remove(usize::from(c) % 64);
-            // The player's starting continent counts for boosts and the quest,
-            // and prevents anyone else from claiming its world first.
-
-            let mut first =
+        if let Some(id) = self.continent {
+            let key = MomentKey::DiscoveredContinent(id);
+            let first =
                 !w.state().history().iter().any(|&(p, key)| {
                     p == actor && matches!(key, MomentKey::DiscoveredContinent(_))
                 });
-            for id in std::iter::once(c).chain(
-                self.continents
-                    .into_iter()
-                    .enumerate()
-                    .flat_map(|(i, bits)| bits.iter_ones().map(move |n| (i * 64 + n) as u8)),
-            ) {
-                let key = MomentKey::DiscoveredContinent(id);
-                let world_first = !first && !w.state().history().iter().any(|&(_, k)| k == key);
-                if !w.remember_moment(actor, key) {
-                    continue;
-                }
+            let world_first = !first && !w.state().history().iter().any(|&(_, k)| k == key);
+            if w.remember_moment(actor, key) {
                 quest(w);
                 if !first {
                     if world_first {
@@ -184,11 +119,9 @@ impl Discoveries {
                         crate::progression::boost_civic(r, w, actor, b.continent);
                     }
                 }
-                first = false;
             }
         }
-        for i in self.wonders.iter_ones() {
-            let wonder = NaturalWonderKind::new(i as u16);
+        if let Some(wonder) = self.wonder {
             let key = MomentKey::DiscoveredWonder(wonder);
             if !w.state().history().contains(&(actor, key)) {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
@@ -202,10 +135,79 @@ impl Discoveries {
                 {
                     crate::progression::works::relic(r, w, actor, UnitId::NONE);
                 }
-                if let Some(&(_, unit)) = self.witnesses.iter().find(|&&(k, _)| k == wonder) {
+                if let Some(unit) = self.witness {
                     crate::progression::experience::recon(r, w, unit, 10);
                 }
             }
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Discoveries {
+    wonders: BitMask64,
+    hazard_sites: Vec<c6_core::PlotId>,
+    continents: [BitMask64; 4],
+    pending: Vec<Discovery>,
+    new_visible: bool,
+}
+impl Discoveries {
+    pub(crate) fn start(s: &GameState, actor: PlayerId) -> Option<Self> {
+        major(s, actor).then(Self::default)
+    }
+
+    pub(crate) fn observe(
+        &mut self,
+        discovered: &c6_core::BitSet,
+        b: &c6_state::Board,
+        i: usize,
+        visible: bool,
+        witness: Option<UnitId>,
+    ) -> Option<Discovery> {
+        let plot = c6_core::PlotId::new(i as u32);
+        if witness.is_some()
+            && (b.has_any_river(plot) || b.feature(plot) == c6_rules::Feature::Volcano)
+        {
+            self.hazard_sites.push(plot);
+        }
+        // Mapping can discover wonders. Continents require visibility,
+        // including on previously surveyed terrain.
+        let c = b.continent(plot);
+        let continent =
+            (visible && c != 0 && self.continents[usize::from(c) / 64].insert(usize::from(c) % 64))
+                .then_some(c);
+        let mut wonder = None;
+        if !discovered.contains(i) {
+            self.new_visible |= visible;
+            wonder = b
+                .natural_wonder(plot)
+                .filter(|k| self.wonders.insert(k.index()));
+        }
+        (continent.is_some() || wonder.is_some()).then_some(Discovery {
+            continent,
+            wonder,
+            witness,
+        })
+    }
+
+    pub(crate) fn visit(
+        &mut self,
+        discovered: &c6_core::BitSet,
+        b: &c6_state::Board,
+        i: usize,
+        visible: bool,
+    ) {
+        if let Some(found) = self.observe(discovered, b, i, visible, None) {
+            self.pending.push(found);
+        }
+    }
+
+    pub(crate) fn finish(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+        for plot in self.hazard_sites {
+            w.discover_hazards(plot);
+        }
+        for found in self.pending {
+            found.apply(r, w, actor);
         }
         if self.new_visible
             && !w
