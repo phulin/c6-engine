@@ -130,17 +130,28 @@ pub(crate) fn promoted(
     promotion: c6_core::PromotionKind,
 ) {
     let u = w.state().units().get(unit).unwrap();
+    let (owner, kind, rank) = (u.owner, u.kind, u.level);
+    promotion_earned(r, w, owner, kind, rank, promotion);
+}
+
+pub(crate) fn promotion_earned(
+    r: &c6_rules::CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    unit: c6_core::UnitKind,
+    rank: u8,
+    promotion: c6_core::PromotionKind,
+) {
     // SetPromotion signals before level increments. XP2 starts at level
     // one, while Unit.level counts prior earned promotions.
-    if u.level < 2 {
+    if rank < 2 {
         return;
     }
-    let kind = match r.unit(u.kind).domain {
-        c6_rules::Domain::Land => Gossip::LandPromotion(u.kind, promotion),
-        c6_rules::Domain::Sea => Gossip::NavalPromotion(u.kind, promotion),
+    let kind = match r.unit(unit).domain {
+        c6_rules::Domain::Land => Gossip::LandPromotion(unit, promotion),
+        c6_rules::Domain::Sea => Gossip::NavalPromotion(unit, promotion),
         c6_rules::Domain::Air => return,
     };
-    let owner = u.owner;
     notify(w, kind, owner, None);
 }
 pub(crate) fn majority(w: &mut WorldMut<'_>, city: c6_core::CityId) {

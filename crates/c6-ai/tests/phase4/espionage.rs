@@ -1,3 +1,5 @@
+#[path = "espionage/duel_intelligence.rs"]
+mod duel_intelligence;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::espionage::{self, Order, Outcome};
@@ -868,7 +870,7 @@ fn bodyguard_of_lies_uses_age_for_time_or_successful_mission_score() {
 }
 
 #[test]
-fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_charge() {
+fn peacetime_interceptions_enable_the_espionage_warning_without_automatic_grievances() {
     use super::pacts::reload;
     use c6_state::diplomacy::PromiseKind::Espionage;
     let (mut sim, city) = training();
@@ -930,7 +932,7 @@ fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_
                 .unwrap()
                 .accepted
         );
-        assert_eq!(sim.state().diplomacy().get(A, B).grievances, 25);
+        assert_eq!(sim.state().diplomacy().get(A, B).grievances, 0);
 
         if result == Outcome::Captured {
             // Release and redeploy the same agent during the 30-turn window.
@@ -950,7 +952,7 @@ fn peacetime_interceptions_enable_the_espionage_warning_but_no_second_grievance_
             let status = observer.promise_status(A, Espionage).unwrap();
             assert_eq!(status.incursion, Some(34));
             assert!(!status.promise.unwrap().broken);
-            assert_eq!(sim.state().diplomacy().get(A, B).grievances, 50);
+            assert_eq!(sim.state().diplomacy().get(A, B).grievances, 0);
             assert_eq!(
                 PlayerView::from_simulator(&sim, A)
                     .unwrap()

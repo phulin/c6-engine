@@ -5,6 +5,11 @@ use c6_core::{CityId, PlayerId, PlotId};
 use c6_state::intelligence::{Contact, Report, Visibility};
 
 impl<'a> PlayerView<'a> {
+    /// Operations resolved by our own agents, including lost and captive agents.
+    pub fn spy_history(&self) -> &'a [c6_state::espionage::MissionRecord] {
+        self.player.espionage.missions()
+    }
+
     pub fn diplomatic_sources(&self, other: PlayerId) -> Option<Visibility> {
         self.has_met(other).then(|| {
             c6_sim::diplomacy::intelligence::sources(self.rules, self.state, self.actor, other)

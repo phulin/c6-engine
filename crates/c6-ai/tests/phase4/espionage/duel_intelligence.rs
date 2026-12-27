@@ -1,0 +1,362 @@
+//! The README duel with late production and research staged on its starting plots.
+use super::*;
+use c6_rules::{Alliance, Leader, SpyEffect};
+use c6_state::{
+    ProductionOrder,
+    diplomacy::{DiplomaticMission, Representation, Terms},
+    espionage::{Loot, Spy},
+    intelligence::{Gossip, Source},
+};
+const BOLOGNA: PlayerId = PlayerId::new(3);
+
+fn capital(s: &GameState, owner: PlayerId) -> CityId {
+    s.players().get(owner).unwrap().capital
+}
+
+fn setup() -> GameState {
+    let mut state = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let (r, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for owner in [A, B, C, BOLOGNA] {
+        let unit = w
+            .state()
+            .units()
+            .iter()
+            .find_map(|(id, u)| (u.owner == owner && u.kind == ids.settler).then_some(id))
+            .unwrap();
+        let site = lifecycle::can_found_city(r, w.state(), owner, unit).unwrap();
+        let city = lifecycle::apply_found_city(r, ids, &mut w, owner, unit, site, String::new());
+        for actor in [A, B] {
+            if actor != owner {
+                w.set_met(actor, owner);
+                w.update_player_sight(actor, |p, _, _| {
+                    p.discovered.insert(site.index());
+                });
+            }
+        }
+        if owner == C || owner == BOLOGNA {
+            continue;
+        }
+        w.edit_city(city, |c| {
+            c.queue.push(ProductionOrder {
+                item: ProductionItem::Unit(ids.spy),
+                cost: 22500,
+                progress: 0,
+                fraction: 0,
+            })
+        });
+        let mut p = w.player_mut(owner).unwrap();
+        for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
+            p.insert_civic(civic.kind);
+        }
+        p.insert_civic(r.unit(ids.spy).prereq_civic.unwrap());
+        p.insert_civic(ids.c_civil_service);
+        p.insert_civic(ids.c_code_of_laws);
+        p.active_policies_mut()
+            .extend([ids.discipline, ids.urban_planning]);
+        p.set_current_tech(Some(ids.rocketry));
+        p.set_current_civic(Some(r.civics.last().unwrap().kind));
+        p.set_gold(100000);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, &mut w, &rt, city, ProductionItem::Unit(ids.spy));
+    }
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    state
+}
+
+fn restore(state: &GameState) -> Simulator {
+    Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(state).unwrap()).unwrap())
+        .with_runtime_verification(true)
+}
+fn view(sim: &Simulator, player: PlayerId) -> PlayerView<'_> {
+    PlayerView::from_simulator(sim, player).unwrap()
+}
+fn agent(sim: &Simulator, player: PlayerId) -> Spy {
+    view(sim, player).player().espionage.spies[0].unwrap()
+}
+fn dispatch(s: &mut Simulator, owner: PlayerId, host: PlayerId) {
+    let city = capital(s.state(), host);
+    s.execute(owner, Command::Espionage(Order::Dispatch { spy: 0, city }))
+        .unwrap();
+}
+fn until(s: &mut Simulator, turn: u32, player: PlayerId) {
+    while (s.state().turn(), s.state().active_player()) != (turn, player) {
+        assert!(s.state().turn() <= turn);
+        let actor = s.state().active_player();
+        s.execute(actor, Command::EndTurn).unwrap();
+    }
+}
+
+#[test]
+fn two_listeners_replay_live_strength_observed_contacts_and_master_promotion_gossip() {
+    use c6_sim::combat::{CombatTarget, evaluate_unit_strength};
+    let (r, ids) = stock_rules();
+    let mut state = setup();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (owner, target) in [(A, B), (B, A)] {
+        w.player_mut(owner).unwrap().insert_tech(ids.printing);
+        w.set_representation(
+            owner,
+            target,
+            Representation::Present(DiplomaticMission::Embassy),
+        );
+    }
+    let promotion = |effect| {
+        r.promotions
+            .iter()
+            .find(|p| p.spy == Some(effect))
+            .unwrap()
+            .kind
+    };
+    let third = promotion(SpyEffect::Escape(4));
+    w.edit_spies(A, |agents| {
+        let spy = agents[0].as_mut().unwrap();
+        spy.rank = 2;
+        for effect in [SpyEffect::GlobalDefense(1), SpyEffect::GlobalOffense(1)] {
+            spy.promotions.insert(promotion(effect).index());
+        }
+        spy.choices.insert(third.index());
+    });
+    let mut s = restore(&state);
+    dispatch(&mut s, A, B);
+    until(&mut s, 1, B);
+    dispatch(&mut s, B, A);
+    until(&mut s, 8, A);
+    let strength = |s: &Simulator, owner: PlayerId, enemy: PlayerId| {
+        let warrior = |player| {
+            s.state()
+                .units()
+                .iter()
+                .find(|(_, u)| u.owner == player && u.kind == ids.warrior)
+                .unwrap()
+        };
+        let (unit, u) = warrior(owner);
+        let (other, v) = warrior(enemy);
+        evaluate_unit_strength(
+            r,
+            s.state(),
+            s.runtime(),
+            unit,
+            true,
+            AttackMode::Melee,
+            Some(CombatTarget::Unit(other)),
+            u.plot,
+            v.plot,
+        )
+    };
+    let base = strength(&s, A, B);
+    s.execute(A, operate(Mission::ListeningPost)).unwrap();
+    assert_eq!(strength(&s, A, B), base + 6);
+    assert_eq!(view(&s, A).gossip_contact(B).unwrap().level, 2);
+    assert_eq!(view(&s, A).diplomatic_visibility(B), Some(4));
+    until(&mut s, 8, B);
+    s.execute(B, operate(Mission::ListeningPost)).unwrap();
+    assert_eq!(strength(&s, A, B), base + 3);
+    assert_eq!(view(&s, B).gossip_contact(A).unwrap().level, 2);
+    let mut replay = restore(s.state());
+    for game in [&mut s, &mut replay] {
+        until(game, 16, A);
+        assert_eq!(view(game, A).diplomatic_visibility(B), Some(2));
+        let contact = view(game, A).gossip_contact(B).unwrap();
+        assert_eq!(
+            (contact.level, contact.source, contact.citizen),
+            (4, Some(Source::SeniorSpy), agent(game, A).citizen)
+        );
+        let observer = view(game, B).gossip_contact(A).unwrap();
+        assert_eq!(
+            (observer.level, observer.source),
+            (3, Some(Source::ListeningPost))
+        );
+        assert_eq!(view(game, A).spy_history().len(), 1);
+        assert!(view(game, B).spy_history().is_empty());
+        game.execute(
+            A,
+            Command::Espionage(Order::Promote {
+                spy: 0,
+                promotion: third,
+            }),
+        )
+        .unwrap();
+        until(game, 16, B);
+        assert_eq!(view(game, B).diplomatic_visibility(A), Some(2));
+        assert_eq!(view(game, B).spy_history()[0].target, A);
+        let reports = view(game, B).gossip_reports();
+        assert!(
+            reports
+                .iter()
+                .any(|n| n.kind == Gossip::LandPromotion(ids.spy, third) && n.contact == observer)
+        );
+        assert_eq!(view(game, A).spy_history()[0].level, 3);
+        until(game, 17, A);
+        assert_eq!(view(game, B).gossip_contact(A).unwrap().level, 2);
+        assert_eq!(view(game, A).gossip_contact(B).unwrap().level, 2);
+    }
+    assert!(s.state() == replay.state());
+}
+
+#[test]
+fn alliance_expels_agents_immediately_preserving_last_observation_until_deactivation() {
+    use c6_sim::diplomacy::deals::Order::{Accept, Offer};
+    let mut state = setup();
+    super::super::pacts::agreement(&mut state.world_mut(&mut DeltaLog::new()), A, B, None);
+    let mut s = restore(&state);
+    dispatch(&mut s, A, B);
+    until(&mut s, 1, B);
+    dispatch(&mut s, B, A);
+    until(&mut s, 8, A);
+    s.execute(A, operate(Mission::ListeningPost)).unwrap();
+    s.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                alliance: Some(Alliance::Economic),
+                ..Default::default()
+            },
+        }),
+    )
+    .unwrap();
+    until(&mut s, 8, B);
+    s.execute(B, operate(Mission::GainSources)).unwrap();
+    s.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    for (owner, host) in [(A, B), (B, A)] {
+        let station = agent(&s, owner).station.unwrap();
+        assert_eq!(station.city, capital(s.state(), owner));
+        assert!(station.assignment.is_none());
+        assert_eq!(
+            view(&s, owner)
+                .diplomatic_sources(host)
+                .unwrap()
+                .sources()
+                .collect::<Vec<_>>(),
+            [Source::Alliance]
+        );
+        assert!(view(&s, owner).spy_history().is_empty());
+    }
+    assert_eq!(
+        view(&s, A).gossip_contact(B).unwrap().source,
+        Some(Source::ListeningPost)
+    );
+    until(&mut s, 9, B);
+    assert_eq!(
+        view(&s, A).gossip_contact(B).unwrap().source,
+        Some(Source::Alliance)
+    );
+}
+
+fn district(w: &mut WorldMut<'_>, kind: c6_core::DistrictKind) -> PlotId {
+    let city = capital(w.state(), B);
+    let b = w.state().board();
+    let center = w.state().cities().get(city).unwrap().plot;
+    let plot = b
+        .geometry()
+        .neighborhood(center, 1)
+        .find(|&p| {
+            b.is_passable_land(p) && b.district(p).is_none() && b.natural_wonder(p).is_none()
+        })
+        .unwrap();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        stock_rules().0,
+        w,
+        &rt,
+        city,
+        ProductionItem::District { kind, plot },
+    );
+    plot
+}
+
+#[test]
+fn peak_loot_survives_in_the_private_record_when_police_recover_it() {
+    let ids = stock_rules().1;
+    let mut state = setup();
+    let plot = district(
+        &mut state.world_mut(&mut DeltaLog::new()),
+        ids.commercial_hub,
+    );
+    let mut sim = restore(&state);
+    dispatch(&mut sim, A, B);
+    until(&mut sim, 7, A);
+    sim.execute(A, operate(Mission::SiphonFunds)).unwrap();
+    until(&mut sim, 14, A);
+    let mut state = sim.snapshot();
+    let amount = agent(&sim, A).station.unwrap().assignment.unwrap().siphon;
+    assert!(amount > 0);
+    *state.world_mut(&mut DeltaLog::new()).gameplay_rng() = (0..10000)
+        .map(c6_core::StockRng::from_seed)
+        .find(|&seed| {
+            let mut rng = seed;
+            (108..135).contains(&rng.below(216))
+                && rng.below(3) > 0
+                && (135..160).contains(&rng.below(216))
+        })
+        .unwrap();
+    let (sim, _) = advance(state, 15);
+    let pending = view(&sim, A).spy_history()[0];
+    assert_eq!(
+        (pending.initial, pending.loot, pending.plot, pending.level),
+        (
+            Outcome::SuccessMustEscape,
+            Some(Loot::Gold(amount)),
+            plot,
+            1
+        )
+    );
+    assert_eq!(pending.escape, None);
+    for (route, result, level) in [
+        (ids.city_center, Outcome::SuccessEscaped, 2),
+        (ids.commercial_hub, Outcome::SuccessCaptured, 1),
+    ] {
+        let mut branch = restore(sim.state());
+        branch
+            .execute(A, Command::Espionage(Order::Escape { spy: 0, route }))
+            .unwrap();
+        assert_eq!(
+            view(&branch, A).spy_history(),
+            &[c6_state::espionage::MissionRecord {
+                escape: Some(result),
+                level,
+                ..pending
+            }]
+        );
+        assert!(view(&branch, B).spy_history().is_empty());
+        assert_eq!(branch.state().diplomacy().get(A, B).grievances, 0);
+        let city = branch.state().cities().get(pending.city).unwrap();
+        assert_eq!(city.siphoned_gold, if level == 2 { amount } else { 0 });
+    }
+}
+
+#[test]
+fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
+    let mut s = restore(&setup());
+    let city = capital(s.state(), B);
+    dispatch(&mut s, A, B);
+    until(&mut s, 8, A);
+    s.execute(A, operate(Mission::GainSources)).unwrap();
+    until(&mut s, 16, A);
+    assert_eq!(view(&s, A).player().espionage.sources_until(B, city), 40);
+    assert!(view(&s, A).spy_history().is_empty());
+    s.execute(A, operate(Mission::ListeningPost)).unwrap();
+    until(&mut s, 24, A);
+    let record = view(&s, A).spy_history()[0];
+    s.execute(A, operate(Mission::ListeningPost)).unwrap();
+    let mut state = s.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.transfer_city(city, A);
+    w.mark_defeated(B);
+    w.transfer_city(city, B);
+    let s = restore(&state);
+    assert_eq!(view(&s, A).spy_history(), &[record]);
+    assert!(view(&s, B).spy_history().is_empty());
+    assert_eq!(view(&s, A).player().espionage.sources_until(B, city), 0);
+    assert_eq!(agent(&s, A).station.unwrap().city, capital(s.state(), A));
+    assert_eq!(view(&s, A).diplomatic_visibility(B), Some(0));
+}

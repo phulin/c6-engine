@@ -80,6 +80,7 @@ pub struct ArmyReport {
 /// agent that recruited the sources leaves or dies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Espionage {
+    pub(crate) missions: Vec<MissionRecord>,
     pub(crate) armies: Vec<ArmyReport>,
     pub(crate) contacts: Vec<CombatContact>,
     pub spies: Vec<Option<Spy>>,
@@ -87,6 +88,10 @@ pub struct Espionage {
 }
 
 impl Espionage {
+    pub fn missions(&self) -> &[MissionRecord] {
+        &self.missions
+    }
+
     pub fn contacts(&self) -> &[CombatContact] {
         &self.contacts
     }
@@ -103,4 +108,43 @@ impl Espionage {
     pub fn needs_expiry(&self, turn: u32) -> bool {
         self.sources.iter().any(|&(_, _, until)| until <= turn)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Outcome {
+    MustEscape,
+    SuccessMustEscape,
+    Success,
+    Failure,
+    Escaped,
+    SuccessEscaped,
+    SuccessCaptured,
+    SuccessKilled,
+    Captured,
+    Killed,
+    Aborted,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Loot {
+    Gold(i32),
+    Boost(c6_core::TechKind),
+    Work(crate::works::WorkIdentity),
+}
+
+/// Owner's snapshot at resolution. A subsequent escape updates this same
+/// record, preserving the original target, date and attempted loot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionRecord {
+    pub citizen: Option<crate::intelligence::CitizenId>,
+    pub mission: Mission,
+    pub target: PlayerId,
+    pub city: CityId,
+    pub plot: c6_core::PlotId,
+    pub turn: u32,
+    /// One-based experience level, including a pending offensive promotion.
+    pub level: u8,
+    pub initial: Outcome,
+    pub escape: Option<Outcome>,
+    pub loot: Option<Loot>,
 }

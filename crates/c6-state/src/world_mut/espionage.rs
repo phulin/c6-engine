@@ -1,9 +1,41 @@
 //! Spy roster changes and displacement on changes of sovereignty.
 use super::{Delta, WorldMut};
-use crate::espionage::{Mission, Station};
+use crate::espionage::{Mission, MissionRecord, Outcome, Spy, Station};
 use c6_core::{CityId, PlayerId};
 
 impl WorldMut<'_> {
+    pub fn record_spy_mission(&mut self, player: PlayerId, record: MissionRecord) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        p.espionage.missions.push(record);
+        self.deltas.push(Delta::EspionageChanged { player });
+    }
+
+    pub fn record_spy_escape(
+        &mut self,
+        player: PlayerId,
+        spy: Spy,
+        post: Station,
+        outcome: Outcome,
+        level: u8,
+    ) {
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        let Some(job) = post.assignment else { return };
+        if let Some(record) = p.espionage.missions.iter_mut().rev().find(|record| {
+            record.citizen == spy.citizen
+                && record.mission == job.mission
+                && record.target == post.owner
+                && record.city == post.city
+        }) {
+            record.escape = Some(outcome);
+            record.level = record.level.max(level);
+            self.deltas.push(Delta::EspionageChanged { player });
+        }
+    }
+
     /// ArmyKnowledge removes an entry on the tick after it reaches age 21.
     /// Observations during production and combat do not age other entries.
     pub fn observe_armies(&mut self, player: PlayerId, ids: &[c6_core::UnitId], activation: bool) {

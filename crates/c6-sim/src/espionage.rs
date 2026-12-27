@@ -45,20 +45,8 @@ pub enum Order {
     },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Outcome {
-    MustEscape,
-    SuccessMustEscape,
-    Success,
-    Failure,
-    Escaped,
-    SuccessEscaped,
-    SuccessCaptured,
-    SuccessKilled,
-    Captured,
-    Killed,
-    Aborted,
-}
+pub use c6_state::espionage::Outcome;
+mod history;
 
 /// At activation, count only combat units visible on the primary map layer.
 pub(crate) fn survey(
@@ -277,16 +265,20 @@ pub(crate) fn apply(
             escape::resolve(rules, ids, world, actor, spy, route, events)
         }
         Order::Promote { spy, promotion } => {
-            let mut mastered = false;
+            let rank = world.state().players().get(actor).unwrap().espionage.spies[spy as usize]
+                .unwrap()
+                .rank;
+            crate::diplomacy::intelligence::gossip::promotion_earned(
+                rules, world, actor, ids.spy, rank, promotion,
+            );
             world.edit_spies(actor, |agents| {
                 if let Some(s) = &mut agents[spy as usize] {
-                    mastered = s.rank == 2;
                     s.promotions.insert(promotion.index());
                     s.choices = Default::default();
                     s.rank += 1;
                 }
             });
-            if mastered {
+            if rank == 2 {
                 progression::ages::record_with_rules(
                     rules,
                     world,
@@ -378,18 +370,18 @@ pub(crate) fn apply(
                     });
             });
         }
-        Order::Release { owner, spy } => return_captive(world, owner, usize::from(spy)),
+        Order::Release { owner, spy } => return_captive(rules, world, owner, usize::from(spy)),
     }
 }
 
 /// Deal::Item::Captive and ReturnAllCapturedSpies build a fresh returning
 /// record from the jailer's name, level and earned promotions. Unlike regular
 /// travel, the record has neither the old unit ID nor unspent experience.
-pub(crate) fn return_captive(world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
+fn return_captive(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, index: usize) {
     let player = world.state().players().get(owner).unwrap();
     let capital = player.capital;
     let mut returning = player.espionage.spies[index].unwrap();
-    restore_promotions(world, owner, returning);
+    restore_promotions(rules, world, owner, returning);
     returning.captured_by = None;
     returning.choices = Default::default();
     returning.station = Some(Station {
@@ -536,9 +528,19 @@ pub(crate) fn promote_roster(rules: &CompiledRules, world: &mut WorldMut<'_>, ac
 }
 
 /// AddReturningSpy grants existing promotions without replacing a pending offer.
-fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
+fn restore_promotions(rules: &CompiledRules, world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
     for p in spy.promotions.iter_ones() {
-        progression::choices::selected(world, owner, c6_core::PromotionKind::new(p as u16));
+        let promotion = c6_core::PromotionKind::new(p as u16);
+        progression::choices::selected(world, owner, promotion);
+        // AddReturningSpy sets the level before GrantPromotion signals each
+        // restored promotion, including when a prisoner is released.
+        if spy.rank >= 2
+            && let Some(unit) = rules.units.iter().find(|u| u.flags.spy)
+        {
+            crate::diplomacy::intelligence::gossip::promotion_earned(
+                rules, world, owner, unit.kind, spy.rank, promotion,
+            );
+        }
     }
 }
 
@@ -546,7 +548,7 @@ fn restore_promotions(world: &mut WorldMut<'_>, owner: PlayerId, spy: Spy) {
 /// removes this player's captives from every foreign prison. Prisoners
 /// held by the defeated player return immediately, before a liberation
 /// can put their former jailer back into the game.
-pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
+pub(crate) fn defeated(rules: &CompiledRules, world: &mut WorldMut<'_>, defeated: PlayerId) {
     use c6_core::EntityId;
     for slot in 0..world.state().players().slot_count() {
         let owner = PlayerId::from_index(slot);
@@ -579,7 +581,7 @@ pub(crate) fn defeated(world: &mut WorldMut<'_>, defeated: PlayerId) {
                 continue;
             }
             if can_return {
-                return_captive(world, owner, i);
+                return_captive(rules, world, owner, i);
             } else {
                 world.edit_spies(owner, |spies| spies[i] = None);
             }
@@ -633,7 +635,7 @@ pub fn settle(
             .is_some_and(|c| c.owner == s.owner)
             && !world.state().diplomacy().get(actor, s.owner).alliance;
         if travel.is_some_and(|a| !valid || a.completes <= turn) {
-            restore_promotions(world, actor, spy);
+            restore_promotions(rules, world, actor, spy);
         }
         if !valid {
             let capital = world
@@ -708,6 +710,7 @@ pub fn settle(
         };
         let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
         let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
+        let record = history::record(rules, world.state(), actor, spy, outcome);
         if escaping {
             spy.escape = Some(escape::pending(
                 rules,
@@ -734,8 +737,11 @@ pub fn settle(
                 offer_promotion(rules, world, actor, ids, &mut spy);
             }
         }
+        if let Some(mut record) = record {
+            record.level = history::level(spy, mission);
+            world.record_spy_mission(actor, record);
+        }
         if escaping {
-            world.add_grievances(actor, s.owner, 25);
             world.edit_spies(actor, |agents| agents[index] = Some(spy));
             continue;
         }
@@ -743,7 +749,6 @@ pub fn settle(
         if detected {
             counter_yield(rules, world, s.owner, spy.rank);
             crate::diplomacy::statements::detected(world, s.owner, actor);
-            world.add_grievances(actor, s.owner, 25);
         }
         if outcome == Outcome::Captured {
             capture_report(world, s.owner, actor);

@@ -203,6 +203,13 @@ pub(super) fn resolve(
         super::counter_yield(rules, world, station.owner, agent.rank);
         crate::diplomacy::statements::detected(world, station.owner, actor);
     }
+    world.record_spy_escape(
+        actor,
+        agent,
+        station,
+        outcome,
+        super::history::level(agent, job.mission),
+    );
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);
     events.push(GameEvent::SpyMissionResolved {
         player: actor,

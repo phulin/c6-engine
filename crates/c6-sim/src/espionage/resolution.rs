@@ -152,6 +152,11 @@ pub(super) fn result(
     if matches!(outcome, Outcome::Killed | Outcome::Captured)
         && let Some((index, mut guard, _)) = counter
     {
+        if let Some(record) =
+            super::history::record(rules, world.state(), s.owner, guard, Outcome::Success)
+        {
+            world.record_spy_mission(s.owner, record);
+        }
         if let Some(at) = guard.station.as_mut() {
             at.assignment = None;
         }

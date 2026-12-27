@@ -365,7 +365,7 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     crate::diplomacy::influence::destroyed(world, pid);
     world.edit_quests(|q| q.cancel_for(pid));
     world.forget_army(pid);
-    crate::espionage::defeated(world, pid);
+    crate::espionage::defeated(rules, world, pid);
     ownership::reset_occupation(world, pid, None);
     // OnPlayerDestroyed resets the war-change turn even for
     // peaceful pairs. A liberated player inherits that truce.

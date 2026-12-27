@@ -433,6 +433,39 @@ fn separate_guard_posts_protect_the_spaceport_and_interception_rewards_only_its_
             ..
         }]
     ));
+    let defender = caught
+        .state()
+        .players()
+        .get(CHINA)
+        .unwrap()
+        .espionage
+        .missions();
+    assert_eq!(defender.len(), 1);
+    assert_eq!(
+        (
+            defender[0].plot,
+            defender[0].mission,
+            defender[0].level,
+            defender[0].initial
+        ),
+        (plot, Mission::Counterspy, 1, Outcome::Success)
+    );
+    let attacker = caught
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .espionage
+        .missions()[0];
+    assert_eq!(
+        (
+            attacker.target,
+            attacker.mission,
+            attacker.plot,
+            attacker.initial
+        ),
+        (CHINA, Mission::DisruptRocketry, plot, Outcome::Captured)
+    );
     assert_eq!(agent(caught.state(), CHINA, 0).choices.count(), 0);
     assert_eq!(agent(caught.state(), CHINA, 1).choices.count(), 3);
     assert!(!caught.state().districts().get(port).unwrap().pillaged);
@@ -506,6 +539,32 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
         .unwrap();
     assert_eq!(end(sim.state(), 0), sim.state().turn() + 16);
     let (sim, _) = resolve(sim.state(), end(sim.state(), 0), 215);
+    let records = sim
+        .state()
+        .players()
+        .get(ROME)
+        .unwrap()
+        .espionage
+        .missions();
+    assert_eq!(records.len(), 1);
+    assert_eq!(
+        (
+            records[0].target,
+            records[0].city,
+            records[0].mission,
+            records[0].level
+        ),
+        (minor, city, Mission::FabricateScandal, 2)
+    );
+    assert!(
+        sim.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .espionage
+            .missions()
+            .is_empty()
+    );
     assert_eq!(sim.state().suzerain(minor), Some(ROME));
     assert_eq!(sim.state().diplomacy().get(CHINA, minor).envoys_sent, 1);
     let china = sim.state().players().get(CHINA).unwrap();

@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 121;
+pub const SNAPSHOT_VERSION: u32 = 122;
 
 /// XP2 shares progress before the first rebellion. Era prices can change
 /// before the Free Cities seat enters the simulator's active roster.
