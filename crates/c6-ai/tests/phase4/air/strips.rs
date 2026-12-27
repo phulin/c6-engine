@@ -296,7 +296,8 @@ fn war_displaces_the_patrol_without_rebasing_or_charging_movement() {
         let s = sim.state();
         let f = s.flight(plane).unwrap();
         assert_eq!(f.base, base);
-        let to = f.patrol.unwrap();
+        assert_eq!(f.patrol, None);
+        let to = s.units().get(plane).unwrap().plot;
         assert_eq!(s.board().geometry().distance(plot(8), to), 1);
         assert_ne!(s.board().owner(to), Some(B));
         let u = s.units().get(plane).unwrap();

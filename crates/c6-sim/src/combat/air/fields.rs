@@ -202,7 +202,7 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             Base::Carrier(_) => continue,
             Base::Aerodrome(id) => s.districts().get(id).is_none_or(|d| d.pillaged),
             Base::Airstrip(p) => !is_strip(r, s, actor, p) || s.board().is_improvement_pillaged(p),
-            Base::Center(_) => false,
+            Base::Center(id) => disabled_center(s, id),
         };
         if lost || occupied(r, s, actor, f.base.plot(s).unwrap_or(u.plot)) {
             disabled.push((f.base, f.unit))

@@ -66,7 +66,7 @@ fn blast_pillages_buildings_routes_and_defenses_and_destroys_unfinished_district
     assert_eq!(c.suspended.len(), 1);
     assert_eq!(c.suspended[0].item, ProductionItem::Unit(ids.warrior));
     assert_eq!(c.suspended[0].progress, 500);
-    assert!(c.worked_plots.is_empty());
+    assert!(!c.worked_plots.contains(&plot(9)));
     for id in [center, campus] {
         let d = s.districts().get(id).unwrap();
         assert!(d.pillaged);
@@ -104,7 +104,12 @@ fn blast_reaches_workers_outside_center_and_respects_resistance_and_existing_con
         let c = s.cities().get(city).unwrap();
         assert_eq!(c.population, (initial - 1).max(1));
         assert_eq!(c.hp, 200);
-        assert!(!c.worked_plots.contains(&plot(11)));
+        assert!(
+            economy::citizens::managed_plots(sim.rules(), s, B, city)
+                .unwrap()
+                .iter()
+                .any(|job| job.plot == plot(11) && job.yields.food == 200)
+        );
         assert_eq!(s.fallout(plot(9)), 17);
         assert!(s.board().is_improvement_pillaged(plot(11)));
         assert_eq!(s.units().get(robot).unwrap().hp, 50);

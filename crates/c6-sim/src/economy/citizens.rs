@@ -60,7 +60,6 @@ fn jobs(
         || b.wonder(p).is_some()
         || b.wonder_site(p).is_some()
         || (!b.is_passable_land(p) && !b.is_navigable_water(p))
-        || s.fallout(p) > 0
     {
         return None;
     }
@@ -74,6 +73,10 @@ fn jobs(
             .into_iter()
             .any(|n| n > 0))
     .then_some(jobs)
+}
+
+pub(crate) fn can_work(r: &CompiledRules, s: &GameState, c: &City, p: PlotId) -> bool {
+    jobs(r, s, c, p, None).is_some()
 }
 
 fn count(plots: &[PlotId], p: PlotId) -> u8 {

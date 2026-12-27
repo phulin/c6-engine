@@ -277,9 +277,6 @@ impl<'a> WorldMut<'a> {
             if !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);
             }
-            if !self.state.flights.is_empty() {
-                self.move_aircraft(id, to);
-            }
             self.state.placements.arrive(id);
             self.deltas.push(Delta::UnitMoved {
                 id,

@@ -68,6 +68,16 @@ fn base_slot(
     (slots > 0 && (reserved || used < slots)).then_some(plot)
 }
 
+// The center's air slot belongs to the district. A nuclear strike can
+// pillage it without destroying the city or its deployed patrol.
+fn disabled_center(s: &GameState, city: CityId) -> bool {
+    s.cities()
+        .get(city)
+        .and_then(|c| s.board().district(c.plot))
+        .and_then(|id| s.districts().get(id))
+        .is_none_or(|d| d.pillaged)
+}
+
 fn base_capacity(
     rules: &CompiledRules,
     state: &GameState,
@@ -78,6 +88,9 @@ fn base_capacity(
     let (plot, slots) = match base {
         Base::Center(id) => {
             let c = state.cities().get(id).filter(|c| c.owner == actor)?;
+            if disabled_center(state, id) {
+                return None;
+            }
             (c.plot, 1)
         }
         Base::Aerodrome(id) => {
@@ -272,6 +285,7 @@ pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
         let s = world.state();
         if matches!(base, Base::Carrier(_))
             && let Some((id, city)) = s.city_at_plot(plan.destination)
+            && !disabled_center(s, id)
             && city.owner == s.units().get(unit).unwrap().owner
             && !s
                 .flights()

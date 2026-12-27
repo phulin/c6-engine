@@ -99,9 +99,56 @@ pub(super) fn check(
     if def.domain == Domain::Air && !crate::combat::air::can_train_aircraft(rules, state, city_id) {
         return Err("requires a free slot at an operational aerodrome");
     }
+    if def.domain != Domain::Air && !training_site(rules, state, city, def) {
+        return Err("training district unavailable");
+    }
     if def.domain == Domain::Sea && !crate::economy::placement::can_train_naval(rules, state, city)
     {
         return Err("naval unit requires coastal city or harbor");
     }
     Ok(())
+}
+
+// BuildQueue::CanTrain combines pillage and contamination independently.
+// Charged units can clean a contaminated training site, even if pillaged.
+// Once cleaned, the district must be repaired for ordinary training.
+fn training_site(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &c6_state::City,
+    unit: &c6_rules::UnitDef,
+) -> bool {
+    use c6_rules::DistrictRole;
+    let center_pillaged = s
+        .board()
+        .district(c.plot)
+        .and_then(|id| s.districts().get(id))
+        .is_some_and(|d| d.pillaged);
+    let center_contaminated = s.fallout(c.plot) > 0;
+    if !center_pillaged && !center_contaminated {
+        return true;
+    }
+    let mut pillaged = center_pillaged;
+    let mut contaminated = center_contaminated;
+    if unit.is_combat() {
+        let role = if unit.domain == Domain::Sea {
+            DistrictRole::Harbor
+        } else {
+            DistrictRole::Encampment
+        };
+        if let Some(d) = c
+            .districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+            .find(|d| d.completed && r.district(d.kind).role == role)
+        {
+            pillaged &= d.pillaged;
+            contaminated &= s.fallout(d.plot) > 0;
+        }
+    }
+    if contaminated {
+        unit.build_charges
+    } else {
+        !pillaged
+    }
 }

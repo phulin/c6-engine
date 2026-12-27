@@ -585,3 +585,6 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
         base.plot(sim.state()).unwrap()
     );
 }
+
+#[path = "duel/nuclear.rs"]
+mod nuclear;

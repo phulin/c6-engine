@@ -53,9 +53,9 @@ fn tile<const NATURAL: bool>(
     owner: Option<PlayerId>,
     sources: Option<&PlotSources>,
 ) -> Yields {
-    if state.fallout(plot) > 0 {
-        return Yields::ZERO;
-    }
+    // XP2 GetYield retains terrain and resource output under fallout.
+    // Citizen assignment checks IsAllowedToWorkFallout, which permits a
+    // valid owner. Pillaged improvements lose their own output below.
     let b = state.board();
     if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
         return specialists.yields;

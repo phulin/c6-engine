@@ -69,8 +69,15 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         return;
     };
     if aircraft && let Some(f) = s.flight(id) {
-        let patrol = (f.base.plot(s) != Some(to)).then_some(to);
-        w.patrol(id, patrol);
+        // ExpelFromTerritory wakes the aircraft, terminating interception
+        // without changing its parent. ExpelFromTile keeps the activity.
+        if cause == Cause::Tile && f.patrol.is_some() {
+            w.patrol(id, Some(to));
+        } else {
+            let base = f.base;
+            w.move_unit(id, to);
+            w.base_aircraft(id, base);
+        }
     } else {
         placement::place_valid_prefix(r, w, id, to);
     }

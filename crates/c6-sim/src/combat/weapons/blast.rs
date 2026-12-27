@@ -149,13 +149,7 @@ pub(super) fn detonate(
             let count = c
                 .worked_plots
                 .iter()
-                .filter(|&&p| {
-                    p != c.plot
-                        && plots.contains(&p)
-                        && s.board().city_owner(p) == Some(id)
-                        && s.board().wonder(p).is_none()
-                        && s.fallout(p) == 0
-                })
+                .filter(|&&p| plots.contains(&p) && economy::citizens::can_work(rules, s, c, p))
                 .count();
             population.push((id, count as u16));
         }
