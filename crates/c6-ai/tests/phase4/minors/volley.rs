@@ -351,3 +351,84 @@ fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps(
         }
     }
 }
+
+#[test]
+fn field_recruitment_requires_the_exact_weapon_ring_even_for_a_legal_adjacent_shot() {
+    let ids = stock_rules().1;
+    for (kind, mode) in [
+        (ids.archer, AttackMode::Ranged),
+        (ids.catapult, AttackMode::Bombard),
+    ] {
+        for approach in [None, Some(false), Some(true)] {
+            let (mut sim, unit) = scenario(BARBS, |w| {
+                found(w, A, 2);
+                found(w, B, 21);
+                w.place_camp(plot(8), 1);
+                spawn(w, A, ids.warrior, 9);
+                for p in w.state().board().geometry().neighbors_raw(plot(10)) {
+                    if p != plot(9) {
+                        w.set_terrain(p, Terrain::Mountain, false);
+                    }
+                }
+                if let Some(hill) = approach {
+                    w.set_terrain(plot(11), Terrain::Grassland, hill);
+                }
+                w.set_active_player(C);
+                spawn(w, C, kind, 10)
+            });
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            assert!(v.can_attack(unit, mode, plot(9)));
+            let mut q = v.spatial_queries();
+            q.reach(unit, 2);
+            assert_eq!(q.arrival(plot(11)).map(|a| a.remaining.is_zero()), approach);
+            let expected = approach.is_some_and(|spent| !spent || mode == AttackMode::Bombard);
+            let cmd = npc_order(&sim, &mut NpcDriver::new());
+            assert_eq!(
+                cmd == Command::Combat(CombatOrder::Attack {
+                    attacker: unit,
+                    mode,
+                    plot: plot(9)
+                }),
+                expected,
+                "{mode:?} {approach:?} {cmd:?}"
+            );
+            sim.execute(C, cmd).unwrap();
+        }
+    }
+}
+
+#[test]
+fn admission_against_a_second_unit_preserves_a_closer_group_target() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(8), 1);
+        let weak = spawn(w, A, ids.warrior, 9);
+        w.edit_unit(weak, |u| u.hp = 1);
+        spawn(w, A, ids.warrior, 12);
+        let idle = spawn(w, C, ids.warrior, 11);
+        w.edit_unit(idle, |u| u.movement = MovementPoints::ZERO);
+        for p in w.state().board().geometry().neighbors_raw(plot(10)) {
+            if p != plot(9) && p != plot(11) {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        w.set_active_player(C);
+        spawn(w, C, ids.archer, 10)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    for target in [plot(9), plot(12)] {
+        assert!(v.can_attack(unit, AttackMode::Ranged, target));
+    }
+    let cmd = npc_order(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: AttackMode::Ranged,
+            plot: plot(9)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+}

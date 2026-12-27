@@ -132,29 +132,6 @@ pub(super) fn weapon_range(v: &PlayerView<'_>, u: &Unit) -> u32 {
         .unwrap_or(0)
 }
 
-// FindUnitsInStrikingDistance first filters responders against a single
-// target. Ranged responders need a reachable plot at their weapon range
-// with movement left, even though condemnation requires entering the tile.
-pub(super) fn in_range(
-    v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
-    u: &Unit,
-    plot: PlotId,
-    plunder: bool,
-) -> bool {
-    let def = v.rules().unit(u.kind);
-    let range = if plunder { 0 } else { weapon_range(v, u) };
-    let gap = v.distance(u.plot, plot).abs_diff(range);
-    let turns = if plunder { 1 } else { 2 };
-    gap == 0
-        || gap <= q.step_bound(u.id, turns)
-            && q.reach(u.id, turns).iter().any(|a| {
-                a.can_stop
-                    && v.distance(a.plot, plot) == range
-                    && (plunder || def.ranged == 0 || !a.remaining.is_zero())
-            })
-}
-
 fn offers(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,

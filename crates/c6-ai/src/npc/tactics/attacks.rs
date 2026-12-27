@@ -153,6 +153,7 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
 
 #[derive(Clone, Copy)]
 struct Shot {
+    can_anchor: bool,
     mission: Option<Mission>,
     next_turn: bool,
     occupant: Option<UnitId>,
@@ -312,6 +313,7 @@ fn evaluate(
         }
     }
     (damage > 0).then_some(Shot {
+        can_anchor: true,
         mission: order.and_then(TacticalOrder::key),
         next_turn: false,
         occupant: None,
@@ -409,7 +411,7 @@ impl MinorSeat {
                         &self.operations,
                         &mut shots,
                         &mut tier,
-                        true,
+                        None,
                     );
                 } else if targets.in_range(v, u) {
                     let role = TacticalOrder::for_unit(v, &self.operations, id);
@@ -430,7 +432,7 @@ impl MinorSeat {
         if shots.is_empty() {
             return None;
         }
-        self.activation.volley.plan(v, q, shots, tier);
+        self.activation.volley.plan(v, None, shots, tier);
         self.activation
             .volley
             .next(v, targets, &self.operations, q, &mut self.activation.done)
@@ -475,6 +477,7 @@ impl MinorSeat {
         let mut shots = Vec::new();
         let mut alternative = None;
         let mut tier = Priority::Improve;
+        let mut recruits = volley::Recruitment::default();
         for (id, u) in v.owned_units() {
             if u.movement.is_zero() || !self.activation.available(id) {
                 continue;
@@ -531,6 +534,7 @@ impl MinorSeat {
                 tier = Priority::Formation;
                 alternative = Some((id, cmd));
             }
+            let start = shots.len();
             if !targets.support.is_empty()
                 && self.activation.batch == super::MovementBatch::PlanMovement
             {
@@ -552,7 +556,7 @@ impl MinorSeat {
                     &self.operations,
                     &mut shots,
                     &mut tier,
-                    false,
+                    Some(&mut recruits),
                 );
             } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
                 for attack in v.iter_attacks_matching(id, |p| {
@@ -563,13 +567,16 @@ impl MinorSeat {
                     if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
                         && shot.priority <= tier
                     {
-                        if !shot.guard {
+                        if !shot.guard
+                            && matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
+                        {
                             tier = shot.priority;
                         }
                         shots.push(shot);
                     }
                 }
             }
+            recruits.finish_source(v, targets, q, u, &mut shots[start..], &mut tier);
         }
         let barbarian = v.player().kind == PlayerKind::Barbarian;
         if barbarian
@@ -622,7 +629,7 @@ impl MinorSeat {
         {
             return Some(cmd);
         }
-        self.activation.volley.plan(v, q, shots, tier);
+        self.activation.volley.plan(v, Some(&recruits), shots, tier);
         if let Some(cmd) =
             self.activation
                 .volley

@@ -108,9 +108,11 @@ fn bombard_before_ranged_then_healthiest_unit_and_live_retarget_after_reload() {
                 w.set_terrain(PlotId::new(24 * row + x), Terrain::Mountain, false);
             }
         }
-        let hurt = spawn(w, C, ids.archer, 9);
+        // The center is occupied and lateral movement blocked. Use
+        // adjacent one-range shooters so both meet their recruitment ring.
+        let hurt = spawn(w, C, ids.slinger, 9);
         w.edit_unit(hurt, |u| u.hp = 70);
-        let healthy = spawn(w, C, ids.archer, 11);
+        let healthy = spawn(w, C, ids.slinger, 11);
         let siege = spawn(w, C, ids.catapult, 10);
         for x in [8, 12] {
             let id = spawn(w, A, ids.warrior, x);
@@ -241,3 +243,37 @@ fn civilian_capture_prefers_earlier_plots_then_first_eligible_responder() {
 
 #[path = "camps.rs"]
 mod camps;
+
+#[test]
+fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_passenger() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, passenger, escort)) = scenario(MINOR, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        w.edit_city(city, |c| {
+            c.outer_max_hp = 100;
+            c.outer_hp = 100;
+        });
+        w.set_war(C, A, true);
+        w.set_terrain(plot(9), Terrain::Coast, false);
+        let passenger = spawn(w, A, ids.warrior, 9);
+        w.edit_unit(passenger, |u| {
+            u.hp = 1;
+            u.embarked = true;
+        });
+        let escort = spawn(w, A, ids.galley, 9);
+        w.set_active_player(C);
+        (city, passenger, escort)
+    });
+    let cmd = ready(&mut sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::CityStrike {
+            city,
+            target: escort
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert_eq!(sim.state().units().get(passenger).unwrap().hp, 1);
+}

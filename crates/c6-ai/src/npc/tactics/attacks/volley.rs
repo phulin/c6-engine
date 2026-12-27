@@ -76,8 +76,9 @@ pub(super) fn collect(
     ops: &[NpcOperation],
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
-    units_only: bool,
+    mut recruits: Option<&mut Recruitment>,
 ) {
+    let units_only = recruits.is_none();
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
@@ -132,6 +133,14 @@ pub(super) fn collect(
             if origins.is_empty() {
                 continue;
             }
+            if !expedition
+                && def.range == 0
+                && let Some(r) = recruits.as_deref_mut()
+            {
+                // Even poor odds can recruit a melee responder against a
+                // nearby second target. Preserve that fact before scoring.
+                r.0.push((u.id, p));
+            }
             let Some(attack) = v.projected_attack(u.id, mode, p) else {
                 continue;
             };
@@ -157,7 +166,7 @@ pub(super) fn collect(
                 {
                     continue;
                 }
-                if !shot.guard {
+                if !shot.guard && expedition {
                     *tier = shot.priority;
                 }
                 shots.push(Shot {
@@ -198,20 +207,88 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
     if s.barbarian { gain * 4 / 5 } else { gain }
 }
 
-// PlotAttackUnitMoves recruits against the first target, then considers
-// other targets of that exact type less than six tiles away. A unit that
-// reaches only the second target belongs to a later tactical pass.
+// FindUnitsInStrikingDistance recruits against one plot before the
+// assignment considers other targets in its cluster. Keep eligibility
+// separate from profitable shots: neither implies the other.
+#[derive(Default)]
+pub(super) struct Recruitment(Vec<(UnitId, PlotId)>);
+
+impl Recruitment {
+    pub(super) fn finish_source(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        q: &mut SpatialQueries<'_>,
+        u: &Unit,
+        shots: &mut [Shot],
+        tier: &mut Priority,
+    ) {
+        let Some(first) = shots.first() else { return };
+        if matches!(
+            first.mission,
+            Some(Mission::Tribe(..) | Mission::FreeCity(..))
+        ) {
+            return;
+        }
+        let def = v.rules().unit(u.kind);
+        let range = occupation::weapon_range(v, u);
+        let ranged = range > 0 && def.domain != Domain::Air;
+        let start = self.0.len();
+        if ranged {
+            // CanReach requires a stop exactly at weapon range. A closer
+            // firing position alone doesn't recruit the source. Bombard
+            // units may finish the move with no points remaining.
+            let mut indexed = false;
+            let mut bound = None;
+            for e in &targets.enemies {
+                let enemy = v.rules().unit(e.kind);
+                if !enemy.on_primary_layer()
+                    || !enemy.is_combat() && !support::is_support(v, e.kind)
+                {
+                    continue;
+                }
+                let gap = v.distance(u.plot, e.plot).abs_diff(range);
+                if gap > 0 {
+                    if gap > *bound.get_or_insert_with(|| q.step_bound(u.id, 2)) {
+                        continue;
+                    }
+                    if !indexed {
+                        // The preceding position queries left this source's
+                        // two-turn labels in place. Reopen the arrival index.
+                        q.reach(u.id, 2);
+                        indexed = true;
+                    }
+                    if !support::reachable(v, q, e.plot, range, def.ranged != 0) {
+                        continue;
+                    }
+                }
+                self.0.push((u.id, e.plot));
+            }
+        }
+        for s in shots {
+            if ranged {
+                s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
+            } else if self.0.last() != Some(&(s.unit, s.target_plot)) {
+                self.0.push((s.unit, s.target_plot));
+            }
+            if !s.guard && s.can_anchor {
+                *tier = (*tier).min(s.priority);
+            }
+        }
+    }
+}
+
 pub(super) fn anchor(shots: &[Shot], tier: Priority) -> Option<PlotId> {
     shots
         .iter()
-        .filter(|s| s.priority == tier && !s.guard)
+        .filter(|s| s.priority == tier && !s.guard && s.can_anchor)
         .map(|s| s.target_plot)
         .min_by_key(|p| p.index())
 }
 
 fn assign(
     v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
+    recruits: Option<&Recruitment>,
     mut shots: Vec<Shot>,
     tier: Priority,
 ) -> Vec<Shot> {
@@ -219,43 +296,34 @@ fn assign(
         return vec![];
     };
     shots.retain(|s| s.priority == tier && v.distance(anchor, s.target_plot) < 6);
-    if matches!(tier, Priority::High | Priority::Medium | Priority::Low)
-        && shots.iter().any(|s| s.target_plot != anchor)
+    if let Some(r) = recruits
+        && matches!(tier, Priority::High | Priority::Medium | Priority::Low)
     {
-        let mut responders = shots
-            .iter()
-            .filter(|s| s.target_plot == anchor)
-            .map(|s| s.unit)
-            .collect::<Vec<_>>();
-        let mut excluded = Vec::new();
-        shots.retain(|s| {
-            if responders.contains(&s.unit)
-                || matches!(s.mission, Some(Mission::Tribe(..) | Mission::FreeCity(..)))
-            {
-                return true;
+        // All options from a source share its eligibility against the
+        // first plot, even the shots against secondary targets.
+        for source in shots.chunk_by_mut(|a, b| a.unit == b.unit) {
+            let admitted = source.iter().find(|s| s.target_plot == anchor).map_or_else(
+                || {
+                    matches!(
+                        source[0].mission,
+                        Some(Mission::Tribe(..) | Mission::FreeCity(..))
+                    ) || r.0.contains(&(source[0].unit, anchor))
+                },
+                |s| s.can_anchor,
+            );
+            for s in source {
+                s.can_anchor = admitted;
             }
-            if excluded.contains(&s.unit) {
-                return false;
-            }
-            let Some(u) = v.own_unit(s.unit) else {
-                return false;
-            };
-            // Exchanges filtered for bad odds can still establish reach.
-            let in_range = if v.rules().unit(u.kind).range > 0 {
-                occupation::in_range(v, q, u, anchor, false)
-            } else {
-                v.distance(u.plot, anchor) <= q.step_bound(s.unit, 2)
-                    && !q
-                        .attack_positions(s.unit, AttackMode::Melee, anchor)
-                        .is_empty()
-            };
-            if in_range {
-                responders.push(s.unit)
-            } else {
-                excluded.push(s.unit)
-            }
-            in_range
-        });
+        }
+        shots.retain(|s| s.can_anchor);
+        // Hold the last waiting defender until a field responder joins.
+        if let Some(last) = shots.iter().take_while(|s| s.guard).last().map(|s| s.unit) {
+            let mut released = false;
+            shots.retain(|s| {
+                released |= s.unit == last;
+                released
+            });
+        }
     }
     shots.sort_by_key(|s| {
         (
@@ -335,11 +403,11 @@ impl Volley {
     pub(super) fn plan(
         &mut self,
         v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
+        recruits: Option<&Recruitment>,
         shots: Vec<Shot>,
         tier: Priority,
     ) {
-        let mut selected = assign(v, q, shots, tier);
+        let mut selected = assign(v, recruits, shots, tier);
         selected.sort_by_key(|s| (v.distance(s.start, s.origin), Reverse(s.hp), s.unit.index()));
         let mut selected = vacate_first(selected, |s| s.unit, |s| s.occupant);
         self.moves.extend(

@@ -114,6 +114,7 @@ pub(super) fn collect(
                 *tier = priority
             }
             shots.push(Shot {
+                can_anchor: true,
                 mission: role.and_then(|o| o.key()),
                 next_turn: pos.next_turn,
                 occupant: pos.occupant,
