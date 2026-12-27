@@ -5,6 +5,7 @@ pub mod ownership;
 pub(crate) mod settlement;
 mod structures;
 pub use settlement::observed_found_site;
+pub(crate) use structures::move_capital;
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::economy;

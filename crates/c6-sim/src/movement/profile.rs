@@ -477,7 +477,6 @@ impl UnitMoveProfile {
         let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
         let mut escort = [None; CAPACITY - 1];
 
-        let embarked_base = super::embarked_base(r, s, u.owner);
         for (index, id) in std::iter::once(u.id)
             .chain(s.escort_group(u.id).others(u.id))
             .enumerate()
@@ -492,7 +491,7 @@ impl UnitMoveProfile {
             let base = r.unit(member.kind).base_movement as u32;
             let bonuses = modifiers::movement_bonuses(r, s, member);
             let water = if r.unit(member.kind).domain == Domain::Land {
-                embarked_base
+                super::embarked_base(r, s, member)
             } else {
                 base
             };

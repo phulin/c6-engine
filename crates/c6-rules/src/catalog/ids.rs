@@ -55,6 +55,7 @@ pub struct StockIds {
     pub aqueduct: DistrictKind,
     pub commercial_hub: DistrictKind,
     pub harbor: DistrictKind,
+    pub government_plaza: DistrictKind,
     pub encampment: DistrictKind,
     pub theater_square: DistrictKind,
     pub industrial_zone: DistrictKind,

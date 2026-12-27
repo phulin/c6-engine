@@ -244,6 +244,7 @@ pub enum Channel {
     FoundingTiles,
     GreatPersonActivationTiles,
     InfluencePercent,
+    FriendlyNavalHealing,
 }
 }
 

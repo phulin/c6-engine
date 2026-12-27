@@ -144,4 +144,6 @@ pub enum Predicate {
     FreshWater,
     ProducingFloodBarrier,
     PromotionClass(UnitClass),
+    Embarked,
+    HasGovernmentBuildingTier(u8),
 }

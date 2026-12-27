@@ -65,6 +65,14 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
+        cap += crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::City,
+            c6_rules::Channel::TradeCapacity,
+            &crate::modifiers::EvalContext::for_city(actor, cid),
+        )
+        .max(0) as usize;
         // Lighthouse checks market presence, even when the market is pillaged.
         let has_trade_bldg = c.buildings.iter_ones().any(|bi| {
             let def = &rules.buildings[bi];

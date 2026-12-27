@@ -305,7 +305,17 @@ pub(crate) fn populate(
             ModifierDef::grant(AnnexTradePlot(3), Always),
         ],
         C::Scotland => vec![local(HappyCity, 5, 5, 0)],
-        C::Phoenicia => vec![city(LoyaltyFloor, FoundedCoastalHomeContinent, 100)],
+        C::Phoenicia => vec![
+            city(LoyaltyFloor, FoundedCoastalHomeContinent, 100),
+            effect(Unit, EmbarkedMovement, UnitType(ids.settler), Add(2)),
+            effect(
+                Unit,
+                SightRange,
+                All(vec![UnitType(ids.settler), Embarked]),
+                Add(2),
+            ),
+            ModifierDef::flag(crate::RuleFlag::IgnoreShores, UnitType(ids.settler)),
+        ],
         C::Zulu => vec![city(GarrisonLoyalty, Always, 3)],
         C::Canada => vec![
             ModifierDef::flag(crate::RuleFlag::NoSurpriseWar, Always),
@@ -370,6 +380,17 @@ pub(crate) fn populate(
         _ => vec![],
     };
     def.abilities = match def.leader {
+        Leader::Dido => vec![
+            city(
+                DistrictProductionPercent,
+                HasDistrict(ids.government_plaza),
+                50,
+            ),
+            city(TradeCapacity, HasDistrict(ids.government_plaza), 1),
+            city(TradeCapacity, HasGovernmentBuildingTier(1), 1),
+            city(TradeCapacity, HasGovernmentBuildingTier(2), 1),
+            city(TradeCapacity, HasGovernmentBuildingTier(3), 1),
+        ],
         Leader::Saladin => vec![
             player(WorshipDiscount, 90),
             effect(

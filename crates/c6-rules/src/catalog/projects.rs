@@ -267,6 +267,7 @@ pub(super) fn links(r: &mut Ruleset) {
         ("water_carnival", 19, None),
         ("bread_and_circuses", 20, None),
         ("water_bread_and_circuses", 21, None),
+        ("cothon_capital_move", 22, None),
         ("carbon_recapture", 23, None),
         ("convert_reactor_to_coal", 24, None),
         ("convert_reactor_to_oil", 25, None),
@@ -334,4 +335,51 @@ pub(super) fn pressure(r: &mut Ruleset) {
             space: None,
         });
     }
+}
+
+pub(super) fn cothon(r: &mut Ruleset, settler: UnitKind) {
+    let d = r.districts.iter_mut().find(|d| d.key == "cothon").unwrap();
+    for (channel, predicate, amount) in [
+        (
+            Channel::UnitProductionPercent,
+            Predicate::UnitType(settler),
+            50,
+        ),
+        (
+            Channel::UnitProductionPercent,
+            Predicate::UnitDomain(crate::Domain::Sea),
+            50,
+        ),
+        (Channel::FriendlyNavalHealing, Predicate::Always, 100),
+    ] {
+        d.modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate,
+            op: channel.scalar(amount),
+        });
+    }
+    r.projects.push(ProjectDef {
+        district: d.kind,
+        kind: ProjectKind::new(r.projects.len() as u16),
+        collection_index: 0,
+        key: "cothon_capital_move".into(),
+        name: "Move Capital".into(),
+        cost: 100,
+        progress_target_percent: Some(1500),
+        once_per_player: false,
+        prerequisite: None,
+        prereq_tech: None,
+        prereq_civic: None,
+        competition: None,
+        activity: None,
+        recapture: None,
+        plant: None,
+        aid_score: 0,
+        citizen_pressure_q8: 0,
+        completion_loyalty: 0,
+        repair_outer_defenses: false,
+        weapon: None,
+        space: None,
+    });
 }

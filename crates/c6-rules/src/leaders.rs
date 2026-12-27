@@ -126,6 +126,7 @@ pub enum Unlock {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaderDef {
     pub leader: Leader,
+    pub move_capital_project: Option<c6_core::ProjectKind>,
     pub civilization: Civilization,
     pub avoids_floods: bool,
     pub divine_wind: bool,
@@ -596,6 +597,13 @@ impl Leader {
                 None
             },
             leader: self,
+            move_capital_project: (self == Leader::Dido).then(|| {
+                r.projects
+                    .iter()
+                    .find(|p| p.key == "cothon_capital_move")
+                    .unwrap()
+                    .kind
+            }),
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,
             full_district_adjacency: civilization == Civilization::Japan,

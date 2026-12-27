@@ -676,6 +676,19 @@ pub fn predicate_matches(
                 .is_some_and(|p| p.capital == cid)
         }),
         Predicate::AtWar => !state.diplomacy().war_mask(ctx.player).is_empty(),
+        Predicate::Embarked => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| u.embarked),
+        // HasGovernmentTierBuilding checks possession, not operability.
+        Predicate::HasGovernmentBuildingTier(tier) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                c.buildings
+                    .iter_ones()
+                    .any(|i| rules.buildings[i].government_tier == *tier)
+            }),
         Predicate::HasDistrict(kind) => ctx
             .city
             .and_then(|cid| state.cities().get(cid))

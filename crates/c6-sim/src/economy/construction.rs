@@ -149,7 +149,25 @@ pub(super) fn check_item(
             if !has_dist {
                 return Err("missing required district for project");
             }
-            if def.once_per_player
+            let moves_capital = leader.and_then(|l| l.move_capital_project) == Some(kind);
+            if moves_capital {
+                if player.capital == city_id || city.original_owner != city.owner {
+                    return Err("capital destination must be another founded city");
+                }
+                if !state
+                    .cities()
+                    .get(player.original_capital)
+                    .is_some_and(|origin| {
+                        origin.owner == city.owner
+                            && origin.is_original_capital
+                            && origin.original_owner == city.owner
+                    })
+                {
+                    return Err("must still own the original capital");
+                }
+            }
+            // Move Capital has a simultaneous limit but no lifetime limit.
+            if (def.once_per_player || moves_capital)
                 && player.cities.iter().any(|&id| {
                     id != city_id
                         && state

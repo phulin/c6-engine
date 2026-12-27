@@ -121,6 +121,46 @@ fn relocate(
     }
 }
 
+/// Manager::MoveCapital preserves both cities, moving only the Palace
+/// collection and the player's capital designations.
+pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, to: CityId) {
+    let Some(p) = w.state().players().get(owner) else {
+        return;
+    };
+    let from = p.capital;
+    if from == to
+        || w.state().cities().get(from).is_none()
+        || w.state().cities().get(to).is_none_or(|c| c.owner != owner)
+    {
+        return;
+    }
+    let Some(palace) = r.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
+        return;
+    };
+    w.remove_city_building(from, palace);
+    w.add_city_building(to, palace);
+    w.edit_city(to, |c| c.building_plots.push((palace, c.plot)));
+    relocate(r, w, from, palace, &[to]);
+
+    // The native governor lookup uses the former capital, not the destination.
+    let foreign: Vec<_> = w
+        .state()
+        .players()
+        .iter()
+        .filter_map(|(id, p)| {
+            (id != owner
+                && p.kind == PlayerKind::Major
+                && p.alive
+                && p.governor_assignments.contains(&from))
+            .then_some(id)
+        })
+        .collect();
+    for player in foreign {
+        w.unassign_governor(player, from);
+    }
+    w.relocate_original_capital(owner, to);
+}
+
 fn palaces(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,

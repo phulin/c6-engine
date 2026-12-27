@@ -104,6 +104,29 @@ impl WorldMut<'_> {
         }
     }
 
+    /// A voluntary move replaces the original-capital target for conquest,
+    /// unlike choosing a temporary seat after capture.
+    pub fn relocate_original_capital(&mut self, owner: PlayerId, to: CityId) {
+        let Some(city) = self
+            .state
+            .cities
+            .get(to)
+            .filter(|c| c.owner == owner && c.original_owner == owner)
+        else {
+            return;
+        };
+        let Some(player) = self.state.players.get_mut(owner) else {
+            return;
+        };
+        let original = player.original_capital;
+        player.capital = to;
+        player.original_capital = to;
+        player.home_continent = Some(self.state.board.continent(city.plot));
+        self.deltas.push(Delta::PlayerChanged { player: owner });
+        self.edit_city(original, |c| c.is_original_capital = false);
+        self.edit_city(to, |c| c.is_original_capital = true);
+    }
+
     pub fn add_city_building(&mut self, city_id: CityId, kind: BuildingKind) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         let owner = city.owner;

@@ -86,7 +86,22 @@ pub(super) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) 
         return religious(r, s, u);
     }
     let base: i16 = match (def.domain, ground) {
-        (Domain::Sea, Territory::Friendly) => 20,
+        (Domain::Sea, Territory::Friendly) => {
+            // PlotUnitCityHasDistrictSameOwner uses the entire owning city's territory.
+            let bonus = b
+                .city_owner(u.plot)
+                .filter(|_| b.owner(u.plot) == Some(u.owner))
+                .map_or(0, |city| {
+                    modifiers::sum_i32(
+                        r,
+                        s,
+                        TargetKind::City,
+                        Channel::FriendlyNavalHealing,
+                        &EvalContext::for_city(u.owner, city),
+                    )
+                });
+            20 + bonus as i16
+        }
         (Domain::Sea, Territory::Neutral) => {
             modifiers::unit_bonus(r, s, u, Channel::NeutralHealing) as i16
         }

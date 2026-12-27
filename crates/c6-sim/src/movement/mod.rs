@@ -97,7 +97,8 @@ fn formation_moves(
     budget.get()
 }
 
-fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
+fn embarked_base(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> u32 {
+    let owner = u.owner;
     let bonus = modifiers::sum_i32(
         r,
         s,
@@ -105,6 +106,7 @@ fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
         Channel::EmbarkedMovement,
         &EvalContext::for_player(owner),
     );
+    let bonus = bonus + modifiers::unit_bonus(r, s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
         + s.players()
             .get(owner)
@@ -115,7 +117,7 @@ fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
 pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit) -> u32 {
     let def = rules.unit(u.kind);
     if u.embarked && !def.flags.fights_embarked {
-        embarked_base(rules, state, u.owner)
+        embarked_base(rules, state, u)
     } else {
         u32::from(def.base_movement)
     }
@@ -131,7 +133,7 @@ pub(crate) fn allowance(
     let unit_id = u.id;
     let def = rules.unit(u.kind);
     let base = if embarked {
-        embarked_base(rules, state, u.owner)
+        embarked_base(rules, state, u)
     } else {
         def.base_movement as u32
     };

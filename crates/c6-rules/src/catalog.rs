@@ -703,6 +703,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         });
     }
     projects::decommission(&mut r, city_center, coal_plant, oil_plant, nuclear_plant);
+    projects::cothon(&mut r, settler);
     projects::links(&mut r);
     crate::beliefs::populate(&mut r);
     let belief = |key: &str| r.beliefs.iter().find(|b| b.key == key).unwrap().id;
@@ -784,6 +785,12 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         aqueduct,
         commercial_hub,
         harbor,
+        government_plaza: r
+            .districts
+            .iter()
+            .find(|d| d.role == DistrictRole::Government)
+            .unwrap()
+            .kind,
         encampment,
         theater_square,
         industrial_zone,

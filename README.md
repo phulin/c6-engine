@@ -132,6 +132,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Rule | Reference to check | Regression tests |
 | --- | --- | --- |
 | Religion | City follower apportionment, majority ties, pressure changes and prophet placement | [Growth, removal, equal pressures and founding sites](crates/c6-ai/tests/phase4/faith/pressure.rs), [trade and relay order](crates/c6-ai/tests/phase4/faith/spread.rs), [belief choices](crates/c6-ai/tests/phase4/faith/beliefs.rs) and [Apostle promotions, Mont St Michel, Yerevan and Moksha](crates/c6-ai/tests/phase4/apostles.rs), [worship buildings and district purchases](crates/c6-ai/tests/phase4/worship.rs) |
+| Phoenicia | Dido can move the original capital, Palace and its Great Works to another founded city with an operating Cothon. Government Plaza trade capacity counts each building tier. | [Move Capital, naval healing, production and embarked Settlers](crates/c6-ai/tests/phase4/production/phoenicia.rs) |
 | District projects | XP2 project overrides, production conversions, power dispatch and Great Person point escalation | [Project income, pressure, power, amenities and rewards](crates/c6-ai/tests/phase4/production/projects.rs) |
 | Aztec | XP2 district production charges, base combat capture chance and owned luxury counts | [Montezuma, Eagle Warriors, Tlachtli and Military Engineers](crates/c6-ai/tests/phase4/aztec.rs) |
 | Poland | XP2 military slot exchange, religious pressure on tile capture and forced retreat | [Jadwiga, Sukiennice, Fort and Winged Hussar](crates/c6-ai/tests/phase4/poland.rs) |

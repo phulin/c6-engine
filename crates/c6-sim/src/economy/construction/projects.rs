@@ -56,6 +56,13 @@ pub(super) fn finish(
     kind: ProjectKind,
 ) {
     let pdef = rules.project(kind);
+    if rules
+        .leader(world.state().players().get(owner).and_then(|p| p.leader))
+        .and_then(|l| l.move_capital_project)
+        == Some(kind)
+    {
+        crate::lifecycle::move_capital(rules, world, owner, city_id);
+    }
     if let Some((amount, favor)) = pdef.recapture {
         crate::climate::recapture(world, owner, amount, favor);
     }
