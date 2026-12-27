@@ -407,7 +407,11 @@ impl<'a> SpatialQueries<'a> {
             &mut self.scratch.paths,
             u,
             NavView::Observed(self.actor),
-            Target::Candidate(end, hint),
+            Target::Candidate {
+                end,
+                path: hint,
+                frontier: goal.is_none(),
+            },
             usize::MAX,
         )
     }

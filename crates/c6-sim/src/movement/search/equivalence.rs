@@ -51,6 +51,7 @@ fn solo_and_group_loops_agree_on_every_label() {
             for mp in [0, 29, 512, 768, 70_000] {
                 let remaining = Mp::from_q8(mp);
                 let q = Query {
+                    hazard_sight: None,
                     avoid_hostile: false,
                     avoid: None,
                     projection:None,

@@ -11,8 +11,12 @@ const OCEAN: u8 = 2;
 const MOUNTAIN: u8 = 4;
 const ICE: u8 = 8;
 const HILLS: u8 = 16;
-const WOODS: u8 = 32;
+// Two-bit feature cost class. All nonzero classes add one MP, but
+// only ordinary woods and rainforest admit the woods exemption.
+const BURNING: u8 = 32;
 const ROUGH: u8 = 64;
+const WOODS: u8 = 96;
+const FEATURE: u8 = BURNING | ROUGH;
 const CITY: u8 = 128;
 // Edges only use bits 0..6 of the two masks.
 const BRIDGE: u8 = 64;
@@ -54,13 +58,18 @@ impl TileNav {
         canal: bool,
         free_embark: bool,
     ) -> Self {
+        let feature = match f {
+            Feature::Woods | Feature::Rainforest => WOODS,
+            f if f.danger() != 0 => BURNING,
+            f if f.movement_surcharge() != 0 => ROUGH,
+            _ => 0,
+        };
         let bits = (t.is_water() as u8) * WATER
             | ((t == Terrain::Ocean) as u8) * OCEAN
             | ((t == Terrain::Mountain) as u8) * MOUNTAIN
             | ((f == Feature::Ice) as u8) * ICE
             | (hills as u8) * HILLS
-            | (matches!(f, Feature::Woods | Feature::Rainforest) as u8) * WOODS
-            | ((f.movement_surcharge() > 0) as u8) * ROUGH
+            | feature
             | (city as u8) * CITY;
         Self {
             bits,
@@ -94,7 +103,7 @@ impl TileNav {
             if s.impassable {
                 self.bits |= ICE;
             }
-            if s.surcharge > 0 {
+            if s.surcharge > 0 && self.bits & FEATURE == 0 {
                 self.bits |= ROUGH;
             }
         }
@@ -105,6 +114,9 @@ impl TileNav {
     }
     pub fn hills(self) -> bool {
         self.bits & HILLS != 0
+    }
+    pub fn hazardous(self) -> bool {
+        self.bits & FEATURE == BURNING
     }
     pub fn no_transit(self) -> bool {
         self.cliffs & NO_TRANSIT != 0
@@ -409,8 +421,8 @@ impl Member {
             let mut whole = 1;
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
                 whole += (to.bits & HILLS != 0 && !self.exemptions.has(Exemptions::HILLS)) as u32;
-                whole += (to.bits & ROUGH != 0
-                    && !(self.exemptions.has(Exemptions::WOODS) && to.bits & WOODS != 0))
+                whole += (to.bits & FEATURE != 0
+                    && !(self.exemptions.has(Exemptions::WOODS) && to.bits & FEATURE == WOODS))
                     as u32;
             }
             // CrossingPortal adds two regular MP before the route cap.

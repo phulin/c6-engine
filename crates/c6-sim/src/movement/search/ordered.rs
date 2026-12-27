@@ -141,7 +141,11 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
-            let edge = q.nav.edge_tiles(from, q.nav.tile(to), to, dir);
+            let tile = q.nav.tile(to);
+            if q.blocked_by_fire(tile, to) {
+                continue;
+            }
+            let edge = q.nav.edge_tiles(from, tile, to, dir);
             q.traverse::<false, false, true>(node.at, node.parent == NONE, to, edge, |at, cost| {
                 if Some(to) == q.goal && !at.can_stop {
                     return;

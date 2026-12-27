@@ -42,6 +42,9 @@ struct Label {
 pub(crate) struct PathScratch {
     pub(super) generation: u32,
     pub(super) exhausted: Option<UnitId>,
+    // A failed flood cannot exclude other goals if a different destination
+    // row or column could admit one of the skipped entries.
+    skipped_hazard: bool,
     heads: Vec<(u32, u32)>,
     emitted: Vec<u32>,
     labels: Vec<Label>,
@@ -54,6 +57,7 @@ pub(crate) struct PathScratch {
 impl PathScratch {
     fn reset(&mut self, n: usize, bound: Option<u32>, maximum: Mp) {
         self.exhausted = None;
+        self.skipped_hazard = false;
         self.generation = self.generation.wrapping_add(1);
         if self.generation == 0 {
             self.heads.fill((0, 0));
@@ -237,13 +241,18 @@ pub(super) enum Target<'a> {
     Projected(PlotId, Option<(&'a [u16], bool)>),
     Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
-    Candidate(PlotId, &'a [PlotId]),
+    Candidate {
+        end: PlotId,
+        path: &'a [PlotId],
+        frontier: bool,
+    },
     Frontier(&'a mut Frontiers),
     #[cfg(test)]
     ExhaustiveFrontier,
 }
 
 struct Query<'a> {
+    hazard_sight: Option<(&'a c6_core::BitSet, Option<PlotId>)>,
     avoid_hostile: bool,
     projection: Option<Projection<'a>>,
     avoid: Option<(&'a [u16], bool)>,
@@ -263,6 +272,21 @@ struct Query<'a> {
 }
 
 impl Query<'_> {
+    /// Formation node validation reads danger only under current sight.
+    /// The destination test compares the two map axes independently.
+    #[inline]
+    fn blocked_by_fire(&self, tile: TileNav, p: PlotId) -> bool {
+        tile.hazardous()
+            && self.hazard_sight.is_some_and(|(visible, goal)| {
+                visible.contains(p.index())
+                    && goal.is_none_or(|g| {
+                        let target = self.geom.coord(g);
+                        let to = self.geom.coord(p);
+                        to.x != target.x && to.y != target.y
+                    })
+            })
+    }
+
     #[inline]
     fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {
         embarked || !SOLO && self.profile.naval_lead() && self.nav.embarked(p)
@@ -381,6 +405,10 @@ impl Query<'_> {
             {
                 return;
             }
+        }
+        if self.blocked_by_fire(destination, to) {
+            s.skipped_hazard = true;
+            return;
         }
         let edge = self.nav.edge_tiles(from, destination, to, dir);
         self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, edge, |next, _| {
@@ -575,11 +603,16 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     limit: usize,
     prepared: Option<&mut Start>,
 ) -> bool {
+    let automated = matches!(target, Target::ExplorationReach(_) | Target::Explore(..))
+        || u.standing_order == c6_state::StandingOrder::AutomateExploration;
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
     let attack_reach = matches!(target, Target::AttackReach);
+    // A frontier hint supplies a geometric endpoint for the lower bound.
+    // It does not supply a destination to the feature danger test.
+    let frontier_hint = matches!(target, Target::Candidate { frontier: true, .. });
     let mut candidate = None;
     let mut current;
     let prepared = if let Some(start) = prepared {
@@ -593,7 +626,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     };
     let start = prepared.cursor.plot;
     let (goal, bound, fields) = match target {
-        Target::Candidate(goal, path) => {
+        Target::Candidate {
+            end: goal, path, ..
+        } => {
             candidate = Some(path);
             (Some(goal), None, None)
         }
@@ -724,7 +759,21 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         }
         _ => None,
     };
+    let hazard_sight = if automated
+        || state
+            .players()
+            .get(u.owner)
+            .is_some_and(|p| p.human_difficulty.is_none())
+    {
+        state
+            .players()
+            .get(view.observer().unwrap_or(u.owner))
+            .map(|p| (&p.visible, if frontier_hint { None } else { goal }))
+    } else {
+        None
+    };
     let q = Query {
+        hazard_sight,
         avoid_hostile,
         projection,
         avoid,
@@ -785,7 +834,13 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     } else {
         walk::<SINGLE, false>(&q, s, origin, capacity, frontier, limit)
     };
-    if !found && projection.is_none() && avoid.is_none() && goal.is_some() && limit == usize::MAX {
+    if !found
+        && !s.skipped_hazard
+        && projection.is_none()
+        && avoid.is_none()
+        && goal.is_some()
+        && limit == usize::MAX
+    {
         s.exhausted = Some(u.id);
     }
     found
@@ -905,104 +960,8 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
     bound.is_some()
 }
 
-/// Earliest legal stops within one or two activations, excluding the origin.
-/// The returned slice reuses runtime storage and lives until the next search.
-pub fn tactical_reach<'a>(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &'a mut SimRuntime,
-    unit: UnitId,
-    view: NavView,
-    turns: u8,
-) -> &'a [Arrival] {
-    let Some(u) = state.units().get(unit) else {
-        return &[];
-    };
-    let success = match turns {
-        1 => run::<true>(
-            r,
-            state,
-            &mut rt.nav,
-            &mut rt.scratch.paths,
-            u,
-            view,
-            Target::Reach(1),
-            usize::MAX,
-        ),
-        2 => run::<false>(
-            r,
-            state,
-            &mut rt.nav,
-            &mut rt.scratch.paths,
-            u,
-            view,
-            Target::Reach(2),
-            usize::MAX,
-        ),
-        _ => false,
-    };
-    if !success {
-        return &[];
-    }
-    &rt.scratch.paths.results
-}
-
-pub fn reachable_plots(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &mut SimRuntime,
-    unit: UnitId,
-) -> Vec<(PlotId, Mp)> {
-    tactical_reach(r, state, rt, unit, NavView::Actual, 1)
-        .iter()
-        .map(|a| (a.plot, a.remaining))
-        .collect()
-}
-
-/// Includes transit-only steps and turn boundaries for validated execution.
-pub fn route<'a>(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &'a mut SimRuntime,
-    unit: UnitId,
-    goal: PlotId,
-    view: NavView,
-    max_expansions: usize,
-) -> Option<&'a [Arrival]> {
-    run::<false>(
-        r,
-        state,
-        &mut rt.nav,
-        &mut rt.scratch.paths,
-        state.units().get(unit)?,
-        view,
-        Target::Plot(goal),
-        max_expansions,
-    )
-    .then_some(&rt.scratch.paths.results)
-}
-
-pub fn find_path(
-    r: &CompiledRules,
-    state: &GameState,
-    rt: &mut SimRuntime,
-    unit: UnitId,
-    goal: PlotId,
-    discovered_only: bool,
-    max_expansions: usize,
-) -> Option<Vec<PlotId>> {
-    let view = if discovered_only {
-        NavView::Observed(state.units().get(unit)?.owner)
-    } else {
-        NavView::Actual
-    };
-    Some(
-        route(r, state, rt, unit, goal, view, max_expansions)?
-            .iter()
-            .map(|a| a.plot)
-            .collect(),
-    )
-}
+mod api;
+pub use api::{find_path, reachable_plots, route, tactical_reach};
 
 #[cfg(test)]
 mod tests;

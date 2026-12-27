@@ -615,6 +615,8 @@ fn speed_adjusts_route_base_and_era_extension_before_rounding_to_complete_circui
     }
 }
 
+#[path = "trade/fire.rs"]
+mod fire;
 #[path = "trade/leaders.rs"]
 mod leader_trade;
 #[path = "trade/portals.rs"]

@@ -69,6 +69,15 @@ pub enum Feature {
 impl Feature {
     pub const COUNT: usize = Self::BurntRainforest as usize + 1;
 
+    /// Influence and pathfinder danger. Burnt features retain their movement
+    /// surcharge after the flames go out.
+    pub const fn danger(self) -> u8 {
+        match self {
+            Self::BurningWoods | Self::BurningRainforest => 80,
+            _ => 0,
+        }
+    }
+
     pub const fn fire_affected(self) -> bool {
         matches!(
             self,

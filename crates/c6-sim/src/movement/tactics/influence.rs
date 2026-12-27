@@ -1,6 +1,7 @@
 //! Observed XP2 military influence. Unlike attack counts this projects
 //! strength over movement stops and range without a line-of-fire test.
 use super::*;
+use c6_core::EntityId;
 use combat::{
     CombatTarget,
     strikes::{Site, origin_for},
@@ -161,6 +162,17 @@ impl SpatialQueries<'_> {
                     }
                 }
             }
+        }
+        // Feature danger is added after all city reductions. Only the
+        // discovered map contributes, including the last seen feature in fog.
+        for i in player.discovered.iter_ones() {
+            let plot = PlotId::from_index(i);
+            let feature = if player.visible.contains(i) {
+                s.board().feature(plot)
+            } else {
+                player.remembered[i].feature
+            };
+            out[i] = out[i].saturating_add(u16::from(s.board().feature_danger(plot, feature)));
         }
     }
 }

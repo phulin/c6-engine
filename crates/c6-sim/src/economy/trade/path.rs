@@ -22,6 +22,7 @@ struct Tile {
     domain: Domain,
     station: Option<CityId>,
     known_post: bool,
+    hazardous: bool,
     cost: u32,
 }
 
@@ -234,6 +235,7 @@ impl<'a> Search<'a> {
         // Trade::Movement checks the stored route even when pillaged.
         // Transportation efficiency separately excludes disabled tracks.
         let route = memory.map_or_else(|| b.route_tier(p), |m| m.route_tier());
+        let feature = memory.map_or_else(|| b.feature(p), |m| m.feature);
         let surcharge = if center || domain == Domain::Both {
             0
         } else if route == RouteTier::Railroad {
@@ -243,18 +245,13 @@ impl<'a> Search<'a> {
         } else {
             100 * (1
                 + u32::from(memory.map_or_else(|| b.is_hills(p), |m| m.hills))
-                + b.landmark(p).map_or_else(
-                    || {
-                        memory
-                            .map_or_else(|| b.feature(p), |m| m.feature)
-                            .movement_surcharge()
-                    },
-                    |s| u32::from(s.surcharge),
-                ))
+                + b.landmark(p)
+                    .map_or_else(|| feature.movement_surcharge(), |s| u32::from(s.surcharge)))
         };
         Some(Tile {
             domain,
             station,
+            hazardous: b.feature_danger(p, feature) > 0,
             known_post: memory.is_some() && self.posts.is_some_and(|posts| posts.contains(&p)),
             cost: 100 + surcharge,
         })
@@ -392,17 +389,14 @@ impl<'a> Search<'a> {
                 }
                 // XP2 Trade::Movement checks danger on entry, and only when
                 // neither axis coincides with the target city.
-                if !self.revealed(n) {
-                    continue;
-                }
-                if self.state.board().landmark(n).is_some_and(|s| s.danger > 0) {
+                let Some(dst) = self.tile(n) else { continue };
+                if dst.hazardous {
                     let to = g.coord(n);
                     let target = g.coord(goal);
                     if to.x != target.x && to.y != target.y {
                         continue;
                     }
                 }
-                let Some(dst) = self.tile(n) else { continue };
                 let hard = matches!(
                     (src.domain, dst.domain),
                     (Domain::Land, Domain::Water) | (Domain::Water, Domain::Land)

@@ -476,6 +476,13 @@ impl Board {
             .and_then(c6_rules::natural::landmark)
     }
     #[inline]
+    /// Supply the feature from the same observation as the rest of the
+    /// terrain. Natural wonders are static once discovered.
+    pub fn feature_danger(&self, plot: PlotId, feature: Feature) -> u8 {
+        self.landmark(plot)
+            .map_or_else(|| feature.danger(), |site| site.danger)
+    }
+    #[inline]
     pub fn has_feature(&self, plot: PlotId) -> bool {
         !matches!(self.feature(plot), Feature::None | Feature::Lake)
             || self.natural_wonder(plot).is_some()
