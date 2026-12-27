@@ -101,11 +101,11 @@ pub fn apply_found_city(
             home != 0 && continent != 0 && home != continent
         });
     let opening = state.start_era().opening();
-    let capital = state
+    let first_city_at_founding = state
         .players()
         .get(actor)
         .is_some_and(|p| p.cities.is_empty());
-    let population = opening.settlement(capital).population
+    let population = opening.settlement(first_city_at_founding).population
         + if overseas {
             crate::modifiers::sum_i32(
                 rules,
@@ -137,12 +137,15 @@ pub fn apply_found_city(
         occupied: false,
         occupation_grievances: Vec::new(),
         is_original_capital: is_first_city,
+        first_city_at_founding,
         name,
         plot,
         population,
         food_stored: 0,
         culture_stored: 0,
         culture_border_count: 0,
+        next_culture_plot: None,
+        plots_acquired: territory.iter().filter(|&&p| p != plot).count() as u32,
         loyalty: 100,
         identity: Default::default(),
         ever_generated_power: false,
@@ -190,6 +193,15 @@ pub fn apply_found_city(
         crate::progression::constructed_improvement(rules, world, p);
     }
     for claimed in adjacent.into_iter().filter_map(PlotId::into_option) {
+        let board = world.state().board();
+        if let Some(old) = board.city_owner(claimed)
+            && old != city_id
+            && board.owner(claimed) == Some(actor)
+            && board.district(claimed).is_none()
+        {
+            crate::climate::coast::claim(rules, world, city_id, claimed);
+            economy::reassign_citizens(rules, world, old);
+        }
         if world.state().board().city_owner(claimed) == Some(city_id) {
             crate::world::activate_annexed_plot(rules, world, claimed);
         }
@@ -218,24 +230,7 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
-    if opening.extra_tiles > 0
-        && world
-            .state()
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.kind == PlayerKind::Major)
-    {
-        let claimed = world.state().cities().get(city_id).unwrap().territory.len();
-        for _ in claimed..7 + usize::from(opening.extra_tiles) {
-            let Some(p) =
-                economy::settlement::pick_border_expansion_plot(rules, world.state(), city_id)
-            else {
-                break;
-            };
-            crate::climate::coast::claim(rules, world, city_id, p);
-            crate::world::activate_annexed_plot(rules, world, p);
-        }
-    }
+    economy::borders::founding(rules, world, city_id);
     crate::world::founding(rules, ids, world, actor, city_id);
     if is_first_city {
         world.add_city_building(city_id, ids.palace);

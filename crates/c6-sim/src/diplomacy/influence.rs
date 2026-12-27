@@ -8,21 +8,23 @@ use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
 pub(crate) struct Influence {
     minor: PlayerId,
     previous: Option<PlayerId>,
+    tokens: i32,
 }
 impl Influence {
-    pub(crate) fn before(s: &GameState, minor: PlayerId) -> Self {
+    pub(crate) fn before(s: &GameState, minor: PlayerId, actor: PlayerId) -> Self {
         Self {
             minor,
             previous: s.suzerain(minor),
+            tokens: s.effective_envoys(actor, minor),
         }
     }
 
-    pub(crate) fn posting(s: &GameState, city: CityId) -> Option<Self> {
+    pub(crate) fn posting(s: &GameState, city: CityId, actor: PlayerId) -> Option<Self> {
         let minor = s.cities().get(city)?.owner;
         if s.players().get(minor)?.kind != PlayerKind::CityState {
             return None;
         }
-        Some(Self::before(s, minor))
+        Some(Self::before(s, minor, actor))
     }
 
     pub(crate) fn ambassador(s: &GameState, actor: PlayerId) -> Option<Self> {
@@ -30,11 +32,15 @@ impl Influence {
         if city.is_none() {
             return None;
         }
-        Self::posting(s, city)
+        Self::posting(s, city, actor)
     }
 
     pub(crate) fn resolve(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-        let Self { minor, previous } = self;
+        let Self {
+            minor,
+            previous,
+            tokens,
+        } = self;
         let s = w.state();
         if !s
             .players()
@@ -47,6 +53,10 @@ impl Influence {
         {
             return;
         }
+        if s.effective_envoys(actor, minor) > tokens {
+            crate::economy::borders::influence(r, w, minor);
+        }
+        let s = w.state();
         let current = s.suzerain(minor);
         if current == previous {
             return;
@@ -88,7 +98,7 @@ pub(crate) fn grant(
     minor: PlayerId,
     count: u16,
 ) {
-    let before = Influence::before(w.state(), minor);
+    let before = Influence::before(w.state(), minor, actor);
     w.add_envoys(actor, minor, count);
     before.resolve(r, w, actor);
 }

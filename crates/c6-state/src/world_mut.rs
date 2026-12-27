@@ -497,6 +497,10 @@ impl<'a> WorldMut<'a> {
         self.state.board.annex(plot, owner);
         self.state.board.city_owner[plot.index()] = city_id;
         if !city.territory.contains(&plot) {
+            city.next_culture_plot = None;
+            if city.plot != plot {
+                city.plots_acquired = city.plots_acquired.saturating_add(1);
+            }
             city.territory.push(plot);
         }
         self.deltas

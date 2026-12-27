@@ -218,7 +218,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
     for i in 0..w.state().players().slot_count() {
         let observer = PlayerId::from_index(i);
         if restore_envoys && w.state().diplomacy().get(observer, recipient).envoys_sent != 0 {
-            let before = super::influence::Influence::before(w.state(), recipient);
+            let before = super::influence::Influence::before(w.state(), recipient, observer);
             w.remove_envoys(observer, recipient, u16::MAX);
             before.resolve(rules, w, observer);
         }

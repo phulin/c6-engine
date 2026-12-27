@@ -131,10 +131,10 @@ pub(super) fn effects(key: &str) -> Vec<ModifierDef> {
         "levee_en_masse" => vec![effect(Player, MaintenanceDiscount, Always, Add(2))],
         "colonization" => vec![production(Settler, 50)],
         "ilkum" => vec![production(Builder, 30)],
-        "serfdom" => vec![effect(Player, BuilderCharges, Always, Add(2))],
+        "serfdom" => vec![effect(Player, TrainedBuilderCharges, Always, Add(2))],
         "public_works" => vec![
             production(Builder, 30),
-            effect(Player, BuilderCharges, Always, Add(2)),
+            effect(Player, TrainedBuilderCharges, Always, Add(2)),
         ],
         "charismatic_leader" => vec![effect(Player, InfluencePerTurn, Always, Add(2))],
         "gunboat_diplomacy" => vec![

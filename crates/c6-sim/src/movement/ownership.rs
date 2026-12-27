@@ -50,7 +50,7 @@ pub(crate) fn change(
     // Killing a carrier also removes paired aircraft. The caller may
     // encounter their IDs later in the frozen list of eligible units.
     let old = w.remove_unit(id)?;
-    let mut replacement = crate::world::fresh_unit(r, recipient, old.kind, pos, None);
+    let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
     let location = destination(r, w.state(), &replacement, source);
     if let Some(plot) = location {
         replacement.plot = plot;

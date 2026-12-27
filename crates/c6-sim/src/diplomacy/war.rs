@@ -139,7 +139,7 @@ fn begin(
         .players()
         .get(b)
         .filter(|p| p.kind == PlayerKind::CityState)
-        .map(|_| super::influence::Influence::before(w.state(), b));
+        .map(|_| super::influence::Influence::before(w.state(), b, a));
     let reneged = w
         .state()
         .diplomacy()

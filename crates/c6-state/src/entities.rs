@@ -716,6 +716,9 @@ pub struct City {
     #[serde(default)]
     pub occupation_grievances: Vec<(PlayerId, i32)>,
     pub is_original_capital: bool,
+    /// The owner had no other cities when founding this one. Unlike the
+    /// original capital, this can occur again after losing every city.
+    pub first_city_at_founding: bool,
     pub name: String,
     pub plot: PlotId,
     pub population: u16,
@@ -725,6 +728,10 @@ pub struct City {
     pub culture_stored: i32,
     /// Count of tiles expanded via culture (for border expansion curve).
     pub culture_border_count: u16,
+    /// Last border preview, reused on activation if the tile remains unowned.
+    pub next_culture_plot: Option<PlotId>,
+    /// Cumulative annexations including the founding ring, excluding the center.
+    pub plots_acquired: u32,
     /// Loyalty `0..=100`.
     pub loyalty: i16,
     #[serde(default)]

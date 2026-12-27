@@ -471,12 +471,13 @@ pub(crate) fn spawn_unit(
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
-    world.spawn_unit(fresh_unit(rules, owner, kind, plot, tribe))
+    world.spawn_unit(fresh_unit(rules, world.state(), owner, kind, plot, tribe))
 }
 
 /// Construct the default instance before choosing its final placement.
 pub(crate) fn fresh_unit(
     rules: &CompiledRules,
+    state: &GameState,
     owner: PlayerId,
     kind: c6_core::UnitKind,
     plot: PlotId,
@@ -495,7 +496,22 @@ pub(crate) fn fresh_unit(
         movement_start: mp,
         has_moved: false,
         attacks_remaining: if def.is_combat() { 1 } else { 0 },
-        charges: def.charges,
+        // PlayerUnits effects fire at creation, before a captured civilian
+        // restores its remaining charges. No city participated in this grant.
+        charges: if def.flags.can_improve {
+            def.charges.saturating_add(
+                crate::modifiers::sum_i32(
+                    rules,
+                    state,
+                    c6_rules::TargetKind::Player,
+                    c6_rules::Channel::BuilderCharges,
+                    &crate::modifiers::EvalContext::for_player(owner),
+                )
+                .max(0) as u8,
+            )
+        } else {
+            def.charges
+        },
         xp: 0,
         level: 0,
         promotions: Default::default(),

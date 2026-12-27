@@ -1,8 +1,7 @@
 //! Owned-site queries for planning construction before a builder arrives.
 use super::*;
-use c6_rules::{Channel, TargetKind};
 use c6_sim::BuilderAction;
-use c6_sim::modifiers::{self, EvalContext};
+use c6_sim::modifiers::EvalContext;
 
 impl PlayerView<'_> {
     pub fn worker_plots(&self, city: CityId) -> Vec<PlotId> {
@@ -173,11 +172,9 @@ impl PlayerView<'_> {
     }
 
     pub fn builder_charge_cost(&self) -> i32 {
-        let extra = modifiers::sum_i32(
+        let extra = economy::trained_builder_bonus(
             self.rules,
             self.state,
-            TargetKind::Player,
-            Channel::BuilderCharges,
             &EvalContext::for_player(self.actor),
         );
         economy::production_cost_hundredths(
@@ -186,7 +183,7 @@ impl PlayerView<'_> {
             self.actor,
             ProductionItem::Unit(self.stock_ids.builder),
         ) / 100
-            / (3 + extra).max(1)
+            / (i32::from(self.rules.unit(self.stock_ids.builder).charges) + extra).max(1)
     }
 
     pub fn city_housing(&self, city: CityId) -> Option<i32> {

@@ -411,7 +411,7 @@ fn messenger_requires_revealed_city_state_and_does_not_consume_first_envoy_bonus
 #[test]
 fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
     let ids = stock_rules().1;
-    let (mut sim, (home, warrior)) = scenario(
+    let (mut sim, (home, warrior, city)) = scenario(
         &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
         |w| {
             let home = found(w, A, 2);
@@ -425,7 +425,7 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
             w.player_mut(A).unwrap().set_governor_titles(1);
             w.player_mut(A).unwrap().set_gold(20000);
             spawn(w, C, ids.builder, 10);
-            (home, spawn(w, C, ids.warrior, 14))
+            (home, spawn(w, C, ids.warrior, 14), city)
         },
     );
     let sight = |sim: &Simulator, actor| {
@@ -449,6 +449,7 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         Some(6)
     );
     assert!(sight(&sim, A) && !sight(&sim, B));
+    assert_eq!(sim.state().cities().get(city).unwrap().plots_acquired, 11);
     // The previous suzerain precludes a world first even without a stored key.
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, score);
     sim.execute(
@@ -473,6 +474,7 @@ fn puppeteer_changes_shared_sight_and_reassignment_recalls_the_levy() {
         sim.state().units().get(returned).unwrap().kind,
         stock_rules().1.warrior
     );
+    assert_eq!(sim.state().cities().get(city).unwrap().plots_acquired, 11);
     assert_eq!(sim.state().effective_envoys(A, C), 1);
     assert!(!sight(&sim, A) && sight(&sim, B));
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();

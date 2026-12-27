@@ -245,6 +245,7 @@ pub enum Channel {
     RiverCrossingBuildingProductionPercent,
     RiverCrossingDistrictProductionPercent,
     NonWonderProductionPercent,
+    TrainedBuilderCharges,
 }
 }
 

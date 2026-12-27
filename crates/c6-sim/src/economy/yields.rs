@@ -248,7 +248,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     let start = state
         .start_era()
         .opening()
-        .settlement(city.is_original_capital);
+        .settlement(city.first_city_at_founding);
     let mut hundredths = water + 100 * (i32::from(city.engineers.housing) + start.housing);
 
     for &plot in &city.territory {
@@ -344,7 +344,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     let mut supply = state
         .start_era()
         .opening()
-        .settlement(city.is_original_capital)
+        .settlement(city.first_city_at_founding)
         .amenities
         + city.luxury_amenities as i32
         + i32::from(city.engineers.amenities);

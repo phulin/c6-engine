@@ -32,7 +32,7 @@ pub(super) fn resolve(
             .get(id)
             .is_some_and(|p| p.governor_at(station.city).is_some())
         {
-            let before = crate::diplomacy::influence::Influence::before(w.state(), minor);
+            let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.unassign_governor(id, station.city);
             before.resolve(rules, w, id);
         }
@@ -73,7 +73,7 @@ pub(super) fn resolve(
     for (id, kept) in delegations {
         let lost = w.state().diplomacy().get(id, minor).envoys_sent - kept;
         if lost > 0 {
-            let before = crate::diplomacy::influence::Influence::before(w.state(), minor);
+            let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.remove_envoys(id, minor, lost);
             before.resolve(rules, w, id);
         }

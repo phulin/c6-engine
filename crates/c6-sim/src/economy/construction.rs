@@ -411,6 +411,14 @@ pub(super) fn finish_funded(
     }
 }
 
+/// PlayerTrainedUnits also sees free units initialized with a city.
+pub fn trained_builder_bonus(r: &CompiledRules, s: &GameState, ctx: &EvalContext) -> i32 {
+    [Channel::BuilderCharges, Channel::TrainedBuilderCharges]
+        .into_iter()
+        .map(|channel| modifiers::sum_i32(r, s, TargetKind::Player, channel, ctx))
+        .sum()
+}
+
 mod grants;
 pub(crate) use grants::{grant_formation, grant_founding, grant_in_city, grant_unit};
 

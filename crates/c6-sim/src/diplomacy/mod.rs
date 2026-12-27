@@ -117,7 +117,7 @@ fn grant_envoy(
     };
     // Rival-government eligibility observes the first-token bonus, but
     // history compares the lead before and after the entire grant.
-    let before = influence::Influence::before(s, city_state);
+    let before = influence::Influence::before(s, city_state, actor);
     if s.diplomacy().get(actor, city_state).envoys_sent == 0 {
         let first = bonus(s, c6_rules::Channel::FirstEnvoyBonus);
         if first > 0 {

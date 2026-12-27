@@ -169,14 +169,7 @@ fn grant_at_origin(
     });
     let extra_charges = if def.flags.can_improve {
         let ctx = EvalContext::for_city(owner, city_id);
-        modifiers::sum_i32(
-            rules,
-            world.state(),
-            TargetKind::Player,
-            Channel::BuilderCharges,
-            &ctx,
-        )
-        .max(0) as u8
+        super::trained_builder_bonus(rules, world.state(), &ctx).max(0) as u8
     } else if def.flags.engineer {
         let mut ctx = EvalContext::for_city(owner, city_id);
         ctx.target_unit_kind = Some(kind);

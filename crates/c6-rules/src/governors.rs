@@ -148,7 +148,12 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         AddYields(Yields::whole(2, 0, 0, 0, 0, 0)),
     );
 
-    add(Player, BuilderCharges, EstablishedGovernor(Liang), Add(1));
+    add(
+        Player,
+        TrainedBuilderCharges,
+        EstablishedGovernor(Liang),
+        Add(1),
+    );
     add(
         City,
         DistrictProductionPercent,

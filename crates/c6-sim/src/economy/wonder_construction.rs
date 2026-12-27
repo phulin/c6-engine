@@ -100,6 +100,8 @@ pub(super) fn finish(
     plot: PlotId,
 ) {
     start(rules, w, city, kind, plot);
+    // PostCreateBuilding grants two annexations before applying wonder effects.
+    super::borders::acquire(rules, w, city, 2);
     resolve_site(rules, w, plot, true);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {

@@ -2,6 +2,7 @@
 //! growth, border expansion, production queues, purchasing, trade routes, upgrades, and pillaging.
 
 pub mod actions;
+pub(crate) mod borders;
 pub mod citizens;
 mod successors;
 pub use citizens::reassign_citizens;

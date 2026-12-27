@@ -2,12 +2,10 @@
 
 use super::production::Credit;
 use super::{
-    amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, plot_yields,
-    reassign_citizens,
+    amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, reassign_citizens,
 };
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
-use c6_core::EntityId;
 use c6_core::{CityId, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, ProductionItem, WorldMut};
@@ -136,42 +134,7 @@ pub(crate) fn settle_opening(
     credit_food_with_rules(rules, world, city_id, delta_food);
 
     // (c) Border expansion.
-    let border_pct = modifiers::sum_i32(
-        rules,
-        world.state(),
-        TargetKind::City,
-        Channel::BorderGrowthPercent,
-        &EvalContext::for_city(owner, city_id),
-    );
-    let border_culture = yields.culture.max(0) * (100 + border_pct) / 100;
-    let blocked = world
-        .state()
-        .congress()
-        .outcome(c6_state::congress::Target::Borders(owner))
-        == Some(false);
-    let speed = world.state().game_speed();
-    let mut expand_border = false;
-    world.edit_city(city_id, |c| {
-        if blocked {
-            return;
-        }
-        c.culture_stored = c.culture_stored.saturating_add(border_culture);
-        let cost = border_culture_cost_at_speed(c.culture_border_count, speed);
-        if c.culture_stored >= cost {
-            c.culture_stored -= cost;
-            expand_border = true;
-        }
-    });
-    if expand_border {
-        if let Some(plot) = pick_border_expansion_plot(rules, world.state(), city_id) {
-            crate::climate::coast::claim(rules, world, city_id, plot);
-            crate::world::activate_annexed_plot(rules, world, plot);
-            world.edit_city(city_id, |c| {
-                c.culture_border_count = c.culture_border_count.saturating_add(1);
-            });
-            reassign_citizens(rules, world, city_id);
-        }
-    }
+    super::borders::activate(rules, world, city_id, owner, yields.culture);
 
     // (d) The engine reallocates after loyalty, even on turns with no growth.
     // (e) Combat readiness restore.
@@ -180,50 +143,6 @@ pub(crate) fn settle_opening(
     });
 
     completed_item
-}
-
-/// Verified Civ VI border picker: lowest score wins among unowned plots adjacent to city territory within range 5.
-pub(crate) fn pick_border_expansion_plot(
-    rules: &CompiledRules,
-    state: &GameState,
-    city_id: CityId,
-) -> Option<PlotId> {
-    let city = state.cities().get(city_id)?;
-    let b = state.board();
-    let geom = b.geometry();
-    let mut best: Option<(i32, PlotId)> = None;
-
-    for &tp in &city.territory {
-        for n in geom.neighbors_raw(tp) {
-            let Some(p) = n.into_option() else { continue };
-            if b.owner(p).is_some() {
-                continue;
-            }
-            let dist = geom.distance(city.plot, p);
-            if dist == 0 || dist > 5 {
-                continue;
-            }
-            let mut score = (dist as i32) * 100;
-            if b.terrain(p).is_water() {
-                score += 25;
-            }
-            if b.resource(p).is_some() {
-                score -= 105;
-            }
-            if b.natural_wonder(p).is_some() {
-                score -= 105;
-            }
-            if b.improvement(p).is_some() {
-                score -= 5;
-            }
-            let y = plot_yields(rules, state, p, Some(city.owner));
-            score -= y.total() / 100;
-            if best.is_none_or(|(bs, bp)| (score, p) < (bs, bp)) {
-                best = Some((score, p));
-            }
-        }
-    }
-    best.map(|(_, p)| p)
 }
 
 /// Reconcile luxury amenities for a player: each unique luxury covers the number of cities in its definition.

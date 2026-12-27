@@ -559,3 +559,70 @@ fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_ch
         assert_eq!(sim.state().players().get(A).unwrap().government, government);
     }
 }
+
+#[test]
+fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_capture_and_reload() {
+    let (r, ids) = stock_rules();
+    let mut state = GameState::new_at_era(
+        1,
+        2,
+        200,
+        Board::new(24, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+        c6_rules::GameSpeed::Standard,
+        c6_rules::Era::Renaissance,
+        true,
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for id in [A, B] {
+        w.add_player(Player::new(
+            id,
+            "Test".to_owned(),
+            PlayerKind::Major,
+            192,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    let original = found(&mut w, A, 2);
+    found(&mut w, B, 20);
+    w.transfer_city(original, B);
+    let replacement = found(&mut w, A, 8);
+    let later = found(&mut w, A, 14);
+    assert!(
+        !w.state()
+            .cities()
+            .get(later)
+            .unwrap()
+            .first_city_at_founding
+    );
+    w.transfer_city(replacement, B);
+    let sim = Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+    );
+    let restored = sim.state();
+    sim.runtime().verify_matches_rebuild(restored).unwrap();
+    let city = restored.cities().get(replacement).unwrap();
+    assert!(city.first_city_at_founding && !city.is_original_capital);
+    assert_eq!((city.owner, city.population), (B, 7));
+    let mut control = restored.clone();
+    control
+        .world_mut(&mut log)
+        .edit_city(replacement, |c| c.first_city_at_founding = false);
+    assert_eq!(
+        economy::city_housing(r, restored, replacement)
+            - economy::city_housing(r, &control, replacement),
+        4
+    );
+    assert_eq!(
+        economy::city_net_amenities(r, restored, replacement)
+            - economy::city_net_amenities(r, &control, replacement),
+        3
+    );
+}
+#[path = "opening/borders.rs"]
+mod borders;

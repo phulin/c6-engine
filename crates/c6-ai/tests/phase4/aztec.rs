@@ -224,10 +224,21 @@ fn seed_with_capture_roll(value: u32) -> StockRng {
 #[test]
 fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants() {
     let ids = stock_rules().1;
-    for (roll, captured) in [(69, true), (70, false)] {
+    for (roll, captured, pyramids) in [(69, true, false), (70, false, false), (69, true, true)] {
         let (sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
             aztec(w);
-            found(w, A, 2);
+            let city = found(w, A, 2);
+            if pyramids {
+                w.complete_wonder(ids.pyramids, city, plot(3));
+                let card = stock_rules()
+                    .0
+                    .policies
+                    .iter()
+                    .find(|p| p.key == "serfdom")
+                    .unwrap()
+                    .kind;
+                w.player_mut(A).unwrap().active_policies_mut().push(card);
+            }
             found(w, B, 18);
             w.set_war(A, B, true);
             let a = spawn(w, A, eagle(), 7);
@@ -258,7 +269,7 @@ fn eagle_warrior_capture_roll_is_inclusive_and_replacement_loses_combat_grants()
             assert_ne!(id, b);
             assert_eq!(
                 (u.owner, u.plot, u.hp, u.xp, u.charges),
-                (A, plot(8), 100, 0, 3)
+                (A, plot(8), 100, 0, 3 + u8::from(pyramids))
             );
             assert!(u.movement.is_zero() && u.acted_this_turn);
             assert_eq!(s.captured_from(id), Some(B));
