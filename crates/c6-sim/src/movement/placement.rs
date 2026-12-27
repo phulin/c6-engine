@@ -10,6 +10,24 @@ pub(crate) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 
     defenses(r, s, to, None).1
 }
 
+/// Placement::Set processes the improvement before reading the tile's
+/// fortification grant. A replacement never inherits the previous counter.
+pub(crate) fn finish_placement(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    let Some(u) = w.state().units().get(id) else {
+        return;
+    };
+    let plot = u.plot;
+    crate::world::activate_site(r, w, plot, Some(id));
+    let turns = fortification(r, w.state(), plot);
+    if w.state()
+        .units()
+        .get(id)
+        .is_some_and(|u| u.fortified_turns != turns)
+    {
+        w.edit_unit(id, |u| u.fortified_turns = turns);
+    }
+}
+
 /// Terrain combat and placement use the same precedence. A pillaged
 /// improvement gives neither bonus and still masks the building lookup.
 pub(crate) fn defenses(
@@ -87,14 +105,7 @@ pub(crate) fn alternate_for_member(
     single.plot = plot;
     single.escort = None;
     let m = Member::resolve(r, s, &single).ok()?;
-    alternate_within(r, s, &single, &m, 10, seen, |p| {
-        p == plot
-            || exclude(p)
-            || !m.ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean
-            || super::zoc::Site::live(r, s, p)
-                .guarded(u.owner, |host| s.is_at_war(u.owner, host))
-                .is_some()
-    })
+    alternate_within(r, s, &single, &m, 10, seen, |p| p == plot || exclude(p))
 }
 
 /// Set checks each member without the alternate search callback. A later
@@ -158,49 +169,41 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
     w.relocate_trader(id, None);
 }
 
-/// Return the best revealed alternative. A territory callback can veto
-/// a candidate even if the normal border rules would admit the unit.
+/// District completion searches for the first obstructing unit, including
+/// its original plot. Only that unit participates, even in an escort group.
+pub(crate) fn founding_origin(r: &CompiledRules, w: &WorldMut<'_>, u: &Unit) -> Option<PlotId> {
+    let s = w.state();
+    let member = Member::resolve(r, s, u).ok()?;
+    let seen = crate::visibility::units::placement_discoveries(r, w, u.owner);
+    alternate_within(r, s, u, &member, 1, &seen, |_| false)
+}
+
+/// Initial placement may fall back to a revealed tile within the caller's
+/// radius. XP2 caps even an unlimited search at ten hexes.
 pub(super) fn alternate_for(
     r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     member: &Member,
-    reject: impl Fn(PlotId) -> bool,
+    range: i32,
 ) -> Option<PlotId> {
-    // The XP2 no-range-limit search is capped at ten hexes.
     alternate_within(
         r,
         s,
         u,
         member,
-        10,
+        range,
         &s.players().get(u.owner)?.discovered,
-        reject,
+        |p| p == u.plot,
     )
 }
 
-/// Validate a newly initialized unit on an empty primary layer. If terrain
-/// or access invalidates the candidate, XP2 allows a bounded alternate.
 pub(crate) fn recruit_location(r: &CompiledRules, s: &GameState, u: &Unit) -> Option<PlotId> {
     let member = Member::resolve(r, s, u).ok()?;
-    let excluded = |p| !member.ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean;
-    if !excluded(u.plot) && permitted(r, s, u, &member, u.plot) {
+    if initial(r, s, u, &member) {
         return Some(u.plot);
     }
-    alternate_within(
-        r,
-        s,
-        u,
-        &member,
-        2,
-        &s.players().get(u.owner)?.discovered,
-        |p| {
-            excluded(p)
-                || super::zoc::Site::live(r, s, p)
-                    .guarded(u.owner, |host| s.is_at_war(u.owner, host))
-                    .is_some()
-        },
-    )
+    alternate_for(r, s, u, &member, 2)
 }
 
 fn alternate_within(
@@ -243,7 +246,7 @@ fn alternate_within(
         range,
         seen,
         |p| area.contains(p.index()),
-        |p| p == u.plot || reject(p),
+        reject,
     )
 }
 
@@ -273,21 +276,15 @@ fn search_for(
 ) -> Option<PlotId> {
     let b = s.board();
     let g = b.geometry();
-    let mut escort = Vec::new();
-    if u.escort.is_some() {
-        for other in s.escort_group(u.id).others(u.id) {
-            let unit = s.units().get(other)?;
-            escort.push((unit, Member::resolve(r, s, unit).ok()?));
-        }
-    }
     ranked(g, u.plot, range, preferred, |p| {
         !reject(p)
             && seen.contains(p.index())
             && (b.is_passable_land(p) || b.is_navigable_water(p))
             && admissible(r, s, u, member, p)
-            && escort
-                .iter()
-                .all(|(other, m)| admissible(r, s, other, m, p))
+            // VALIDATE_NO_DEFENSIBLE_DISTRICTS applies to otherwise
+            // permitted civilians too. Traders and spies bypass this test.
+            && (member.district_access || super::zoc::Site::live(r, s, p)
+                .guarded(u.owner, |host| s.is_at_war(u.owner, host)) != Some(true))
     })
 }
 
@@ -338,7 +335,9 @@ pub(super) fn permitted(
 ) -> bool {
     let b = s.board();
     let def = r.unit(u.kind);
-    if def.flags.spy && b.district(p).is_none() {
+    if (!member.ocean && b.terrain(p) == c6_rules::Terrain::Ocean)
+        || (def.flags.spy && b.district(p).is_none())
+    {
         return false;
     }
     if b.owner(p)
@@ -379,11 +378,7 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
         }
         let occupied = r.unit(other.kind);
         occupied.layer_mask() == def.layer_mask()
-            && (other.owner != u.owner
-                || occupied.domain == def.domain
-                    && def.domain != Domain::Air
-                    && !def.flags.is_trader
-                    && occupied.formation == def.formation)
+            && (other.owner != u.owner || occupied.shares_stack_slot(def))
     }) {
         return false;
     }
@@ -396,7 +391,6 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
 pub(super) fn initial(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member) -> bool {
     let b = s.board();
     (b.is_passable_land(u.plot) || b.is_navigable_water(u.plot))
-        && (member.ocean || b.terrain(u.plot) != c6_rules::Terrain::Ocean)
         && permitted(r, s, u, member, u.plot)
 }
 
@@ -410,8 +404,7 @@ pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) ->
     let Ok(m) = Member::resolve(r, s, u) else {
         return false;
     };
-    (m.ocean || b.terrain(p) != c6_rules::Terrain::Ocean)
-        && permitted(r, s, u, &m, p)
+    permitted(r, s, u, &m, p)
         && !s.units().iter().any(|(_, v)| {
             v.owner != u.owner
                 && crate::combat::air::position(r, s, v) == p

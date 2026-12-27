@@ -95,8 +95,7 @@ fn replace_as(
     }
     // Placement activates the site while the replacement is still at
     // full health, before TryCaptureUnit restores damage and charges.
-    crate::world::activate_site(r, w, previous.plot, Some(id));
-    let fortification = super::placement::fortification(r, w.state(), previous.plot);
+    super::placement::finish_placement(r, w, id);
     w.edit_unit(id, |u| {
         // Capture restores positive build charges alone. A Mountie's park
         // charges must not become the Eagle Warrior's builder charges.
@@ -108,7 +107,6 @@ fn replace_as(
             Some(_) => c6_state::Unit::MAX_HP,
             None => previous.hp,
         };
-        u.fortified_turns = fortification;
         u.embarked = previous.embarked;
         u.religion = previous.religion;
         u.movement = MovementPoints::ZERO;

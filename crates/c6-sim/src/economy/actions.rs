@@ -213,6 +213,7 @@ pub fn apply_upgrade(
         .remove_for_replacement(plan.unit)
         .expect("validated upgrade");
     let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
+    crate::movement::placement::finish_placement(rules, world, id);
     if let Some(name) = name {
         world.name_veteran(id, name);
     }

@@ -213,7 +213,7 @@ fn grant_at_origin(
         eligible_to_heal: false,
         religion: unit_religion,
     };
-    let unit = world.spawn_unit(recruit);
+    let unit = world.spawn_placed(rules, recruit);
     let mut training = c6_rules::training::TrainingFlags::default();
     if let Some(c) = world.state().cities().get(city_id) {
         for &id in &c.districts {
@@ -243,7 +243,7 @@ fn grant_at_origin(
     }
     crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
-    crate::world::activate_site(rules, world, spawn_plot, Some(unit));
+    crate::movement::placement::finish_placement(rules, world, unit);
     if promotion {
         crate::progression::experience::promote(rules, world, unit);
     }
@@ -294,25 +294,14 @@ pub(crate) fn grant_founding(
     let at = s
         .units()
         .iter()
-        .find_map(|(_, unit)| {
+        .filter(|(_, unit)| {
             let other = r.unit(unit.kind);
-            (unit.plot == c.plot
+            unit.plot == c.plot
                 && other.layer_mask() == def.layer_mask()
-                && other.formation == def.formation)
-                .then_some(unit)
+                && other.formation == def.formation
         })
-        .and_then(|unit| {
-            let seen = &s.players().get(unit.owner)?.discovered;
-            crate::movement::placement::search(
-                r,
-                s,
-                unit,
-                1,
-                seen,
-                |plot| s.board().terrain(plot).is_water() == s.board().terrain(c.plot).is_water(),
-                |_| false,
-            )
-        })
+        .min_by_key(|(id, _)| s.arrival_order(*id))
+        .and_then(|(_, unit)| crate::movement::placement::founding_origin(r, w, unit))
         .unwrap_or(c.plot);
     grant_at_origin(
         r,

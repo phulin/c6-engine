@@ -91,7 +91,7 @@ pub(super) fn landing(
                 || d.formation == def.formation
                 || s.escort_group(u.id).others(u.id).any(|id| {
                     let partner = r.unit(s.units().get(id).unwrap().kind);
-                    partner.domain == d.domain && partner.formation == d.formation
+                    partner.shares_stack_slot(d)
                 })
         }) {
             return Err("occupied airlift destination");
@@ -100,9 +100,7 @@ pub(super) fn landing(
         if let Some(first) = layer.next() {
             let other = r.unit(first.kind);
             let blocked = if first.owner == actor {
-                other.domain == def.domain
-                    && other.formation == def.formation
-                    && !other.flags.is_trader
+                other.shares_stack_slot(def)
             } else {
                 !other.flags.is_trader && !other.flags.spy
             };
@@ -110,7 +108,7 @@ pub(super) fn landing(
                 return Err("occupied landing site");
             }
         }
-        if layer.any(|other| s.is_at_war(actor, other.owner) && r.unit(other.kind).is_combat()) {
+        if layer.any(|other| other.owner != actor && !r.unit(other.kind).flags.spy) {
             return Err("defended landing site");
         }
     }

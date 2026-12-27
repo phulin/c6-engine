@@ -471,6 +471,7 @@ impl UnitDef {
     // other layers each have their own civilian slot.
     pub const PRIMARY: u8 = 0b0001_1111;
     pub const TRADE: u8 = 1 << 5;
+    pub const SPY: u8 = 1 << 6;
     pub const RELIGIOUS: u8 = 1 << 7;
 
     #[inline]
@@ -478,7 +479,7 @@ impl UnitDef {
         if self.flags.is_trader {
             Self::TRADE
         } else if self.flags.spy {
-            1 << 6
+            Self::SPY
         } else if self.class == UnitClass::Religious {
             Self::RELIGIOUS
         } else {
@@ -494,6 +495,16 @@ impl UnitDef {
         } else {
             bit
         }
+    }
+
+    /// Unit::Manager::AreTheSameType. The caller selects the map layer.
+    /// A district's production check instead compares formation alone.
+    pub fn shares_stack_slot(&self, other: &Self) -> bool {
+        self.domain != Domain::Air
+            && self.domain == other.domain
+            && !self.flags.is_trader
+            && !other.flags.is_trader
+            && self.formation == other.formation
     }
 
     /// CanCapture defaults to true for support units and Rock Bands.

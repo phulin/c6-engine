@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 234;
+pub const SNAPSHOT_VERSION: u32 = 235;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -138,6 +138,8 @@ pub struct BarbarianCapture {
 pub(crate) struct Placements {
     serial: u64,
     arrivals: Vec<u64>,
+    // The map keeps empty layers, so live occupants cannot reconstruct this.
+    secondary_layers: [u8; 3],
     // Independent chronology for each seat. An incident can start a
     // controller between activations, before the driver can observe it.
     pub(crate) barbarian_sequence: u64,
@@ -147,6 +149,16 @@ pub(crate) struct Placements {
 }
 
 impl Placements {
+    pub(crate) fn register(&mut self, layer: u8) {
+        if layer != c6_rules::UnitDef::PRIMARY && !self.secondary_layers.contains(&layer) {
+            *self
+                .secondary_layers
+                .iter_mut()
+                .find(|v| **v == 0)
+                .expect("secondary map layer") = layer;
+        }
+    }
+
     #[inline]
     pub(crate) fn arrive(&mut self, id: UnitId) {
         self.serial += 1;
@@ -532,6 +544,17 @@ impl GameState {
 
     pub fn flight(&self, unit: UnitId) -> Option<&crate::air::Flight> {
         self.flights.iter().find(|f| f.unit == unit)
+    }
+
+    /// The primary grid exists from setup. Additional grids are appended
+    /// on first placement, even if that unit has since left the map.
+    pub fn unit_layers(&self) -> impl Iterator<Item = u8> + use<> {
+        std::iter::once(c6_rules::UnitDef::PRIMARY).chain(
+            self.placements
+                .secondary_layers
+                .into_iter()
+                .take_while(|&v| v != 0),
+        )
     }
 
     pub fn arrival_order(&self, id: UnitId) -> u64 {

@@ -433,9 +433,7 @@ fn arrival(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, from: PlotId) {
     if from == plot {
         return;
     }
-    crate::world::activate_site(r, w, plot, Some(id));
-    let turns = crate::movement::placement::fortification(r, w.state(), plot);
-    w.edit_unit(id, |u| u.fortified_turns = turns);
+    crate::movement::placement::finish_placement(r, w, id);
 }
 
 pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan) {

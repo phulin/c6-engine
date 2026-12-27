@@ -221,7 +221,9 @@ impl WorldMut<'_> {
         let previous = p.spy_promotion_counts();
         update(&mut p.espionage.spies);
         for spy in p.espionage.spies.iter_mut().flatten() {
-            if !spy.on_map() {
+            if spy.on_map() {
+                self.state.placements.register(c6_rules::UnitDef::SPY);
+            } else {
                 spy.damage = 0;
             }
             spy.return_plot = spy

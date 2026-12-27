@@ -82,7 +82,7 @@ pub(crate) fn friendly_slot(r: &CompiledRules, s: &GameState, u: &Unit, other: &
         return false;
     }
     if other.owner == u.owner {
-        return d.domain != Domain::Air && d.domain == b.domain && d.formation == b.formation;
+        return d.shares_stack_slot(b);
     }
     !(d.religious_strength > 0
         && b.religious_strength > 0

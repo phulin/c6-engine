@@ -4,7 +4,15 @@ use crate::{Unit, UnitTurnEnd};
 use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 
 impl WorldMut<'_> {
-    pub fn spawn_unit(&mut self, mut unit: Unit) -> UnitId {
+    /// Stock scenario setup. Simulations pass their compiled rules explicitly.
+    pub fn spawn_unit(&mut self, unit: Unit) -> UnitId {
+        self.spawn_placed(c6_rules::stock_rules().0, unit)
+    }
+
+    pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, mut unit: Unit) -> UnitId {
+        self.state
+            .placements
+            .register(rules.unit(unit.kind).layer_mask());
         let id = UnitId::from_index(self.state.units.slot_count());
         unit.id = id;
         let owner = unit.owner;
@@ -36,6 +44,12 @@ impl WorldMut<'_> {
     /// Place just this member, preserving the formation even if the
     /// other members stay at the old location.
     pub fn move_one(&mut self, id: UnitId, to: PlotId) {
+        self.place_member(id, to, false);
+    }
+
+    // An explicit Placement::Set removes and appends even a member
+    // already at the destination of a partially displaced formation.
+    pub(super) fn place_member(&mut self, id: UnitId, to: PlotId, explicit: bool) {
         let (owner, from) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let from = u.plot;
@@ -49,8 +63,8 @@ impl WorldMut<'_> {
         } else if !self.state.displaced.is_empty() {
             self.clear_displacement(id);
         }
-        if from != to {
-            if !self.state.waypoints.is_empty() {
+        if explicit || from != to {
+            if from != to && !self.state.waypoints.is_empty() {
                 self.take_waypoints(id);
             }
             self.state.placements.arrive(id);

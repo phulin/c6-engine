@@ -114,7 +114,7 @@ impl<'a> Origin<'a> {
                 continue;
             }
             if other.owner == owner {
-                if self.def.domain == occupant.domain && self.def.formation == occupant.formation {
+                if self.def.shares_stack_slot(occupant) {
                     return Err(MoveError::BlockedByFriendlyStack);
                 }
             } else {

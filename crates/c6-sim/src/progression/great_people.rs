@@ -703,33 +703,36 @@ fn grant(
     } else {
         person.works().len() as u8
     };
-    let unit = world.spawn_unit(Unit {
-        id: UnitId::NONE,
-        tribe: None,
-        owner: actor,
-        kind,
-        plot,
-        hp: Unit::MAX_HP,
-        movement: if depleted { MovementPoints::ZERO } else { mp },
-        movement_start: mp,
-        has_moved: false,
-        moved_into_zoc: false,
-        attacks_remaining: 0,
-        charges,
-        xp: 0,
-        level: 0,
-        promotions: Default::default(),
-        promotion_choices: None,
-        formation: Default::default(),
-        escort: None,
-        fortified_turns: 0,
-        embarked: false,
-        fuel_penalty: 0,
-        standing_order: StandingOrder::None,
-        acted_this_turn: false,
-        eligible_to_heal: false,
-        religion: None,
-    });
+    let unit = world.spawn_placed(
+        rules,
+        Unit {
+            id: UnitId::NONE,
+            tribe: None,
+            owner: actor,
+            kind,
+            plot,
+            hp: Unit::MAX_HP,
+            movement: if depleted { MovementPoints::ZERO } else { mp },
+            movement_start: mp,
+            has_moved: false,
+            moved_into_zoc: false,
+            attacks_remaining: 0,
+            charges,
+            xp: 0,
+            level: 0,
+            promotions: Default::default(),
+            promotion_choices: None,
+            formation: Default::default(),
+            escort: None,
+            fortified_turns: 0,
+            embarked: false,
+            fuel_penalty: 0,
+            standing_order: StandingOrder::None,
+            acted_this_turn: false,
+            eligible_to_heal: false,
+            religion: None,
+        },
+    );
     super::unit_created(rules, world, unit);
     gossip::notify(world, Gossip::GreatPerson(person), actor, None);
     pool::replace(rules, world, person, Some((actor, unit)));

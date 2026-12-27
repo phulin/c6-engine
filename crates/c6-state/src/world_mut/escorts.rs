@@ -172,7 +172,7 @@ impl WorldMut<'_> {
     /// Keep the original command group even if the placement was partial.
     pub fn place_formation_prefix(&mut self, id: UnitId, to: c6_core::PlotId, count: usize) {
         for uid in self.state.escort_group(id).members().take(count) {
-            self.move_one(uid, to);
+            self.place_member(uid, to, true);
         }
     }
 }

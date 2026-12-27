@@ -24,6 +24,7 @@ mod grants;
 mod handover;
 mod holy_sites;
 mod improvement_control;
+mod placement;
 
 fn replay(sim: &mut Simulator, cmd: Command) {
     replay_events(sim, cmd);

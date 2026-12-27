@@ -245,7 +245,7 @@ pub(super) struct Member {
     exemptions: Exemptions,
     shares: bool,
     open: bool,
-    district_access: bool,
+    pub(super) district_access: bool,
     pub(super) blocked_by: c6_core::BitMask64,
 }
 

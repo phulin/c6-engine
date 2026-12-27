@@ -148,7 +148,10 @@ impl Activation<'_> {
                 recruit.plot = plot;
                 crate::movement::placement::recruit_location(self.rules, self.state, &recruit)
             })?;
-        let id = self.state.world_mut(self.deltas).spawn_unit(recruit);
+        let id = self
+            .state
+            .world_mut(self.deltas)
+            .spawn_placed(self.rules, recruit);
         // A second recruit in this activation must see this occupant.
         self.runtime.sync_spatial(self.state, self.deltas);
         Some(id)

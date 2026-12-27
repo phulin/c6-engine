@@ -25,11 +25,9 @@ fn destination(
 ) -> Option<PlotId> {
     // ChangeOwner sets the original owner before validating either location.
     let member = Member::resolve_from(r, s, u, Some(original)).ok()?;
-    let b = s.board();
     // XP2 checks the location before the new unit has a map layer. Its
     // defender query therefore sees no occupants at the original location.
     // Alternative sites, in contrast, explicitly use the default layer.
-    let excluded = |p| b.terrain(p) == c6_rules::Terrain::Ocean && !member.ocean;
     if placement::initial(r, s, u, &member) {
         return Some(u.plot);
     }
@@ -37,7 +35,7 @@ fn destination(
     if source == Source::GreatPerson {
         return None;
     }
-    placement::alternate_for(r, s, u, &member, excluded)
+    placement::alternate_for(r, s, u, &member, 10)
 }
 
 pub(crate) fn change(
@@ -61,7 +59,7 @@ pub(crate) fn change(
         replacement.embarked = r.unit(old.kind).domain == c6_rules::Domain::Land
             && !TileNav::live(r, w.state(), plot).land();
     }
-    let new = w.spawn_unit(replacement);
+    let new = w.spawn_placed(r, replacement);
     if original != recipient {
         w.record_capture(new, original);
     }
@@ -72,6 +70,7 @@ pub(crate) fn change(
         crate::lifecycle::destroy_unit(r, w, new);
         return None;
     }
+    placement::finish_placement(r, w, new);
     w.edit_unit(new, |u| {
         if old.charges > 0 && r.unit(old.kind).build_charges {
             u.charges = old.charges;

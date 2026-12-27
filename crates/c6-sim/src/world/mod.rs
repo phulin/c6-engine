@@ -475,7 +475,10 @@ pub(crate) fn spawn_unit(
     plot: PlotId,
     tribe: Option<c6_core::TribeId>,
 ) -> UnitId {
-    world.spawn_unit(fresh_unit(rules, world.state(), owner, kind, plot, tribe))
+    world.spawn_placed(
+        rules,
+        fresh_unit(rules, world.state(), owner, kind, plot, tribe),
+    )
 }
 
 /// Construct the default instance before choosing its final placement.

@@ -79,9 +79,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
             w.move_unit(id, to);
             w.base_aircraft(id, base);
         }
-        crate::world::activate_site(r, w, to, Some(id));
-        let turns = placement::fortification(r, w.state(), to);
-        w.edit_unit(id, |u| u.fortified_turns = turns);
+        placement::finish_placement(r, w, id);
     } else {
         placement::place_valid_prefix(r, w, id, to);
     }
@@ -161,11 +159,7 @@ pub(super) fn tile(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId, guest: Op
 /// separate city roster and are handled by the district removal path.
 pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     let mut units = Vec::new();
-    for layer in [
-        c6_rules::UnitDef::PRIMARY,
-        c6_rules::UnitDef::TRADE,
-        c6_rules::UnitDef::RELIGIOUS,
-    ] {
+    for layer in w.state().unit_layers() {
         let s = w.state();
         units.clear();
         units.extend(s.units().iter().filter_map(|(id, u)| {
@@ -190,38 +184,25 @@ fn plot(
     w: &mut WorldMut<'_>,
     p: PlotId,
     cause: Cause,
-    units: &mut Vec<(u8, bool, u64, UnitId)>,
+    units: &mut Vec<(bool, u64, UnitId)>,
 ) {
-    let s = w.state();
-    units.clear();
-    units.extend(s.units().iter().filter_map(|(id, u)| {
-        if air::position(r, s, u) != p {
-            return None;
-        }
-        let def = r.unit(u.kind);
-        let layer = if def.on_primary_layer() {
-            0
-        } else if cause == Cause::Annex {
-            return None;
-        } else if def.flags.is_trader {
-            2
-        } else if def.flags.spy {
-            3
-        } else {
-            1
-        };
-        // Aircraft wait for surface units on their layer, including a
-        // carrier that might have been displaced by this same sweep.
-        Some((layer, def.domain == Domain::Air, s.arrival_order(id), id))
-    }));
-    units.sort_unstable();
-    for &(_, _, _, id) in units.iter() {
+    for layer in w.state().unit_layers() {
+        // Take the next layer's snapshot only after both passes over this one.
         let s = w.state();
-        if s.units()
-            .get(id)
-            .is_some_and(|u| air::position(r, s, u) == p)
-        {
-            check(r, w, id, cause);
+        units.clear();
+        units.extend(s.units().iter().filter_map(|(id, u)| {
+            let def = r.unit(u.kind);
+            (u.plot == p && def.layer_mask() == layer)
+                .then(|| (def.domain == Domain::Air, s.arrival_order(id), id))
+        }));
+        units.sort_unstable();
+        for &(_, _, id) in units.iter() {
+            if w.state().units().get(id).is_some_and(|u| u.plot == p) {
+                check(r, w, id, cause);
+            }
+        }
+        if cause == Cause::Annex {
+            break;
         }
     }
 }
