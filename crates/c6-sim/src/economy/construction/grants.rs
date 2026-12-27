@@ -55,7 +55,20 @@ pub(crate) fn grant_in_city(
         .players()
         .get(owner)
         .and_then(|p| rules.leader(p.leader));
-    let kind = leader.map_or(kind, |l| l.unit(kind));
+    grant_exact_in_city(rules, world, city_id, leader.map_or(kind, |l| l.unit(kind)))
+}
+
+/// GrantFreeUnitInCity with AllowUniqueOverride disabled.
+pub(crate) fn grant_exact_in_city(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city_id: CityId,
+    kind: UnitKind,
+) -> bool {
+    let Some(city) = world.state().cities().get(city_id) else {
+        return false;
+    };
+    let owner = city.owner;
     let def = rules.unit(kind);
     let origin = (!def.tracks_religion()
         && def.domain == Domain::Land

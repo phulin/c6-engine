@@ -1,5 +1,7 @@
 #[path = "apostles.rs"]
 mod apostles;
+#[path = "faith/duel.rs"]
+mod duel;
 #[path = "worship.rs"]
 mod worship;
 use super::*;
@@ -20,7 +22,7 @@ fn belief(key: &str) -> BeliefId {
 #[test]
 fn pantheon_grants_one_free_unit_without_charging_population() {
     let (r, ids) = stock_rules();
-    assert_eq!(r.beliefs.len(), 63);
+    assert_eq!(r.beliefs.len(), 59);
     for (belief, kind) in [
         (ids.belief_religious_settlements, ids.settler),
         (ids.belief_fertility_rites, ids.builder),

@@ -178,6 +178,11 @@ impl Simulator {
         stock_ids: StockIds,
         mut state: GameState,
     ) -> Self {
+        if state.pantheon_founder().is_none() {
+            progression::religion::select_pantheon_founder(
+                &mut state.world_mut(&mut DeltaLog::new()),
+            );
+        }
         progression::research::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
         progression::great_people::initialize(&rules, &mut state.world_mut(&mut DeltaLog::new()));
         let runtime = SimRuntime::rebuild(&state);

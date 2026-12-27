@@ -53,12 +53,10 @@ pub(super) fn populate(r: &mut Ruleset) {
     add("stone_circles", "Stone Circles", Pantheon);
     add("religious_idols", "Religious Idols", Pantheon);
     add("goddess_of_festivals", "Goddess of Festivals", Pantheon);
-    add("oral_tradition", "Oral Tradition", Pantheon);
     add("god_of_the_forge", "God of the Forge", Pantheon);
     add("initiation_rites", "Initiation Rites", Pantheon);
     add("god_of_healing", "God of Healing", Pantheon);
     add("god_of_war", "God of War", Pantheon);
-    add("goddess_of_the_harvest", "Goddess of the Harvest", Pantheon);
     add("city_patron_goddess", "City Patron Goddess", Pantheon);
     add("earth_goddess", "Earth Goddess", Pantheon);
     add("divine_inspiration", "Divine Inspiration", Follower);
@@ -77,7 +75,6 @@ pub(super) fn populate(r: &mut Ruleset) {
     add("wat", "Wat", Worship);
     add("stupa", "Stupa", Worship);
     add("dar_e_mehr", "Dar E Mehr", Worship);
-    add("church_property", "Church Property", Founder);
     add("lay_ministry", "Lay Ministry", Founder);
     add("papal_primacy", "Papal Primacy", Founder);
     add("pilgrimage", "Pilgrimage", Founder);
@@ -96,7 +93,6 @@ pub(super) fn populate(r: &mut Ruleset) {
     add("missionary_zeal", "Missionary Zeal", Enhancer);
     add("monastic_isolation", "Monastic Isolation", Enhancer);
     add("scripture", "Scripture", Enhancer);
-    add("burial_grounds", "Burial Grounds", Enhancer);
     add("religious_colonization", "Religious Colonization", Enhancer);
     add("goddess_of_fire", "Goddess of Fire", Pantheon);
     add("sacred_places", "Sacred Places", Founder);
@@ -122,10 +118,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
     let year = |op| effect(Player, YieldFlat, Always, op);
     let faith = |n| Yields::whole(0, 0, 0, 0, 0, n);
     match key {
-        "oral_tradition" => vec![plot(
-            improvement("plantation"),
-            Yields::whole(0, 0, 0, 0, 1, 0),
-        )],
         "earth_goddess" => vec![plot(AppealAtLeast(4), faith(1))],
         "initiation_rites" => vec![
             ModifierDef::grant(crate::Grant::CampFaith(50), Always),
@@ -140,7 +132,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             },
             NearHolySite(8),
         )],
-        "goddess_of_the_harvest" => vec![effect(Player, HarvestFaith, Always, AddPercent(100))],
         "divine_spark" => vec![effect(
             Player,
             GreatPersonPointsFlat,
@@ -214,10 +205,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
             ),
             crate::ModifierDef::flag(crate::RuleFlag::HolySiteBomb, Always),
         ],
-        "burial_grounds" => vec![crate::ModifierDef::flag(
-            crate::RuleFlag::HolySiteBomb,
-            Always,
-        )],
         "religious_colonization" => vec![crate::ModifierDef::flag(
             crate::RuleFlag::ConvertNewCities,
             Always,
@@ -333,10 +320,6 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         "tithe" => vec![year(PerReligion(
             crate::ReligionMetric::Cities,
             Yields::whole(0, 0, 3, 0, 0, 0),
-        ))],
-        "church_property" => vec![year(PerReligion(
-            crate::ReligionMetric::Cities,
-            Yields::whole(0, 0, 2, 0, 0, 0),
         ))],
         "pilgrimage" => vec![year(PerReligion(crate::ReligionMetric::Cities, faith(2)))],
         "world_church" => vec![year(PerReligion(

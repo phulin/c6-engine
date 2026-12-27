@@ -20,7 +20,7 @@ pub use pressure::settle_pressure;
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
-use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, ReligionId, UnitId};
+use c6_core::{BeliefId, CityId, EntityId, MovementPoints, PlayerId, ReligionId, UnitId};
 use c6_rules::{BeliefKind, Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, PlayerKind, Religion, Victory, VictoryKind, WorldMut};
 
@@ -30,6 +30,21 @@ pub fn pantheon_cost(state: &GameState) -> i64 {
 }
 pub const PASSIVE_PRESSURE_RADIUS: u32 = 10;
 
+/// Game::Religion chooses once before player income. The previous player
+/// sits out one round unless nobody else is waiting. Equal balances keep
+/// the first living major in roster order, even below the Faith threshold.
+pub(crate) fn select_pantheon_founder(world: &mut WorldMut<'_>) {
+    let s = world.state();
+    let previous = s.pantheon_founder();
+    let next = s
+        .players()
+        .iter()
+        .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && p.pantheon.is_none())
+        .max_by_key(|(id, p)| (Some(*id) != previous, p.faith, std::cmp::Reverse(*id)))
+        .map(|(id, _)| id);
+    world.set_pantheon_founder(next);
+}
+
 pub fn can_found_pantheon(
     rules: &CompiledRules,
     state: &GameState,
@@ -37,7 +52,10 @@ pub fn can_found_pantheon(
     belief: BeliefId,
 ) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
-    if p.pantheon.is_some() {
+    if !p.alive || p.kind != PlayerKind::Major || state.pantheon_founder() != Some(actor) {
+        return Err("not this player's turn to found a pantheon");
+    }
+    if p.pantheon.is_some() || p.religion.is_some() {
         return Err("pantheon already founded");
     }
     if p.faith < pantheon_cost(state) {
@@ -63,16 +81,33 @@ pub(crate) fn found_pantheon(
     actor: PlayerId,
     belief: BeliefId,
 ) {
+    world.claim_pantheon(actor, belief);
+    grant_pantheon_unit(rules, world, actor);
     let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
         p.set_faith(p.faith.saturating_sub(cost));
     }
-    world.claim_pantheon(actor, belief);
     gossip::notify(world, Gossip::Pantheon(belief), actor, None);
     if let Some(b) = &rules.boosts {
         super::boost_civic(rules, world, actor, b.pantheon);
     }
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Pantheon);
+}
+
+/// The run-once modifier requires a capital. An unsettled player receives
+/// the grant on acquiring their first city instead.
+pub(crate) fn grant_pantheon_unit(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
+    if let Some(p) = world.state().players().get(actor)
+        && let Some(belief) = p.pantheon
+        && let Some(unit) = rules.belief(belief).free_unit
+        && let Some(city) = p.capital.into_option()
+    {
+        crate::economy::construction::grant_exact_in_city(rules, world, city, unit);
+    }
 }
 
 pub fn belief_claimed(state: &GameState, belief: BeliefId) -> bool {

@@ -20,7 +20,7 @@ use c6_core::{
     BeliefId, CityId, CivicKind, EntityId, GovernmentKind, ImprovementKind, PlayerId, PlotId,
     PolicyKind, PromotionKind, TechKind, UnitId, Yields,
 };
-use c6_rules::{AttackMode, BeliefKind, CompiledRules, GovernorKind, StockIds};
+use c6_rules::{AttackMode, CompiledRules, GovernorKind, StockIds};
 use c6_sim::{
     Obligation, SimRuntime, Simulator,
     combat::{self, CombatForecast},
@@ -910,8 +910,8 @@ impl<'a> PlayerView<'a> {
             .beliefs
             .iter()
             .filter(|b| {
-                b.kind == BeliefKind::Pantheon
-                    && !self.state.pantheons_claimed().contains(b.id.index())
+                progression::religion::can_found_pantheon(self.rules, self.state, self.actor, b.id)
+                    .is_ok()
             })
             .map(|b| b.id)
             .collect()

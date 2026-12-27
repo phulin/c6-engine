@@ -68,6 +68,7 @@ pub fn apply_found_city(
         crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
     world.remove_unit(settler_id);
 
+    let first_acquisition = !world.state().ever_had_city(actor);
     let is_first_city = world
         .state()
         .players()
@@ -265,6 +266,9 @@ pub fn apply_found_city(
         });
     }
     gossip::notify(world, Gossip::Settled(city_id), actor, None);
+    if first_acquisition {
+        crate::progression::religion::grant_pantheon_unit(rules, world, actor);
+    }
     crate::traits::acquired(rules, world, actor, city_id);
     crate::traits::found(rules, world, actor, city_id, is_first_city);
     crate::progression::ages::settlement::founded(rules, world, actor, plot);

@@ -1,6 +1,6 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
-use crate::{economy, progression};
+use crate::progression;
 use c6_core::{BeliefId, CityId, MovementPoints, PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
@@ -210,10 +210,6 @@ impl Simulator {
             Plan::FoundPantheon(belief) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 progression::religion::found_pantheon(&self.rules, &mut world, actor, belief);
-                if let Some(kind) = self.rules.belief(belief).free_unit {
-                    let city = world.state().players().get(actor).unwrap().capital;
-                    economy::grant_unit(&self.rules, &mut world, Some(&self.runtime), city, kind);
-                }
             }
             Plan::FoundReligion {
                 prophet,

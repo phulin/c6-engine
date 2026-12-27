@@ -336,6 +336,7 @@ impl Simulator {
                     }
                 }
                 world.set_turn(new_turn);
+                progression::religion::select_pantheon_founder(&mut world);
                 for city in reopened {
                     economy::reassign_citizens(&self.rules, &mut world, city);
                 }

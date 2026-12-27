@@ -165,6 +165,7 @@ fn transfer_with_identity(
         }
     }
     economy::stockpile::remove_front(rules, world, city);
+    let first_acquisition = !world.state().ever_had_city(recipient);
     world.transfer_city(city, recipient);
     let center = world.state().cities().get(city).unwrap().plot;
     movement::placement::lost_trade_center(rules, world, old, center);
@@ -210,6 +211,9 @@ fn transfer_with_identity(
     });
     super::structures::transfer(rules, world, city, old, lost_capital);
     economy::defenses::acquired(rules, world, city, old);
+    if first_acquisition {
+        crate::progression::religion::grant_pantheon_unit(rules, world, recipient);
+    }
     crate::traits::acquired(rules, world, recipient, city);
 }
 

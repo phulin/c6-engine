@@ -11,6 +11,7 @@ mod disasters;
 pub mod escorts;
 mod espionage;
 mod levy;
+mod pantheon;
 mod player;
 mod regions;
 mod retaliation;
@@ -30,8 +31,8 @@ use crate::{
     game::GameState,
 };
 use c6_core::{
-    BeliefId, CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng,
-    RouteTier, TradeRouteId, UnitId, WonderKind,
+    CityId, Direction, DistrictId, EntityId, PlayerId, PlotId, ReligionId, Rng, RouteTier,
+    TradeRouteId, UnitId, WonderKind,
 };
 use c6_rules::Era;
 pub use war::TeamSetupError;
@@ -780,14 +781,6 @@ impl<'a> WorldMut<'a> {
     }
 
     // --- Religion & Great People ---
-
-    pub fn claim_pantheon(&mut self, player: PlayerId, belief: BeliefId) {
-        self.state.pantheons_claimed.insert(belief.index());
-        if let Some(p) = self.state.players.get_mut(player) {
-            p.pantheon = Some(belief);
-            self.deltas.push(Delta::ReligionChanged { player });
-        }
-    }
 
     pub fn remember_moment(&mut self, player: PlayerId, key: crate::MomentKey) -> bool {
         if self.state.history.contains(&(player, key)) {

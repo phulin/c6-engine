@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 107;
+pub const SNAPSHOT_VERSION: u32 = 108;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -187,6 +187,7 @@ pub struct GameState {
     /// updates. An active route carries its own path instead of an entry here.
     pub(crate) inactive_itineraries: Vec<crate::entities::Itinerary>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
+    pub(crate) pantheon_founder: Option<PlayerId>,
     pub(crate) pantheons_claimed: BitMask64,
     pub(crate) research: Option<crate::research::Research>,
     pub(crate) great_people: crate::great_people::GreatPeople,
@@ -300,6 +301,7 @@ impl GameState {
             trade_routes: EntityStore::new(),
             inactive_itineraries: Vec::new(),
             religions: EntityStore::new(),
+            pantheon_founder: None,
             pantheons_claimed: BitMask64::EMPTY,
             research: None,
             great_people: Default::default(),
@@ -529,6 +531,11 @@ impl GameState {
     #[inline]
     pub fn religions(&self) -> &EntityStore<ReligionId, Religion> {
         &self.religions
+    }
+
+    #[inline]
+    pub fn pantheon_founder(&self) -> Option<PlayerId> {
+        self.pantheon_founder
     }
 
     #[inline]

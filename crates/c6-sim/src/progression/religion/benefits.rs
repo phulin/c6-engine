@@ -123,9 +123,7 @@ pub(crate) fn change(
     let previous = w.state().cities().get(city)?;
     let old_population = previous.population;
     let before = previous.majority_religion();
-    let pending = before
-        .filter(|&id| !previous.initiated(id))
-        .map(|id| previous.followers(id));
+    let old_followers = previous.followers(before.unwrap_or(ReligionId::NONE));
     w.edit_city(city, edit);
     if w.state().cities().get(city)?.population != old_population {
         crate::economy::citizens::population_changed(rules, w, city, old_population);
@@ -136,18 +134,26 @@ pub(crate) fn change(
         return None;
     }
     let c = w.state().cities().get(city)?;
-    if before != c.majority_religion() {
-        let owner = c.owner;
+    let after = c.majority_religion();
+    if before == after && old_followers == c.followers(after.unwrap_or(ReligionId::NONE)) {
+        return None;
+    }
+    // XP2 also signals a change when only the leading follower count
+    // changes. A conquest can change the new owner's empire majority
+    // while the captured city keeps its religion.
+    let owner = c.owner;
+    if before != after {
         gossip::majority(w, city);
-        super::city_converted(w, owner);
+    }
+    super::city_converted(w, owner);
+    if before != after {
         crate::diplomacy::congress::emergency::hostile::conversion(w, city, before);
     }
     let c = w.state().cities().get(city)?;
-    let religion = c.majority_religion()?;
-    let owner = c.owner;
+    let religion = after?;
     let plot = c.plot;
     let first = !c.initiated(religion);
-    if before == Some(religion) && (!first || pending == Some(c.followers(religion))) {
+    if before == Some(religion) && !first {
         return None;
     }
     let actor = w.state().religions().get(religion)?.founder;

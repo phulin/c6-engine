@@ -53,7 +53,13 @@ pub fn victory_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> i32 {
     if let Some(faith) = p.religion
         && let Some(rel) = s.religions().get(faith)
     {
-        total += 5 * (2 + u32::from(rel.worship.is_some()) + u32::from(rel.enhancer.is_some()));
+        let beliefs = [
+            rel.follower_belief.is_some(),
+            rel.founder_belief.is_some(),
+            rel.worship.is_some(),
+            rel.enhancer.is_some(),
+        ];
+        total += 5 * beliefs.into_iter().filter(|&filled| filled).count() as u32;
         total += 2 * s
             .cities()
             .iter()
