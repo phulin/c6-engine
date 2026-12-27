@@ -130,7 +130,7 @@ impl MinorSeat {
         }
         let mut best: Option<Loot> = None;
         let mut candidates = Vec::new();
-        for (unit, u) in v.owned_units() {
+        for (unit, u) in v.units_in_slot_order() {
             if !self.activation.available(unit) || !eligible_unit(v, u, &self.operations) {
                 continue;
             }
@@ -338,7 +338,7 @@ impl MinorSeat {
         }
         unguarded.sort_unstable_by_key(|e| e.plot);
         let mut best = None;
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             if v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u) {
                 continue;
             }

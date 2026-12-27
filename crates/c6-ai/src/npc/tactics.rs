@@ -222,8 +222,11 @@ fn rest(v: &PlayerView<'_>, u: &Unit) -> Option<MovementOrder> {
 impl MinorSeat {
     pub(super) fn fortify(&mut self, v: &PlayerView<'_>) -> Option<Command> {
         while let Progress::Fortify { cursor, .. } = &mut self.activation.progress {
-            let &unit = v.player().units.get(*cursor)?;
-            *cursor += 1;
+            let (slot, instance) = v.player().next_unit_instance(*cursor)?;
+            *cursor = slot + 1;
+            let c6_state::UnitInstance::Unit(unit) = instance else {
+                continue;
+            };
             let Some(u) = v.own_unit(unit) else { continue };
             if !u.movement.is_zero()
                 && !u.has_moved
@@ -277,6 +280,11 @@ impl MinorSeat {
             if self.activation.movement().orders.is_none() {
                 continue; // Replan after an assignment changed.
             }
+            if self.activation.movement().exploration.is_none()
+                && let Some(cmd) = self.wander_next(v, rng, scratch, targets)
+            {
+                return Some(cmd);
+            }
             if !self.explore(v, scratch, &mut targets.influence) {
                 return None;
             }
@@ -317,6 +325,9 @@ impl MinorSeat {
                 continue;
             }
             if let Travel::Via(via) = travel {
+                if !v.can_queue_move_to(unit, to) {
+                    continue;
+                }
                 return Some(Command::Movement(MovementOrder::MoveVia {
                     unit,
                     via,
@@ -351,7 +362,7 @@ impl MinorSeat {
         if v.player().kind == c6_state::PlayerKind::FreeCities {
             self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
         }
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
                 || self.activation.done.contains(&id)
@@ -417,7 +428,7 @@ impl MinorSeat {
             } else if let Some(Garrison { home_plot, .. }) = order {
                 approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
             } else {
-                field::wander(v, &mut q, u, targets, &reserved, rng).filter(|&to| to != u.plot)
+                None
             };
             if let Some(to) = goal {
                 self.activation.queue_path(v, &mut q, u, to, &mut reserved);

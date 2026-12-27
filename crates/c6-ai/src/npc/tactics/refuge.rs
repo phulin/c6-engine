@@ -54,7 +54,7 @@ impl MinorSeat {
         let mut used = Vec::new();
         let mut orders = Vec::new();
         let mut queries = None;
-        for (unit, u) in v.owned_units() {
+        for (unit, u) in v.units_in_slot_order() {
             if !self.activation.homeland_recruit(v, u)
                 || matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),
@@ -114,7 +114,7 @@ impl MinorSeat {
         // member already has a controller. Recruit before sampling safety,
         // so a civilian never drags a tactical guard along its work route.
         if self.activation.homeland_pass().settlers.is_none()
-            && let Some((unit, _)) = v.owned_units().find(|(id, u)| {
+            && let Some((unit, _)) = v.units_in_slot_order().find(|(id, u)| {
                 u.escort.is_some()
                     && self.activation.homeland_recruit(v, u)
                     && !self.defense_reserved(v, *id)
@@ -161,7 +161,7 @@ impl MinorSeat {
                 return Some(cmd);
             }
         }
-        for (unit, u) in v.owned_units() {
+        for (unit, u) in v.units_in_slot_order() {
             if u.can_promote()
                 && !u.has_pending_operation()
                 && self.activation.homeland_recruit(v, u)
@@ -184,7 +184,7 @@ impl MinorSeat {
         {
             return Some(cmd);
         }
-        for (unit, u) in v.owned_units() {
+        for (unit, u) in v.units_in_slot_order() {
             if self.activation.homeland_recruit(v, u)
                 && !matches!(
                     TacticalOrder::for_unit(v, &self.operations, unit),

@@ -79,22 +79,27 @@ pub(super) enum PendingStep {
         from: PlotId,
         promotion: c6_core::PromotionKind,
     },
+    // Even a blocked return order finishes the tactical unit.
+    FinishMoves {
+        unit: PendingActor,
+    },
 }
 
 impl PendingStep {
-    fn actor_and_origin(self) -> (PendingActor, PlotId) {
+    fn actor_and_origin(self) -> (PendingActor, Option<PlotId>) {
         match self {
             Self::SwapGarrison { unit, from, .. }
             | Self::Promote { unit, from, .. }
             | Self::RampageAttack { unit, from, .. }
             | Self::CampAttack { unit, from, .. }
-            | Self::CoastalRaid { unit, from, .. } => (unit, from),
+            | Self::CoastalRaid { unit, from, .. } => (unit, Some(from)),
             Self::RampageOccupy { unit, plot, .. }
             | Self::Occupy { unit, plot, .. }
-            | Self::Pillage { unit, plot, .. } => (unit, plot),
+            | Self::Pillage { unit, plot, .. } => (unit, Some(plot)),
             Self::Escort { unit, to, .. }
             | Self::Retreat { unit, to }
-            | Self::ScoutShelter { unit, to } => (unit, to),
+            | Self::ScoutShelter { unit, to } => (unit, Some(to)),
+            Self::FinishMoves { unit } => (unit, None),
         }
     }
 
@@ -152,7 +157,7 @@ impl Activation {
             self.done.retain(|id| *id != unit);
             return None;
         }
-        if u.plot != origin {
+        if origin.is_some_and(|p| p != u.plot) {
             return None;
         }
         if matches!(
@@ -189,6 +194,9 @@ impl Activation {
                 .iter_coastal_raid_targets(unit)
                 .any(|p| p == plot)
                 .then_some(Command::Combat(CombatOrder::CoastalRaid { unit, plot })),
+            FinishMoves { .. } => v
+                .can_finish_moves(unit)
+                .then_some(Command::Movement(MovementOrder::FinishMoves { unit })),
             Retreat { .. } => (!u.movement.is_zero() && v.can_skip(unit))
                 .then_some(Command::Movement(MovementOrder::SkipUnit { unit })),
             ScoutShelter { .. } => {

@@ -214,6 +214,30 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_delete(self.rules, self.state, self.actor, unit)
     }
 
+    /// Recruitment and tactical passes scan live local slots, including
+    /// replacements that took over an earlier vacancy.
+    pub fn units_in_slot_order(&self) -> impl Iterator<Item = (UnitId, &'a Unit)> + '_ {
+        self.player
+            .units_in_slot_order()
+            .filter_map(|id| self.own_unit(id).map(|u| (id, u)))
+    }
+
+    pub fn can_finish_moves(&self, unit: UnitId) -> bool {
+        movement::orders::can_finish_moves(self.rules, self.state, self.actor, unit)
+    }
+
+    pub fn tactical_stop(&self, unit: UnitId, plot: PlotId, allow_capture: bool) -> bool {
+        movement::orders::tactical_stop(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            unit,
+            plot,
+            allow_capture,
+        )
+    }
+
     pub fn needs_dispersion(&self) -> bool {
         movement::orders::needs_dispersion(self.rules, self.state, self.runtime, self.actor)
     }

@@ -449,17 +449,20 @@ fn wander_draws_uniformly_in_reach_order_even_with_one_stop() {
                     .collect::<Vec<_>>();
                 assert_eq!(options.len() == 1, single);
                 let destination = options[expected.draw_index(options.len())];
-                let first = if v.can_step(reserve, destination) {
-                    destination
-                } else {
-                    q.take_path_to(reserve, destination)
-                        .unwrap()
-                        .iter()
-                        .find(|a| a.can_stop)
-                        .unwrap()
-                        .plot
+                // Wander queues the selected destination in one operation.
+                // Verify every waypoint, including the first legal stop.
+                assert_eq!(to, destination);
+                let path = q.take_path_to(reserve, destination).unwrap();
+                let via = match &cmd {
+                    Command::Movement(MovementOrder::MoveVia { via, .. }) => via.as_slice(),
+                    _ => &[],
                 };
-                assert_eq!(to, first);
+                assert!(
+                    via.iter()
+                        .copied()
+                        .chain([to])
+                        .eq(path.iter().map(|a| a.plot))
+                );
                 assert_eq!(rng, expected);
                 moved = true;
             }

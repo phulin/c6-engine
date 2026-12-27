@@ -208,7 +208,7 @@ impl MinorSeat {
         let mut options = Vec::new();
         let mut joined = Vec::new();
         let turns = if plunder { 1 } else { 2 };
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
                 || !self.activation.available(id)

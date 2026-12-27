@@ -70,7 +70,7 @@ impl MinorSeat {
     ) -> Option<Command> {
         let mut queries = None;
         let mut command = None;
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             if u.movement.is_zero() || !self.activation.available(id) {
                 continue;
             }

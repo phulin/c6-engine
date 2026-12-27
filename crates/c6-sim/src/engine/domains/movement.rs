@@ -87,10 +87,15 @@ pub enum MovementOrder {
     },
     /// Resolve non-major stacking conflicts as one placement pass.
     DisperseStacks,
+    /// XP2 tactical controller completes one unit's move without a hold.
+    FinishMoves {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     DisperseStacks,
+    FinishMoves(UnitId),
     Jump(crate::movement::StepPlan),
     Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
@@ -117,7 +122,8 @@ impl Plan {
     pub(in crate::engine) fn can_sync_spatial(&self) -> bool {
         matches!(
             self,
-            Self::Transfer(_)
+            Self::FinishMoves(_)
+                | Self::Transfer(_)
                 | Self::Jump(_)
                 | Self::Move(_)
                 | Self::MoveTo { .. }
@@ -154,6 +160,13 @@ impl Simulator {
                 .ok_or_else(|| CommandError::Rule("unit cannot take this order".into()))
         };
         match command {
+            MovementOrder::FinishMoves { unit } => {
+                movement::orders::can_finish_moves(&self.rules, &self.state, actor, *unit)
+                    .then_some(Plan::FinishMoves(*unit))
+                    .ok_or_else(|| {
+                        CommandError::Rule("unit cannot finish tactical movement".into())
+                    })
+            }
             MovementOrder::DisperseStacks => {
                 movement::orders::needs_dispersion(&self.rules, &self.state, &self.runtime, actor)
                     .then_some(Plan::DisperseStacks)
@@ -333,6 +346,11 @@ impl Simulator {
     ) {
         match plan {
             Plan::DisperseStacks => self.disperse_stacks(actor, events),
+            Plan::FinishMoves(unit) => {
+                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                    u.movement = c6_core::MovementPoints::ZERO;
+                })
+            }
             Plan::Escort(id, other) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(other) = other {
@@ -489,9 +507,19 @@ impl Simulator {
     // A failed placement instead occupies its slot until the end of the pass.
     fn disperse_stacks(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         let mut stranded = Vec::new();
-        for i in 0..self.state.players().get(actor).unwrap().units.len() {
+        let mut cursor = 0;
+        while let Some((slot, instance)) = self
+            .state
+            .players()
+            .get(actor)
+            .unwrap()
+            .next_unit_instance(cursor)
+        {
+            cursor = slot + 1;
+            let c6_state::UnitInstance::Unit(unit) = instance else {
+                continue;
+            };
             let s = &self.state;
-            let unit = s.players().get(actor).unwrap().units[i];
             let Some(u) = s.units().get(unit) else {
                 continue;
             };
@@ -505,6 +533,11 @@ impl Simulator {
                 stranded.push(unit);
                 continue;
             };
+            let formation = s.escort_group(unit);
+            let origins = formation
+                .members()
+                .map(|id| (id, s.units().get(id).unwrap().plot))
+                .collect::<Vec<_>>();
             movement::placement::place_valid_prefix(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
@@ -513,14 +546,18 @@ impl Simulator {
             );
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();
-            if self.state.units().get(unit).is_some_and(|u| u.plot == to) {
-                events.push(GameEvent::UnitMoved { unit, from, to });
+            for (unit, from) in origins {
+                if from != to && self.state.units().get(unit).is_some_and(|u| u.plot == to) {
+                    events.push(GameEvent::UnitMoved { unit, from, to });
+                }
             }
         }
         let mut w = self.state.world_mut(&mut self.deltas);
         for unit in stranded {
             if w.state().units().get(unit).is_some() {
-                crate::lifecycle::destroy_unit(&self.rules, &mut w, unit);
+                // Commands::Start bypasses voluntary CanStart. Delete kills
+                // the parent immediately, while its aircraft die delayed.
+                crate::lifecycle::delete_unit(&self.rules, &mut w, unit);
                 events.push(GameEvent::UnitDisbanded {
                     player: actor,
                     unit,

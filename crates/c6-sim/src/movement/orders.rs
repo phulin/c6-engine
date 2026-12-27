@@ -57,8 +57,39 @@ fn human(s: &GameState, owner: PlayerId) -> bool {
         .is_some_and(|p| p.human_difficulty.is_some())
 }
 
-// Placement uses the largest count for any single member. Cargo,
-// commercial units, spies and religious rivals do not use a friendly slot.
+fn npc(s: &GameState, owner: PlayerId) -> bool {
+    s.players()
+        .get(owner)
+        .is_some_and(|p| p.kind != c6_state::PlayerKind::Major && p.human_difficulty.is_none())
+}
+
+pub fn can_finish_moves(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
+    npc(s, actor)
+        && interruptible(s, actor, id).is_some_and(|u| {
+            let d = r.unit(u.kind);
+            !u.movement.is_zero() && !d.flags.spy && !d.flags.is_trader
+        })
+}
+
+// XP2 AreTheSameType excludes air on the owner's side. Another peaceful
+// player's units count regardless of class (Instance::IsCargo is false,
+// including for aircraft paired with a carrier).
+fn friendly_slot(r: &CompiledRules, s: &GameState, u: &Unit, other: &Unit) -> bool {
+    let d = r.unit(u.kind);
+    let b = r.unit(other.kind);
+    if b.flags.is_trader || b.flags.spy || s.is_at_war(u.owner, other.owner) {
+        return false;
+    }
+    if other.owner == u.owner {
+        return d.domain != Domain::Air && d.domain == b.domain && d.formation == b.formation;
+    }
+    !(d.religious_strength > 0
+        && b.religious_strength > 0
+        && u.religion != other.religion
+        && !s.same_team(u.owner, other.owner))
+}
+
+// Placement uses the largest count for any single member.
 pub(crate) fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {
     crowded_with(r, s, u, || rt.units_at(u.plot))
 }
@@ -73,7 +104,7 @@ pub(crate) fn crowded_with<I: Iterator<Item = UnitId>>(
     let layer = r.unit(u.kind).layer_mask();
     s.escort_group(u.id).members().any(|id| {
         let member = s.units().get(id).unwrap();
-        crowded_member(r, s, occupants(), member, layer, false)
+        crowded_member(r, s, occupants(), member, layer)
     })
 }
 
@@ -83,39 +114,55 @@ fn crowded_member(
     occupants: impl Iterator<Item = UnitId>,
     u: &Unit,
     layer: u8,
-    observed: bool,
 ) -> bool {
-    let d = r.unit(u.kind);
     occupants
         .filter_map(|id| s.units().get(id))
-        .filter(|other| {
-            let b = r.unit(other.kind);
-            if b.layer_mask() != layer
-                || observed
-                    && other.owner != u.owner
-                    && !s
-                        .players()
-                        .get(u.owner)
-                        .is_some_and(|viewer| crate::visibility::sees_unit(r, s, viewer, other))
-                || b.flags.is_trader
-                || b.flags.spy
-                || b.domain == Domain::Air
-            {
-                return false;
-            }
-            if other.owner == u.owner {
-                return d.domain != Domain::Air
-                    && d.domain == b.domain
-                    && d.formation == b.formation;
-            }
-            !s.is_at_war(u.owner, other.owner)
-                && !(d.religious_strength > 0
-                    && b.religious_strength > 0
-                    && u.religion != other.religion
-                    && !s.same_team(u.owner, other.owner))
-        })
+        .filter(|other| r.unit(other.kind).layer_mask() == layer && friendly_slot(r, s, u, other))
         .nth(1)
         .is_some()
+}
+
+/// Additional occupancy test for a reachable plot. Safety permits a
+/// civilian capture, while wandering avoids any visible enemy on this layer.
+pub fn tactical_stop(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    actor: PlayerId,
+    unit: UnitId,
+    plot: c6_core::PlotId,
+    allow_capture: bool,
+) -> bool {
+    let Some(u) = s.units().get(unit).filter(|u| u.owner == actor) else {
+        return false;
+    };
+    if plot.index() >= s.board().plot_count() {
+        return false;
+    }
+    let layer = r.unit(u.kind).layer_mask();
+    let group = s.escort_group(unit);
+    let owner = s.players().get(actor).unwrap();
+    rt.units_at(plot)
+        .filter_map(|id| s.units().get(id))
+        .all(|other| {
+            let def = r.unit(other.kind);
+            if def.layer_mask() != layer
+                || other.owner != actor && !crate::visibility::sees_unit(r, s, owner, other)
+            {
+                return true;
+            }
+            if s.is_at_war(actor, other.owner) {
+                return allow_capture && !def.is_combat();
+            }
+            // HasRivalUnit reports religious rivals as combatants in
+            // the formation overload used by the safety pass.
+            if allow_capture && other.owner != actor && def.religious_strength > 0 {
+                return false;
+            }
+            group
+                .members()
+                .all(|id| !friendly_slot(r, s, s.units().get(id).unwrap(), other))
+        })
 }
 
 pub(crate) fn must_disperse(
@@ -127,8 +174,7 @@ pub(crate) fn must_disperse(
     let d = r.unit(u.kind);
     !d.flags.spy
         && !d.flags.is_trader
-        && d.domain != Domain::Air
-        && crowded_member(r, s, rt.units_at(u.plot), u, d.layer_mask(), true)
+        && crowded_member(r, s, rt.units_at(u.plot), u, d.layer_mask())
 }
 
 pub fn needs_dispersion(
@@ -137,13 +183,12 @@ pub fn needs_dispersion(
     rt: &crate::SimRuntime,
     actor: PlayerId,
 ) -> bool {
-    s.players().get(actor).is_some_and(|p| {
-        p.kind != c6_state::PlayerKind::Major
-            && p.units
-                .iter()
-                .filter_map(|&id| s.units().get(id))
+    npc(s, actor)
+        && s.players().get(actor).is_some_and(|p| {
+            p.units_in_slot_order()
+                .filter_map(|id| s.units().get(id))
                 .any(|u| must_disperse(r, s, rt, u))
-    })
+        })
 }
 
 fn available(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {

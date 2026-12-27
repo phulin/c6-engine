@@ -299,3 +299,6 @@ mod duel_promotions;
 
 #[path = "combat/occupied_targets.rs"]
 mod occupied_targets;
+
+#[path = "combat/deactivation.rs"]
+mod deactivation;

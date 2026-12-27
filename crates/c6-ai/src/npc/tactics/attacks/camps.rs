@@ -235,11 +235,11 @@ impl MinorSeat {
         q: &mut SpatialQueries<'_>,
         camp: PlotId,
     ) -> Option<&'a Unit> {
-        let occupied = v.owned_units().find(|(_, u)| {
+        let occupied = v.units_in_slot_order().find(|(_, u)| {
             u.plot == camp
                 && v.rules().unit(u.kind).formation == c6_rules::FormationClass::LandCombat
         });
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             if u.movement.is_zero()
                 || u.charges > 0
                 || !self.activation.available(id)

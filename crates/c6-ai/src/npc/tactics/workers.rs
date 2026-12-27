@@ -135,6 +135,7 @@ pub(super) fn safest_towards(
             || arrival.turn != 0
             || !arrival.can_stop
             || v.fallout(p).is_some_and(|n| n > 0)
+            || !v.tactical_stop(u.id, p, true)
         {
             continue;
         }
@@ -321,7 +322,7 @@ impl Contracts {
     pub(in crate::npc) fn builder_request(&self, v: &PlayerView<'_>, city: CityId) -> Option<i32> {
         let (_, score) = self.reservation(v, city)?;
         let builder = v.stock_ids().builder;
-        if v.owned_units().any(|(id, u)| {
+        if v.units_in_slot_order().any(|(id, u)| {
             u.kind == builder
                 && u.charges > 0
                 && !self
@@ -456,7 +457,7 @@ impl Contracts {
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        for (unit, u) in v.owned_units() {
+        for (unit, u) in v.units_in_slot_order() {
             if u.charges == 0
                 || !v.rules().unit(u.kind).build_charges
                 || !activation.homeland_recruit(v, u)

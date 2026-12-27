@@ -35,7 +35,7 @@ impl Outlook {
     }
 }
 
-fn area(b: &Board, origin: PlotId) -> BitSet {
+pub(super) fn area(b: &Board, origin: PlotId) -> BitSet {
     let kind = |p| {
         (
             b.terrain(p).is_water(),

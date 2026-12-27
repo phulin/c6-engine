@@ -156,7 +156,7 @@ impl MinorSeat {
                     Some(Scout { report: None, .. })
                 )
         };
-        if !v.owned_units().any(|(_, u)| eligible(self, u)) {
+        if !v.units_in_slot_order().any(|(_, u)| eligible(self, u)) {
             return false;
         }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
@@ -171,7 +171,7 @@ impl MinorSeat {
             .exploration
             .take()
             .unwrap_or_default();
-        for (id, u) in v.owned_units() {
+        for (id, u) in v.units_in_slot_order() {
             if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }

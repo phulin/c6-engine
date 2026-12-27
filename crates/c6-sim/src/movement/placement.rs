@@ -210,7 +210,6 @@ fn alternate_within(
     let g = b.geometry();
     let owner = s.players().get(u.owner)?;
     let def = r.unit(u.kind);
-    let mut area = BitSet::new(b.plot_count());
     let mut seed = u.plot;
     if def.domain == Domain::Sea && !b.terrain(seed).is_water() {
         // Closest ocean wins even if a lake is nearer.
@@ -229,20 +228,9 @@ fn alternate_within(
             };
         }
     }
-    let mut frontier = vec![seed];
-    area.insert(seed.index());
-    while let Some(p) = frontier.pop() {
-        for next in g
-            .neighbors_raw(p)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-        {
-            if b.terrain(next).is_water() == b.terrain(seed).is_water() && area.insert(next.index())
-            {
-                frontier.push(next);
-            }
-        }
-    }
+    // Map::Area::Builder separates mountains and ice from traversable
+    // tiles even when their land/water domain agrees.
+    let area = super::exploration::area(b, seed);
     search_for(
         r,
         s,

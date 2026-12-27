@@ -58,7 +58,7 @@ impl MinorSeat {
         if self.activation.formations.orders.is_none() {
             let mut orders = Vec::new();
             let mut settlers = Vec::new();
-            for (id, u) in v.owned_units() {
+            for (id, u) in v.units_in_slot_order() {
                 if v.rules().unit(u.kind).flags.can_found_city
                     && u.escort.is_none()
                     && self.activation.available(id)
@@ -67,7 +67,7 @@ impl MinorSeat {
                     settlers.push(u);
                 }
             }
-            for (id, u) in v.owned_units() {
+            for (id, u) in v.units_in_slot_order() {
                 let d = v.rules().unit(u.kind);
                 let support = d.formation == FormationClass::Support && u.escort.is_none();
                 if (!support
@@ -110,7 +110,7 @@ impl MinorSeat {
                     });
                 };
                 if support {
-                    for (other_id, other) in v.owned_units() {
+                    for (other_id, other) in v.units_in_slot_order() {
                         if v.rules().unit(other.kind).domain != d.domain
                             || self.defense_reserved(v, other_id)
                         {
