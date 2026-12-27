@@ -1,4 +1,4 @@
-//! Canonical ballot order is also the final tie breaker.
+//! Canonical ballot order. World Religion uses a separate tie breaker.
 use c6_core::{EntityId, PlayerId, PlotId};
 use c6_rules::{CityStateCategory, CompiledRules, Feature, GreatPersonClass, Mission, UnitClass};
 use c6_state::{

@@ -60,7 +60,9 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
     let mut sim = ready(s);
     replay(
         &mut sim,
-        Command::Religion(ReligionOrder::FoundReligion {
+        Command::Religion(ReligionOrder::FoundReligionAs {
+            kind: c6_rules::ReligionKind::Taoism,
+            custom_name: None,
             prophet,
             founder_belief: worship,
             follower_belief: i.belief_work_ethic,
@@ -69,6 +71,10 @@ fn campaign(turns: u8) -> (GameState, CityId, Vec<PlotId>, ReligionId, ReligionI
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut log);
     let qin = w.state().players().get(CHINA).unwrap().religion.unwrap();
+    assert_eq!(
+        w.state().religion_identity(qin).unwrap().kind(),
+        c6_rules::ReligionKind::Taoism
+    );
     post(&mut w, city, turns);
     w.player_mut(ROME).unwrap().set_faith(200000);
     w.begin_war(ROME, CHINA, WarCause::Formal);

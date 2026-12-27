@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 235;
+pub const SNAPSHOT_VERSION: u32 = 237;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -228,6 +228,9 @@ pub struct GameState {
     /// Directed edges in creation order, including failed idle searches.
     /// An active route holds its path until the edge becomes idle again.
     pub(crate) trade_edges: Vec<crate::entities::Itinerary>,
+    /// Append-only, indexed by ReligionId in founding order. Identities
+    /// persist through loss of the last follower, holy city or founder.
+    pub(crate) religion_identities: Vec<c6_rules::ReligionIdentity>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheon_founder: Option<PlayerId>,
     pub(crate) pantheons_claimed: BitMask64,
@@ -346,6 +349,7 @@ impl GameState {
             trade_routes: EntityStore::new(),
             trade_edges: Vec::new(),
             religions: EntityStore::new(),
+            religion_identities: Vec::new(),
             pantheon_founder: None,
             pantheons_claimed: BitMask64::EMPTY,
             research: None,
@@ -585,6 +589,26 @@ impl GameState {
     }
 
     #[inline]
+    pub fn religion_identity(&self, id: ReligionId) -> Option<&c6_rules::ReligionIdentity> {
+        self.religion_identities.get(id.index())
+    }
+
+    /// The founding screen checks the definition alone. Display names can repeat.
+    pub fn available_religions(&self) -> impl Iterator<Item = c6_rules::ReligionKind> + '_ {
+        c6_rules::ReligionKind::ALL.into_iter().filter(|&kind| {
+            !self
+                .religion_identities
+                .iter()
+                .any(|identity| identity.kind() == kind)
+        })
+    }
+
+    /// Shorthand commands select the first free named entry in screen order.
+    pub fn default_religion(&self) -> Option<c6_rules::ReligionIdentity> {
+        self.available_religions()
+            .find_map(|kind| kind.identity(None).ok())
+    }
+
     pub fn religions(&self) -> &EntityStore<ReligionId, Religion> {
         &self.religions
     }

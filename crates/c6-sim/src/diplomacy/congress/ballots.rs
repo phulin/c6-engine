@@ -107,13 +107,15 @@ pub(super) fn tally(
     let target = entries
         .iter()
         .max_by_key(|e| {
-            e.rank(
-                support,
-                targets
-                    .iter()
-                    .position(|t| *t == e.target)
-                    .unwrap_or(usize::MAX),
-            )
+            // ResolutionReligionTarget offers choices in founding order,
+            // but GetChosenTargetIndices returns definition indices.
+            let order = match e.target {
+                Target::Religion(id) => {
+                    s.religion_identity(id).map(|r| r.kind().definition_index())
+                }
+                _ => targets.iter().position(|t| *t == e.target),
+            };
+            e.rank(support, order.unwrap_or(usize::MAX))
         })?
         .target;
     Some(Resolution { target, support })

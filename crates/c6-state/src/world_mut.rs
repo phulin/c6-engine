@@ -711,7 +711,25 @@ impl<'a> WorldMut<'a> {
     }
 
     /// Register before the simulation processes the conversions at each holy site.
-    pub fn register_religion(&mut self, mut religion: Religion) -> ReligionId {
+    pub fn register_religion(&mut self, religion: Religion) -> ReligionId {
+        let identity = self
+            .state
+            .default_religion()
+            .expect("no available named religion");
+        self.register_religion_with_identity(religion, identity)
+    }
+
+    pub fn register_religion_with_identity(
+        &mut self,
+        mut religion: Religion,
+        identity: c6_rules::ReligionIdentity,
+    ) -> ReligionId {
+        assert!(
+            self.state
+                .available_religions()
+                .any(|kind| kind == identity.kind())
+        );
+        self.state.religion_identities.push(identity);
         let id = ReligionId::from_index(self.state.religions.slot_count());
         religion.id = id;
         let founder = religion.founder;

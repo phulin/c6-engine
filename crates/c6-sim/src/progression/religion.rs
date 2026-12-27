@@ -355,8 +355,11 @@ pub fn apply_found_religion(
         actor,
         prophet_id,
         holy_city,
-        founder_belief,
-        follower_belief,
+        world
+            .state()
+            .default_religion()
+            .expect("no available named religion"),
+        [founder_belief, follower_belief],
     )
 }
 
@@ -366,8 +369,8 @@ pub(crate) fn found(
     actor: PlayerId,
     prophet_id: UnitId,
     holy_city: CityId,
-    founder_belief: BeliefId,
-    follower_belief: BeliefId,
+    identity: c6_rules::ReligionIdentity,
+    [founder_belief, follower_belief]: [BeliefId; 2],
 ) -> ReligionId {
     super::great_people::activated(rules, world, prophet_id);
     world.delay_unit_death(prophet_id);
@@ -381,7 +384,7 @@ pub(crate) fn found(
         enhancer: None,
     };
     choose_secondary(rules, &mut religion, founder_belief);
-    let id = world.register_religion(religion);
+    let id = world.register_religion_with_identity(religion, identity);
     // Game::FoundReligion converts in local slot order before publishing
     // OnReligionFounded. Conversion moments and boosts can fire in the loop.
     let cities = world

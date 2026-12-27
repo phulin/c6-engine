@@ -19,6 +19,7 @@ pub enum ReligionOrder {
     FoundPantheon {
         belief: BeliefId,
     },
+    /// Driver shorthand picks the first available named religion.
     FoundReligion {
         prophet: UnitId,
         /// The second founding choice can be Founder, Worship or Enhancer.
@@ -35,6 +36,13 @@ pub enum ReligionOrder {
     ReligiousHeal {
         unit: UnitId,
     },
+    FoundReligionAs {
+        prophet: UnitId,
+        kind: c6_rules::ReligionKind,
+        custom_name: Option<String>,
+        founder_belief: BeliefId,
+        follower_belief: BeliefId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -46,6 +54,7 @@ pub(in crate::engine) enum Plan {
     FoundReligion {
         prophet: UnitId,
         holy_city: CityId,
+        identity: c6_rules::ReligionIdentity,
         founder_belief: BeliefId,
         follower_belief: BeliefId,
     },
@@ -103,6 +112,12 @@ impl Simulator {
                 prophet,
                 founder_belief,
                 follower_belief,
+            }
+            | ReligionOrder::FoundReligionAs {
+                prophet,
+                founder_belief,
+                follower_belief,
+                ..
             } => {
                 let holy_city = progression::religion::can_found_religion(
                     &self.rules,
@@ -113,7 +128,22 @@ impl Simulator {
                     *follower_belief,
                 )
                 .map_err(|m| CommandError::Rule(m.into()))?;
+                let identity = if let ReligionOrder::FoundReligionAs {
+                    kind, custom_name, ..
+                } = command
+                {
+                    if !self.state.available_religions().any(|k| k == *kind) {
+                        return Err(CommandError::Rule("religion already taken".into()));
+                    }
+                    kind.identity(custom_name.as_deref())
+                        .map_err(|m| CommandError::Rule(m.into()))?
+                } else {
+                    self.state
+                        .default_religion()
+                        .ok_or_else(|| CommandError::Rule("no available named religion".into()))?
+                };
                 Ok(Plan::FoundReligion {
+                    identity,
                     prophet: *prophet,
                     holy_city,
                     founder_belief: *founder_belief,
@@ -204,6 +234,7 @@ impl Simulator {
                 progression::religion::found_pantheon(&self.rules, &mut world, actor, belief);
             }
             Plan::FoundReligion {
+                identity,
                 prophet,
                 holy_city,
                 founder_belief,
@@ -216,8 +247,8 @@ impl Simulator {
                     actor,
                     prophet,
                     holy_city,
-                    founder_belief,
-                    follower_belief,
+                    identity,
+                    [founder_belief, follower_belief],
                 );
             }
             Plan::SpreadReligion {

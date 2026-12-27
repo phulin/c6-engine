@@ -2,6 +2,8 @@
 mod apostles;
 #[path = "faith/duel.rs"]
 mod duel;
+#[path = "faith/identities.rs"]
+mod identities;
 #[path = "faith/pilgrimage.rs"]
 mod pilgrimage;
 #[path = "worship.rs"]

@@ -891,6 +891,24 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    pub fn religion_identity(
+        &self,
+        id: c6_core::ReligionId,
+    ) -> Option<&'a c6_rules::ReligionIdentity> {
+        self.state.religion_identity(id)
+    }
+
+    /// Free icons in selection order for this player's eligible Prophet.
+    pub fn founding_religions(
+        &self,
+        prophet: UnitId,
+    ) -> impl Iterator<Item = c6_rules::ReligionKind> + '_ {
+        let eligible =
+            progression::religion::founding_site(self.rules, self.state, self.actor, prophet)
+                .is_ok();
+        self.state.available_religions().filter(move |_| eligible)
+    }
+
     /// One follower and one other non-pantheon class are required at founding.
     pub fn founding_beliefs(&self, prophet: UnitId) -> impl Iterator<Item = BeliefId> + '_ {
         let eligible =
