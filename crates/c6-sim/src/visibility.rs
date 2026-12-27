@@ -165,6 +165,7 @@ pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, acto
     if let Some(found) = discoveries {
         found.finish(rules, world, actor);
     }
+    world.reconcile_post_reports(actor, true);
     world.mark_map_surveyed(actor);
 }
 

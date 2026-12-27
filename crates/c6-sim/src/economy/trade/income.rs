@@ -1,6 +1,7 @@
 //! Origin and destination yields share the same route and modifier inputs
 //! across previews, settlement and plunder.
 use super::{active_post, path::Search};
+use crate::modifiers::{EvalContext, LocalResources, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_rules::{Channel, CompiledRules};
@@ -128,30 +129,8 @@ pub(super) fn potential(
         }
     }
     let district_gold = total.gold;
-    // The origin city modifier is paid once, after path efficiency.
     if !domestic {
-        let gold = orig
-            .territory
-            .iter()
-            .filter_map(|&p| state.board().landmark(p))
-            .map(|s| s.international_gold)
-            .max()
-            .unwrap_or_default();
-        total.gold += i32::from(gold) * 100;
-        // XP2 counts every installed dome within three tiles of the origin,
-        // including foreign and pillaged sites. This is a player modifier.
-        if state.has_city_state_bonus(orig.owner, c6_rules::CityState::Samarkand) {
-            let b = state.board();
-            let domes = b
-                .geometry()
-                .city_plots(orig.plot)
-                .filter_map(|p| b.improvement(p))
-                .filter(|&k| {
-                    rules.improvement(k).city_state == Some(c6_rules::CityState::Samarkand)
-                })
-                .count();
-            total.gold += 100 * domes as i32;
-        }
+        total += international_origin(rules, state, orig);
     }
     // XP2 applies Sovereignty to the minor's flat category yields,
     // independently of district and transport yields.
@@ -232,6 +211,51 @@ fn sent_to_partner(
     sum
 }
 
+fn international_origin(rules: &CompiledRules, state: &GameState, orig: &City) -> Yields {
+    let mut total = Yields::ZERO;
+    // The origin city modifier is paid once, after path efficiency.
+    let gold = orig
+        .territory
+        .iter()
+        .filter_map(|&p| state.board().landmark(p))
+        .map(|s| s.international_gold)
+        .max()
+        .unwrap_or_default();
+    total.gold += i32::from(gold) * 100;
+    // XP2 counts every installed dome within three tiles of the origin,
+    // including foreign and pillaged sites. This is a player modifier.
+    if state.has_city_state_bonus(orig.owner, c6_rules::CityState::Samarkand) {
+        let b = state.board();
+        let domes = b
+            .geometry()
+            .city_plots(orig.plot)
+            .filter_map(|p| b.improvement(p))
+            .filter(|&k| rules.improvement(k).city_state == Some(c6_rules::CityState::Samarkand))
+            .count();
+        total.gold += 100 * domes as i32;
+    }
+    total
+}
+
+fn sender(
+    rules: &CompiledRules,
+    state: &GameState,
+    orig: &City,
+    partner: PlayerId,
+    resources: LocalResources,
+) -> Yields {
+    let mut ctx = EvalContext::for_city(orig.owner, orig.id);
+    ctx.foreign_player = Some(partner);
+    ctx.friendly_territory = Some(false);
+    international_origin(rules, state, orig)
+        + YieldBatch::new(rules, state).sum_with_destination(
+            c6_rules::TargetKind::City,
+            Channel::TradeSent,
+            &ctx,
+            Some(resources),
+        )
+}
+
 /// Known sender-side effects can change between surveys. Preserve
 /// destination-dependent rows at their last observed values.
 impl Potential {
@@ -241,8 +265,9 @@ impl Potential {
         state: &GameState,
         orig: &City,
         partner: PlayerId,
+        resources: LocalResources,
     ) {
-        self.fixed -= by_partner(rules, state, orig, partner, Channel::TradeSent);
+        self.fixed -= sender(rules, state, orig, partner, resources);
     }
     pub(super) fn reprice(
         &mut self,
@@ -250,8 +275,9 @@ impl Potential {
         state: &GameState,
         orig: &City,
         partner: PlayerId,
+        resources: LocalResources,
     ) {
-        self.fixed += by_partner(rules, state, orig, partner, Channel::TradeSent);
+        self.fixed += sender(rules, state, orig, partner, resources);
         self.route_bonus = route_bonus(rules, state, orig, partner);
     }
 }
@@ -399,9 +425,12 @@ fn transport(
                 && let Some(id) = super::remembered_post(rules, state, pl, p)
                 && (posts.is_some_and(|list| list.contains(&p))
                     || pl.trading_post_reports.contains(&(id, p)))
-                && m.owner() != Some(origin.owner)
+                && let Some(owner) = m.owner()
             {
-                bonus.gold += 100;
+                if owner != origin.owner {
+                    bonus.gold += 100;
+                }
+                bonus += by_partner(rules, state, origin, owner, Channel::TradePost);
             }
             if super::crossing(rules, m) {
                 score += 15;

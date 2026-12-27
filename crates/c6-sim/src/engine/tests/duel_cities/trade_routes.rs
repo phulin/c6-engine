@@ -631,3 +631,5 @@ fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
     trade::cancel_routes_between(&mut w, ROME, CHINA);
     assert!(trade_tourism_q8(r, w.state(), CHINA).is_empty());
 }
+
+mod markets;

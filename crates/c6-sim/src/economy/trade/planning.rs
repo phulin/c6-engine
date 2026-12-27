@@ -41,14 +41,20 @@ pub struct Offer {
 /// never consults a city's live location, survival or ownership in fog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ForeignMarket {
+    actor: PlayerId,
     origin: CityId,
     destination: CityId,
     plot: PlotId,
+    resources: Option<crate::modifiers::LocalResources>,
     terms: income::Potential,
     received: income::Receipt,
 }
 
 impl ForeignMarket {
+    pub fn matches(&self, origin: CityId, destination: CityId) -> bool {
+        self.origin == origin && self.destination == destination
+    }
+
     pub fn observe(
         rules: &CompiledRules,
         state: &GameState,
@@ -63,16 +69,21 @@ impl ForeignMarket {
                 .get(orig.owner)?
                 .visible
                 .contains(dest.plot.index()))
-        .then(|| Self {
-            origin,
-            destination,
-            plot: dest.plot,
-            terms: {
-                let mut terms = income::potential(rules, state, orig, dest);
-                terms.split_sender(rules, state, orig, dest.owner);
-                terms
-            },
-            received: income::Receipt::observe(rules, state, orig, dest, false),
+        .then(|| {
+            let resources = crate::modifiers::LocalResources::count(rules, state, dest).foreign();
+            Self {
+                actor: orig.owner,
+                resources: Some(resources),
+                origin,
+                destination,
+                plot: dest.plot,
+                terms: {
+                    let mut terms = income::potential(rules, state, orig, dest);
+                    terms.split_sender(rules, state, orig, dest.owner, resources);
+                    terms
+                },
+                received: income::Receipt::observe(rules, state, orig, dest, false),
+            }
         })
     }
 
@@ -94,18 +105,32 @@ impl ForeignMarket {
         posts: &[PlotId],
         prior: Option<&ObservedItinerary>,
     ) -> Option<Offer> {
-        if !state.players().get(actor)?.cities.contains(&self.origin)
-            || state
-                .players()
-                .get(actor)?
-                .cities
-                .contains(&self.destination)
+        let player = state.players().get(actor)?;
+        if actor != self.actor
+            || !player.cities.contains(&self.origin)
+            || player.cities.contains(&self.destination)
+            || state.is_at_war(actor, self.received.owner)
+        {
+            return None;
+        }
+        if player.visible.contains(self.plot.index()) {
+            let dest = state.cities().get(self.destination)?;
+            if dest.plot != self.plot || dest.owner != self.received.owner {
+                return None;
+            }
+            return offer_with_history(rules, state, self.origin, self.destination, posts, prior);
+        }
+        let memory = player.remembered.get(self.plot.index())?;
+        if memory.district_city != Some(self.destination)
+            || memory.owner() != Some(self.received.owner)
         {
             return None;
         }
         let mut quote = *self;
         let orig = state.cities().get(self.origin)?;
-        quote.terms.reprice(rules, state, orig, self.received.owner);
+        quote
+            .terms
+            .reprice(rules, state, orig, self.received.owner, self.resources?);
         quote.price(rules, state, posts, prior, true)
     }
 
@@ -245,6 +270,8 @@ pub fn offer_with_history(
         origin,
         destination,
         plot: dest.plot,
+        actor: orig.owner,
+        resources: None,
         terms: income::potential(rules, state, orig, dest),
         received: income::Receipt::observe(rules, state, orig, dest, false),
     };

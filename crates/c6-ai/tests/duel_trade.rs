@@ -79,6 +79,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut start = None;
+    let mut market = None;
     for _ in 0..5000 {
         let actor = sim.state().active_player();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
@@ -86,8 +87,13 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
         if actor == QIN
             && let Some((turn, destination, duration)) = start
         {
+            let origin = v.player().capital;
+            if let Some(observed) = v.foreign_market(origin, destination) {
+                let saved = bincode::serialize(&observed).unwrap();
+                market = Some(bincode::deserialize(&saved).unwrap());
+            }
             let elapsed = v.turn() - turn;
-            if elapsed == duration {
+            if elapsed >= duration {
                 assert!(v.observed_trading_post(destination));
                 assert!(
                     sim.state()
@@ -95,11 +101,42 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
                         .iter()
                         .all(|(_, route)| route.owner != QIN)
                 );
-                return;
+                assert!(elapsed <= duration + 1);
+                if elapsed == duration + 1 {
+                    let market = market.as_ref().expect("Bologna observed en route");
+                    assert!(
+                        v.trade_bid(origin, origin, Some(market), &[], None)
+                            .is_none()
+                    );
+                    let bid = v
+                        .trade_bid(origin, destination, Some(market), &[], None)
+                        .unwrap();
+                    assert_eq!(bid.dispatched.gold, bid.forecast.gold + 100);
+                    let trader = v
+                        .owned_units()
+                        .find_map(|(id, _)| {
+                            (v.idle_trader_origin(id) == Some(origin)).then_some(id)
+                        })
+                        .unwrap();
+                    sim.execute(
+                        QIN,
+                        Command::Unit(UnitOrder::EstablishTradeRoute {
+                            trader,
+                            destination,
+                        }),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        trade::city_trade_route_yields(sim.rules(), sim.state(), origin),
+                        bid.dispatched
+                    );
+                    return;
+                }
+            } else {
+                assert!(!v.observed_trading_post(destination));
+                let income = trade::city_trade_route_yields(v.rules(), sim.state(), origin);
+                assert!(income.gold >= 300);
             }
-            assert!(!v.observed_trading_post(destination));
-            let income = trade::city_trade_route_yields(v.rules(), sim.state(), v.player().capital);
-            assert!(income.gold >= 300);
         }
         let cmd = if v.player().kind == PlayerKind::Major {
             orders(&v, &mut rng)

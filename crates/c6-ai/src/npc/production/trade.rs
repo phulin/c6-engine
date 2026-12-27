@@ -137,8 +137,9 @@ impl Trade {
             now.contains(c)
                 || (c.owner != v.actor()
                     && !v.is_visible(c.plot)
-                    && v.remembered_plot(c.plot)
-                        .is_some_and(|m| m.owner() == Some(c.owner))
+                    && v.remembered_plot(c.plot).is_some_and(|m| {
+                        m.owner() == Some(c.owner) && m.district_city == Some(c.city)
+                    })
                     && !now.iter().any(|n| n.city == c.city))
         });
         for center in now {

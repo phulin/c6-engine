@@ -246,6 +246,7 @@ impl<'a> WorldMut<'a> {
                 remembered: &mut p.remembered,
             };
             update(sight, board, districts);
+            self.reconcile_post_reports(player, false);
             self.deltas.push(Delta::FogUpdated { player });
         }
     }
@@ -257,6 +258,10 @@ impl<'a> WorldMut<'a> {
     pub fn remember_plot(&mut self, player: PlayerId, plot: PlotId, snapshot: RememberedPlot) {
         if let Some(p) = self.state.players.get_mut(player) {
             p.discovered.insert(plot.index());
+            let old = p.remembered[plot.index()];
+            if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
+                p.trading_post_reports.retain(|&(_, site)| site != plot);
+            }
             p.remembered[plot.index()] = snapshot;
             self.deltas.push(Delta::FogUpdated { player });
         }

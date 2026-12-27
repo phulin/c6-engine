@@ -21,6 +21,24 @@ impl GameState {
 }
 
 impl WorldMut<'_> {
+    /// A transfer destroys the old trade component. Retire reports only
+    /// when the observer actually sees or surveys the site again.
+    pub fn reconcile_post_reports(&mut self, actor: PlayerId, surveyed_world: bool) {
+        let Some(p) = self.state.players.get_mut(actor) else {
+            return;
+        };
+        let old = p.trading_post_reports.len();
+        p.trading_post_reports.retain(|&(id, plot)| {
+            (!surveyed_world && !p.visible.contains(plot.index()))
+                || self.state.cities.get(id).is_some_and(|city| {
+                    city.plot == plot && city.trading_posts.contains(actor.index())
+                })
+        });
+        if old != p.trading_post_reports.len() {
+            self.deltas.push(Delta::PlayerChanged { player: actor });
+        }
+    }
+
     pub(super) fn forget_city_itineraries(&mut self, city: CityId) {
         let entries = &mut self.state.inactive_itineraries;
         let old = entries.len();

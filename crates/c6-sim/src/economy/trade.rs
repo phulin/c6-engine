@@ -27,7 +27,9 @@ pub(crate) fn establish_post(
     }
     let owner = c.owner;
     let plot = c.plot;
-    if let Some(mut p) = w.player_mut(actor) {
+    if let Some(mut p) = w.player_mut(actor)
+        && !p.trading_post_reports_mut().contains(&(city, plot))
+    {
         p.trading_post_reports_mut().push((city, plot));
     }
     w.edit_city(city, |c| {

@@ -77,6 +77,9 @@ impl PlayerView<'_> {
         prior: Option<&trade::ObservedItinerary>,
     ) -> Option<trade::Offer> {
         if let Some(market) = market {
+            if !market.matches(origin, destination) {
+                return None;
+            }
             market.offer_with_history(self.rules, self.state, self.actor, posts, prior)
         } else if self.player.cities.contains(&origin) && self.player.cities.contains(&destination)
         {
@@ -136,9 +139,9 @@ impl PlayerView<'_> {
         self.state.cities().get(destination).is_some_and(|c| {
             c.owner == owner
                 && c.plot == plot
-                && self
-                    .remembered_plot(plot)
-                    .is_some_and(|m| m.owner() == Some(owner))
+                && self.remembered_plot(plot).is_some_and(|m| {
+                    m.owner() == Some(owner) && m.district_city == Some(destination)
+                })
         }) && self.idle_trader_origin(trader).is_some_and(|origin| {
             prior
                 .is_some_and(|path| path.matches(self.state, self.actor, origin, destination, plot))
@@ -149,7 +152,7 @@ impl PlayerView<'_> {
 }
 
 impl PlayerView<'_> {
-    /// Market Economy counts plots, including duplicate and unimproved
+    /// The XP2 card analyzer visits every outgoing route, counting duplicate and unimproved
     /// deposits. Only count those currently visible to the observer.
     pub fn visible_route_resources(
         &self,

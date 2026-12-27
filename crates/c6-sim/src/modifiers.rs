@@ -3,6 +3,7 @@
 
 mod conversions;
 mod plots;
+mod resources;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, UnitId, Yields};
 use c6_rules::{
     AttackMode, Channel, CompiledModifier, CompiledRules, ModifierOp, ModifierSource, Predicate,
@@ -10,6 +11,7 @@ use c6_rules::{
 };
 use c6_state::{GameState, PlayerKind};
 pub(crate) use plots::PlotSources;
+pub(crate) use resources::LocalResources;
 
 #[derive(Clone, Copy, Debug)]
 pub struct EvalContext {
@@ -599,6 +601,16 @@ impl<'a> YieldBatch<'a> {
     }
 
     pub fn sum(&mut self, target: TargetKind, channel: Channel, ctx: &EvalContext) -> Yields {
+        self.sum_with_destination(target, channel, ctx, None)
+    }
+
+    pub(crate) fn sum_with_destination(
+        &mut self,
+        target: TargetKind,
+        channel: Channel,
+        ctx: &EvalContext,
+        mut observed: Option<LocalResources>,
+    ) -> Yields {
         let rules = self.rules;
         let state = self.state;
         let mut total = Yields::ZERO;
@@ -680,48 +692,46 @@ impl<'a> YieldBatch<'a> {
                             grant(other.civics.count().saturating_sub(origin.civics.count()));
                     }
                 }
+                ModifierOp::PerDestinationResource(class, y) if channel == Channel::TradeSent => {
+                    if observed.is_none()
+                        && let Some((_, city)) = ctx.plot.and_then(|p| state.city_at_plot(p))
+                    {
+                        observed = Some(LocalResources::count(rules, state, city));
+                    }
+                    if let Some(counts) = observed {
+                        for _ in 0..counts.get(class) {
+                            total += y;
+                        }
+                    }
+                }
+                ModifierOp::PerOriginResource(class, y)
+                | ModifierOp::PerDestinationResource(class, y) => {
+                    if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                        for _ in 0..LocalResources::count(rules, state, city).get(class) {
+                            total += y;
+                        }
+                    }
+                }
                 ModifierOp::PerFlatOriginTerrain(_, y)
-                | ModifierOp::PerOriginResource(_, y)
-                | ModifierOp::PerDestinationImprovement(_, y)
-                | ModifierOp::PerDestinationResource(_, y) => {
-                    let destination = if channel == Channel::TradeSent
-                        && !matches!(
-                            m.def.op,
-                            ModifierOp::PerOriginResource(..)
-                                | ModifierOp::PerFlatOriginTerrain(..)
-                        ) {
+                | ModifierOp::PerDestinationImprovement(_, y) => {
+                    let city = if channel == Channel::TradeSent
+                        && matches!(m.def.op, ModifierOp::PerDestinationImprovement(..))
+                    {
                         ctx.plot
                             .and_then(|p| state.city_at_plot(p))
                             .map(|(_, city)| city)
                     } else {
                         ctx.city.and_then(|id| state.cities().get(id))
                     };
-                    if let Some(city) = destination {
-                        let board = state.board();
-                        for &p in &city.territory {
-                            if board.city_owner(p) != Some(city.id)
-                                || board.geometry().distance(city.plot, p) > 3
-                            {
-                                continue;
-                            }
+                    if let Some(city) = city {
+                        let b = state.board();
+                        for p in resources::assigned_plots(state, city) {
                             let applies = match m.def.op {
                                 ModifierOp::PerFlatOriginTerrain(terrain, _) => {
-                                    board.terrain(p) == terrain && !board.is_hills(p)
+                                    b.terrain(p) == terrain && !b.is_hills(p)
                                 }
                                 ModifierOp::PerDestinationImprovement(kind, _) => {
-                                    board.improvement(p) == Some(kind)
-                                }
-                                ModifierOp::PerOriginResource(class, _)
-                                | ModifierOp::PerDestinationResource(class, _) => {
-                                    board.resource(p).is_some_and(|k| {
-                                        let res = rules.resource(k);
-                                        res.class == class
-                                            && ((res.reveal_tech.is_none()
-                                                && res.reveal_civic.is_none())
-                                                || state.players().get(city.owner).is_some_and(
-                                                    |owner| state.sees_resource(owner, res),
-                                                ))
-                                    })
+                                    b.improvement(p) == Some(kind)
                                 }
                                 _ => unreachable!(),
                             };
