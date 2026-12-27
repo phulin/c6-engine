@@ -202,6 +202,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
         let cmd = if v.player().kind != PlayerKind::Major {
             npc.choose_from_simulator(&sim, &mut rng)
         } else {
+            npc.observe_major(&v);
             let cmd = Capital.choose_command(&v, &mut rng);
             let s = &mut scores[actor.index()];
             match cmd {
@@ -216,6 +217,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
                 }
                 Command::Religion(ReligionOrder::FoundReligion { .. }) => s.beliefs += 2,
                 Command::EndTurn => {
+                    npc.finish_major(&v);
                     rounds[actor.index()] += 1;
                     assert_eq!(rounds[actor.index()], turn);
                     check_score(&sim, actor, *s);

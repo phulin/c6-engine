@@ -218,7 +218,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                     return Command::Progression(PolicyOrder::ChooseCivic { civic });
                 }
             }
-            Obligation::ChoosePolicies => {
+            Obligation::ChoosePolicies
+                if [i.discipline, i.god_king]
+                    .iter()
+                    .all(|k| v.available_policies().contains(k)) =>
+            {
                 return Command::Progression(PolicyOrder::SetPolicies {
                     policies: vec![i.discipline, i.god_king],
                 });
@@ -672,12 +676,16 @@ fn qin_converts_rome() {
         }
         let rome = s.players().get(ROME).unwrap();
         let qin = s.players().get(QIN).unwrap();
+        npc.observe_major(&v);
         let cmd = if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
             mission(&v, s.cities().get(rome.capital).unwrap(), &mut tried)
         } else {
             None
         }
         .unwrap_or_else(|| direct(&v, &mut rng));
+        if cmd == Command::EndTurn {
+            npc.finish_major(&v);
+        }
         match cmd {
             Command::City(CityOrder::PurchaseFaith { city, unit }) => {
                 let balance = p.faith_precise();

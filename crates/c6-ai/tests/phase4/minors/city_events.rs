@@ -23,16 +23,15 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
                 w.set_war(A, B, true);
                 spawn(w, B, ids.catapult, 3);
             }
-            // Both targets are in sight and both routes terminate via
-            // the same hex. One firing position permits only one assignment.
-            let units = vec![
-                spawn(w, C, ids.warrior, 9),
-                spawn_at(w, C, ids.warrior, PlotId::new(58)),
-            ];
-            w.set_terrain(PlotId::new(59), Terrain::Mountain, false);
-            w.set_terrain(PlotId::new(106), Terrain::Mountain, false);
+            // Separate the targets with a ridge. Otherwise each captured
+            // tile is also a second-turn approach to the other builder.
+            // Both attackers can enter either pocket this turn via 82.
+            let units = vec![spawn(w, C, ids.warrior, 9), spawn(w, C, ids.horseman, 8)];
+            for p in [34, 35, 58, 60, 83, 106, 108, 130, 131] {
+                w.set_terrain(PlotId::new(p), Terrain::Mountain, false);
+            }
             let victims = [
-                spawn(w, A, ids.builder, 11),
+                spawn_at(w, A, ids.builder, PlotId::new(59)),
                 spawn_at(w, A, ids.builder, PlotId::new(107)),
             ];
             w.record_aggressor(plot(16), A);
@@ -69,6 +68,21 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let mut w = state.world_mut(&mut log);
         w.set_active_player(C);
         let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        {
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            let mut q = v.spatial_queries();
+            for (id, _) in v.owned_units() {
+                for target in [PlotId::new(59), PlotId::new(107)] {
+                    let entries =
+                        q.planned_positions(id, c6_rules::AttackMode::Melee, target, true);
+                    assert!(
+                        entries.iter().any(|pos| pos.turn == 1),
+                        "{id:?} {target:?} {entries:?}"
+                    );
+                    assert!(entries.iter().all(|pos| pos.plot == plot(10)));
+                }
+            }
+        }
         let mut commands = Vec::new();
         for _ in 0..36 {
             let mut copy = restore(&ai);
