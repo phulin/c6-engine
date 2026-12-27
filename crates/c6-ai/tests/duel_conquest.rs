@@ -254,8 +254,14 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
     let siege = v.visible_siege(target) == Some(true)
         || v.owned_units()
             .any(|(_, u)| u.kind == v.stock_ids().battering_ram && v.distance(u.plot, target) == 1);
+    // Reserve the final assault for the ram once it reaches the assembly area.
+    let rally = v.assault_site(target).is_some_and(|s| s.armed)
+        && v.owned_units().any(|(_, u)| {
+            u.kind == v.stock_ids().battering_ram && (2..=6).contains(&v.distance(u.plot, target))
+        });
     if let Some(a) = v
         .iter_legal_attacks(unit)
+        .filter(|a| !rally || a.target_plot != target)
         .filter(|a| {
             a.target_plot != target && (d > 1 || v.assault_site(target).is_some_and(|s| s.armed))
                 || a.mode == AttackMode::Ranged
@@ -272,7 +278,12 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
     // Cross the isthmus westward, then rally east of the objective. Leave
     // route selection and any interrupts to the ordinary MoveTo operation.
     let g = sim.state().board().geometry();
-    if d > 6 {
+    let approach = if u.kind == v.stock_ids().battering_ram {
+        12
+    } else {
+        6
+    };
+    if d > approach {
         let destination = if g.coord(u.plot).x > 25 {
             g.plot_at(22, 12).unwrap()
         } else {
@@ -356,6 +367,7 @@ fn garrison(sim: &mut Simulator) {
 #[derive(Default)]
 struct Siege {
     shots: u32,
+    ordered: bool,
     repaired: bool,
     ram: bool,
     breached: bool,
@@ -366,9 +378,22 @@ impl Siege {
         let v = view(sim);
         let city = v.player().capital;
         let c = sim.state().cities().get(city).unwrap();
-        if let Some(ProductionItem::Project(k)) = c.active_order().map(|o| o.item) {
-            self.repaired |= v.rules().project(k).repair_outer_defenses;
+        if self.ordered && c.outer_hp == c.outer_max_hp {
+            self.repaired = true;
         }
+        if !self.repaired && c.outer_hp < c.outer_max_hp {
+            let repair = v.iter_producible_items(city).find(|&item| {
+                matches!(item, ProductionItem::Project(k) if v.rules().project(k).repair_outer_defenses)
+            });
+            if let Some(item) = repair {
+                self.ordered = true;
+                if c.active_order().is_none_or(|o| o.item != item) {
+                    issue(sim, Command::City(CityOrder::SetProduction { city, item }));
+                }
+            }
+        }
+        let v = view(sim);
+        let c = v.own_city(city).unwrap();
         self.breached |= c.outer_max_hp > 0 && c.outer_hp == 0;
         if c.outer_hp > 0 {
             self.ram |= sim.state().units().iter().any(|(_, u)| {
@@ -443,6 +468,7 @@ fn campaign(fortified: bool) {
             garrison(&mut sim);
             if fortified {
                 siege.defend(&mut sim);
+                prepare(&mut sim, &mut rng, fortified);
             }
             npc.finish_major(&view(&sim));
             issue(&mut sim, Command::EndTurn);
@@ -452,6 +478,8 @@ fn campaign(fortified: bool) {
         if sim.state().victory().is_some() {
             break;
         }
+        // Combat and movement can complete the currently selected civic or technology.
+        prepare(&mut sim, &mut rng, fortified);
         npc.finish_major(&view(&sim));
         let s = sim.state();
         let capital = s.players().get(QIN).unwrap().original_capital;
