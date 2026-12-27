@@ -37,9 +37,8 @@ fn clearable<const FORECAST: bool>(
         match feature {
             Feature::None | Feature::VolcanicSoil | Feature::Floodplains => false,
             Feature::Lake if b.terrain(plot).is_water() => false,
-            _ if state
-                .congress()
-                .outcome(c6_state::congress::Target::Feature(feature))
+            _ if crate::diplomacy::congress::major_effects(state, player.id)
+                .and_then(|c| c.outcome(c6_state::congress::Target::Feature(feature)))
                 == Some(true) =>
             {
                 return Err("feature removal prohibited by Congress");

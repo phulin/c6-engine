@@ -103,9 +103,8 @@ pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Play
         .wildcard_slots
         .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
         .saturating_add_signed(
-            match state
-                .congress()
-                .outcome(c6_state::congress::Target::Government(p.government))
+            match crate::diplomacy::congress::major_effects(state, actor)
+                .and_then(|c| c.outcome(c6_state::congress::Target::Government(p.government)))
             {
                 Some(true) => 1,
                 Some(false) => -1,

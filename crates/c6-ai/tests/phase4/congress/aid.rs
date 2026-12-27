@@ -173,6 +173,12 @@ fn emergency_preempts_regular_agenda_checks_invites_and_preserves_resolutions_on
     assert!(s.congress().agenda.is_empty());
     assert_eq!(s.congress().emergency(KEY).unwrap().score(C), Some(0));
     assert_eq!(s.congress().emergency(KEY).unwrap().score(B), None);
+    let sim = branch(&sim, A, |w| {
+        let rng = w.state().rng().gameplay;
+        advance(w, &mut vec![]);
+        assert_eq!(w.state().rng().gameplay, rng);
+        assert!(w.state().congress().agenda.is_empty());
+    });
     let sim = step(&sim, 32);
     assert!(!sim.state().congress().agenda.is_empty());
     assert_eq!(sim.state().congress().next_session, 62);
@@ -535,4 +541,30 @@ fn overlapping_grants_preserve_aid_progress_until_the_final_request_ends() {
             .diplomatic_victory_points,
         0
     );
+}
+
+#[test]
+fn a_lost_target_closes_its_incident_before_the_next_invitee_votes() {
+    let mut sim = branch(&session(), A, |w| {
+        let city = w.state().players().get(B).unwrap().capital;
+        w.transfer_city(city, C);
+    });
+    let report = sim.execute(A, ballot(true, 1)).unwrap();
+    assert!(
+        report
+            .events
+            .contains(&GameEvent::PlayerEliminated { player: B })
+    );
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|ev| matches!(ev, GameEvent::EmergencyVote { .. }))
+    );
+    assert!(sim.state().congress().agenda.is_empty());
+    assert_eq!(
+        sim.state().congress().emergency(KEY).unwrap().stage,
+        Stage::Rejected
+    );
+    assert_eq!(sim.state().active_player(), A);
 }

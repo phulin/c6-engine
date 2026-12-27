@@ -251,6 +251,11 @@ pub(super) fn decide(
     let Some(e) = w.state().congress().emergency(key) else {
         return;
     };
+    // A target eliminated during voting closes its incident immediately.
+    // GetDiscussionsToApplyThisTurn skips discussions with an ending turn.
+    if e.stage != Stage::Proposed {
+        return;
+    }
     let issue = Issue::Emergency(key);
     let entrants = super::ballots::discussion(issue, ballots, &e.entrants);
     let passed = entrants.is_some();

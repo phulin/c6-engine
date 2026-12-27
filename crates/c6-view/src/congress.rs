@@ -48,7 +48,14 @@ impl<'a> PlayerView<'a> {
             .filter(|c| c.stage.current(c.start, c.end, self.state.turn()))
     }
     pub fn congress_resolutions(&self) -> &'a [c6_state::congress::Resolution] {
-        &self.state.congress().resolutions
+        // GetActiveResolutions is empty throughout either voting segment.
+        // Outgoing modifiers still operate until normal adjudication.
+        let congress = self.state.congress();
+        if congress.agenda.is_empty() {
+            &congress.resolutions
+        } else {
+            &[]
+        }
     }
 
     pub fn next_congress(&self) -> Option<u32> {

@@ -23,6 +23,15 @@ fn major(state: &GameState, id: PlayerId) -> bool {
         .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
 }
 
+/// Only modifiers attached to COLLECTION_MAJOR_PLAYERS use this gate.
+/// City, unit and religion collections have their own scopes.
+pub(crate) fn major_effects(
+    s: &GameState,
+    actor: PlayerId,
+) -> Option<&c6_state::congress::Congress> {
+    major(s, actor).then(|| s.congress())
+}
+
 pub fn validate(s: &GameState, actor: PlayerId, vote: Vote) -> Result<(), &'static str> {
     validate_with_rules(c6_rules::stock_rules().0, s, actor, vote)
 }
@@ -94,6 +103,7 @@ pub(crate) fn resolve(
         Issue::Competition(k) => Some(*k),
         _ => None,
     });
+    let previous = effects::expire(rules, world);
     let winners: Vec<Resolution> = agenda
         .into_iter()
         .filter(|issue| !matches!(issue, Issue::Competition(_)))
@@ -102,12 +112,9 @@ pub(crate) fn resolve(
             ballots::tally(world.state(), &ballots, issue, &targets)
         })
         .collect();
-    let layouts = effects::previous_layouts(rules, world, &winners);
-    let mut previous = vec![];
-    world.edit_congress(|session| std::mem::swap(&mut previous, &mut session.resolutions));
     for winner in winners {
         let issue = winner.target.issue();
-        effects::apply(world, winner);
+        effects::apply(rules, world, winner);
         // Ordinary matching ballots award VP without the VictoryResolution flag.
         if winner.support
             && let c6_state::congress::Target::Player(id) = winner.target
@@ -132,7 +139,7 @@ pub(crate) fn resolve(
                         c6_rules::Channel::DiplomaticVoteRefundPercent,
                         &crate::modifiers::EvalContext::for_player(id),
                     );
-                    v.cost(speed) * pct / 100
+                    v.cost(speed) * pct.clamp(0, 100) / 100
                 } else {
                     0
                 };
@@ -150,9 +157,6 @@ pub(crate) fn resolve(
             }
         }
         events.push(GameEvent::ResolutionPassed(winner));
-    }
-    for layout in layouts {
-        layout.rebuild(rules, world);
     }
     crate::economy::congress::update_orders(rules, world, &previous);
     if let Some(kind) = competition {
@@ -176,6 +180,9 @@ pub(crate) fn advance_with_rules(
         return;
     }
     if !world.state().congress().agenda.is_empty()
+        // DoTurn selects just one segment. Once a special vote finishes,
+        // an overdue ordinary session waits for the following world turn.
+        || world.state().congress().last_special_session == Some(turn)
         || emergency::open(world, events)
         || turn < world.state().congress().next_session.max(interval)
     {

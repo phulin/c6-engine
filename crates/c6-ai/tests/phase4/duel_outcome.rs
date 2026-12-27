@@ -273,3 +273,6 @@ fn first_acquisition_counts_as_a_city_even_before_settling() {
         Err(CommandError::GameFinished)
     );
 }
+
+#[path = "duel_outcome/congress_terms.rs"]
+mod congress_terms;

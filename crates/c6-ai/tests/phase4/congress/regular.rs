@@ -622,3 +622,78 @@ fn disabled_diplomatic_victory_skips_injection_while_regular_congress_continues(
     assert!(s.congress().pending(A).next().is_some());
     assert!(s.congress().pending(B).next().is_some());
 }
+
+#[test]
+fn target_tie_accumulates_spend_in_seat_order_and_b_uses_only_a_supporters() {
+    let (mut s, ()) = scenario(&[PlayerKind::Major; 3], |w| {
+        for (id, x, amount) in [(A, 2, 10), (B, 10, 10), (C, 18, 80)] {
+            found(w, id, x);
+            w.player_mut(id).unwrap().set_diplomatic_favor(amount);
+        }
+        w.set_met(A, B);
+        w.edit_congress(|c| c.agenda = vec![Issue::TradeTreaty, Issue::BorderControl]);
+    });
+    for id in [A, B, C] {
+        s.execute(
+            id,
+            vote(
+                Trade(if id == C { C } else { A }),
+                true,
+                if id == C { 4 } else { 2 },
+            ),
+        )
+        .unwrap();
+        s.execute(id, vote(Borders(id), false, 1)).unwrap();
+    }
+    // Four votes each. A's bloc spent 20 over a denominator of 10 + 20,
+    // while C spent 60 of 80. The three free B ballots tie by index.
+    assert_eq!(s.state().congress().outcome(Trade(C)), Some(true));
+    assert_eq!(s.state().congress().outcome(Borders(A)), Some(false));
+    assert_eq!(
+        [A, B, C].map(|id| s.state().players().get(id).unwrap().diplomatic_favor),
+        [5, 5, 20]
+    );
+}
+
+#[test]
+fn city_state_retains_chopping_and_its_existing_production_quote() {
+    use c6_sim::BuilderAction;
+    let (r, ids) = stock_rules();
+    let item = ProductionItem::Unit(ids.warrior);
+    let (sim, cities) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 2);
+            [(B, 10), (C, 18)].map(|(id, x)| {
+                let city = found(w, id, x);
+                w.player_mut(id).unwrap().insert_tech(ids.mining);
+                w.set_feature(plot(x + 1), c6_rules::Feature::Woods);
+                let cost = economy::production_cost_hundredths(r, w.state(), id, item);
+                w.edit_city(city, |c| {
+                    c.queue.push(ProductionOrder {
+                        item,
+                        cost,
+                        progress: 100,
+                        fraction: 0,
+                    })
+                });
+                (city, cost)
+            })
+        },
+    );
+    let sim = enact(
+        &sim,
+        &[
+            (Cost(UnitCost::Production), true),
+            (Feature(c6_rules::Feature::Woods), true),
+        ],
+    );
+    for ((city, price), (id, x, major)) in cities.into_iter().zip([(B, 11, true), (C, 19, false)]) {
+        let quote = sim.state().cities().get(city).unwrap().queue[0];
+        assert_eq!(quote.cost, if major { 2 * price } else { price });
+        assert_eq!(quote.progress, 100);
+        let chop =
+            economy::actions::harvest_at(r, sim.state(), id, plot(x), BuilderAction::RemoveFeature);
+        assert_eq!(chop.is_err(), major);
+    }
+}

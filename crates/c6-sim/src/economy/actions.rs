@@ -622,9 +622,8 @@ pub fn harvest_at(
     if action == BuilderAction::HarvestResource && !resource_harvest_allowed(rules, state, actor) {
         return Err("resource harvest prohibited");
     }
-    let chop = state
-        .congress()
-        .outcome(c6_state::congress::Target::Feature(b.feature(plot)));
+    let chop = crate::diplomacy::congress::major_effects(state, actor)
+        .and_then(|c| c.outcome(c6_state::congress::Target::Feature(b.feature(plot))));
     let harvest = if action == BuilderAction::RemoveFeature {
         if chop == Some(true) {
             return Err("feature removal prohibited by Congress");
@@ -738,9 +737,8 @@ pub fn prepare_builder_action(
         return Ok(plan);
     }
     let harvest = harvest_at(rules, state, actor, plot, action)?;
-    let chop = state
-        .congress()
-        .outcome(c6_state::congress::Target::Feature(b.feature(plot)));
+    let chop = crate::diplomacy::congress::major_effects(state, actor)
+        .and_then(|c| c.outcome(c6_state::congress::Target::Feature(b.feature(plot))));
     if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
         return Ok(plan);
     }

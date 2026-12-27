@@ -7,20 +7,29 @@ use c6_state::{
     congress::{Resolution, Target, UnitCost},
 };
 
-pub(super) fn price(s: &GameState, unit: &UnitDef, source: UnitCost, cost: i64) -> i64 {
+pub(super) fn price(
+    s: &GameState,
+    actor: PlayerId,
+    unit: &UnitDef,
+    source: UnitCost,
+    cost: i64,
+) -> i64 {
     if unit.formation == FormationClass::Civilian {
         return cost;
     }
+    let Some(congress) = crate::diplomacy::congress::major_effects(s, actor) else {
+        return cost;
+    };
     // Purchases start from the current (rounded) production price. Undo
     // the production modifier only after applying purchase discounts.
     if source != UnitCost::Production {
-        match s.congress().outcome(Target::Cost(UnitCost::Production)) {
+        match congress.outcome(Target::Cost(UnitCost::Production)) {
             Some(true) => return cost / 2,
             Some(false) => return 2 * cost,
             None => {}
         }
     }
-    match s.congress().outcome(Target::Cost(source)) {
+    match congress.outcome(Target::Cost(source)) {
         Some(true) => 2 * cost,
         Some(false) => cost - cost / 2,
         None => cost,

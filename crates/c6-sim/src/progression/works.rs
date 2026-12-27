@@ -66,7 +66,7 @@ pub(super) fn split_output(
             both: bonus(c6_rules::Channel::RelicPercent),
             faith: bonus(c6_rules::Channel::RelicFaithPercent),
         },
-        Some(state.congress()),
+        crate::diplomacy::congress::major_effects(state, city.owner),
         |venue| auto && auto_eligible(rules, city, venue),
         |kind| {
             let mut ctx = crate::modifiers::EvalContext::for_city(city.owner, city.id);

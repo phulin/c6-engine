@@ -163,7 +163,7 @@ impl Congress {
             if let Issue::Emergency(key) = issue
                 && !self
                     .emergency(key)
-                    .is_some_and(|e| e.voting_eligible(player))
+                    .is_some_and(|e| e.stage == Stage::Proposed && e.voting_eligible(player))
             {
                 return false;
             }

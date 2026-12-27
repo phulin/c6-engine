@@ -134,8 +134,13 @@ fn production_cost(
                 || cost * item.rank().resource_multiplier(),
                 |city| formation_price(rules, state, city, item, cost),
             );
-            super::super::congress::price(state, def, UnitCost::Production, i64::from(cost.max(1)))
-                as i32
+            super::super::congress::price(
+                state,
+                player_id,
+                def,
+                UnitCost::Production,
+                i64::from(cost.max(1)),
+            ) as i32
                 * 100
         }
         ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => {
@@ -317,7 +322,7 @@ pub fn gold_purchase_cost_hundredths(
             let prod = i64::from(city_production_cost_hundredths(rules, state, city, item));
             let gold = (prod * 4 * (100 - disc) / 10000).max(1);
             let gold = if let Some(k) = item.unit() {
-                super::super::congress::price(state, rules.unit(k), UnitCost::Gold, gold)
+                super::super::congress::price(state, owner, rules.unit(k), UnitCost::Gold, gold)
             } else {
                 gold
             };
@@ -457,6 +462,6 @@ pub fn faith_order_cost(
         );
     let production = i64::from(city_production_cost_hundredths(rules, state, city, item)) / 100;
     let faith = (2 * production * i64::from(100 - discount) / 100).max(1);
-    let faith = super::super::congress::price(state, def, UnitCost::Faith, faith);
+    let faith = super::super::congress::price(state, city.owner, def, UnitCost::Faith, faith);
     Ok((faith - faith % 5) * 100)
 }

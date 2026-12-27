@@ -98,6 +98,8 @@ pub(super) fn tally(
         side.largest = side.largest.max(entry.votes[index]);
         if support {
             entry.spent += vote.cost(s.game_speed());
+            // CalculateWinningPlayer adds the running target spend again
+            // for each supporter, in seat order, plus their remaining favor.
             entry.balances += entry.spent + p.diplomatic_favor;
         }
     }

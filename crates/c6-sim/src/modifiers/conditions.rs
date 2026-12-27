@@ -378,11 +378,15 @@ pub fn predicate_matches(
                 && matches!(r.target,c6_state::congress::Target::Units(class)
                 if ctx.target_unit_kind.is_some_and(|k| rules.unit(k).class == class))
         }),
-        Predicate::Patronage(support) => state.congress().resolutions.iter().any(|r| {
-            r.support == *support
-                && matches!(r.target,c6_state::congress::Target::GreatPeople(class)
+        Predicate::Patronage(support) => {
+            crate::diplomacy::congress::major_effects(state, ctx.player).is_some_and(|c| {
+                c.resolutions.iter().any(|r| {
+                    r.support == *support
+                        && matches!(r.target,c6_state::congress::Target::GreatPeople(class)
                 if ctx.great_person == Some(class))
-        }),
+                })
+            })
+        }
         Predicate::Alliance(kind) => partner().is_some_and(|other| {
             state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)
         }),

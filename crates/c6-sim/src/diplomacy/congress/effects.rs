@@ -1,9 +1,44 @@
 //! Instant resolutions act once. Ongoing effects read Congress outcomes.
+use crate::progression::government::Layout;
+use c6_rules::CompiledRules;
 use c6_state::{
     WorldMut,
     congress::{Resolution, Target},
 };
-pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
+
+// Removing the old wildcard and adding a new one are separate BuildSlots
+// calls, even if exactly the same government wins both sessions.
+fn layouts(r: &CompiledRules, w: &WorldMut<'_>, target: Target) -> Vec<Layout> {
+    let Target::Government(gov) = target else {
+        return Vec::new();
+    };
+    w.state()
+        .players()
+        .iter()
+        .filter(|(id, p)| p.government == gov && super::major(w.state(), *id))
+        .map(|(id, _)| Layout::before_resolution(r, w.state(), id))
+        .collect()
+}
+
+pub(super) fn expire(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Resolution> {
+    let old = w
+        .state()
+        .congress()
+        .resolutions
+        .iter()
+        .find(|x| matches!(x.target, Target::Government(_)))
+        .map(|x| layouts(r, w, x.target))
+        .unwrap_or_default();
+    let mut previous = Vec::new();
+    w.edit_congress(|c| previous = std::mem::take(&mut c.resolutions));
+    for layout in old {
+        layout.rebuild(r, w);
+    }
+    previous
+}
+
+pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, winner: Resolution) {
+    let old = layouts(r, w, winner.target);
     match winner.target {
         Target::Player(id) => {
             w.player_mut(id)
@@ -40,23 +75,7 @@ pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
         _ => {}
     }
     w.edit_congress(|session| session.resolutions.push(winner));
-}
-
-pub(super) fn previous_layouts(
-    r: &c6_rules::CompiledRules,
-    w: &WorldMut<'_>,
-    next: &[Resolution],
-) -> Vec<crate::progression::government::Layout> {
-    w.state()
-        .players()
-        .iter()
-        .filter_map(|(id, p)| {
-            let target = Target::Government(p.government);
-            (p.alive
-                && (w.state().congress().outcome(target).is_some()
-                    || next.iter().any(|n| n.target == target)))
-            .then_some(id)
-        })
-        .map(|id| crate::progression::government::Layout::before_resolution(r, w.state(), id))
-        .collect()
+    for layout in old {
+        layout.rebuild(r, w);
+    }
 }
