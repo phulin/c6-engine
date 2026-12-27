@@ -987,6 +987,7 @@ impl<'a> PlayerView<'a> {
 
 mod settled;
 pub use settled::ReconPriority;
+mod air_combat;
 mod airlift;
 mod tactics;
 pub use tactics::VisibleThreat;

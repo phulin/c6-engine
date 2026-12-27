@@ -393,3 +393,159 @@ fn ranked_patrol_uses_opponent_promotions_and_battery_uses_formation_aa() {
         combat::compute_damage(112, 92, 6, 100) + combat::compute_damage(97, 92, 6, 100)
     );
 }
+
+#[test]
+fn incoming_projection_uses_only_observed_aircraft_and_keeps_interceptor_xp_cap() {
+    let (_, i) = stock_rules();
+    let (mut sim, (bomber, ace, primary, aa)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let base = found(w, B, 10);
+        let bomber = train(w, home, i.bomber);
+        let ace = train(w, base, i.fighter);
+        w.edit_unit(ace, |u| u.xp = u.xp_for_next_level() - 1);
+        w.patrol(ace, Some(plot(6)));
+        let primary = spawn(w, B, i.infantry, 6);
+        let aa = spawn(w, B, i.antiair_gun, 6);
+        w.set_war(A, B, true);
+        (bomber, ace, primary, aa)
+    });
+    let b = PlayerView::from_simulator(&sim, B).unwrap();
+    let f = b.forecast_air_defense_at(primary, bomber, plot(6)).unwrap();
+    assert_eq!(
+        f.strike.visible_defense,
+        combat::air::Defense {
+            interceptor: Some(ace),
+            anti_air: Some(aa)
+        }
+    );
+    assert_eq!(f.interceptor_xp, Some(1));
+    assert_eq!(b.forecast_return(primary, bomber), Some(f.strike.combat));
+    let plan = prepare(&sim, bomber, AttackMode::Bombard);
+    assert_eq!(preview(&sim, plan), f.strike.combat);
+    let a = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(a.forecast_return(primary, bomber).is_none());
+    execute(&mut sim, plan);
+    assert!(sim.state().units().get(ace).unwrap().can_promote());
+    assert_eq!(sim.state().units().get(aa).unwrap().xp, 0);
+}
+
+#[test]
+fn air_reward_primary_defender_receives_the_post_combat_heal_for_an_interceptor_kill() {
+    let (_, i) = stock_rules();
+    let (mut sim, (plane, ace, defender)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let base = found(w, B, 10);
+        w.player_mut(B)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Tomyris));
+        let plane = train(w, home, i.fighter);
+        w.edit_unit(plane, |u| u.hp = 1);
+        let ace = train(w, base, i.fighter);
+        w.patrol(ace, Some(plot(7)));
+        let defender = spawn(w, B, i.infantry, 6);
+        w.edit_unit(defender, |u| u.hp = 70);
+        w.set_war(A, B, true);
+        (plane, ace, defender)
+    });
+    let plan = prepare(&sim, plane, AttackMode::Ranged);
+    assert_eq!(plan.defense.interceptor, Some(ace));
+    let result = sim
+        .execute(
+            A,
+            Command::Combat(CombatOrder::Attack {
+                attacker: plane,
+                mode: plan.mode,
+                plot: plan.target_plot,
+            }),
+        )
+        .unwrap();
+    let damage = result
+        .events
+        .iter()
+        .find_map(|e| match e {
+            GameEvent::CombatResolved {
+                defender_damage, ..
+            } => Some(*defender_damage),
+            _ => None,
+        })
+        .unwrap();
+    assert!(sim.state().units().get(plane).is_none());
+    assert_eq!(
+        sim.state().units().get(defender).unwrap().hp,
+        100 - damage as i16
+    );
+}
+#[test]
+fn air_reward_location_interception_never_pays_a_primary_kill_yield() {
+    let (_, i) = stock_rules();
+    let (mut sim, (bomber, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let base = found(w, B, 10);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(c6_rules::Leader::Gorgo));
+        let bomber = train(w, home, i.bomber);
+        let ace = train(w, base, i.fighter);
+        w.edit_unit(ace, |u| u.hp = 1);
+        w.patrol(ace, Some(plot(6)));
+        w.set_war(A, B, true);
+        (bomber, ace)
+    });
+    let plan = prepare(&sim, bomber, AttackMode::Bombard);
+    assert_eq!(plan.target, CombatTarget::Location(plot(6)));
+    let before = sim.state().players().get(A).unwrap().culture_overflow;
+    execute(&mut sim, plan);
+    assert!(sim.state().units().get(ace).is_none());
+    assert_eq!(
+        sim.state().players().get(A).unwrap().culture_overflow,
+        before
+    );
+}
+
+#[test]
+fn air_reward_defense_forecast_excludes_a_hidden_launcher_and_unexplored_destinations() {
+    let (_, i) = stock_rules();
+    let (sim, (bomber, infantry, hidden)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        let remote = found(w, A, 18);
+        found(w, B, 10);
+        let bomber = train(w, home, i.bomber);
+        let hidden = train(w, remote, i.bomber);
+        let infantry = spawn(w, B, i.infantry, 6);
+        spawn(w, B, i.scout, 4);
+        w.set_war(A, B, true);
+        (bomber, infantry, hidden)
+    });
+    let b = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(b.forecast_return(infantry, bomber).is_some());
+    assert!(b.forecast_return(infantry, hidden).is_none());
+    assert!(b.forecast_return_at(infantry, bomber, plot(23)).is_none());
+    assert!(
+        b.forecast_return_at(infantry, bomber, PlotId::NONE)
+            .is_none()
+    );
+}
+
+#[test]
+fn air_reward_a_docked_return_forecasts_the_city_slot_before_the_carrier() {
+    let (_, i) = stock_rules();
+    let (mut sim, (city, ship, ace)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 10);
+        let ship = spawn(w, A, i.aircraft_carrier, 3);
+        let ace = spawn(w, A, i.fighter, 3);
+        w.base_aircraft(ace, Base::Carrier(ship));
+        w.patrol(ace, Some(plot(4)));
+        (city, ship, ace)
+    });
+    let order = Order::Return { unit: ace };
+    let a = PlayerView::from_simulator(&sim, A).unwrap();
+    let placement = a.forecast_air_order(order).unwrap();
+    assert_eq!(placement.base, Base::Center(city));
+    assert_eq!(a.carrier_capacity(ship), Some((1, 2)));
+    sim.execute(A, Command::Air(order)).unwrap();
+    let a = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(a.flight(ace).unwrap().base, placement.base);
+    assert_eq!(a.own_unit(ace).unwrap().plot, placement.plot);
+    assert_eq!(a.carrier_capacity(ship), Some((0, 2)));
+}

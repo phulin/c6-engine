@@ -53,6 +53,7 @@ fn simulate(
             target,
             support,
             CombatTarget::Location(target),
+            None,
             roll,
         )
     } else if let Some(id) = support.anti_air {

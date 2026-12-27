@@ -17,6 +17,46 @@ pub struct Plan {
     destination: PlotId,
 }
 
+/// Physical destination and reserved slot after a successful order.
+/// Rebase operations specify a plot through the requested base. A
+/// co-located district can take precedence over the named carrier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub base: Base,
+    pub plot: PlotId,
+    pub patrol: bool,
+}
+
+impl Plan {
+    fn placement(&self, r: &CompiledRules, s: &GameState) -> Placement {
+        let (base, patrol) = match self.order {
+            Order::Patrol { unit, .. } => (s.flight(unit).unwrap().base, true),
+            Order::Rebase { unit, .. } | Order::Return { unit } => {
+                let u = s.units().get(unit).unwrap();
+                (
+                    receiver(r, s, u, self.destination, false, true)
+                        .expect("validated rebase destination"),
+                    false,
+                )
+            }
+        };
+        Placement {
+            base,
+            plot: self.destination,
+            patrol,
+        }
+    }
+}
+
+pub fn forecast_order(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    order: Order,
+) -> Option<Placement> {
+    Some(prepare(r, s, actor, order).ok()?.placement(r, s))
+}
+
 pub fn available_base(
     rules: &CompiledRules,
     state: &GameState,
@@ -396,8 +436,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan)
         Order::Rebase { unit, .. } | Order::Return { unit } => {
             let s = world.state();
             let u = s.units().get(unit).unwrap();
-            let base = receiver(rules, s, u, plan.destination, false, true)
-                .expect("validated rebase destination");
+            let base = plan.placement(rules, s).base;
             let from = u.plot;
             world.move_unit(unit, plan.destination);
             world.base_aircraft(unit, base);
@@ -425,6 +464,9 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan)
     });
 }
 
+mod projection;
+pub(super) use projection::Projection;
+pub use projection::{DefenseForecast, project_defense, project_strike};
 mod defense;
 pub use defense::Defense;
 pub(crate) use defense::combat_base;

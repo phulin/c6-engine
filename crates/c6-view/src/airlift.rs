@@ -3,6 +3,12 @@
 use super::*;
 
 impl PlayerView<'_> {
+    /// Predict which base will actually receive the flight, including
+    /// a return to a docked carrier with a free city slot.
+    pub fn forecast_air_order(&self, order: combat::air::Order) -> Option<combat::air::Placement> {
+        combat::air::forecast_order(self.rules, self.state, self.actor, order)
+    }
+
     /// Occupied and total slots, including deployed patrols.
     pub fn carrier_capacity(&self, carrier: UnitId) -> Option<(i32, i32)> {
         combat::air::carrier_capacity(self.rules, self.state, self.actor, carrier)
@@ -72,22 +78,6 @@ impl PlayerView<'_> {
                 .neighborhood(u.plot, movement::airlift::LONG_RANGE as u16)
                 .filter(move |&p| self.can_paradrop(unit, p))
         })
-    }
-
-    /// Forecast a conventional air mission without advancing gameplay RNG.
-    pub fn forecast_air_strike(
-        &self,
-        attacker: UnitId,
-        plot: PlotId,
-    ) -> Option<combat::air::Forecast> {
-        combat::air::forecast(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            attacker,
-            plot,
-        )
     }
 
     pub fn forecast_priority_target(&self, attacker: UnitId, plot: PlotId) -> Option<AttackOption> {

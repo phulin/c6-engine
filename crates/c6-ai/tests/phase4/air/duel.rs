@@ -665,3 +665,6 @@ fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint()
 
 #[path = "duel/missions.rs"]
 mod missions;
+
+#[path = "duel/projections.rs"]
+mod projections;

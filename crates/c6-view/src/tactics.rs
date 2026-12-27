@@ -736,9 +736,15 @@ impl PlayerView<'_> {
         let def = self.rules.unit(enemy.kind);
         if self.state.same_team(self.actor, enemy.owner)
             || !c6_sim::visibility::sees_unit(self.rules, self.state, self.player, enemy)
-            || def.domain == c6_rules::Domain::Air
         {
             return None;
+        }
+        if def.domain == c6_rules::Domain::Air {
+            return Some(
+                self.forecast_air_defense_at(unit, opponent, origin)?
+                    .strike
+                    .combat,
+            );
         }
         let mode = if self.rules.unit(defender.kind).religious_strength > 0 {
             if !def.flags.theological_attack
@@ -795,57 +801,6 @@ impl PlayerView<'_> {
             .flat_map(|c| c.districts.iter())
             .filter_map(|&id| self.state.districts().get(id).map(|d| d.plot))
             .filter(|&plot| self.is_visible(plot))
-    }
-}
-
-impl PlayerView<'_> {
-    /// XP2's planner computes outgoing damage once per source and visible
-    /// target. This is a hypothetical exchange. Use attack_origins and
-    /// can_attack to validate the actual positions and orders.
-    pub fn projected_attack(
-        &self,
-        unit: UnitId,
-        mode: AttackMode,
-        plot: PlotId,
-    ) -> Option<AttackOption> {
-        let u = self.own_unit(unit)?;
-        let def = self.rules.unit(u.kind);
-        if !def.supports_attack_mode(mode) || def.domain == c6_rules::Domain::Air {
-            return None;
-        }
-        let target = if mode == AttackMode::Theological {
-            if plot.index() >= self.plot_count() {
-                return None;
-            }
-            combat::projected_target(self.rules, self.state, self.runtime, u, plot)?
-        } else {
-            self.visible_target(mode, plot)?
-        };
-        let target_hp = match target {
-            combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
-            combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
-            combat::CombatTarget::District(id) => self.state.districts().get(id)?.hp,
-            _ => return None,
-        };
-        let plan = combat::AttackPlan {
-            priority: false,
-            attacker: unit,
-            mode,
-            target,
-            target_plot: plot,
-            defense: Default::default(),
-        };
-        Some(AttackOption {
-            target,
-            target_hp,
-            mode,
-            target_plot: plot,
-            forecast: if mode == AttackMode::Theological {
-                combat::forecast_counter(self.rules, self.state, self.runtime, plan, self.actor)
-            } else {
-                combat::forecast_attack(self.rules, self.state, self.runtime, plan)
-            },
-        })
     }
 }
 

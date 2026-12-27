@@ -29,9 +29,9 @@ impl Exchange {
         interceptor: Option<UnitId>,
         location: PlotId,
     ) {
-        if let Some(killer) = self.support_kill {
-            crate::traits::kill(rules, world, killer, attacker);
-        }
+        // Interception deaths emit notifications, but AwardPostCombatEffects
+        // only considers the primary unit pair. Support never earns a
+        // separate heal or yield, even on location and district missions.
         if let Some(id) = interceptor {
             world.record_interception(id);
             world.edit_unit(id, |u| {
@@ -46,7 +46,6 @@ impl Exchange {
                 location,
             );
             if world.state().units().get(id).unwrap().hp <= 0 {
-                crate::traits::kill(rules, world, attacker, id);
                 world.delay_unit_death(id);
             }
         }
@@ -61,6 +60,7 @@ pub(in crate::combat) fn support_exchange(
     plot: PlotId,
     support: Defense,
     target: CombatTarget,
+    projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
     let mut exchange = Exchange {
@@ -68,7 +68,7 @@ pub(in crate::combat) fn support_exchange(
         ..Default::default()
     };
     let strength = |id, attacking, method, target| {
-        strength::unit_strength_q8(
+        strength::observed_strength_q8(
             rules,
             state,
             runtime,
@@ -84,6 +84,7 @@ pub(in crate::combat) fn support_exchange(
             } else {
                 strength::StrengthRole::Primary
             },
+            projection,
         )
     };
     let defense = |id, method| strength(id, false, method, CombatTarget::Unit(plane.id));
@@ -137,6 +138,17 @@ pub(in crate::combat) fn simulate(
     state: &GameState,
     runtime: &SimRuntime,
     plan: AttackPlan,
+    roll: impl FnMut() -> i32,
+) -> (CombatForecast, Exchange) {
+    simulate_for(rules, state, runtime, plan, None, roll)
+}
+
+pub(super) fn simulate_for(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    plan: AttackPlan,
+    projection: Option<Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, Exchange) {
     let plane = state.units().get(plan.attacker).unwrap();
@@ -148,6 +160,7 @@ pub(in crate::combat) fn simulate(
         plan.target_plot,
         plan.defense,
         plan.target,
+        projection,
         &mut roll,
     );
     if let CombatTarget::Location(plot) = plan.target {
@@ -166,7 +179,7 @@ pub(in crate::combat) fn simulate(
         );
     }
     let strength = |id, attacking, method, target| {
-        strength::unit_strength_q8(
+        strength::observed_strength_q8(
             rules,
             state,
             runtime,
@@ -176,7 +189,10 @@ pub(in crate::combat) fn simulate(
             Some(target),
             position(rules, state, plane),
             plan.target_plot,
-            strength::StrengthRole::Primary,
+            projection.map_or(strength::StrengthRole::Primary, |p| {
+                strength::StrengthRole::Projected(p.viewer)
+            }),
+            projection,
         )
     };
     let defense = |id, method| strength(id, false, method, CombatTarget::Unit(plane.id));
@@ -201,7 +217,22 @@ pub(in crate::combat) fn simulate(
         );
     let (b, damage, wall) = match plan.target {
         CombatTarget::Unit(id) => {
-            let u = primary.unwrap();
+            let mut arrival;
+            let mut u = primary.unwrap();
+            if let Some(p) = projection
+                && u.plot != plan.target_plot
+            {
+                arrival = *u;
+                arrival.embarked = crate::movement::projected_embarked(
+                    rules,
+                    state,
+                    p.viewer,
+                    u,
+                    plan.target_plot,
+                );
+                arrival.plot = plan.target_plot;
+                u = &arrival;
+            }
             let target = rules.unit(u.kind);
             let b = defense(id, method);
             // The civilian branch checks the base weapon, before
@@ -306,12 +337,28 @@ pub fn forecast(
     let (combat, exchange) = simulate(rules, state, runtime, plan, || {
         crate::combat::COMBAT_FORECAST_ROLL
     });
-    Some(Forecast {
-        target: plan.target,
+    Some(Forecast::new(
+        plan,
         combat,
-        visible_defense: plan.defense.visible_to(rules, state, observer),
-        from_interceptor: exchange.from_interceptor,
-        from_anti_air: exchange.from_anti_air,
-        to_interceptor: exchange.interceptor_damage,
-    })
+        plan.defense.visible_to(rules, state, observer),
+        &exchange,
+    ))
+}
+
+impl Forecast {
+    pub(super) fn new(
+        plan: AttackPlan,
+        combat: CombatForecast,
+        visible_defense: Defense,
+        exchange: &Exchange,
+    ) -> Self {
+        Self {
+            target: plan.target,
+            combat,
+            visible_defense,
+            from_interceptor: exchange.from_interceptor,
+            from_anti_air: exchange.from_anti_air,
+            to_interceptor: exchange.interceptor_damage,
+        }
+    }
 }

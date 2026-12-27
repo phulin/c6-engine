@@ -231,6 +231,36 @@ pub(super) fn unit_strength_q8(
     defender_plot: PlotId,
     role: StrengthRole,
 ) -> i32 {
+    observed_strength_q8(
+        rules,
+        state,
+        runtime,
+        unit_id,
+        attacking,
+        method,
+        opponent,
+        attacker_plot,
+        defender_plot,
+        role,
+        None,
+    )
+}
+
+/// A supporting aircraft or battery defends the target plot from its
+/// actual position. Only the projected primary defender changes plots.
+pub(super) fn observed_strength_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    unit_id: UnitId,
+    attacking: bool,
+    method: AttackMode,
+    opponent: Option<CombatTarget>,
+    attacker_plot: PlotId,
+    defender_plot: PlotId,
+    role: StrengthRole,
+    projection: Option<air::Projection>,
+) -> i32 {
     let Some(unit) = state.units().get(unit_id) else {
         return 0;
     };
@@ -243,7 +273,7 @@ pub(super) fn unit_strength_q8(
     };
     let (role, observer) = match role {
         StrengthRole::Projected(id) => (StrengthRole::Primary, Some(id)),
-        other => (other, None),
+        other => (other, projection.map(|p| p.viewer)),
     };
 
     let (opp_unit, opp_owner, opp_is_site) = match opponent {
@@ -417,14 +447,15 @@ pub(super) fn unit_strength_q8(
         .and_then(|id| state.players().get(id))
         .filter(|p| !p.visible.contains(defender_plot.index()))
         .map(|p| p.remembered[defender_plot.index()]);
+    let projected = |id| observer.is_some() && projection.is_none_or(|p| p.primary == id);
     let turns = defender.map_or(0, |d| {
-        if observer.is_some() && d.plot != defender_plot {
+        if projected(d.id) && d.plot != defender_plot {
             crate::movement::placement::defenses(rules, state, defender_plot, memory).1
         } else {
             d.fortified_turns
         }
     });
-    let unit_plot = if !attacking && observer.is_some() {
+    let unit_plot = if !attacking && projected(unit_id) {
         defender_plot
     } else {
         air::position(rules, state, unit)
@@ -553,7 +584,8 @@ pub(super) fn unit_strength_q8(
     } else {
         if air_defense || role == StrengthRole::SupportComparison {
             if role != StrengthRole::SupportComparison {
-                fractional += air::support_bonus(rules, state, runtime, unit, defender_plot);
+                fractional +=
+                    air::support_bonus(rules, state, runtime, unit, defender_plot, projection);
             }
             return total * 256 + fractional;
         }

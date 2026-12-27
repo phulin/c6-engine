@@ -184,6 +184,18 @@ pub(in crate::combat) fn choose_defense(
     plot: PlotId,
     primary: Option<CombatTarget>,
 ) -> Defense {
+    select(rules, state, runtime, source, plot, primary, None)
+}
+
+pub(super) fn select(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    source: CombatTarget,
+    plot: PlotId,
+    primary: Option<CombatTarget>,
+    projection: Option<Projection>,
+) -> Defense {
     let (owner, origin, air) = match source {
         CombatTarget::Unit(id) => {
             let u = state.units().get(id).unwrap();
@@ -206,10 +218,14 @@ pub(in crate::combat) fn choose_defense(
     let mut best_aa = i32::MIN;
     // AirAttackInto uses NO_OPTIONS. Support excludes the attacker's owner
     // and primary defender, without a war, sight, moves or once/turn test.
-    let eligible =
-        |u: &Unit| u.hp > 0 && u.owner != owner && primary != Some(CombatTarget::Unit(u.id));
+    let eligible = |u: &Unit| {
+        u.hp > 0
+            && u.owner != owner
+            && primary != Some(CombatTarget::Unit(u.id))
+            && projection.is_none_or(|p| p.observes(rules, state, u))
+    };
     let score = |u: &Unit| {
-        strength::unit_strength_q8(
+        strength::observed_strength_q8(
             rules,
             state,
             runtime,
@@ -220,6 +236,7 @@ pub(in crate::combat) fn choose_defense(
             origin,
             plot,
             strength::StrengthRole::SupportComparison,
+            projection,
         )
     };
     let neighbors = state.board().geometry().neighbors_raw(plot);
@@ -289,10 +306,20 @@ pub(in crate::combat) fn support_bonus(
     runtime: &SimRuntime,
     defender: &Unit,
     plot: PlotId,
+    projection: Option<Projection>,
 ) -> i32 {
     let air = rules.unit(defender.kind).domain == Domain::Air;
     let mut bonus = 0;
     if !air
+        && projection.is_none_or(|p| {
+            defender.owner == p.viewer
+                || state
+                    .players()
+                    .get(p.viewer)
+                    .unwrap()
+                    .visible
+                    .contains(plot.index())
+        })
         && let Some(city) = state.board().city_owner(plot)
         && state
             .cities()
@@ -309,7 +336,11 @@ pub(in crate::combat) fn support_bonus(
             );
     }
     let value = |u: &Unit| {
-        if u.owner != defender.owner || u.id == defender.id || u.hp <= 0 {
+        if u.owner != defender.owner
+            || u.id == defender.id
+            || u.hp <= 0
+            || projection.is_some_and(|p| p.primary == u.id || !p.observes(rules, state, u))
+        {
             return 0;
         }
         5 * (256 - strength::damage_fraction_q8(i32::from(Unit::MAX_HP - u.hp)))
