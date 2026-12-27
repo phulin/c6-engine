@@ -724,3 +724,6 @@ mod promotions;
 
 #[path = "minors/independence.rs"]
 mod independence;
+
+#[path = "minors/defense.rs"]
+mod defense;

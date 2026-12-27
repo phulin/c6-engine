@@ -303,6 +303,15 @@ impl MinorSeat {
                     if let Some(cmd) = self.fortify(v) {
                         return cmd;
                     }
+                    // Defense recruits include explorers, who would otherwise
+                    // qualify for Homeland even after the operation moved.
+                    if kind == PlayerKind::CityState {
+                        for (id, _) in v.owned_units() {
+                            if self.activation.available(id) && self.defense_reserved(v, id) {
+                                self.activation.done.push(id);
+                            }
+                        }
+                    }
                     Workers {
                         pass: Default::default(),
                         reposition,

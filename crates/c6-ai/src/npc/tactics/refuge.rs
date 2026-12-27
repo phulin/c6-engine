@@ -117,6 +117,7 @@ impl MinorSeat {
             && let Some((unit, _)) = v.owned_units().find(|(id, u)| {
                 u.escort.is_some()
                     && self.activation.homeland_recruit(v, u)
+                    && !self.defense_reserved(v, *id)
                     && v.formation_members(*id).into_iter().flatten().any(|other| {
                         other != *id
                             && (v.own_unit(other).is_some_and(|member| tactical(v, member))

@@ -14,7 +14,7 @@ pub(crate) struct KnownCity {
     militia_base: i32,
 }
 
-fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
+pub(super) fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
     cities.retain_mut(|c| {
         c.districts.retain(|&(p, _)| !v.is_visible(p));
         !v.is_visible(c.plot) || v.visible_owning_city(c.plot) == Some(c.id)
@@ -43,7 +43,7 @@ fn observe_cities(v: &PlayerView<'_>, cities: &mut Vec<KnownCity>) {
     }
 }
 
-fn resistance(
+pub(super) fn resistance(
     v: &PlayerView<'_>,
     target: PlotId,
     memory: &[Sighting],
@@ -53,7 +53,7 @@ fn resistance(
         |owner, plot| owner != v.actor() && v.is_at_war(owner) && v.distance(plot, target) <= 3;
     let army = memory
         .iter()
-        .filter(|s| s.age <= 2 && nearby(s.owner, s.plot) && v.rules().unit(s.kind).is_combat())
+        .filter(|s| s.age <= 2 && nearby(s.owner, s.plot))
         .map(|s| strength(v, s))
         .sum::<i32>();
     // With no designated enemy, Operation::UpdateEnemyInfo adds one
@@ -80,11 +80,10 @@ pub(super) fn recruit(
     ops: &mut Vec<NpcOperation>,
     previous: &[NpcOperation],
     memory: &[Sighting],
-    cities: &mut Vec<KnownCity>,
+    cities: &[KnownCity],
     troops: &mut Vec<&Unit>,
     q: &mut SpatialQueries<'_>,
 ) {
-    observe_cities(v, cities);
     let mut openings = 10usize.saturating_sub(
         v.owned_cities()
             .filter_map(|(_, c)| {

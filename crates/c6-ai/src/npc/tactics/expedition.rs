@@ -4,6 +4,12 @@ use crate::npc::RaidPhase;
 use c6_rules::barbarians::RecruitTag;
 use c6_view::DeploymentRegion;
 
+#[derive(Clone, Copy)]
+enum Deployment {
+    Defense,
+    Raid(RaidPhase),
+}
+
 impl RaidPhase {
     /// Operation Move's InterUnitDistance clamps a solo unit's weapon range.
     fn spacing(self) -> u32 {
@@ -54,6 +60,48 @@ fn rendezvous(
 }
 
 impl MinorSeat {
+    // Simple City Defense sets Move To to the target city and AlwaysRunning.
+    // A guard in position does not cancel movement by the remaining members.
+    pub(super) fn deploy_defenders(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        reserved: &mut Vec<PlotId>,
+        influence: &mut Influence,
+    ) {
+        for op in &self.operations {
+            let crate::npc::NpcOperation::Relief {
+                home_plot, units, ..
+            } = op
+            else {
+                continue;
+            };
+            for domain in [Domain::Land, Domain::Sea] {
+                let members = units
+                    .iter()
+                    .copied()
+                    .filter(|&id| {
+                        v.own_unit(id).is_some_and(|u| {
+                            v.rules().unit(u.kind).domain == domain && u.plot != *home_plot
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                if !members.is_empty() {
+                    self.activation.plan_expedition(
+                        &mut self.routes,
+                        v,
+                        q,
+                        reserved,
+                        influence,
+                        &members,
+                        Deployment::Defense,
+                        *home_plot,
+                    );
+                }
+            }
+        }
+    }
+
     pub(in crate::npc) fn plan_expeditions(
         &mut self,
         v: &PlayerView<'_>,
@@ -178,7 +226,7 @@ impl MinorSeat {
                 reserved,
                 influence,
                 units,
-                phase,
+                Deployment::Raid(phase),
                 goal,
             );
         }
@@ -194,10 +242,20 @@ impl Activation {
         reserved: &mut Vec<PlotId>,
         influence: &mut Influence,
         members: &[UnitId],
-        phase: RaidPhase,
+        deployment: Deployment,
         goal: PlotId,
     ) {
-        let pair = if phase.assault() {
+        let (spacing, hostile, assault, pillaging) = match deployment {
+            Deployment::Defense => (1, false, false, false),
+            Deployment::Raid(phase) => (
+                phase.spacing(),
+                !(phase.rallying()
+                    || matches!(phase, RaidPhase::FreeApproach | RaidPhase::FreeAssault)),
+                phase.assault(),
+                matches!(phase, RaidPhase::Pillage { .. }),
+            ),
+        };
+        let pair = if assault {
             rendezvous(v, q, members)
         } else {
             None
@@ -222,10 +280,7 @@ impl Activation {
         let in_position = units
             .iter()
             .find(|u| !v.rules().unit(u.kind).flags.paradrop)
-            .is_some_and(|u| match phase {
-                RaidPhase::Pillage { .. } => v.distance(u.plot, goal) <= 3,
-                _ => false,
-            });
+            .is_some_and(|u| pillaging && v.distance(u.plot, goal) <= 3);
         for u in units {
             if u.movement.is_zero()
                 || !self.available(u.id)
@@ -256,12 +311,10 @@ impl Activation {
                     .into_iter()
                     .find_map(|mode| v.attack_range(u.id, mode))
                     .unwrap_or(0)
-                    .min(phase.spacing())
+                    .min(spacing)
             };
-            let occupied = !(phase.rallying()
-                || matches!(phase, RaidPhase::FreeApproach | RaidPhase::FreeAssault))
-                || reserved.contains(&goal)
-                || q.observed_stop(u.id, goal).is_none();
+            let occupied =
+                hostile || reserved.contains(&goal) || q.observed_stop(u.id, goal).is_none();
             let range = range.max(u32::from(occupied));
             // Planning::CanReach includes the current plot. Our spatial
             // reach omits it, but it needs the same region check as a move.

@@ -9,6 +9,7 @@ use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
+mod defense;
 mod retaliation;
 pub(super) use retaliation::KnownCity;
 
@@ -333,12 +334,7 @@ pub(super) fn plan(
     activation: &super::Activation,
     scratch: &mut SpatialScratch,
 ) {
-    let previous = if v.player().kind == PlayerKind::FreeCities {
-        std::mem::take(ops)
-    } else {
-        ops.clear();
-        Vec::new()
-    };
+    let previous = std::mem::take(ops);
     observe(v, memory, true);
     let mut homes: Vec<_> = v
         .owned_cities()
@@ -351,47 +347,61 @@ pub(super) fn plan(
     homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
     let mut troops: Vec<_> = v
         .owned_units()
-        .filter_map(|(_, u)| {
-            let d = v.rules().unit(u.kind);
-            (d.domain == Domain::Land
-                && d.is_combat()
-                && !u.embarked
-                && !u.movement.is_zero()
-                && activation.available(u.id))
-            .then_some(u)
-        })
+        .filter_map(|(_, u)| (!u.movement.is_zero() && activation.available(u.id)).then_some(u))
         .collect();
+    retaliation::observe_cities(v, defenses);
+    if v.player().kind == PlayerKind::CityState {
+        defense::allocate(
+            v,
+            &homes,
+            memory,
+            defenses,
+            &previous,
+            &mut troops,
+            ops,
+            &mut q,
+        );
+    }
+    troops.retain(|u| {
+        let d = v.rules().unit(u.kind);
+        d.domain == Domain::Land && d.is_combat() && !u.embarked
+    });
     if v.player().kind == PlayerKind::FreeCities {
         retaliation::recruit(v, ops, &previous, memory, defenses, &mut troops, &mut q);
-    }
-    for h in homes
-        .iter()
-        .filter(|h| h.threat.is_some() || h.defenders > 0)
-    {
-        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
-    }
-    for h in &homes {
-        let home_plot = h.city.plot;
-        let Some(threat) = h.threat else {
-            continue;
-        };
-        let units = troops
-            .extract_if(.., |u| {
-                homes
-                    .iter()
-                    .filter(|other| other.threat.is_some())
-                    .min_by_key(|other| v.distance(u.plot, other.city.plot))
-                    .is_some_and(|other| other.city.id == h.city.id)
-            })
-            .map(|u| u.id)
-            .collect::<Vec<_>>();
-        if !units.is_empty() {
-            ops.push(Relief {
-                home_plot,
-                threat,
-                units,
-            });
+        for h in homes
+            .iter()
+            .filter(|h| h.threat.is_some() || h.defenders > 0)
+        {
+            reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
         }
+        for h in &homes {
+            let home_plot = h.city.plot;
+            let Some(threat) = h.threat else {
+                continue;
+            };
+            let units = troops
+                .extract_if(.., |u| {
+                    homes
+                        .iter()
+                        .filter(|other| other.threat.is_some())
+                        .min_by_key(|other| v.distance(u.plot, other.city.plot))
+                        .is_some_and(|other| other.city.id == h.city.id)
+                })
+                .map(|u| u.id)
+                .collect::<Vec<_>>();
+            if !units.is_empty() {
+                ops.push(Relief {
+                    home_plot,
+                    threat,
+                    units,
+                });
+            }
+        }
+    }
+    for h in homes.iter().filter(|h| {
+        v.player().kind == PlayerKind::CityState && h.threat.is_none() && h.defenders > 0
+    }) {
+        reserve_garrison(v, h.city.plot, &mut troops, ops, &mut q);
     }
     for h in homes
         .iter()

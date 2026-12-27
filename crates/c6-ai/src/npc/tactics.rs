@@ -237,7 +237,7 @@ impl MinorSeat {
                     || refuge::tactical(v, u)
                     || matches!(
                         TacticalOrder::for_unit(v, &self.operations, unit),
-                        Some(TacticalOrder::Garrison { .. })
+                        Some(TacticalOrder::Garrison { .. } | TacticalOrder::Relief { .. })
                     ))
             {
                 self.activation.done.push(unit);
@@ -284,8 +284,9 @@ impl MinorSeat {
             travel,
         }) = self.activation.movement().orders.as_mut()?.pop()
         {
-            if v.player().kind == c6_state::PlayerKind::Barbarian
-                && TacticalOrder::for_unit(v, &[], unit).and_then(|o| o.key()) != assignment
+            if v.player().kind != c6_state::PlayerKind::FreeCities
+                && TacticalOrder::for_unit(v, &self.operations, unit).and_then(|o| o.key())
+                    != assignment
             {
                 self.activation.replan();
                 return None;
@@ -338,6 +339,8 @@ impl MinorSeat {
         let mut reserved = Vec::new();
         if v.player().kind == c6_state::PlayerKind::FreeCities {
             self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
+        } else if v.player().kind == c6_state::PlayerKind::CityState {
+            self.deploy_defenders(v, &mut q, &mut reserved, &mut targets.influence);
         }
         for (id, u) in v.owned_units() {
             let def = v.rules().unit(u.kind);
@@ -351,6 +354,11 @@ impl MinorSeat {
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
+            if v.player().kind == c6_state::PlayerKind::CityState
+                && matches!(order, Some(Relief { .. }))
+            {
+                continue;
+            }
             if matches!(
                 order,
                 Some(
@@ -434,6 +442,12 @@ impl MinorSeat {
             }
         }
         *scratch = q.into_scratch(None);
+        if v.player().kind == c6_state::PlayerKind::CityState {
+            for step in self.activation.steps() {
+                step.assignment =
+                    TacticalOrder::for_unit(v, &self.operations, step.unit).and_then(|o| o.key());
+            }
+        }
         self.finish_batch();
         None
     }

@@ -306,7 +306,9 @@ impl MinorSeat {
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
             if !def.is_combat()
-                || minor && !refuge::tactical(v, u)
+                || minor
+                    && !refuge::tactical(v, u)
+                    && !matches!(order, Some(Relief { .. } | Garrison { .. }))
                 || matches!(
                     order,
                     Some(EscortCaptive { .. } | Scout { .. } | RaidCity { .. })
