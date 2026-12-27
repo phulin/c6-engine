@@ -132,7 +132,8 @@ impl MatchRunner {
         }
     }
 
-    /// Run until game finishes or `max_turns` is reached.
+    /// Play through `max_turns` or until the game finishes. At the calendar
+    /// limit this includes any Congress votes needed for adjudication.
     pub fn run_until(&mut self, max_turns: u32) -> Result<MatchStats, CommandError> {
         self.run_until_observed(max_turns, |_, _, _, _| {})
     }
@@ -148,7 +149,20 @@ impl MatchRunner {
         let mut safety_per_turn = 0u32;
         let mut last_turn_actor = (self.sim.state().turn(), self.sim.state().active_player());
 
-        while self.sim.state().phase() != Phase::Finished && self.sim.state().turn() <= max_turns {
+        while self.sim.state().phase() != Phase::Finished {
+            let state = self.sim.state();
+            // Turn-start victories wait for the final inter-round ballot.
+            // Earlier checkpoints and extended play keep their usual cutoff.
+            if state.turn() > max_turns {
+                let end = u64::from(max_turns) + 1;
+                if u64::from(state.turn()) != end
+                    || state.end_turn() != Some(end)
+                    || state.victory().is_some()
+                    || state.congress().agenda.is_empty()
+                {
+                    break;
+                }
+            }
             let actor = self.sim.state().active_player();
             let turn = self.sim.state().turn();
             if (turn, actor) != last_turn_actor {

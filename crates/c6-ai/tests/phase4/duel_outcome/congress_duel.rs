@@ -157,7 +157,12 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
         agenda[0],
         Issue::Sovereignty | Issue::TradeTreaty
     ));
-    let mut sim = restore(&s);
+    // This inter-round ballot is a normal checkpoint, not the end of
+    // the calendar. The driver must leave both delegations untouched.
+    let mut checkpoint = c6_ai::stock_heuristic_runner(restore(&s));
+    assert_eq!(checkpoint.run_until(150).unwrap().commands_executed, 0);
+    assert_eq!(checkpoint.sim.state(), &s);
+    let mut sim = checkpoint.sim;
     for actor in [A, B] {
         for issue in &agenda {
             assert!(!sim.state().has_city_state_bonus(A, minor));
@@ -166,6 +171,25 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
         }
     }
     assert!(sim.state().has_city_state_bonus(A, minor));
+}
+
+// Both delegations vote as in the manual replay below.
+struct Delegation(PlayerId);
+
+impl c6_ai::Policy for Delegation {
+    fn choose_command(&mut self, view: &PlayerView<'_>, _: &mut c6_core::Rng) -> Command {
+        let Some(Obligation::Vote(issue)) = view.iter_obligations().next() else {
+            panic!("unexpected activation before adjudication");
+        };
+        ballot(
+            if issue == Issue::DiplomaticVictory {
+                Target::Player(self.0)
+            } else {
+                view.congress_targets(issue)[0]
+            },
+            true,
+        )
+    }
 }
 
 #[test]
@@ -209,6 +233,16 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         assert_eq!(sim.state().turn(), 501);
         let agenda = sim.state().congress().agenda.clone();
         assert_eq!(agenda[2], Issue::DiplomaticVictory);
+        let mut runner = c6_ai::MatchRunner::new(
+            restore(sim.state()),
+            vec![
+                Box::new(Delegation(supported)),
+                Box::new(Delegation(supported)),
+            ],
+        );
+        assert_eq!(runner.run_until(499).unwrap().commands_executed, 0);
+        let adjudicated = runner.run_until(500).unwrap();
+        assert_eq!(adjudicated.commands_executed, 2 * agenda.len() as u64);
         for actor in [A, B] {
             for &issue in &agenda {
                 let target = if issue == Issue::DiplomaticVictory {
@@ -253,6 +287,8 @@ fn the_final_congress_finishes_before_turn_501_scores_or_checks_diplomacy() {
         }
         let result = sim.state().victory().unwrap();
         assert_eq!((result.winner, result.kind), expected);
+        assert_eq!(adjudicated.victory, Some(result));
+        assert_eq!(runner.sim.state(), sim.state());
         assert_eq!(points(&sim, supported), 20);
         assert_eq!(sim.state().players().get(A).unwrap().score_turn, Some(501));
         assert_eq!(sim.state().players().get(B).unwrap().score_turn, Some(500));

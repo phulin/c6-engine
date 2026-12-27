@@ -699,3 +699,6 @@ fn qin_converts_rome() {
     }
     panic!("conversion campaign stalled");
 }
+
+#[path = "duel_prophets/score_campaign.rs"]
+mod score_campaign;
