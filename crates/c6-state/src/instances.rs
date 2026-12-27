@@ -26,7 +26,9 @@ pub(crate) struct Instances {
     slots: Vec<Slot>,
     vacancies: Vec<usize>,
     away: Vec<u16>,
-    cities: Vec<CityId>,
+    // Each city allocation advances the owner's serial, including acquisitions.
+    city_serial: u16,
+    cities: Vec<(CityId, u16)>,
     vacant_cities: Vec<usize>,
     districts: Vec<DistrictId>,
     vacant_districts: Vec<usize>,
@@ -102,17 +104,34 @@ impl Player {
         self.instances
             .cities
             .iter()
-            .copied()
-            .filter(|id| id.is_some())
+            .filter_map(|&(id, _)| id.is_some().then_some(id))
+    }
+
+    /// XP2's city ID omits the owner. Only compare across players for
+    /// mechanics that explicitly use GetID instead of GetComponentID.
+    pub fn city_with_same_local_id(&self, owner: &Player, city: CityId) -> Option<CityId> {
+        if city.is_none() {
+            return None;
+        }
+        let (slot, &(_, serial)) = owner
+            .instances
+            .cities
+            .iter()
+            .enumerate()
+            .find(|(_, (id, _))| *id == city)?;
+        let &(candidate, other_serial) = self.instances.cities.get(slot)?;
+        (candidate.is_some() && serial == other_serial).then_some(candidate)
     }
 
     pub(crate) fn attach_city(&mut self, id: CityId) {
         self.cities.push(id);
         let list = &mut self.instances;
+        list.city_serial = list.city_serial.wrapping_add(1);
+        let entry = (id, list.city_serial);
         if let Some(i) = list.vacant_cities.pop() {
-            list.cities[i] = id;
+            list.cities[i] = entry;
         } else {
-            list.cities.push(id);
+            list.cities.push(entry);
         }
     }
 
@@ -122,9 +141,9 @@ impl Player {
         let i = list
             .cities
             .iter()
-            .position(|&c| c == id)
+            .position(|&(c, _)| c == id)
             .expect("owned city");
-        list.cities[i] = CityId::NONE;
+        list.cities[i] = (CityId::NONE, 0);
         list.vacant_cities.push(i);
     }
 

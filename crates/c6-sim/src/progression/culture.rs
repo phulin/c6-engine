@@ -53,10 +53,14 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
     total.records.percent = record.then_some(percent);
     let mut parks = Vec::new();
     let mut wonders = Vec::new();
+    // GetHolyCity resolves the founder's coordinates under the current
+    // owner. GetReligiousTourism and RecordTourismFromDistricts compare
+    // just the resulting local ID, even across different owners.
     let holy_city = player
         .religion
         .and_then(|id| s.religions().get(id))
-        .map(|rel| rel.holy_city);
+        .and_then(|rel| s.cities().get(rel.holy_city))
+        .and_then(|city| player.city_with_same_local_id(s.players().get(city.owner)?, city.id));
     // Accumulate empire-wide lists once, keyed by host city.
     let mut by_city = Vec::new();
     let add = |by_city: &mut Vec<i32>, city: c6_core::CityId, amount: i32| {

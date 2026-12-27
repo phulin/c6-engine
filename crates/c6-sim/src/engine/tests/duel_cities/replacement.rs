@@ -18,6 +18,7 @@ fn ready(mut state: GameState) -> Simulator {
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
+mod collections;
 mod grants;
 mod handover;
 mod improvement_control;

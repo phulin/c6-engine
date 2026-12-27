@@ -203,9 +203,11 @@ pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
         return false;
     };
     match rules.building(building).collection {
-        Collection::Dedicated(WorkKind::Artifact) => super::archaeology::themed(city, building),
+        Collection::Dedicated(WorkKind::Artifact) => {
+            all_rows_full(rules, city, venue) && super::archaeology::themed(city, building)
+        }
         Collection::Dedicated(WorkKind::Art) => {
-            if !full(rules, city, venue) {
+            if !all_rows_full(rules, city, venue) {
                 return false;
             }
             let mut form = None;
@@ -213,7 +215,16 @@ pub fn themed(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
                 let Some(subtype) = art(work) else {
                     return false;
                 };
-                if form.is_some_and(|f| f != subtype) || duplicate_artist(rules, city, work, None) {
+                // Unlike the reduced yield for duplicate artists within a
+                // row, manual theming compares every row of the building.
+                if form.is_some_and(|f| f != subtype)
+                    || city.works.iter().any(|other| {
+                        other.slot.venue == venue
+                            && other.slot.index < work.slot.index
+                            && other.authorship.map(|a| a.id.person)
+                                == work.authorship.map(|a| a.id.person)
+                    })
+                {
                     return false;
                 }
                 form = Some(subtype);
@@ -259,9 +270,22 @@ pub(crate) fn inspire_if_themed(r: &CompiledRules, w: &mut WorldMut<'_>, slot: S
     }
 }
 
+fn all_rows_full(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
+    let rows = city.venues.iter().filter(|&&v| v == venue).count().max(1);
+    let size = usize::from(capacity(rules, city, venue));
+    size != 0 && city.works.iter().filter(|w| w.slot.venue == venue).count() == size * rows
+}
+
 fn full(rules: &CompiledRules, city: &City, venue: Venue) -> bool {
-    city.works.iter().filter(|w| w.slot.venue == venue).count()
-        == capacity(rules, city, venue) as usize
+    // Directed moves and automatic theming inspect the first collection row.
+    let size = capacity(rules, city, venue);
+    size != 0
+        && city
+            .works
+            .iter()
+            .filter(|w| w.slot.venue == venue && w.slot.index < size)
+            .count()
+            == usize::from(size)
 }
 
 pub(super) fn automatic_theme(
@@ -332,7 +356,12 @@ fn output_with_theme(
             scale += relic.both;
         }
         if automatic(work.slot.venue) || themed(rules, city, work.slot.venue) {
-            y += y;
+            // GetBuildingYieldFromGreatWorks doubles the running yield
+            // after each themed row. Tourism scales only once per work.
+            let size = capacity(rules, city, venue).max(1);
+            for _ in i32::from(work.slot.index / size)..rows.max(1) {
+                y += y;
+            }
             scale += 100;
         } else if work.kind == WorkKind::Art && duplicate_artist(rules, city, work, None) {
             // Non-unique artist yields use the venue's first slot definition.
@@ -549,6 +578,9 @@ pub fn validate(
         Order::Move { from, to } => {
             let source = owned(from)?;
             let dest = owned(to)?;
+            if from.index >= capacity(rules, source, from.venue) {
+                return Err("unavailable source slot");
+            }
             let work = at(state, from).ok_or("no work here")?;
             if work.kind == WorkKind::Artifact
                 && (!full(rules, source, from.venue) || !full(rules, dest, to.venue))

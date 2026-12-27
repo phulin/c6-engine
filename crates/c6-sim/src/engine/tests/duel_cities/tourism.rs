@@ -12,7 +12,7 @@ use c6_state::{
     works::{Venue, Work},
 };
 
-fn checkpoint(s: &GameState) -> Simulator {
+pub(super) fn checkpoint(s: &GameState) -> Simulator {
     let state: GameState = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
     assert_eq!(s, &state);
     Simulator::from_snapshot(state).with_runtime_verification(true)
