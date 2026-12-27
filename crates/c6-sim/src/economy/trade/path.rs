@@ -174,11 +174,7 @@ impl<'a> Search<'a> {
             self.result.clear();
             self.result.extend_from_slice(path);
         } else {
-            self.fresh(destination, start, dest.plot)?;
-            if let Some(reverse) = self.state.trade_itinerary(destination, self.origin) {
-                self.result.clear();
-                self.result.extend(reverse.iter().rev().copied());
-            }
+            self.new_route(destination, start, dest.plot)?;
         }
         Ok(())
     }
@@ -357,6 +353,28 @@ impl<'a> Search<'a> {
             links.build(self.rules, b, sources, None, terrain, |p| self.revealed(p));
         }
         links
+    }
+
+    /// HasNewPath is a fresh movement test in the sender's direction.
+    /// Only after passing that test does FindNewPath prefer the reverse
+    /// edge. A planner may use that edge only when it can inspect it all.
+    pub(super) fn new_route(
+        &mut self,
+        destination: CityId,
+        start: PlotId,
+        goal: PlotId,
+    ) -> Result<(), &'static str> {
+        self.fresh(destination, start, goal)?;
+        if let Some(reverse) = self.state.trade_itinerary(destination, self.origin)
+            && (self.posts.is_none()
+                || reverse
+                    .iter()
+                    .all(|p| self.player.visible.contains(p.index())))
+        {
+            self.result.clear();
+            self.result.extend(reverse.iter().rev().copied());
+        }
+        Ok(())
     }
 
     pub(super) fn trace(

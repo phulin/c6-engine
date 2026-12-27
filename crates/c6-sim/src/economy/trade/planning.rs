@@ -38,7 +38,7 @@ pub fn observed_path(
     origin != destination
         && path::Search::new(rules, state, orig.owner, origin)
             .observed(posts)
-            .trace(destination, orig.plot, dest.plot)
+            .fresh(destination, orig.plot, dest.plot)
             .is_ok()
 }
 
@@ -167,12 +167,16 @@ impl ForeignMarket {
         if !player.discovered.contains(self.plot.index()) {
             return None;
         }
-        let prior = prior
-            .filter(|i| i.matches(state, orig.owner, self.origin, self.destination, self.plot));
         let active = state
             .trade_routes()
             .iter()
             .any(|(_, r)| r.origin == self.origin && r.destination == self.destination);
+        // Dispatch makes the last proposed itinerary a forward edge.
+        // Before dispatch a proposal alone cannot bypass HasNewPath.
+        let prior = prior.filter(|i| {
+            (i.forward || active)
+                && i.matches_market(state, orig.owner, self.origin, self.destination, self.plot)
+        });
         let refresh = !active
             && player.units.iter().any(|&id| {
                 state.units().get(id).is_some_and(|u| {
@@ -188,19 +192,28 @@ impl ForeignMarket {
             .contains(self.plot.index())
             .then(|| visible_path(state, player, self.origin, self.destination))
             .flatten();
-        let established = active || refresh || prior.is_some() || forward.is_some();
-        let path = if let Some(path) = forward {
-            path.to_vec()
-        } else if prior.is_none() || refresh {
+        let (path, established) = if let Some(path) = forward {
+            (path.to_vec(), true)
+        } else if let Some(previous) = prior.filter(|_| !refresh) {
+            (previous.plots.clone(), true)
+        } else {
             let mut search =
                 path::Search::new(rules, state, orig.owner, self.origin).observed(posts);
-            let fresh = search
-                .fresh(self.destination, orig.plot, self.plot)
-                .ok()
-                .map(|()| search.path());
-            fresh.or_else(|| prior.map(|i| i.plots.clone()))?
-        } else {
-            prior?.plots.clone()
+            // Idle graph updates use a fresh path, never a reverse edge.
+            // A visible forward edge would already have won above. In fog
+            // keep the observed refresh, including on a failed update.
+            let result = if prior.is_some() || active {
+                search.fresh(self.destination, orig.plot, self.plot)
+            } else {
+                search.new_route(self.destination, orig.plot, self.plot)
+            };
+            if result.is_ok() {
+                let path = search.path();
+                let surveyed = path.iter().all(|p| player.visible.contains(p.index()));
+                (path, active || (refresh && !surveyed))
+            } else {
+                (prior?.plots.clone(), true)
+            }
         };
         let connected_by_road = !international
             && established
@@ -227,7 +240,9 @@ impl ForeignMarket {
             received: received.hundredths(),
             received_q8: received,
             connected_by_road,
-            corridor: established.then_some(ObservedItinerary {
+            corridor: (established || refresh).then_some(ObservedItinerary {
+                forward: established,
+                partner: self.received.owner,
                 actor: orig.owner,
                 origin: self.origin,
                 destination: self.destination,
@@ -237,10 +252,12 @@ impl ForeignMarket {
     }
 }
 
-/// A directed itinerary observed at an idle Trader activation. As on
-/// the physical graph, a failed refresh leaves the previous path intact.
+/// A proposed corridor can be repriced after dispatch. Only a forward
+/// edge survives a failed refresh or counts for road connectivity.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ObservedItinerary {
+    forward: bool,
+    partner: PlayerId,
     actor: PlayerId,
     origin: CityId,
     destination: CityId,
@@ -256,6 +273,17 @@ impl ObservedItinerary {
         destination: CityId,
         plot: PlotId,
     ) -> bool {
+        self.forward && self.matches_market(state, actor, origin, destination, plot)
+    }
+
+    fn matches_market(
+        &self,
+        state: &GameState,
+        actor: PlayerId,
+        origin: CityId,
+        destination: CityId,
+        plot: PlotId,
+    ) -> bool {
         actor == self.actor
             && origin == self.origin
             && self.destination == destination
@@ -264,10 +292,18 @@ impl ObservedItinerary {
                 .cities()
                 .get(origin)
                 .is_some_and(|c| c.owner == actor && Some(&c.plot) == self.plots.first())
-            && state
-                .players()
-                .get(actor)
-                .is_some_and(|p| self.plots.iter().all(|i| p.discovered.contains(i.index())))
+            && state.players().get(actor).is_some_and(|p| {
+                self.plots.iter().all(|i| p.discovered.contains(i.index()))
+                    && if p.visible.contains(plot.index()) || p.cities.contains(&destination) {
+                        state
+                            .cities()
+                            .get(destination)
+                            .is_some_and(|c| c.owner == self.partner && c.plot == plot)
+                    } else {
+                        let m = p.remembered[plot.index()];
+                        m.district_city == Some(destination) && m.owner() == Some(self.partner)
+                    }
+            })
     }
 }
 
