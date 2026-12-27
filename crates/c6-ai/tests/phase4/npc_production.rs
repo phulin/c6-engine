@@ -589,3 +589,62 @@ fn city_state_planners_reserve_the_category_district_on_a_legal_site() {
         }
     }
 }
+
+#[test]
+fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() {
+    let (r, i) = stock_rules();
+    for (identity, should_repair) in [(CityState::Geneva, true), (CityState::Jerusalem, false)] {
+        let (mut sim, city) = minor(|w, city| {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind: i.campus,
+                    plot: plot(12),
+                },
+            );
+            let d = w.state().board().district(plot(12)).unwrap();
+            w.edit_district(d, |d| d.pillaged = true);
+            spawn(w, C, i.builder, 11);
+            let mut p = w.player_mut(C).unwrap();
+            p.set_city_state(Some(identity));
+            p.insert_tech(i.writing);
+        });
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        let d = view.own_district_at(plot(12)).unwrap();
+        let repair = ProductionItem::RepairDistrict(d.id);
+        assert!(view.production_cost(city, repair).is_some());
+        assert_eq!(
+            view.research_and_production().1[0]
+                .district_capacity()
+                .available(),
+            0
+        );
+        let mut driver = NpcDriver::new();
+        let command = next(&sim, &mut driver);
+        let requests = driver.state().seats[C.index()]
+            .development
+            .district_goals(&view);
+        assert_eq!(
+            requests
+                .iter()
+                .any(|&(kind, site, _)| kind == i.campus && site == plot(12)),
+            should_repair
+        );
+        assert_eq!(
+            command == Command::City(CityOrder::SetProduction { city, item: repair }),
+            should_repair,
+            "{command:?}"
+        );
+        sim.execute(C, command).unwrap();
+        let bytes = bincode::serialize(driver.state()).unwrap();
+        let mut cold = NpcDriver::from_state(bincode::deserialize(&bytes).unwrap());
+        let copy = Simulator::from_snapshot(sim.snapshot());
+        let resumed = next(&copy, &mut cold);
+        assert_eq!(resumed, next(&sim, &mut driver));
+        assert_eq!(cold.state(), driver.state());
+    }
+}

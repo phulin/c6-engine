@@ -14,6 +14,7 @@ use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, 
 pub use cost::*;
 
 pub(super) mod buildings;
+pub use buildings::forecast_building;
 mod training;
 pub use training::trainable_unit_type;
 
@@ -83,15 +84,16 @@ pub(super) fn check_item(
             }
             Ok(())
         }
-        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => buildings::check(
-            rules,
-            state,
-            city,
-            player,
-            kind,
-            matches!(item, ProductionItem::RepairBuilding(_)),
-            has_building,
-        ),
+        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => {
+            buildings::check::<false>(
+                rules,
+                state,
+                city,
+                player,
+                kind,
+                matches!(item, ProductionItem::RepairBuilding(_)),
+            )
+        }
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
             training::check(rules, state, city, player, item, check, has_building)
         }

@@ -99,6 +99,7 @@ pub struct MinorSeat {
 pub struct Contracts {
     workers: Vec<tactics::workers::Contract>,
     districts: Vec<production::DistrictGoal>,
+    orders: Vec<production::OrderGoal>,
 }
 
 #[derive(Debug, Default)]

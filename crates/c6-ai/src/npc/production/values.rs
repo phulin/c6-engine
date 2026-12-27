@@ -1,12 +1,16 @@
 //! Production values use Q8. Keep the production delay distinct from the
 //! prerequisite lookahead.
+mod buildings;
 mod effects;
 use super::*;
+pub(super) use buildings::BuildingBids;
 use c6_core::{BuildingKind, DistrictKind, ProjectKind};
+#[cfg(test)]
+pub(super) use effects::tests::with_city;
 
 use crate::npc::development::Research;
 pub(in crate::npc) struct Evaluation<'a> {
-    v: &'a PlayerView<'a>,
+    pub(super) v: &'a PlayerView<'a>,
     c: &'a City,
     pub(super) military: Military,
     pub(in crate::npc) forecast: c6_view::ProductionForecast<'a>,
@@ -58,16 +62,6 @@ impl<'a> Evaluation<'a> {
                 .prereq_tech
                 .map_or(0, |t| research.tech(self.v, t))
                 .max(d.prereq_civic.map_or(0, |c| research.civic(self.v, c)));
-        }
-        if matches!(
-            item,
-            ProductionItem::Building(_) | ProductionItem::RepairBuilding(_)
-        ) && self
-            .c
-            .active_order()
-            .is_some_and(|q| !q.item.shares_progress(item))
-        {
-            turns += 10;
         }
         (turns < self.horizon).then_some(turns)
     }
@@ -143,14 +137,6 @@ impl<'a> Evaluation<'a> {
             self.military.unit_income(self.v, self.c, u)?
         };
         Some(self.stream(income, turn))
-    }
-
-    pub fn building(&self, k: BuildingKind, item: ProductionItem) -> Option<i32> {
-        Some(self.building_at(
-            k,
-            self.delay(item)?,
-            matches!(item, ProductionItem::RepairBuilding(_)),
-        ))
     }
 
     fn building_at(&self, k: BuildingKind, turn: i32, repair: bool) -> i32 {
@@ -361,17 +347,14 @@ impl<'a> Evaluation<'a> {
         Some(extra as i32 + 1)
     }
 
-    pub fn district(
+    pub(super) fn district(
         &self,
         kind: DistrictKind,
         plot: PlotId,
         item: ProductionItem,
-        favored: bool,
+        scoring: DistrictScoring<'_>,
     ) -> Option<i32> {
         let def = self.v.rules().district(kind);
-        if self.military.defensive && !def.defensible {
-            return None;
-        }
         let turn = self.delay(item)?;
         let tile = self.v.remembered_plot(plot)?;
         if def.coastal_only && tile.feature == c6_rules::Feature::Lake {
@@ -414,14 +397,38 @@ impl<'a> Evaluation<'a> {
         } else {
             v.improvement_horizon(plot, self.horizon)?
         };
+        let finalize = |mut pv: i32| {
+            if matches!(item, ProductionItem::RepairDistrict(_)) {
+                if self.c.plot == plot {
+                    pv += 50_000 * 256;
+                }
+                pv *= 2;
+            }
+            if scoring.favored == Some(kind) {
+                pv = pv * 3 / 2;
+            }
+            // Building bids are attributed after CityPlotEvaluation
+            // applies the repair and preference factors to the site.
+            if pv > 0 {
+                let bonus = scoring.buildings.districts[kind.index()];
+                if bonus > 0 && plot == self.c.plot {
+                    pv = 0;
+                }
+                pv += bonus;
+            }
+            pv
+        };
         if end <= turn {
-            return Some(pv);
+            return Some(finalize(pv));
         }
         let chron = self.v.player().era as i32 + 1;
         // GrandStrategic::PseudoYieldBonus adds half the era chronology
         // before ValueManager applies its open-capacity and repair bonuses.
         let base = 4 * 256 + 2 * 256 * chron;
-        let mut income = base + base * chron / 2;
+        let mut income = base;
+        if !def.specialty || scoring.open_slot {
+            income += base * chron / 2;
+        }
         if tile.district_kind == kind {
             income += base * chron;
         }
@@ -479,13 +486,7 @@ impl<'a> Evaluation<'a> {
             );
         }
         pv += self.formation_value(&def.modifiers);
-        if matches!(item, ProductionItem::RepairDistrict(_)) {
-            if self.c.plot == plot {
-                pv += 50_000 * 256;
-            }
-            pv *= 2;
-        }
-        Some(if favored { pv * 3 / 2 } else { pv })
+        Some(finalize(pv))
     }
 
     pub fn project(&self, k: ProjectKind) -> Option<i32> {

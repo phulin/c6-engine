@@ -274,7 +274,7 @@ impl Evaluation<'_> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use c6_core::{PlayerId, UnitId};
     use c6_rules::{Terrain, stock_rules};
@@ -284,7 +284,7 @@ mod tests {
     fn fixture(test: impl FnOnce(&Evaluation<'_>)) {
         with_city(|_, _, _| {}, test);
     }
-    fn with_city(
+    pub(in crate::npc::production) fn with_city(
         setup: impl FnOnce(&mut c6_state::WorldMut<'_>, PlayerId, CityId),
         test: impl FnOnce(&Evaluation<'_>),
     ) {
@@ -654,7 +654,15 @@ mod tests {
                     })
                     .unwrap();
                 let item = ProductionItem::District { kind, plot };
-                let current = eval.district(kind, plot, item, false).unwrap();
+                let buildings = BuildingBids::new(eval);
+                let current = eval
+                    .district(
+                        kind,
+                        plot,
+                        item,
+                        DistrictScoring::new(eval.forecast, v, &buildings),
+                    )
+                    .unwrap();
                 contracts.districts.push(DistrictGoal {
                     city,
                     kind,
@@ -664,7 +672,7 @@ mod tests {
                     waited: 0,
                 });
                 assert_eq!(
-                    contracts.district_request(v, city, eval),
+                    contracts.district_request(v, city, eval, &buildings),
                     Some((current, item))
                 );
                 assert_eq!(contracts.districts[0].value, current);
@@ -672,7 +680,7 @@ mod tests {
                 let mut restored: Contracts =
                     bincode::deserialize(&bincode::serialize(&contracts).unwrap()).unwrap();
                 assert_eq!(
-                    restored.district_request(v, city, eval),
+                    restored.district_request(v, city, eval, &buildings),
                     Some((current + 1, item))
                 );
                 assert_eq!(restored, contracts);

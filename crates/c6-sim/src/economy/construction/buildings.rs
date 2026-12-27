@@ -18,14 +18,32 @@ fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<P
         .map(|d| d.plot)
 }
 
-pub(super) fn check(
+/// CanConstruct reports delayed prerequisites separately from a permanent
+/// failure. A preview never authorizes queueing or purchasing.
+pub fn forecast_building(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    kind: BuildingKind,
+) -> Option<ProductionItem> {
+    let player = state.players().get(city.owner)?;
+    rules.buildings.get(kind.index())?;
+    let repair = city.has_building(kind);
+    check::<true>(rules, state, city, player, kind, repair).ok()?;
+    Some(if repair {
+        ProductionItem::RepairBuilding(kind)
+    } else {
+        ProductionItem::Building(kind)
+    })
+}
+
+pub(super) fn check<const FORECAST: bool>(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     kind: BuildingKind,
     repair: bool,
-    has_building: impl Fn(c6_core::BuildingKind) -> bool,
 ) -> Result<(), &'static str> {
     let def = rules
         .buildings
@@ -44,35 +62,49 @@ pub(super) fn check(
     if def.unique && !player.unique_buildings.contains(kind.index()) {
         return Err("unique building unavailable");
     }
-    if def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
-        return Err("missing prerequisite technology");
-    }
-    if def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
-        return Err("missing prerequisite civic");
-    }
-    if def
-        .prereq_building
-        .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
-        && super::super::defenses::damage(state, city) > 0
-    {
-        return Err("damaged outer defenses");
-    }
-    let plot = host(rules, state, city, kind).ok_or("missing required district")?;
-    if state
-        .board()
-        .district(plot)
-        .and_then(|id| state.districts().get(id))
-        .is_none_or(|d| d.pillaged)
-        || state.fallout(plot) > 0
-        || state.board().is_flooded(plot)
-        || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
-    {
-        return Err("required district unavailable");
-    }
-    if def.prereq_building.is_some_and(|b| {
-        !has_building(b) && !def.alternative_prereqs.iter().copied().any(has_building)
-    }) {
-        return Err("missing prerequisite building");
+    if FORECAST {
+        // Outer defenses are a hard prerequisite even during lookahead.
+        if def
+            .prereq_building
+            .is_some_and(|b| rules.building(b).outer_defense_hp > 0 && !city.has_building(b))
+        {
+            return Err("missing outer defenses");
+        }
+    } else {
+        let has_building = |b| {
+            city.has_operating_building(b)
+                || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
+        };
+        if def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
+            return Err("missing prerequisite technology");
+        }
+        if def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
+            return Err("missing prerequisite civic");
+        }
+        if def
+            .prereq_building
+            .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
+            && super::super::defenses::damage(state, city) > 0
+        {
+            return Err("damaged outer defenses");
+        }
+        let plot = host(rules, state, city, kind).ok_or("missing required district")?;
+        if state
+            .board()
+            .district(plot)
+            .and_then(|id| state.districts().get(id))
+            .is_none_or(|d| d.pillaged)
+            || state.fallout(plot) > 0
+            || state.board().is_flooded(plot)
+            || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
+        {
+            return Err("required district unavailable");
+        }
+        if def.prereq_building.is_some_and(|b| {
+            !has_building(b) && !def.alternative_prereqs.iter().copied().any(has_building)
+        }) {
+            return Err("missing prerequisite building");
+        }
     }
     // CanConstruct exits here on an existing, repairable building. A
     // changed religion or lower government tier cannot prevent repair.

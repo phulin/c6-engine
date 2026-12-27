@@ -61,7 +61,7 @@ fn building_factor(
 
 fn zoning_plot(state: &GameState, item: ProductionItem) -> Option<PlotId> {
     match item {
-        ProductionItem::District { plot, .. } => Some(plot),
+        ProductionItem::District { plot, .. } => plot.into_option(),
         ProductionItem::RepairDistrict(id) => state.districts().get(id).map(|d| d.plot),
         _ => None,
     }
@@ -209,7 +209,9 @@ pub fn production_turns_with_bonus(
         .or_else(|| {
             let site = match item {
                 ProductionItem::District { kind, plot } => {
-                    let site = state.districts().get(state.board().district(plot)?)?;
+                    let site = state
+                        .districts()
+                        .get(state.board().district(plot.into_option()?)?)?;
                     if site.kind != kind {
                         return None;
                     }

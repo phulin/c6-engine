@@ -575,7 +575,7 @@ pub fn predicate_matches(
                     Predicate::ProducingNearRiver,
                     c6_state::ProductionItem::District { plot, .. }
                     | c6_state::ProductionItem::Wonder { plot, .. },
-                ) => state.board().has_any_river(plot),
+                ) => plot.is_some() && state.board().has_any_river(plot),
                 (
                     Predicate::WonderEraBetween(a, b),
                     c6_state::ProductionItem::Wonder { kind, .. },

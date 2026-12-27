@@ -76,6 +76,50 @@ pub fn district_limit_allows(
         .any(|&id| state.districts().get(id).is_some_and(|d| d.kind == kind))
 }
 
+/// Population-limited zoning. A placed district reserves a slot even
+/// while unfinished, suspended or pillaged. An unplaced queue entry does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DistrictCapacity {
+    pub used: usize,
+    pub limit: usize,
+}
+impl DistrictCapacity {
+    pub fn available(self) -> usize {
+        self.limit.saturating_sub(self.used)
+    }
+}
+
+pub fn district_capacity(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+) -> DistrictCapacity {
+    let extra = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::DistrictCapacity,
+        &EvalContext::for_city(city.owner, city.id),
+    );
+    let cap = usize::from(city.population).div_ceil(3)
+        + extra.max(0) as usize
+        + usize::from(city.engineers.districts);
+    let existing = city
+        .districts
+        .iter()
+        .filter(|&&did| {
+            state
+                .districts()
+                .get(did)
+                .is_some_and(|d| rules.district(d.kind).specialty)
+        })
+        .count();
+    DistrictCapacity {
+        used: existing,
+        limit: cap,
+    }
+}
+
 pub(super) fn district(
     rules: &CompiledRules,
     state: &GameState,
@@ -138,31 +182,12 @@ pub(super) fn district(
         return Err("one district of this kind per empire");
     }
     if def.specialty {
-        let extra = modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::City,
-            Channel::DistrictCapacity,
-            &EvalContext::for_city(city.owner, city_id),
-        );
-        let cap = 1
-            + (city.population.saturating_sub(1) as usize) / 3
-            + extra.max(0) as usize
-            + usize::from(city.engineers.districts);
-        let existing = city
-            .districts
-            .iter()
-            .filter(|&&did| {
-                state
-                    .districts()
-                    .get(did)
-                    .is_some_and(|d| rules.district(d.kind).specialty)
-            })
-            .count();
+        let capacity = district_capacity(rules, state, city);
         // Internal CanZone has an additional population fallback for
         // queued items when district capacity has fallen since submission.
-        if existing >= cap
-            && (check != OrderCheck::Front || usize::from(city.population) < 3 * (existing + 1))
+        if capacity.available() == 0
+            && (check != OrderCheck::Front
+                || usize::from(city.population) < 3 * (capacity.used + 1))
         {
             return Err("city at specialty district capacity");
         }

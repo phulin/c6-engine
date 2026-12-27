@@ -1,0 +1,253 @@
+//! CityPlotEvaluation calculates a center bid even for a building whose
+//! prerequisites have yet to be met. CityBuild then distributes positive
+//! bids to prerequisite districts and buildings in collection order.
+use super::*;
+use c6_rules::BuildingDef;
+
+const SWITCH_DELAY: i32 = 10;
+
+pub(in crate::npc::production) struct BuildingBids {
+    buildings: Vec<Option<i32>>,
+    pub(in crate::npc::production) districts: Vec<i32>,
+}
+
+fn prerequisites(def: &BuildingDef) -> impl Iterator<Item = BuildingKind> + '_ {
+    def.prereq_building
+        .into_iter()
+        .chain(def.alternative_prereqs.iter().copied())
+}
+
+impl BuildingBids {
+    pub(in crate::npc::production) fn score(&self, k: BuildingKind) -> Option<i32> {
+        self.buildings.get(k.index()).copied().flatten()
+    }
+
+    pub(in crate::npc::production) fn new(eval: &Evaluation<'_>) -> Self {
+        let r = eval.v.rules();
+        let c = eval.c;
+        let mut result = Self {
+            buildings: vec![None; r.buildings.len()],
+            districts: vec![0; r.districts.len()],
+        };
+        let mut considered = Vec::new();
+        for b in &r.buildings {
+            if let Some(item) = eval.forecast.prospective_building(b.kind)
+                && let Some(turn) = eval.building_delay(b, item)
+            {
+                result.buildings[b.kind.index()] = Some(eval.building_at(
+                    b.kind,
+                    turn,
+                    matches!(item, ProductionItem::RepairBuilding(_)),
+                ));
+                considered.push(b);
+            }
+        }
+        considered.sort_unstable_by_key(|b| b.collection_index);
+        for b in &considered {
+            let value = result.score(b.kind).unwrap();
+            if value > 0
+                && !b.excludes.iter().any(|&k| {
+                    c.has_building(k) || r.building(k).collection_index < b.collection_index
+                })
+                && !eval.operating_host(b.district)
+            {
+                result.districts[b.district.index()] += value;
+            }
+            // A prerequisite takes the value currently on each dependent.
+            // Only earlier collection entries have already received bonuses.
+            for other in &considered {
+                if prerequisites(other).any(|k| k == b.kind)
+                    && let Some(extra) = result.score(other.kind).filter(|&n| n > 0)
+                {
+                    *result.buildings[b.kind.index()].as_mut().unwrap() += extra;
+                }
+            }
+        }
+        result
+    }
+}
+
+impl Evaluation<'_> {
+    fn host(&self, district: DistrictKind) -> impl Iterator<Item = &c6_state::District> {
+        self.c
+            .districts
+            .iter()
+            .filter_map(|&id| self.v.own_district(id))
+            .filter(move |d| {
+                d.kind == district || self.v.rules().district(d.kind).replaces == Some(district)
+            })
+    }
+
+    fn operating_host(&self, district: DistrictKind) -> bool {
+        self.host(district).any(|d| d.completed && !d.pillaged)
+    }
+
+    /// NeededDistrict and NeededBuilding exclude a speculative purchase
+    /// request even when only their research may be missing for the host.
+    pub(in crate::npc::production) fn building_requestable(&self, b: &BuildingDef) -> bool {
+        self.host(b.district).any(|d|d.completed)
+            && (b.prereq_building.is_none() || prerequisites(b).any(|k|self.c.has_operating_building(k)))
+            && !self.c.queue.iter().any(|q|matches!(q.item,ProductionItem::Building(k)|ProductionItem::RepairBuilding(k) if k==b.kind))
+    }
+
+    fn research_delay(&self, b: &BuildingDef) -> i32 {
+        b.prereq_tech
+            .map_or(0, |t| self.research.tech(self.v, t))
+            .max(b.prereq_civic.map_or(0, |c| self.research.civic(self.v, c)))
+    }
+
+    fn building_delay(&self, b: &BuildingDef, item: ProductionItem) -> Option<i32> {
+        let mut delay = self.research_delay(b);
+        if delay >= self.horizon {
+            return None;
+        }
+        let active = self.c.active_order().map(|q| q.item);
+        if !self.host(b.district).any(|d| d.completed) {
+            let placed = self.host(b.district).next();
+            let turns = if let Some(site) = placed {
+                self.forecast.turns(ProductionItem::District {
+                    kind: site.kind,
+                    plot: site.plot,
+                })?
+            } else {
+                self.forecast.unplaced_district_turns(b.district)?
+            };
+            delay = delay.saturating_add(turns);
+            if !matches!(active,Some(ProductionItem::District{kind,..}) if kind==b.district) {
+                delay = delay.saturating_add(SWITCH_DELAY);
+            }
+        }
+        if active.is_some_and(|order| !order.shares_progress(item)) {
+            delay = delay.saturating_add(SWITCH_DELAY);
+        }
+        if delay >= self.horizon {
+            return None;
+        }
+        delay = delay.saturating_add(self.forecast.turns(item)?);
+        // The price forecast adds every missing dependency, even when
+        // training rules allow a choice between alternative prerequisites.
+        for k in prerequisites(b).filter(|&k| !self.c.has_building(k)) {
+            delay = delay.saturating_add(self.research_delay(self.v.rules().building(k)));
+            if delay >= self.horizon {
+                return None;
+            }
+            delay = delay.saturating_add(self.forecast.turns(ProductionItem::Building(k))?);
+        }
+        (delay < self.horizon).then_some(delay)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use c6_rules::{CityState, Terrain, stock_rules};
+
+    #[test]
+    fn center_values_flow_to_the_host_and_then_dependents_strengthen_their_prerequisite() {
+        let (r, i) = stock_rules();
+        with_city(
+            |w, p, city| {
+                let mut player = w.player_mut(p).unwrap();
+                player.set_city_state(Some(CityState::Geneva));
+                player.insert_tech(i.writing);
+                player.insert_tech(r.building(i.university).prereq_tech.unwrap());
+                drop(player);
+                let center = w.state().cities().get(city).unwrap().plot;
+                let plots = w.state().board().geometry().neighbors_raw(center);
+                for plot in plots {
+                    w.set_terrain(plot, Terrain::Plains, true);
+                    w.set_resource(plot, c6_core::ResourceKind::NONE);
+                    w.set_feature(plot, c6_rules::Feature::None);
+                    w.set_improvement(plot, c6_core::ImprovementKind::NONE);
+                }
+                w.edit_city(city, |c| {
+                    c.population = 6;
+                    c.queue.clear();
+                    c.worked_plots = plots.to_vec();
+                });
+            },
+            |eval| {
+                let base = eval.forecast.unplaced_district_turns(i.campus).unwrap();
+                let library = ProductionItem::Building(i.library);
+                let university = ProductionItem::Building(i.university);
+                assert!(eval.v.production_cost(eval.c.id, library).is_none());
+                assert_eq!(eval.forecast.prospective_building(i.library), Some(library));
+                let start = base + 10 + eval.forecast.turns(library).unwrap();
+                assert_eq!(
+                    eval.building_delay(r.building(i.library), library),
+                    Some(start)
+                );
+                let next = start + eval.forecast.turns(university).unwrap();
+                assert_eq!(
+                    eval.building_delay(r.building(i.university), university),
+                    Some(next)
+                );
+                let bids = BuildingBids::new(eval);
+                let direct = eval.building_at(i.library, start, false);
+                let dependent = eval.building_at(i.university, next, false);
+                assert!(direct > 0 && dependent > 0);
+                assert_eq!(bids.score(i.library), Some(direct + dependent));
+                assert_eq!(bids.districts[i.campus.index()], direct + dependent);
+                assert!(!eval.building_requestable(r.building(i.library)));
+                assert_eq!(eval.forecast.prospective_building(i.medieval_walls), None);
+            },
+        );
+    }
+
+    #[test]
+    fn open_capacity_gives_an_era_weighted_bonus_before_the_category_factor() {
+        let (_, i) = stock_rules();
+        with_city(
+            |w, p, city| {
+                let mut player = w.player_mut(p).unwrap();
+                player.insert_tech(i.writing);
+                player.set_city_state(Some(CityState::Geneva));
+                drop(player);
+                let center = w.state().cities().get(city).unwrap().plot;
+                let plot = w.state().board().geometry().neighbors_raw(center)[0];
+                w.set_resource(plot, c6_core::ResourceKind::NONE);
+            },
+            |eval| {
+                // Zero discount isolates the per-turn difference from fixed-point rounding.
+                let eval = &Evaluation {
+                    discount: 0,
+                    military: eval.military.clone(),
+                    ..*eval
+                };
+                let c = eval.c;
+                let plot = eval
+                    .v
+                    .city_radius(c.id)
+                    .find(|&p| {
+                        eval.v
+                            .production_cost(
+                                c.id,
+                                ProductionItem::District {
+                                    kind: i.campus,
+                                    plot: p,
+                                },
+                            )
+                            .is_some()
+                    })
+                    .unwrap();
+                let item = ProductionItem::District {
+                    kind: i.campus,
+                    plot,
+                };
+                let bids = BuildingBids::new(eval);
+                let mut scoring = DistrictScoring::new(eval.forecast, eval.v, &bids);
+                let score = |s| eval.district(i.campus, plot, item, s).unwrap();
+                assert!(scoring.open_slot);
+                let preferred = score(scoring);
+                scoring.favored = None;
+                let open = score(scoring);
+                let bonus = bids.districts[i.campus.index()];
+                assert_eq!(preferred, (open - bonus) * 3 / 2 + bonus);
+                scoring.open_slot = false;
+                let full = score(scoring);
+                assert!(open > full);
+                assert_eq!(open - full, eval.stream(3 * 256, eval.delay(item).unwrap()));
+            },
+        );
+    }
+}

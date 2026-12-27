@@ -289,3 +289,73 @@ fn capture_removes_started_sites_and_leaves_never_activated_tiles_intact() {
     assert_eq!(sim.state().board().improvement(plot(9)), Some(i.farm));
     assert_eq!(sim.state().board().owner(plot(9)), Some(A));
 }
+
+#[test]
+fn capacity_counts_placed_and_pillaged_sites_but_not_unplaced_queue_entries() {
+    let (r, i) = stock_rules();
+    let (mut sim, city) = setup(|w, city| {
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(i.writing);
+        p.insert_tech(r.district(i.holy_site).prereq_tech.unwrap());
+        w.edit_city(city, |c| {
+            c.queue.clear();
+            c.population = 3;
+        });
+    });
+    let check = |sim: &Simulator, used, limit| {
+        let view = PlayerView::from_simulator(sim, A).unwrap();
+        let (_, forecasts) = view.research_and_production();
+        let cap = forecasts[0].district_capacity();
+        assert_eq!(cap, economy::DistrictCapacity { used, limit });
+        let holy = District {
+            kind: i.holy_site,
+            plot: plot(1),
+        };
+        assert_eq!(
+            view.production_cost(city, holy).is_some(),
+            cap.available() > 0
+        );
+        assert!(
+            view.district_forecast_cost(city, i.holy_site, plot(1))
+                .is_some()
+        );
+        assert!(
+            PlayerView::from_simulator(sim, B)
+                .unwrap()
+                .own_district_at(plot(3))
+                .is_none()
+        );
+    };
+    let campus = District {
+        kind: i.campus,
+        plot: plot(3),
+    };
+    set(&mut sim, city, Train(i.warrior));
+    enqueue(&mut sim, city, campus);
+    check(&sim, 0, 1);
+    cancel(&mut sim, city, 0);
+    check(&sim, 1, 1);
+    cancel(&mut sim, city, 0);
+    check(&sim, 1, 1);
+    set(&mut sim, city, campus);
+    assert_eq!(credit(&mut sim, city, 50000), Some(campus));
+    check(&sim, 1, 1);
+    let mut state = sim.snapshot();
+    let site = state.board().district(plot(3)).unwrap();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_district(site, |d| d.pillaged = true);
+    sim = Simulator::from_snapshot(state);
+    check(&sim, 1, 1);
+    set(&mut sim, city, ProductionItem::RepairDistrict(site));
+    check(&sim, 1, 1);
+    for (population, extras, limit) in [(4, 0, 2), (6, 1, 3), (7, 0, 3), (1, 0, 1)] {
+        let mut state = sim.snapshot();
+        state.world_mut(&mut DeltaLog::new()).edit_city(city, |c| {
+            c.population = population;
+            c.engineers.districts = extras;
+        });
+        sim = Simulator::from_snapshot(state);
+        check(&sim, 1, limit);
+    }
+}

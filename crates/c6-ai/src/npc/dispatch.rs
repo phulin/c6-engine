@@ -194,7 +194,13 @@ impl MinorSeat {
                         self.find_battle_lines(v, targets, scratch);
                     }
                     if kind == PlayerKind::CityState {
-                        production::plan(v, &mut self.development, rng)
+                        production::plan(
+                            v,
+                            &mut self.development,
+                            &self.observations,
+                            self.activation.efficiency_techs,
+                            rng,
+                        )
                     }
                     if kind == PlayerKind::Barbarian {
                         Tribe

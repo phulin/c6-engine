@@ -122,7 +122,7 @@ impl MinorSeat {
             &outputs,
             self.activation.efficiency_techs,
         );
-        let mut requests = Vec::new();
+        let mut requests: Vec<_> = self.development.order_goals(v).collect();
         for (kind, _, bid) in self.development.worker_goals(v) {
             let d = v.rules().improvement(kind);
             requests.push((d.prereq_tech, d.prereq_civic, bid));

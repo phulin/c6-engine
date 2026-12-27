@@ -14,6 +14,10 @@ impl<'a> ProductionForecast<'a> {
     pub fn city(self) -> &'a City {
         self.city
     }
+    /// Specialty districts already placed and the current population limit.
+    pub fn district_capacity(self) -> economy::DistrictCapacity {
+        economy::district_capacity(self.view.rules, self.view.state, self.city)
+    }
     pub fn net_amenities(self) -> i32 {
         self.net_amenities
     }
@@ -26,9 +30,32 @@ impl<'a> ProductionForecast<'a> {
     pub fn unit_turns_with_bonus(self, unit: c6_core::UnitKind, percent: u8) -> Option<i32> {
         self.turns_with_bonus(ProductionItem::Unit(unit), percent)
     }
+    /// A future building may still require a district, prerequisite or
+    /// research. Only production_cost and actual orders test readiness.
+    pub fn prospective_building(self, kind: c6_core::BuildingKind) -> Option<ProductionItem> {
+        economy::forecast_building(self.view.rules, self.view.state, self.city, kind)
+    }
+
+    /// GetTurnsLeft for an unplaced prerequisite, without attributing a
+    /// specific plot's river or natural wonder to it.
+    pub fn unplaced_district_turns(self, kind: c6_core::DistrictKind) -> Option<i32> {
+        self.view.rules.districts.get(kind.index())?;
+        self.estimate(
+            ProductionItem::District {
+                kind,
+                plot: PlotId::NONE,
+            },
+            0,
+        )
+    }
+
     fn turns_with_bonus(self, item: ProductionItem, percent: u8) -> Option<i32> {
+        self.view.production_city(self.city.id, item)?;
+        self.estimate(item, percent)
+    }
+    fn estimate(self, item: ProductionItem, percent: u8) -> Option<i32> {
         let v = self.view;
-        let c = v.production_city(self.city.id, item)?;
+        let c = self.city;
         // Only major civilizations have an envoy schedule. Their Militaristic
         // and Industrial flats and Kilwa percentages depend on the candidate.
         let rate = if v.player.kind == PlayerKind::Major {
@@ -392,6 +419,14 @@ impl<'a> PlayerView<'a> {
     pub fn own_city_defense(&self, city: CityId) -> Option<i32> {
         self.own_city_defense_profile(city)
             .map(|(defense, _)| defense)
+    }
+
+    /// Includes suspended sites and pillaged districts owned by this seat.
+    pub fn own_district_at(&self, plot: PlotId) -> Option<&'a c6_state::District> {
+        if plot.index() >= self.plot_count() {
+            return None;
+        }
+        self.own_district(self.state.board().district(plot)?)
     }
 
     pub fn own_district(&self, id: c6_core::DistrictId) -> Option<&'a c6_state::District> {
