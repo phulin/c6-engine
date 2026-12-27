@@ -75,7 +75,7 @@ pub(crate) fn score_leader(r: &CompiledRules, s: &GameState) -> Option<PlayerId>
             let total: i64 = s
                 .players()
                 .iter()
-                .filter(|(_, p)| p.alive && p.team == leader.team)
+                .filter(|(_, p)| p.alive && p.kind == PlayerKind::Major && p.team == leader.team)
                 .map(|(id, _)| i64::from(victory_score(r, s, id)))
                 .sum();
             (total, std::cmp::Reverse(leader.team))
@@ -241,12 +241,19 @@ fn conquest(s: &GameState) -> Option<Victory> {
         if p.alive {
             let representative = *first.get_or_insert(id);
             split |= !s.same_team(representative, id);
-            capitals_ready &= p.original_capital.is_some();
+            // XP2 uses peak city count, including cities acquired by
+            // transfer before the first settlement.
+            capitals_ready &= s.ever_had_city(id);
         }
         // Destroyed capitals disappear from the requirement. A major's
         // original capital held by a minor or Free Cities still blocks.
         if options.domination
             && let Some(city) = s.cities().get(p.original_capital)
+            && city.is_original_capital
+            && s.players()
+                .get(city.original_owner)
+                .is_some_and(|owner| owner.kind == PlayerKind::Major)
+            && s.players().get(city.owner).is_some_and(|owner| owner.alive)
         {
             let holder = *capital_holder.get_or_insert(city.owner);
             capitals_ready &= s.same_team(holder, city.owner);

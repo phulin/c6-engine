@@ -990,6 +990,8 @@ mod dedications;
 mod district_cost;
 #[path = "phase4/dominance.rs"]
 mod dominance;
+#[path = "phase4/duel_outcome.rs"]
+mod duel_outcome;
 #[path = "phase4/engineering.rs"]
 mod engineering;
 #[path = "phase4/escorts.rs"]

@@ -35,7 +35,7 @@ pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[c6_state::congress::Entrant]
     for place in standings(entrants) {
         let mut p = w.player_mut(place.actor).unwrap();
         if place.first {
-            p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(2));
+            p.change_diplomatic_victory_points(2);
         }
         let favor = if place.top {
             100
@@ -65,7 +65,7 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
             _ => 1,
         };
         if first {
-            p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(points));
+            p.change_diplomatic_victory_points(points);
         }
         let favor = match event.kind {
             ClimateAccords if top => 100,

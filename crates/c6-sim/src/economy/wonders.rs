@@ -98,7 +98,7 @@ pub(super) fn reward(
             }
             VictoryPoints(n) => {
                 let mut p = world.player_mut(owner).unwrap();
-                p.set_diplomatic_victory_points(p.diplomatic_victory_points.saturating_add(n));
+                p.change_diplomatic_victory_points(i32::from(n));
             }
             GovernorTitles(n) => {
                 let mut p = world.player_mut(owner).unwrap();

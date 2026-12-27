@@ -403,6 +403,12 @@ impl PlayerEdit<'_> {
 }
 
 impl PlayerEdit<'_> {
+    /// XP2 applies each whole-point award or penalty to the same tracked
+    /// value. Only team progress reporting uses a minimum of zero.
+    pub fn change_diplomatic_victory_points(&mut self, amount: i32) {
+        self.set_diplomatic_victory_points(self.diplomatic_victory_points + amount);
+    }
+
     pub fn save_score(&mut self, turn: u32, score: i32) {
         self.player.score_turn = Some(turn);
         self.player.score = score;
@@ -441,7 +447,7 @@ player_fields! {
         set_current_civic: current_civic: Option<CivicKind>,
         set_current_tech: current_tech: Option<TechKind>,
         set_diplomatic_favor: diplomatic_favor: i32,
-        set_diplomatic_victory_points: diplomatic_victory_points: u16,
+        set_diplomatic_victory_points: diplomatic_victory_points: i32,
         set_district_discounts: district_discounts: Option<BitMask64>,
         set_envoys_available: envoys_available: u16,
         set_era: era: c6_rules::Era,

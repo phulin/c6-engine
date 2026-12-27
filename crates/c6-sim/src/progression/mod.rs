@@ -193,10 +193,7 @@ fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Tech
         p.repeat_tech()
     }
     p.insert_tech(def.kind);
-    p.set_diplomatic_victory_points(
-        p.diplomatic_victory_points
-            .saturating_add(def.victory_points),
-    );
+    p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
 fn record_civic(
     r: &CompiledRules,
@@ -224,10 +221,7 @@ fn record_civic(
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.set_governor_titles(p.governor_titles.saturating_add(def.governor_titles));
-    p.set_diplomatic_victory_points(
-        p.diplomatic_victory_points
-            .saturating_add(def.victory_points),
-    );
+    p.change_diplomatic_victory_points(i32::from(def.victory_points));
     p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(def.favor));
 }
 

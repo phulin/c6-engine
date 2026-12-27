@@ -333,7 +333,8 @@ pub struct Player {
     pub envoys_available: u16,
     pub influence_points: i32,
     pub space: SpaceProgress,
-    pub diplomatic_victory_points: u16,
+    /// Signed XP2 player stat. A negative Congress resolution can leave a deficit.
+    pub diplomatic_victory_points: i32,
     /// Pantheon belief claimed by this player (if any).
     pub pantheon: Option<BeliefId>,
     /// Founded religion ID (if any).

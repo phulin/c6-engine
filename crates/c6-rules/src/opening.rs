@@ -13,7 +13,7 @@ pub struct Settlement {
 pub struct Opening {
     pub gold: i32,
     pub faith: i32,
-    pub victory_points: u16,
+    pub victory_points: i32,
     pub capital: Settlement,
     pub other: Settlement,
     pub growth: i32,

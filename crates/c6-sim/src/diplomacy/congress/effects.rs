@@ -6,13 +6,9 @@ use c6_state::{
 pub(super) fn apply(w: &mut WorldMut<'_>, winner: Resolution) {
     match winner.target {
         Target::Player(id) => {
-            let mut p = w.player_mut(id).unwrap();
-            let points = p.diplomatic_victory_points;
-            p.set_diplomatic_victory_points(if winner.support {
-                points.saturating_add(2)
-            } else {
-                points.saturating_sub(2)
-            });
+            w.player_mut(id)
+                .unwrap()
+                .change_diplomatic_victory_points(if winner.support { 2 } else { -2 });
         }
         Target::Trade(id) if !winner.support => {
             let others: Vec<_> = w
