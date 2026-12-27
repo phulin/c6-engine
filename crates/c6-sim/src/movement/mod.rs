@@ -275,6 +275,7 @@ pub fn evaluate_step(
         water,
         allow_pass_through_friendly,
         parked,
+        false,
     )
 }
 fn group_step(
@@ -287,14 +288,21 @@ fn group_step(
     embarked: bool,
     allow_pass_through_friendly: bool,
     parked: bool,
+    tunnel: bool,
 ) -> Result<StepCost, MoveError> {
     let unit = state.units().get(unit_id).ok_or(MoveError::UnknownUnit)?;
     use profile::{Edge, Member, Occupants, TileNav};
     let b = state.board();
-    let dir = b
-        .geometry()
-        .direction_between(from, to)
-        .ok_or(MoveError::NotAdjacent)?;
+    let dir = if tunnel {
+        if !infrastructure::connected(rules, state, unit.owner, from, to) {
+            return Err(MoveError::Impassable);
+        }
+        6
+    } else {
+        b.geometry()
+            .direction_between(from, to)
+            .ok_or(MoveError::NotAdjacent)? as usize
+    };
     let mut occupants = Occupants::default();
     for id in runtime.units_at(to) {
         if id != unit_id
@@ -310,7 +318,7 @@ fn group_step(
     let edge = Edge {
         from: TileNav::live(rules, state, from),
         to: TileNav::live(rules, state, to),
-        dir: dir as usize,
+        dir,
         owner: b.owner(to),
         closed: !borders::can_enter(rules, state, unit.owner, b.owner(to)),
         guarded: zoc::Site::live(rules, state, to)
@@ -442,7 +450,7 @@ fn prepare_directed_step(
     }
     let mut cursor = Cursor::new(rules, state, *unit)?;
     cursor.select(rules, state, to)?;
-    prepare_from(rules, state, runtime, &cursor, to, swapping)
+    prepare_from(rules, state, runtime, &cursor, to, swapping, false)
 }
 
 pub(crate) fn prepare_from(
@@ -452,6 +460,7 @@ pub(crate) fn prepare_from(
     cursor: &Cursor,
     to: PlotId,
     pass: bool,
+    tunnel: bool,
 ) -> Result<StepPlan, MoveError> {
     let unit = &cursor.current;
     let unit_id = unit.id;
@@ -487,6 +496,7 @@ pub(crate) fn prepare_from(
         unit.embarked,
         pass,
         parked,
+        tunnel,
     )?;
     step.cost = step.cost + unit.exit_cost;
     let exit_cost = transition_exit(rules, state, unit, to, step, unit.movement, parked);

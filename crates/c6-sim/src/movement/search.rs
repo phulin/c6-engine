@@ -434,9 +434,7 @@ impl Query<'_> {
         } else {
             a.remaining
         };
-        let now = !a.remaining.is_zero()
-            && !available.is_zero()
-            && (available >= cost || full && !tunnel);
+        let now = !a.remaining.is_zero() && !available.is_zero() && (available >= cost || full);
         // Formation movement checks the arrival turn for the blocker
         // exemption, unlike the departure turn used by danger checks.
         if after_first && now && a.turn == 0 {
@@ -468,7 +466,7 @@ impl Query<'_> {
                 exit_cost,
                 embarked: step.next_embarked,
                 tunnel,
-                can_stop: can_stop || self.projection.is_some() && turn > 0 && !tunnel,
+                can_stop: can_stop || self.projection.is_some() && turn > 0,
                 land_remaining: if detached {
                     None
                 } else {
@@ -503,7 +501,7 @@ impl Query<'_> {
         } else {
             self.refill::<SOLO>(a)
         };
-        if refill.is_zero() || tunnel && refill < step.cost {
+        if refill.is_zero() {
             return;
         }
         // A voluntary wait can be essential before a friendly stack, or if

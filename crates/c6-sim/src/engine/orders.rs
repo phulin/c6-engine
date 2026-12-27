@@ -22,20 +22,17 @@ impl Simulator {
                 return false;
             }
             let prepare = |pass| {
-                movement::prepare_from(&self.rules, &self.state, &self.runtime, &cursor, to, pass)
-            };
-            let result = if waypoint.tunnel {
-                movement::infrastructure::crossing_from(
+                movement::prepare_from(
                     &self.rules,
                     &self.state,
                     &self.runtime,
-                    &cursor.current,
+                    &cursor,
                     to,
+                    pass,
+                    waypoint.tunnel,
                 )
-            } else {
-                prepare(false)
             };
-            match result {
+            match prepare(false) {
                 Ok(plan) => {
                     segment.push(plan);
                     return true;

@@ -444,7 +444,7 @@ impl Navigation {
             entrances.clear();
             while let Some(p) = self.pending.pop() {
                 let site = self.sites[p.index()];
-                let entrance = site.tunnel && self.allowed(p);
+                let entrance = site.tunnel;
                 for n in g.neighbors_raw(p) {
                     if n.is_none() {
                         continue;
@@ -452,7 +452,7 @@ impl Navigation {
                     if self.tiles[n.index()].mountain() && seen.insert(n.index()) {
                         self.pending.push(n);
                     }
-                    if entrance && !self.tiles[n.index()].mountain() {
+                    if entrance && self.tiles[n.index()].tunnel_exit() {
                         entrances.push(n);
                     }
                 }
@@ -461,11 +461,7 @@ impl Navigation {
             entrances.dedup();
             for &p in &entrances {
                 for &n in &entrances {
-                    if n != p
-                        && self.tiles[n.index()].tunnel_exit()
-                        && self.allowed(n)
-                        && discovered.contains(n.index())
-                    {
+                    if n != p && !g.is_adjacent(p, n) && discovered.contains(n.index()) {
                         self.portals[p.index()].push(n);
                         self.max_span = self.max_span.max(g.distance(p, n));
                     }
@@ -537,8 +533,8 @@ impl Navigation {
         }
     }
 
-    /// A tunnel crossing always spends two full MP. Divide by its maximum
-    /// hex displacement to obtain a per-hex lower bound in this component.
+    /// A portal can connect discounted route tiles. Its minimum cost
+    /// per hex is bounded by the terrain floor divided by its span.
     pub(super) fn minimum(&self, profile: &UnitMoveProfile, start: PlotId) -> u32 {
         if self.max_span == 0 || profile.lead.domain != Domain::Land {
             return self.terrain_min;
@@ -554,7 +550,7 @@ impl Navigation {
         if span == 0 {
             self.terrain_min
         } else {
-            self.terrain_min.min(Mp::from_whole(2).q8() / span)
+            self.terrain_min / span
         }
     }
     fn label_sea(&mut self, g: &HexGeometry) {
@@ -632,12 +628,12 @@ impl Navigation {
         self.occupants[p.index()].conflict(profile.formations)
     }
     /// Observer-wide lower bound, even before a unit profile or component
-    /// labels have been prepared. A tunnel costs two MP for its entire jump.
+    /// labels have been prepared. Include route discounts on long jumps.
     pub(super) fn minimum_per_hex(&self) -> u32 {
         if self.max_span == 0 {
             self.terrain_min
         } else {
-            self.terrain_min.min(Mp::from_whole(2).q8() / self.max_span)
+            self.terrain_min / self.max_span
         }
     }
 
@@ -735,24 +731,7 @@ impl Navigation {
         dir: usize,
         embarked: bool,
     ) -> Option<StepCost> {
-        let i = to.index();
-        let mut step = if dir == 6 {
-            if embarked
-                || profile.lead.domain != Domain::Land
-                || !SOLO && profile.partners().any(|m| m.domain != Domain::Land)
-                || std::iter::once(profile.lead)
-                    .chain(profile.partners())
-                    .any(|m| m.tunnel_blocked(self.guarded(i), self.sites[i].owner))
-                || self.occupants[i].blocks_tunnel(profile.formations)
-            {
-                return None;
-            }
-            StepCost {
-                cost: Mp::from_whole(2),
-                next_embarked: false,
-                triggers_zoc: false,
-            }
-        } else if SOLO {
+        let mut step = if SOLO {
             profile
                 .lead
                 .step(self.edge(from, to, dir), embarked, true)

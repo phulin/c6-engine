@@ -26,7 +26,7 @@ impl Projection<'_> {
         if to == self.origin {
             return None;
         }
-        if dir == 6 || !self.visible.contains(to.index()) {
+        if !self.visible.contains(to.index()) {
             return ordinary();
         }
         let mut edge = q.nav.edge(from, to, dir);

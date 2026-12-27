@@ -1,0 +1,196 @@
+use super::*;
+
+fn passage(w: &mut WorldMut<'_>, end: u32) {
+    corridor(w);
+    for x in 3..end {
+        w.set_terrain(plot(x), Terrain::Mountain, false);
+    }
+    for x in [3, end - 1] {
+        w.set_improvement(plot(x), stock_rules().1.mountain_tunnel);
+    }
+}
+fn reveal(w: &mut WorldMut<'_>, end: u32) {
+    for x in 2..=end {
+        let p = plot(x);
+        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), A, p);
+        w.remember_plot(A, p, m);
+    }
+}
+fn cross(unit: UnitId, to: u32) -> Command {
+    Command::Movement(MovementOrder::CrossTunnel { unit, to: plot(to) })
+}
+
+#[test]
+fn portal_adds_to_the_regular_cost_then_city_and_route_limits_apply() {
+    let (_, ids) = stock_rules();
+    for (rough, city, route, cost) in [
+        (false, false, RouteTier::None, Mp::from_whole(3)),
+        (true, false, RouteTier::None, Mp::from_whole(5)),
+        (false, true, RouteTier::None, Mp::ONE),
+        (true, false, RouteTier::Modern, Mp::HALF),
+        (false, false, RouteTier::Railroad, Mp::QUARTER),
+    ] {
+        let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+            passage(w, 10);
+            found(w, A, 0);
+            found(w, B, 21);
+            if rough {
+                w.set_terrain(plot(10), Terrain::Grassland, true);
+                w.set_feature(plot(10), Feature::Woods);
+            }
+            if city {
+                found(w, A, 10);
+            }
+            if route != RouteTier::None {
+                for x in [2, 10] {
+                    w.set_route(plot(x), route);
+                }
+            }
+            reveal(w, 10);
+            spawn(w, A, ids.warrior, 2)
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(v.can_cross_tunnel(u, plot(10)));
+        let mut q = v.spatial_queries();
+        let path = q.route(u, plot(10)).unwrap();
+        assert_eq!(path.len(), 1);
+        assert!(path[0].tunnel);
+        assert_eq!(path[0].turn, 0);
+        assert_eq!(path[0].remaining, Mp::from_whole(2) - cost);
+        let plan = movement::infrastructure::crossing(
+            stock_rules().0,
+            sim.state(),
+            sim.runtime(),
+            A,
+            u,
+            plot(10),
+        )
+        .unwrap();
+        assert_eq!(plan.cost, cost);
+        bounds::compare(&sim, u);
+        sim.execute(A, cross(u, 10)).unwrap();
+        assert_eq!(
+            sim.state().units().get(u).unwrap().movement,
+            Mp::from_whole(2) - cost
+        );
+    }
+}
+
+#[test]
+fn fresh_minimum_does_not_apply_to_partial_movement_and_rail_allows_long_jumps() {
+    for rail in [false, true] {
+        let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+            passage(w, 16);
+            if rail {
+                for x in [2, 16] {
+                    w.set_route(plot(x), RouteTier::Railroad);
+                }
+            }
+            let u = spawn(w, A, stock_rules().1.scout, 2);
+            w.edit_unit(u, |u| {
+                u.has_moved = true;
+                u.movement = Mp::QUARTER;
+            });
+            reveal(w, 16);
+            u
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let mut q = v.spatial_queries();
+        assert_eq!(q.can_cross_tunnel(u, plot(16)), rail);
+        assert_eq!(q.route(u, plot(16)).unwrap()[0].turn, u32::from(!rail));
+        assert_eq!(q.reach(u, 1).iter().any(|a| a.plot == plot(16)), rail);
+        if rail {
+            assert!(q.step_bound(u, 1) >= 14);
+        }
+        bounds::compare(&sim, u);
+        assert_eq!(sim.execute(A, cross(u, 16)).is_ok(), rail);
+    }
+}
+#[test]
+fn a_shared_tunnel_cannot_bypass_adjacent_terrain() {
+    let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+        let mountain = plot(27);
+        found(w, A, 0);
+        found(w, B, 21);
+        w.set_terrain(mountain, Terrain::Mountain, false);
+        w.set_improvement(mountain, stock_rules().1.mountain_tunnel);
+        w.set_terrain(plot(3), Terrain::Grassland, true);
+        w.set_feature(plot(3), Feature::Woods);
+        spawn(w, A, stock_rules().1.scout, 2)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.distance(plot(2), plot(27)), 1);
+    assert_eq!(v.distance(plot(3), plot(27)), 1);
+    assert!(!v.can_cross_tunnel(u, plot(3)));
+    assert!(
+        !v.spatial_queries()
+            .route(u, plot(3))
+            .unwrap()
+            .last()
+            .unwrap()
+            .tunnel
+    );
+    assert!(sim.execute(A, cross(u, 3)).is_err());
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: u,
+            to: plot(3),
+        }),
+    )
+    .unwrap();
+    assert!(sim.state().units().get(u).unwrap().movement.is_zero());
+}
+
+#[test]
+fn unseen_pillage_invalidates_execution_without_changing_the_observed_crossing() {
+    let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+        passage(w, 12);
+        reveal(w, 12);
+        w.set_improvement_pillaged(plot(11), true);
+        spawn(w, A, stock_rules().1.warrior, 2)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!v.is_visible(plot(11)));
+    assert!(v.can_cross_tunnel(u, plot(12)));
+    assert!(
+        v.spatial_queries()
+            .projected_route(u, plot(12), None, &[])
+            .unwrap()[0]
+            .tunnel
+    );
+    assert!(sim.execute(A, cross(u, 12)).is_err());
+    assert_eq!(sim.state().units().get(u).unwrap().plot, plot(2));
+}
+
+#[test]
+fn a_friendly_rail_exit_can_be_crossed_in_transit_but_cannot_be_a_stop() {
+    let (mut sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
+        passage(w, 10);
+        found(w, A, 0);
+        found(w, B, 21);
+        for x in [2, 10, 11] {
+            w.set_route(plot(x), RouteTier::Railroad);
+        }
+        reveal(w, 11);
+        spawn(w, A, stock_rules().1.warrior, 10);
+        spawn(w, A, stock_rules().1.warrior, 2)
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!v.can_cross_tunnel(u, plot(10)));
+    let mut q = v.spatial_queries();
+    let path = q.projected_route(u, plot(11), None, &[]).unwrap();
+    assert!(path[0].tunnel && !path[0].can_stop);
+    assert_eq!(path.last().unwrap().remaining, Mp::from_whole(2) - Mp::HALF);
+    assert!(sim.execute(A, cross(u, 10)).is_err());
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveVia {
+            unit: u,
+            destination: plot(11),
+            via: vec![plot(10)],
+        }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().units().get(u).unwrap().plot, plot(11));
+}

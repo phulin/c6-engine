@@ -935,3 +935,6 @@ fn exhausted_routes_only_exclude_unreachable_stops_in_the_same_observation() {
 
 #[path = "navigation/bounds.rs"]
 mod bounds;
+
+#[path = "navigation/tunnels.rs"]
+mod tunnels;

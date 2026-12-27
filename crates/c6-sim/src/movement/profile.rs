@@ -179,10 +179,6 @@ impl Occupants {
     pub fn conflict(self, mask: u8) -> bool {
         self.friendly & mask != 0
     }
-    pub fn blocks_tunnel(self, mask: u8) -> bool {
-        (self.hostile | self.friendly | self.neutral) & mask != 0
-            || self.capturable && mask & UnitDef::PRIMARY != 0
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,10 +247,6 @@ impl Member {
     #[inline]
     pub fn blocked_district(&self, guarded: Option<bool>) -> bool {
         !self.district_access && guarded.is_some_and(|hostile| !hostile || self.combat)
-    }
-    pub fn tunnel_blocked(&self, guarded: Option<bool>, owner: Option<c6_core::PlayerId>) -> bool {
-        self.blocked_district(guarded)
-            || owner.is_some_and(|host| self.blocked_by.contains(host.index()))
     }
     #[inline]
     pub fn resolve(r: &CompiledRules, s: &GameState, u: &Unit) -> Result<Self, MoveError> {
@@ -337,6 +329,11 @@ impl Member {
             guarded,
             occupants,
         } = edge;
+        if dir == 6
+            && (self.domain != Domain::Land || embarked || !from.tunnel_exit() || !to.tunnel_exit())
+        {
+            return Err(MoveError::Impassable);
+        }
         if to.blocked() {
             return Err(MoveError::Impassable);
         }
@@ -389,12 +386,22 @@ impl Member {
         let bridge = self.domain == Domain::Land && to.bridge();
         let water = to.water() && !bridge;
         let transition = self.domain == Domain::Land && next_embarked != embarked;
-        let river =
-            !self.exemptions.has(Exemptions::RIVERS) && !water && !from.water() && from.river(dir);
+        let river = !self.exemptions.has(Exemptions::RIVERS)
+            && !water
+            && !from.water()
+            && dir != 6
+            && from.river(dir);
         let cost = if bridge {
             Mp::HALF
         } else if to.city() {
-            Mp::ONE
+            if dir == 6 {
+                from.route
+                    .edge_cost(to.route, false)
+                    .unwrap_or(Mp::ONE)
+                    .min(Mp::ONE)
+            } else {
+                Mp::ONE
+            }
         } else {
             let mut whole = 1;
             if !water && !self.exemptions.has(Exemptions::TERRAIN) {
@@ -403,7 +410,8 @@ impl Member {
                     && !(self.exemptions.has(Exemptions::WOODS) && to.bits & WOODS != 0))
                     as u32;
             }
-            if river {
+            // CrossingPortal adds two regular MP before the route cap.
+            if river || dir == 6 {
                 whole += 2;
             }
             if transition

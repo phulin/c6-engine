@@ -17,6 +17,48 @@ impl ObservedStop<'_> {
 }
 
 impl<'a> SpatialQueries<'a> {
+    /// Direct portal crossing under the actor's remembered terrain and
+    /// detected occupants. Execution still validates the actual exit.
+    pub fn can_cross_tunnel(&mut self, id: UnitId, to: PlotId) -> bool {
+        let Some(u) = self.own(id) else {
+            return false;
+        };
+        let Ok(cursor) = super::super::formation_cursor(self.rules, self.state, *u) else {
+            return false;
+        };
+        self.observe();
+        let nav = &mut self.scratch.nav;
+        if nav
+            .prepare(
+                self.rules,
+                self.state,
+                self.actor,
+                NavView::Observed(self.actor),
+            )
+            .is_none()
+            || !nav.portals(cursor.plot).contains(&to)
+        {
+            return false;
+        }
+        let Some(profile) = UnitMoveProfile::new(self.rules, self.state, u) else {
+            return false;
+        };
+        if nav.conflict(&profile, to) {
+            return false;
+        }
+        let Some(step) = nav.step::<false>(&profile, cursor.plot, to, 6, cursor.embarked) else {
+            return false;
+        };
+        cursor.movement.can_enter(
+            step.cost + cursor.exit_cost,
+            if cursor.has_moved {
+                MovementPoints::MAX
+            } else {
+                cursor.movement_start
+            },
+        )
+    }
+
     /// Placement only. A station can be legal beyond the two-turn horizon.
     pub fn observed_stop(&mut self, unit: UnitId, plot: PlotId) -> Option<ObservedStop<'a>> {
         let u = self.own(unit)?;

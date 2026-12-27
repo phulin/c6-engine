@@ -188,16 +188,10 @@ impl<'a> PlayerView<'a> {
         )
     }
 
+    /// Uses the last observed tunnel network. A hidden change can
+    /// invalidate the crossing when the order actually executes.
     pub fn can_cross_tunnel(&self, unit: UnitId, to: PlotId) -> bool {
-        movement::infrastructure::crossing(
-            self.rules,
-            self.state,
-            self.runtime,
-            self.actor,
-            unit,
-            to,
-        )
-        .is_ok()
+        self.spatial_queries().can_cross_tunnel(unit, to)
     }
 
     /// All members in formation order, including the selected unit.
