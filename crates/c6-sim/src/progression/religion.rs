@@ -286,6 +286,9 @@ pub fn founding_site(
     {
         return Err("unit cannot found religion");
     }
+    if crate::movement::orders::crowded_on_board(rules, state, u) {
+        return Err("founding site exceeds the unit limit");
+    }
     // A qualifying site elsewhere in the city does not authorize this plot.
     let city_id = state
         .board()
@@ -317,18 +320,6 @@ pub fn founding_site(
     });
     if !site && !wonder {
         return Err("prophet must stand on a completed intact founding site");
-    }
-    let def = rules.unit(u.kind);
-    if state.units().iter().any(|(id, other)| {
-        let od = rules.unit(other.kind);
-        id != prophet_id
-            && other.plot == u.plot
-            && !state.is_at_war(actor, other.owner)
-            && od.layer_mask() == def.layer_mask()
-            && (other.owner != actor || od.stack_bit() == def.stack_bit())
-            && state.flight(id).is_none()
-    }) {
-        return Err("founding site exceeds the unit limit");
     }
     Ok(city_id)
 }

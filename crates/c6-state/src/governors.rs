@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Governors {
+    /// Title opportunities and idle governor notices share this flag.
+    pub considered: bool,
     /// Permanent title grants survive losing the Government Plaza.
     pub plaza_title: bool,
     pub building_titles: c6_core::BitMask128,
@@ -49,6 +51,7 @@ impl Player {
     }
     pub(crate) fn appoint_governor(&mut self, g: G) {
         if !self.has_governor(g) {
+            self.governors.considered = false;
             self.governor_titles = self.governor_titles.saturating_sub(1);
         }
         self.governors.earned[g as usize] |= 1;
@@ -82,6 +85,7 @@ impl Player {
     pub fn unassign_governor(&mut self, city: CityId) {
         if let Some(g) = self.governor_at(city) {
             self.governors.earned[g as usize] |= 1;
+            self.governors.considered = false;
             self.governor_assignments[g as usize] = CityId::NONE;
         }
     }

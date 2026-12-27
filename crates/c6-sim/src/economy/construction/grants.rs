@@ -147,7 +147,7 @@ fn grant_at_origin(
     };
     // Placement::Set with validation flags zero does not search for an
     // empty friendly slot. A completed order may temporarily stack at its
-    // selected origin. Non-human controllers disperse on turn deactivation.
+    // selected origin. This alone does not force displacement.
     let spawn_plot = match base {
         Some((_, plot)) => plot,
         None => super::super::placement::unit_origin(

@@ -382,11 +382,7 @@ pub fn creation(
     {
         return None;
     }
-    if crate::movement::orders::crowded_with(r, s, unit, || {
-        s.units()
-            .iter()
-            .filter_map(|(id, other)| (other.plot == unit.plot).then_some(id))
-    }) {
+    if crate::movement::orders::crowded_on_board(r, s, unit) {
         return None;
     }
     let district = s

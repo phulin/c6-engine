@@ -219,8 +219,14 @@ fn apply(
         Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += grant(n),
         Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += grant(n),
         Reward::Favor(n) => *w.player_mut(owner).unwrap().diplomatic_favor_mut() += n,
-        Reward::Envoy => *w.player_mut(owner).unwrap().envoys_available_mut() += 1,
-        Reward::GovernorTitle => *w.player_mut(owner).unwrap().governor_titles_mut() += 1,
+        Reward::Envoy => {
+            let mut player = w.player_mut(owner).unwrap();
+            player.set_envoys_available(player.envoys_available + 1);
+        }
+        Reward::GovernorTitle => {
+            let mut player = w.player_mut(owner).unwrap();
+            player.set_governor_titles(player.governor_titles + 1);
+        }
         Reward::Strategic(n) => {
             // The cap gates selection. ChangeResourceAmount credits the full grant.
             if let Some(resource) = resource {

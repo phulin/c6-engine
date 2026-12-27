@@ -99,7 +99,34 @@ impl Simulator {
                     return Ok(CommandReport { events });
                 }
             }
-            Plan::EndTurn => {
+            Plan::ConsiderGovernors | Plan::ConsiderEnvoys => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                let mut player = world.player_mut(actor).unwrap();
+                if matches!(plan, Plan::ConsiderGovernors) {
+                    player.consider_governors();
+                } else {
+                    player.set_envoys_considered(true);
+                }
+            }
+            Plan::EndTurn { forced } => {
+                // Cities::DoSetTurnComplete clears only unassigned overflow,
+                // before deactivation. Paused builds keep their investment.
+                let player = self.state.players().get(actor).unwrap();
+                if forced && player.human_difficulty.is_some() {
+                    let mut world = self.state.world_mut(&mut self.deltas);
+                    for i in 0..world.state().players().get(actor).unwrap().cities.len() {
+                        let id = world.state().players().get(actor).unwrap().cities[i];
+                        if world.state().cities().get(id).is_some_and(|city| {
+                            city.queue.is_empty()
+                                && (city.production_overflow != 0 || city.overflow_fraction != 0)
+                        }) {
+                            world.edit_city(id, |city| {
+                                city.production_overflow = 0;
+                                city.overflow_fraction = 0;
+                            });
+                        }
+                    }
+                }
                 self.finish_activation(actor, &mut events);
                 return Ok(CommandReport { events });
             }

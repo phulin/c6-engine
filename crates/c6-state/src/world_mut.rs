@@ -753,6 +753,21 @@ impl<'a> WorldMut<'a> {
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
         if !self.state.diplomacy.has_met(a, b) {
             self.state.diplomacy.set_met(a, b);
+            for (major, minor) in [(a, b), (b, a)] {
+                if self
+                    .state
+                    .players
+                    .get(minor)
+                    .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
+                    && self.state.players.get(major).is_some_and(|p| {
+                        p.kind == crate::PlayerKind::Major
+                            && p.envoys_available > 0
+                            && p.envoys_considered
+                    })
+                {
+                    self.player_mut(major).unwrap().set_envoys_considered(false);
+                }
+            }
             self.deltas.push(Delta::DiplomacyChanged { a, b });
         }
     }

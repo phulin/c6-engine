@@ -93,7 +93,7 @@ pub(super) fn visit(
     host: PlayerId,
     policy: bool,
 ) {
-    let Some(p) = w.state().players().get(guest).filter(|p| p.alive) else {
+    if !w.state().players().get(guest).is_some_and(|p| p.alive) {
         return;
     };
     let cause = if policy {
@@ -101,10 +101,21 @@ pub(super) fn visit(
     } else {
         Cause::Territory(host)
     };
-    // The roster is stable because diplomacy keeps stranded units.
-    for i in 0..p.units.len() {
+    // ExpelFromTerritory walks the player's local slots. A replacement
+    // in an old slot can claim the nearest exit before an older recruit.
+    let mut cursor = 0;
+    while let Some((slot, member)) = w
+        .state()
+        .players()
+        .get(guest)
+        .unwrap()
+        .next_unit_instance(cursor)
+    {
+        cursor = slot + 1;
+        let c6_state::UnitInstance::Unit(id) = member else {
+            continue;
+        };
         let s = w.state();
-        let id = s.players().get(guest).unwrap().units[i];
         let u = s.units().get(id).unwrap();
         if s.board().owner(air::position(r, s, u)) == Some(host) {
             check(r, w, id, cause);

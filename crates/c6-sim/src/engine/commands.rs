@@ -31,6 +31,11 @@ pub enum Command {
     Deal(crate::diplomacy::deals::Order),
     EndTurn,
     OneMoreTurn,
+    /// UserForced turn request. Active Congress and capture choices still
+    /// have to be resolved in their respective sessions.
+    ForceEndTurn,
+    ConsiderGovernors,
+    ConsiderEnvoys,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -363,6 +368,8 @@ pub(super) enum Plan {
     GreatWork(crate::progression::works::Order),
     Vote(c6_state::congress::Vote),
     Deal(crate::diplomacy::deals::Plan),
-    EndTurn,
+    EndTurn { forced: bool },
     OneMoreTurn,
+    ConsiderGovernors,
+    ConsiderEnvoys,
 }

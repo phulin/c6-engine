@@ -111,7 +111,32 @@ impl Simulator {
             else {
                 continue;
             };
-            match u.standing_order {
+            // A prior-turn HOLD wakes before the queued operation starts.
+            // Manager::Activate rechecks CanStart here. A new recruit on
+            // the same plot may now prevent a human from fortifying.
+            let order = u.standing_order;
+            if matches!(
+                order,
+                StandingOrder::HeldFortify
+                    | StandingOrder::HeldHeal
+                    | StandingOrder::HeldAlert
+                    | StandingOrder::HeldRestRepair
+            ) {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .edit_unit(id, |u| u.standing_order = StandingOrder::None);
+                let can_start = match order {
+                    StandingOrder::HeldFortify => movement::orders::can_fortify,
+                    StandingOrder::HeldHeal => movement::orders::can_heal,
+                    StandingOrder::HeldAlert => movement::orders::can_alert,
+                    StandingOrder::HeldRestRepair => movement::orders::can_rest_repair,
+                    _ => unreachable!(),
+                };
+                if !can_start(&self.rules, &self.state, &self.runtime, actor, id) {
+                    continue;
+                }
+            }
+            match order {
                 StandingOrder::MoveTo { .. } => {
                     self.advance_unit_move_to(actor, id, true, events);
                     // An attack can finish the route without taking a
@@ -122,6 +147,7 @@ impl Simulator {
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {
                     // A later mission can reveal an enemy after TurnStartCheck.
                     // Alert::Update earns defense before CheckComplete wakes it.
+                    let u = self.state.units().get(id).unwrap();
                     let wake = movement::orders::enemy_in_sight(
                         &self.rules,
                         &self.state,

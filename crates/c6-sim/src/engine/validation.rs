@@ -99,11 +99,21 @@ impl Simulator {
             .map(Plan::Deal)
             .map_err(|m| CommandError::Rule(m.into())),
             Command::OneMoreTurn => Err(CommandError::Rule("no victory to continue".into())),
+            Command::ConsiderGovernors if player.human_difficulty.is_some() => {
+                Ok(Plan::ConsiderGovernors)
+            }
+            Command::ConsiderEnvoys if player.human_difficulty.is_some() => {
+                Ok(Plan::ConsiderEnvoys)
+            }
+            Command::ConsiderGovernors | Command::ConsiderEnvoys => {
+                Err(CommandError::Rule("review requires a human seat".into()))
+            }
+            Command::ForceEndTurn => Ok(Plan::EndTurn { forced: true }),
             Command::EndTurn => {
                 if let Some(ob) = self.iter_obligations(actor).next() {
                     return Err(CommandError::PendingObligation(ob));
                 }
-                Ok(Plan::EndTurn)
+                Ok(Plan::EndTurn { forced: false })
             }
         }
     }

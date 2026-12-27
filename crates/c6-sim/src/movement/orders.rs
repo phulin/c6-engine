@@ -94,8 +94,17 @@ pub(crate) fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, 
     crowded_with(r, s, u, || rt.units_at(u.plot))
 }
 
-/// Great Work previews can query placement without a spatial runtime.
-pub(crate) fn crowded_with<I: Iterator<Item = UnitId>>(
+/// Founding and creating a work validate the whole formation on its layer
+/// even when invoked by a preview without a spatial index.
+pub(crate) fn crowded_on_board(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
+    crowded_with(r, s, u, || {
+        s.units()
+            .iter()
+            .filter_map(|(id, other)| (other.plot == u.plot).then_some(id))
+    })
+}
+
+fn crowded_with<I: Iterator<Item = UnitId>>(
     r: &CompiledRules,
     s: &GameState,
     u: &Unit,
@@ -105,6 +114,24 @@ pub(crate) fn crowded_with<I: Iterator<Item = UnitId>>(
     s.escort_group(u.id).members().any(|id| {
         let member = s.units().get(id).unwrap();
         crowded_member(r, s, occupants(), member, layer)
+    })
+}
+
+pub fn observed_crowded(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    u: &Unit,
+) -> bool {
+    let Some(viewer) = s.players().get(u.owner) else {
+        return false;
+    };
+    crowded_with(r, s, u, || {
+        rt.units_at(u.plot).filter(|&id| {
+            s.units().get(id).is_some_and(|other| {
+                other.owner == u.owner || crate::visibility::sees_unit(r, s, viewer, other)
+            })
+        })
     })
 }
 

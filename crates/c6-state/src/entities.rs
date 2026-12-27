@@ -319,6 +319,8 @@ pub struct Player {
     pub highest_melee_strength: i16,
     pub highest_ranged_strength: i16,
     pub envoys_available: u16,
+    /// Influence review persists until a new token or a new eligible contact.
+    pub envoys_considered: bool,
     pub influence_points: i32,
     pub space: SpaceProgress,
     /// Signed XP2 player stat. A negative Congress resolution can leave a deficit.
@@ -542,6 +544,7 @@ impl Player {
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,
             envoys_available: 0,
+            envoys_considered: true,
             influence_points: 0,
             space: SpaceProgress::default(),
             diplomatic_victory_points: 0,

@@ -213,6 +213,24 @@ impl WorldMut<'_> {
 }
 
 impl PlayerEdit<'_> {
+    pub fn set_envoys_available(&mut self, count: u16) {
+        if count > self.player.envoys_available {
+            self.player.envoys_considered = false;
+        }
+        self.player.envoys_available = count;
+    }
+
+    pub fn set_governor_titles(&mut self, count: u8) {
+        if count > self.player.governor_titles {
+            self.player.governors.considered = false;
+        }
+        self.player.governor_titles = count;
+    }
+
+    pub fn consider_governors(&mut self) {
+        self.player.governors.considered = true;
+    }
+
     /// Switching controller always removes the previous controller's handicap.
     pub fn set_human_difficulty(&mut self, difficulty: Option<c6_rules::Difficulty>) {
         self.player.computer_difficulty = None;
@@ -512,10 +530,9 @@ player_fields! {
         set_diplomatic_favor: diplomatic_favor: i32,
         set_diplomatic_victory_points: diplomatic_victory_points: i32,
         set_district_discounts: district_discounts: Option<BitMask64>,
-        set_envoys_available: envoys_available: u16,
+        set_envoys_considered: envoys_considered: bool,
         set_era: era: c6_rules::Era,
         set_favor_at_activation: favor_at_activation: i32,
-        set_governor_titles: governor_titles: u8,
         set_gp_fractions: gp_fractions: crate::great_people::Fractions,
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         set_highest_melee_strength: highest_melee_strength: i16,
@@ -542,11 +559,9 @@ player_fields! {
         competition_rewards_mut: competition_rewards: crate::congress::CompetitionRewards,
         cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
         diplomatic_favor_mut: diplomatic_favor: i32,
-        envoys_available_mut: envoys_available: u16,
         faith_mut: faith: i64,
         free_luxuries_mut: free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
         gold_mut: gold: i64,
-        governor_titles_mut: governor_titles: u8,
         gp_earned_mut: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         influence_points_mut: influence_points: i32,
         power_fuel_mut: power_fuel: Vec<(ResourceKind, i32)>,
