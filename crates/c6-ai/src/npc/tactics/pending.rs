@@ -69,6 +69,11 @@ pub(super) enum PendingStep {
         plot: PlotId,
         target: UnitId,
     },
+    Escort {
+        unit: PendingActor,
+        to: PlotId,
+        target: UnitId,
+    },
     Promote {
         unit: PendingActor,
         from: PlotId,
@@ -87,7 +92,9 @@ impl PendingStep {
             Self::RampageOccupy { unit, plot, .. }
             | Self::Occupy { unit, plot, .. }
             | Self::Pillage { unit, plot, .. } => (unit, plot),
-            Self::Retreat { unit, to } | Self::ScoutShelter { unit, to } => (unit, to),
+            Self::Escort { unit, to, .. }
+            | Self::Retreat { unit, to }
+            | Self::ScoutShelter { unit, to } => (unit, to),
         }
     }
 
@@ -159,6 +166,7 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
+            Escort { target, .. } => self.formations.link(v, unit, target),
             Promote { promotion, .. } => (u.standing_order == StandingOrder::None
                 && v.iter_legal_promotions(unit).any(|p| p == promotion))
             .then_some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion })),

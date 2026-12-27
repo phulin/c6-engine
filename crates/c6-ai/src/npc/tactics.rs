@@ -3,6 +3,7 @@
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
 mod field;
+mod formations;
 mod influence;
 use influence::Influence;
 mod promotions;
@@ -58,6 +59,7 @@ pub struct Activation {
     exploration: exploration::Exploration,
     field_orders: attacks::FieldOrders,
     pending: Option<PendingStep>,
+    formations: formations::Assignments,
 }
 
 // Invalidating an obsolete mission starts a new movement batch without
@@ -405,6 +407,10 @@ impl MinorSeat {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
+        if let Some(cmd) = self.chase(v, &mut q, targets) {
+            *scratch = q.into_scratch(None);
+            return Some(cmd);
+        }
         let mut reserved = Vec::new();
         self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
         for (id, u) in v.owned_units() {
@@ -490,9 +496,7 @@ impl MinorSeat {
                 } else if let Some(Garrison { home_plot, .. }) = order {
                     approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
                 } else {
-                    field::chase(v, &mut q, u, targets, &reserved)
-                        .or_else(|| field::wander(v, &mut q, u, targets, &reserved, rng))
-                        .filter(|&to| to != u.plot)
+                    field::wander(v, &mut q, u, targets, &reserved, rng).filter(|&to| to != u.plot)
                 };
             if let Some(to) = goal {
                 self.activation.queue_path(v, &mut q, u, to, &mut reserved);

@@ -708,6 +708,8 @@ mod attacks;
 mod field;
 #[path = "minors/homeland.rs"]
 mod homeland;
+#[path = "minors/positioning.rs"]
+mod positioning;
 
 #[path = "minors/dispatch.rs"]
 mod dispatch;

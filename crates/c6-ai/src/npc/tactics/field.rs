@@ -1,60 +1,9 @@
 //! XP2 tactical actions interleaved with attacks by each minor's priority list.
 use super::*;
-use c6_rules::{FormationClass, MilitaryFormation};
+use c6_rules::MilitaryFormation;
 use c6_state::PlayerKind;
 
 impl MinorSeat {
-    pub(super) fn support(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-    ) -> Option<Command> {
-        for (charge, u) in v.owned_units() {
-            let d = v.rules().unit(u.kind);
-            if d.formation != FormationClass::Support
-                || d.build_charges
-                || u.escort.is_some()
-                || !self.activation.available(charge)
-            {
-                continue;
-            }
-            let reach = q.reach(charge, 2);
-            let Some((guard, other)) = v
-                .owned_units()
-                .filter(|(_, a)| {
-                    let def = v.rules().unit(a.kind);
-                    def.domain == d.domain && def.is_combat() && a.escort.is_none()
-                })
-                .min_by_key(|(_, a)| {
-                    if a.plot == u.plot
-                        || reach.iter().any(|pos| pos.plot == a.plot && pos.can_stop)
-                    {
-                        (0, -i64::from(v.rules().unit(a.kind).melee))
-                    } else {
-                        (1, i64::from(v.distance(u.plot, a.plot)))
-                    }
-                })
-            else {
-                continue;
-            };
-            if v.can_escort(guard, charge) {
-                self.activation.done.push(charge);
-                return Some(Command::Movement(MovementOrder::Escort { guard, charge }));
-            }
-            if !u.movement.is_zero()
-                && other.plot != u.plot
-                && let Some(path) = q.route(charge, other.plot)
-                && let Some(cmd) = movement(v, u, path)
-            {
-                if !path.iter().any(|a| a.turn == 0 && a.plot == other.plot) {
-                    self.activation.done.push(charge)
-                }
-                return Some(cmd);
-            }
-        }
-        None
-    }
-
     pub(super) fn shelter(
         &mut self,
         v: &PlayerView<'_>,
@@ -66,6 +15,7 @@ impl MinorSeat {
             let d = v.rules().unit(u.kind);
             if u.movement.is_zero()
                 || !self.activation.available(unit)
+                || self.activation.formations.linked(unit)
                 || d.domain == Domain::Air
                 || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
                 || matches!(
@@ -137,41 +87,101 @@ pub(super) fn merge(v: &PlayerView<'_>, u: &Unit) -> Option<Command> {
     None
 }
 
-pub(super) fn chase(
+impl MinorSeat {
+    /// Chase follows healing but precedes every wander draw. Execute one
+    /// order at a time so the next recruit sees the new stacking situation.
+    pub(super) fn chase(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        targets: &mut Targets,
+    ) -> Option<Command> {
+        if targets.enemies.is_empty() || v.player().kind == PlayerKind::FreeCities {
+            return None;
+        }
+        let minor = v.player().kind == PlayerKind::CityState;
+        for (id, u) in v.owned_units() {
+            let def = v.rules().unit(u.kind);
+            if def.domain != Domain::Land
+                || !def.is_combat()
+                || u.movement.is_zero()
+                || !self.activation.available(id)
+                || self.activation.formations.linked(id)
+                || minor
+                    && (!refuge::tactical(v, u)
+                        || u.hp < Unit::MAX_HP
+                            && !u.embarked
+                            && targets.influence.get(q)[u.plot.index()] == 0)
+            {
+                continue;
+            }
+            match TacticalOrder::for_unit(v, &self.operations, id) {
+                Some(DefendHome { home_plot, .. }) if home_plot != u.plot => {}
+                None => {}
+                _ => continue,
+            }
+            let Some(to) = chase_destination(v, q, u, targets) else {
+                continue;
+            };
+            self.activation.done.push(id);
+            if to == u.plot {
+                if v.can_fortify(id) {
+                    return Some(Command::Movement(MovementOrder::FortifyUnit { unit: id }));
+                }
+            } else if v.can_queue_move_to(id, to) {
+                return Some(Command::Movement(MovementOrder::AttackMove {
+                    unit: id,
+                    destination: to,
+                }));
+            }
+        }
+        None
+    }
+}
+
+fn chase_destination(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
     targets: &Targets,
-    reserved: &[PlotId],
 ) -> Option<PlotId> {
-    let d = v.rules().unit(u.kind);
-    if d.domain != Domain::Land || v.player().kind == PlayerKind::FreeCities {
-        return None;
+    // FindNearbyTarget overwrites the candidate on every successful two-
+    // turn check. Targets are built in map order, independent of unit IDs.
+    let mut best = None;
+    let mut bound = None;
+    for enemy in &targets.enemies {
+        let plot = enemy.plot;
+        let distance = v.distance(u.plot, plot);
+        if distance >= 8
+            || best.is_some_and(|old: PlotId| old.index() >= plot.index())
+            || !attacks::low_priority(v, targets, enemy.id)
+        {
+            continue;
+        }
+        if distance == 0 {
+            return Some(u.plot);
+        }
+        if distance <= *bound.get_or_insert_with(|| q.step_bound(u.id, 2))
+            && q.attack_route(u.id, plot)
+                .and_then(|path| path.last())
+                .is_some_and(|a| a.plot == plot && a.turn < 2)
+        {
+            best = Some(plot);
+        }
     }
-    let mode = if d.ranged > 0 {
-        AttackMode::Ranged
-    } else if d.bombard > 0 {
-        AttackMode::Bombard
-    } else {
-        AttackMode::Melee
-    };
-    let t = targets.enemies.iter().rev().find(|e| {
-        v.distance(u.plot, e.plot) < 8
-            && attacks::low_priority(v, targets, e.id)
-            && !q.attack_origins(u.id, mode, e.plot, 2).is_empty()
-    })?;
-    let range = v.attack_range(u.id, mode).unwrap_or(1).max(1);
-    if v.player().kind == PlayerKind::CityState && v.distance(u.plot, t.plot) <= range {
+    let goal = best?;
+    let range = [AttackMode::Ranged, AttackMode::Bombard]
+        .into_iter()
+        .find_map(|mode| v.attack_range(u.id, mode))
+        .unwrap_or(1)
+        .max(1);
+    // The planner includes the source as the first turn-one position.
+    if v.distance(u.plot, goal) <= range {
         return Some(u.plot);
     }
     q.reach(u.id, 1)
         .iter()
-        .find(|a| {
-            a.can_stop
-                && a.turn == 0
-                && !reserved.contains(&a.plot)
-                && v.distance(a.plot, t.plot) <= range
-        })
+        .find(|a| a.can_stop && a.turn == 0 && v.distance(a.plot, goal) <= range)
         .map(|a| a.plot)
 }
 
