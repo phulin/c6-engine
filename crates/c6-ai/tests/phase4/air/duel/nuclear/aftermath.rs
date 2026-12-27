@@ -1,0 +1,190 @@
+use super::*;
+
+#[test]
+fn war_history_counts_all_existing_opponents_before_the_blast_starts_new_wars() {
+    let i = stock_rules().1;
+    let (mut game, strike) = duel(|w, _, qin| {
+        w.end_war(A, B, false);
+        w.set_war(A, C, true);
+        let target = Base::Center(qin).plot(w.state()).unwrap();
+        let from = strip_site(w.state(), target, 5, 8);
+        let bomber = spawn_at(w, A, i.bomber, from);
+        arm(w, target);
+        Strike {
+            launcher: Launcher::Unit(bomber),
+            device: Device::Nuclear,
+            target,
+        }
+    });
+    assert!(
+        view(&game)
+            .launch_targets(strike.launcher, strike.device)
+            .any(|p| p == strike.target)
+    );
+    assert!(view(&game).project_launch(strike).is_none());
+    let mut replay = checkpoint(&game);
+    for n in 1..=2 {
+        for sim in [&mut game, &mut replay] {
+            launch(sim, strike, false);
+            let state = sim.state();
+            assert_eq!(state.diplomacy().war_cause(A, B), Some(WarCause::Surprise));
+            assert_eq!(view(sim).player().arsenal.city_hits, n);
+            assert_eq!(state.diplomacy().get(C, A).wartime_detonations, n);
+            assert_eq!(state.diplomacy().get(B, A).wartime_detonations, n - 1);
+            assert_eq!(state.diplomacy().get(A, B).wartime_detonations, 0);
+        }
+        assert_eq!(game.state(), replay.state());
+        replay = checkpoint(&game);
+    }
+    assert!(
+        view(&game)
+            .launch_targets(strike.launcher, strike.device)
+            .next()
+            .is_none()
+    );
+    assert!(game.execute(A, Command::Launch(strike)).is_err());
+    assert_eq!(game.state(), replay.state());
+}
+
+#[test]
+fn projection_accounts_for_patrol_lost_with_own_carrier_beyond_the_affected_tiles() {
+    let i = stock_rules().1;
+    let (mut sim, (strike, ship, flight, patrol)) = duel(|w, rome, _| {
+        let (target, _, _) = fleet::offshore(w.state(), rome);
+        let from = strip_site(w.state(), target, 4, 9);
+        let patrol = w
+            .state()
+            .board()
+            .geometry()
+            .in_radius(target, 3)
+            .find(|&(p, d)| d >= 2 && w.state().board().owner(p).is_none())
+            .unwrap()
+            .0;
+        let ship = spawn_at(w, A, i.aircraft_carrier, target);
+        let flight = plane(w, A, i.fighter, Base::Carrier(ship));
+        w.patrol(flight, Some(patrol));
+        let bomber = spawn_at(w, A, i.bomber, from);
+        arm(w, target);
+        (
+            Strike {
+                launcher: Launcher::Unit(bomber),
+                device: Device::Nuclear,
+                target,
+            },
+            ship,
+            flight,
+            patrol,
+        )
+    });
+    let mut replay = checkpoint(&sim);
+    let preview = view(&sim).project_launch(strike).unwrap();
+    assert_eq!(preview.losses, [ship, flight]);
+    assert!(!preview.delivery.intercepted);
+    assert_eq!(sim.state(), replay.state());
+    for game in [&mut sim, &mut replay] {
+        launch(game, strike, false);
+        assert_eq!(game.state().fallout(patrol), 0);
+        assert_eq!(view(game).player().arsenal.city_hits, 0);
+        for &id in &preview.losses {
+            assert!(game.state().units().get(id).is_none());
+        }
+        assert!(game.runtime().units_at(patrol).all(|id| id != flight));
+    }
+    assert_eq!(sim.state(), replay.state());
+}
+
+#[test]
+fn intercepted_delivery_excludes_collateral_and_does_not_advance_history() {
+    let i = stock_rules().1;
+    let (mut sim, (strike, patrol, guard)) = duel(|w, _, qin| {
+        let target = Base::Center(qin).plot(w.state()).unwrap();
+        let from = strip_site(w.state(), target, 4, 8);
+        let bomber = spawn_at(w, A, i.bomber, from);
+        w.edit_unit(bomber, |u| u.hp = 50);
+        let patrol = plane(w, B, i.fighter, Base::Center(qin));
+        w.patrol(patrol, Some(target));
+        let guard = spawn_at(w, A, i.scout, target);
+        arm(w, target);
+        (
+            Strike {
+                launcher: Launcher::Unit(bomber),
+                device: Device::Nuclear,
+                target,
+            },
+            patrol,
+            guard,
+        )
+    });
+    let mut replay = checkpoint(&sim);
+    let preview = view(&sim).project_launch(strike).unwrap();
+    assert_eq!(preview.defense.interceptor, Some(patrol));
+    assert!(preview.interceptor_damage > 0);
+    assert!(preview.delivery.intercepted);
+    assert!(!preview.losses.contains(&guard));
+    for game in [&mut sim, &mut replay] {
+        launch(game, strike, true);
+        assert_eq!(game.state().diplomacy().get(B, A).wartime_detonations, 0);
+        assert_eq!(view(game).player().arsenal.city_hits, 0);
+        assert_eq!(view(game).fallout_damage(guard), Some(0));
+        assert!(!game.state().has_fallout());
+    }
+    assert_eq!(sim.state(), replay.state());
+}
+
+#[test]
+fn surviving_escort_detaches_and_cleanup_removes_the_projected_end_turn_damage() {
+    let (r, i) = stock_rules();
+    let (mut sim, (strike, robot, worker)) = duel(|w, rome, _| {
+        let origin = Base::Center(rome).plot(w.state()).unwrap();
+        let target = strip_site(w.state(), origin, 4, 8);
+        let bomber = plane(w, A, i.bomber, Base::Center(rome));
+        let kind = r
+            .units
+            .iter()
+            .find(|d| d.blast_resistance == 50 && d.fallout_resistance == 100)
+            .unwrap()
+            .kind;
+        let robot = spawn_at(w, A, kind, target);
+        let worker = spawn_at(w, A, i.builder, target);
+        w.link_escort(robot, worker);
+        arm(w, target);
+        (
+            Strike {
+                launcher: Launcher::Unit(bomber),
+                device: Device::Nuclear,
+                target,
+            },
+            robot,
+            worker,
+        )
+    });
+    assert_eq!(view(&sim).project_launch(strike).unwrap().losses, [worker]);
+    launch(&mut sim, strike, false);
+    let survivor = view(&sim).own_unit(robot).unwrap();
+    assert_eq!(survivor.hp, 50);
+    assert!(survivor.escort.is_none());
+    assert_eq!(view(&sim).fallout_damage(robot), Some(0));
+
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let cleaner = spawn_at(&mut w, A, i.builder, strike.target);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut replay = checkpoint(&sim);
+    let action = c6_sim::BuilderAction::CleanFallout;
+    let clean = Command::Unit(c6_sim::UnitOrder::BuilderAction {
+        builder: cleaner,
+        action,
+    });
+    for game in [&mut sim, &mut replay] {
+        assert_eq!(view(game).fallout_damage(cleaner), Some(50));
+        assert!(view(game).builder_action_yields(cleaner, action).is_some());
+        game.execute(A, clean.clone()).unwrap();
+        assert_eq!(view(game).fallout_damage(cleaner), Some(0));
+        assert!(view(game).builder_action_yields(cleaner, action).is_none());
+        assert!(game.execute(A, clean.clone()).is_err());
+    }
+    assert_eq!(sim.state(), replay.state());
+}

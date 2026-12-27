@@ -319,3 +319,42 @@ fn insolvency_considers_spies_at_their_live_or_departed_local_slot() {
         assert!(sim.state().units().get(archer).is_some());
     }
 }
+
+#[test]
+fn agent_exposure_uses_the_post_and_releases_the_slot_only_after_the_following_sweep() {
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    recruit(&mut w, CHINA);
+    let site = center(w.state(), CHINA);
+    let lost = slot(w.state(), CHINA, Spy(0));
+    w.set_fallout(site, 3);
+    w.player_mut(CHINA).unwrap().set_gold(100_000);
+    let (first, _) = activate(state, ROME);
+    assert_eq!(agent(first.state(), CHINA, 0).damage, 50);
+    let (second, _) = activate(first.snapshot(), ROME);
+    assert!(second.state().players().get(CHINA).unwrap().espionage.spies[0].is_none());
+    assert_ne!(allocations(second.state(), CHINA, 1), [lost]);
+    let (third, _) = activate(second.snapshot(), ROME);
+    assert_eq!(allocations(third.state(), CHINA, 1), [lost]);
+}
+
+#[test]
+fn home_agent_recovers_after_decay_and_travel_drops_wounds() {
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    recruit(&mut w, ROME);
+    let city = contact(&mut w, CHINA);
+    let site = center(w.state(), ROME);
+    w.set_fallout(site, 1);
+    w.player_mut(ROME).unwrap().set_gold(100_000);
+    let (first, _) = activate(state, ROME);
+    assert_eq!(agent(first.state(), ROME, 0).damage, 50);
+    let (mut second, _) = activate(first.snapshot(), ROME);
+    assert_eq!(agent(second.state(), ROME, 0).damage, 30);
+    issue(&mut second, dispatch(0, city));
+    let traveling = agent(second.state(), ROME, 0);
+    assert!(!traveling.on_map());
+    assert_eq!(traveling.damage, 0);
+}

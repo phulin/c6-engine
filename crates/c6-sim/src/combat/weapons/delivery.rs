@@ -20,7 +20,76 @@ pub fn forecast(
     strike: Strike,
 ) -> Result<Forecast, &'static str> {
     validate(rules, ids, state, rt, actor, strike)?;
-    Ok(simulate(rules, state, rt, strike, || COMBAT_FORECAST_ROLL).0)
+    Ok(simulate(rules, state, rt, strike, None, || COMBAT_FORECAST_ROLL).0)
+}
+
+/// Visible defenses and losses among the issuer's own units at average rolls.
+/// A disabled land base is resolved on activation, while a sunk carrier
+/// immediately takes its deployed patrols with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Projection {
+    pub delivery: Forecast,
+    pub defense: air::Defense,
+    pub interceptor_damage: i32,
+    pub losses: Vec<UnitId>,
+}
+
+pub fn project(
+    r: &CompiledRules,
+    ids: c6_rules::StockIds,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    strike: Strike,
+) -> Option<Projection> {
+    check_range(r, s, rt, actor, strike).ok()?;
+    let b = s.board();
+    let p = s.players().get(actor)?;
+    if !b
+        .geometry()
+        .in_radius(strike.target, strike.device.radius())
+        .all(|(tile, _)| p.visible.contains(tile.index()))
+    {
+        return None;
+    }
+    permitted(r, ids, s, rt, actor, strike, true).ok()?;
+    let observer = air::Projection {
+        viewer: actor,
+        primary: UnitId::NONE,
+    };
+    let (delivery, defense, exchange) =
+        simulate(r, s, rt, strike, Some(observer), || COMBAT_FORECAST_ROLL);
+    let mut losses = Vec::new();
+    if delivery.launcher_destroyed
+        && let Launcher::Unit(id) = strike.launcher
+    {
+        losses.push(id);
+    }
+    if !delivery.intercepted {
+        for id in p.units_in_slot_order() {
+            let u = s.units().get(id)?;
+            if b.geometry().distance(u.plot, strike.target) <= strike.device.radius()
+                && u.hp <= blast::hits(100, r.unit(u.kind).blast_resistance)
+            {
+                losses.push(id);
+            }
+        }
+        for flight in s.flights() {
+            if let c6_state::air::Base::Carrier(id) = flight.base
+                && losses.contains(&id)
+                && !losses.contains(&flight.unit)
+                && s.units().get(flight.unit)?.owner == actor
+            {
+                losses.push(flight.unit);
+            }
+        }
+    }
+    Some(Projection {
+        delivery,
+        defense,
+        interceptor_damage: exchange.interceptor_damage,
+        losses,
+    })
 }
 
 fn simulate(
@@ -28,6 +97,7 @@ fn simulate(
     state: &GameState,
     rt: &SimRuntime,
     strike: Strike,
+    projection: Option<air::Projection>,
     mut roll: impl FnMut() -> i32,
 ) -> (Forecast, air::Defense, air::Exchange) {
     let source = match strike.launcher {
@@ -35,7 +105,7 @@ fn simulate(
         Launcher::Silo(plot) => CombatTarget::City(state.board().city_owner(plot).unwrap()),
     };
     let target = strike.target;
-    let support = air::choose_defense(rules, state, rt, source, target, None);
+    let support = air::select(rules, state, rt, source, target, None, projection);
     let unit = match source {
         CombatTarget::Unit(id) => state.units().get(id),
         _ => None,
@@ -53,14 +123,14 @@ fn simulate(
             target,
             support,
             CombatTarget::Location(target),
-            None,
+            projection,
             roll,
         )
     } else if let Some(id) = support.anti_air {
         let (origin, attack) = match source {
             CombatTarget::Unit(uid) => {
                 let origin = unit.unwrap().plot;
-                let attack = strength::unit_strength_q8(
+                let attack = strength::observed_strength_q8(
                     rules,
                     state,
                     rt,
@@ -71,6 +141,7 @@ fn simulate(
                     origin,
                     target,
                     strength::StrengthRole::AgainstBattery,
+                    projection,
                 );
                 (origin, attack)
             }
@@ -85,7 +156,7 @@ fn simulate(
                 )
             }
         };
-        let defense = strength::unit_strength_q8(
+        let defense = strength::observed_strength_q8(
             rules,
             state,
             rt,
@@ -96,6 +167,7 @@ fn simulate(
             origin,
             target,
             strength::StrengthRole::MissileDefense,
+            projection,
         );
         let damage = if attack == 0 {
             65
@@ -125,7 +197,7 @@ pub(super) fn resolve(
     strike: Strike,
 ) -> Forecast {
     let mut rng = world.state().rng().gameplay;
-    let (result, support, exchange) = simulate(rules, world.state(), rt, strike, || {
+    let (result, support, exchange) = simulate(rules, world.state(), rt, strike, None, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
     });
     *world.gameplay_rng() = rng;

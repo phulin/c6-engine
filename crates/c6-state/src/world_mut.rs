@@ -874,6 +874,19 @@ impl<'a> WorldMut<'a> {
         });
     }
 
+    /// OnNuclearWeaponDetonated precedes any new declarations caused by the blast.
+    pub fn record_detonation(&mut self, aggressor: PlayerId) {
+        for (opponent, _) in self.state.players.iter() {
+            if self.state.is_at_war(opponent, aggressor) {
+                self.state.diplomacy.record_detonation(opponent, aggressor);
+                self.deltas.push(Delta::DiplomaticOpinionChanged {
+                    a: opponent,
+                    b: aggressor,
+                });
+            }
+        }
+    }
+
     pub fn change_weariness(&mut self, a: PlayerId, b: PlayerId, amount: i32) {
         self.state.diplomacy.change_weariness(a, b, amount);
         self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });

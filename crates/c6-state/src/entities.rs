@@ -177,6 +177,8 @@ pub struct AgeProgress {
 pub struct Arsenal {
     pub weapon_programs: [bool; 2],
     pub weapons: [u16; 2],
+    /// Foreign, non-team city centers inside successful detonations.
+    pub city_hits: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -7,15 +7,12 @@ use c6_state::{
     espionage::{Assignment, Mission, Station},
 };
 
-pub(super) fn damage(
-    rules: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    id: UnitId,
-    base: i32,
-    resistance: u8,
-) {
+pub(super) fn hits(base: i32, resistance: u8) -> i16 {
     let reduction = base * strength::damage_fraction_q8(i32::from(resistance)) / 256;
-    let hits = (base - reduction).max(0) as i16;
+    (base - reduction).max(0) as i16
+}
+
+pub(super) fn damage(rules: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, hits: i16) {
     if hits == 0 {
         return;
     }
@@ -164,10 +161,14 @@ pub(super) fn detonate(
         .collect();
     // Capture assignments before pillage or contamination can move workers.
     let mut population: Vec<(CityId, u16)> = Vec::new();
+    let mut city_hits = 0;
     let mut victims = BitMask64::EMPTY;
     for &p in &plots {
         if let Some(owner) = s.board().owner(p) {
             victims.insert(owner.index());
+            if owner != actor && !s.same_team(actor, owner) && s.city_at_plot(p).is_some() {
+                city_hits += 1;
+            }
         }
         if let Some(id) = s.board().city_owner(p)
             && !population.iter().any(|&(city, _)| city == id)
@@ -180,6 +181,9 @@ pub(super) fn detonate(
                 .count();
             population.push((id, count as u16));
         }
+    }
+    if city_hits > 0 {
+        w.edit_arsenal(actor, |a| a.city_hits += city_hits);
     }
     for &p in &plots {
         // AffectBuildings runs before the internal district exclusion.
@@ -236,9 +240,10 @@ pub(super) fn detonate(
         if def.is_combat() {
             victims.insert(u.owner.index());
         }
-        damage(rules, w, id, 100, def.blast_resistance);
+        damage(rules, w, id, hits(100, def.blast_resistance));
     }
     spies(rules, w, actor, &plots);
+    w.record_detonation(actor);
     diplomacy::congress::emergency::hostile::nuclear(w, actor);
     for i in victims.iter_ones() {
         let owner = PlayerId::new(i as u32);

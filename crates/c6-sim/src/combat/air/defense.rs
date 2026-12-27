@@ -187,7 +187,7 @@ pub(in crate::combat) fn choose_defense(
     select(rules, state, runtime, source, plot, primary, None)
 }
 
-pub(super) fn select(
+pub(in crate::combat) fn select(
     rules: &CompiledRules,
     state: &GameState,
     runtime: &SimRuntime,

@@ -627,22 +627,29 @@ impl<'a> PlayerView<'a> {
             })
     }
 
-    /// Average damage from defenses when the entire blast area is in sight.
-    /// Revealed targets in fog can still be attacked.
-    pub fn forecast_launch(
+    /// Revealed candidate tiles using the player's knowledge of borders and units.
+    pub fn launch_targets(
+        &self,
+        launcher: combat::weapons::Launcher,
+        device: c6_rules::Device,
+    ) -> impl Iterator<Item = PlotId> + '_ {
+        combat::weapons::projected_targets(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.runtime,
+            self.actor,
+            launcher,
+            device,
+        )
+    }
+
+    /// Requires sight of every affected tile. Concealed defenders remain hidden.
+    pub fn project_launch(
         &self,
         strike: combat::weapons::Strike,
-    ) -> Option<combat::weapons::Forecast> {
-        let board = self.state.board();
-        if strike.target.index() >= board.plot_count()
-            || !board
-                .geometry()
-                .in_radius(strike.target, strike.device.radius())
-                .all(|(p, _)| self.is_visible(p))
-        {
-            return None;
-        }
-        combat::weapons::forecast(
+    ) -> Option<combat::weapons::Projection> {
+        combat::weapons::project(
             self.rules,
             self.stock_ids,
             self.state,
@@ -650,7 +657,25 @@ impl<'a> PlayerView<'a> {
             self.actor,
             strike,
         )
-        .ok()
+    }
+
+    pub fn forecast_launch(
+        &self,
+        strike: combat::weapons::Strike,
+    ) -> Option<combat::weapons::Forecast> {
+        Some(self.project_launch(strike)?.delivery)
+    }
+
+    /// Exposure at the end of the round if the unit remains here.
+    pub fn fallout_damage(&self, unit: UnitId) -> Option<i16> {
+        let u = self.own_unit(unit)?;
+        Some(
+            if self.state.fallout(u.plot) > 0 && self.player.kind != PlayerKind::Barbarian {
+                combat::weapons::fallout_damage(self.rules.unit(u.kind))
+            } else {
+                0
+            },
+        )
     }
 
     pub fn forecast_strike(

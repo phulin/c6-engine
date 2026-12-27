@@ -508,15 +508,61 @@ impl Simulator {
         self.settle_after_action(events);
     }
 
+    // Spies share the local unit cursor. Radiation kills during this sweep
+    // reserve the departed slot until the next sweep, just like field units.
+    fn finish_spy_health(&mut self, actor: PlayerId, index: usize) {
+        let s = &self.state;
+        let spy = s.players().get(actor).unwrap().espionage.spies[index].unwrap();
+        if spy.damage == 0 && !s.has_fallout() {
+            return;
+        }
+        let Some(plot) = spy
+            .station
+            .and_then(|post| crate::espionage::post_plot(&self.rules, s, post))
+        else {
+            return;
+        };
+        let damage = if s.fallout(plot) > 0 {
+            spy.damage + crate::combat::weapons::fallout_damage(self.rules.unit(self.stock_ids.spy))
+        } else if spy.damage > 0 {
+            let mut unit =
+                crate::world::fresh_unit(&self.rules, s, actor, self.stock_ids.spy, plot, None);
+            unit.hp -= spy.damage;
+            unit.promotions = spy.promotions;
+            spy.damage
+                - super::healing::rate(&self.rules, s, &self.runtime, &unit).clamp(0, spy.damage)
+        } else {
+            return;
+        };
+        if damage != spy.damage {
+            self.state
+                .world_mut(&mut self.deltas)
+                .edit_spies(actor, |roster| {
+                    if damage >= Unit::MAX_HP {
+                        roster[index] = None;
+                    } else {
+                        roster[index].as_mut().unwrap().damage = damage;
+                    }
+                });
+        }
+    }
+
     fn finish_unit_turn(&mut self, actor: PlayerId) {
         let player = self.state.players().get(actor).unwrap();
         let human = player.human_difficulty.is_some();
         let barbarian = player.kind == PlayerKind::Barbarian;
         let mut pass = player.unit_turn_end();
-        while let Some(uid) = pass.next_unit(&self.state) {
+        while let Some(member) = pass.next_instance(&self.state) {
             if barbarian {
                 continue;
             }
+            let uid = match member {
+                c6_state::UnitInstance::Unit(id) => id,
+                c6_state::UnitInstance::Spy(index) => {
+                    self.finish_spy_health(actor, usize::from(index));
+                    continue;
+                }
+            };
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
             if self.state.units().get(uid).is_some_and(|u| {

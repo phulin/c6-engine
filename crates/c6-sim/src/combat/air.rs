@@ -470,7 +470,9 @@ pub use projection::{DefenseForecast, project_defense, project_strike};
 mod defense;
 pub use defense::Defense;
 pub(crate) use defense::combat_base;
-pub(super) use defense::{anti_air_strength, choose_defense, pillage, support_bonus, target};
+pub(super) use defense::{
+    anti_air_strength, choose_defense, pillage, select, support_bonus, target,
+};
 mod strike;
 pub(super) use strike::{Exchange, simulate, support_exchange};
 pub use strike::{Forecast, forecast};

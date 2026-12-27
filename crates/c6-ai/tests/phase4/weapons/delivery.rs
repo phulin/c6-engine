@@ -241,3 +241,35 @@ fn launch_health_range_and_diplomatic_perimeter_are_checked_before_spending() {
         }
     }
 }
+
+#[test]
+fn fog_does_not_disclose_a_protected_occupant_in_the_target_picker() {
+    let (mut sim, strike) = scenario(&[PlayerKind::Major; 2], |w| {
+        let strike = silo(w);
+        found(w, B, 18);
+        w.set_met(A, B);
+        w.add_deal(Deal {
+            from: A,
+            to: B,
+            terms: Terms {
+                friendship: true,
+                ..Default::default()
+            },
+            expires: 30,
+            active: true,
+        });
+        spawn(w, B, stock_rules().1.warrior, 11);
+        strike
+    });
+    let before = sim.snapshot();
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!view.is_visible(plot(11)));
+    let targets: Vec<_> = view
+        .launch_targets(strike.launcher, strike.device)
+        .collect();
+    assert!(targets.contains(&strike.target));
+    assert!(!targets.contains(&plot(5)));
+    assert!(view.project_launch(strike).is_none());
+    assert!(sim.execute(A, Command::Launch(strike)).is_err());
+    assert_eq!(sim.state(), &before);
+}

@@ -8,7 +8,7 @@ use crate::{SimRuntime, diplomacy};
 use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Device, Domain};
 use c6_state::{GameState, Player, WorldMut};
-pub use delivery::{Forecast, forecast};
+pub use delivery::{Forecast, Projection, forecast, project};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,15 +39,50 @@ pub fn validate(
     actor: PlayerId,
     strike: Strike,
 ) -> Result<(), &'static str> {
+    check_range(rules, state, runtime, actor, strike)?;
+    permitted(rules, ids, state, runtime, actor, strike, false)
+}
+
+fn check_range(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    strike: Strike,
+) -> Result<(), &'static str> {
+    let (origin, range) = source(rules, state, runtime, actor, strike.launcher, strike.device)?;
+    let b = state.board();
+    if strike.target.index() >= b.plot_count()
+        || !state
+            .players()
+            .get(actor)
+            .unwrap()
+            .discovered
+            .contains(strike.target.index())
+    {
+        return Err("target is not revealed");
+    }
+    let distance = b.geometry().distance(origin, strike.target);
+    if distance <= strike.device.radius() || distance > range {
+        return Err("target outside launch range");
+    }
+    Ok(())
+}
+
+fn source(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    launcher: Launcher,
+    device: Device,
+) -> Result<(PlotId, u32), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
-    if p.arsenal.weapons[strike.device as usize] == 0 {
+    if p.arsenal.weapons[device as usize] == 0 {
         return Err("no device available");
     }
     let b = state.board();
-    if strike.target.index() >= b.plot_count() || !p.discovered.contains(strike.target.index()) {
-        return Err("target is not revealed");
-    }
-    let (origin, range) = match strike.launcher {
+    let (origin, range) = match launcher {
         Launcher::Unit(id) => {
             let unit = state
                 .units()
@@ -69,7 +104,7 @@ pub fn validate(
                     super::attack_range(rules, state, runtime, unit, AttackMode::Bombard),
                 )
             } else {
-                (unit.plot, strike.device.range())
+                (unit.plot, device.range())
             }
         }
         Launcher::Silo(plot) => {
@@ -86,13 +121,64 @@ pub fn validate(
             {
                 return Err("silo unavailable");
             }
-            (plot, strike.device.range())
+            (plot, device.range())
         }
     };
-    let distance = b.geometry().distance(origin, strike.target);
-    if distance <= strike.device.radius() || distance > range {
-        return Err("target outside launch range");
-    }
+    Ok((origin, range))
+}
+
+/// Target highlights use the last surveyed borders in fog and only detected
+/// occupants. Execution checks the actual map again, including hidden units.
+pub fn projected_targets<'a>(
+    rules: &'a CompiledRules,
+    ids: c6_rules::StockIds,
+    state: &'a GameState,
+    runtime: &'a SimRuntime,
+    actor: PlayerId,
+    launcher: Launcher,
+    device: Device,
+) -> impl Iterator<Item = PlotId> + 'a {
+    source(rules, state, runtime, actor, launcher, device)
+        .into_iter()
+        .flat_map(move |(origin, range)| {
+            let p = state.players().get(actor).unwrap();
+            state
+                .board()
+                .geometry()
+                .in_radius(origin, range)
+                .filter_map(move |(target, dist)| {
+                    (dist > device.radius()
+                        && p.discovered.contains(target.index())
+                        && permitted(
+                            rules,
+                            ids,
+                            state,
+                            runtime,
+                            actor,
+                            Strike {
+                                launcher,
+                                device,
+                                target,
+                            },
+                            true,
+                        )
+                        .is_ok())
+                    .then_some(target)
+                })
+        })
+}
+
+fn permitted(
+    rules: &CompiledRules,
+    ids: c6_rules::StockIds,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    strike: Strike,
+    observed: bool,
+) -> Result<(), &'static str> {
+    let b = state.board();
+    let p = state.players().get(actor).unwrap();
     // XP2 checks only the center and the perimeter. The eventual blast
     // also reaches the intervening ring of a thermonuclear device.
     let can_hit = |owner| {
@@ -114,12 +200,22 @@ pub fn validate(
         if dist != 0 && dist != strike.device.radius() {
             continue;
         }
+        let owner = if observed && !p.visible.contains(plot.index()) {
+            p.discovered
+                .contains(plot.index())
+                .then(|| p.remembered[plot.index()].owner())
+                .flatten()
+        } else {
+            b.owner(plot)
+        };
         let mut occupants = runtime
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
             .filter(|u| rules.unit(u.kind).on_primary_layer());
-        if b.owner(plot).is_some_and(|owner| !can_hit(owner))
-            || occupants.any(|u| !can_hit(u.owner))
+        if owner.is_some_and(|owner| !can_hit(owner))
+            || occupants.any(|u| {
+                (!observed || crate::visibility::sees_unit(rules, state, p, u)) && !can_hit(u.owner)
+            })
         {
             return Err("strike would violate diplomatic restrictions");
         }
@@ -152,11 +248,10 @@ pub(crate) fn apply(
 /// The owning player's end-turn pass checks exposure before healing.
 pub(crate) fn expose(rules: &CompiledRules, world: &mut WorldMut<'_>, id: UnitId) {
     let unit = world.state().units().get(id).unwrap();
-    blast::damage(
-        rules,
-        world,
-        id,
-        50,
-        rules.unit(unit.kind).fallout_resistance,
-    );
+    let damage = fallout_damage(rules.unit(unit.kind));
+    blast::damage(rules, world, id, damage);
+}
+
+pub fn fallout_damage(def: &c6_rules::UnitDef) -> i16 {
+    blast::hits(50, def.fallout_resistance)
 }

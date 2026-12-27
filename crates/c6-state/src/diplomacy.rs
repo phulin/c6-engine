@@ -173,6 +173,8 @@ pub struct Relation {
     pub grievances: i32,
     #[serde(default)]
     pub weariness: i32,
+    /// Detonations by the other player while this seat was already at war with them.
+    pub wartime_detonations: u32,
     pub peace_until: u32,
     /// Directional combat history. Peace leaves the score to decay on
     /// this player's activations. A new declaration clears both sides.
@@ -677,6 +679,13 @@ impl DiplomacyMatrix {
     pub(crate) fn remove_envoys(&mut self, sender: PlayerId, city_state: PlayerId, n: u16) {
         let i = self.idx(sender, city_state);
         self.cells[i].envoys_sent = self.cells[i].envoys_sent.saturating_sub(n);
+    }
+
+    pub(crate) fn record_detonation(&mut self, player: PlayerId, aggressor: PlayerId) {
+        self.ensure_player(player);
+        self.ensure_player(aggressor);
+        let idx = self.idx(player, aggressor);
+        self.cells[idx].wartime_detonations += 1;
     }
 
     pub(crate) fn change_weariness(&mut self, player: PlayerId, rival: PlayerId, amount: i32) {

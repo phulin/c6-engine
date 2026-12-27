@@ -499,3 +499,6 @@ fn remote_encampment_keeps_training_available_until_both_sites_are_hit() {
     );
     assert_eq!(train(&game), Err("training district unavailable"));
 }
+
+#[path = "nuclear/aftermath.rs"]
+mod aftermath;

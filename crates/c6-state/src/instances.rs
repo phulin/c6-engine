@@ -58,12 +58,20 @@ pub struct UnitTurnEnd {
 
 impl UnitTurnEnd {
     pub fn next_unit(&mut self, state: &GameState) -> Option<UnitId> {
+        loop {
+            if let UnitInstance::Unit(id) = self.next_instance(state)? {
+                return Some(id);
+            }
+        }
+    }
+
+    pub fn next_instance(&mut self, state: &GameState) -> Option<UnitInstance> {
         let slots = &state.players().get(self.owner)?.instances.slots;
         while let Some(&slot) = slots.get(self.cursor) {
             let index = self.cursor;
             self.cursor += 1;
             match slot {
-                Slot::Live(UnitInstance::Unit(id)) => return Some(id),
+                Slot::Live(member) => return Some(member),
                 Slot::Delayed(..) | Slot::DepartedSpy(_) => self.collected.push(index),
                 _ => {}
             }

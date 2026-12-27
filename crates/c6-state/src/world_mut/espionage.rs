@@ -210,6 +210,9 @@ impl WorldMut<'_> {
         let previous = p.spy_promotion_counts();
         update(&mut p.espionage.spies);
         for spy in p.espionage.spies.iter_mut().flatten() {
+            if !spy.on_map() {
+                spy.damage = 0;
+            }
             spy.return_plot = spy
                 .station
                 .filter(|s| s.assignment.is_some_and(|a| a.mission == Mission::Travel))
