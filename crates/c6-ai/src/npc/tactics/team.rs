@@ -40,6 +40,9 @@ impl BattleLines {
     pub(super) fn engaged(&self, order: &TacticalOrder<'_>) -> bool {
         Team::of(order).is_none_or(|team| !self.quiet.contains(&team))
     }
+    pub(super) fn escort_endangered(&self, unit: UnitId) -> bool {
+        self.endangered(TribeId::NONE, unit)
+    }
     pub(super) fn endangered(&self, tribe: TribeId, unit: UnitId) -> bool {
         self.endangered.contains(&(tribe, unit))
     }
@@ -103,6 +106,34 @@ impl MinorSeat {
             }
             if !contact {
                 lines.quiet.push(team);
+            }
+        }
+        // A captive escort belongs to the pair independently of its
+        // tribe. Newly stolen civilians join after this assessment.
+        for event in v.own_barbarian_captures() {
+            let Some(guard) = v.own_unit(event.captor) else {
+                continue;
+            };
+            if !v
+                .formation_members(guard.id)
+                .is_some_and(|mut ids| ids.any(|id| id == event.civilian))
+                || v.rules().unit(guard.kind).domain != Domain::Land
+                || v.rules().unit(guard.kind).bombard > 0
+            {
+                continue;
+            }
+            targets.observe(v);
+            if in_area(v, targets, guard)
+                && protection::endangered(
+                    v,
+                    targets,
+                    guard,
+                    queries.get_or_insert_with(|| {
+                        v.spatial_queries_with_scratch(std::mem::take(scratch))
+                    }),
+                )
+            {
+                lines.endangered.push((TribeId::NONE, guard.id));
             }
         }
         if let Some(q) = queries {

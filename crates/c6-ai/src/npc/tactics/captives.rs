@@ -14,10 +14,19 @@ pub struct Captive {
 /// of region. Only observed land can establish that connection here.
 fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
     let origin = event.origin;
-    if !v
-        .remembered_plot(origin)
-        .is_some_and(|m| !m.terrain.is_water())
-    {
+    // Map areas split on both water and impassability. A mountain
+    // ridge can separate two camps on the same landmass.
+    let land = |p| {
+        v.remembered_plot(p).is_some_and(|m| {
+            m.terrain.is_passable_land()
+                && m.feature != c6_rules::Feature::Ice
+                && !v
+                    .natural_wonder(p)
+                    .and_then(c6_rules::natural::landmark)
+                    .is_some_and(|l| l.impassable)
+        })
+    };
+    if !land(origin) {
         return None;
     }
     if v.own_camps().any(|p| p == origin) {
@@ -28,10 +37,7 @@ fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
     seen[origin.index()] = true;
     while let Some(p) = open.pop() {
         for n in v.neighbors(p) {
-            if n.is_some()
-                && !seen[n.index()]
-                && v.remembered_plot(n).is_some_and(|m| !m.terrain.is_water())
-            {
+            if n.is_some() && !seen[n.index()] && land(n) {
                 seen[n.index()] = true;
                 open.push(n);
             }
@@ -58,6 +64,7 @@ impl MinorSeat {
         &mut self,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
+        danger: &mut Influence,
     ) -> Option<Command> {
         self.captives
             .retain(|c| v.own_barbarian_captures().any(|event| event == c.event));
@@ -108,6 +115,33 @@ impl MinorSeat {
                     return Some(Command::Movement(MovementOrder::BreakEscort {
                         unit: charge,
                     }));
+                }
+            }
+            // Escort Worker To Camp runs Operation Defend Units alongside
+            // the march, before detaching. The endangered list is fixed at
+            // activation. Remaining damage and available plunder are live.
+            if linked
+                && !task.detached
+                && self.activation.available(guard)
+                && !g.movement.is_zero()
+                && v.rules().unit(g.kind).bombard == 0
+            {
+                if self.activation.battle.escort_endangered(guard)
+                    && !c.movement.is_zero()
+                    && let Some(cmd) =
+                        self.activation
+                            .evacuate(v, g, camp, &self.operations, q, danger)
+                {
+                    if self.activation.available(charge) {
+                        self.activation.done.push(charge);
+                    }
+                    return Some(cmd);
+                }
+                if 100 * (Unit::MAX_HP - g.hp) >= 33 * Unit::MAX_HP
+                    && v.pillage_amount(guard).is_some_and(|amount| amount > 0)
+                {
+                    self.activation.replan();
+                    return Some(Command::Combat(CombatOrder::Pillage { unit: guard }));
                 }
             }
             // A separated pair first meets at the civilian. Once in

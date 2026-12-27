@@ -151,7 +151,7 @@ impl MinorSeat {
                 .protect_report(v, &work.couriers, &mut q, danger)
                 .or_else(|| {
                     if captives {
-                        self.escort_captives(v, &mut q)
+                        self.escort_captives(v, &mut q, danger)
                     } else {
                         None
                     }

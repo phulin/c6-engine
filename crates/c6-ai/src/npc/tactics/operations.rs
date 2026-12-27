@@ -48,7 +48,9 @@ impl MinorSeat {
                 }
                 // A later endangered unit outranks an earlier recovery.
                 if self.activation.battle.endangered(tribe, unit)
-                    && let Some(cmd) = self.evacuate(v, u, e, q, danger)
+                    && let Some(cmd) =
+                        self.activation
+                            .evacuate(v, u, e.target.plot, &self.operations, q, danger)
                 {
                     return Some(cmd);
                 }

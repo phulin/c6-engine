@@ -412,3 +412,166 @@ fn travel_review_finds_a_new_civilian_mine_or_vacated_stop_for_a_different_unit(
         assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(site_x));
     }
 }
+
+fn marching_pair(hp: i16, threatened: bool) -> (Simulator, UnitId, UnitId) {
+    let (sim, guard, charge) = capture();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(2);
+    for id in [guard, charge] {
+        w.edit_unit(id, |u| {
+            u.movement = MovementPoints::from_whole(2);
+            u.has_moved = false;
+            u.acted_this_turn = false;
+        });
+    }
+    w.edit_unit(guard, |u| u.hp = hp);
+    w.link_escort(guard, charge);
+    w.claim_plot_for_city(CityId::new(0), plot(9));
+    w.set_improvement(plot(9), stock_rules().1.farm);
+    if threatened {
+        spawn(&mut w, A, stock_rules().1.warrior, 10);
+    }
+    (resume(s), guard, charge)
+}
+
+#[test]
+fn wounded_guard_plunders_before_escorting_a_stolen_builder_and_credits_its_tribe() {
+    for hp in [67, 68] {
+        let (mut sim, guard, charge) = marching_pair(hp, false);
+        let mut ai = NpcDriver::new();
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(
+            cmd == Command::Combat(CombatOrder::Pillage { unit: guard }),
+            hp == 67,
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+        let s = sim.state();
+        assert_eq!(s.tribes()[0].raid_score, if hp == 67 { 5 } else { 0 });
+        let g = s.units().get(guard).unwrap();
+        assert_eq!(g.plot, s.units().get(charge).unwrap().plot);
+        assert_eq!(g.plot == plot(9), hp == 67);
+        assert_eq!(g.hp > hp, hp == 67);
+    }
+}
+
+#[test]
+fn lethal_contact_moves_the_capture_pair_before_healing_and_survives_restore() {
+    let (mut sim, guard, charge) = marching_pair(5, true);
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert!(
+        matches!(
+            cmd,
+            Command::Movement(
+                MovementOrder::MoveUnit { unit, .. } | MovementOrder::MoveVia { unit, .. }
+            ) if unit == guard
+        ),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let s = sim.state();
+    let to = s.units().get(guard).unwrap().plot;
+    assert_ne!(to, plot(9));
+    assert_eq!(to, s.units().get(charge).unwrap().plot);
+    assert_eq!(s.tribes()[0].raid_score, 0);
+    let mut restored = restore(&ai);
+    assert_eq!(
+        choose(&sim, &mut ai),
+        choose(&resume(sim.snapshot()), &mut restored)
+    );
+}
+
+#[test]
+fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
+    let (sim, guard, charge) = capture();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(2);
+    for id in [guard, charge] {
+        w.edit_unit(id, |u| u.movement = MovementPoints::from_whole(2));
+    }
+    w.link_escort(guard, charge);
+    camp(&mut w, 5, 4);
+    for y in 0..8 {
+        w.set_terrain(PlotId::new(24 * y + 10), Terrain::Mountain, false);
+    }
+    for i in 0..192 {
+        let p = PlotId::new(i);
+        let m = c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+        w.remember_plot(C, p, m);
+    }
+    let mut sim = resume(s);
+    let cmd = choose(&sim, &mut NpcDriver::new());
+    assert!(
+        matches!(
+            cmd,
+            Command::Movement(
+                MovementOrder::MoveUnit { unit, .. } | MovementOrder::MoveVia { unit, .. }
+            ) if unit == guard
+        ),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let s = sim.state();
+    let p = s.units().get(guard).unwrap().plot;
+    assert!(s.board().geometry().distance(p, plot(5)) < 4);
+    assert_eq!(p, s.units().get(charge).unwrap().plot);
+}
+
+#[test]
+fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
+    use c6_rules::Leader;
+    let ids = stock_rules().1;
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
+    let mut seen = 0;
+    let mut reports = Vec::new();
+    let mut launched = Vec::new();
+    for turn in 1..=17 {
+        runner.run_until(turn).unwrap();
+        let s = runner.sim.state();
+        for (i, t) in s.tribes().iter().enumerate() {
+            if i >= seen {
+                assert!(s.board().has_camp(t.camp));
+                let guard = s.units().get(t.defender).unwrap();
+                assert_eq!((guard.kind, guard.plot), (ids.spearman, t.camp));
+                assert_eq!(guard.tribe, Some(TribeId::new(i as u32)));
+                assert_eq!(t.military_turns, 1);
+            }
+            if let Some(report) = t.report {
+                assert_eq!(report.difficulty, Difficulty::Prince);
+                assert_eq!(s.cities().get(report.city).unwrap().owner, report.owner);
+                reports.push((i, report.owner));
+            }
+            if let Some(e) = &t.expedition
+                && !e.assault
+                && t.last_recruit == Some(turn)
+            {
+                assert!(reports.contains(&(i, e.target.owner)));
+                assert_eq!(e.members.len(), 3);
+                assert!(e.members.iter().all(|&id| {
+                    s.units().get(id).unwrap().tribe == Some(TribeId::new(i as u32))
+                }));
+                launched.push(e.target.owner);
+            }
+        }
+        seen = s.tribes().len();
+        if turn == 1 {
+            assert_eq!(seen, 1);
+        }
+        if turn == 2 {
+            assert_eq!(seen, 2);
+        }
+    }
+    assert!(
+        launched.contains(&A) && launched.contains(&B),
+        "{launched:?}"
+    );
+}

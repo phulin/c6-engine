@@ -2,7 +2,6 @@
 //! ratings enter this average, without line of sight, wounds or fire orders.
 use super::*;
 use c6_sim::combat::{COMBAT_FORECAST_ROLL, compute_damage};
-use c6_state::Expedition;
 
 pub(super) fn endangered(
     v: &PlayerView<'_>,
@@ -73,12 +72,13 @@ pub(super) fn endangered(
     true
 }
 
-impl MinorSeat {
+impl Activation {
     pub(super) fn evacuate(
         &mut self,
         v: &PlayerView<'_>,
         u: &Unit,
-        e: &Expedition,
+        target: PlotId,
+        operations: &[crate::npc::NpcOperation],
         q: &mut SpatialQueries<'_>,
         danger: &mut Influence,
     ) -> Option<Command> {
@@ -89,14 +89,14 @@ impl MinorSeat {
             return None;
         }
         let power = danger.get(q);
-        let to = workers::safest_towards(v, u, q, power, &[], Some(e.target.plot))?;
+        let to = workers::safest_towards(v, u, q, power, &[], Some(target))?;
         let cmd = movement(v, u, q.take_path_to(id, to)?)?;
         // A prior route or volley may include this unit or its old
         // neighbors. Recompute against the post-move board next step.
-        self.activation.replan();
-        self.activation.done.push(id);
-        self.activation.queue(PendingStep::Retreat {
-            unit: PendingActor::for_unit(v, &self.operations, id),
+        self.replan();
+        self.done.push(id);
+        self.queue(PendingStep::Retreat {
+            unit: PendingActor::for_unit(v, operations, id),
             to,
         });
         Some(cmd)
