@@ -173,6 +173,12 @@ impl MinorSeat {
                     }
                     return Some(cmd);
                 }
+                // OperationPillageCity ends movement on the target even
+                // when a fast unit paid less than its remaining balance.
+                self.activation.queue(PendingStep::FinishAt {
+                    unit: PendingActor::for_unit(v, &self.operations, unit),
+                    to: plot,
+                });
                 return Some(Command::Combat(CombatOrder::Pillage { unit }));
             }
         }

@@ -530,6 +530,18 @@ impl MinorSeat {
                 _ => {}
             }
         }
+        // OperationProtectUnits ends a retreat on arrival before
+        // starting the recovery pass, even if it reserved movement for
+        // promotion. A blocked retreat can still promote in place.
+        if let Some(to) = cmd.as_ref().and_then(PendingStep::destination) {
+            if self.activation.available(unit) {
+                self.activation.done.push(unit);
+            }
+            self.activation.queue(PendingStep::FinishAt {
+                unit: PendingActor::for_unit(v, &self.operations, unit),
+                to,
+            });
+        }
         *scratch = q.into_scratch(None);
         cmd
     }

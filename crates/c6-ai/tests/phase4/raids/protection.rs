@@ -249,7 +249,7 @@ fn forecast_must_exceed_remaining_health_before_it_preempts_plunder() {
         assert_eq!(next, choose(&resume(sim.snapshot()), &mut restored));
         assert_eq!(ai.state(), restored.state());
         if !sim.state().units().get(unit).unwrap().movement.is_zero() {
-            assert_eq!(next, Command::Movement(MovementOrder::SkipUnit { unit }));
+            assert_eq!(next, Command::Movement(MovementOrder::FinishMoves { unit }));
         }
     }
 }
@@ -357,7 +357,7 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         let mut restored = NpcDriver::from_state(bincode::deserialize(&saved).unwrap());
         let cmd = choose(&sim, &mut restored);
         assert_eq!(
-            cmd == Command::Movement(MovementOrder::SkipUnit { unit }),
+            cmd == Command::Movement(MovementOrder::FinishMoves { unit }),
             phase == Some(ExpeditionProgress::Recruited),
             "{phase:?} {cmd:?}"
         );
@@ -391,4 +391,43 @@ fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
         matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==exposed),
         "{cmd:?}"
     );
+}
+
+#[test]
+fn fast_raider_finishes_on_plunder_but_a_recovery_pillage_keeps_the_balance() {
+    let ids = stock_rules().1;
+    for assault in [false, true] {
+        let (mut sim, unit) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            found(w, B, 21);
+            w.set_improvement(plot(4), ids.farm);
+            let unit = spawn(w, C, ids.horseman, 4);
+            w.edit_unit(unit, |u| u.hp = 34);
+            operation(w, unit, city, assault);
+            unit
+        });
+        let mut driver = NpcDriver::new();
+        let cmd = choose(&sim, &mut driver);
+        assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
+        sim.execute(C, cmd).unwrap();
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+        );
+        let next = choose(&sim, &mut driver);
+        assert_eq!(next, choose(&resume(sim.snapshot()), &mut restored));
+        assert_eq!(driver.state(), restored.state());
+        assert!(!sim.state().units().get(unit).unwrap().movement.is_zero());
+        assert_eq!(
+            next == Command::Movement(MovementOrder::FinishMoves { unit }),
+            !assault,
+            "{next:?}"
+        );
+        sim.execute(C, next).unwrap();
+        if !assault {
+            let u = sim.state().units().get(unit).unwrap();
+            assert!(u.movement.is_zero());
+            assert_eq!(u.standing_order, StandingOrder::None);
+        }
+    }
 }

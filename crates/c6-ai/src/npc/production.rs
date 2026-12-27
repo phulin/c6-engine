@@ -326,10 +326,8 @@ fn city_order(
     let mut contract = active.order_request(v, city, &eval, &buildings);
     for &(home, k, bid) in &active.assaults {
         if home == city
-            && v.production_cost(city, Unit(k)).is_some()
-            && !(military.defensive && v.rules().unit(k).bombard > 0)
+            && let Some(score) = eval.assault_bid(k, bid)
         {
-            let score = bid.max(eval.unit(k).unwrap_or(0));
             if contract.is_none_or(|(s, _)| score > s) {
                 contract = Some((score, Unit(k)));
             }

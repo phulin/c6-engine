@@ -238,8 +238,8 @@ mod tests {
                 MovementOrder::FortifyUnit { unit: guard },
             ),
             (
-                PendingStep::Retreat { unit, to },
-                MovementOrder::SkipUnit { unit: guard },
+                PendingStep::FinishAt { unit, to },
+                MovementOrder::FinishMoves { unit: guard },
             ),
         ] {
             let mut driver = NpcDriver::new();

@@ -16,7 +16,7 @@ pub(in crate::npc) struct Military {
     pub outmatched: bool,
     pub(super) preference: i32,
     prior_techs: c6_core::BitMask128,
-    opponents: Vec<(UnitKind, bool)>,
+    opponents: Vec<(UnitKind, bool, c6_core::PlayerId)>,
 }
 
 /// The economic controller precedes tactical recruitment. Choose among
@@ -121,6 +121,7 @@ impl Military {
                 (
                     report.kind,
                     report.owner != v.actor() && v.is_at_war(report.owner),
+                    report.owner,
                 )
             })
             .collect();
@@ -253,7 +254,7 @@ impl Military {
         let mut all = 0i64;
         let mut enemies = 0i64;
         let mut count = 0i64;
-        for &(k, war) in &self.opponents {
+        for &(k, war, _) in &self.opponents {
             let score = neutral_efficiency(v.rules().unit(k), d);
             all += score;
             if war {
@@ -281,6 +282,76 @@ impl Military {
             inverse(self.opponents.len() as i64, all),
             strength(d),
         )
+    }
+
+    // OperationTeam::UpdateUnits requests a unit type. CityBuild tests
+    // the specific city's eligibility and time limit when bidding later.
+    pub(in crate::npc) fn reinforcement(
+        &self,
+        v: &PlayerView<'_>,
+        enemy: c6_core::PlayerId,
+        previous: Option<UnitKind>,
+        preference: impl Fn(UnitKind) -> Option<bool>,
+    ) -> Option<UnitKind> {
+        let eligible = |k| {
+            let d = v.rules().unit(k);
+            v.trainable_unit_type(k)
+                && v.player().has_unit_prerequisites(d)
+                && !v.player().unit_obsolete(d)
+                && d.prereq_resource
+                    .is_none_or(|r| v.available_strategic_resource(r) > 0)
+        };
+        if let Some(k) = previous.filter(|&k| eligible(k) && preference(k).is_some()) {
+            return Some(k);
+        }
+        let mut candidates = Vec::new();
+        for &k in &v.rules().trainable_units {
+            let Some(priority) = preference(k) else {
+                continue;
+            };
+            let d = v.rules().unit(k);
+            if !eligible(k)
+                || d.resource_upkeep > 0
+                    && d.prereq_resource
+                        .and_then(|r| v.net_military_supply(r))
+                        .is_some_and(|net| net <= 0)
+            {
+                continue;
+            }
+            // OffenseSortAgainst ranks the named opponent first. This
+            // reciprocal has a denominator floor of one and no bonuses.
+            let mut total = 0;
+            let mut n = 0;
+            for &(kind, _, owner) in &self.opponents {
+                if owner == enemy {
+                    total += neutral_efficiency(v.rules().unit(kind), d);
+                    n += 1;
+                }
+            }
+            let local = if self.opponents.is_empty() {
+                256
+            } else {
+                65536 * n / total.max(256)
+            };
+            let rank = self.efficiencies(v, d);
+            candidates.push((local, rank, d.collection_index, priority, k));
+        }
+        candidates
+            .sort_by_key(|&(local, rank, index, ..)| (std::cmp::Reverse((local, rank)), index));
+        // After sorting, a replacement must improve *both* aggregate
+        // matchups, unless this is the first preferred role.
+        let mut best = None;
+        let mut preferred = false;
+        let (mut hostile, mut all) = (-1, -1);
+        for (_, (h, a, _), _, priority, k) in candidates {
+            if priority && !preferred || priority == preferred && h > hostile && a > all {
+                preferred = priority;
+                hostile = h;
+                all = a;
+                best = Some(k);
+            }
+        }
+        best
     }
 
     pub fn unit_income(&self, v: &PlayerView<'_>, city: &City, d: &UnitDef) -> Option<i32> {

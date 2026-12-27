@@ -336,3 +336,66 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
 }
 
 mod continuation;
+
+#[test]
+fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_loss() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, city) = war(&start, actor);
+        let ids = sim.stock_ids();
+        let units = &sim.state().players().get(actor).unwrap().units;
+        let sim = edit(&sim, |w| {
+            w.set_turn(sim.state().turn() + 1);
+            w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+            w.edit_city(city, |c| {
+                c.outer_max_hp = 100;
+                c.outer_hp = 100;
+            });
+            w.edit_unit(units[0], |u| u.kind = ids.archer);
+        });
+        assert!(
+            observe(&mut npc, &sim)
+                .proposal()
+                .unwrap()
+                .operation
+                .siege()
+        );
+        allocate(&mut npc, &sim, &[]);
+        let f = force(&npc, actor).unwrap();
+        assert_eq!(f.stage, AssaultStage::Assemble);
+        assert_eq!(
+            npc.state().seats[actor.index()].development.assaults,
+            [(f.home, ids.battering_ram, (f.proposal.value_q8 >> 8) * 256)]
+        );
+        let mut other = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+        );
+        let mut ram = UnitId::NONE;
+        let delivery = edit(&sim, |w| {
+            w.set_turn(sim.state().turn() + 1);
+            let mut support = *sim.state().units().get(units[1]).unwrap();
+            support.kind = ids.battering_ram;
+            ram = w.spawn_unit(support);
+        });
+        for driver in [&mut npc, &mut other] {
+            observe(driver, &delivery);
+            allocate(driver, &delivery, &[]);
+            let f = force(driver, actor).unwrap();
+            assert!(f.locked() && f.units.contains(&ram));
+            assert!(
+                driver.state().seats[actor.index()]
+                    .development
+                    .assaults
+                    .is_empty()
+            );
+        }
+        assert_eq!(npc.state(), other.state());
+        let lost = edit(&delivery, |w| {
+            w.set_turn(delivery.state().turn() + 1);
+            w.transfer_city(city, QIN);
+        });
+        observe(&mut npc, &lost);
+        allocate(&mut npc, &lost, &[]);
+        assert!(force(&npc, actor).is_none());
+    }
+}

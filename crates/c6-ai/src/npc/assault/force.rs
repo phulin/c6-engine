@@ -52,6 +52,7 @@ struct Roles {
     combat: usize,
     artillery: usize,
     support: usize,
+    siege_all: usize,
     leader: usize,
 }
 
@@ -68,7 +69,13 @@ impl Roles {
             ranged: usize::from(d.ranged > 0 || artillery),
             combat: usize::from(combat),
             artillery: usize::from(artillery),
-            support: usize::from(d.flags.ram || d.flags.siege_tower || d.flags.anti_air_class),
+            // City Attack Force caps all siege support together. Medics,
+            // convoys, balloons and drones can reinforce but cannot satisfy
+            // SIEGE_ALL. Engineers also have the forbidden CIVILIAN role.
+            support: usize::from(d.promotion_class == UnitClass::Support && !d.build_charges),
+            siege_all: usize::from(
+                artillery || d.flags.ram || d.flags.siege_tower || d.flags.anti_air_class,
+            ),
             leader: usize::from(kind == v.stock_ids().great_general),
         }
     }
@@ -78,6 +85,7 @@ impl Roles {
         self.combat += r.combat;
         self.artillery += r.artillery;
         self.support += r.support;
+        self.siege_all += r.siege_all;
         self.leader += r.leader;
     }
     fn admits(self, r: Self, siege: bool) -> bool {
@@ -93,17 +101,11 @@ impl Roles {
             2usize.saturating_sub(self.melee),
             usize::from(siege && self.ranged == 0),
             5usize.saturating_sub(self.combat),
-            usize::from(siege && self.artillery + self.support == 0),
+            usize::from(siege && self.siege_all == 0),
         ]
     }
     fn contributes(self, index: usize) -> bool {
-        [
-            self.melee,
-            self.ranged,
-            self.combat,
-            self.artillery + self.support,
-        ][index]
-            > 0
+        [self.melee, self.ranged, self.combat, self.siege_all][index] > 0
     }
 }
 
@@ -349,44 +351,29 @@ impl AssaultForce {
         let siege = self.proposal.operation.siege();
         let counts = self.roles(v);
         let needs = counts.minimums(siege);
-        let suitable = |k| {
+        // GetBestUnitWith uses missing tags in requirement order, then
+        // all satisfied tags once the minimums are met. SIEGE_SUPPORT is
+        // active only with artillery and has priority over SIEGE_ALL.
+        let preference = |k| {
             let r = Roles::of(v, k);
-            counts.admits(r, siege)
-                && (needs == [0; 4]
-                    || needs
-                        .iter()
-                        .enumerate()
-                        .any(|(i, &n)| n > 0 && r.contributes(i)))
+            if !counts.admits(r, siege) {
+                return None;
+            }
+            if needs != [0; 4] {
+                return needs
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &n)| n > 0 && r.contributes(i))
+                    .then_some(false);
+            }
+            if r.support > 0 && counts.artillery == 0 && r.siege_all == 0 {
+                return None;
+            }
+            Some(siege && counts.artillery > 0 && r.support > 0)
         };
         let home = v.own_city(self.home).unwrap();
         let old = self.request;
-        self.request = old
-            .filter(|&k| suitable(k) && !v.player().unit_obsolete(v.rules().unit(k)))
-            .or_else(|| {
-                v.rules()
-                    .trainable_units
-                    .iter()
-                    .copied()
-                    .filter(|&k| {
-                        let d = v.rules().unit(k);
-                        d.is_combat()
-                            && suitable(k)
-                            && !v.player().unit_obsolete(d)
-                            && v.production_cost(self.home, c6_state::ProductionItem::Unit(k))
-                                .is_some()
-                            && !(d.resource_upkeep > 0
-                                && d.prereq_resource
-                                    .and_then(|r| v.net_military_supply(r))
-                                    .is_some_and(|n| n <= 0))
-                    })
-                    .max_by_key(|&k| {
-                        let d = v.rules().unit(k);
-                        (
-                            military.efficiencies(v, d),
-                            std::cmp::Reverse(d.collection_index),
-                        )
-                    })
-            });
+        self.request = military.reinforcement(v, self.proposal.enemy, old, preference);
         let Some(k) = self.request else { return false };
         if old != self.request || home.active_order().and_then(|o| o.item.unit()) == Some(k) {
             self.waiting = 0
@@ -651,5 +638,34 @@ impl MinorSeat {
             }
             _ => true,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn siege_support_capacity_is_distinct_from_the_required_siege_role() {
+        let sim = Simulator::new_stock(Default::default());
+        let v = PlayerView::from_simulator(&sim, PlayerId::new(2)).unwrap();
+        let ids = v.stock_ids();
+        let mut counts = Roles::default();
+        let ram = Roles::of(&v, ids.battering_ram);
+        assert!(!counts.admits(Roles::of(&v, ids.military_engineer), true));
+        for name in ["medic", "supply_convoy", "observation_balloon", "drone"] {
+            let kind = v.rules().units.iter().find(|u| u.key == name).unwrap().kind;
+            let role = Roles::of(&v, kind);
+            assert!(counts.admits(role, true));
+            assert!(!counts.admits(role, false));
+            assert!(!role.contributes(3));
+            counts.add(role);
+            assert_eq!(counts.minimums(true)[3], 1);
+            if counts.support == 2 {
+                assert!(!counts.admits(ram, true));
+                counts = Roles::default();
+            }
+        }
+        counts.add(ram);
+        assert_eq!(counts.minimums(true)[3], 0);
     }
 }

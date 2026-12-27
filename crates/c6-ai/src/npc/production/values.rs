@@ -91,6 +91,20 @@ impl<'a> Evaluation<'a> {
         4 * pv
     }
 
+    // UnitRequestContract::Validate checks the unformed unit and its
+    // ten-turn training limit separately from the tree's waiting clock.
+    pub(super) fn assault_bid(&self, k: UnitKind, bid: i32) -> Option<i32> {
+        let d = self.v.rules().unit(k);
+        if self.military.defensive
+            && (d.melee == 0 || d.bombard > 0 || d.promotion_class == UnitClass::Recon)
+        {
+            return None;
+        }
+        let item = ProductionItem::Unit(k);
+        self.v.production_cost(self.c.id, item)?;
+        (self.forecast.turns(item)? <= 10).then(|| bid.max(self.unit(k).unwrap_or(0)))
+    }
+
     pub fn unit(&self, k: UnitKind) -> Option<i32> {
         self.v.production_cost(self.c.id, ProductionItem::Unit(k))?;
         self.unit_value(k, None)
@@ -595,5 +609,96 @@ impl<'a> Evaluation<'a> {
             }
         }
         Some(pv)
+    }
+}
+
+#[cfg(test)]
+mod assaults {
+    use super::*;
+    use c6_rules::stock_rules;
+
+    #[test]
+    fn duel_minors_do_not_plan_an_aerodrome_or_an_armory_district() {
+        use c6_rules::CityState::{Bologna, MohenjoDaro};
+        for minor in [MohenjoDaro, Bologna] {
+            with_city(
+                |w, actor, _| {
+                    w.player_mut(actor).unwrap().set_city_state(Some(minor));
+                },
+                |eval| {
+                    let buildings = BuildingBids::new(eval);
+                    let plan = DistrictScoring::new(eval.forecast, eval.v, &buildings);
+                    let rules = eval.v.rules();
+                    assert!(plan.considers(rules.district(plan.favored.unwrap())));
+                    for role in [DistrictRole::Aerodrome, DistrictRole::Encampment] {
+                        let district = rules
+                            .districts
+                            .iter()
+                            .find(|d| d.role == role && !d.unique)
+                            .unwrap();
+                        assert!(!plan.considers(district));
+                    }
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn requested_support_checks_unlock_and_single_unit_training_time_before_competing() {
+        let ids = stock_rules().1;
+        for (masonry, overflow, valid) in
+            [(false, 6400, false), (true, 0, false), (true, 6400, true)]
+        {
+            with_city(
+                |w, actor, city| {
+                    if masonry {
+                        w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+                    }
+                    w.edit_city(city, |c| c.production_overflow = overflow);
+                },
+                |eval| {
+                    let ram = ids.battering_ram;
+                    assert_eq!(eval.assault_bid(ram, 8000), valid.then_some(8000));
+                    let mut military = eval.military.clone();
+                    military.defensive = true;
+                    let defense = Evaluation::new(
+                        eval.v,
+                        eval.forecast,
+                        eval.outputs,
+                        eval.research,
+                        military,
+                        0,
+                    );
+                    assert!(defense.assault_bid(ram, 8000).is_none());
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn retained_reinforcement_must_still_be_available_and_match_the_request() {
+        let ids = stock_rules().1;
+        with_city(
+            |w, actor, _| {
+                w.player_mut(actor).unwrap().insert_tech(ids.masonry);
+            },
+            |eval| {
+                let request = |previous| {
+                    eval.military
+                        .reinforcement(eval.v, c6_core::PlayerId::new(1), previous, |k| {
+                            if k == ids.warrior {
+                                Some(false)
+                            } else if k == ids.battering_ram {
+                                Some(true)
+                            } else {
+                                None
+                            }
+                        })
+                };
+                assert_eq!(request(None), Some(ids.battering_ram));
+                assert_eq!(request(Some(ids.warrior)), Some(ids.warrior));
+                assert_eq!(request(Some(ids.slinger)), Some(ids.battering_ram));
+            },
+        );
     }
 }

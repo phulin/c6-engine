@@ -61,7 +61,7 @@ fn protection_requires_a_continuing_team_five_hexes_and_thirty_three_damage() {
 }
 
 #[test]
-fn lethal_exposure_reserves_a_move_and_promotes_after_saved_retreat() {
+fn lethal_exposure_reserves_a_move_but_finishes_on_arrival_after_saved_retreat() {
     let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 1);
@@ -94,12 +94,12 @@ fn lethal_exposure_reserves_a_move_and_promotes_after_saved_retreat() {
     );
     let cmd = npc_order(&sim, &mut driver);
     assert_eq!(cmd, npc_order(&sim, &mut copy));
-    assert!(
-        matches!(cmd,Command::Unit(UnitOrder::PromoteUnit{unit:id,..}) if id==unit),
-        "{cmd:?}"
-    );
+    assert_eq!(cmd, Command::Movement(MovementOrder::FinishMoves { unit }));
     sim.execute(C, cmd).unwrap();
-    assert!(sim.state().units().get(unit).unwrap().hp > 10);
+    let veteran = sim.state().units().get(unit).unwrap();
+    assert!(veteran.movement.is_zero());
+    assert_eq!(veteran.hp, 10);
+    assert!(veteran.can_promote());
 }
 
 #[test]

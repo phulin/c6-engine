@@ -58,7 +58,7 @@ pub(super) enum PendingStep {
         unit: PendingActor,
         to: PlotId,
     },
-    Retreat {
+    FinishAt {
         unit: PendingActor,
         to: PlotId,
     },
@@ -97,7 +97,7 @@ impl PendingStep {
             | Self::Occupy { unit, plot, .. }
             | Self::Pillage { unit, plot, .. } => (unit, Some(plot)),
             Self::Escort { unit, to, .. }
-            | Self::Retreat { unit, to }
+            | Self::FinishAt { unit, to }
             | Self::ScoutShelter { unit, to } => (unit, Some(to)),
             Self::FinishMoves { unit } => (unit, None),
         }
@@ -201,11 +201,9 @@ impl Activation {
                 .iter_coastal_raid_targets(unit)
                 .any(|p| p == plot)
                 .then_some(Command::Combat(CombatOrder::CoastalRaid { unit, plot })),
-            FinishMoves { .. } => v
+            FinishMoves { .. } | FinishAt { .. } => v
                 .can_finish_moves(unit)
                 .then_some(Command::Movement(MovementOrder::FinishMoves { unit })),
-            Retreat { .. } => (!u.movement.is_zero() && v.can_skip(unit))
-                .then_some(Command::Movement(MovementOrder::SkipUnit { unit })),
             ScoutShelter { .. } => {
                 if u.movement.is_zero() {
                     return None;

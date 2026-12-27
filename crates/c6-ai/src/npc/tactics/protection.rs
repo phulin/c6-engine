@@ -96,7 +96,7 @@ impl Activation {
         // A prior route or volley may include this unit or its old
         // neighbors. Recompute against the post-move board next step.
         self.replan();
-        self.queue(PendingStep::Retreat {
+        self.queue(PendingStep::FinishAt {
             unit: PendingActor::for_unit(v, operations, id),
             to,
         });
