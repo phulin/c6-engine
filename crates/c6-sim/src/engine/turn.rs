@@ -656,7 +656,6 @@ impl Simulator {
                 }
                 diplomacy::levy::settle_with_rules(&self.rules, &mut world);
                 diplomacy::statements::settle(&mut world, actor, events);
-                diplomacy::weariness::settle(&mut world, actor);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             self.opening_income(actor, &mut cities, events);
@@ -672,6 +671,10 @@ impl Simulator {
                     &mut world,
                     actor,
                 );
+                // Player diplomacy runs after empire income. Only the
+                // subsequent luxury allocation and city turns see the new
+                // weariness penalties, including recovery after peace.
+                diplomacy::weariness::settle(&mut world, actor);
                 crate::climate::reset_consumption(&mut world, actor);
                 let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
                 economy::allocate_luxuries(&self.rules, &mut world, actor);

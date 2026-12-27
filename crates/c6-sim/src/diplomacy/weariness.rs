@@ -8,11 +8,13 @@ use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
-/// Capture the combat location before a capture changes ownership.
+/// Combat members retain their original players. The combat plot, on the
+/// other hand, is queried after combat and can already belong to the victor.
 pub(crate) struct Battle {
     attacker: PlayerId,
     defender: PlayerId,
-    domestic: [bool; 2],
+    plot: PlotId,
+    units: [bool; 2],
     wmd: bool,
 }
 
@@ -34,15 +36,11 @@ impl Battle {
         {
             return None;
         }
-        let home = |id| {
-            s.board()
-                .owner(plot)
-                .is_some_and(|o| o == id || s.diplomacy().get(id, o).alliance)
-        };
         Some(Self {
             attacker: a,
             defender: d,
-            domestic: [units[0] && home(a), units[1] && home(d)],
+            plot,
+            units,
             wmd,
         })
     }
@@ -88,6 +86,12 @@ impl Battle {
         defender_dead: bool,
     ) {
         let (a, d) = (self.attacker, self.defender);
+        let home = |id| {
+            w.state()
+                .board()
+                .owner(self.plot)
+                .is_some_and(|o| o == id || w.state().diplomacy().get(id, o).alliance)
+        };
         // The defender subtracts the raw percentage without era scaling.
         let war = |actor| {
             w.state().diplomacy().war_cause(a, d).map_or(0, |cause| {
@@ -99,12 +103,19 @@ impl Battle {
             (
                 a,
                 d,
-                self.domestic[0],
+                self.units[0] && home(a),
                 attacker_dead,
                 16 + war(a) * era / 100,
                 self.wmd,
             ),
-            (d, a, self.domestic[1], defender_dead, 16 - war(d), false),
+            (
+                d,
+                a,
+                self.units[1] && home(d),
+                defender_dead,
+                16 - war(d),
+                false,
+            ),
         ] {
             if multiplier <= 0 {
                 continue;
@@ -193,7 +204,9 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
             })
         })
         .collect();
-    cities.sort_unstable_by_key(|&(id, _, pop, _, _)| (std::cmp::Reverse(pop), id));
+    // Equal populations retain the owning player's city order. A captured
+    // city keeps its global CityId here, unlike XP2's new local city.
+    cities.sort_by_key(|&(_, _, pop, _, _)| std::cmp::Reverse(pop));
     let mut excess = 0;
     for &(rival, war, total, decay) in &rivals {
         if decay > 0 {
@@ -218,7 +231,12 @@ pub fn settle(w: &mut WorldMut<'_>, actor: PlayerId) {
             if excess == 0 {
                 break;
             }
-            if pop == 0 || (founder == actor) != own || rivals.iter().any(|r| r.0 == founder) {
+            if pop == 0
+                || (founder == actor) != own
+                || rivals
+                    .iter()
+                    .any(|&(rival, _, total, decay)| rival == founder && total > decay)
+            {
                 continue;
             }
             let cap = pop.div_ceil(2) + u16::from(!own);
