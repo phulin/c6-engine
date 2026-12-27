@@ -292,3 +292,200 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
         sim.execute(actor, next).unwrap();
     }
 }
+
+#[test]
+fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_turn() {
+    use c6_rules::CityState::{Bologna, MohenjoDaro};
+    use c6_state::ProductionOrder;
+    let start = duel();
+    for (actor, minor) in [(PlayerId::new(2), MohenjoDaro), (PlayerId::new(3), Bologna)] {
+        let (mut npc, sim, _) = concurrent(&start, actor);
+        let (sim, other) = setup(&sim, actor);
+        let p = sim.state().players().get(actor).unwrap();
+        assert_eq!(p.city_state, Some(minor));
+        let city = p.capital;
+        let ids = sim.stock_ids();
+        let mut sim = edit(&sim, |w| {
+            w.transfer_city(other, actor);
+            w.player_mut(actor).unwrap().set_gold(0);
+            for id in [city, other] {
+                w.edit_city(id, |c| {
+                    c.founded_turn = sim.state().turn() - 1;
+                    c.production_overflow = 3900;
+                    c.queue = [ids.builder, ids.slinger]
+                        .map(|k| ProductionOrder {
+                            item: ProductionItem::Unit(k),
+                            progress: 0,
+                            fraction: 0,
+                            cost: 5000,
+                        })
+                        .to_vec();
+                });
+            }
+        });
+        let seat = npc.state.seat_mut(actor);
+        seat.activation = crate::npc::Activation::new(sim.state().turn());
+        seat.activation.progress = Progress::Economy(EconomicActivation::Emergency {
+            pending: vec![other, city],
+            ordered: false,
+        });
+        seat.development = Default::default();
+        for op in &mut seat.operations {
+            if let NpcOperation::Assault(f) = op {
+                f.stage = AssaultStage::Assemble;
+                f.request = Some(ids.warrior);
+                seat.development.assaults.push(Request {
+                    slot: f.slot,
+                    kind: ids.warrior,
+                    bid: 100000 * 256,
+                });
+            }
+        }
+        seat.development
+            .assaults
+            .sort_by_key(|r| std::cmp::Reverse(r.slot));
+        let winner = seat.development.assaults[0].slot;
+        let mut rng = sim.state().rng().policy;
+        let first = npc.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(
+            first,
+            Command::City(CityOrder::CancelProduction { city, index: 1 })
+        );
+        sim.execute(actor, first).unwrap();
+        // The second receiver disappears before Clear finishes.
+        sim = edit(&sim, |w| {
+            w.transfer_city(other, QIN);
+        });
+        let saved = crate::MatchSnapshot {
+            state: sim.snapshot(),
+            npc_ai: npc.state().clone(),
+            policy_rng: rng,
+        };
+        let copy: crate::MatchSnapshot =
+            bincode::deserialize(&bincode::serialize(&saved).unwrap()).unwrap();
+        let mut restored = NpcDriver::from_state(copy.npc_ai);
+        let mut replay = Simulator::from_snapshot(copy.state).with_runtime_verification(true);
+        let mut seed = copy.policy_rng;
+        let mut ended = false;
+        for n in 0..128 {
+            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            assert_eq!(cmd, restored.choose_from_simulator(&replay, &mut seed));
+            assert_eq!(npc.state(), restored.state());
+            assert_eq!(seed, rng);
+            if n == 0 {
+                assert_eq!(
+                    cmd,
+                    Command::City(CityOrder::CancelProduction { city, index: 0 })
+                );
+            }
+            if n == 1 {
+                assert_eq!(
+                    cmd,
+                    Command::City(CityOrder::SetProduction {
+                        city,
+                        item: ProductionItem::Unit(ids.warrior)
+                    })
+                );
+                assert!(
+                    npc.state().seats[actor.index()]
+                        .development
+                        .working(winner, ids.warrior)
+                );
+            }
+            if cmd == Command::EndTurn {
+                ended = true;
+                break;
+            }
+            sim.execute(actor, cmd.clone()).unwrap();
+            replay.execute(actor, cmd).unwrap();
+        }
+        assert!(ended);
+        assert_eq!(sim.state(), replay.state());
+        let stopped = edit(&sim, |w| {
+            w.edit_city(city, |c| c.queue.clear());
+        });
+        let seat = npc.state.seat_mut(actor);
+        seat.check_assaults(&PlayerView::from_simulator(&stopped, actor).unwrap());
+        assert!(!seat.development.working(winner, ids.warrior));
+        assert!(seat.development.assaults.iter().all(|r| r.slot != winner));
+    }
+}
+
+#[test]
+fn lost_training_window_releases_the_request_before_the_defense_pass() {
+    let actor = PlayerId::new(2);
+    let (mut npc, sim, _) = concurrent(&duel(), actor);
+    let city = sim.state().players().get(actor).unwrap().capital;
+    let kind = sim.stock_ids().warrior;
+    let mut sim = edit(&sim, |w| {
+        w.edit_city(city, |c| {
+            c.queue.clear();
+            c.production_overflow = 3900;
+        });
+        w.player_mut(actor).unwrap().set_gold(0);
+    });
+    let seat = npc.state.seat_mut(actor);
+    seat.activation = crate::npc::Activation::new(sim.state().turn());
+    seat.activation.progress = Progress::Economy(EconomicActivation::Cities {
+        pending: vec![city],
+        stage: Default::default(),
+    });
+    let slot = seat
+        .operations
+        .iter_mut()
+        .find_map(|op| {
+            if let NpcOperation::Assault(f) = op {
+                f.stage = AssaultStage::Assemble;
+                f.request = Some(kind);
+                Some(f.slot)
+            } else {
+                None
+            }
+        })
+        .unwrap();
+    seat.activation.defense.remember(&seat.operations);
+    seat.development.assaults.push(Request {
+        slot,
+        kind,
+        bid: 100000 * 256,
+    });
+    let mut rng = sim.state().rng().policy;
+    let mut queued = false;
+    for _ in 0..3 {
+        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        queued = matches!(cmd, Command::City(CityOrder::SetProduction { .. }));
+        sim.execute(actor, cmd).unwrap();
+        if queued {
+            break;
+        }
+    }
+    assert!(
+        queued
+            && npc.state().seats[actor.index()]
+                .development
+                .working(slot, kind)
+    );
+    let mut copy = resume(&npc);
+    for driver in [&mut npc, &mut copy] {
+        let seat = driver.state.seat_mut(actor);
+        let request = seat
+            .development
+            .assaults
+            .iter()
+            .find(|r| r.slot == slot)
+            .unwrap();
+        assert_eq!(request.kind, kind);
+        seat.activation
+            .defense
+            .cancel_training(&mut seat.operations, slot, true);
+        seat.review_training(&PlayerView::from_simulator(&sim, actor).unwrap());
+        assert!(!seat.development.working(slot, kind));
+        assert!(
+            !seat
+                .operations
+                .iter()
+                .any(|op| matches!(op,NpcOperation::Assault(f) if f.slot==slot))
+        );
+    }
+    assert_eq!(npc.state(), copy.state());
+}

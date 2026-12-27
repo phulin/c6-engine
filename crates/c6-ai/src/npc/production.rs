@@ -1,7 +1,8 @@
 //! Minor city production, development and purchases via standard commands.
 mod military;
 mod training;
-pub(super) use training::{Request, Training};
+use training::Source;
+pub(super) use training::{Receipt, Request};
 mod orders;
 pub(super) use orders::OrderGoal;
 use values::BuildingBids;
@@ -57,40 +58,47 @@ fn city_order(
     step: &mut activation::Stage,
     eval: Evaluation<'_>,
     active: &mut Contracts,
+    trigger: Option<&mut Rng>,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
     let military = &eval.military;
     let buildings = BuildingBids::new(&eval);
     if !c.queue.is_empty() {
+        if *step != activation::Stage::Clear && active.review_work(v, c, &eval, &buildings) {
+            return Some(CityOrder::CancelProduction { city, index: 0 });
+        }
         // RemoveAll is one decision. A reaction between cancellations
         // cannot switch targets or turn the tail into the active order.
         if *step == activation::Stage::Clear
             || (military.defensive && must_clear(v, c, &eval, &buildings, active))
         {
             *step = activation::Stage::Clear;
-            active.training.retain(|t| t.city != city);
+            if let Some(r) = active.receipts.iter().find(|r| r.working == Some(city)) {
+                active.retire(r.source)
+            }
             return Some(CityOrder::CancelProduction {
                 city,
                 index: c.queue.len() - 1,
             });
         }
+    }
+    if let Some(rng) = trigger {
+        // CheckForUnitOrBuilding, CheckForDistrict and CheckForImprovement
+        // take the trigger values before QueueNextBuild sets the default.
+        active.plan_city(v, c, &eval, &buildings, rng);
+    }
+    if !c.queue.is_empty() {
         return None;
     }
-    let mut worker = None;
+
     let mut selected = None;
     let mut unit_value = i32::MIN;
     let mut project_value = if military.defensive { 0 } else { i32::MIN };
 
     for item in v.iter_city_construction(city) {
         match item {
-            Unit(k) if k == v.stock_ids().builder => {
-                if !military.defensive
-                    && let Some(score) = active.best_builder_request(v)
-                {
-                    worker = Some((score, item));
-                }
-            }
+            Unit(k) if k == v.stock_ids().builder => continue,
             Unit(k) if v.rules().unit(k).flags.is_trader => {
                 if !military.defensive
                     && let Some(score) = eval.unit(k)
@@ -159,41 +167,17 @@ fn city_order(
             }
         }
     }
-    // Managers submit in unit/building, district, improvement order.
-    // Equal bids keep the first claim. A contract may trail a unit by
-    // one point but must match a project.
-    let mut contract = active.order_request(v, city, &eval, &buildings);
-    let mut winner = None;
-    for &request in &active.assaults {
-        if !active.working(request.slot, request.kind)
-            && let Some(score) = eval.assault_bid(request.kind, request.bid)
-            && contract.is_none_or(|(s, _)| score > s)
-        {
-            contract = Some((score, Unit(request.kind)));
-            winner = Some(request);
-        }
-    }
-    for (score, item) in [active.district_request(v, city, &eval, &buildings), worker]
-        .into_iter()
-        .flatten()
-    {
-        if contract.is_none_or(|(s, _)| score > s) {
-            winner = None;
-            contract = Some((score, item));
-        }
-    }
-    let mut item = if let Some((score, item)) = contract
+    let contract = active.choose_contract(v, c, &eval, &buildings);
+    let (value, mut item) = if let Some((index, score, item)) = contract
         && contract_wins(score, unit_value, project_value)
     {
-        if let Some(request) = winner {
-            active.start_training(v, city, request, score);
-        } else {
-            active.started(city, item);
-        }
-        item
+        active.begin(v, city, index);
+        (score, item)
     } else {
-        selected?.3
+        let (score, _, _, item) = selected?;
+        (score, item)
     };
+    active.remember_build(city, value);
     if let Unit(kind) = item {
         for rank in [MilitaryFormation::Army, MilitaryFormation::Corps] {
             if v.production_cost(city, Formation { kind, rank }).is_some() {
@@ -384,6 +368,9 @@ impl DistrictGoal {
 
 impl Contracts {
     pub(in crate::npc) fn review_cities(&mut self, v: &PlayerView<'_>) {
+        self.build_values
+            .retain(|&(city, _)| v.own_city(city).is_some());
+        self.clear.retain(|(city, _)| v.own_city(*city).is_some());
         self.orders.retain(|g| v.own_city(g.city).is_some());
         self.districts.retain(|g| v.own_city(g.city).is_some());
     }
@@ -432,45 +419,44 @@ impl Contracts {
 fn replaces(offer: i32, held: i32) -> bool {
     offer / 256 > held / 256 + 20
 }
-pub(super) fn plan(
-    v: &PlayerView<'_>,
-    active: &mut Contracts,
-    memory: &[Sighting],
-    prior: c6_core::BitMask128,
-    best_trade: i32,
-    rng: &mut Rng,
-) {
-    let mut expired = Vec::new();
-    active.districts.retain_mut(|g| {
-        if g.refresh(v) {
-            true
-        } else {
-            expired.push(g.city);
-            false
-        }
-    });
-    let (research, outputs) = Research::forecasts(v);
-    let costs = super::development::Costs::new(v);
-    let research = research.with_costs(&costs);
-    active.orders.retain(|g| v.own_city(g.city).is_some());
-    for &forecast in &outputs {
-        let c = forecast.city();
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum Event {
+    Order(CityId),
+    District(CityId),
+    Worker(CityId),
+}
+
+impl Contracts {
+    fn plan_city(
+        &mut self,
+        v: &PlayerView<'_>,
+        c: &City,
+        eval: &Evaluation<'_>,
+        buildings: &BuildingBids,
+        rng: &mut Rng,
+    ) {
         let city = c.id;
-        let military = Military::assess(v, c, memory, prior);
-        let eval = Evaluation::new(v, forecast, &outputs, research, military, best_trade);
-        let buildings = BuildingBids::new(&eval);
-        active.plan_order(v, c, &eval, &buildings);
-        let site = if let Some(g) = active.districts.iter().find(|g| g.city == city) {
+        let mut expired = false;
+        self.districts.retain_mut(|g| {
+            if g.city == city && !g.refresh(v) {
+                expired = true;
+                false
+            } else {
+                true
+            }
+        });
+        self.plan_order(v, c, eval, buildings);
+        let site = if let Some(g) = self.districts.iter().find(|g| g.city == city) {
             Some(g.plot)
-        } else if !expired.contains(&city)
-            && let Some(g) = district(v, c, &eval, &buildings, active.reservation(v, city), rng)
+        } else if !expired
+            && let Some(g) = district(v, c, eval, buildings, self.reservation(v, city), rng)
         {
-            active.districts.push(g);
+            self.districts.push(g);
             Some(g.plot)
         } else {
             None
         };
-        active.reserve_worker(v, city, site);
+        self.reserve_worker(v, city, site);
     }
 }
 
@@ -537,11 +523,7 @@ fn must_clear(
     let now = match order.item {
         Unit(k) | Formation { kind: k, .. } => {
             let u = v.rules().unit(k);
-            if let Some(work) = active
-                .training
-                .iter()
-                .find(|t| t.city == c.id && t.request.kind == k)
-            {
+            if let Some(work) = active.receipts.iter().find(|r| r.working == Some(c.id)) {
                 if u.melee == 0 || u.bombard > 0 || u.promotion_class == UnitClass::Recon {
                     return true;
                 }
@@ -586,23 +568,19 @@ fn must_clear(
         Wonder { .. } => return false,
     }
     .unwrap_or(0)
-    .max(0);
-    let required = now + now.max(80 * 256);
-    active.assaults.iter().any(|r| {
-        !active.working(r.slot, r.kind)
-            && r.bid >= required
-            && eval.assault_bid(r.kind, r.bid).is_some()
-    }) || active
-        .best_builder_request(v)
-        .is_some_and(|score| score >= required)
-        || active.districts.iter().any(|g| {
-            let item = g.item(v);
-            g.city == c.id
-                && g.stage == Stage::Build
-                && item != order.item
-                && g.value >= required
-                && v.production_cost(c.id, item).is_some()
-        })
+    .max(0)
+    .max(
+        active
+            .receipts
+            .iter()
+            .find(|r| r.working == Some(c.id))
+            .map_or(0, |r| r.value),
+    );
+    let required = now.saturating_add(now.max(80 * 256));
+    active
+        .receipts
+        .iter()
+        .any(|r| r.working.is_none() && r.cities.contains(&c.id) && r.value >= required)
         || v.iter_city_construction(c.id).any(|item| match item {
             Building(k) if item != order.item => {
                 buildings.score(k).is_some_and(|score| score >= required)

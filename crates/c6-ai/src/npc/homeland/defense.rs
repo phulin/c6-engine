@@ -17,6 +17,7 @@ struct Claim {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Controllers {
     claims: Vec<Claim>,
+    events: Vec<(usize, crate::npc::production::Event)>,
     // Free Cities run independent one-use trees on this same allocator.
     incidents: Vec<(u64, usize)>,
     count: usize,
@@ -24,12 +25,39 @@ pub(in crate::npc) struct Controllers {
 }
 
 impl Controllers {
+    pub(in crate::npc) fn defending(&self) -> bool {
+        !self.claims.is_empty()
+    }
+
     pub(in crate::npc) fn create(&mut self) -> usize {
         self.free.pop().unwrap_or_else(|| {
             let slot = self.count;
             self.count += 1;
             slot
         })
+    }
+
+    pub(in crate::npc) fn event_order(
+        &self,
+    ) -> impl Iterator<Item = crate::npc::production::Event> + '_ {
+        self.events.iter().map(|&(_, event)| event)
+    }
+    pub(in crate::npc) fn city_events(
+        &mut self,
+        active: &[crate::npc::production::Event],
+        ops: &[NpcOperation],
+    ) -> Vec<crate::npc::production::Event> {
+        // Create new trees before CheckForDestroy frees this update's slots.
+        for &event in active {
+            if !self.events.iter().any(|&(_, e)| e == event) {
+                let slot = self.create();
+                self.events.push((slot, event));
+            }
+        }
+        self.events.retain(|(_, event)| active.contains(event));
+        self.finish(ops);
+        self.events.sort_by_key(|&(slot, _)| slot);
+        self.events.iter().map(|&(_, event)| event).collect()
     }
 
     pub(super) fn incident_slots(&mut self, events: &[u64]) -> &[(u64, usize)] {
@@ -48,6 +76,7 @@ impl Controllers {
     pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
         for slot in 0..self.count {
             if !self.free.contains(&slot)
+                && !self.events.iter().any(|&(i, _)| i == slot)
                 && !self.incidents.iter().any(|&(_, i)| i == slot)
                 && !self.claims.iter().any(|c| c.slot == slot)
                 && !ops

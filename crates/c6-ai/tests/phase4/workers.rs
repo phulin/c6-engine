@@ -219,6 +219,9 @@ fn city_state_worker_clears_one_blocker_then_builds_after_snapshot_and_turn_chan
     let (mut pending, _) = town(11, |w, c| {
         fill_town(w, c, plot(11));
         w.set_resource(plot(11), ids.stone);
+        // Research precedes city planning. Keep Mining in the
+        // forecast even when another opening ballot would win.
+        w.player_mut(C).unwrap().set_current_tech(Some(ids.mining));
         w.player_mut(C).unwrap().insert_tech(ids.masonry);
     });
     let mut deferred = NpcDriver::new();

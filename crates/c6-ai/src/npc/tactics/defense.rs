@@ -46,6 +46,27 @@ impl Pass {
             .any(|op| op.members().contains(&unit))
     }
 
+    // Reallocation starts from the pre-Economic roster. Apply the same
+    // cancellation there so it cannot revive a failed recruitment tree.
+    pub(in crate::npc) fn cancel_training(
+        &mut self,
+        operations: &mut Vec<NpcOperation>,
+        slot: usize,
+        failed: bool,
+    ) {
+        for roster in std::iter::once(operations).chain(self.previous.iter_mut()) {
+            roster.retain_mut(|op| {
+                if let NpcOperation::Assault(f) = op
+                    && f.slot == slot
+                {
+                    f.request = None;
+                    return !failed;
+                }
+                true
+            });
+        }
+    }
+
     pub(super) fn reset_orders(&mut self) {
         self.work.clear();
         self.movement = Default::default();
@@ -214,14 +235,15 @@ impl MinorSeat {
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         if let Some(previous) = self.activation.defense.previous.take() {
-            // Military may have deleted or replaced a prospective recruit.
-            // A successor has already acted. Refill with live reserves,
-            // preserving only actual continuing members across this pass.
-            if self
-                .operations
-                .iter()
-                .flat_map(NpcOperation::members)
-                .any(|&id| v.own_unit(id).is_none())
+            // Economic can purchase reinforcements and Military can
+            // replace or delete a unit. Recruit against the live roster,
+            // preserving only the previous turn's actual controllers.
+            if self.controllers.defending()
+                || self
+                    .operations
+                    .iter()
+                    .flat_map(NpcOperation::members)
+                    .any(|&id| v.own_unit(id).is_none())
             {
                 self.operations = previous.clone();
                 homeland::allocate(

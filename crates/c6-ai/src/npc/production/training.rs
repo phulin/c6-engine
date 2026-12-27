@@ -1,5 +1,5 @@
-//! Recruit Units submits an unrestricted city request. Only the city
-//! that actually starts it subscribes to unit completion for that tree.
+//! One submitted request is shared by Economic and all CityBuild receivers.
+//! Their references survive changes of turn, roster order and city ownership.
 use super::*;
 use crate::npc::{MinorSeat, NpcOperation};
 use c6_core::UnitId;
@@ -13,79 +13,390 @@ pub(in crate::npc) struct Request {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc) struct Training {
-    pub(super) city: CityId,
-    pub(super) request: Request,
+pub(super) enum Source {
+    Assault(Request),
+    Order(CityId),
+    District(CityId),
+    Worker(CityId, PlotId),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc) struct Receipt {
+    pub(super) source: Source,
+    item: ProductionItem,
     pub(super) value: i32,
+    pub(super) cities: Vec<CityId>,
+    pub(super) working: Option<CityId>,
     after: Option<UnitId>,
+}
+
+fn validates(
+    v: &PlayerView<'_>,
+    c: &City,
+    item: ProductionItem,
+    source: Source,
+    defensive: bool,
+    submitting: bool,
+) -> bool {
+    use ProductionItem::*;
+    match item {
+        Unit(k) => {
+            let d = v.rules().unit(k);
+            if submitting
+                && d.melee == 0
+                && c.active_order().is_some_and(|o| o.item.unit() == Some(k))
+            {
+                return false;
+            }
+            if defensive && (d.melee == 0 || d.bombard > 0 || d.promotion_class == UnitClass::Recon)
+            {
+                return false;
+            }
+            if matches!(source, Source::Assault(_))
+                && !v.production_turns(c.id, item).is_some_and(|t| t <= 10)
+            {
+                return false;
+            }
+            if d.domain == c6_rules::Domain::Sea
+                && !v.coastal_city(c.id)
+                && !c
+                    .districts
+                    .iter()
+                    .filter_map(|&id| v.own_district(id))
+                    .any(|site| {
+                        site.completed
+                            && v.rules().district(site.kind).role == DistrictRole::Harbor
+                            && v.remembered_plot(site.plot)
+                                .is_some_and(|p| p.feature != c6_rules::Feature::Lake)
+                    })
+            {
+                return false;
+            }
+        }
+        Building(k) | RepairBuilding(k) if defensive => {
+            let b = v.rules().building(k);
+            if b.defense == 0 && b.outer_defense_hp == 0 {
+                return false;
+            }
+        }
+        District { kind, .. } if defensive && !v.rules().district(kind).defensible => return false,
+        RepairDistrict(id)
+            if defensive
+                && !v
+                    .own_district(id)
+                    .is_some_and(|d| v.rules().district(d.kind).defensible) =>
+        {
+            return false;
+        }
+        _ => {}
+    }
+    v.production_cost(c.id, item).is_some()
 }
 
 impl Contracts {
     pub(in crate::npc) fn working(&self, slot: usize, kind: UnitKind) -> bool {
-        self.training
-            .iter()
-            .any(|t| t.request.slot == slot && t.request.kind == kind)
+        self.receipts.iter().any(|r| {
+            r.working.is_some()
+                && matches!(r.source,Source::Assault(a) if a.slot==slot && a.kind==kind)
+        })
     }
 
-    pub(in crate::npc) fn start_training(
+    pub(in crate::npc) fn worker_origin(&self, city: CityId) -> Option<CityId> {
+        self.receipts.iter().find_map(|r| match r.source {
+            Source::Worker(c, _) if c == city => r.working,
+            _ => None,
+        })
+    }
+
+    pub(super) fn remember_build(&mut self, city: CityId, value: i32) {
+        self.build_values.retain(|&(id, _)| id != city);
+        self.build_values.push((city, value));
+    }
+
+    fn receive(
         &mut self,
         v: &PlayerView<'_>,
-        city: CityId,
-        request: Request,
+        memory: &[Sighting],
+        source: Source,
+        item: ProductionItem,
         value: i32,
     ) {
-        self.training.push(Training {
-            city,
-            request,
+        if self
+            .receipts
+            .iter()
+            .any(|r| r.source == source && r.item == item)
+        {
+            return;
+        }
+        self.receipts.retain(|r| r.source != source);
+        let mut cities = Vec::new();
+        for (id, c) in v.cities_in_slot_order() {
+            if matches!(source,Source::Order(required)|Source::District(required) if id!=required) {
+                continue;
+            }
+            let defensive = crate::npc::homeland::assess(v, c, memory).defensive();
+            if !validates(v, c, item, source, defensive, true) {
+                continue;
+            }
+            cities.push(id);
+            // ReceiveContract compares the original whole-point trigger,
+            // before any city's Update can raise the shared present value.
+            let last = self
+                .build_values
+                .iter()
+                .find(|&&(city, _)| city == id)
+                .map_or(0, |&(_, score)| score);
+            if !c.queue.is_empty()
+                && v.turn() <= c.founded_turn.saturating_add(1)
+                && value > last
+                && !self.clear.iter().any(|(city, _)| *city == id)
+            {
+                self.clear
+                    .push((id, c.queue.iter().map(|o| o.item).collect()));
+            }
+        }
+        self.receipts.push(Receipt {
+            source,
+            item,
             value,
-            after: v.player().training_reports.last().map(|r| r.2),
+            cities,
+            working: None,
+            after: None,
         });
     }
-}
 
-impl Request {
-    fn belongs_to(self, op: &NpcOperation) -> bool {
-        matches!(op, NpcOperation::Assault(f)
-            if f.slot == self.slot && f.request == Some(self.kind))
+    pub(super) fn receive_event(&mut self, v: &PlayerView<'_>, memory: &[Sighting], event: Event) {
+        match event {
+            Event::Order(city) => {
+                if let Some((item, value)) = self.accepted(city) {
+                    self.receive(v, memory, Source::Order(city), item, value);
+                }
+            }
+            Event::District(city) => {
+                if let Some(&goal) = self
+                    .districts
+                    .iter()
+                    .find(|g| g.city == city && g.stage == Stage::Build)
+                {
+                    self.receive(
+                        v,
+                        memory,
+                        Source::District(city),
+                        goal.item(v),
+                        goal.value / 256 * 256,
+                    );
+                }
+            }
+            Event::Worker(city) => {
+                if let Some(value) = self.builder_request(v, city)
+                    && let Some((plot, _)) = self.reservation(v, city)
+                {
+                    self.receive(
+                        v,
+                        memory,
+                        Source::Worker(city, plot),
+                        ProductionItem::Unit(v.stock_ids().builder),
+                        value / 256 * 256,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(in crate::npc) fn next_clear(&mut self, v: &PlayerView<'_>) -> Option<CityOrder> {
+        // A suspended Clear owns only the original orders. Never cancel
+        // a replacement if a reaction rebuilt the queue between commands.
+        while let Some((id, remaining)) = self.clear.first_mut() {
+            let city = *id;
+            if !remaining.is_empty()
+                && v.own_city(city)
+                    .is_some_and(|c| c.queue.iter().map(|o| o.item).eq(remaining.iter().copied()))
+            {
+                remaining.pop();
+                return Some(CityOrder::CancelProduction {
+                    city,
+                    index: remaining.len(),
+                });
+            }
+            self.clear.remove(0);
+        }
+        None
+    }
+
+    pub(super) fn choose_contract(
+        &mut self,
+        v: &PlayerView<'_>,
+        c: &City,
+        eval: &Evaluation<'_>,
+        buildings: &BuildingBids,
+    ) -> Option<(usize, i32, ProductionItem)> {
+        let mut best = None;
+        for index in 0..self.receipts.len() {
+            let r = &mut self.receipts[index];
+            if r.working.is_some() || !r.cities.contains(&c.id) {
+                continue;
+            }
+            if !validates(v, c, r.item, r.source, eval.military.defensive, false) {
+                // QueueNextBuild releases this city's handle permanently.
+                r.cities.retain(|&id| id != c.id);
+                continue;
+            }
+            let score = match r.source {
+                Source::Assault(a) => eval.assault_bid(a.kind, r.value),
+                Source::Order(city) => self.order_request(v, city, eval, buildings).map(|x| x.0),
+                Source::District(city) => {
+                    self.district_request(v, city, eval, buildings).map(|x| x.0)
+                }
+                Source::Worker(_, _) => Some(r.value),
+            };
+            let Some(score) = score else { continue };
+            let r = &mut self.receipts[index];
+            r.value = r.value.max(score);
+            if best.is_none_or(|(_, old, _)| r.value > old) {
+                best = Some((index, r.value, r.item));
+            }
+        }
+        best
+    }
+
+    pub(super) fn begin(&mut self, v: &PlayerView<'_>, city: CityId, index: usize) {
+        let r = &mut self.receipts[index];
+        r.working = Some(city);
+        r.after = v.player().training_reports.last().map(|r| r.2);
+        if let Source::Order(_) = r.source {
+            let item = r.item;
+            self.started(city, item);
+        }
+    }
+
+    pub(super) fn retire(&mut self, source: Source) {
+        self.receipts.retain(|r| r.source != source);
+        match source {
+            Source::Assault(a) => self.assaults.retain(|&r| r != a),
+            Source::Order(city) => self.orders.retain(|g| g.city != city),
+            Source::District(city) => self.districts.retain(|g| g.city != city),
+            Source::Worker(..) => {}
+        }
+    }
+
+    pub(super) fn review_work(
+        &mut self,
+        v: &PlayerView<'_>,
+        c: &City,
+        eval: &Evaluation<'_>,
+        buildings: &BuildingBids,
+    ) -> bool {
+        let Some(r) = self.receipts.iter_mut().find(|r| r.working == Some(c.id)) else {
+            return false;
+        };
+        if matches!(r.item, ProductionItem::Unit(_))
+            && !validates(v, c, r.item, r.source, eval.military.defensive, false)
+        {
+            let source = r.source;
+            self.retire(source);
+            return true;
+        }
+        let current = match r.item {
+            ProductionItem::Unit(k) => eval.unit(k),
+            ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => buildings.score(k),
+            _ => None,
+        };
+        if let Some(value) = current {
+            r.value = r.value.max(value)
+        }
+        false
     }
 }
 
 impl MinorSeat {
     pub(in crate::npc) fn review_training(&mut self, v: &PlayerView<'_>) {
-        self.development
-            .assaults
-            .retain(|&r| self.operations.iter().any(|op| r.belongs_to(op)));
-        self.development.training.retain(|t| {
-            let owner = self
-                .operations
-                .iter_mut()
-                .find(|op| t.request.belongs_to(op));
-            let Some(NpcOperation::Assault(f)) = owner else {
-                return false;
-            };
-            // Unit IDs are append-only. An earlier completion from the
-            // same city, even this turn, predates this subscription.
-            if let Some(&(_, _, id)) =
-                v.player()
-                    .training_reports
-                    .iter()
-                    .find(|&&(city, kind, id)| {
-                        city == t.city
-                            && kind == t.request.kind
-                            && t.after.is_none_or(|old| id > old)
-                    })
-            {
-                if v.own_unit(id).is_some() && !f.units.contains(&id) {
-                    f.units.push(id);
-                }
-                f.request = None;
-                self.development.assaults.retain(|r| r.slot != f.slot);
-                return false;
-            }
-            v.own_city(t.city)
-                .and_then(|c| c.active_order())
-                .and_then(|o| o.item.unit())
-                == Some(t.request.kind)
+        let active = &mut self.development;
+        active.review_cities(v);
+        active.assaults.retain(|r| {
+            self.operations.iter().any(|op| {
+                matches!(op, NpcOperation::Assault(f) if f.slot == r.slot && f.request == Some(r.kind))
+            })
         });
+        let mut retired = Vec::new();
+        active.receipts.retain_mut(|r| {
+            r.cities.retain(|&id| v.own_city(id).is_some());
+            match r.source {
+                Source::Assault(a) => active.assaults.contains(&a),
+                Source::Order(city) => active.orders.iter().any(|g| g.city == city),
+                Source::District(city) => active
+                    .districts
+                    .iter()
+                    .any(|g| g.city == city && g.stage == Stage::Build && g.item(v) == r.item),
+                Source::Worker(city, plot) => {
+                    active.workers.iter().any(|w| w.awaiting(v, city, plot))
+                }
+            }
+        });
+        for r in &active.receipts {
+            let Some(city) = r.working else { continue };
+            // A matching grant or purchase cannot fulfill a training subscription.
+            let trained = v
+                .player()
+                .training_reports
+                .iter()
+                .find(|&&(origin, kind, id)| {
+                    origin == city
+                        && Some(kind) == r.item.unit()
+                        && r.after.is_none_or(|old| id > old)
+                })
+                .map(|r| r.2);
+            if trained.is_none()
+                && v.own_city(city)
+                    .and_then(|c| c.active_order())
+                    .is_some_and(|o| o.item.shares_progress(r.item))
+            {
+                continue;
+            }
+            let unit = trained.filter(|&id| v.own_unit(id).is_some());
+            match r.source {
+                Source::Assault(a) => {
+                    if let Some(NpcOperation::Assault(f)) = self
+                        .operations
+                        .iter_mut()
+                        .find(|op| matches!(op,NpcOperation::Assault(f) if f.slot==a.slot))
+                    {
+                        if let Some(id) = unit
+                            && !f.units.contains(&id)
+                        {
+                            f.units.push(id)
+                        }
+                        f.request = None;
+                    }
+                }
+                Source::Worker(owner, plot) => {
+                    if let Some(id) = unit
+                        && let Some(w) = active
+                            .workers
+                            .iter_mut()
+                            .find(|w| w.awaiting(v, owner, plot))
+                    {
+                        w.assign_trained(id)
+                    }
+                }
+                _ => {}
+            }
+            retired.push(r.source);
+        }
+        for source in retired {
+            active.retire(source)
+        }
+        for i in 0..active.assaults.len() {
+            let a = active.assaults[i];
+            active.receive(
+                v,
+                &self.observations,
+                Source::Assault(a),
+                ProductionItem::Unit(a.kind),
+                a.bid,
+            );
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

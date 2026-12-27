@@ -469,7 +469,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     sim.execute(D, command).unwrap();
     let mut bought = false;
     let mut refilled = Vec::new();
-    let mut cancelled = vec![1];
+    let mut cancelled = vec![(capital, 1)];
     let mut shot = false;
     let mut ended = Vec::new();
     for actor in [C, D] {
@@ -478,9 +478,14 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             let command = choose(&sim, actor);
             match &command {
                 Command::City(CityOrder::CancelProduction { city, index }) => {
-                    assert_eq!(*city, capital);
-                    assert!(!shot);
-                    cancelled.push(*index);
+                    if *city == capital {
+                        assert!(!shot)
+                    } else {
+                        assert_eq!(*index, 0);
+                        assert!(bought);
+                        assert_eq!(refilled, [capital, next_city]);
+                    }
+                    cancelled.push((*city, *index));
                 }
                 Command::City(CityOrder::SetProduction { city, item }) => {
                     assert!(actor != C || !shot);
@@ -512,7 +517,10 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             sim.execute(actor, command).unwrap();
         }
     }
-    assert_eq!(cancelled, [1, 0]);
+    assert_eq!(
+        cancelled,
+        [(capital, 1), (capital, 0), (next_city, 0), (worker_city, 0)]
+    );
     assert_eq!(refilled, [capital, next_city]);
     assert!(bought);
     assert!(shot);
@@ -819,7 +827,8 @@ fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
         let mut s = sim.snapshot();
         let mut log = DeltaLog::new();
         let mut w = s.world_mut(&mut log);
-        w.set_turn(2);
+        // Exercise the refit trigger after the two founding turns.
+        w.set_turn(3);
         let mut p = w.player_mut(C).unwrap();
         p.insert_tech(i.archery);
         p.set_gold(gold);

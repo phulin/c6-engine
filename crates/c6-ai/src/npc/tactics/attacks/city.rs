@@ -119,6 +119,9 @@ impl MinorSeat {
             let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
             self.begin_assault(v, targets, &mut q, slot);
             *scratch = q.into_scratch(None);
+            if let Some(order) = self.development.next_clear(v) {
+                return Some(Command::City(order));
+            }
         }
     }
 

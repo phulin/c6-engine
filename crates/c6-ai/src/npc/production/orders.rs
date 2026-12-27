@@ -43,7 +43,7 @@ impl OrderGoal {
     }
 
     fn matches(self, item: ProductionItem) -> bool {
-        item == self.item || self.item.unit().is_some() && item.unit() == self.item.unit()
+        self.item.shares_progress(item)
     }
 
     fn active(self, v: &PlayerView<'_>, forecast: c6_view::ProductionForecast<'_>) -> bool {
@@ -74,10 +74,11 @@ impl OrderGoal {
 }
 
 impl Contracts {
-    pub(super) fn accepted(&self, city: CityId) -> bool {
+    pub(super) fn accepted(&self, city: CityId) -> Option<(ProductionItem, i32)> {
         self.orders
             .iter()
-            .any(|g| g.city == city && g.stage == RequestStage::Accepted)
+            .find(|g| g.city == city && g.stage == RequestStage::Accepted)
+            .map(|g| (g.item, g.value))
     }
 
     pub(in crate::npc) fn order_goals<'a>(
@@ -105,8 +106,8 @@ impl Contracts {
         if let Some(index) = self.orders.iter().position(|g| g.city == city.id) {
             let g = &mut self.orders[index];
             let (tech, civic) = g.unlock(v);
-            let underway = !self.training.iter().any(|t| t.city == city.id)
-                && city.active_order().is_some_and(|o| g.matches(o.item));
+            let underway =
+                g.stage == Working && city.active_order().is_some_and(|o| g.matches(o.item));
             let (stage, progress) = if tech.is_some() || civic.is_some() {
                 (
                     Research,
@@ -202,7 +203,7 @@ impl Contracts {
     ) -> Option<(i32, ProductionItem)> {
         use ProductionItem::*;
         let g = self.orders.iter_mut().find(|g| g.city == city)?;
-        if g.stage == RequestStage::Working || g.unlock(v) != (None, None) {
+        if g.stage != RequestStage::Accepted || g.unlock(v) != (None, None) {
             return None;
         }
         v.production_cost(city, g.item)?;

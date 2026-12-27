@@ -445,7 +445,7 @@ impl MinorSeat {
     pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
         use NpcOperation::*;
         self.check_assaults(v);
-        self.development.assaults.clear();
+
         // Check surviving teams after higher-priority relief has borrowed
         // its units. A backup search used the previous recorded strength.
         let mut reserved = Vec::new();
@@ -590,9 +590,11 @@ impl MinorSeat {
                     let k = f.request.unwrap();
                     let bid =
                         (p.value_q8 >> 8) * 256 * if v.rules().unit(k).bombard > 0 { 3 } else { 1 };
-                    self.development
-                        .assaults
-                        .push(crate::npc::production::Request { slot, kind: k, bid });
+                    let requests = &mut self.development.assaults;
+                    requests.retain(|r| r.slot != slot || r.kind == k);
+                    if !requests.iter().any(|r| r.slot == slot) {
+                        requests.push(crate::npc::production::Request { slot, kind: k, bid });
+                    }
                 } else if paired
                     && f.units
                         .iter()
@@ -628,6 +630,7 @@ impl MinorSeat {
             assigned.extend_from_slice(&f.units);
             true
         });
+        self.review_training(v);
         self.standing.release(&assigned);
         self.operations.retain_mut(|op| match op {
             Assault(other) if other.slot != slot => {

@@ -25,6 +25,7 @@ pub(in crate::npc) enum EconomicActivation {
         pending: Vec<CityId>,
         ordered: bool,
     },
+    Submitted,
     Refit(refit::Pass),
     Complete,
 }
@@ -41,7 +42,7 @@ pub(in crate::npc) enum Stage {
 pub(in crate::npc) enum Purchase {
     Reinforcement(Request),
     City(CityId),
-    Worker(CityId),
+    Worker(CityId, PlotId),
 }
 
 fn cities(v: &PlayerView<'_>) -> Vec<CityId> {
@@ -64,21 +65,20 @@ impl MinorSeat {
     // Only accepted contracts from earlier tree updates reach Economic.
     // Operations.xml gives both assault trees priority 3. City requests
     // have priority 2 and retain submission order on a tie.
-    fn purchases(&self, v: &PlayerView<'_>) -> Vec<Purchase> {
+    pub(super) fn purchases(&self) -> Vec<Purchase> {
         let mut pending = Vec::new();
-        for &r in &self.development.assaults {
-            if !self.development.working(r.slot, r.kind) {
-                pending.push(Purchase::Reinforcement(r));
+        for r in &self.development.receipts {
+            if r.working.is_some() {
+                continue;
             }
+            pending.push(match r.source {
+                Source::Assault(a) => Purchase::Reinforcement(a),
+                Source::Order(id) => Purchase::City(id),
+                Source::Worker(id, plot) => Purchase::Worker(id, plot),
+                Source::District(_) => continue,
+            });
         }
-        for city in v.player().cities_in_slot_order() {
-            if self.development.accepted(city) {
-                pending.push(Purchase::City(city));
-            }
-            if self.development.builder_request(v, city).is_some() {
-                pending.push(Purchase::Worker(city));
-            }
-        }
+        pending.sort_by_key(|p| !matches!(p, Purchase::Reinforcement(_)));
         pending.reverse();
         pending
     }
@@ -107,22 +107,27 @@ impl MinorSeat {
                         ProductionItem::Unit(r.kind),
                         threatened(city),
                     ) {
-                        active.assaults.retain(|a| a.slot != r.slot);
-                        for op in &mut self.operations {
-                            if let crate::npc::NpcOperation::Assault(f) = op
-                                && f.slot == r.slot
-                            {
-                                f.request = None;
-                            }
-                        }
+                        active.retire(Source::Assault(r));
+                        self.activation.defense.cancel_training(
+                            &mut self.operations,
+                            r.slot,
+                            false,
+                        );
                         return Some(cmd);
                     }
                 }
                 None
             }
-            Purchase::Worker(city) => {
-                active.builder_request(v, city)?;
-                v.player().cities_in_slot_order().find_map(|origin| {
+            Purchase::Worker(city, plot) => {
+                let source = Source::Worker(city, plot);
+                if !active
+                    .receipts
+                    .iter()
+                    .any(|r| r.source == source && r.working.is_none())
+                {
+                    return None;
+                }
+                let order = v.player().cities_in_slot_order().find_map(|origin| {
                     buy(
                         v,
                         &mut self.savings,
@@ -130,7 +135,9 @@ impl MinorSeat {
                         ProductionItem::Unit(v.stock_ids().builder),
                         threatened(origin),
                     )
-                })
+                })?;
+                active.retire(source);
+                Some(order)
             }
             Purchase::City(city) => {
                 let c = v.own_city(city)?;
@@ -146,13 +153,15 @@ impl MinorSeat {
                     military,
                     self.savings.best_trade(v),
                 );
-                active.purchase(
+                let order = active.purchase(
                     v,
                     city,
                     &mut self.savings,
                     &BuildingBids::new(&eval),
                     eval.military.threat.is_some(),
-                )
+                )?;
+                active.retire(Source::Order(city));
+                Some(order)
             }
         }
     }
@@ -167,7 +176,11 @@ impl MinorSeat {
         use EconomicActivation::*;
         let prior = self.activation.efficiency_techs;
         let mut inputs = None;
+        let mut costs = None;
         loop {
+            if let Some(order) = self.development.next_clear(v) {
+                return Some(Command::City(order));
+            }
             let Progress::Economy(step) = &mut self.activation.progress else {
                 unreachable!()
             };
@@ -179,7 +192,7 @@ impl MinorSeat {
                         .allocate(v.player().gold, v.has_great_people_available());
                     Contracts {
                         need,
-                        pending: self.purchases(v),
+                        pending: self.purchases(),
                     }
                 }
                 Contracts { need, pending } => {
@@ -231,17 +244,38 @@ impl MinorSeat {
                                 }
                             }
                             let military = Military::assess(v, c, &self.observations, prior);
-                            let eval = Evaluation::new(
-                                v,
-                                forecast,
-                                outputs,
-                                *research,
-                                military,
-                                self.savings.best_trade(v),
-                            );
+                            let eval =
+                                Evaluation::new(
+                                    v,
+                                    forecast,
+                                    outputs,
+                                    research.with_costs(costs.get_or_insert_with(|| {
+                                        crate::npc::development::Costs::new(v)
+                                    })),
+                                    military,
+                                    self.savings.best_trade(v),
+                                );
+                            let managed = self
+                                .development
+                                .receipts
+                                .iter()
+                                .find(|r| r.working == Some(city))
+                                .map(|r| r.source);
                             if let Some(order) =
-                                city_order(v, c, stage, eval, &mut self.development)
+                                city_order(v, c, stage, eval, &mut self.development, Some(rng))
                             {
+                                if matches!(order, CityOrder::CancelProduction { .. })
+                                    && let Some(Source::Assault(a)) = managed
+                                {
+                                    // UpdateWorkingContract cancels invalid work, allowing a
+                                    // fresh request. Threat reprioritization fails the request
+                                    // and RecruitUnits ends that operation.
+                                    self.activation.defense.cancel_training(
+                                        &mut self.operations,
+                                        a.slot,
+                                        *stage == Stage::Clear,
+                                    );
+                                }
                                 if matches!(order, CityOrder::SetProduction { .. }) {
                                     pending.pop();
                                     *stage = Stage::Focus;
@@ -253,6 +287,22 @@ impl MinorSeat {
                         *stage = Stage::Focus;
                         continue;
                     }
+                    // CheckFor* creates trees during activation. A slot
+                    // released later by an assault cannot be reused yet.
+                    let mut events = Vec::new();
+                    let active = &mut self.development;
+                    for city in v.player().cities_in_slot_order() {
+                        if active.orders.iter().any(|g| g.city == city) {
+                            events.push(Event::Order(city))
+                        }
+                        if active.districts.iter().any(|g| g.city == city) {
+                            events.push(Event::District(city))
+                        }
+                        if active.reservation(v, city).is_some() {
+                            events.push(Event::Worker(city))
+                        }
+                    }
+                    self.controllers.city_events(&events, &self.operations);
                     Upgrade
                 }
                 Upgrade => {
@@ -301,6 +351,7 @@ impl MinorSeat {
                                     &mut Stage::Review,
                                     eval,
                                     &mut self.development,
+                                    None,
                                 ) {
                                     return Some(Command::City(order));
                                 }
@@ -322,14 +373,12 @@ impl MinorSeat {
                     }
                     // City trees submit their new claims after the city
                     // manager. Do not spend on them in this activation.
-                    plan(
-                        v,
-                        &mut self.development,
-                        &self.observations,
-                        prior,
-                        self.savings.best_trade(v),
-                        rng,
-                    );
+                    for event in self.controllers.event_order() {
+                        self.development.receive_event(v, &self.observations, event);
+                    }
+                    Submitted
+                }
+                Submitted => {
                     if self.savings.refits.triggered(v) {
                         Refit(Default::default())
                     } else {

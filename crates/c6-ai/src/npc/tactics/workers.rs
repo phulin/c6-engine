@@ -197,6 +197,17 @@ pub(in crate::npc) struct Contract {
 }
 
 impl Contract {
+    pub(in crate::npc) fn awaiting(&self, v: &PlayerView<'_>, city: CityId, plot: PlotId) -> bool {
+        self.city == city
+            && self.plot == plot
+            && self.finished.is_none()
+            && self.builder.is_none_or(|id| v.own_unit(id).is_none())
+            && self.active(v)
+    }
+    pub(in crate::npc) fn assign_trained(&mut self, id: UnitId) {
+        self.builder = Some(id);
+    }
+
     fn new(v: &PlayerView<'_>, city: CityId, job: &Task) -> Self {
         Self {
             city,
@@ -286,6 +297,7 @@ impl Contracts {
         city: CityId,
         district: Option<PlotId>,
     ) {
+        let origin = self.worker_origin(city);
         self.workers.retain_mut(|c| {
             if c.city != city {
                 return true;
@@ -306,7 +318,7 @@ impl Contracts {
             } else {
                 c.builder.is_some_and(|u| v.own_unit(u).is_some())
                     || v.owned_cities().any(|(id, city)| {
-                        id == c.city
+                        Some(id) == origin
                             && city
                                 .active_order()
                                 .is_some_and(|o| o.item.unit() == Some(v.stock_ids().builder))
@@ -326,13 +338,6 @@ impl Contracts {
 
     // Build City Improvement nodes 13 and 23 do not set Required City.
     // A city may train a builder for a different city's reserved site.
-    pub(in crate::npc) fn best_builder_request(&self, v: &PlayerView<'_>) -> Option<i32> {
-        self.workers
-            .iter()
-            .filter_map(|c| self.builder_request(v, c.city))
-            .max()
-    }
-
     pub(in crate::npc) fn builder_request(&self, v: &PlayerView<'_>, city: CityId) -> Option<i32> {
         let task = self.workers.iter().find(|task| task.city == city)?;
         if !task.ready(v) {
@@ -347,10 +352,8 @@ impl Contracts {
                     .workers
                     .iter()
                     .any(|c| c.city != city && c.builder == Some(id))
-        }) || v.owned_cities().any(|(_, c)| {
-            c.active_order()
-                .is_some_and(|o| o.item.unit() == Some(builder))
-        }) {
+        }) || self.worker_origin(city).is_some()
+        {
             return None;
         }
         Some(score)

@@ -1,0 +1,219 @@
+use super::*;
+use crate::npc::homeland::Controllers;
+use c6_rules::stock_rules;
+use c6_state::ProductionOrder;
+use values::with_city;
+
+fn request(slot: usize) -> Request {
+    Request {
+        slot,
+        kind: stock_rules().1.warrior,
+        bid: 50000 * 256,
+    }
+}
+
+#[test]
+fn receive_uses_strict_original_bid_on_foundation_and_next_turn_only() {
+    let ids = stock_rules().1;
+    for elapsed in 0..=2 {
+        with_city(
+            |w, _, id| {
+                let turn = w.state().turn();
+                w.set_turn(turn + elapsed);
+                w.edit_city(id, |c| {
+                    c.founded_turn = turn;
+                    c.queue = vec![
+                        ProductionOrder {
+                            item: ProductionItem::Unit(ids.builder),
+                            cost: 5000,
+                            progress: 0,
+                            fraction: 0
+                        };
+                        2
+                    ];
+                    c.production_overflow = 3900;
+                });
+            },
+            |eval| {
+                let v = eval.v;
+                let city = eval.forecast.city().id;
+                let r = request(0);
+                let mut active = Contracts::default();
+                active.remember_build(city, r.bid);
+                active.receive(
+                    v,
+                    &[],
+                    Source::Assault(r),
+                    ProductionItem::Unit(r.kind),
+                    r.bid,
+                );
+                assert_eq!(active.receipts[0].cities, [city]);
+                assert_eq!(active.next_clear(v), None);
+                active.receive(
+                    v,
+                    &[],
+                    Source::Worker(city, PlotId::new(56)),
+                    ProductionItem::Unit(ids.builder),
+                    r.bid + 256,
+                );
+                assert!(active.receipts[1].cities.is_empty());
+                active.remember_build(city, r.bid - 1);
+                active.receive(
+                    v,
+                    &[],
+                    Source::Assault(r),
+                    ProductionItem::Unit(r.kind),
+                    r.bid,
+                );
+                assert_eq!(active.next_clear(v), None);
+                active.retire(Source::Assault(r));
+                active.receive(
+                    v,
+                    &[],
+                    Source::Assault(r),
+                    ProductionItem::Unit(r.kind),
+                    r.bid,
+                );
+                assert_eq!(
+                    active.next_clear(v),
+                    (elapsed <= 1).then_some(CityOrder::CancelProduction { city, index: 1 })
+                );
+            },
+        );
+    }
+}
+
+#[test]
+fn equal_bids_keep_receipt_order_through_reissue_and_restore() {
+    with_city(
+        |w, _, city| {
+            w.edit_city(city, |c| {
+                c.queue.clear();
+                c.production_overflow = 3900;
+            });
+        },
+        |eval| {
+            let v = eval.v;
+            let c = eval.forecast.city();
+            let mut active = Contracts::default();
+            let first = Source::Assault(request(8));
+            let second = Source::Assault(request(1));
+            let item = ProductionItem::Unit(request(1).kind);
+            let bid = request(1).bid;
+            for source in [first, second, first] {
+                active.receive(v, &[], source, item, bid)
+            }
+            assert_eq!(active.receipts.len(), 2);
+            let choose = |active: &mut Contracts| {
+                let (i, value, k) = active
+                    .choose_contract(v, c, eval, &BuildingBids::new(eval))
+                    .unwrap();
+                assert_eq!((value, k), (bid, item));
+                active.receipts[i].source
+            };
+            assert_eq!(choose(&mut active), first);
+            active.retire(first);
+            active.receive(v, &[], first, item, bid);
+            let mut copy = bincode::deserialize(&bincode::serialize(&active).unwrap()).unwrap();
+            assert_eq!(choose(&mut copy), second);
+            assert_eq!(choose(&mut active), second);
+            assert_eq!(active, copy);
+            active.begin(v, c.id, 0);
+            assert!(active.working(1, request(1).kind));
+            assert_eq!(choose(&mut active), first);
+        },
+    );
+}
+
+#[test]
+fn new_city_event_uses_vacated_tree_slot_without_reordering_live_handles() {
+    let a = CityId::new(1);
+    let b = CityId::new(2);
+    let mut manager = Controllers::default();
+    let initial = [Event::Order(a), Event::Worker(a), Event::Order(b)];
+    assert_eq!(manager.city_events(&initial, &[]), initial);
+    assert_eq!(manager.city_events(&initial[1..], &[]), initial[1..]);
+    let mut copy: Controllers =
+        bincode::deserialize(&bincode::serialize(&manager).unwrap()).unwrap();
+    for m in [&mut manager, &mut copy] {
+        assert_eq!(
+            m.city_events(&[initial[1], initial[2], Event::Worker(b)], &[]),
+            [Event::Worker(b), initial[1], initial[2]]
+        );
+    }
+    assert_eq!(copy, manager);
+}
+
+#[test]
+fn economic_keeps_old_worker_before_newer_city_orders_after_reprioritizing_operations() {
+    use activation::Purchase;
+    let first = CityId::new(1);
+    let second = CityId::new(2);
+    let plot = PlotId::new(6);
+    let worker = Source::Worker(second, plot);
+    let old = request(7);
+    let new = request(1);
+    let mut seat = MinorSeat::default();
+    for source in [
+        worker,
+        Source::Assault(old),
+        Source::Order(first),
+        Source::Assault(new),
+        Source::Order(second),
+    ] {
+        seat.development.receipts.push(Receipt {
+            source,
+            item: ProductionItem::Unit(match source {
+                Source::Worker(..) => stock_rules().1.builder,
+                _ => old.kind,
+            }),
+            value: old.bid,
+            cities: vec![first, second],
+            working: None,
+            after: None,
+        });
+    }
+    let mut pending = seat.purchases();
+    assert_eq!(pending.pop(), Some(Purchase::Reinforcement(old)));
+    assert_eq!(pending.pop(), Some(Purchase::Reinforcement(new)));
+    assert_eq!(pending.pop(), Some(Purchase::Worker(second, plot)));
+    assert_eq!(pending.pop(), Some(Purchase::City(first)));
+    assert_eq!(pending.pop(), Some(Purchase::City(second)));
+    assert!(pending.is_empty());
+    seat.development.receipts[0].working = Some(first);
+    assert_eq!(seat.development.worker_origin(second), Some(first));
+    assert!(!seat.purchases().contains(&Purchase::Worker(second, plot)));
+}
+
+#[test]
+fn interrupted_clear_does_not_remove_a_replacement_order() {
+    let unit = ProductionItem::Unit(stock_rules().1.builder);
+    with_city(
+        |w, _, city| {
+            w.edit_city(city, |c| {
+                c.queue = vec![
+                    ProductionOrder {
+                        item: unit,
+                        progress: 0,
+                        fraction: 0,
+                        cost: 5000
+                    };
+                    2
+                ]
+            });
+        },
+        |eval| {
+            let city = eval.forecast.city().id;
+            let mut active = Contracts::default();
+            active.clear.push((city, vec![unit, unit]));
+            assert_eq!(
+                active.next_clear(eval.v),
+                Some(CityOrder::CancelProduction { city, index: 1 })
+            );
+            let mut copy: Contracts =
+                bincode::deserialize(&bincode::serialize(&active).unwrap()).unwrap();
+            assert_eq!(copy.next_clear(eval.v), None);
+            assert!(copy.clear.is_empty());
+        },
+    );
+}

@@ -8,7 +8,9 @@ fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
     loop {
         let cmd = npc_order(s, ai);
         match cmd {
-            Command::Progression(_) | Command::City(CityOrder::SetProduction { .. }) => {
+            Command::Progression(_)
+            | Command::City(CityOrder::SetProduction { .. } | CityOrder::CancelProduction { .. }) =>
+            {
                 s.execute(C, cmd).unwrap();
             }
             _ => return cmd,
