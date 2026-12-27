@@ -134,7 +134,12 @@ impl MinorSeat {
         influence: &mut Influence,
     ) -> bool {
         if v.player().kind != c6_state::PlayerKind::Barbarian
-            || self.activation.exploration.pass >= 3
+            || self
+                .activation
+                .movement()
+                .exploration
+                .as_ref()
+                .is_some_and(|p| p.pass >= 3)
         {
             return false;
         }
@@ -156,7 +161,12 @@ impl MinorSeat {
             .map(|(_, u)| u.plot)
             .chain(v.iter_visible_foreign_units().map(|u| u.plot))
             .collect::<Vec<_>>();
-        let mut reserved = std::mem::take(&mut self.activation.exploration);
+        let mut reserved = self
+            .activation
+            .movement()
+            .exploration
+            .take()
+            .unwrap_or_default();
         for (id, u) in v.owned_units() {
             if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
@@ -172,9 +182,9 @@ impl MinorSeat {
             }
         }
         *scratch = q.into_scratch(None);
-        let queued = !self.activation.steps.is_empty();
+        let queued = !self.activation.steps().is_empty();
         reserved.pass = if queued { reserved.pass + 1 } else { 3 };
-        self.activation.exploration = reserved;
+        self.activation.movement().exploration = Some(reserved);
         self.finish_batch();
         queued
     }

@@ -14,10 +14,11 @@ impl Activation {
         if !self.available(u.id) || u.movement.is_zero() {
             return false;
         }
-        if let Some(opening) = self
-            .settlers
-            .as_ref()
-            .and_then(|plan| plan.opening.as_ref())
+        if let Progress::Setup(pass) = &self.progress
+            && let Some(opening) = pass
+                .settlers
+                .as_ref()
+                .and_then(|plan| plan.opening.as_ref())
         {
             return opening.contains(&u.id);
         }
@@ -95,7 +96,7 @@ impl MinorSeat {
         targets: &mut Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if self.activation.settlers.is_none() {
+        if self.activation.homeland_pass().settlers.is_none() {
             if !v.player().cities.is_empty() {
                 return None;
             }
@@ -108,23 +109,21 @@ impl MinorSeat {
         {
             return Some(cmd);
         }
-        // Ordinary Homeland runs again at priority 0 for any unprocessed
-        // units recruited after this pass. Keep only the completed IDs.
-        self.activation.settlers = None;
-        self.activation.evacuations = None;
         None
     }
 
-    pub(super) fn homeland_action(
+    pub(in crate::npc) fn homeland_action(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if self.activation.evacuations.is_none() {
-            self.activation.evacuations = Some(self.refuge_orders(v, targets, scratch));
+        if self.activation.homeland_pass().evacuations.is_none() {
+            self.activation.homeland_pass().evacuations =
+                Some(self.refuge_orders(v, targets, scratch));
         }
-        while let Some(Evacuation { unit, from, to }) = self.activation.evacuations.as_mut()?.pop()
+        while let Some(Evacuation { unit, from, to }) =
+            self.activation.homeland_pass().evacuations.as_mut()?.pop()
         {
             let Some(u) = v.own_unit(unit) else { continue };
             if !self.activation.available(unit) || u.movement.is_zero() || u.plot != from {
@@ -151,7 +150,7 @@ impl MinorSeat {
                 return Some(Command::Unit(UnitOrder::PromoteUnit { unit, promotion }));
             }
         }
-        if self.activation.phase != crate::npc::ActivationPhase::Setup
+        if self.activation.phase() != crate::npc::ActivationPhase::Setup
             && let Some(cmd) = self
                 .development
                 .choose_worker(&mut self.activation, v, scratch)

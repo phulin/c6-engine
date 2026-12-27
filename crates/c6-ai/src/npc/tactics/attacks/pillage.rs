@@ -121,9 +121,8 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
-        tier: Priority,
     ) -> Option<Command> {
-        if v.player().kind != PlayerKind::Barbarian || v.turn() < 1 || tier <= Priority::Plunder {
+        if v.turn() < 1 {
             return None;
         }
         let mut best: Option<Loot> = None;

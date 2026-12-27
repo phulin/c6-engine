@@ -393,8 +393,9 @@ pub(super) fn garrison_move(
     scratch: &mut SpatialScratch,
     activation: &mut super::Activation,
 ) -> Option<MovementOrder> {
-    while let Some(op) = ops.get(activation.cursor) {
-        activation.cursor += 1;
+    while let super::tactics::Progress::Garrison(cursor) = &mut activation.progress {
+        let op = ops.get(*cursor)?;
+        *cursor += 1;
         let &Garrison { home_plot, unit } = op else {
             continue;
         };

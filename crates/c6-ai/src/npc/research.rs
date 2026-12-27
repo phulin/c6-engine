@@ -101,10 +101,14 @@ impl MinorSeat {
         rng: &mut Rng,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
-        if p.cities.is_empty() || self.activation.research == Track::Complete {
+        use super::tactics::Progress;
+        let Progress::Research(track) = self.activation.progress else {
+            return None;
+        };
+        if p.cities.is_empty() || track == Track::Complete {
             return None;
         }
-        let technology = self.activation.research == Track::Technology;
+        let technology = track == Track::Technology;
         if technology {
             self.preferences.activate(v);
         }
@@ -136,11 +140,11 @@ impl MinorSeat {
             if science && !technology {
                 continue;
             }
-            self.activation.research = if science {
+            self.activation.progress = Progress::Research(if science {
                 Track::Civic
             } else {
                 Track::Complete
-            };
+            });
             let r = v.rules();
             let n = if science {
                 r.techs.len()

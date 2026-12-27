@@ -29,7 +29,7 @@ fn opening_roster_holds_before_research_then_garrison_swap_survives_next_turn_ch
         assert_eq!(cmd, npc_order(&sim, &mut restored));
         assert_eq!(cmd, Command::Movement(MovementOrder::SkipUnit { unit }));
         assert_eq!(
-            ai.state().seats[C.index()].activation.phase,
+            ai.state().seats[C.index()].activation.phase(),
             c6_ai::npc::ActivationPhase::Setup
         );
         sim.execute(C, cmd).unwrap();

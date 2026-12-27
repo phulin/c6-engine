@@ -28,7 +28,7 @@ impl Activation {
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
-        if self.settlers.is_none() {
+        if self.homeland_pass().settlers.is_none() {
             let mut orders = Vec::new();
             let mut queries = None;
             for (id, u) in v.owned_units() {
@@ -68,7 +68,7 @@ impl Activation {
                 *scratch = q.into_scratch(None);
             }
             orders.reverse();
-            let opening = (self.phase == ActivationPhase::Setup).then(|| {
+            let opening = (self.phase() == ActivationPhase::Setup).then(|| {
                 v.owned_units()
                     .filter_map(|(id, u)| {
                         let flags = &v.rules().unit(u.kind).flags;
@@ -76,9 +76,9 @@ impl Activation {
                     })
                     .collect()
             });
-            self.settlers = Some(Plan { opening, orders });
+            self.homeland_pass().settlers = Some(Plan { opening, orders });
         }
-        while let Some(order) = self.settlers.as_mut()?.orders.pop() {
+        while let Some(order) = self.homeland_pass().settlers.as_mut()?.orders.pop() {
             match order {
                 Order::Found(settler) if v.can_found_city(settler) => {
                     return Some(Command::Unit(UnitOrder::FoundCity {

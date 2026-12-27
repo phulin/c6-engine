@@ -328,6 +328,30 @@ mod tests {
     }
 
     #[test]
+    fn in_turn_completion_preserves_review_and_the_suspended_cursor() {
+        use crate::npc::{Activation, dispatch::Review, tactics::Progress};
+        let ids = stock_rules().1;
+        let (sim, me) = minor();
+        let v = PlayerView::from_simulator(&sim, me).unwrap();
+        let mut driver = NpcDriver::new();
+        let seat = driver.state.seat_mut(me);
+        seat.activation = Activation::new(v.turn());
+        seat.activation.progress = Progress::Fortify {
+            cursor: 4,
+            reposition: false,
+        };
+        seat.activation.review = Review::Field;
+        seat.pending_research.technology = Some(ids.pottery);
+        let before = seat.activation.clone();
+        let mut rng = Rng::from_seed(101);
+        assert!(matches!(
+            driver.choose_command(&v, &mut rng),
+            Command::Progression(ProgressionOrder::ChooseTech { .. })
+        ));
+        assert_eq!(driver.state().seats[me.index()].activation, before);
+    }
+
+    #[test]
     fn completion_uses_the_prior_bids_before_setup_and_after_restore() {
         let (r, ids) = stock_rules();
         let (sim, me) = minor();

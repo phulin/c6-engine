@@ -32,7 +32,7 @@ impl Influence {
 #[cfg(test)]
 mod tests {
     use super::super::*;
-    use crate::npc::{ActivationPhase, NpcDriver};
+    use crate::npc::{NpcDriver, tactics::Progress};
     use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
     use c6_rules::barbarians::{TribeKind, TribeName};
     use c6_rules::{Terrain, stock_rules};
@@ -189,7 +189,7 @@ mod tests {
         let mut driver = NpcDriver::new();
         let seat = driver.state.seat_mut(BARB);
         seat.activation = Activation::new(s.turn());
-        seat.activation.phase = ActivationPhase::Tribe;
+        seat.activation.progress = Progress::Tribe;
         let mut rng = Rng::from_seed(7);
         // Same actor, turn and enemy warrior. Only the first position
         // prevents the warrior reaching striking distance of the builder.
@@ -222,5 +222,126 @@ mod tests {
             assert_eq!(driver.targets.influence.builds, index + 1);
             s = sim.snapshot();
         }
+    }
+    #[test]
+    fn pending_holds_preempt_tribal_response_but_always_retain_the_field_review() {
+        use crate::npc::dispatch::Review;
+        let (mut s, guard, _) = position();
+        s.world_mut(&mut DeltaLog::new()).move_unit(guard, plot(13));
+        let sim = restore(s);
+        let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+        let unit = PendingActor::for_unit(&v, &[], guard);
+        let to = v.own_unit(guard).unwrap().plot;
+        for (step, expected) in [
+            (
+                PendingStep::ScoutShelter { unit, to },
+                MovementOrder::FortifyUnit { unit: guard },
+            ),
+            (
+                PendingStep::Retreat { unit, to },
+                MovementOrder::SkipUnit { unit: guard },
+            ),
+        ] {
+            let mut driver = NpcDriver::new();
+            let a = &mut driver.state.seat_mut(BARB).activation;
+            *a = Activation::new(v.turn());
+            a.progress = Progress::Fortify {
+                cursor: 1,
+                reposition: false,
+            };
+            a.review = Review::Field;
+            a.queue(step);
+            let mut rng = Rng::from_seed(9);
+            let cmd = driver.choose_command(&v, &mut rng);
+            assert_eq!(cmd, Command::Movement(expected));
+            let a = &driver.state().seats[BARB.index()].activation;
+            assert_eq!(a.review, Review::Field);
+            assert!(a.pending.is_none());
+            let mut restored = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+            );
+            let mut branch = Simulator::from_snapshot(sim.snapshot());
+            branch.execute(BARB, cmd).unwrap();
+            let after = PlayerView::from_simulator(&branch, BARB).unwrap();
+            assert!(matches!(
+                restored.choose_command(&after, &mut rng),
+                Command::Raid(RaidOrder::DeliverScoutReport { .. })
+            ));
+            assert!(matches!(
+                restored.state().seats[BARB.index()].activation.progress,
+                Progress::Fortify {
+                    cursor: 1,
+                    reposition: true
+                }
+            ));
+        }
+    }
+
+    #[test]
+    fn queued_transits_stay_with_their_steps_through_restore_and_mission_invalidation() {
+        let (s, guard, builder) = position();
+        let sim = restore(s);
+        let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+        let mut seat = MinorSeat::default();
+        let a = &mut seat.activation;
+        a.progress = Progress::Movement(Default::default());
+        a.movement().orders = Some(Vec::new());
+        a.movement().exploration = Some(Default::default());
+        let arrival = |x, can_stop, tunnel| Arrival {
+            plot: plot(x),
+            turn: 0,
+            remaining: Default::default(),
+            exit_cost: Default::default(),
+            embarked: false,
+            tunnel,
+            can_stop,
+            land_remaining: None,
+        };
+        let mut reserved = Vec::new();
+        a.queue_arrivals(
+            &v,
+            v.own_unit(guard).unwrap(),
+            &[arrival(10, false, false), arrival(11, true, false)],
+            &mut reserved,
+        );
+        a.queue_arrivals(
+            &v,
+            v.own_unit(builder).unwrap(),
+            &[arrival(14, true, true)],
+            &mut reserved,
+        );
+        seat.finish_batch();
+        let resume = |s: &MinorSeat| -> MinorSeat {
+            bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap()
+        };
+        let mut restored = resume(&seat);
+        assert_eq!(
+            restored.next_move(&v),
+            Some(Command::Movement(MovementOrder::MoveVia {
+                unit: guard,
+                via: vec![plot(10)],
+                destination: plot(11)
+            }))
+        );
+        let mut resumed = resume(&restored);
+        assert_eq!(
+            resumed.next_move(&v),
+            Some(Command::Movement(MovementOrder::MoveVia {
+                unit: builder,
+                via: vec![],
+                destination: plot(14)
+            }))
+        );
+        assert!(!resumed.activation.can_reposition());
+        seat.activation.steps().last_mut().unwrap().assignment =
+            Some(Mission::Patrol(None, plot(4)));
+        let mut stale = resume(&seat);
+        assert_eq!(stale.next_move(&v), None);
+        assert_eq!(
+            stale.activation.phase(),
+            crate::npc::ActivationPhase::Exploration
+        );
+        assert!(stale.activation.movement().orders.is_none());
+        assert!(resume(&stale).activation.can_reposition());
     }
 }

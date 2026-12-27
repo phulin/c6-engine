@@ -5,6 +5,7 @@ mod camps;
 pub(super) use camps::{CampPass, camp_strike};
 mod occupation;
 mod pillage;
+mod stages;
 mod support;
 pub(super) use occupation::act;
 pub(super) use pillage::{FieldOrders, Site as PillageSite, site};
@@ -75,7 +76,7 @@ fn strike_target(
 
 // Relative order of the attack and promotion rows in the tactical lists.
 // Barbarians capture civilians before medium priority, minors afterwards.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Priority {
     Assault,
     High,
@@ -364,7 +365,7 @@ fn eligible(
 }
 
 impl MinorSeat {
-    pub(super) fn choose_action(
+    pub(in crate::npc) fn choose_action(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
@@ -403,7 +404,7 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                if self.activation.batch == super::MovementBatch::PlanMovement {
+                if self.activation.can_reposition() {
                     volley::collect(
                         v,
                         &self.activation.battle,
@@ -450,241 +451,5 @@ impl MinorSeat {
             q,
             &mut self.activation.done,
         )
-    }
-
-    fn next_shot(
-        &mut self,
-        v: &PlayerView<'_>,
-        targets: &mut Targets,
-        q: &mut SpatialQueries<'_>,
-    ) -> Option<Command> {
-        if let Some(cmd) = self.next_occupation(v, targets, q) {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self.activation.volley.next(
-            v,
-            &self.activation.battle,
-            targets,
-            &self.operations,
-            q,
-            &mut self.activation.done,
-        ) {
-            return Some(cmd);
-        }
-        if v.player().kind == PlayerKind::Barbarian
-            && let Some(cmd) = self.assault_units(v, targets, q)
-        {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self.operation_pillage(v, targets, q, false) {
-            return Some(cmd);
-        }
-        if v.player().kind == PlayerKind::FreeCities
-            && let Some(cmd) = self.assault_units(v, targets, q)
-        {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self.activation.volley.siege.next(v, &self.operations, q) {
-            return Some(cmd);
-        }
-        let minor = v.player().kind == PlayerKind::CityState;
-        if minor && let Some(cmd) = self.support(v, q) {
-            return Some(cmd);
-        }
-        let mut shots = Vec::new();
-        let mut alternative = None;
-        let mut tier = Priority::Improve;
-        let mut recruits = volley::Recruitment::default();
-        for (id, u) in v.owned_units() {
-            if u.movement.is_zero() || !self.activation.available(id) {
-                continue;
-            }
-            let def = v.rules().unit(u.kind);
-            if def.flags.can_improve
-                && !minor
-                && alternative.is_none()
-                && let Some(&improvement) = v.legal_improvements(id).first()
-            {
-                alternative = Some((
-                    id,
-                    Command::Unit(UnitOrder::ImproveTile {
-                        builder: id,
-                        improvement,
-                    }),
-                ));
-            }
-            let role = TacticalOrder::for_unit(v, &self.operations, id);
-            let order = role.as_ref();
-            if !def.is_combat()
-                || minor && !refuge::tactical(v, u)
-                || matches!(
-                    order,
-                    Some(
-                        Scout { .. }
-                            | RaidCity {
-                                phase: super::super::RaidPhase::Assemble,
-                                ..
-                            }
-                    )
-                )
-            {
-                continue;
-            }
-            if minor
-                && tier > Priority::Promotion
-                && let Some(promotion) = self.promotion(v, u)
-            {
-                tier = Priority::Promotion;
-                alternative = Some((
-                    id,
-                    Command::Unit(UnitOrder::PromoteUnit {
-                        unit: id,
-                        promotion,
-                    }),
-                ));
-            }
-
-            if minor
-                && tier > Priority::Formation
-                && let Some(cmd) = field::merge(v, u)
-            {
-                tier = Priority::Formation;
-                alternative = Some((id, cmd));
-            }
-            let start = shots.len();
-            if !targets.support.is_empty()
-                && self.activation.batch == super::MovementBatch::PlanMovement
-            {
-                support::collect(v, targets, q, u, &self.operations, &mut shots, &mut tier);
-            }
-            // XP2 plans turn-one movement only for sources that have not
-            // moved. Scouts, home garrisons and aircraft never reposition here.
-            if self.activation.batch == super::MovementBatch::PlanMovement
-                && u.attacks_remaining > 0
-                && def.domain != Domain::Air
-                && !matches!(order, Some(Garrison { .. }))
-                && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
-            {
-                volley::collect(
-                    v,
-                    &self.activation.battle,
-                    targets,
-                    q,
-                    u,
-                    &self.operations,
-                    &mut shots,
-                    &mut tier,
-                    Some(&mut recruits),
-                );
-            } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
-                for attack in v.iter_attacks_matching(id, |p| {
-                    !(order.and_then(nearby_group).is_some()
-                        && matches!(p.target, CombatTarget::Unit(_)))
-                        && eligible(
-                            v,
-                            &self.activation.battle,
-                            u,
-                            order,
-                            p.target,
-                            p.target_plot,
-                        )
-                }) {
-                    if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
-                        && shot.priority <= tier
-                    {
-                        if !shot.guard
-                            && matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
-                        {
-                            tier = shot.priority;
-                        }
-                        shots.push(shot);
-                    }
-                }
-            }
-            recruits.finish_source(v, targets, q, u, &mut shots[start..], &mut tier);
-        }
-        let barbarian = v.player().kind == PlayerKind::Barbarian;
-        if barbarian
-            && tier > Priority::High
-            && self.activation.phase == crate::npc::ActivationPhase::Combat
-            && let Some(cmd) = self.defend_camps(v, targets, q)
-        {
-            return Some(cmd);
-        }
-        if barbarian
-            && tier >= Priority::BarbarianCapture
-            && let Some(order) = self.capture_on_entry(v, targets, q)
-        {
-            return Some(order.issue(&mut self.activation));
-        }
-        if v.player().kind == PlayerKind::Barbarian
-            && tier >= Priority::Plunder
-            && let Some(cmd) = self.occupy_target(v, targets, q, Priority::Plunder, None)
-        {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self.loot(v, targets, q, tier) {
-            return Some(cmd);
-        }
-        let safety = if minor {
-            Priority::MinorSafety
-        } else {
-            Priority::Safety
-        };
-        if self.activation.batch == super::MovementBatch::PlanMovement
-            && tier > safety
-            && let Some(cmd) = self.shelter(v, targets, q)
-        {
-            return Some(cmd);
-        }
-        if minor
-            && tier >= Priority::Capture
-            && let Some(order) = self.capture_on_entry(v, targets, q)
-        {
-            return Some(order.issue(&mut self.activation));
-        }
-        if tier >= Priority::Low
-            && let Some(cmd) = self.occupy_target(
-                v,
-                targets,
-                q,
-                Priority::Low,
-                volley::anchor(&shots, Priority::Low).map(|p| p.index()),
-            )
-        {
-            return Some(cmd);
-        }
-        self.activation.volley.plan(v, Some(&recruits), shots, tier);
-        if let Some(cmd) = self.activation.volley.next(
-            v,
-            &self.activation.battle,
-            targets,
-            &self.operations,
-            q,
-            &mut self.activation.done,
-        ) {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self
-            .operation_pillage(v, targets, q, true)
-            .or_else(|| self.protect_raiders(v, q, &mut targets.influence))
-        {
-            return Some(cmd);
-        }
-        let (unit, cmd) = alternative?;
-        self.activation.done.push(unit);
-        // Only clear the selected candidate. Earlier priorities may have
-        // superseded a possible promotion during the scan.
-        if let Command::Unit(UnitOrder::PromoteUnit { promotion, .. }) = &cmd
-            && v.can_cancel(unit)
-        {
-            self.activation.queue(PendingStep::Promote {
-                unit: PendingActor::for_unit(v, &self.operations, unit),
-                from: v.own_unit(unit)?.plot,
-                promotion: *promotion,
-            });
-            return Some(Command::Movement(MovementOrder::Cancel { unit }));
-        }
-        Some(cmd)
     }
 }

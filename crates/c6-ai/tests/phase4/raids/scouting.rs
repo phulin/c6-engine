@@ -48,8 +48,12 @@ fn injured_scout_at_half_health_finishes_the_same_batches_after_restore() {
         "{cmd:?}"
     );
     sim.execute(C, cmd).unwrap();
+    assert_eq!(
+        ai.state().seats[C.index()].activation.phase(),
+        c6_ai::npc::ActivationPhase::Exploration
+    );
     let json = serde_json::to_value(ai.state()).unwrap();
-    let pass = &json["seats"][C.index()]["activation"]["exploration"];
+    let pass = &json["seats"][C.index()]["activation"]["progress"]["Movement"]["exploration"];
     assert_eq!(pass["pass"], 1);
     assert!(pass["forbidden"].as_array().unwrap().len() >= 2);
     let mut copy = resume(sim.snapshot());

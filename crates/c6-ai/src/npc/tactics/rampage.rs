@@ -62,7 +62,7 @@ pub(super) fn attack(
 }
 
 impl MinorSeat {
-    pub(super) fn rampage(
+    pub(in crate::npc) fn rampage(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,

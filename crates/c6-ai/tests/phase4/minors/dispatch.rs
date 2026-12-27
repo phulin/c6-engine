@@ -27,7 +27,7 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
         assert_eq!(restored.choose_command(&view, &mut branch_rng), cmd);
         assert_eq!(rng, branch_rng);
         assert_eq!(driver.state(), restored.state());
-        let phase = driver.state().seats[C.index()].activation.phase;
+        let phase = driver.state().seats[C.index()].activation.phase();
         assert!(
             seen.last().is_none_or(|&last| last <= phase),
             "{seen:?} -> {phase:?}"
@@ -73,7 +73,7 @@ fn capture_decision_preempts_fortification_without_restarting_research() {
         }
     }
     assert_eq!(
-        driver.state().seats[C.index()].activation.phase,
+        driver.state().seats[C.index()].activation.phase(),
         ActivationPhase::Fortify
     );
     let mut state = sim.snapshot();
@@ -98,7 +98,7 @@ fn capture_decision_preempts_fortification_without_restarting_research() {
     );
     assert_eq!(rng, before);
     assert_eq!(
-        driver.state().seats[C.index()].activation.phase,
+        driver.state().seats[C.index()].activation.phase(),
         ActivationPhase::Fortify
     );
     sim.execute(C, cmd).unwrap();

@@ -3,14 +3,14 @@
 use super::*;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc::tactics) enum CampPass {
+pub(in crate::npc) enum CampPass {
     #[default]
     Waiting,
     After(PlotId),
     Complete,
 }
 impl CampPass {
-    pub(in crate::npc::tactics) fn started(self) -> bool {
+    pub(in crate::npc) fn started(self) -> bool {
         matches!(self, Self::After(_))
     }
 }
@@ -270,7 +270,7 @@ impl MinorSeat {
         None
     }
 
-    pub(in crate::npc::tactics) fn resume_camps(
+    pub(in crate::npc) fn resume_camps(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
@@ -287,19 +287,22 @@ impl MinorSeat {
         targets: &Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
-        let pass = self.activation.camps;
+        let Progress::Combat(mut pass) = self.activation.progress else {
+            return None;
+        };
         if pass == CampPass::Complete {
             return None;
         }
         while let Some(camp) = v
             .own_camps()
             .filter(|&p| {
-                !matches!(self.activation.camps,CampPass::After(last) if p.index()<=last.index())
+                !matches!(pass,CampPass::After(last) if p.index()<=last.index())
                     && v.is_discovered(p)
             })
             .min_by_key(|p| p.index())
         {
-            self.activation.camps = CampPass::After(camp);
+            pass = CampPass::After(camp);
+            self.activation.progress = Progress::Combat(pass);
             let Some(u) = self.camp_defender(v, q, camp) else {
                 continue;
             };
@@ -352,7 +355,7 @@ impl MinorSeat {
                 return Some(cmd);
             }
         }
-        self.activation.camps = CampPass::Complete;
+        self.activation.progress = Progress::Combat(CampPass::Complete);
         None
     }
 }

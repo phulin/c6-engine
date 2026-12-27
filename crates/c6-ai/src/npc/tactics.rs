@@ -14,6 +14,9 @@ mod expedition;
 mod exploration;
 mod operations;
 mod pending;
+mod progress;
+pub(super) use progress::Progress;
+use progress::QueuedStep;
 mod protection;
 mod rampage;
 mod refuge;
@@ -35,52 +38,22 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
-    pub phase: super::ActivationPhase,
-    pub(super) research: super::research::Track,
+    pub(super) progress: Progress,
     pub(super) review: super::dispatch::Review,
-    pub(super) cursor: usize,
     // CalculateBestUnits precedes this activation's research proposals.
     // Keep its unlock set stable across research, upgrade and production.
     pub(super) efficiency_techs: c6_core::BitMask128,
-    pub(super) economy: super::production::EconomicActivation,
     pub(super) turn: Option<u32>,
-    batch: MovementBatch,
-    // Reversed for pop(). A step is valid only from its expected origin.
-    steps: Vec<(UnitId, PlotId, PlotId, Option<Mission>)>,
-    // Sparse routes keyed by the number of steps left after popping.
-    transits: Vec<(usize, Vec<PlotId>)>,
     pub(super) done: Vec<UnitId>,
-    pub(super) settlers: Option<super::settlement::Plan>,
     sheltered: Vec<PlotId>,
-    evacuations: Option<Vec<refuge::Evacuation>>,
     battle: team::BattleLines,
     volley: attacks::Volley,
-    camps: attacks::CampPass,
-    exploration: exploration::Exploration,
     field_orders: attacks::FieldOrders,
     pending: Option<PendingStep>,
     formations: formations::Assignments,
 }
 
-// Invalidating an obsolete mission starts a new movement batch without
-// rewinding the activation or replaying previous economic and combat phases.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-enum MovementBatch {
-    #[default]
-    PlanMovement,
-    Travel,
-    PlanExploration,
-    Scout,
-    Complete,
-}
-
 impl Activation {
-    pub(super) fn replan(&mut self) {
-        self.batch = MovementBatch::PlanMovement;
-        self.steps.clear();
-        self.transits.clear();
-        self.volley = Default::default();
-    }
     pub(super) fn available(&self, id: UnitId) -> bool {
         !self.done.contains(&id)
     }
@@ -236,136 +209,67 @@ fn rest(v: &PlayerView<'_>, u: &Unit) -> Option<MovementOrder> {
 }
 
 impl MinorSeat {
-    pub(super) fn tactics(
+    pub(super) fn fortify(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+        while let Progress::Fortify { cursor, .. } = &mut self.activation.progress {
+            let &unit = v.player().units.get(*cursor)?;
+            *cursor += 1;
+            let Some(u) = v.own_unit(unit) else { continue };
+            if !u.movement.is_zero()
+                && !u.has_moved
+                && self.activation.available(unit)
+                && u.standing_order != StandingOrder::Fortify
+                && v.rules().unit(u.kind).is_combat()
+                && (v.player().kind != c6_state::PlayerKind::CityState
+                    || refuge::tactical(v, u)
+                    || matches!(
+                        TacticalOrder::for_unit(v, &self.operations, unit),
+                        Some(TacticalOrder::Garrison { .. })
+                    ))
+            {
+                self.activation.done.push(unit);
+                if let Some(order) = rest(v, u) {
+                    return Some(Command::Movement(order));
+                }
+            }
+        }
+
+        None
+    }
+
+    pub(super) fn travel(
         &mut self,
         v: &PlayerView<'_>,
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
-        review: bool,
-    ) -> Command {
-        use super::ActivationPhase::*;
-        let phase = self.activation.phase;
-        // A restored driver starts without observation caches. The cache
-        // determines only what to rebuild, never which phases to run.
-        if phase < Fortify || phase == Workers || review {
-            targets.observe(v);
-        }
-        // Completing a stationary camp fortification cannot reveal a
-        // target. Resume the camp list without restarting higher attacks.
-        if phase == Combat
-            && !review
-            && self.activation.camps.started()
-            && let Some(cmd) = self.resume_camps(v, targets, scratch)
-        {
-            return cmd;
-        }
-        // Workers and movement can expose a target or bring it in range.
-        // Finish the reaction without restarting the interrupted phase.
-        if review
-            && phase > Combat
-            && let Some(cmd) = self.choose_action(v, targets, scratch)
-        {
-            return cmd;
-        }
+    ) -> Option<Command> {
         loop {
-            self.activation.phase = match self.activation.phase {
-                Rampage => {
-                    if let Some(cmd) = self.rampage(v, targets, scratch) {
-                        return cmd;
-                    }
-                    Combat
+            if self.activation.movement().orders.is_none() {
+                if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+                    return Some(cmd);
                 }
-                Combat => {
-                    if let Some(cmd) = self.choose_action(v, targets, scratch) {
-                        return cmd;
-                    }
-                    Movement
-                }
-                Movement | Exploration => match self.activation.batch {
-                    MovementBatch::PlanMovement => {
-                        if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
-                            return cmd;
-                        }
-                        self.activation.batch = MovementBatch::Travel;
-                        self.activation.phase
-                    }
-                    MovementBatch::Travel | MovementBatch::Scout => {
-                        if let Some(cmd) = self.next_move(v) {
-                            return cmd;
-                        }
-                        if self.activation.batch == MovementBatch::PlanMovement {
-                            continue; // A queued mission has changed.
-                        }
-                        self.activation.batch = MovementBatch::PlanExploration;
-                        Exploration
-                    }
-                    MovementBatch::PlanExploration => {
-                        if self.explore(v, scratch, &mut targets.influence) {
-                            self.activation.batch = MovementBatch::Scout;
-                            Exploration
-                        } else {
-                            self.activation.batch = MovementBatch::Complete;
-                            Fortify
-                        }
-                    }
-                    MovementBatch::Complete => Fortify,
-                },
-                Fortify => {
-                    while let Some(&unit) = v.player().units.get(self.activation.cursor) {
-                        self.activation.cursor += 1;
-                        let Some(u) = v.own_unit(unit) else { continue };
-                        if !u.movement.is_zero()
-                            && !u.has_moved
-                            && self.activation.available(unit)
-                            && u.standing_order != StandingOrder::Fortify
-                            && v.rules().unit(u.kind).is_combat()
-                            && (v.player().kind != c6_state::PlayerKind::CityState
-                                || refuge::tactical(v, u)
-                                || matches!(
-                                    TacticalOrder::for_unit(v, &self.operations, unit),
-                                    Some(TacticalOrder::Garrison { .. })
-                                ))
-                        {
-                            self.activation.done.push(unit);
-                            if let Some(order) = rest(v, u) {
-                                return Command::Movement(order);
-                            }
-                        }
-                    }
-                    // Control priorities run in descending order. Tactical
-                    // movement (1) finishes before ordinary Homeland (0).
-                    Workers
-                }
-                Workers => {
-                    if v.player().kind == c6_state::PlayerKind::CityState {
-                        if let Some(cmd) = self.activation.settle(v, rng, scratch) {
-                            return cmd;
-                        }
-                        if let Some(cmd) = self.homeland_action(v, targets, scratch) {
-                            return cmd;
-                        }
-                    }
-                    if v.player().kind != c6_state::PlayerKind::Barbarian {
-                        super::homeland::observe(v, &mut self.observations, false);
-                    }
-                    End
-                }
-                End => return Command::EndTurn,
-                _ => unreachable!("non-tactical phase"),
+            }
+            if let Some(cmd) = self.next_move(v) {
+                return Some(cmd);
+            }
+            if self.activation.movement().orders.is_none() {
+                continue; // Replan after an assignment changed.
+            }
+            if !self.explore(v, scratch, &mut targets.influence) {
+                return None;
             }
         }
     }
 
     fn next_move(&mut self, v: &PlayerView<'_>) -> Option<Command> {
-        while let Some((unit, from, to, assignment)) = self.activation.steps.pop() {
-            let route = self
-                .activation
-                .transits
-                .last()
-                .is_some_and(|(n, _)| *n == self.activation.steps.len())
-                .then(|| self.activation.transits.pop())
-                .flatten();
+        while let Some(QueuedStep {
+            unit,
+            from,
+            to,
+            assignment,
+            via,
+        }) = self.activation.movement().orders.as_mut()?.pop()
+        {
             if v.player().kind == c6_state::PlayerKind::Barbarian
                 && TacticalOrder::for_unit(v, &[], unit).and_then(|o| o.key()) != assignment
             {
@@ -379,7 +283,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            if let Some((_, via)) = route {
+            if let Some(via) = via {
                 return Some(Command::Movement(MovementOrder::MoveVia {
                     unit,
                     via,
@@ -411,6 +315,7 @@ impl MinorSeat {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
+        self.activation.movement().orders = Some(Vec::new());
         let mut reserved = Vec::new();
         self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
         for (id, u) in v.owned_units() {
@@ -507,15 +412,24 @@ impl MinorSeat {
         None
     }
     fn finish_batch(&mut self) {
-        self.activation.steps.reverse();
-        let n = self.activation.steps.len();
-        for (index, _) in &mut self.activation.transits {
-            *index = n - 1 - *index;
-        }
-        self.activation.transits.reverse();
+        self.activation.steps().reverse();
     }
 }
 impl Activation {
+    fn movement(&mut self) -> &mut progress::MovementBatch {
+        let Progress::Movement(batch) = &mut self.progress else {
+            unreachable!("movement phase")
+        };
+        batch
+    }
+
+    fn steps(&mut self) -> &mut Vec<QueuedStep> {
+        self.movement()
+            .orders
+            .as_mut()
+            .expect("collecting movement orders")
+    }
+
     fn queue_path(
         &mut self,
         v: &PlayerView<'_>,
@@ -526,7 +440,13 @@ impl Activation {
     ) {
         if v.distance(u.plot, to) == 1 && v.can_step(u.id, to) {
             let assignment = TacticalOrder::for_unit(v, &[], u.id).and_then(|o| o.key());
-            self.steps.push((u.id, u.plot, to, assignment));
+            self.steps().push(QueuedStep {
+                unit: u.id,
+                from: u.plot,
+                to,
+                assignment,
+                via: None,
+            });
             reserved.push(to);
         } else if let Some(path) = q.take_path_to(u.id, to) {
             self.queue_arrivals(v, u, path, reserved);
@@ -549,11 +469,13 @@ impl Activation {
                 via.push(a.plot);
                 continue;
             }
-            if !via.is_empty() || a.tunnel {
-                self.transits
-                    .push((self.steps.len(), std::mem::take(&mut via)));
-            }
-            self.steps.push((id, from, a.plot, assignment));
+            self.steps().push(QueuedStep {
+                unit: id,
+                from,
+                to: a.plot,
+                assignment,
+                via: (!via.is_empty() || a.tunnel).then(|| std::mem::take(&mut via)),
+            });
             from = a.plot;
         }
         if from != u.plot {

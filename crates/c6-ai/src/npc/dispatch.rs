@@ -2,6 +2,7 @@
 //! current phase. Reactions never send the seat back through setup.
 use super::*;
 use c6_sim::{MovementOrder, movement::SpatialScratch};
+use tactics::Progress;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ActivationPhase {
@@ -44,11 +45,9 @@ impl Review {
                 .is_none_or(|u| u.standing_order != c6_state::StandingOrder::Fortify),
         }
     }
-}
 
-impl Activation {
-    fn issued(&mut self, cmd: &Command) {
-        self.review = match cmd {
+    fn issued(cmd: &Command) -> Self {
+        match cmd {
             Command::EndTurn => Review::Field,
             Command::Movement(MovementOrder::FortifyUnit { unit }) => Review::Fortified(*unit),
             // Changing an assignment or an escort can alter the next
@@ -69,6 +68,15 @@ impl Activation {
         }
     }
 }
+
+// Normal commands determine their own review. Continuations inherit
+// a review from the interrupted work.
+enum Decision {
+    Issue(Command),
+    Completion(c6_sim::ProgressionOrder),
+    FollowThrough(Command),
+}
+
 impl NpcDriver {
     pub fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         self.targets.influence.begin_decision();
@@ -84,68 +92,98 @@ impl NpcDriver {
         } else {
             &mut self.spatial
         };
-        // A non-major conquest destroys the city immediately in combat.
-        // Only a separately queued accession can need a choice here.
-        let cmd = if let Some(city) = v.pending_capture() {
-            Command::City(CityOrder::ResolveCapture {
-                city,
-                disposition: c6_sim::CaptureDisposition::Keep,
-            })
-        } else {
-            // Completion can occur at opening yields or during a field
-            // order. Do not consume the interrupted order's combat review.
-            if let Some(order) = seat.after_completion(v, rng) {
-                return Command::Progression(order);
+        let decision = seat
+            .interrupt(v, rng, scratch, &mut self.targets)
+            .unwrap_or_else(|| Decision::Issue(seat.dispatch(v, rng, scratch, &mut self.targets)));
+        let (command, review) = match decision {
+            Decision::Issue(cmd) => {
+                let review = Review::issued(&cmd);
+                (cmd, review)
             }
-            let reason = std::mem::take(&mut seat.activation.review);
-            let review = reason.needed(v);
-            if review && reason != Review::Orders {
-                self.targets.invalidate();
-            }
-            if let Some(cmd) = seat
-                .activation
-                .next_pending(v, &mut self.targets, &seat.operations)
-            {
-                // A retreat may end in Skip or Fortify. The interrupted
-                // move still needs its visibility and combat review.
-                seat.activation.review = Review::Field;
-                return cmd;
-            }
-            seat.dispatch(v, rng, scratch, &mut self.targets, review)
+            Decision::Completion(order) => (Command::Progression(order), seat.activation.review),
+            // A retreat can end with Skip or Fortify. Review the entire move.
+            Decision::FollowThrough(cmd) => (cmd, Review::Field),
         };
-        seat.activation.issued(&cmd);
-        cmd
+        seat.activation.review = review;
+        command
     }
 }
 
 impl MinorSeat {
+    // One interruption ladder per decision. Completing the current phase
+    // inside dispatch never restarts this ladder.
+    fn interrupt(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        scratch: &mut SpatialScratch,
+        targets: &mut tactics::Targets,
+    ) -> Option<Decision> {
+        use ActivationPhase::*;
+        if let Some(city) = v.pending_capture() {
+            return Some(Decision::Issue(Command::City(CityOrder::ResolveCapture {
+                city,
+                disposition: c6_sim::CaptureDisposition::Keep,
+            })));
+        }
+        if let Some(order) = self.after_completion(v, rng) {
+            return Some(Decision::Completion(order));
+        }
+        let reason = self.activation.review;
+        let review = reason.needed(v);
+        if review && reason != Review::Orders {
+            targets.invalidate();
+        }
+        if let Some(cmd) = self.activation.next_pending(v, targets, &self.operations) {
+            return Some(Decision::FollowThrough(cmd));
+        }
+
+        let phase = self.activation.phase();
+        if !review {
+            // A confirmed stationary fortification cannot reveal an enemy.
+            // Continue the camp list before looking for fresh shots.
+            if let Progress::Combat(pass) = self.activation.progress
+                && pass.started()
+            {
+                targets.observe(v);
+                return self.resume_camps(v, targets, scratch).map(Decision::Issue);
+            }
+            return None;
+        }
+        let barbarian = v.player().kind == PlayerKind::Barbarian;
+        if barbarian
+            && phase > Tribe
+            && let Some(cmd) = self.tribe_command(v, scratch, targets)
+        {
+            return Some(Decision::Issue(cmd));
+        }
+        if !barbarian
+            && phase > Strike
+            && let Some(cmd) = tactics::defensive_strike(v)
+        {
+            return Some(Decision::Issue(cmd));
+        }
+        // In Combat the ordinary phase already does this once. Later
+        // phases can expose targets and must resume where interrupted.
+        if phase > Combat {
+            targets.observe(v);
+            return self.choose_action(v, targets, scratch).map(Decision::Issue);
+        }
+        None
+    }
+
     fn dispatch(
         &mut self,
         v: &PlayerView<'_>,
         rng: &mut Rng,
         scratch: &mut SpatialScratch,
         targets: &mut tactics::Targets,
-        review: bool,
     ) -> Command {
-        use ActivationPhase::*;
+        use Progress::*;
         let kind = v.player().kind;
-        if review {
-            if self.activation.phase > Tribe
-                && kind == PlayerKind::Barbarian
-                && let Some(cmd) = self.tribe_command(v, scratch, targets)
-            {
-                return cmd;
-            }
-            if self.activation.phase > Strike
-                && kind != PlayerKind::Barbarian
-                && let Some(strike) = tactics::defensive_strike(v)
-            {
-                return strike;
-            }
-        }
         loop {
-            self.activation.phase = match self.activation.phase {
-                Setup => {
+            self.activation.progress = match &mut self.activation.progress {
+                Setup(_) => {
                     if kind == PlayerKind::CityState
                         && let Some(cmd) = self.opening_orders(v, rng, targets, scratch)
                     {
@@ -161,7 +199,7 @@ impl MinorSeat {
                     if kind == PlayerKind::Barbarian {
                         Tribe
                     } else {
-                        Research
+                        Research(Default::default())
                     }
                 }
                 Tribe => {
@@ -170,69 +208,112 @@ impl MinorSeat {
                     }
                     Rampage
                 }
-                Research => {
+                Research(_) => {
                     if let Some(order) = self.choose_research(v, rng) {
                         return Command::Progression(order);
                     }
-                    if kind == PlayerKind::FreeCities {
-                        Mobilize
-                    } else {
-                        Economy
+                    match kind {
+                        PlayerKind::FreeCities => Mobilize(0),
+                        PlayerKind::CityState => Economy(Default::default()),
+                        _ => FreeProduction(0),
                     }
                 }
-                Mobilize => {
-                    if let Some(cmd) =
-                        homeland::mobilize(v, &self.operations, &mut self.activation.cursor)
-                    {
+                Mobilize(cursor) => {
+                    if let Some(cmd) = homeland::mobilize(v, &self.operations, cursor) {
                         return Command::Raid(cmd);
                     }
-                    self.activation.cursor = 0;
-                    Economy
+                    FreeProduction(0)
                 }
-                Economy => {
-                    if kind == PlayerKind::CityState {
-                        if let Some(cmd) = production::choose(
-                            v,
-                            &mut self.development,
-                            &mut self.savings,
-                            &self.observations,
-                            self.activation.efficiency_techs,
-                            &mut self.activation.economy,
-                        ) {
-                            return cmd;
-                        }
-                    } else {
-                        while let Some(&city) = v.player().cities.get(self.activation.cursor) {
-                            self.activation.cursor += 1;
-                            if let Some(c) = v.own_city(city)
-                                && c.queue.is_empty()
-                                && let Some(item) = homeland::production(v, c)
-                            {
-                                return Command::City(CityOrder::SetProduction { city, item });
-                            }
+                Economy(step) => {
+                    if let Some(cmd) = production::choose(
+                        v,
+                        &mut self.development,
+                        &mut self.savings,
+                        &self.observations,
+                        self.activation.efficiency_techs,
+                        step,
+                    ) {
+                        return cmd;
+                    }
+                    Garrison(0)
+                }
+                FreeProduction(cursor) => {
+                    while let Some(&city) = v.player().cities.get(*cursor) {
+                        *cursor += 1;
+                        if let Some(c) = v.own_city(city)
+                            && c.queue.is_empty()
+                            && let Some(item) = homeland::production(v, c)
+                        {
+                            return Command::City(CityOrder::SetProduction { city, item });
                         }
                     }
-                    self.activation.cursor = 0;
-                    Garrison
+                    Garrison(0)
                 }
-                Garrison => {
+                Garrison(_) => {
                     if let Some(order) =
                         homeland::garrison_move(v, &self.operations, scratch, &mut self.activation)
                     {
                         return Command::Movement(order);
                     }
-                    self.activation.cursor = 0;
                     Strike
                 }
                 Strike => {
                     if let Some(cmd) = tactics::defensive_strike(v) {
                         return cmd;
                     }
-                    Combat
+                    Combat(Default::default())
                 }
-                Rampage | Combat | Workers | Movement | Exploration | Fortify | End => {
-                    return self.tactics(v, rng, scratch, targets, review);
+                Rampage => {
+                    targets.observe(v);
+                    if let Some(cmd) = self.rampage(v, targets, scratch) {
+                        return cmd;
+                    }
+                    Combat(Default::default())
                 }
+                Combat(_) => {
+                    targets.observe(v);
+                    if let Some(cmd) = self.choose_action(v, targets, scratch) {
+                        return cmd;
+                    }
+                    Movement(Default::default())
+                }
+                Movement(_) => {
+                    targets.observe(v);
+                    if let Some(cmd) = self.travel(v, rng, scratch, targets) {
+                        return cmd;
+                    }
+                    Fortify {
+                        cursor: 0,
+                        reposition: false,
+                    }
+                }
+                Fortify { reposition, .. } => {
+                    let reposition = *reposition;
+                    if let Some(cmd) = self.fortify(v) {
+                        return cmd;
+                    }
+                    Workers {
+                        pass: Default::default(),
+                        reposition,
+                    }
+                }
+                Workers { reposition, .. } => {
+                    let reposition = *reposition;
+                    targets.observe(v);
+                    if kind == PlayerKind::CityState {
+                        if let Some(cmd) = self.activation.settle(v, rng, scratch) {
+                            return cmd;
+                        }
+                        if let Some(cmd) = self.homeland_action(v, targets, scratch) {
+                            return cmd;
+                        }
+                    }
+                    if kind != PlayerKind::Barbarian {
+                        homeland::observe(v, &mut self.observations, false);
+                    }
+                    End { reposition }
+                }
+                End { .. } => return Command::EndTurn,
             }
         }
     }
