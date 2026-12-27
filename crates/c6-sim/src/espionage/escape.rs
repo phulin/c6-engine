@@ -109,11 +109,17 @@ pub(super) fn resolve(
     let Some(station) = agent.station.take() else {
         return;
     };
-    let Some(job) = station.assignment else {
-        return;
-    };
     let Some(loot) = agent.escape.take() else {
         return;
+    };
+    let (mission, success) = match loot {
+        Escape::InterruptedPartisans { success } => (Mission::RecruitPartisans, success),
+        _ => {
+            let Some(job) = station.assignment else {
+                return;
+            };
+            (job.mission, loot != Escape::FailedMission)
+        }
     };
     let capital = p.capital;
     let covered = police(rules, world, actor, index, route);
@@ -127,8 +133,7 @@ pub(super) fn resolve(
     // accounted for the district guard.
     let needed = 10 - i32::from(agent.rank) - bonus + 4 * i32::from(covered);
     let draw = roll(world);
-    let success = loot != Escape::FailedMission;
-    let minor_center = job.mission == Mission::FabricateScandal
+    let minor_center = mission == Mission::FabricateScandal
         && world
             .state()
             .players()
@@ -136,12 +141,15 @@ pub(super) fn resolve(
             .is_some_and(|p| p.kind == PlayerKind::CityState);
     let (survivor, outcome) = if draw >= needed {
         let promote = match loot {
-            Escape::FailedMission | Escape::Applied => false,
-            Escape::Gold if job.siphon > 0 => {
-                super::reward(rules, world, actor, station, job, agent.rank);
-                true
+            Escape::FailedMission | Escape::Applied | Escape::InterruptedPartisans { .. } => false,
+            Escape::Gold => {
+                if let Some(job) = station.assignment.filter(|job| job.siphon > 0) {
+                    super::reward(rules, world, actor, station, job, agent.rank);
+                    true
+                } else {
+                    false
+                }
             }
-            Escape::Gold => false,
             Escape::Tech(t) => {
                 progression::boost_tech(rules, world, actor, t);
                 true
@@ -158,7 +166,7 @@ pub(super) fn resolve(
             );
         }
         if promote {
-            super::spy_report(world, station.owner, job.mission, Some(actor));
+            super::spy_report(world, station.owner, mission, Some(actor));
             offer_promotion(rules, world, actor, ids, &mut agent);
         }
         let time = rules.district(route).spy_travel_turns.unwrap_or_default();
@@ -180,7 +188,6 @@ pub(super) fn resolve(
             },
         )
     } else if draw >= needed - 2 && !minor_center {
-        super::capture_report(world, station.owner, actor);
         agent.captured_by = Some(station.owner);
         (
             Some(agent),
@@ -205,21 +212,29 @@ pub(super) fn resolve(
         Outcome::Captured | Outcome::SuccessCaptured | Outcome::Killed | Outcome::SuccessKilled
     ) {
         super::counter_yield(rules, world, station.owner, agent.rank);
-        crate::diplomacy::statements::detected(world, station.owner, actor);
+        super::notices::intercepted(
+            world,
+            station,
+            actor,
+            station.assignment.map(|a| a.mission),
+            agent.captured_by.is_some(),
+        );
+    } else {
+        world.spy_notice(station.owner, station.city, super::NoticeKind::EnemyEscaped);
     }
     world.record_spy_escape(
         actor,
         agent,
         station,
         outcome,
-        super::history::level(agent, job.mission),
+        super::history::level(agent, mission),
     );
     world.edit_spies(actor, |agents| agents[index as usize] = survivor);
     events.push(GameEvent::SpyMissionResolved {
         player: actor,
         spy: index,
         city: station.city,
-        mission: job.mission,
+        mission,
         outcome,
     });
 }

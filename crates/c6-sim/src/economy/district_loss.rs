@@ -180,11 +180,21 @@ fn abort_missions(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, id: Dis
             if job.mission == Mission::GuardDistrict(id)
                 || crate::espionage::mission_site(r, w.state(), city, job.mission) == Some(id)
             {
-                abort.push((player, i));
+                abort.push((player, i, spy.unwrap().citizen, job.mission));
             }
         }
     }
-    for (player, i) in abort {
+    for (player, i, citizen, mission) in abort {
+        let mission = if matches!(mission, Mission::GuardDistrict(_)) {
+            Mission::Counterspy
+        } else {
+            mission
+        };
+        w.spy_notice(
+            player,
+            city,
+            c6_state::espionage::NoticeKind::Aborted { citizen, mission },
+        );
         w.edit_spies(player, |spies| {
             if let Some(spy) = spies[i].as_mut() {
                 // AbortMission also resets the pending escape and its loot.

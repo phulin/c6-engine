@@ -1,7 +1,7 @@
 //! Recruit Partisans resolves in the Neighborhood before spy escape.
 mod equipment;
 
-use super::{CompiledRules, GameState, Mission, PlayerKind, Station, WorldMut, district};
+use super::{CompiledRules, GameState, PlayerKind, Station, WorldMut};
 use c6_core::{BitSet, MovementPoints, PlayerId, PlotId};
 use c6_rules::{DistrictRole, FormationClass, barbarians::RecruitTag};
 
@@ -86,7 +86,12 @@ fn sites(rules: &CompiledRules, state: &GameState, barbs: PlayerId, center: Plot
     ranked.into_iter().map(|(_, _, _, p)| p).collect()
 }
 
-pub(super) fn spawn(rules: &CompiledRules, world: &mut WorldMut<'_>, station: Station) {
+pub(super) fn spawn(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    station: Station,
+    center: PlotId,
+) {
     let s = world.state();
     let Some((barbs, _)) = s
         .players()
@@ -99,12 +104,6 @@ pub(super) fn spawn(rules: &CompiledRules, world: &mut WorldMut<'_>, station: St
         return;
     };
     let Some(city) = s.cities().get(station.city) else {
-        return;
-    };
-    let Some(center) = district(rules, s, city.id, Mission::RecruitPartisans)
-        .and_then(|id| s.districts().get(id))
-        .map(|d| d.plot)
-    else {
         return;
     };
     // Unit_RebellionTags in data order. Loyalty is compared before rounding.

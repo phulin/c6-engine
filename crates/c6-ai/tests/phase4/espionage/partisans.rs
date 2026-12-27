@@ -169,7 +169,7 @@ fn failed_placements_consume_ids_and_exposed_success_pillages_mbanza_before_esca
 }
 
 #[test]
-fn another_neighborhood_can_interrupt_without_a_mission_roll() {
+fn interrupted_recruitment_rolls_immediately_at_the_center_after_reset() {
     let (mut sim, city) = setup("neighborhood", false, 12800, true);
     sim.execute(A, operate(RecruitPartisans)).unwrap();
     let mut state = sim.snapshot();
@@ -200,15 +200,66 @@ fn another_neighborhood_can_interrupt_without_a_mission_roll() {
         } else {
             w.edit_district(other, |d| d.pillaged = true);
         }
-        let (after, events) = advance(snapshot, completion(&sim));
-        assert_eq!(after.state().rng(), sim.state().rng());
+        // The base TurnStartCheck aborts but falls through to the XP1
+        // resolver. The early roll uses the center, even for pillage.
+        let (after, events) = advance(snapshot, sim.state().turn() + 1);
+        assert_ne!(after.state().rng(), sim.state().rng());
         assert!(matches!(
             &events[..],
             [GameEvent::SpyMissionResolved {
-                outcome: Outcome::Aborted,
+                outcome: Outcome::Success,
                 ..
             }]
         ));
-        assert!(after.state().players().get(C).unwrap().units.is_empty());
+        let s = after.state();
+        let intel = &s.players().get(A).unwrap().espionage;
+        assert!(matches!(
+            intel.notices()[0].kind,
+            c6_state::espionage::NoticeKind::Aborted {
+                mission: RecruitPartisans,
+                ..
+            }
+        ));
+        assert_eq!(intel.missions()[0].plot, plot(16));
+        assert_eq!(s.players().get(C).unwrap().units.len(), 2);
+        for (x, pillaged) in [(15, false), (16, true), (17, !fallout)] {
+            assert_eq!(
+                s.districts()
+                    .get(s.board().district(plot(x)).unwrap())
+                    .unwrap()
+                    .pillaged,
+                pillaged
+            );
+        }
     }
+}
+
+#[test]
+fn escape_after_interrupted_recruitment_has_no_active_operation_to_update() {
+    let (mut sim, _) = setup("neighborhood", false, 12800, true);
+    sim.execute(A, operate(RecruitPartisans)).unwrap();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_fallout(plot(15), 20);
+    *w.gameplay_rng() = roll_seed(181..196);
+    let (mut after, _) = advance(state, sim.state().turn() + 1);
+    let a = after.state().players().get(A).unwrap().espionage.spies[0].unwrap();
+    assert_eq!(
+        a.escape,
+        Some(Escape::InterruptedPartisans { success: true })
+    );
+    assert!(a.station.unwrap().assignment.is_none());
+    after
+        .execute(
+            A,
+            Command::Espionage(Order::Escape {
+                spy: 0,
+                route: stock_rules().1.city_center,
+            }),
+        )
+        .unwrap();
+    let intel = &after.state().players().get(A).unwrap().espionage;
+    assert_eq!(intel.missions()[0].initial, Outcome::SuccessMustEscape);
+    assert_eq!(intel.missions()[0].escape, None);
 }

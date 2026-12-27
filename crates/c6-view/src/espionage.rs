@@ -63,10 +63,15 @@ impl PlayerView<'_> {
 
     /// Only city identifiers accepted by the travel handler are exposed.
     pub fn spy_destinations(&self, spy: u16) -> impl Iterator<Item = CityId> + '_ {
-        self.state.cities().iter().filter_map(move |(city, _)| {
-            self.can_order_spy(Order::Dispatch { spy, city })
-                .then_some(city)
-        })
+        self.state
+            .players()
+            .iter()
+            .filter(|(_, p)| p.alive)
+            .flat_map(|(_, p)| p.cities_in_slot_order())
+            .filter_map(move |city| {
+                self.can_order_spy(Order::Dispatch { spy, city })
+                    .then_some(city)
+            })
     }
 
     /// Offensive choices name only the operation. District IDs are
@@ -130,5 +135,87 @@ impl PlayerView<'_> {
             && self.state.pending_capture().is_none()
             && self.state.congress().pending(self.actor).next().is_none()
             && c6_sim::espionage::validate(self.rules, self.state, self.actor, order).is_ok()
+    }
+}
+
+/// City activity is available without an idle agent. Each completed
+/// district has at most one tooltip, even if several missions share it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpyCityActivity<'a> {
+    pub city: CityId,
+    pub owner: PlayerId,
+    pub name: &'a str,
+    pub capital: bool,
+    pub sources_remaining: u32,
+    pub districts: Vec<SpyDistrictActivity>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpyDistrictActivity {
+    pub kind: DistrictKind,
+    pub assignment: Option<(u16, Mission)>,
+}
+
+impl<'a> PlayerView<'a> {
+    pub fn spy_notices(&self) -> &'a [c6_state::espionage::SpyNotice] {
+        self.player.espionage.notices()
+    }
+
+    /// The jailer can identify the imprisoned agent for an exchange.
+    /// Promotion choices and other private roster details stay hidden.
+    pub fn captured_spies(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = (u16, Option<CitizenId>)> + '_ {
+        self.state
+            .players()
+            .get(owner)
+            .into_iter()
+            .flat_map(move |p| {
+                p.captives_held_by(self.actor)
+                    .map(|i| (i, p.espionage.spies[usize::from(i)].unwrap().citizen))
+            })
+    }
+
+    /// RefreshCityActivity lists our cities first, then other majors.
+    /// Revealed coordinates suffice even with a stale banner under fog.
+    pub fn spy_city_activity(&self) -> impl Iterator<Item = SpyCityActivity<'_>> + '_ {
+        std::iter::once(self.player)
+            .chain(self.state.players().iter().filter_map(move |(id, p)| {
+                (id != self.actor && p.kind == PlayerKind::Major).then_some(p)
+            }))
+            .flat_map(move |p| {
+                p.cities_in_slot_order().filter_map(move |city| {
+                    let c = self.state.cities().get(city)?;
+                    if !self.player.discovered.contains(c.plot.index()) {
+                        return None;
+                    }
+                    let districts = c
+                        .districts
+                        .iter()
+                        .filter_map(|&id| {
+                            let d = self.state.districts().get(id)?;
+                            d.completed.then(|| SpyDistrictActivity {
+                                kind: d.kind,
+                                assignment: espionage::district_assignment(
+                                    self.rules, self.state, self.actor, id,
+                                ),
+                            })
+                        })
+                        .collect();
+                    Some(SpyCityActivity {
+                        city,
+                        owner: p.id,
+                        name: &c.name,
+                        capital: p.kind == PlayerKind::Major && p.capital == city,
+                        sources_remaining: self
+                            .player
+                            .espionage
+                            .sources_until(p.id, city)
+                            .saturating_sub(self.state.turn()),
+                        districts,
+                    })
+                })
+            })
     }
 }

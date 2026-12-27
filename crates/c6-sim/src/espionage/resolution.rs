@@ -69,7 +69,16 @@ pub(super) fn result(
                 .sum::<i32>()
     });
     let needed = threshold(rules, state, spy, mission, city, target, actor) + defense;
-    let outcome = classify(roll(world), needed);
+    let outcome = match (mission, classify(roll(world), needed)) {
+        (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
+        (_, outcome) => outcome,
+    };
+    // Every offensive handler awards the host yield and reports the
+    // interception before rewarding the guard in its own posting city.
+    if matches!(outcome, Outcome::Killed | Outcome::Captured) {
+        super::counter_yield(rules, world, s.owner, spy.rank);
+        super::notices::intercepted(world, s, actor, Some(mission), outcome == Outcome::Captured);
+    }
     // Only a direct interception rewards the agent. The police check on a
     // later escape order has no counterspy attached.
     if matches!(outcome, Outcome::Killed | Outcome::Captured)
@@ -81,6 +90,14 @@ pub(super) fn result(
             world.record_spy_mission(s.owner, record);
         }
         if let Some(at) = guard.station.as_mut() {
+            world.spy_notice(
+                s.owner,
+                at.city,
+                super::NoticeKind::CounterspyAssisted {
+                    citizen: guard.citizen,
+                    mission,
+                },
+            );
             at.assignment = None;
         }
         offer_promotion(rules, world, s.owner, ids, &mut guard);
@@ -176,7 +193,7 @@ pub(super) fn threshold(
             .get(actor)
             .is_some_and(|p| p.espionage.sources_until(city.owner, city.id) > state.turn())
         {
-            2
+            super::briefing::SOURCE_BONUS
         } else {
             0
         }

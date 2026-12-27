@@ -227,6 +227,13 @@ fn alliance_expels_agents_immediately_preserving_last_observation_until_deactiva
     s.execute(B, operate(Mission::GainSources)).unwrap();
     s.execute(B, Command::Deal(Accept { from: A })).unwrap();
     for (owner, host) in [(A, B), (B, A)] {
+        assert_eq!(
+            view(&s, owner).spy_notices()[0].kind,
+            c6_state::espionage::NoticeKind::Fled {
+                citizen: agent(&s, owner).citizen,
+                alliance: true
+            }
+        );
         let station = agent(&s, owner).station.unwrap();
         assert_eq!(station.city, capital(s.state(), owner));
         assert!(station.assignment.is_none());
@@ -354,6 +361,13 @@ fn capture_cancels_the_post_and_revival_does_not_restore_city_sources() {
     w.mark_defeated(B);
     w.transfer_city(city, B);
     let s = restore(&state);
+    assert_eq!(
+        view(&s, A).spy_notices()[0].kind,
+        c6_state::espionage::NoticeKind::Fled {
+            citizen: agent(&s, A).citizen,
+            alliance: false
+        }
+    );
     assert_eq!(view(&s, A).spy_history(), &[record]);
     assert!(view(&s, B).spy_history().is_empty());
     assert_eq!(view(&s, A).player().espionage.sources_until(B, city), 0);
@@ -374,3 +388,5 @@ mod assignment_orders;
 mod city_access;
 #[path = "duel_intelligence/field_reports.rs"]
 mod field_reports;
+#[path = "duel_intelligence/network_reports.rs"]
+mod network_reports;

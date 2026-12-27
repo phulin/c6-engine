@@ -37,7 +37,7 @@ pub(super) fn resolve(
             before.resolve(rules, w, id);
         }
     }
-    let mut remaining = 3 + usize::from(rank);
+    let mut remaining = usize::from(super::briefing::envoys(rank));
     let mut tied = Vec::new();
     while remaining > 0 {
         let largest = delegations
@@ -75,6 +75,11 @@ pub(super) fn resolve(
         if lost > 0 {
             let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.remove_envoys(id, minor, lost);
+            w.spy_notice(
+                id,
+                station.city,
+                super::NoticeKind::EnemyOperation(super::Mission::FabricateScandal),
+            );
             before.resolve(rules, w, id);
         }
     }

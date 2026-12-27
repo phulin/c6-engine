@@ -90,6 +90,46 @@ pub struct MissionChances {
 pub struct MissionBriefing {
     pub turns: u32,
     pub chances: Option<MissionChances>,
+    pub detail: Option<MissionDetail>,
+}
+
+/// XP2 operation detail strings give estimates at order time. A subsequent
+/// yield change, transfer of a work, or new technology can change the reward.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissionDetail {
+    Sources {
+        bonus: i32,
+        turns: u32,
+    },
+    Gold(i32),
+    Technology {
+        first: c6_core::TechKind,
+        count: i32,
+    },
+    Work(c6_state::espionage::WorkName),
+    Envoys(u8),
+    Loyalty(i32),
+    GovernorTurns(u8),
+}
+
+pub(super) const SOURCE_BONUS: i32 = 2;
+pub(super) fn source_duration(state: &GameState) -> u32 {
+    state.game_speed().adjust(8 * 3) as u32
+}
+pub(super) fn neutralization(state: &GameState, rank: u8) -> u8 {
+    state.game_speed().adjust(6 + 1 + i32::from(rank)) as u8
+}
+pub(super) fn loyalty_change(rank: u8) -> i32 {
+    -15 - 5 * (1 + i32::from(rank))
+}
+pub(super) fn envoys(rank: u8) -> u8 {
+    2 + 1 + rank
+}
+pub(super) fn siphon(rules: &CompiledRules, state: &GameState, city: CityId, turns: i32) -> i32 {
+    (economy::city_yields(rules, state, city).gold / 100 + 1) * turns
+}
+pub(super) fn boost_count(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i32 {
+    1 + bonus(rules, state, actor, Channel::ExtraTechBoosts)
 }
 
 fn chances(needed: i32) -> MissionChances {
@@ -143,9 +183,36 @@ pub fn mission_briefing(
             rules, state, agent, mission, city, city.plot, actor,
         ))
     });
+    let turns = mission_duration(rules, state, actor, agent, mission);
+    let detail = match mission {
+        Mission::GainSources => Some(MissionDetail::Sources {
+            bonus: SOURCE_BONUS,
+            turns: source_duration(state),
+        }),
+        Mission::SiphonFunds => Some(MissionDetail::Gold(siphon(
+            rules,
+            state,
+            city.id,
+            turns as i32,
+        ))),
+        Mission::GreatWorkHeist => heist::target(rules, state, actor, agent.station?)
+            .and_then(|(work, _)| c6_state::espionage::WorkName::of(work))
+            .map(MissionDetail::Work),
+        Mission::StealTechBoost => Some(MissionDetail::Technology {
+            first: best_boost(rules, state, actor, city.owner)?,
+            count: boost_count(rules, state, actor),
+        }),
+        Mission::FomentUnrest => Some(MissionDetail::Loyalty(loyalty_change(agent.rank))),
+        Mission::NeutralizeGovernor => Some(MissionDetail::GovernorTurns(neutralization(
+            state, agent.rank,
+        ))),
+        Mission::FabricateScandal => Some(MissionDetail::Envoys(envoys(agent.rank))),
+        _ => None,
+    };
     Some(MissionBriefing {
-        turns: mission_duration(rules, state, actor, agent, mission),
+        turns,
         chances,
+        detail,
     })
 }
 
@@ -190,4 +257,25 @@ pub fn guarding_spy(
         site.plot,
     )?;
     Some(index as u16)
+}
+
+/// Own unit tooltip for a completed district in the espionage overview.
+/// Only the first actively assigned spy at the site supplies a tooltip.
+pub fn district_assignment(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    district: DistrictId,
+) -> Option<(u16, Mission)> {
+    let site = state.districts().get(district)?;
+    state
+        .players()
+        .get(actor)?
+        .spies_in_slot_order()
+        .find_map(|(i, spy)| {
+            let at = spy.station?;
+            let mission = at.assignment?.mission;
+            (at.city == site.city && post_plot(rules, state, at)? == site.plot)
+                .then_some((i, mission))
+        })
 }

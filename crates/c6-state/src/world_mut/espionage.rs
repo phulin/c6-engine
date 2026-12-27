@@ -1,9 +1,20 @@
 //! Spy roster changes and displacement on changes of sovereignty.
 use super::{Delta, WorldMut};
-use crate::espionage::{Mission, MissionRecord, Outcome, Spy, Station};
+use crate::espionage::{Mission, MissionRecord, NoticeKind, Outcome, Spy, SpyNotice, Station};
 use c6_core::{CityId, PlayerId};
 
 impl WorldMut<'_> {
+    pub fn spy_notice(&mut self, player: PlayerId, city: CityId, kind: NoticeKind) {
+        if let Some(p) = self.state.players.get_mut(player) {
+            p.espionage.notices.push(SpyNotice {
+                turn: self.state.turn,
+                city,
+                kind,
+            });
+            self.deltas.push(Delta::EspionageChanged { player });
+        }
+    }
+
     pub fn record_spy_mission(&mut self, player: PlayerId, record: MissionRecord) {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
@@ -230,27 +241,43 @@ impl WorldMut<'_> {
 
     /// On-map spies flee immediately. Agents still in transit check their
     /// destination separately at the start of their owner's turn.
-    fn displace_spies(&mut self, mut affected: impl FnMut(PlayerId, Station) -> bool) {
+    fn displace_spies(
+        &mut self,
+        alliance: bool,
+        mut affected: impl FnMut(PlayerId, Station) -> bool,
+    ) {
         for (id, player) in self.state.players.iter_mut() {
-            let mut changed = false;
+            if player.espionage.spies.is_empty() {
+                continue;
+            }
+            // Displacement notifies in live unit order. Travelers and
+            // prisoners have no unit instance to displace.
+            let affected_slots: Vec<_> = player
+                .spies_in_slot_order()
+                .filter_map(|(index, agent)| {
+                    let post = agent.station?;
+                    affected(id, post).then_some((index, post.city))
+                })
+                .collect();
+            if affected_slots.is_empty() {
+                continue;
+            }
             let previous = player.spy_promotion_counts();
-            for entry in &mut player.espionage.spies {
-                let Some(agent) = entry.as_mut() else {
-                    continue;
-                };
-                let Some(post) = agent.station else { continue };
-                if post
-                    .assignment
-                    .is_some_and(|job| job.mission == Mission::Travel)
-                    || !affected(id, post)
-                {
-                    continue;
-                }
-                changed = true;
+            for (index, city) in affected_slots {
+                let entry = &mut player.espionage.spies[usize::from(index)];
+                let agent = entry.as_mut().unwrap();
                 agent.escape = None;
                 if player.capital.is_none() {
                     *entry = None;
                 } else {
+                    player.espionage.notices.push(SpyNotice {
+                        turn: self.state.turn,
+                        city,
+                        kind: NoticeKind::Fled {
+                            citizen: agent.citizen,
+                            alliance,
+                        },
+                    });
                     agent.station = Some(Station {
                         city: player.capital,
                         owner: id,
@@ -258,15 +285,13 @@ impl WorldMut<'_> {
                     });
                 }
             }
-            if changed {
-                player.sync_spy_instances(&previous);
-                self.deltas.push(Delta::EspionageChanged { player: id });
-            }
+            player.sync_spy_instances(&previous);
+            self.deltas.push(Delta::EspionageChanged { player: id });
         }
     }
 
     pub(super) fn expel_city_spies(&mut self, city: CityId) {
-        self.displace_spies(|_, post| post.city == city);
+        self.displace_spies(false, |_, post| post.city == city);
         // Native source records use the old owner's local city ID. Our
         // stable ID must not revive them on recapture of the same plot.
         for (player, p) in self.state.players.iter_mut() {
@@ -279,7 +304,7 @@ impl WorldMut<'_> {
         }
     }
     pub(super) fn expel_allied_spies(&mut self, a: PlayerId, b: PlayerId) {
-        self.displace_spies(|id, post| {
+        self.displace_spies(true, |id, post| {
             (id == a && post.owner == b) || (id == b && post.owner == a)
         });
     }

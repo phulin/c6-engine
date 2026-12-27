@@ -83,12 +83,9 @@ pub enum Gossip {
     Deal,
     Renege,
     Influence,
-    SpyCaptured,
     BreachDam,
     DisruptRocketry,
-    FomentUnrest,
     GreatWorkHeist,
-    NeutralizeGovernor,
     RecruitPartisans,
     SabotageProduction,
     SiphonFunds,
@@ -158,7 +155,6 @@ impl Gossip {
             | Self::Pillage(..)
             | Self::Trained(_) => 1,
             Self::Embassy
-            | Self::SpyCaptured
             | Self::Artifact(_)
             | Self::Invasion(_)
             | Self::Raid(_)
@@ -178,9 +174,7 @@ impl Gossip {
             Self::Influence
             | Self::BreachDam
             | Self::DisruptRocketry
-            | Self::FomentUnrest
             | Self::GreatWorkHeist
-            | Self::NeutralizeGovernor
             | Self::SabotageProduction
             | Self::Civic(_)
             | Self::LandPromotion(..)

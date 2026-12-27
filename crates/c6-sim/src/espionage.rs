@@ -10,8 +10,8 @@ pub(crate) use placement::{mission_site, post_plot};
 mod briefing;
 mod resolution;
 pub use briefing::{
-    MissionBriefing, MissionChances, TravelTime, guarding_spy, mission_briefing, pursuing_spy,
-    travel_time,
+    MissionBriefing, MissionChances, MissionDetail, TravelTime, district_assignment, guarding_spy,
+    mission_briefing, pursuing_spy, travel_time,
 };
 mod sabotage;
 pub(crate) use sabotage::best_boost;
@@ -54,6 +54,8 @@ pub enum Order {
 
 pub use c6_state::espionage::Outcome;
 mod history;
+mod notices;
+use c6_state::espionage::{Escape, NoticeKind};
 
 /// Refresh known forces, including support units that count toward border warnings.
 pub(crate) fn survey(
@@ -454,7 +456,7 @@ fn reward(
             actor,
             s.owner,
             s.city,
-            world.state().turn() + world.state().game_speed().adjust(24) as u32,
+            world.state().turn() + briefing::source_duration(world.state()),
         ),
         Mission::NeutralizeGovernor => {
             if let Some(p) = world.state().players().get(s.owner)
@@ -462,8 +464,8 @@ fn reward(
             {
                 world.unassign_governor(s.owner, s.city);
                 // Experience starts at level one, before this mission can earn a promotion.
-                let turns = world.state().game_speed().adjust(7 + i32::from(rank));
-                world.edit_governors(s.owner, |gov, _| gov.neutralized[g as usize] = turns as u8);
+                let turns = briefing::neutralization(world.state(), rank);
+                world.edit_governors(s.owner, |gov, _| gov.neutralized[g as usize] = turns);
             }
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
@@ -476,7 +478,7 @@ fn reward(
                 .get(s.owner)
                 .is_some_and(|p| p.kind == PlayerKind::FreeCities);
             world.edit_city(s.city, |c| {
-                c.set_loyalty_q8(c.loyalty_q8() - (15 + 5 * level) * 256);
+                c.set_loyalty_q8(c.loyalty_q8() + briefing::loyalty_change(rank) * 256);
                 if free {
                     crate::diplomacy::loyalty::accumulate(
                         c,
@@ -495,12 +497,13 @@ fn reward(
             }
         }
         Mission::StealTechBoost => {
-            let count = 1 + bonus(rules, world.state(), actor, Channel::ExtraTechBoosts);
+            let count = briefing::boost_count(rules, world.state(), actor);
             for _ in 0..count {
                 let Some(tech) = sabotage::best_boost(rules, world.state(), actor, s.owner) else {
                     break;
                 };
                 progression::boost_tech(rules, world, actor, tech);
+                world.spy_notice(s.owner, s.city, NoticeKind::BoostStolen(tech));
             }
         }
         Mission::BreachDam => {
@@ -510,11 +513,18 @@ fn reward(
         }
         Mission::SabotageProduction => sabotage::pillage_buildings(rules, world, s.city, m),
         Mission::DisruptRocketry | Mission::RecruitPartisans => {
-            if m == Mission::RecruitPartisans {
-                partisans::spawn(rules, world, s);
-                sabotage::pillage_buildings(rules, world, s.city, m);
+            // Districts::SetPillaged resolves by the unit location even
+            // when the operation definition still specifies Neighborhood.
+            let site = post_plot(rules, world.state(), s);
+            if m == Mission::RecruitPartisans
+                && let Some(plot) = site
+            {
+                partisans::spawn(rules, world, s, plot);
+                if s.assignment.is_some() {
+                    sabotage::pillage_buildings(rules, world, s.city, m);
+                }
             }
-            if let Some(id) = district(rules, world.state(), s.city, m) {
+            if let Some(id) = site.and_then(|plot| world.state().board().district(plot)) {
                 world.edit_district(id, |d| d.pillaged = true);
                 economy::queue::prioritize_repair(rules, world, s.city, id);
             }
@@ -700,6 +710,13 @@ pub(crate) fn return_spies(
                 .map_or(CityId::NONE, |p| p.capital);
             if capital.is_some() {
                 restore_promotions(rules, world, actor, spy);
+                world.spy_notice(
+                    actor,
+                    capital,
+                    NoticeKind::Diverted {
+                        citizen: spy.citizen,
+                    },
+                );
             }
             spy.station = Some(Station {
                 city: capital,
@@ -784,8 +801,7 @@ pub(crate) fn check_operation(
             // modifier changed after the end turn was set. A gain of one
             // gold or a falling yield leaves the recorded payout alone.
             let duration = mission_duration(rules, world.state(), actor, spy, mission) as i32;
-            let gold = economy::city_yields(rules, world.state(), s.city).gold / 100;
-            let amount = (gold + 1) * duration;
+            let amount = briefing::siphon(rules, world.state(), s.city, duration);
             if amount - job.siphon >= 2 {
                 s.assignment = Some(Assignment {
                     siphon: amount,
@@ -799,27 +815,41 @@ pub(crate) fn check_operation(
     }
     spy.moves_spent = false;
     s.assignment = None;
-    let outcome = if valid {
+    if !valid {
+        world.spy_notice(
+            actor,
+            s.city,
+            NoticeKind::Aborted {
+                citizen: spy.citizen,
+                mission,
+            },
+        );
+    }
+    // Unlike the dam handler, SpyRecruitPartisans::TurnStartCheck falls
+    // through after AbortMission. ResetSpyData zeroes the deadline and
+    // clears the operation, so it rolls immediately at the city center.
+    let interrupted = !valid && mission == Mission::RecruitPartisans;
+    let original = spy;
+    if interrupted {
+        spy.station = Some(s);
+    }
+    let outcome = if valid || interrupted {
         resolution::result(rules, ids, world, actor, spy, s, mission)
     } else {
         Outcome::Aborted
     };
-    let outcome = match (mission, outcome) {
-        (Mission::FabricateScandal, Outcome::Captured) => Outcome::Killed,
-        _ => outcome,
-    };
     let escaping = matches!(outcome, Outcome::MustEscape | Outcome::SuccessMustEscape);
     let success = matches!(outcome, Outcome::Success | Outcome::SuccessMustEscape);
-    let record = history::record(rules, world.state(), actor, spy, outcome);
+    let mut record = history::record(rules, world.state(), actor, original, outcome);
+    if interrupted && let Some(record) = &mut record {
+        record.plot = world.state().cities().get(s.city).unwrap().plot;
+    }
     if escaping {
-        spy.escape = Some(escape::pending(
-            rules,
-            world.state(),
-            actor,
-            s,
-            job,
-            success,
-        ));
+        spy.escape = Some(if interrupted {
+            Escape::InterruptedPartisans { success }
+        } else {
+            escape::pending(rules, world.state(), actor, s, job, success)
+        });
         events.push(GameEvent::SpyEscapeRequired {
             player: actor,
             spy: index as u16,
@@ -828,9 +858,14 @@ pub(crate) fn check_operation(
             success,
         });
     }
-    if success && (spy.escape.is_none() || spy.escape == Some(c6_state::espionage::Escape::Applied))
+    if success
+        && matches!(
+            spy.escape,
+            None | Some(Escape::Applied | Escape::InterruptedPartisans { .. })
+        )
     {
-        reward(rules, world, actor, s, job, spy.rank);
+        notices::success(rules, world, actor, s, job, spy.rank);
+        reward(rules, world, actor, spy.station.unwrap(), job, spy.rank);
         if mission == Mission::FabricateScandal {
             crate::diplomacy::war::align_minors(rules, world, events);
             crate::diplomacy::levy::settle_with_rules(rules, world);
@@ -849,13 +884,6 @@ pub(crate) fn check_operation(
         return;
     }
     let detected = matches!(outcome, Outcome::Killed | Outcome::Captured);
-    if detected {
-        counter_yield(rules, world, s.owner, spy.rank);
-        crate::diplomacy::statements::detected(world, s.owner, actor);
-    }
-    if outcome == Outcome::Captured {
-        capture_report(world, s.owner, actor);
-    }
     spy.station = (!detected).then_some(s);
     spy.captured_by = matches!(outcome, Outcome::Captured).then_some(s.owner);
     world.edit_spies(actor, |agents| {
@@ -868,17 +896,6 @@ pub(crate) fn check_operation(
         mission,
         outcome,
     });
-}
-
-fn capture_report(w: &mut WorldMut<'_>, host: PlayerId, actor: PlayerId) {
-    use crate::diplomacy::intelligence::gossip::{Gossip, notify};
-    if w.state()
-        .players()
-        .get(host)
-        .is_some_and(|p| p.kind == PlayerKind::Major)
-    {
-        notify(w, Gossip::SpyCaptured, host, Some(actor));
-    }
 }
 
 /// Undetected successes deliberately leave the agent's civilization unknown.
@@ -901,8 +918,7 @@ fn spy_report(w: &mut WorldMut<'_>, host: PlayerId, mission: Mission, detected: 
         Mission::SabotageProduction => Gossip::SabotageProduction,
         Mission::GreatWorkHeist => Gossip::GreatWorkHeist,
         Mission::DisruptRocketry => Gossip::DisruptRocketry,
-        Mission::NeutralizeGovernor => Gossip::NeutralizeGovernor,
-        Mission::FomentUnrest => Gossip::FomentUnrest,
+        // Game::Gossip::Manager registers only these seven spy handlers.
         _ => return,
     };
     notify(w, kind, host, detected)

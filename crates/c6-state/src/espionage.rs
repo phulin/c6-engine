@@ -23,6 +23,10 @@ pub struct Station {
 /// rewards remain identified by the result of the original mission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Escape {
+    /// AbortMission already cleared the operation before the partisan roll.
+    InterruptedPartisans {
+        success: bool,
+    },
     FailedMission,
     Applied,
     Gold,
@@ -88,6 +92,7 @@ pub struct ArmyReport {
 /// agent that recruited the sources leaves or dies.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Espionage {
+    pub(crate) notices: Vec<SpyNotice>,
     pub(crate) missions: Vec<MissionRecord>,
     pub(crate) armies: Vec<ArmyReport>,
     pub(crate) contacts: Vec<CombatContact>,
@@ -102,6 +107,10 @@ impl Espionage {
     /// BuildQueue counts both units and the entire off-map list.
     pub fn occupied_slots(&self) -> usize {
         self.spies.iter().flatten().count() + self.stranded.len()
+    }
+
+    pub fn notices(&self) -> &[SpyNotice] {
+        &self.notices
     }
 
     pub fn missions(&self) -> &[MissionRecord] {
@@ -165,4 +174,69 @@ pub struct MissionRecord {
     pub initial: Outcome,
     pub escape: Option<Outcome>,
     pub loot: Option<Loot>,
+}
+
+/// The private notification sent to one player at the time of an incident.
+/// A later conquest, prisoner exchange or new posting cannot change it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpyNotice {
+    pub turn: u32,
+    pub city: CityId,
+    pub kind: NoticeKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoticeKind {
+    /// No perpetrator or agent identity appears in the victim's summary.
+    EnemyOperation(Mission),
+    FundsLost(i32),
+    BoostStolen(c6_core::TechKind),
+    WorkStolen(WorkName),
+    GovernorNeutralized {
+        governor: c6_rules::GovernorKind,
+        turns: u8,
+    },
+    EnemyCaptured {
+        owner: PlayerId,
+        mission: Option<Mission>,
+    },
+    EnemyKilled {
+        owner: PlayerId,
+        mission: Option<Mission>,
+    },
+    EnemyEscaped,
+    CounterspyAssisted {
+        citizen: Option<crate::intelligence::CitizenId>,
+        mission: Mission,
+    },
+    Fled {
+        citizen: Option<crate::intelligence::CitizenId>,
+        alliance: bool,
+    },
+    Diverted {
+        citizen: Option<crate::intelligence::CitizenId>,
+    },
+    Aborted {
+        citizen: Option<crate::intelligence::CitizenId>,
+        mission: Mission,
+    },
+}
+
+/// A heist reveals the name of the work, never its slot or excavation site.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorkName {
+    Authored(c6_rules::works::WorkId),
+    Relic(u8),
+    Artifact(u8),
+}
+impl WorkName {
+    pub fn of(work: crate::works::Work) -> Option<Self> {
+        if let Some(a) = work.authorship {
+            Some(Self::Authored(a.id))
+        } else if let Some(id) = work.relic {
+            Some(Self::Relic(id))
+        } else {
+            work.artifact.map(|a| Self::Artifact(a.kind))
+        }
+    }
 }
