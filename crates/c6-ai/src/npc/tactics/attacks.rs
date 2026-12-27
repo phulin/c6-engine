@@ -3,6 +3,7 @@
 mod assault;
 mod occupation;
 mod pillage;
+mod support;
 pub(super) use occupation::act;
 pub(super) use pillage::{FieldOrders, Site as PillageSite, site};
 mod volley;
@@ -90,8 +91,10 @@ enum Priority {
 }
 
 pub(super) fn low_priority(v: &PlayerView<'_>, targets: &Targets, id: UnitId) -> bool {
-    v.visible_threat(id)
-        .is_some_and(|t| priority(v, targets, t) == Priority::Low)
+    v.visible_threat(id).is_some_and(|t| {
+        (!support::is_support(v, t.unit.kind) || targets.support.iter().any(|e| e.id == id))
+            && priority(v, targets, t) == Priority::Low
+    })
 }
 
 fn near_site(v: &PlayerView<'_>, t: VisibleThreat, p: PlotId) -> bool {
@@ -119,7 +122,8 @@ pub(super) fn high_priority(v: &PlayerView<'_>, t: VisibleThreat) -> bool {
 fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;
-    if !v.rules().unit(enemy.kind).is_combat() {
+    let def = v.rules().unit(enemy.kind);
+    if !def.is_combat() && def.formation != c6_rules::FormationClass::Support {
         return if barb {
             Priority::BarbarianCapture
         } else {
@@ -133,7 +137,10 @@ fn priority(v: &PlayerView<'_>, targets: &Targets, t: VisibleThreat) -> Priority
             .any(|p| near_site(v, t, p)))
         || targets.enemies.iter().any(|other| {
             let def = v.rules().unit(other.kind);
-            other.plot == enemy.plot && def.on_primary_layer() && !def.is_combat()
+            other.id != enemy.id
+                && other.plot == enemy.plot
+                && def.on_primary_layer()
+                && !def.is_combat()
         })
     {
         Priority::Medium
@@ -153,7 +160,10 @@ struct Shot {
     origin: PlotId,
     unit: UnitId,
     hp: i16,
-    attack: AttackOption,
+    target: CombatTarget,
+    target_plot: PlotId,
+    target_hp: i16,
+    mode: AttackMode,
     damage: i32,
     barbarian: bool,
     priority: Priority,
@@ -212,7 +222,20 @@ fn evaluate(
             }
         }
         barbarian = t.barbarian;
-        let priority = priority(v, targets, t);
+        let priority = if support::is_support(v, t.unit.kind) {
+            // Ordinary field entries use the movement planner. Expedition
+            // attacks keep their own mission handling.
+            if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. })) {
+                return None;
+            }
+            if v.player().kind == PlayerKind::Barbarian {
+                Priority::BarbarianCapture
+            } else {
+                Priority::Capture
+            }
+        } else {
+            priority(v, targets, t)
+        };
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
             if !matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }))
                 || !melee
@@ -296,7 +319,10 @@ fn evaluate(
         origin,
         unit: u.id,
         hp: u.hp,
-        attack,
+        target: attack.target,
+        target_plot: attack.target_plot,
+        target_hp: attack.target_hp,
+        mode: attack.mode,
         damage,
         barbarian,
         priority,
@@ -397,7 +423,7 @@ impl MinorSeat {
         if shots.is_empty() {
             return None;
         }
-        self.activation.volley.plan(v, shots, tier);
+        self.activation.volley.plan(v, q, shots, tier);
         self.activation
             .volley
             .next(v, targets, &self.operations, q, &mut self.activation.done)
@@ -493,6 +519,11 @@ impl MinorSeat {
                 tier = Priority::Formation;
                 alternative = Some((id, cmd));
             }
+            if !targets.support.is_empty()
+                && self.activation.batch == super::MovementBatch::PlanMovement
+            {
+                support::collect(v, targets, q, u, &self.operations, &mut shots, &mut tier);
+            }
             // XP2 plans turn-one movement only for sources that have not
             // moved. Scouts, home garrisons and aircraft never reposition here.
             if self.activation.batch == super::MovementBatch::PlanMovement
@@ -529,15 +560,12 @@ impl MinorSeat {
             }
         }
         let barbarian = v.player().kind == PlayerKind::Barbarian;
-        let support = tier >= Priority::Low;
-        let deferred = if barbarian && tier >= Priority::BarbarianCapture {
-            match self.capture_on_entry(v, targets, q, true, support) {
-                Some(order) if !order.support => return Some(order.issue(&mut self.activation)),
-                other => other,
-            }
-        } else {
-            None
-        };
+        if barbarian
+            && tier >= Priority::BarbarianCapture
+            && let Some(order) = self.capture_on_entry(v, targets, q)
+        {
+            return Some(order.issue(&mut self.activation));
+        }
         if v.player().kind == PlayerKind::Barbarian
             && tier >= Priority::Plunder
             && let Some(cmd) = self.occupy_target(v, targets, q, Priority::Plunder, None)
@@ -558,12 +586,10 @@ impl MinorSeat {
         {
             return Some(cmd);
         }
-        let capture = if barbarian {
-            deferred
-        } else {
-            self.capture_on_entry(v, targets, q, minor && tier >= Priority::Capture, support)
-        };
-        if let Some(order) = capture {
+        if minor
+            && tier >= Priority::Capture
+            && let Some(order) = self.capture_on_entry(v, targets, q)
+        {
             return Some(order.issue(&mut self.activation));
         }
         if tier >= Priority::Low
@@ -572,16 +598,12 @@ impl MinorSeat {
                 targets,
                 q,
                 Priority::Low,
-                shots
-                    .iter()
-                    .filter(|s| s.priority == Priority::Low)
-                    .map(|s| s.attack.target_plot.index())
-                    .min(),
+                volley::anchor(&shots, Priority::Low).map(|p| p.index()),
             )
         {
             return Some(cmd);
         }
-        self.activation.volley.plan(v, shots, tier);
+        self.activation.volley.plan(v, q, shots, tier);
         if let Some(cmd) =
             self.activation
                 .volley

@@ -4,27 +4,40 @@ use super::*;
 use c6_sim::combat::occupation::Action;
 
 fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
+    if v.is_visible_camp(plot) || v.is_visible_village(plot) {
+        return false;
+    }
     match v.visible_target(AttackMode::Melee, plot) {
         Some(CombatTarget::Unit(id))
             if action == Action::Plunder
                 && targets
                     .enemies
                     .iter()
-                    .any(|e| e.id == id && v.rules().unit(e.kind).flags.capturable_civilian) => {}
+                    .any(|e| e.id == id && !v.rules().unit(e.kind).is_combat()) => {}
         Some(_) => return false,
         None => {}
     }
     if action == Action::Plunder {
         return true;
     }
-    if targets.traders.contains(&plot) {
+    if targets.traders.contains(&plot)
+        || targets
+            .foreign_primary
+            .iter()
+            .filter(|&&p| p == plot)
+            .take(2)
+            .count()
+            == 1
+    {
         return false;
     }
     let religious = |k| v.rules().unit(k).class == c6_rules::UnitClass::Religious;
     !v.owned_units()
         .any(|(_, u)| u.plot == plot && religious(u.kind))
-        && v.iter_visible_foreign_units()
-            .filter(|e| e.plot == plot && religious(e.kind))
+        && targets
+            .foreign_religious
+            .iter()
+            .filter(|&&p| p == plot)
             .count()
             == 1
 }
@@ -116,7 +129,7 @@ fn guard(v: &PlayerView<'_>, u: &Unit) -> bool {
 // FindUnitsInStrikingDistance first filters responders against a single
 // target. Ranged responders need a reachable plot at their weapon range
 // with movement left, even though condemnation requires entering the tile.
-fn in_range(
+pub(super) fn in_range(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,

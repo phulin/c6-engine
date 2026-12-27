@@ -24,9 +24,9 @@ impl From<&Shot> for Aim {
             mission: s.mission,
             start: s.start,
             origin: s.origin,
-            target: s.attack.target_plot,
-            defender: s.attack.target,
-            mode: s.attack.mode,
+            target: s.target_plot,
+            defender: s.target,
+            mode: s.mode,
             next_turn: s.next_turn,
             occupant: s.occupant,
         }
@@ -102,20 +102,27 @@ pub(super) fn collect(
             .into_iter()
             .flat_map(|p| (0..=3).flat_map(move |r| v.ring(p, r)))
             .filter(|&p| v.assault_site(p).is_some());
-        for p in targets
+        // A stack has only one defender. Skip duplicate projections and
+        // reserve ordinary civilian/support entries for their movement pass.
+        let expedition = matches!(order, Some(RaidCity { .. } | FreeCityAssault { .. }));
+        let units = targets
             .enemies
             .iter()
             .filter(|_| !cities_only)
-            .map(|e| e.plot)
-            .chain(sites)
-        {
+            .filter(|e| {
+                let d = v.rules().unit(e.kind);
+                d.on_primary_layer() && (d.is_combat() || expedition && mode == AttackMode::Melee)
+            })
+            .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
+        for (p, expect) in units.chain(sites.map(|p| (p, None))) {
             if v.distance(u.plot, p) > radius {
                 continue;
             }
             let Some(target) = v.visible_target(mode, p) else {
                 continue;
             };
-            if units_only && !matches!(target, CombatTarget::Unit(_))
+            if expect.is_some_and(|e| e != target)
+                || units_only && !matches!(target, CombatTarget::Unit(_))
                 || cities_only && matches!(target, CombatTarget::Unit(_))
                 || !eligible(v, u, order, target, p)
             {
@@ -167,14 +174,14 @@ pub(super) fn collect(
 fn amount(shot: &Shot, selected: &[Shot]) -> i32 {
     selected
         .iter()
-        .filter(|s| !s.next_turn && s.attack.target == shot.attack.target)
+        .filter(|s| !s.next_turn && s.target == shot.target)
         .map(|s| s.damage)
         .sum()
 }
 
 fn threshold(s: &Shot) -> i32 {
     // 1.1 in Q8 multiplied by maximum HP, less existing wounds.
-    i32::from(s.attack.target_hp) + i32::from(s.max_hp) * 25 / 256
+    i32::from(s.target_hp) + i32::from(s.max_hp) * 25 / 256
 }
 
 fn value(s: &Shot, selected: &[Shot]) -> i32 {
@@ -183,7 +190,7 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
     let over = assigned - threshold(s);
     if selected
         .iter()
-        .any(|other| other.unit == s.unit && other.attack.target == s.attack.target)
+        .any(|other| other.unit == s.unit && other.target == s.target)
     {
         return damage + if over >= 0 { 100 } else { 0 };
     }
@@ -191,41 +198,73 @@ fn value(s: &Shot, selected: &[Shot]) -> i32 {
     if s.barbarian { gain * 4 / 5 } else { gain }
 }
 
-// Single pass over positions, with a unit-capacity assignment at each.
-// A source already assigned moves only for a strictly positive improvement.
-// Its old reservation then leaves both the damage total and the assignment.
-fn assign(v: &PlayerView<'_>, mut shots: Vec<Shot>, tier: Priority) -> Vec<Shot> {
-    // A designated defender joins a strike only after another eligible
-    // field unit has been found for that target.
-    let supported = shots
+// PlotAttackUnitMoves recruits against the first target, then considers
+// other targets of that exact type less than six tiles away. A unit that
+// reaches only the second target belongs to a later tactical pass.
+pub(super) fn anchor(shots: &[Shot], tier: Priority) -> Option<PlotId> {
+    shots
         .iter()
-        .filter(|s| !s.guard)
-        .map(|s| s.attack.target)
-        .collect::<Vec<_>>();
-    shots.retain(|s| !s.guard || supported.contains(&s.attack.target));
-    let Some(anchor) = shots
-        .iter()
-        .filter(|s| s.priority == tier)
-        .map(|s| s.attack.target_plot)
+        .filter(|s| s.priority == tier && !s.guard)
+        .map(|s| s.target_plot)
         .min_by_key(|p| p.index())
-    else {
+}
+
+fn assign(
+    v: &PlayerView<'_>,
+    q: &mut SpatialQueries<'_>,
+    mut shots: Vec<Shot>,
+    tier: Priority,
+) -> Vec<Shot> {
+    let Some(anchor) = anchor(&shots, tier) else {
         return vec![];
     };
-    shots.retain(|s| s.priority == tier && v.distance(anchor, s.attack.target_plot) < 6);
+    shots.retain(|s| s.priority == tier && v.distance(anchor, s.target_plot) < 6);
+    if matches!(tier, Priority::High | Priority::Medium | Priority::Low)
+        && shots.iter().any(|s| s.target_plot != anchor)
+    {
+        let mut responders = shots
+            .iter()
+            .filter(|s| s.target_plot == anchor)
+            .map(|s| s.unit)
+            .collect::<Vec<_>>();
+        let mut excluded = Vec::new();
+        shots.retain(|s| {
+            if responders.contains(&s.unit)
+                || matches!(s.mission, Some(Mission::Tribe(..) | Mission::FreeCity(..)))
+            {
+                return true;
+            }
+            if excluded.contains(&s.unit) {
+                return false;
+            }
+            let Some(u) = v.own_unit(s.unit) else {
+                return false;
+            };
+            // Exchanges filtered for bad odds can still establish reach.
+            let in_range = if v.rules().unit(u.kind).range > 0 {
+                occupation::in_range(v, q, u, anchor, false)
+            } else {
+                v.distance(u.plot, anchor) <= q.step_bound(s.unit, 2)
+                    && !q
+                        .attack_positions(s.unit, AttackMode::Melee, anchor)
+                        .is_empty()
+            };
+            if in_range {
+                responders.push(s.unit)
+            } else {
+                excluded.push(s.unit)
+            }
+            in_range
+        });
+    }
     shots.sort_by_key(|s| {
         (
-            s.attack.target_plot.index(),
+            s.target_plot.index(),
             s.unit.index(),
             v.distance(s.start, s.origin),
         )
     });
-    assign_positions(
-        shots,
-        |s| s.unit,
-        |s| s.origin,
-        |s| s.attack.target_plot,
-        value,
-    )
+    assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value)
 }
 
 // Both military attacks and religious occupations allocate one unit per
@@ -293,8 +332,14 @@ pub(super) fn vacate_first<T>(
 }
 
 impl Volley {
-    pub(super) fn plan(&mut self, v: &PlayerView<'_>, shots: Vec<Shot>, tier: Priority) {
-        let mut selected = assign(v, shots, tier);
+    pub(super) fn plan(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        shots: Vec<Shot>,
+        tier: Priority,
+    ) {
+        let mut selected = assign(v, q, shots, tier);
         selected.sort_by_key(|s| (v.distance(s.start, s.origin), Reverse(s.hp), s.unit.index()));
         let mut selected = vacate_first(selected, |s| s.unit, |s| s.occupant);
         self.moves.extend(
@@ -304,7 +349,7 @@ impl Volley {
                 .filter(|s| s.start != s.origin)
                 .map(Aim::from),
         );
-        selected.sort_by_key(|s| match s.attack.mode {
+        selected.sort_by_key(|s| match s.mode {
             AttackMode::Bombard => 0,
             AttackMode::Ranged => 1,
             _ => 2,
@@ -336,8 +381,13 @@ impl Volley {
             {
                 continue;
             }
-            let Some(pos) = q
-                .attack_positions(aim.unit, aim.mode, aim.target)
+            let entry = aim.support_entry(targets);
+            let positions = if entry {
+                q.occupation_positions(aim.unit, aim.target)
+            } else {
+                q.attack_positions(aim.unit, aim.mode, aim.target)
+            };
+            let Some(pos) = positions
                 .iter()
                 .find(|p| p.plot == aim.origin && (aim.next_turn || !p.next_turn))
             else {
@@ -368,7 +418,7 @@ impl Volley {
             } else {
                 continue;
             };
-            if aim.next_turn {
+            if aim.next_turn || entry && aim.origin == aim.target {
                 done.push(aim.unit);
             }
             return Some(cmd);
@@ -399,10 +449,20 @@ impl Volley {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
             };
-            if u.plot == aim.origin
-                && aim.live(v, targets, ops, u)
-                && v.can_attack(aim.unit, aim.mode, aim.target)
-            {
+            if u.plot != aim.origin || !aim.live(v, targets, ops, u) {
+                continue;
+            }
+            if aim.support_entry(targets) {
+                if v.can_step(aim.unit, aim.target) {
+                    done.push(aim.unit);
+                    return Some(Command::Movement(MovementOrder::MoveUnit {
+                        unit: aim.unit,
+                        to: aim.target,
+                    }));
+                }
+                continue;
+            }
+            if v.can_attack(aim.unit, aim.mode, aim.target) {
                 done.push(aim.unit);
                 return Some(Command::Combat(CombatOrder::Attack {
                     attacker: aim.unit,
@@ -416,11 +476,22 @@ impl Volley {
 }
 
 impl Aim {
+    fn support_entry(self, targets: &Targets) -> bool {
+        matches!(self.mission, None | Some(Mission::Patrol(..)))
+            && targets
+                .support
+                .iter()
+                .any(|e| self.defender == CombatTarget::Unit(e.id) && self.target == e.plot)
+    }
     fn live(self, v: &PlayerView<'_>, targets: &Targets, ops: &[NpcOperation], u: &Unit) -> bool {
         let role = TacticalOrder::for_unit(v, ops, self.unit);
         let order = role.as_ref();
         if order.and_then(TacticalOrder::key) != self.mission {
             return false;
+        }
+        if self.support_entry(targets) {
+            return support::allowed(v, u, order, self.target)
+                && v.visible_target(AttackMode::Melee, self.target) == Some(self.defender);
         }
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;

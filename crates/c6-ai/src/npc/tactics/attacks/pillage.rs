@@ -255,7 +255,6 @@ impl MinorSeat {
 }
 
 pub(super) struct Capture {
-    pub(super) support: bool,
     unit: UnitId,
     target: UnitId,
     finish: bool,
@@ -276,52 +275,32 @@ impl Capture {
 }
 
 impl MinorSeat {
-    /// Prefer civilians to support, then plot index, then unit manager order.
-    /// A barbarian support order can still lose to plunder, loot or safety.
+    /// PlotCivilianAttackMoves uses its own list. An exposed support
+    /// unit instead belongs to the ordinary military assignment pass.
     pub(super) fn capture_on_entry(
         &self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
-        civilians: bool,
-        support: bool,
     ) -> Option<Capture> {
-        use c6_rules::FormationClass;
-        if !civilians && !support {
-            return None;
-        }
         let mut unguarded = targets
             .enemies
             .iter()
-            .filter_map(|e| {
-                let def = v.rules().unit(e.kind);
-                let is_support = match def.formation {
-                    FormationClass::Civilian if civilians => false,
-                    FormationClass::Support if support => true,
-                    _ => return None,
-                };
-                (def.on_primary_layer()
-                    && !def.is_combat()
-                    && !targets.traders.contains(&e.plot)
-                    && v.visible_target(AttackMode::Melee, e.plot)
-                        == Some(CombatTarget::Unit(e.id))
-                    && v.iter_visible_foreign_units()
-                        .filter(|other| {
-                            other.plot == e.plot && v.rules().unit(other.kind).on_primary_layer()
-                        })
-                        .take(2)
-                        .count()
-                        == 1)
-                    .then_some((is_support, e))
+            .filter(|e| {
+                let d = v.rules().unit(e.kind);
+                d.formation == c6_rules::FormationClass::Civilian
+                    && d.on_primary_layer()
+                    && !d.is_combat()
+                    && targets.single_primary_target(v, e)
             })
             .collect::<Vec<_>>();
-        unguarded.sort_by_key(|(s, e)| (*s, e.plot.index()));
+        unguarded.sort_by_key(|e| e.plot.index());
         if unguarded.is_empty() {
             return None;
         }
         targets
             .exclusions
-            .capture_targets(v, unguarded.iter().map(|(_, e)| e.plot));
+            .capture_targets(v, unguarded.iter().map(|e| e.plot));
         let mut end = unguarded.len();
         let mut best = None;
         for (id, u) in v.owned_units() {
@@ -343,22 +322,20 @@ impl MinorSeat {
             if targets.exclusions.captures.excludes(u.plot, steps) {
                 continue;
             }
-            let blocks_support = support && def.range == 0 && v.in_defensible_district(id);
             let mut empty = true;
             let mut nearby = unguarded
                 .iter()
                 .enumerate()
-                .filter(|(_, (s, e))| {
+                .filter(|(_, e)| {
                     if v.distance(u.plot, e.plot) > steps {
                         return false;
                     }
                     empty = false;
-                    !(*s && blocks_support)
-                        && !self
-                            .activation
-                            .field_orders
-                            .approaches
-                            .contains(&(id, e.id))
+                    !self
+                        .activation
+                        .field_orders
+                        .approaches
+                        .contains(&(id, e.id))
                 })
                 .peekable();
             let Some(&(first, _)) = nearby.peek() else {
@@ -371,7 +348,7 @@ impl MinorSeat {
                 continue;
             }
             q.reach(id, 2);
-            for (index, &(is_support, e)) in nearby.take_while(|(i, _)| *i < end) {
+            for (index, &e) in nearby.take_while(|(i, _)| *i < end) {
                 if !q.arrival(e.plot).is_some_and(|a| a.can_stop) || !q.can_begin_path(e.plot) {
                     continue;
                 }
@@ -385,7 +362,6 @@ impl MinorSeat {
                 best = Some(Capture {
                     unit: id,
                     target: e.id,
-                    support: is_support,
                     finish: def.ranged == 0 && def.bombard == 0,
                     command,
                 });

@@ -374,3 +374,170 @@ fn religious_parent_requires_a_live_swap_or_an_alternative_approach() {
         }
     }
 }
+
+#[test]
+fn low_clusters_take_the_first_plot_but_never_mix_religion_and_support() {
+    let ids = stock_rules().1;
+    for religious_first in [true, false] {
+        let (mut sim, (unit, ram, missionary)) = scenario(BARBS, |w| {
+            let city = found(w, A, 2);
+            found(w, B, 21);
+            let faith = crate::layers::religion(w, A, city);
+            let missionary = spawn(w, A, ids.missionary, if religious_first { 9 } else { 11 });
+            w.edit_unit(missionary, |u| u.religion = Some(faith));
+            let ram = spawn(
+                w,
+                A,
+                ids.battering_ram,
+                if religious_first { 11 } else { 9 },
+            );
+            w.set_active_player(C);
+            (spawn(w, C, ids.warrior, 10), ram, missionary)
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+        );
+        sim.execute(C, cmd).unwrap();
+        assert_eq!(sim.state().units().get(ram).is_some(), religious_first);
+        if religious_first {
+            let cmd = npc_order(&sim, &mut resume(&ai));
+            assert_eq!(cmd, Command::Combat(CombatOrder::CondemnHeretic { unit }));
+            sim.execute(C, cmd).unwrap();
+            assert!(sim.state().units().get(missionary).is_none());
+        }
+    }
+}
+
+#[test]
+fn a_lone_support_unit_threatening_a_camp_preempts_civilian_entry() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, ram, worker)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        w.place_camp(plot(12), 1);
+        let ram = spawn(w, A, ids.battering_ram, 11);
+        let worker = spawn(w, A, ids.builder, 9);
+        w.set_active_player(C);
+        (spawn(w, C, ids.warrior, 10), ram, worker)
+    });
+    let cmd = npc_order(&sim, &mut NpcDriver::new());
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(11) })
+    );
+    sim.execute(C, cmd).unwrap();
+    assert!(sim.state().units().get(ram).is_none());
+    assert!(sim.state().units().get(worker).is_some());
+}
+
+#[test]
+fn secondary_support_cannot_recruit_a_source_outside_the_first_enemys_reach() {
+    let ids = stock_rules().1;
+    let (mut sim, (unit, other, ram)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        spawn(w, A, ids.warrior, 7);
+        let ram = spawn(w, A, ids.battering_ram, 12);
+        w.set_active_player(C);
+        (
+            spawn(w, C, ids.horseman, 6),
+            spawn(w, C, ids.warrior, 14),
+            ram,
+        )
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: AttackMode::Melee,
+            plot: plot(7)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: other,
+            to: plot(13)
+        })
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut gone = sim.snapshot();
+    gone.world_mut(&mut DeltaLog::new())
+        .move_unit(ram, plot(19));
+    let finish = Command::Movement(MovementOrder::MoveUnit {
+        unit: other,
+        to: plot(12),
+    });
+    assert_ne!(
+        npc_order(&Simulator::from_snapshot(gone), &mut resume(&ai)),
+        finish
+    );
+    assert_eq!(npc_order(&sim, &mut resume(&ai)), finish);
+    sim.execute(C, finish).unwrap();
+    assert!(sim.state().units().get(ram).is_none());
+}
+
+#[test]
+fn support_uses_ordinary_assignment_and_rejects_stacked_primary_targets() {
+    let ids = stock_rules().1;
+    for second in [false, true] {
+        let (mut sim, (unit, first)) = scenario(BARBS, |w| {
+            found(w, A, 2);
+            found(w, B, 21);
+            // Spawn order opposes plot order. Equal one-turn profits use
+            // the first plot unless more than one primary unit occupies it.
+            spawn(w, A, ids.battering_ram, 11);
+            let first = spawn(w, A, ids.battering_ram, 9);
+            if second {
+                spawn(w, A, ids.builder, 9);
+            }
+            w.set_active_player(C);
+            (spawn(w, C, ids.warrior, 10), first)
+        });
+        let cmd = npc_order(&sim, &mut NpcDriver::new());
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit,
+                to: plot(if second { 11 } else { 9 })
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+        assert_eq!(sim.state().units().get(first).is_some(), second);
+    }
+}
+
+#[test]
+fn neutral_primary_occupant_suppresses_religious_action_without_becoming_a_target() {
+    let ids = stock_rules().1;
+    for neutral in [false, true] {
+        let (sim, unit) = scenario(MINOR, |w| {
+            let home = found(w, A, 2);
+            found(w, B, 21);
+            w.set_war(C, A, true);
+            let faith = crate::layers::religion(w, A, home);
+            let target = spawn(w, A, ids.missionary, 9);
+            w.edit_unit(target, |u| u.religion = Some(faith));
+            if neutral {
+                spawn(w, B, ids.builder, 9);
+            }
+            w.set_active_player(C);
+            spawn(w, C, ids.warrior, 9)
+        });
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(view.can_condemn_heretic(unit));
+        let cmd = npc_order(&sim, &mut NpcDriver::new());
+        assert_eq!(
+            cmd == Command::Combat(CombatOrder::CondemnHeretic { unit }),
+            !neutral,
+            "{cmd:?}"
+        );
+    }
+}

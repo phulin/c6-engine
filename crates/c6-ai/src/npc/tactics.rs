@@ -90,6 +90,9 @@ pub(super) struct Targets {
     plots: Vec<PlotId>,
     enemies: Vec<c6_view::VisibleUnit>,
     traders: Vec<PlotId>,
+    foreign_primary: Vec<PlotId>,
+    foreign_religious: Vec<PlotId>,
+    support: Vec<c6_view::VisibleUnit>,
     nearest: Vec<u32>,
     exclusions: exclusions::Exclusions,
     influence: Vec<u16>,
@@ -123,10 +126,17 @@ impl Targets {
                 .filter(|(_, u)| v.rules().unit(u.kind).flags.is_trader)
                 .map(|(_, u)| u.plot),
         );
+        self.foreign_primary.clear();
+        self.foreign_religious.clear();
         self.enemies.clear();
         let units = v.iter_visible_foreign_units().map(|u| {
-            if v.rules().unit(u.kind).flags.is_trader {
+            let d = v.rules().unit(u.kind);
+            if d.flags.is_trader {
                 self.traders.push(u.plot);
+            } else if d.on_primary_layer() {
+                self.foreign_primary.push(u.plot);
+            } else if d.class == c6_rules::UnitClass::Religious {
+                self.foreign_religious.push(u.plot);
             }
             if v.is_at_war(u.owner) {
                 self.enemies.push(u);
@@ -147,11 +157,38 @@ impl Targets {
             }
             count += 1;
         }
+        self.support.clear();
+        for e in &self.enemies {
+            let d = v.rules().unit(e.kind);
+            if d.formation == c6_rules::FormationClass::Support
+                && !d.is_combat()
+                && self.single_primary_target(v, e)
+            {
+                self.support.push(*e);
+            }
+        }
         if changed || count != self.plots.len() {
             self.plots.truncate(count);
             self.nearest.clear();
             self.nearest.resize(v.plot_count(), u32::MAX);
         }
+    }
+
+    // Targets.cpp considers a lone primary unit after defenders, camps,
+    // villages and the entire trade layer. Count neutrals but never unseen units.
+    fn single_primary_target(&self, v: &PlayerView<'_>, e: &c6_view::VisibleUnit) -> bool {
+        let p = e.plot;
+        !self.traders.contains(&p)
+            && !v.is_visible_camp(p)
+            && !v.is_visible_village(p)
+            && self
+                .foreign_primary
+                .iter()
+                .filter(|&&at| at == p)
+                .take(2)
+                .count()
+                == 1
+            && v.visible_target(AttackMode::Melee, p) == Some(CombatTarget::Unit(e.id))
     }
 
     fn in_range(&mut self, v: &PlayerView<'_>, u: &Unit) -> bool {
