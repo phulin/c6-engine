@@ -5,8 +5,8 @@ use crate::{
     diplomacy::{conquest, loyalty::Rebellion},
     economy, movement,
 };
-use c6_core::{CityId, PlayerId};
-use c6_rules::CompiledRules;
+use c6_core::{CityId, PlayerId, PlotId};
+use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, Player, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
 
@@ -301,9 +301,7 @@ pub(crate) fn resolve(
             let layout = city_slots(rules, world.state(), city)
                 .then(|| Layout::before(rules, world.state(), actor));
             economy::stockpile::remove_front(rules, world, city);
-            if let Some(lost) = world.remove_city(city) {
-                movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
-            }
+            remove(rules, world, city);
             if let Some(layout) = layout {
                 layout.rebuild(rules, world);
             }
@@ -335,6 +333,62 @@ pub(crate) fn resolve(
     }
     world.set_pending_capture(None);
     queue_accession(world, actor);
+}
+
+/// Cities::Destroy clears the center before displacing ships. Transfers
+/// recreate the city in place and never run this step.
+pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+    let Some(lost) = world.remove_city(city) else {
+        return;
+    };
+    movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
+    let s = world.state();
+    let mut ships: Vec<_> = s
+        .units()
+        .iter()
+        .filter_map(|(id, u)| {
+            let d = rules.unit(u.kind);
+            (u.plot == lost.plot && d.on_primary_layer() && d.domain == Domain::Sea).then_some(id)
+        })
+        .collect();
+    ships.sort_unstable_by_key(|&id| s.arrival_order(id));
+    for id in ships {
+        let s = world.state();
+        let Some(ship) = s.units().get(id) else {
+            continue;
+        };
+        // GetFriendlyUnitsOfTypeCount excludes enemies. Select once in
+        // ring order, then validate placement without an alternate search.
+        let open = |&p: &PlotId| {
+            s.board().terrain(p).is_water()
+                && !s.units().iter().any(|(_, u)| {
+                    if u.plot != p || s.is_at_war(ship.owner, u.owner) {
+                        return false;
+                    }
+                    let d = rules.unit(u.kind);
+                    d.on_primary_layer()
+                        && d.domain != Domain::Air
+                        && (u.owner != ship.owner
+                            || (d.domain == Domain::Sea
+                                && d.formation == rules.unit(ship.kind).formation))
+                })
+        };
+        let destination = s
+            .board()
+            .geometry()
+            .neighborhood(lost.plot, 1)
+            .skip(1)
+            .find(open);
+        match destination {
+            Some(to) if movement::placement::valid_at(rules, s, ship, to) => {
+                world.move_unit(id, to)
+            }
+            Some(_) => (),
+            None => {
+                super::destroy_unit(rules, world, id);
+            }
+        }
+    }
 }
 
 /// Cultural transfers and gifts may arrive during another player's activation.

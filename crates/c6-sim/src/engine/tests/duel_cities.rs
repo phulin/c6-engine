@@ -594,6 +594,7 @@ mod allegiance;
 
 mod concerts;
 mod espionage;
+mod replacement;
 mod succession;
 mod tourism;
 
