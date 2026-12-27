@@ -306,10 +306,19 @@ impl<'a> PlayerView<'a> {
     }
 
     #[inline]
+    fn own_camp_records(&self) -> &'a [c6_state::BarbarianCamp] {
+        if self.player.kind == PlayerKind::Barbarian {
+            self.state.camps()
+        } else {
+            &[]
+        }
+    }
+
+    #[inline]
     pub fn own_tribes(
         &self,
     ) -> impl DoubleEndedIterator<Item = (c6_core::TribeId, &'a c6_state::Tribe)> + '_ {
-        self.state.camps().iter().filter_map(|camp| {
+        self.own_camp_records().iter().filter_map(|camp| {
             let id = camp.tribe?;
             Some((id, self.own_tribe(id)?))
         })
@@ -340,11 +349,7 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn own_camps(&self) -> impl Iterator<Item = PlotId> + '_ {
-        self.state
-            .camps()
-            .iter()
-            .filter(|_| self.player.kind == PlayerKind::Barbarian)
-            .map(|camp| camp.plot)
+        self.own_camp_records().iter().map(|camp| camp.plot)
     }
 
     #[inline]

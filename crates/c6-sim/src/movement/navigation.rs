@@ -96,6 +96,8 @@ impl ReverseInputs {
 #[derive(Clone, Default, Debug)]
 struct ObservedBatch {
     known: BitSet,
+    placements: BitSet,
+    tunnels: usize,
     terrain_changed: bool,
     // Exact projection inputs for plain remembered plots in arbitrary
     // snapshot batches. Simulator-backed queries use the journal instead.
@@ -266,6 +268,26 @@ impl Navigation {
         self.view = None;
         self.actor = None;
         self.batch.get_or_insert_with(ObservedBatch::default);
+    }
+
+    /// Bounds use the observed cost floor and portal span only. Resolve
+    /// borders for tunnels, but don't project an army just to rule out
+    /// destinations too far away on an ordinary map.
+    pub(super) fn prepare_bound(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        actor: PlayerId,
+    ) -> Option<()> {
+        self.prepare_memory(r, s, actor)?;
+        if self.actor != Some(actor) {
+            if self.batch.as_ref()?.tunnels != 0 {
+                self.prepare(r, s, actor, NavView::Observed(actor))?;
+            } else {
+                self.max_span = 0;
+            }
+        }
+        Some(())
     }
 
     pub(super) fn prepare(

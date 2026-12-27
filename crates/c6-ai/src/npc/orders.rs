@@ -156,6 +156,21 @@ impl<'a> TacticalOrder<'a> {
         })
     }
 
+    /// Resolve the saved assignment, including current phase and target,
+    /// without enumerating unrelated camps for each deployment task.
+    pub(super) fn for_mission(
+        v: &PlayerView<'a>,
+        ops: &'a [NpcOperation],
+        mission: Mission,
+    ) -> Option<Self> {
+        match mission{
+            Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v.turn())
+                .filter(|order|order.key()==Some(mission)),
+            Mission::FreeCity(home,target)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,..} if *home_city==home && *target_city==target)).map(Self::allocated),
+            _=>None,
+        }
+    }
+
     pub(super) fn groups(
         v: &'a PlayerView<'_>,
         ops: &'a [NpcOperation],

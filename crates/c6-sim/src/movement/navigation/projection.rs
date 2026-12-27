@@ -1,6 +1,46 @@
 use super::*;
 
+impl ObservedBatch {
+    fn placement(&mut self, r: &CompiledRules, p: &c6_state::Player, i: usize) {
+        if p.discovered.contains(i) {
+            let m = p.remembered[i];
+            if m.owner().is_some()
+                && (m.improvement.is_some() && !m.improvement_pillaged
+                    || m.district_kind.is_some()
+                        && m.navigation & RememberedPlot::DISTRICT_ACTIVE != 0
+                        && r.district(m.district_kind).specialty)
+            {
+                self.placements.insert(i);
+                return;
+            }
+        }
+        self.placements.remove(i);
+    }
+}
+
 impl Navigation {
+    /// A simulator observation has already reconciled terrain. Plain
+    /// batches have no journal and rebuild from the supplied observer.
+    pub(in crate::movement) fn prepare_memory(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        actor: PlayerId,
+    ) -> Option<()> {
+        let view = NavView::Observed(actor);
+        if self.view != Some(view) {
+            let player = s.players().get(actor)?;
+            self.prepare_tiles(r, s, view, Some(player), false)?;
+            self.view = Some(view);
+            self.actor = None;
+        }
+        Some(())
+    }
+
+    pub(in crate::movement) fn placements(&self) -> &BitSet {
+        &self.batch.as_ref().expect("observed query").placements
+    }
+
     /// Only simulator-backed batches can follow the journal. Arbitrary state,
     /// rules and runtime triples always reconcile their entire observed map.
     pub(in crate::movement) fn observe(
@@ -39,9 +79,18 @@ impl Navigation {
                 batch.changes.push(PlotId::from_index(i))
             });
             let mut raised = false;
-            for &p in &batch.changes {
+            for j in 0..batch.changes.len() {
+                let p = batch.changes[j];
                 let i = p.index();
+                batch.placement(r, player, i);
                 let (tile, site) = project(r, s, view, Some(player), p);
+                if site.tunnel != self.sites[i].tunnel {
+                    if site.tunnel {
+                        batch.tunnels += 1;
+                    } else {
+                        batch.tunnels -= 1;
+                    }
+                }
                 let old = self.tiles[i];
                 batch.terrain_changed |= old != tile || site != self.sites[i];
                 if old.land() != tile.land() {
@@ -103,6 +152,11 @@ impl Navigation {
         self.sites.resize(len, Site::default());
         if let Some(batch) = &mut self.batch {
             let player = sparse?;
+            if batch.placements.len() != len {
+                batch.placements = BitSet::new(len);
+            } else {
+                batch.placements.clear();
+            }
             if published {
                 batch.plain.clear();
             } else {
@@ -140,14 +194,13 @@ impl Navigation {
             }
         }
         self.terrain_min = Mp::ONE.q8();
-        let mut plain = self
-            .batch
-            .as_mut()
-            .filter(|_| !published)
-            .map(|batch| &mut batch.plain);
         let all = 0..if sparse.is_some() { 0 } else { len };
         for i in all.chain(sparse.into_iter().flat_map(|p| p.discovered.iter_ones())) {
-            if let (Some(keys), Some(player)) = (&mut plain, sparse) {
+            if let (Some(batch), Some(player)) = (&mut self.batch, sparse) {
+                batch.placement(r, player, i);
+            }
+            if !published && let (Some(batch), Some(player)) = (&mut self.batch, sparse) {
+                let keys = &mut batch.plain;
                 let m = player.remembered[i];
                 if m.district_kind.is_none()
                     && m.improvement.is_none()
@@ -188,6 +241,11 @@ impl Navigation {
             }
         }
         if let Some(batch) = &mut self.batch {
+            batch.tunnels = self
+                .sources
+                .iter()
+                .filter(|p| self.sites[p.index()].tunnel)
+                .count();
             batch.terrain_changed |= changed;
         }
         if topology {

@@ -87,8 +87,7 @@ impl Deployment {
             }
         }
         while let Some((idx, task)) = self.pending.pop() {
-            let Some((goal, members)) = TacticalOrder::groups(v, ops)
-                .find(|o| o.key() == Some(idx))
+            let Some((goal, members)) = TacticalOrder::for_mission(v, ops, idx)
                 .as_ref()
                 .and_then(siege)
             else {

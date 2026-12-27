@@ -88,6 +88,9 @@ impl MinorSeat {
         if v.player().kind != PlayerKind::Barbarian || v.turn() < 1 || tier <= Priority::Plunder {
             return None;
         }
+        let sites = q.remembered_sites()?;
+        sites.iter_ones().next()?;
+        targets.exclusions.sites.observe(v, sites);
         let mut best: Option<Loot> = None;
         let mut candidates = Vec::new();
         for (unit, u) in v.owned_units() {
@@ -105,9 +108,19 @@ impl MinorSeat {
             let turns = if naval { 2 } else { 1 };
             let steps = q.step_bound(unit, turns);
             let radius = steps.saturating_add(u32::from(naval));
+            if targets.exclusions.sites.excludes(u.plot, radius) {
+                continue;
+            }
+            let mut empty = true;
             let start = v.remembered_plot(u.plot);
             candidates.clear();
             for (p, distance) in v.plots_within(u.plot, radius) {
+                if !targets.exclusions.sites.contains(p) {
+                    continue;
+                }
+                // Keep occupied, friendly and unreachable sites in the
+                // exclusion proof even when they yield no current order.
+                empty = false;
                 let Some(kind) = site(v, targets, p) else {
                     continue;
                 };
@@ -131,6 +144,9 @@ impl MinorSeat {
                     Site::Improvement => Objective::Improvement,
                 };
                 candidates.push(((order, p), kind));
+            }
+            if empty {
+                targets.exclusions.sites.record(u.plot, radius);
             }
             if candidates.is_empty() {
                 continue;
@@ -300,6 +316,12 @@ impl MinorSeat {
             })
             .collect::<Vec<_>>();
         unguarded.sort_by_key(|(s, e)| (*s, e.plot.index()));
+        if unguarded.is_empty() {
+            return None;
+        }
+        targets
+            .exclusions
+            .capture_targets(v, unguarded.iter().map(|(_, e)| e.plot));
         let mut end = unguarded.len();
         let mut best = None;
         for (id, u) in v.owned_units() {
@@ -318,13 +340,20 @@ impl MinorSeat {
                 continue;
             }
             let steps = q.step_bound(id, 2);
+            if targets.exclusions.captures.excludes(u.plot, steps) {
+                continue;
+            }
             let blocks_support = support && def.range == 0 && v.in_defensible_district(id);
+            let mut empty = true;
             let mut nearby = unguarded
                 .iter()
                 .enumerate()
                 .filter(|(_, (s, e))| {
+                    if v.distance(u.plot, e.plot) > steps {
+                        return false;
+                    }
+                    empty = false;
                     !(*s && blocks_support)
-                        && v.distance(u.plot, e.plot) <= steps
                         && !self
                             .activation
                             .field_orders
@@ -333,6 +362,9 @@ impl MinorSeat {
                 })
                 .peekable();
             let Some(&(first, _)) = nearby.peek() else {
+                if empty {
+                    targets.exclusions.captures.record(u.plot, steps);
+                }
                 continue;
             };
             if first >= end {

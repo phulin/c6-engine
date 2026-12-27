@@ -282,7 +282,7 @@ impl<'a> SpatialQueries<'a> {
         self.observe();
         let nav = &mut self.scratch.nav;
         if nav
-            .prepare(self.rules, self.state, self.actor, view)
+            .prepare_bound(self.rules, self.state, self.actor)
             .is_none()
         {
             return 0;
@@ -295,6 +295,17 @@ impl<'a> SpatialQueries<'a> {
                 .unwrap_or(self.state.board().plot_count() as u32);
         }
         nav.step_bound(self.state.board().geometry(), u.plot, total, minimum)
+    }
+
+    /// Only the observer's remembered owned, unpillaged improvements
+    /// and active specialty districts. Occupants, trade and diplomacy are
+    /// checked separately against the current view.
+    pub fn remembered_sites(&mut self) -> Option<&c6_core::BitSet> {
+        self.observe();
+        self.scratch
+            .nav
+            .prepare_memory(self.rules, self.state, self.actor)?;
+        Some(self.scratch.nav.placements())
     }
 
     /// Exact stop and ordinal in the last public reach, until a new path

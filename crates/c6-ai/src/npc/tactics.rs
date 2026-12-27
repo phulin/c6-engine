@@ -6,6 +6,7 @@ mod field;
 pub(super) use attacks::defensive_strike;
 mod captives;
 pub use captives::Captive;
+mod exclusions;
 mod expedition;
 mod exploration;
 mod operations;
@@ -88,6 +89,7 @@ pub(super) struct Targets {
     enemies: Vec<c6_view::VisibleUnit>,
     traders: Vec<PlotId>,
     nearest: Vec<u32>,
+    exclusions: exclusions::Exclusions,
     influence: Vec<u16>,
 }
 
@@ -106,6 +108,9 @@ impl Targets {
         self.observed = Some((v.actor(), v.turn()));
         let shape = (v.map_width(), v.map_height(), v.wraps_x());
         let mut changed = self.shape != shape;
+        if changed {
+            self.exclusions = Default::default();
+        }
         self.shape = shape;
         let mut count = 0;
         // Occupied trade layers suppress targets below them, even when

@@ -332,3 +332,59 @@ fn equal_loot_uses_unit_order_and_a_fresh_pool_can_enter_an_expensive_last_hex()
     );
     sim.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn remembered_site_index_tracks_discovery_pillage_observer_and_rollback() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(BARBS, |w| {
+        let city = found(w, A, 6);
+        found(w, B, 21);
+        w.claim_plot_for_city(city, plot(8));
+        w.set_improvement(plot(8), ids.mine);
+        w.set_active_player(C);
+        let unit = spawn(w, C, ids.horseman, 13);
+        w.edit_unit(unit, |u| {
+            u.movement = MovementPoints::from_whole(10);
+            u.movement_start = u.movement
+        });
+        unit
+    });
+    let mut scratch = Default::default();
+    let mut check = |sim: &Simulator, actor| {
+        let v = PlayerView::from_simulator(sim, actor).unwrap();
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(&mut scratch));
+        let mask = q.remembered_sites().unwrap();
+        for i in 0..v.plot_count() {
+            let p = PlotId::new(i as u32);
+            assert_eq!(
+                mask.contains(i),
+                v.remembered_plot(p).is_some_and(|m| m.owner().is_some()
+                    && m.improvement.is_some()
+                    && !m.improvement_pillaged)
+            );
+        }
+        let known = mask.contains(plot(8).index());
+        if actor == C {
+            let mut cold = v.spatial_queries();
+            assert_eq!(q.step_bound(unit, 1), cold.step_bound(unit, 1));
+        }
+        scratch = q.into_scratch(None);
+        known
+    };
+    assert!(check(&sim, A));
+    assert!(!check(&sim, C));
+    for x in (8..13).rev() {
+        sim.execute(
+            C,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) }),
+        )
+        .unwrap();
+        check(&sim, C);
+    }
+    assert!(check(&sim, C));
+    let prior = sim.snapshot();
+    sim.execute(C, Command::Combat(CombatOrder::Pillage { unit }))
+        .unwrap();
+    assert!(!check(&sim, C));
+    assert!(check(&Simulator::from_snapshot(prior), C));
+}
