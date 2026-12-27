@@ -131,8 +131,15 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 .unwrap()
         };
         if u.plot != destination
-            && v.can_queue_move_to(prophet, destination)
             && !u.movement.is_zero()
+            && !u.moved_into_zoc
+            && v.spatial_queries()
+                .route(prophet, destination)
+                .is_some_and(|route| {
+                    route
+                        .iter()
+                        .any(|a| a.plot != u.plot && a.turn == 0 && a.can_stop)
+                })
         {
             assert!(v.founding_beliefs(prophet).next().is_none());
             return Command::Movement(MovementOrder::MoveTo {
@@ -498,11 +505,37 @@ fn mission(
     let p = v.player();
     let kind = v.stock_ids().missionary;
     if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == kind) {
-        if u.movement.is_zero() {
+        if u.movement.is_zero() || u.moved_into_zoc {
             return None;
         }
         if v.forecast_spread(unit).is_some_and(|f| f.city == target.id) {
             return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
+        }
+        // Divert around visible raiders before crossing the Roman border.
+        let threats: Vec<_> = v
+            .iter_visible_foreign_units()
+            .filter(|e| v.is_at_war(e.owner) && v.rules().unit(e.kind).is_combat())
+            .map(|e| e.plot)
+            .collect();
+        if !threats.is_empty() && v.distance(u.plot, target.plot) > 4 {
+            let mut q = v.spatial_queries();
+            if let Some(step) = q
+                .reach(unit, 1)
+                .iter()
+                .filter(|a| {
+                    a.can_stop
+                        && v.distance(a.plot, target.plot) < v.distance(u.plot, target.plot)
+                        && !tried.contains(&a.plot)
+                })
+                .filter(|a| threats.iter().all(|&e| v.distance(a.plot, e) > 2))
+                .min_by_key(|a| v.distance(a.plot, target.plot))
+            {
+                tried.push(step.plot);
+                return Some(Command::Movement(MovementOrder::MoveTo {
+                    unit,
+                    destination: step.plot,
+                }));
+            }
         }
         let destination = v
             .neighbors(target.plot)
@@ -513,6 +546,18 @@ fn mission(
         return Some(Command::Movement(MovementOrder::MoveTo {
             unit,
             destination,
+        }));
+    }
+    let shrine = RepairBuilding(v.stock_ids().shrine);
+    if v.production_cost(p.capital, shrine).is_some()
+        && !v
+            .own_city(p.capital)?
+            .active_order()
+            .is_some_and(|o| o.item == shrine)
+    {
+        return Some(Command::City(CityOrder::SetProduction {
+            city: p.capital,
+            item: shrine,
         }));
     }
     let price = v.faith_unit_cost(p.capital, kind)?;

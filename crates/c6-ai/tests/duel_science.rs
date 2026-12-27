@@ -180,10 +180,10 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
 
 // Waypoints radiate west and north from the Roman start on this 44-wide map.
 const SITES: [(u32, u32); 10] = [
-    (33, 16),
-    (29, 16),
     (37, 12),
+    (33, 16),
     (29, 12),
+    (29, 16),
     (25, 17),
     (25, 12),
     (34, 8),
@@ -411,11 +411,11 @@ fn cards(v: &PlayerView) -> Command {
     let keys = [
         "international_space_agency",
         "integrated_space_cell",
-        "triangular_trade",
-        "ecommerce",
         "five_year_plan",
         "natural_philosophy",
         "rationalism",
+        "triangular_trade",
+        "ecommerce",
         "collectivization",
         "public_works",
         "serfdom",
@@ -560,7 +560,7 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
                 500
             }
         }
-        Unit(k) if k == i.builder => 100,
+        Unit(k) if k == i.builder && city != capital => 100,
         _ => 0,
     };
     let item = opts.into_iter().max_by_key(score)?;
@@ -749,10 +749,19 @@ fn units(
                     name: String::new(),
                 }));
             }
+            // Skip threatened or invalid destinations so a blocked approach
+            // cannot strand successive settlers at the same waypoint.
+            let raiders: Vec<_> = v
+                .iter_visible_foreign_units()
+                .filter(|e| v.is_at_war(e.owner) && r.unit(e.kind).is_combat())
+                .map(|e| e.plot)
+                .collect();
             for (x, y) in SITES {
                 let destination = PlotId::new(y * 44 + x);
-                if v.owned_cities()
-                    .all(|(_, c)| v.distance(c.plot, destination) >= 4)
+                if raiders.iter().all(|&e| v.distance(e, destination) > 2)
+                    && (!v.is_discovered(destination) || v.observed_found_site(destination))
+                    && v.owned_cities()
+                        .all(|(_, c)| v.distance(c.plot, destination) >= 4)
                     && v.can_queue_move_to(unit, destination)
                 {
                     return Some(Command::Movement(MovementOrder::MoveTo {
@@ -904,96 +913,5 @@ fn path(goal: usize, prereqs: impl Fn(usize) -> c6_core::BitMask128) -> c6_core:
     }
 }
 
-// Base Projects + XP2 ProjectPrereqs, Technologies and TechnologyRandomCosts.
-// The two Future unlocks draw their parents at match creation.
-#[test]
-fn stock_space_race_links_and_future_unlocks() {
-    let (r, i) = c6_rules::stock_rules();
-    let port = r.district(i.spaceport);
-    assert_eq!(
-        (port.prereq_tech, port.cost, port.hills),
-        (Some(i.rocketry), 1800, Some(false))
-    );
-    let sim = Simulator::new_stock_with_leaders(
-        Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    );
-    let v = PlayerView::from_simulator(&sim, ROME).unwrap();
-    for (stage, kind, parent, unlock, cost) in [
-        (0, i.earth_satellite, None, "rocketry", 900),
-        (
-            1,
-            i.moon_landing,
-            Some(i.earth_satellite),
-            "satellites",
-            1500,
-        ),
-        (
-            2,
-            i.mars_colony,
-            Some(i.moon_landing),
-            "nanotechnology",
-            1800,
-        ),
-        (3, i.exoplanet, Some(i.mars_colony), "smart_materials", 2100),
-        (
-            4,
-            i.lagrange_laser,
-            Some(i.exoplanet),
-            "offworld_mission",
-            600,
-        ),
-        (
-            4,
-            i.terrestrial_laser,
-            Some(i.exoplanet),
-            "offworld_mission",
-            600,
-        ),
-    ] {
-        let p = r.project(kind);
-        assert_eq!(
-            (p.district, p.cost, p.prerequisite),
-            (i.spaceport, cost, parent)
-        );
-        assert_eq!(p.space.unwrap().required_stage(), stage);
-        assert_eq!(p.once_per_player, stage < 4);
-        let tech = r.tech(p.prereq_tech.unwrap());
-        assert_eq!(tech.key, unlock);
-        let node = sim.state().technology_node(tech);
-        let fixed: &[&str] = match stage {
-            0 => &["radio", "chemistry"],
-            1 => &["advanced_flight", "rocketry"],
-            2 => &["composites"],
-            _ => {
-                assert!(v.technology_node(tech.kind).is_none());
-                assert!(!node.prereqs.is_empty());
-                if stage == 3 {
-                    assert!(matches!(node.cost, 2200 | 2300));
-                } else {
-                    assert_eq!(node.cost, 2500);
-                }
-                let previous = r
-                    .techs
-                    .iter()
-                    .map(|d| sim.state().technology_node(d).cost)
-                    .filter(|&x| x < node.cost)
-                    .max()
-                    .unwrap();
-                assert!(
-                    node.prereqs
-                        .iter_ones()
-                        .all(|n| sim.state().technology_node(&r.techs[n]).cost == previous)
-                );
-                continue;
-            }
-        };
-        assert_eq!(node.cost, [1480, 1850, 2155][stage as usize]);
-        assert_eq!(node.prereqs.count() as usize, fixed.len());
-        assert!(
-            node.prereqs
-                .iter_ones()
-                .all(|n| fixed.contains(&r.techs[n].key.as_str()))
-        );
-    }
-}
+#[path = "duel_science/stock.rs"]
+mod stock;

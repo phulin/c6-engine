@@ -79,6 +79,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let mut start = None;
+    let mut outbound = None;
     let mut market = None;
     for _ in 0..5000 {
         let actor = sim.state().active_player();
@@ -145,7 +146,23 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
         };
         let dispatch =
             matches!(cmd, Command::Unit(UnitOrder::EstablishTradeRoute { .. })) && actor == QIN;
-        sim.execute(actor, cmd).unwrap();
+        let outcome = sim.execute(actor, cmd).unwrap();
+        // A plundered convoy must earn its post from scratch. Only the
+        // matching trader's destruction permits a replacement dispatch.
+        if outcome.events.iter().any(|ev| {
+            matches!(ev,
+            c6_sim::GameEvent::TraderPlundered { trader, .. } if Some(*trader) == outbound)
+        }) {
+            assert!(
+                !sim.state()
+                    .trade_routes()
+                    .iter()
+                    .any(|(_, r)| r.owner == QIN)
+            );
+            start = None;
+            market = None;
+            outbound = None;
+        }
         if dispatch {
             let s = sim.state();
             let route = s
@@ -160,6 +177,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
                 Some(CityState::Bologna)
             );
             assert!(route.turns_remaining >= 20);
+            outbound = Some(route.trader_unit);
             start = Some((
                 s.turn(),
                 route.destination,
