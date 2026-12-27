@@ -194,7 +194,9 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
         let cmd = if kind == PlayerKind::Major {
             policies[actor.index()].choose_command(&v, &mut rng)
         } else {
-            runner.npc_driver.choose_command(&v, &mut rng)
+            runner
+                .npc_driver
+                .choose_from_simulator(&runner.sim, &mut rng)
         };
         let mut save = false;
         if kind == PlayerKind::CityState {
