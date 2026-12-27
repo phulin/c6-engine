@@ -26,7 +26,7 @@ fn is_strip(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> boo
 
 // ReBase and GetReBaseLocations pass the improvement collection index as
 // the owned improvement plot ID. Activation checks the actual airstrip.
-pub(super) fn blocked_destination(
+pub(crate) fn blocked_destination(
     r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,

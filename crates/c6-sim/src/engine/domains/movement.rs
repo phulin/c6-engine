@@ -77,6 +77,14 @@ pub enum MovementOrder {
         unit: UnitId,
         destination: PlotId,
     },
+    Airlift {
+        unit: UnitId,
+        to: PlotId,
+    },
+    Paradrop {
+        unit: UnitId,
+        to: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -283,6 +291,23 @@ impl Simulator {
             ),
             MovementOrder::FortifyUntilHealed { unit } => {
                 rest(*unit, movement::orders::can_heal, Plan::Heal(*unit))
+            }
+            MovementOrder::Airlift { unit, to } | MovementOrder::Paradrop { unit, to } => {
+                let lift = matches!(command, MovementOrder::Airlift { .. });
+                let kind = if lift {
+                    movement::airlift::Flight::Airlift
+                } else {
+                    movement::airlift::Flight::Paradrop
+                };
+                let step = kind
+                    .prepare(&self.rules, &self.state, &self.runtime, actor, *unit, *to)
+                    .map_err(|m| CommandError::Rule(m.into()))?;
+                // A drop, like Jump, detaches just its issuer.
+                Ok(if lift {
+                    Plan::Move(step)
+                } else {
+                    Plan::Jump(step)
+                })
             }
             MovementOrder::Jump { unit, to } => {
                 movement::prepare_jump(&self.rules, &self.state, &self.runtime, actor, *unit, *to)

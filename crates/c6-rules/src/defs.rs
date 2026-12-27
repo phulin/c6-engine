@@ -311,6 +311,8 @@ pub struct BeliefDef {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitFlags {
+    pub paradrop: bool,
+    pub bypass_combat: bool,
     pub unique: bool,
     pub untrainable: bool,
     pub faith_purchase: bool,

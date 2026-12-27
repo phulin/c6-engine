@@ -11,7 +11,9 @@ pub use capture::CapturePreview;
 mod conquest;
 mod experience;
 pub use experience::{influence_strength, weapon_strength};
+mod priority;
 mod retreat;
+pub use priority::prepare_priority_target;
 
 pub mod formations;
 pub mod occupation;
@@ -26,6 +28,7 @@ use c6_core::{CityId, EntityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Channel, CompiledRules, Domain, TargetKind, UnitClass};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
+const CIVILIAN_DAMAGE: i32 = 65;
 pub const COMBAT_BASE_DAMAGE: i32 = 24;
 pub const COMBAT_MAX_EXTRA_DAMAGE: u32 = 12; // uniform 0..=11
 pub const COMBAT_FORECAST_ROLL: i32 = 6; // midpoint (24 + 6 = 30)
@@ -92,6 +95,7 @@ pub use strength::*;
 
 #[derive(Clone, Copy, Debug)]
 pub struct AttackPlan {
+    pub priority: bool,
     pub defense: air::Defense,
     pub attacker: UnitId,
     pub mode: AttackMode,
@@ -230,6 +234,19 @@ pub(crate) fn prepare_attack_from(
     mode: AttackMode,
     target_plot: PlotId,
 ) -> Result<AttackPlan, CombatError> {
+    prepare_at(rules, state, runtime, actor, unit, mode, target_plot, false)
+}
+
+fn prepare_at(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    unit: &Unit,
+    mode: AttackMode,
+    target_plot: PlotId,
+    priority: bool,
+) -> Result<AttackPlan, CombatError> {
     let attacker_id = unit.id;
     if unit.owner != actor {
         return Err(CombatError::NotOwned);
@@ -270,7 +287,9 @@ pub(crate) fn prepare_attack_from(
         return Err(CombatError::CannotAttack);
     }
 
-    let target = if def.domain == Domain::Air {
+    let target = if priority {
+        priority::target(rules, state, runtime, unit, target_plot)
+    } else if def.domain == Domain::Air {
         air::target(rules, state, runtime, unit, target_plot)
     } else {
         resolve_target_on_plot(rules, state, runtime, actor, mode, target_plot)
@@ -294,7 +313,8 @@ pub(crate) fn prepare_attack_from(
     }
 
     Ok(AttackPlan {
-        defense: if def.domain == Domain::Air {
+        priority,
+        defense: if def.domain == Domain::Air && !priority {
             air::choose_defense(
                 rules,
                 state,
@@ -330,10 +350,11 @@ fn simulate(
     plan: AttackPlan,
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, air::Exchange) {
-    if rules
-        .unit(state.units().get(plan.attacker).unwrap().kind)
-        .domain
-        == Domain::Air
+    if !plan.priority
+        && rules
+            .unit(state.units().get(plan.attacker).unwrap().kind)
+            .domain
+            == Domain::Air
     {
         return air::simulate(rules, state, runtime, plan, roll);
     }
@@ -343,7 +364,9 @@ fn simulate(
     ) {
         return district::simulate(rules, state, runtime, plan, roll);
     }
-    let atk_roll = roll();
+    // Against a zero-strength target the ranged branch returns a
+    // fixed percentage without consulting the combat random stream.
+    let atk_roll = if plan.priority { 0 } else { roll() };
     let ret_roll = if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
         roll()
     } else {
@@ -412,13 +435,19 @@ fn simulate_units(
 
     let defender = state.units().get(def_id).unwrap();
     let def_def = rules.unit(defender.kind);
-    if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological {
+    if plan.priority
+        || !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological
+    {
         return CombatForecast {
             capture: None,
             pillaged: false,
             attacker_strength: atk_str,
             defender_strength: 0,
-            defender_damage: defender.hp as i32,
+            defender_damage: if plan.priority {
+                CIVILIAN_DAMAGE
+            } else {
+                defender.hp as i32
+            },
             attacker_damage: 0,
             wall_damage: 0,
         };
@@ -499,10 +528,11 @@ pub fn apply_unit_attack(
     runtime: &SimRuntime,
     plan: AttackPlan,
 ) -> CombatOutcome {
-    let is_air = rules
-        .unit(world.state().units().get(plan.attacker).unwrap().kind)
-        .domain
-        == Domain::Air;
+    let is_air = !plan.priority
+        && rules
+            .unit(world.state().units().get(plan.attacker).unwrap().kind)
+            .domain
+            == Domain::Air;
     let mut rng = world.state().rng().gameplay;
     let (mut nums, exchange) = simulate(rules, world.state(), runtime, plan, || {
         rng.below(COMBAT_MAX_EXTRA_DAMAGE) as i32
@@ -829,6 +859,9 @@ pub fn apply_unit_attack(
     let claimed_village = advance.resolve(rules, world, runtime, advance_won);
     if !attacker_killed {
         spend_attack(rules, world, plan.attacker);
+        if plan.priority {
+            world.edit_unit(plan.attacker, |u| u.movement = MovementPoints::ZERO);
+        }
         if let Some((defender, to)) = retreat {
             retreat::resolve(rules, world, runtime, plan, defender, to);
         }

@@ -37,6 +37,10 @@ pub enum CombatOrder {
     PillageRoute {
         unit: UnitId,
     },
+    PriorityTarget {
+        attacker: UnitId,
+        plot: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -55,6 +59,16 @@ impl Simulator {
         command: &CombatOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            CombatOrder::PriorityTarget { attacker, plot } => {
+                Ok(Plan::Attack(combat::prepare_priority_target(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *attacker,
+                    *plot,
+                )?))
+            }
             CombatOrder::Attack {
                 attacker,
                 mode,

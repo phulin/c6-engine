@@ -287,3 +287,6 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
         assert!(sim.state().pending_capture().is_none());
     }
 }
+
+#[path = "air/transport.rs"]
+mod transport;

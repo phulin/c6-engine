@@ -104,6 +104,7 @@ pub(crate) fn install(r: &mut Ruleset) {
          $res:literal, $need:literal, $upkeep:literal, $obsolete:literal, $upgrade:literal,
          [$($flag:ident),*] $(, $rebel:ident)?) => {{
             let flags = UnitFlags {
+                bypass_combat: $key == "spec_ops" || matches!(Domain::$domain, Domain::Air),
                 ordu_ranged_cavalry: $key=="mongolian_keshig",
                 chariot_only: $key=="sumerian_war_cart",
                 ranged_cavalry: matches!($key, "barbarian_horse_archer" | "scythian_horse_archer" | "egyptian_chariot_archer" | "mongolian_keshig"),
@@ -273,7 +274,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(94, "man_at_arms", "Man-at-Arms", Land, LandCombat, Melee, Tech("apprenticeship"), 160, 2, 2, 3, 45, 0, 0, 0, 0, 0, 0, 0, 0, 0, "iron", 20, 0, "replaceable_parts", "musketman", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(95, "line_infantry", "Line Infantry", Land, LandCombat, Melee, Tech("military_science"), 360, 2, 2, 5, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, "niter", 20, 0, "satellites", "infantry", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(96, "trebuchet", "Trebuchet", Land, LandCombat, Siege, Tech("military_engineering"), 200, 2, 2, 3, 35, 0, 45, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "steel", "bombard", [], Ranged);
-    unit!(97, "spec_ops", "Spec Ops", Land, LandCombat, Recon, Tech("plastics"), 520, 3, 2, 7, 60, 65, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_attack_after_moving], Ranged);
+    unit!(97, "spec_ops", "Spec Ops", Land, LandCombat, Recon, Tech("plastics"), 520, 3, 2, 7, 60, 65, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_attack_after_moving, paradrop], Ranged);
     unit!(98, "drone", "Drone", Land, Support, Support, Tech("computers"), 420, 3, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", []);
     unit!(99, "pike_and_shot", "Pike and Shot", Land, LandCombat, AntiCavalry, Tech("metal_casting"), 250, 2, 2, 4, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "combined_arms", "at_crew", [exerts_zoc, can_capture_cities, can_attack_after_moving], AntiCavalry);
     unit!(100, "supply_convoy", "Supply Convoy", Land, Support, Support, Tech("combustion"), 450, 4, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", []);

@@ -47,7 +47,7 @@ fn human(s: &GameState, owner: PlayerId) -> bool {
 
 // Placement uses the largest count for any single member. Cargo,
 // commercial units, spies and religious rivals do not use a friendly slot.
-fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {
+pub(crate) fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit) -> bool {
     let layer = r.unit(u.kind).layer_mask();
     s.escort_group(u.id).members().any(|id| {
         let member = s.units().get(id).unwrap();

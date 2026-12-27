@@ -268,4 +268,4 @@ pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit)
 }
 
 mod fields;
-pub(crate) use fields::{annexed, evacuate_city, expel, opening};
+pub(crate) use fields::{annexed, blocked_destination, evacuate_city, expel, opening};

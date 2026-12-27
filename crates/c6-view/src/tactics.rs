@@ -590,6 +590,7 @@ impl PlayerView<'_> {
             self.state,
             self.runtime,
             combat::AttackPlan {
+                priority: false,
                 defense: Default::default(),
                 attacker: opponent,
                 target: combat::CombatTarget::Unit(unit),
@@ -652,6 +653,7 @@ impl PlayerView<'_> {
             _ => return None,
         };
         let plan = combat::AttackPlan {
+            priority: false,
             attacker: unit,
             mode,
             target,

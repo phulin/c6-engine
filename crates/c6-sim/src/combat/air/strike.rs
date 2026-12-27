@@ -194,7 +194,11 @@ pub(in crate::combat) fn simulate(
             let u = primary.unwrap();
             let target = rules.unit(u.kind);
             let b = defense(id, method);
-            let damage = if b == 0 { 65 } else { hit(a, b, roll()) };
+            let damage = if b == 0 {
+                crate::combat::CIVILIAN_DAMAGE
+            } else {
+                hit(a, b, roll())
+            };
             if target.class == UnitClass::AirFighter || target.anti_air > 0 {
                 incoming += hit(b, a, roll());
             }
