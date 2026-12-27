@@ -427,6 +427,7 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
     let city = sim.state().cities().get(first).unwrap();
     assert!(!city.occupied && city.occupation_grievances.is_empty());
     assert_eq!(city.identity.gifted_from, None);
+    assert_eq!(city.hp, city.max_hp);
     let mut sim = reload(&sim, B, 1);
     sim.execute(
         B,
@@ -436,7 +437,9 @@ fn gifts_from_a_foreign_occupier_queue_recipient_choices_without_capture_charges
         }),
     )
     .unwrap();
-    assert_eq!(sim.state().cities().get(second).unwrap().owner, C);
+    let liberated = sim.state().cities().get(second).unwrap();
+    assert_eq!(liberated.owner, C);
+    assert_eq!(liberated.hp, liberated.max_hp / 2);
     assert!(sim.state().pending_capture().is_none());
 }
 

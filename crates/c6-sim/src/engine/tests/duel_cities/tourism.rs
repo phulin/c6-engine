@@ -157,7 +157,7 @@ pub(super) fn theater(w: &mut WorldMut<'_>, city: CityId) -> PlotId {
 }
 
 #[test]
-fn capture_keeps_themed_museum_and_rehouses_palace_writing_by_collection_age() {
+fn capture_keeps_themed_museum_but_destroys_palace_writing_before_transfer() {
     let (r, ids) = stock_rules();
     let mut s = duel();
     let city = capital(&s, CHINA);
@@ -202,11 +202,20 @@ fn capture_keeps_themed_museum_and_rehouses_palace_writing_by_collection_age() {
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 14);
     settle_tourism(r, &mut w, CHINA);
     w.set_met(ROME, CHINA);
-    w.set_war(ROME, CHINA, true);
-    capture(&mut w, city, ROME);
-    let relocated = w.state().cities().get(successor).unwrap().works[0];
+    // Without combat destruction, the same work moves to the oldest
+    // compatible collection of the previous owner's new capital.
+    let mut peaceful = checkpoint(w.state()).snapshot();
+    let mut changes = DeltaLog::new();
+    lifecycle::ownership::transfer(r, &mut peaceful.world_mut(&mut changes), city, ROME, 100);
+    let relocated = peaceful.cities().get(successor).unwrap().works[0];
     assert_eq!(relocated.authorship, original.authorship);
     assert_eq!(relocated.slot.venue, Venue::Building(ids.amphitheater));
+    assert_eq!(peaceful.cities().get(successor).unwrap().owner, CHINA);
+    assert_eq!(peaceful.cities().get(city).unwrap().works.len(), 3);
+    w.set_war(ROME, CHINA, true);
+    capture(&mut w, city, ROME);
+    assert!(w.state().cities().get(successor).unwrap().works.is_empty());
+    assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 0);
     let museum_city = w.state().cities().get(city).unwrap();
     assert_eq!(museum_city.works.len(), 3);
     assert_eq!(
@@ -232,7 +241,16 @@ fn capture_keeps_themed_museum_and_rehouses_palace_writing_by_collection_age() {
     };
     assert_eq!(history(ROME, old_theater), 12);
     assert_eq!(history(CHINA, old_theater), 12);
-    assert_eq!(history(CHINA, new_theater), 2);
+    assert!(
+        !sim.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .any(|l| l.plot == new_theater)
+    );
     assert_eq!(history(CHINA, plot), 2);
 }
 
@@ -343,7 +361,10 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     w.set_war(ROME, CHINA, true);
     works::relic(r, &mut w, CHINA, UnitId::NONE);
     let first = w.state().cities().get(original).unwrap().works[0];
-    capture(&mut w, original, ROME);
+    // Noncombat loss leaves an empty Palace collection behind. A
+    // subsequent combat recapture finds no physical Palace to destroy.
+    lifecycle::ownership::transfer(r, &mut w, original, ROME, 100);
+    assert_eq!(w.state().cities().get(original).unwrap().owner, ROME);
     assert_eq!(
         w.state().cities().get(next).unwrap().works[0].relic,
         first.relic
@@ -381,9 +402,12 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
         .collect::<Vec<_>>();
     assert_eq!(history, [(PlotId::NONE, 8), (site, 8)]);
     assert_eq!(player_tourism_per_turn(r, w.state(), CHINA), 16);
+    // After the occupation ends, the recaptured city can be the seat again.
+    w.end_war(ROME, CHINA, true);
+    lifecycle::ownership::reset_occupation(&mut w, ROME, Some(CHINA));
     // A further capital loss appends another Palace collection in the
     // recaptured city. AddGreatWork can use the second row independently.
-    capture(&mut w, next, ROME);
+    lifecycle::ownership::transfer(r, &mut w, next, ROME, 100);
     let c = w.state().cities().get(original).unwrap();
     assert_eq!(capital(w.state(), CHINA), original);
     assert_eq!(c.works.len(), 2);

@@ -254,6 +254,20 @@ pub(super) fn transfer(
         }
         let replacement = building(rules, w, city, kind);
         if replacement == Some(kind) {
+            if def.blocks_coastal_flooding {
+                // Transfer calls OnConstructionComplete even for a damaged
+                // barrier, then replays SetPillaged against the new territory.
+                crate::climate::coast::clear_floods(w, city);
+                let c = w.state().cities().get(city).unwrap();
+                if c.pillaged_buildings.contains(i) {
+                    let cost = |item| {
+                        crate::economy::city_production_cost_hundredths(rules, w.state(), c, item)
+                    };
+                    let credit = cost(c6_state::ProductionItem::Building(kind))
+                        - cost(c6_state::ProductionItem::RepairBuilding(kind));
+                    w.edit_city(city, |c| c.barrier_repair_credit = Some((kind, credit)));
+                }
+            }
             continue;
         }
         let c = w.state().cities().get(city).unwrap();

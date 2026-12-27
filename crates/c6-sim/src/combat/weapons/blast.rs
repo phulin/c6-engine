@@ -28,10 +28,9 @@ pub(super) fn damage(
 
 fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     let s = w.state();
-    let d = s.districts().get(id).unwrap();
+    let d = *s.districts().get(id).unwrap();
     let (city, kind, complete) = (d.city, d.kind, d.completed);
     let c = s.cities().get(city).unwrap();
-    let owner = c.owner;
     let capacity = c.outer_max_hp;
     let def = rules.district(kind);
     let here = |k| k == kind || def.replaces == Some(k);
@@ -43,25 +42,21 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         .filter(|b| here(b.district) && c.building_plot(b.kind).is_none_or(|p| p == d.plot))
         .map(|b| b.kind)
         .collect();
-    let removed = |item| match item {
-        ProductionItem::RepairBuilding(k) | ProductionItem::Building(k) => buildings.contains(&k),
-        ProductionItem::RepairDistrict(i) => id == i,
-        ProductionItem::District { kind: k, .. } => k == kind,
-        ProductionItem::Project(k) => complete && here(rules.project(k).district),
-        _ => false,
-    };
-    let changed = c.active_order().is_some_and(|o| center || removed(o.item));
-    let orders: Vec<_> = c
-        .queue
-        .iter()
-        .copied()
-        .filter(|o| center || removed(o.item))
-        .collect();
-    if changed {
-        economy::stockpile::remove_front(rules, w, city);
-    }
-    for k in &buildings {
-        w.pillage_building(city, *k);
+    // Each RemoveBuilding and RemoveProject promotes its successor
+    // immediately. In particular a new front may claim a site or reserve
+    // resources before the center clears the rest of the queue.
+    for k in buildings {
+        w.pillage_building(city, k);
+        w.edit_city(city, |c| {
+            c.full_cost_repairs.insert(k.index());
+            if c.barrier_repair_credit.is_some_and(|(kind, _)| kind == k) {
+                c.barrier_repair_credit = None;
+            }
+        });
+        erase(rules, w, city, |item| {
+            matches!(item,
+            ProductionItem::RepairBuilding(kind) | ProductionItem::Building(kind) if kind == k)
+        });
     }
     if complete {
         w.edit_district(id, |d| {
@@ -72,30 +67,48 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
                 d.outer_max_hp = capacity;
             }
         });
-    } else {
-        w.remove_district(id);
-        economy::district_cost::refresh_all(rules, w, owner);
-    }
-    w.edit_city(city, |c| {
+        for project in &rules.projects {
+            if project.district == kind {
+                erase(rules, w, city, |item| {
+                    item == ProductionItem::Project(project.kind)
+                });
+            }
+        }
         if center {
-            c.hp = 0;
-            c.outer_hp = 0;
-        }
-        // DetonateWMD calls RemoveBuilding after SetPillaged, even when
-        // the building has no queued repair. JustRemoveBuilding zeroes
-        // its progress. Removing a completed district order does not.
-        for k in &buildings {
-            c.full_cost_repairs.insert(k.index());
-        }
-        c.queue.retain(|o| !center && !removed(o.item));
-        c.suspended.retain(|o| !removed(o.item));
-    });
-    for order in &orders {
-        if !removed(order.item) || matches!(order.item, ProductionItem::RepairDistrict(_)) {
-            economy::queue::suspend(w, city, *order);
+            economy::stockpile::remove_front(rules, w, city);
+            let mut orders = Vec::new();
+            w.edit_city(city, |c| {
+                c.hp = 0;
+                c.outer_hp = 0;
+                orders = std::mem::take(&mut c.queue);
+            });
+            for order in orders {
+                economy::queue::suspend(w, city, order);
+            }
         }
     }
-    if changed {
+    // Removal addresses the district type. For repeatable sites the
+    // first instance and the interrupted zoning plot can both differ
+    // from the blast location.
+    if economy::district_loss::remove_orders(rules, w, d) {
+        economy::queue::activate_front(rules, w, city);
+    }
+}
+
+fn erase(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    matches: impl Fn(ProductionItem) -> bool,
+) {
+    let c = w.state().cities().get(city).unwrap();
+    if !c.queue.iter().chain(&c.suspended).any(|o| matches(o.item)) {
+        return;
+    }
+    if c.active_order().is_some_and(|o| matches(o.item)) {
+        economy::stockpile::remove_front(rules, w, city);
+    }
+    if economy::queue::retain_orders(w, city, |o| !matches(o.item)) {
         economy::queue::activate_front(rules, w, city);
     }
 }

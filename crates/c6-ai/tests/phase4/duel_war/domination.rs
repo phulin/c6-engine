@@ -278,7 +278,7 @@ fn palace_and_agents_move_to_the_largest_unoccupied_city_and_routes_end() {
     assert!(s.units().get(trader).unwrap().movement.is_zero());
     let next = s.cities().get(successor).unwrap();
     assert!(next.has_building(ids.palace));
-    assert_eq!(next.works[0].slot.city, successor);
+    assert!(next.works.is_empty());
     assert!(s.cities().get(capital).unwrap().works.is_empty());
     let mut resumed = restore(&sim);
     resumed.execute(A, keep(capital)).unwrap();

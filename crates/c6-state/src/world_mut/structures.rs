@@ -171,6 +171,9 @@ impl WorldMut<'_> {
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
             city.full_cost_repairs.remove(kind.index());
+            if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
+                city.barrier_repair_credit = None;
+            }
             self.deltas.push(Delta::CityBuildingsChanged {
                 id,
                 owner: city.owner,
@@ -213,6 +216,9 @@ impl WorldMut<'_> {
         }
         city.buildings.insert(kind.index());
         city.full_cost_repairs.remove(kind.index());
+        if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
+            city.barrier_repair_credit = None;
+        }
         city.pillaged_buildings.remove(kind.index());
         self.deltas
             .push(Delta::CityBuildingsChanged { id: city_id, owner });

@@ -775,6 +775,9 @@ pub struct City {
     pub pillaged_buildings: BitMask128,
     /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.
     pub full_cost_repairs: BitMask128,
+    /// SetBuildingPercentComplete stores absolute production. A transferred,
+    /// pillaged flood barrier can change price after this credit is seeded.
+    pub barrier_repair_credit: Option<(BuildingKind, i32)>,
     /// Current world era at construction or repair. Ancient is implicit.
     pub building_eras: Vec<(BuildingKind, Era)>,
     /// A construction site exists as soon as a building reaches the front,

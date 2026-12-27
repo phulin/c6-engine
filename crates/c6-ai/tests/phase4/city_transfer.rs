@@ -214,7 +214,7 @@ fn buildings_follow_the_recipient_and_replaced_works_seek_an_open_slot() {
 }
 
 #[test]
-fn palace_works_follow_the_largest_unoccupied_city_with_stable_ties() {
+fn combat_destroys_palace_works_before_choosing_the_largest_unoccupied_successor() {
     let ids = stock_rules().1;
     let (sim, city) = conquer(|w, id| {
         for (x, pop, occupied) in [(12, 9, true), (16, 5, false), (20, 5, false)] {
@@ -248,8 +248,12 @@ fn palace_works_follow_the_largest_unoccupied_city_with_stable_ties() {
     let c = s.cities().get(seat).unwrap();
     assert_eq!(c.plot, plot(16));
     assert!(c.has_building(ids.palace));
-    assert_eq!(c.works[0].slot.city, seat);
-    assert_eq!(c.works[0].creator, UnitId::new(42));
+    assert!(c.works.is_empty());
+    assert!(
+        !former
+            .venues
+            .contains(&c6_state::works::Venue::Building(ids.palace))
+    );
 }
 
 #[test]

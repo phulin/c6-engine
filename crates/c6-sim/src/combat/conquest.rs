@@ -168,7 +168,14 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
     let buildings = w.state().cities().get(city).unwrap().buildings;
     for i in buildings.iter_ones() {
         let b = &r.buildings[i];
-        if center && b.outer_defense_hp > 0 {
+        if center && b.palace {
+            // Combat destroys the Palace before Transfer snapshots the
+            // collections. A noncombat transfer only clears its location.
+            w.remove_city_building(city, b.kind);
+            w.edit_works(city, |works| {
+                works.retain(|work| work.slot.venue != c6_state::works::Venue::Building(b.kind))
+            });
+        } else if center && b.outer_defense_hp > 0 {
             w.remove_city_building(city, b.kind);
             // Transfer recomputes capacity after preserving pre-removal damage.
         } else if b.pillageable

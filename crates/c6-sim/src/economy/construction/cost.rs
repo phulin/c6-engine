@@ -146,12 +146,18 @@ fn production_cost(
             let whole = state
                 .start_era()
                 .opening()
-                .production_cost(speed.adjust(def.cost * multiplier))
-                .max(1);
+                .production_cost(speed.adjust(def.cost * multiplier));
             if matches!(item, ProductionItem::RepairBuilding(_))
                 && !city.is_some_and(|c| c.full_cost_repairs.contains(kind.index()))
             {
-                super::super::district_cost::repair(whole)
+                if let Some((_, credit)) = city
+                    .and_then(|c| c.barrier_repair_credit)
+                    .filter(|&(k, _)| k == kind)
+                {
+                    (whole * 100 - credit).max(0)
+                } else {
+                    super::super::district_cost::repair(whole)
+                }
             } else {
                 whole * 100
             }

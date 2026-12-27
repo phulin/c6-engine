@@ -340,6 +340,9 @@ pub(crate) fn resolve(
             };
             transfer(rules, world, city, recipient, 100);
             world.edit_city(city, |c| {
+                // BY_LIBERATION applies capture damage, even when the
+                // disposition came from a gift with an intact garrison.
+                c.hp = c.max_hp - c.max_hp / 2;
                 c.identity.liberator = Some(actor);
                 c.owner_before_occupation = Some(recipient);
             });

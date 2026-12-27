@@ -597,6 +597,7 @@ mod espionage;
 mod replacement;
 mod succession;
 mod tourism;
+mod transferred_repairs;
 
 mod income;
 

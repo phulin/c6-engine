@@ -35,7 +35,7 @@ pub(super) fn by_type(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> b
 // JustRemoveDistrict only destroys the first instance if incomplete.
 // All zoning orders of the type are popped, including repairs. The
 // surviving zoning plot keeps its progress even if its order is removed.
-fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
+pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     if let Some(other) = first(w, d).filter(|other| !other.completed) {
         w.remove_district(other.id);
         let owner = w.state().cities().get(d.city).unwrap().owner;
@@ -70,6 +70,14 @@ fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
             .copied()
     {
         zoning::pause(w, site.id, order);
+    } else if let Some(order) =
+        c.queue.iter().copied().find(
+            |o| matches!(o.item, ProductionItem::RepairDistrict(id) if repair_ids.contains(&id)),
+        )
+    {
+        // Non-repeatable repairs have a progress account without a zoning
+        // entry. JustRemoveDistrict leaves that account intact.
+        queue::suspend(w, d.city, order);
     }
     queue::retain_orders(w, d.city, keep)
 }

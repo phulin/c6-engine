@@ -158,6 +158,7 @@ pub fn apply_found_city(
         buildings: c6_core::BitMask128::EMPTY,
         pillaged_buildings: c6_core::BitMask128::EMPTY,
         full_cost_repairs: c6_core::BitMask128::EMPTY,
+        barrier_repair_credit: None,
         building_eras: Vec::new(),
         building_plots: Vec::new(),
         queue: Vec::new(),
