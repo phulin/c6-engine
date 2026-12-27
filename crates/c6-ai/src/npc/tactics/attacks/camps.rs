@@ -93,7 +93,6 @@ fn select(
     plans: &Plans,
     v: &PlayerView<'_>,
     targets: &Targets,
-    q: &mut SpatialQueries<'_>,
     u: &Unit,
     camp: PlotId,
 ) -> Option<Exchange> {
@@ -102,12 +101,12 @@ fn select(
     }
     let mode = weapon(v, u);
     let ranged = mode != AttackMode::Melee;
-    let radius = 2 * (v.movement_allowance(u.id)?.q8() / 256) + occupation::weapon_range(v, u);
+
     let mut exchanges = Vec::new();
     let mut threats = 0;
     let mut moving = false;
     for e in &targets.enemies {
-        if v.distance(u.plot, e.plot) > radius {
+        if !plans.targeted(u.id, e) {
             continue;
         }
         let def = v.rules().unit(e.kind);
@@ -116,13 +115,11 @@ fn select(
             // Noncombat objectives with a valid position have no reverse
             // exchange. They can release a melee guard from its tile.
             if !moving
-                && (v
-                    .visible_occupation_target(e.id)
-                    .is_some_and(|action| occupation::exposed(v, targets, e.plot, action))
-                    || def.on_primary_layer()
-                        && def.formation == c6_rules::FormationClass::Civilian
-                        && targets.single_primary_target(v, e))
-                && !q.occupation_positions(u.id, e.plot).is_empty()
+                && (plans.entries(u.id).iter().any(|a| a.target == e.id)
+                    || plans
+                        .attacks(u.id)
+                        .iter()
+                        .any(|a| a.target == CombatTarget::Unit(e.id)))
             {
                 moving = true;
             }
@@ -136,7 +133,7 @@ fn select(
             })
             .peekable();
         let high = if entry {
-            v.visible_threat(e.id).is_some_and(|t| high_priority(v, t))
+            plans.tier(e) == Some(Priority::High)
         } else {
             projected
                 .peek()
@@ -147,17 +144,17 @@ fn select(
         }
         let before = exchanges.len();
         if entry {
-            for p in q
-                .occupation_positions(u.id, e.plot)
-                .iter()
-                .filter(|p| p.occupant.is_none())
-            {
+            for p in plans.entries(u.id).iter().filter(|p| {
+                p.target == e.id
+                    && p.turn <= 2
+                    && volley::occupant(v, targets, u, p.origin) == Some(None)
+            }) {
                 exchanges.push(Exchange {
                     victim: e.id,
                     plot: e.plot,
-                    origin: p.plot,
-                    later: p.next_turn,
-                    damage: i32::from(e.hp),
+                    origin: p.origin,
+                    later: p.turn > 1,
+                    damage: p.damage,
                     received: 0,
                     incoming: 0,
                     retaliation: 0,
@@ -219,12 +216,7 @@ impl MinorSeat {
     // XP2's FindClosestUnit takes the first eligible planner in player
     // unit order. Its three-turn request is limited to the two turns
     // actually populated at activation (Planning::Manager).
-    fn camp_defender<'a>(
-        &self,
-        v: &PlayerView<'a>,
-        q: &mut SpatialQueries<'_>,
-        camp: PlotId,
-    ) -> Option<&'a Unit> {
+    fn camp_defender<'a>(&self, v: &PlayerView<'a>, camp: PlotId) -> Option<&'a Unit> {
         let occupied = v.units_in_slot_order().find(|(_, u)| {
             u.plot == camp
                 && v.rules().unit(u.kind).formation == c6_rules::FormationClass::LandCombat
@@ -249,13 +241,7 @@ impl MinorSeat {
             {
                 continue;
             }
-            let Some(mut plan) = q.prepare_reach(id, 2) else {
-                continue;
-            };
-            if v.distance(u.plot, camp) > plan.bound() {
-                continue;
-            }
-            if plan.reach().arrival(camp).is_some() {
+            if self.activation.battle.plans.reaches(id, camp, 2) {
                 return Some(u);
             }
         }
@@ -295,11 +281,11 @@ impl MinorSeat {
         {
             pass = CampPass::After(camp);
             self.activation.progress = Progress::Combat(pass);
-            let Some(u) = self.camp_defender(v, q, camp) else {
+            let Some(u) = self.camp_defender(v, camp) else {
                 continue;
             };
             let unit = u.id;
-            if let Some(a) = select(&self.activation.battle.plans, v, targets, q, u, camp) {
+            if let Some(a) = select(&self.activation.battle.plans, v, targets, u, camp) {
                 if a.origin == u.plot {
                     if let Some(cmd) = camp_strike(v, targets, u, camp, a.plot, a.victim) {
                         self.activation.done.push(unit);
@@ -341,7 +327,7 @@ impl MinorSeat {
                 continue;
             }
             if let Some(cmd) = q
-                .take_path_to(unit, camp)
+                .ordered_route(unit, camp)
                 .and_then(|p| super::super::movement(v, u, p))
             {
                 return Some(cmd);

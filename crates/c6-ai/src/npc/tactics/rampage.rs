@@ -10,7 +10,7 @@ fn enemy(v: &PlayerView<'_>, u: &Unit) -> Option<PlayerId> {
         .then_some(owner)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Objective {
     Attack,
     Capture,
@@ -84,7 +84,8 @@ impl MinorSeat {
             };
             let q = queries
                 .get_or_insert_with(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
-            let Some((plot, goal)) = select(v, q, targets, u, owner, mode, range) else {
+            let Some((plot, goal)) = select(v, &self.activation.battle.plans, targets, u, owner)
+            else {
                 continue;
             };
             if goal == Objective::Attack && v.can_attack(id, mode, plot) {
@@ -94,7 +95,7 @@ impl MinorSeat {
                     plot,
                 }));
             } else if goal == Objective::Attack {
-                command = advance(v, q, u, mode, range, plot);
+                command = advance(v, q, &self.activation.battle.plans, u, mode, range, plot);
                 if let Some(from) = command.as_ref().and_then(PendingStep::destination)
                     && let Some(target) = v.visible_target(mode, plot)
                 {
@@ -200,55 +201,83 @@ fn district(v: &PlayerView<'_>, owner: PlayerId, p: PlotId) -> Option<Objective>
     d.specialty.then_some(Objective::PassiveDistrict)
 }
 
-fn select(
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Target {
+    owner: PlayerId,
+    plot: PlotId,
+    objective: Objective,
+    defender: Option<CombatTarget>,
+    available: bool,
+}
+
+// SetupTargets retains even targets with no attack positions. Only those
+// in the original horizon participate in the closest-target fallback.
+pub(super) fn collect(
     v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
     targets: &Targets,
     u: &Unit,
-    owner: PlayerId,
-    mode: AttackMode,
-    range: u32,
-) -> Option<(PlotId, Objective)> {
-    // SetupTargets uses unit range (zero for melee) and two movement allowances.
-    let radius = 2 * (v.movement_allowance(u.id)?.q8() / c6_core::MovementPoints::ONE.q8())
-        + if mode == AttackMode::Melee { 0 } else { range };
-    let mut best: Option<((bool, u32, PlotId), Objective)> = None;
+    radius: u32,
+    available: impl Fn(PlotId) -> bool,
+) -> Vec<Target> {
+    let Some(owner) = u
+        .tribe
+        .and_then(|t| v.own_tribe(t))
+        .and_then(|t| t.rampage_target)
+    else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
     // A district may contain no visible units, including an unwalled
     // encampment. Restrict this scan to the unit's planner horizon.
     let sites = (0..=radius as u16)
         .flat_map(|r| v.ring(u.plot, r))
         .filter(|&p| district(v, owner, p).is_some());
     for p in targets.plots.iter().copied().chain(sites) {
-        let d = v.distance(u.plot, p);
-        if d > radius
-            || best.is_some_and(|((blocked, dist, plot), _)| !blocked && (dist, plot) <= (d, p))
-        {
+        if v.distance(u.plot, p) > radius || result.iter().any(|t: &Target| t.plot == p) {
             continue;
         }
         let Some(goal) = objective(v, targets, owner, p).or_else(|| district(v, owner, p)) else {
             continue;
         };
-        // SpatialQueries reuses the two-turn labels across target checks.
-        let available = match goal {
-            Objective::Attack => {
-                (d <= range && v.can_attack(u.id, mode, p))
-                    || !q.planned_positions(u.id, mode, p, false).is_empty()
-            }
-            Objective::PassiveDistrict => false,
-            Objective::Capture => !q.planned_positions(u.id, mode, p, true).is_empty(),
-            Objective::Occupy(_) => d == 0 || q.planner_can_reach(u.id, p, 2, 0, false),
-        };
-        let key = (!available, d, p);
-        if best.is_none_or(|(old, _)| key < old) {
-            best = Some((key, goal));
-        }
+        result.push(Target {
+            owner,
+            plot: p,
+            objective: goal,
+            defender: v.visible_target(AttackMode::Melee, p),
+            available: available(p)
+                || goal == Objective::Attack
+                    && [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
+                        .iter()
+                        .any(|&mode| v.can_attack(u.id, mode, p)),
+        });
     }
-    best.map(|((_, _, p), goal)| (p, goal))
+    result
+}
+
+fn select(
+    v: &PlayerView<'_>,
+    plans: &attacks::Plans,
+    targets: &Targets,
+    u: &Unit,
+    owner: PlayerId,
+) -> Option<(PlotId, Objective)> {
+    plans
+        .rampage(u.id)
+        .iter()
+        .filter(|t| {
+            t.owner == owner
+                && v.visible_target(AttackMode::Melee, t.plot) == t.defender
+                && objective(v, targets, owner, t.plot).or_else(|| district(v, owner, t.plot))
+                    == Some(t.objective)
+        })
+        .min_by_key(|t| (!t.available, v.distance(u.plot, t.plot), t.plot))
+        .map(|t| (t.plot, t.objective))
 }
 
 fn advance(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
+    plans: &attacks::Plans,
     u: &Unit,
     mode: AttackMode,
     range: u32,
@@ -264,12 +293,10 @@ fn advance(
     if v.distance(u.plot, plot) <= range {
         return None;
     }
-    if let Some(stop) = q
-        .planning_reach(u.id)
+    if let Some(stop) = plans
+        .stops(u.id)
         .iter()
-        .find(|a| {
-            a.turn == 0 && a.can_stop && !a.remaining.is_zero() && v.distance(a.plot, plot) <= range
-        })
+        .find(|a| a.turn == 0 && a.moves && v.distance(a.plot, plot) <= range)
         .map(|a| a.plot)
     {
         return movement(v, u, q.ordered_route(u.id, stop)?);

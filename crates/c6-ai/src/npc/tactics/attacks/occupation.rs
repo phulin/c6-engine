@@ -58,6 +58,7 @@ pub(in crate::npc::tactics) fn act(
 pub(super) struct Order {
     unit: UnitId,
     mission: Option<Mission>,
+    formation: pending::Formation,
     start: PlotId,
     target: UnitId,
     plot: PlotId,
@@ -124,7 +125,8 @@ pub(super) fn weapon_range(v: &PlayerView<'_>, u: &Unit) -> u32 {
 
 fn offers(
     v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
+    plans: &Plans,
+    targets: &Targets,
     ops: &[NpcOperation],
     (u, mission): (&Unit, Option<Mission>),
     e: &c6_view::VisibleUnit,
@@ -132,11 +134,12 @@ fn offers(
     choices: &mut Vec<OptionAtPlot>,
 ) {
     let def = v.rules().unit(u.kind);
-    let mut add = |destination, occupant, next_turn| {
+    let mut add = |destination, occupant, next_turn, damage| {
         choices.push(OptionAtPlot {
             order: Order {
                 unit: u.id,
                 mission,
+                formation: pending::Formation::current(v, u.id).expect("own responder"),
                 start: u.plot,
                 target: e.id,
                 plot: e.plot,
@@ -145,7 +148,7 @@ fn offers(
                 finish: false,
             },
             hp: u.hp,
-            damage: i32::from(e.hp) * 3 / 2,
+            damage,
             target_hp: e.hp,
             next_turn,
             pass: if def.bombard > 0 {
@@ -157,26 +160,33 @@ fn offers(
             },
         })
     };
+    if !plans.targeted(u.id, e) {
+        return;
+    }
     if plunder {
-        let embarked = if u.plot == e.plot {
-            u.embarked
-        } else {
-            let Some(a) = q.arrival(e.plot) else { return };
-            a.embarked
-        };
-        if !embarked || def.flags.fights_embarked {
-            add(e.plot, None, false)
+        if plans
+            .stops(u.id)
+            .iter()
+            .any(|a| a.plot == e.plot && a.turn == 0 && (!a.embarked || def.flags.fights_embarked))
+        {
+            add(e.plot, None, false, 0);
         }
         return;
     }
-    for p in q.occupation_positions(u.id, e.plot) {
-        if p.plot != u.plot && (guard(v, ops, u) || !p.next_turn && u.has_moved)
-            || p.occupant
-                .is_some_and(|id| !volley::same_controller(v, ops, u.id, id))
+    for p in plans
+        .entries(u.id)
+        .iter()
+        .filter(|p| p.target == e.id && p.turn <= 2)
+    {
+        let Some(occupant) = volley::occupant(v, targets, u, p.origin) else {
+            continue;
+        };
+        if p.origin != u.plot && (guard(v, ops, u) || p.turn == 1 && u.has_moved)
+            || occupant.is_some_and(|id| !volley::same_controller(v, ops, u.id, id))
         {
             continue;
         }
-        add(p.plot, p.occupant, p.next_turn);
+        add(p.origin, occupant, p.turn > 1, p.damage);
     }
 }
 
@@ -199,12 +209,10 @@ impl Group {
 }
 
 impl MinorSeat {
-    // Complete a unit's entire recruitment and offer pass before changing
-    // sources. Only the current source's reach survives in SpatialQueries.
     fn occupation_groups(
         &self,
         v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
+        targets: &Targets,
         candidates: &[&c6_view::VisibleUnit],
         count: usize,
         plunder: bool,
@@ -212,7 +220,7 @@ impl MinorSeat {
         let mut groups: Vec<_> = (0..count).map(|_| Group::default()).collect();
         let mut options = Vec::new();
         let mut joined = Vec::new();
-        let turns = if plunder { 1 } else { 2 };
+        let plans = &self.activation.battle.plans;
         for (id, u) in v.units_in_slot_order() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -252,40 +260,29 @@ impl MinorSeat {
             // FindUnitsInStrikingDistance uses the planner's one-turn
             // reach for plunder, regardless of the distance to the camp.
             let allowed = |plot| plunder || home.is_none_or(|p| v.distance(p, plot) <= 4);
-            let range = if plunder { 0 } else { weapon_range(v, u) };
-            let mut bound = None;
             joined.clear();
-            let Some(mut plan) = q.prepare_reach(id, turns) else {
-                continue;
-            };
             for (i, e) in candidates[..count].iter().enumerate() {
-                let gap = v.distance(u.plot, e.plot).abs_diff(range);
-                if !allowed(e.plot) {
-                    continue;
-                }
-                if gap != 0 {
-                    if gap > *bound.get_or_insert_with(|| plan.bound()) {
-                        continue;
+                if allowed(e.plot)
+                    && if plunder {
+                        plans.targeted(id, e) && plans.reaches(id, e.plot, 1)
+                    } else {
+                        plans.recruits(v, u, e)
                     }
-                    let q = plan.reach();
-                    if !support::reachable(v, q, e.plot, range, !plunder && def.ranged != 0) {
-                        continue;
-                    }
+                {
+                    joined.push(i);
                 }
-                joined.push(i);
             }
             if joined.is_empty() {
                 continue;
             }
-            // Finish probing arrivals before positions close the index.
-            // The weapon ring can admit a responder to a different target.
             let start = options.len();
             let pair = (u, role.and_then(|o| o.key()));
             if plunder {
                 for &i in &joined {
                     offers(
                         v,
-                        q,
+                        plans,
+                        targets,
                         &self.operations,
                         pair,
                         candidates[i],
@@ -294,15 +291,22 @@ impl MinorSeat {
                     );
                 }
             } else {
-                let bound = bound.unwrap_or_else(|| q.step_bound(id, turns));
                 for e in candidates {
                     if allowed(e.plot)
-                        && v.distance(u.plot, e.plot) <= bound
                         && joined
                             .iter()
                             .any(|&i| v.distance(candidates[i].plot, e.plot) < 6)
                     {
-                        offers(v, q, &self.operations, pair, e, false, &mut options);
+                        offers(
+                            v,
+                            plans,
+                            targets,
+                            &self.operations,
+                            pair,
+                            e,
+                            false,
+                            &mut options,
+                        );
                     }
                 }
             }
@@ -323,14 +327,16 @@ impl MinorSeat {
             let id = order.unit;
             let Some(u) = v.own_unit(id) else { continue };
             if !self.activation.available(id)
+                || pending::Formation::current(v, id) != Some(order.formation)
                 || u.plot != order.start
                 || u.movement.is_zero()
                 || TacticalOrder::for_unit(v, &self.operations, id).and_then(|o| o.key())
                     != order.mission
-                || !targets
-                    .enemies
-                    .iter()
-                    .any(|e| e.id == order.target && e.plot == order.plot)
+                || !targets.enemies.iter().any(|e| {
+                    e.id == order.target
+                        && e.plot == order.plot
+                        && self.activation.battle.plans.targeted(id, e)
+                })
             {
                 continue;
             }
@@ -435,7 +441,7 @@ impl MinorSeat {
         if count == 0 {
             return None;
         }
-        let (groups, options) = self.occupation_groups(v, q, &candidates, count, plunder);
+        let (groups, options) = self.occupation_groups(v, targets, &candidates, count, plunder);
         for (first, group) in candidates.iter().zip(groups) {
             let mut choices = Vec::new();
             for span in group.sources {
@@ -456,13 +462,19 @@ impl MinorSeat {
             // Restore target-first assignment order, preserving the
             // responder and parent order inside every plot.
             choices.sort_by_key(|c| c.order.plot.index());
-            let mut selected = volley::assign_positions(
-                choices,
-                |c| c.order.unit,
-                |c| c.order.destination,
-                |c| c.order.plot,
-                OptionAtPlot::gain,
-            );
+            // ExecutePlunder takes the first responder directly. Only the
+            // religious pass submits bids to PlanCombatMoves.
+            let mut selected = if plunder {
+                choices
+            } else {
+                volley::assign_positions(
+                    choices,
+                    |c| c.order.unit,
+                    |c| c.order.destination,
+                    |c| c.order.plot,
+                    OptionAtPlot::gain,
+                )
+            };
             selected.sort_by_key(|c| {
                 (
                     v.distance(c.order.start, c.order.destination),

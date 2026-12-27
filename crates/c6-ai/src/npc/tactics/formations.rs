@@ -54,11 +54,7 @@ impl MinorSeat {
         v.own_unit(id).is_some() && crate::npc::NpcOperation::defender(&self.operations, id)
     }
 
-    pub(super) fn support(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-    ) -> Option<Command> {
+    pub(super) fn support(&mut self, v: &PlayerView<'_>) -> Option<Command> {
         if self.activation.formations.orders.is_none() {
             let mut orders = Vec::new();
             let mut settlers = Vec::new();
@@ -86,13 +82,16 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                let reach = q.reach(id, 2);
+                let plans = &self.activation.battle.plans;
+                if plans.stops(id).is_empty() {
+                    continue;
+                }
                 let mut best = None;
                 let mut best_strength = 0;
                 let mut best_distance = 0;
                 let mut consider = |other: &Unit, strength: i32| {
                     let plot = other.plot;
-                    if plot == u.plot || reach.iter().any(|a| a.plot == plot && a.can_stop) {
+                    if plans.reaches(id, plot, 2) {
                         if best.is_some() && strength <= best_strength {
                             return;
                         }

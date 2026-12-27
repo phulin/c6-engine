@@ -205,7 +205,19 @@ impl MinorSeat {
                     break;
                 }
                 let coastal = order == Objective::Coastal;
-                let (command, pending) = if coastal && v.distance(u.plot, p) == 1 {
+                let plans = &self.activation.battle.plans;
+                let to = if coastal {
+                    let Some(to) = plans.ring(v, u, p, 1, false) else {
+                        continue;
+                    };
+                    to
+                } else {
+                    if !plans.reaches(unit, p, 1) {
+                        continue;
+                    }
+                    p
+                };
+                let (command, pending) = if coastal && u.plot == to {
                     if !v.iter_coastal_raid_targets(unit).any(|t| t == p) {
                         continue;
                     }
@@ -220,33 +232,9 @@ impl MinorSeat {
                     (Command::Combat(CombatOrder::Pillage { unit }), None)
                 } else {
                     let q = plan.reach();
-                    let to = if coastal {
-                        // CanReach picks the first water stop in search
-                        // order, independent of the direction enumeration.
-                        let Some((_, to)) = v
-                            .neighbors(p)
-                            .into_iter()
-                            .filter(|to| to.is_some())
-                            .filter_map(|to| {
-                                let rank = q.arrival_index(to)?;
-                                v.remembered_plot(to)
-                                    .is_some_and(|m| m.terrain.is_water())
-                                    .then_some((rank, to))
-                            })
-                            .min_by_key(|&(rank, _)| rank)
-                        else {
-                            continue;
-                        };
-                        if !q.can_begin_path(to) {
-                            continue;
-                        }
-                        to
-                    } else {
-                        if !q.arrival(p).is_some_and(|a| a.can_stop && a.turn == 0) {
-                            continue;
-                        }
-                        p
-                    };
+                    if !q.can_begin_path(to) {
+                        continue;
+                    }
                     let Some(cmd) = plan
                         .take_path_to(to)
                         .and_then(|path| super::super::movement(v, u, path))
@@ -364,7 +352,9 @@ impl MinorSeat {
                 {
                     continue;
                 }
-                if !q.planner_can_reach(id, e.plot, 2, 0, false) {
+                if !self.activation.battle.plans.targeted(id, e)
+                    || !self.activation.battle.plans.reaches(id, e.plot, 2)
+                {
                     continue;
                 }
                 // PlotCivilianAttackMoves requests the target with 0x10.

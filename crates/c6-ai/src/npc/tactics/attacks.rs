@@ -83,13 +83,6 @@ enum Priority {
     Improve,
 }
 
-pub(super) fn low_priority(v: &PlayerView<'_>, targets: &Targets, id: UnitId) -> bool {
-    v.visible_threat(id).is_some_and(|t| {
-        (!support::is_support(v, t.unit.kind) || targets.support.iter().any(|e| e.id == id))
-            && priority(v, targets, t) == Priority::Low
-    })
-}
-
 fn near_site(v: &PlayerView<'_>, t: VisibleThreat, p: PlotId) -> bool {
     let barb = v.player().kind == PlayerKind::Barbarian;
     let enemy = t.unit;

@@ -121,6 +121,9 @@ impl NpcDriver {
             seat.review_retaliation(v);
             seat.update_incidents(v, incidents.unwrap());
         }
+        if !opening {
+            seat.retain_planners(v);
+        }
         if !opening && seat.war_started(v) {
             seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
             seat.find_battle_lines(v, &mut self.targets, scratch);

@@ -191,3 +191,29 @@ fn controlled_parents_cannot_continue_to_a_civilian_or_empty_stop() {
             .is_empty()
     );
 }
+
+#[test]
+fn civilian_recruitment_uses_railroad_reach_even_outside_the_attack_horizon() {
+    let i = stock_rules().1;
+    let (mut s, (unit, target)) = scenario(BARBS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        for x in 5..=10 {
+            w.set_route(plot(x), c6_core::RouteTier::Railroad);
+        }
+        w.set_active_player(C);
+        spawn(w, C, i.builder, 9);
+        (spawn(w, C, i.warrior, 5), spawn(w, A, i.builder, 10))
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = npc_order(&s, &mut ai);
+    assert_eq!(
+        cmd,
+        Command::Movement(MovementOrder::AttackMove {
+            unit,
+            destination: plot(10)
+        })
+    );
+    s.execute(C, cmd).unwrap();
+    assert!(s.state().units().get(target).is_none());
+}

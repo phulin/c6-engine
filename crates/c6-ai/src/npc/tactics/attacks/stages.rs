@@ -143,14 +143,14 @@ impl MinorSeat {
                     &self.activation.done,
                     None,
                 ),
-                Opening::Support => self.support(v, q),
+                Opening::Support => self.support(v),
             };
             if cmd.is_some() {
                 return cmd;
             }
         }
 
-        let field = self.collect_field(v, targets, q);
+        let field = self.collect_field(v, targets);
         for &stage in stages.contests {
             if !stage.precedes(field.priority) {
                 continue;
@@ -285,12 +285,7 @@ impl Field {
 }
 
 impl MinorSeat {
-    fn collect_field(
-        &self,
-        v: &PlayerView<'_>,
-        targets: &mut Targets,
-        q: &mut SpatialQueries<'_>,
-    ) -> Field {
+    fn collect_field(&self, v: &PlayerView<'_>, targets: &mut Targets) -> Field {
         let minor = v.player().kind == PlayerKind::CityState;
         let mut field = Field::default();
         for (id, u) in v.units_in_slot_order() {
@@ -345,7 +340,7 @@ impl MinorSeat {
                 field.consider(id, Priority::Formation, || field::merge(v, u, self));
             }
             let prior = field.priority;
-            self.collect_source(v, targets, q, u, order, &mut field);
+            self.collect_source(v, targets, u, order, &mut field);
             if minor {
                 // Admission follows the complete responder list. Keep
                 // deferred promotions and formations until that review.
@@ -373,7 +368,6 @@ impl MinorSeat {
         &self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
-        q: &mut SpatialQueries<'_>,
         u: &Unit,
         order: Option<&TacticalOrder<'_>>,
         field: &mut Field,
@@ -388,7 +382,15 @@ impl MinorSeat {
         } = field;
         let start = shots.len();
         if !targets.support.is_empty() && self.activation.can_reposition() {
-            support::collect(v, targets, q, u, &self.operations, shots, priority);
+            support::collect(
+                v,
+                targets,
+                &self.activation.battle.plans,
+                u,
+                &self.operations,
+                shots,
+                priority,
+            );
         }
         // XP2 plans turn-one movement only for sources that have not
         // moved. Scouts, home garrisons and aircraft never reposition here.

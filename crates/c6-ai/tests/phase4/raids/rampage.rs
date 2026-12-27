@@ -244,3 +244,46 @@ fn survivors_move_to_exposed_targets_then_plunder_or_condemn_after_restore() {
         assert!(sim.state().trade_routes().is_empty());
     }
 }
+
+#[test]
+fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
+    let ids = stock_rules().1;
+    let (mut sim, (victim, scout, archer)) = scenario(PLAYERS, |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let (tribe, scout) = camp(w, 10, 11);
+        let archer = spawn(w, C, ids.archer, 12);
+        w.edit_unit(archer, |u| u.tribe = Some(tribe));
+        (spawn(w, A, ids.warrior, 9), scout, archer)
+    });
+    let mut sim = clear(&mut sim, victim);
+    let mut ai = NpcDriver::new();
+    let first = choose(&sim, &mut ai);
+    assert_eq!(
+        first,
+        Command::Combat(CombatOrder::Attack {
+            attacker: scout,
+            mode: AttackMode::Melee,
+            plot: plot(10)
+        })
+    );
+    sim.execute(C, first).unwrap();
+    let shot = Command::Combat(CombatOrder::Attack {
+        attacker: archer,
+        mode: AttackMode::Ranged,
+        plot: plot(10),
+    });
+    let mut saved = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = saved.world_mut(&mut log);
+    w.remove_unit(victim);
+    spawn(&mut w, A, ids.warrior, 10);
+    let replacement = Simulator::from_snapshot(saved);
+    replacement.validate(C, &shot).unwrap();
+    let mut cold = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    assert_ne!(choose(&replacement, &mut cold), shot);
+    assert_eq!(choose(&sim, &mut ai), shot);
+    sim.execute(C, shot).unwrap();
+}

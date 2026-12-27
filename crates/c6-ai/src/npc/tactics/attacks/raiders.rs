@@ -94,7 +94,7 @@ pub(super) fn entries(
                 target_plot: e.plot,
                 target_hp: e.hp,
                 mode: AttackMode::Melee,
-                damage: if civilian { 150 } else { i32::from(e.hp) },
+                damage: pos.damage,
                 barbarian: false,
                 priority: if civilian {
                     Priority::BarbarianCapture

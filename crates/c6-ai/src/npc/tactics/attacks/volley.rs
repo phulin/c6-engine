@@ -325,7 +325,7 @@ impl Recruitment {
                 {
                     continue;
                 }
-                if !plans.recruits(u.id, e.id, e.plot) {
+                if !plans.recruits(v, u, e) {
                     continue;
                 }
                 self.0.push((u.id, e.plot));
@@ -586,6 +586,7 @@ impl Volley {
             {
                 let def = v.rules().unit(u.kind);
                 if def.melee > def.ranged
+                    && battle.plans.reaches(u.id, aim.target, 1)
                     && v.can_attack(u.id, AttackMode::Melee, aim.target)
                     && v.visible_target(AttackMode::Melee, aim.target) == Some(aim.defender)
                 {

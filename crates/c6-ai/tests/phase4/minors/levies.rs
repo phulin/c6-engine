@@ -244,3 +244,63 @@ fn levy_moves_to_valid_ground_and_provider_defeat_removes_replacements() {
     assert!(state.players().get(C).unwrap().units.is_empty());
     assert!(state.diplomacy().levies().is_empty());
 }
+
+#[test]
+fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
+    use c6_ai::NpcDriver;
+    let ids = stock_rules().1;
+    let (mut sim, old) = setup(|w, _, _| {
+        w.set_active_player(C);
+        spawn(w, C, ids.warrior, 13);
+        spawn(w, C, ids.archer, 9)
+    });
+    let mut ai = NpcDriver::new();
+    let first = npc_order(&sim, &mut ai);
+    assert_ne!(first, Command::EndTurn);
+    sim.execute(C, first).unwrap();
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).set_active_player(A);
+    let mut major = Simulator::from_snapshot(state);
+    major.execute(A, borrow()).unwrap();
+    let mut state = major.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(B, C);
+    w.add_envoys(B, C, 4);
+    levy::settle(&mut w);
+    let returned = w
+        .state()
+        .players()
+        .get(C)
+        .unwrap()
+        .units
+        .iter()
+        .copied()
+        .find(|id| w.state().units().get(*id).unwrap().kind == ids.archer)
+        .unwrap();
+    assert_ne!(old, returned);
+    w.set_active_player(C);
+    w.set_war(A, C, true);
+    let target = spawn(&mut w, A, ids.warrior, 7);
+    w.edit_unit(target, |u| u.hp = 1);
+    // Isolate ownership from the normal post-levy exhaustion.
+    w.edit_unit(returned, |u| {
+        u.movement = MovementPoints::from_whole(2);
+        u.movement_start = u.movement;
+        u.acted_this_turn = false;
+        u.has_moved = false;
+        u.attacks_remaining = 1;
+    });
+    let mut runtime = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut runtime);
+    let mut sim = Simulator::from_snapshot(state);
+    let attack = Command::Combat(CombatOrder::Attack {
+        attacker: returned,
+        mode: AttackMode::Ranged,
+        plot: plot(7),
+    });
+    sim.validate(C, &attack).unwrap();
+    let commands =
+        super::homeland_recruitment::replay(&mut sim, &mut ai, C, c6_core::Rng::from_seed(12));
+    assert!(!commands.contains(&attack), "{commands:?}");
+}

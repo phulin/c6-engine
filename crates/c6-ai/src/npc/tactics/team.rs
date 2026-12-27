@@ -60,6 +60,9 @@ impl BattleLines {
     }
 }
 impl MinorSeat {
+    pub(in crate::npc) fn retain_planners(&mut self, v: &PlayerView<'_>) {
+        self.activation.battle.plans.retain_sources(v);
+    }
     pub(in crate::npc) fn deactivate_planners(&mut self) {
         self.activation.battle.plans = Default::default();
     }

@@ -340,7 +340,7 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
 }
 
 #[test]
-fn travel_review_finds_a_new_civilian_mine_or_vacated_stop_for_a_different_unit() {
+fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
     let ids = stock_rules().1;
     for (site_x, civilian) in [(9, true), (9, false), (12, false)] {
         let (mut sim, (scout, horse)) = scenario(PLAYERS, |w| {
@@ -399,13 +399,18 @@ fn travel_review_finds_a_new_civilian_mine_or_vacated_stop_for_a_different_unit(
         assert_eq!(rng, other_rng);
         assert_eq!(driver.state(), cold.state());
         if civilian {
+            // RevealedPlot updates district knowledge. This sighting cannot
+            // add a civilian to the activation's PlotCivilianAttackMoves.
             assert_eq!(
                 reaction,
-                Command::Movement(MovementOrder::AttackMove {
-                    unit: horse,
-                    destination: plot(site_x)
+                Command::Movement(MovementOrder::MoveUnit {
+                    unit: scout,
+                    to: plot(10)
                 })
             );
+            sim.execute(C, reaction).unwrap();
+            assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(13));
+            continue;
         } else {
             assert!(
                 matches!(reaction,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==horse),

@@ -277,12 +277,24 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
             );
             continue;
         };
+        // The planner includes the route through the occupied camp. The
+        // archer can reach the first missionary on turn two with moves
+        // left. Once assigned, the covered target is worth 100 + 150/2,
+        // more than the adjacent missionary's 150. Execution routes around
+        // the stationary blocker before the guard condemns the target.
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(
+            v.spatial_queries()
+                .planning_reach(field)
+                .iter()
+                .any(|a| a.plot == plot(9) && a.turn == 1 && !a.remaining.is_zero())
+        );
         for expected in [
-            Command::Movement(MovementOrder::MoveUnit {
+            Command::Movement(MovementOrder::MoveVia {
                 unit: field,
-                to: plot(13),
+                via: vec![PlotId::new(108)],
+                destination: PlotId::new(107),
             }),
-            Command::Combat(CombatOrder::CondemnHeretic { unit: field }),
             Command::Movement(MovementOrder::MoveUnit {
                 unit: guard,
                 to: plot(9),
@@ -619,5 +631,74 @@ fn flanking_responders_keep_roster_order_and_live_target_identity() {
         );
         assert_eq!(npc_order(&sim, &mut resume(&ai)), expected);
         sim.execute(C, expected).unwrap();
+    }
+}
+
+#[test]
+fn occupation_and_support_bids_belong_to_the_original_pair_across_capture_and_restore() {
+    let ids = stock_rules().1;
+    for kind in [ids.missionary, ids.battering_ram] {
+        let (mut sim, (captor, unit, target)) = scenario(BARBS, |w| {
+            let home = found(w, A, 2);
+            found(w, B, 21);
+            spawn(w, A, ids.builder, 6);
+            let captor = spawn(w, C, ids.warrior, 7);
+            let unit = spawn(w, C, ids.warrior, 14);
+            let target = spawn(w, A, kind, 13);
+            if kind == ids.missionary {
+                let faith = crate::layers::religion(w, A, home);
+                w.edit_unit(target, |u| u.religion = Some(faith));
+            }
+            w.set_active_player(C);
+            (captor, unit, target)
+        });
+        let mut ai = NpcDriver::new();
+        let first = npc_order(&sim, &mut ai);
+        assert_eq!(
+            first,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: captor,
+                to: plot(6)
+            })
+        );
+        sim.execute(C, first).unwrap();
+        let release = npc_order(&sim, &mut ai);
+        assert!(matches!(
+            release,
+            Command::Raid(RaidOrder::EndEscort { .. })
+        ));
+        sim.execute(C, release).unwrap();
+        for replace in [None, Some(unit), Some(target)] {
+            let mut state = sim.snapshot();
+            let mut log = DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            let mut actor = unit;
+            if let Some(old) = replace {
+                let u = w.remove_unit(old).unwrap();
+                let new = spawn(&mut w, u.owner, u.kind, if old == unit { 14 } else { 13 });
+                w.edit_unit(new, |n| n.religion = u.religion);
+                if old == unit {
+                    actor = new;
+                }
+            }
+            let mut live = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let entry = Command::Movement(MovementOrder::MoveUnit {
+                unit: actor,
+                to: plot(13),
+            });
+            live.validate(C, &entry).unwrap();
+            let mut cold = resume(&ai);
+            let cmd = npc_order(&live, &mut cold);
+            assert_eq!(
+                cmd == entry,
+                replace.is_none(),
+                "{kind:?} {replace:?} {cmd:?}"
+            );
+            live.execute(C, cmd).unwrap();
+        }
+        assert_eq!(
+            npc_order(&sim, &mut ai),
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(13) })
+        );
     }
 }

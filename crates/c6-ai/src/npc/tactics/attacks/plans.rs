@@ -4,12 +4,31 @@
 use super::*;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(in crate::npc::tactics) struct Plans(Vec<Source>);
+pub(in crate::npc::tactics) struct Plans {
+    sources: Vec<Source>,
+    // FindUnitsInStrikingDistance and FindNearbyTarget iterate the player's
+    // target list. Roads can extend reach beyond SetupTargets' combat radius.
+    targets: Vec<Observed>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Observed {
+    id: UnitId,
+    owner: PlayerId,
+    plot: PlotId,
+    priority: Option<Priority>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Source {
     id: UnitId,
-    recruits: Vec<(UnitId, PlotId)>,
+    kind: c6_core::UnitKind,
+    stops: Vec<Stop>,
+    occupations: Vec<Entry>,
+    rampage: Vec<rampage::Target>,
+    // Initialize resets this bit. Reinitialize on war reruns simulations
+    // without clearing a previously observed strict overkill.
+    potential_kill: bool,
     attacks: Vec<Prediction>,
 }
 
@@ -62,19 +81,100 @@ impl Prediction {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc::tactics) struct Stop {
+    pub plot: PlotId,
+    pub turn: u32,
+    pub moves: bool,
+    pub embarked: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Entry {
+    pub target: UnitId,
+    pub origin: PlotId,
+    pub turn: u32,
+    pub damage: i32,
+}
+
 impl Plans {
     pub(super) fn attacks(&self, id: UnitId) -> &[Prediction] {
-        self.0
+        self.sources
             .iter()
             .find(|s| s.id == id)
             .map_or(&[], |s| s.attacks.as_slice())
     }
 
-    pub(super) fn recruits(&self, id: UnitId, target: UnitId, plot: PlotId) -> bool {
-        self.0
+    fn source(&self, id: UnitId) -> Option<&Source> {
+        self.sources.iter().find(|s| s.id == id)
+    }
+
+    pub(in crate::npc::tactics) fn retain_sources(&mut self, v: &PlayerView<'_>) {
+        self.sources
+            .retain(|s| v.own_unit(s.id).is_some_and(|u| u.kind == s.kind));
+    }
+
+    pub(in crate::npc::tactics) fn has_kill(&self, id: UnitId) -> bool {
+        self.source(id).is_some_and(|s| s.potential_kill)
+    }
+    pub(in crate::npc::tactics) fn stops(&self, id: UnitId) -> &[Stop] {
+        self.source(id).map_or(&[], |s| &s.stops)
+    }
+    pub(in crate::npc::tactics) fn rampage(&self, id: UnitId) -> &[rampage::Target] {
+        self.source(id).map_or(&[], |s| &s.rampage)
+    }
+    pub(super) fn entries(&self, id: UnitId) -> &[Entry] {
+        self.source(id).map_or(&[], |s| &s.occupations)
+    }
+    fn observed(&self, e: &c6_view::VisibleUnit) -> Option<&Observed> {
+        self.targets
             .iter()
-            .find(|s| s.id == id)
-            .is_some_and(|s| s.recruits.contains(&(target, plot)))
+            .find(|t| t.id == e.id && t.owner == e.owner && t.plot == e.plot)
+    }
+    pub(in crate::npc::tactics) fn targeted(&self, id: UnitId, e: &c6_view::VisibleUnit) -> bool {
+        self.source(id).is_some() && self.observed(e).is_some()
+    }
+    pub(super) fn tier(&self, e: &c6_view::VisibleUnit) -> Option<Priority> {
+        self.observed(e)?.priority
+    }
+    pub(in crate::npc::tactics) fn low_priority(&self, e: &c6_view::VisibleUnit) -> bool {
+        self.tier(e) == Some(Priority::Low)
+    }
+    pub(in crate::npc::tactics) fn reaches(&self, id: UnitId, p: PlotId, turns: u32) -> bool {
+        self.stops(id).iter().any(|a| a.plot == p && a.turn < turns)
+    }
+    // CanReach tests formation occupancy at recruitment, only for a ring.
+    pub(super) fn recruits(&self, v: &PlayerView<'_>, u: &Unit, e: &c6_view::VisibleUnit) -> bool {
+        if !self.targeted(u.id, e) {
+            return false;
+        }
+        let range = occupation::weapon_range(v, u);
+        self.ring(v, u, e.plot, range, v.rules().unit(u.kind).ranged != 0)
+            .is_some()
+    }
+    pub(super) fn ring(
+        &self,
+        v: &PlayerView<'_>,
+        u: &Unit,
+        target: PlotId,
+        range: u32,
+        needs_moves: bool,
+    ) -> Option<PlotId> {
+        let d = v.rules().unit(u.kind);
+        self.stops(u.id)
+            .iter()
+            .find(|a| {
+                a.turn < 2
+                    && (!needs_moves || a.moves)
+                    && v.distance(a.plot, target) == range
+                    && (range == 0
+                        || a.plot == u.plot
+                        || !v.owned_units().any(|(_, other)| {
+                            other.plot == a.plot
+                                && v.rules().unit(other.kind).formation == d.formation
+                        }))
+            })
+            .map(|a| a.plot)
     }
 
     pub(in crate::npc::tactics) fn prepare(
@@ -86,67 +186,111 @@ impl Plans {
         sites: &[PlotId],
     ) {
         if opening {
-            self.0 = v
+            self.sources = v
                 .owned_units()
                 .filter(|(_, u)| {
                     let d = v.rules().unit(u.kind);
-                    d.is_combat() && d.domain != Domain::Air
+                    (d.is_combat() || d.formation == c6_rules::FormationClass::Support)
+                        && d.domain != Domain::Air
                 })
-                .map(|(id, _)| Source {
+                .map(|(id, u)| Source {
                     id,
-                    recruits: Vec::new(),
+                    kind: u.kind,
+                    stops: Vec::new(),
+                    occupations: Vec::new(),
+                    rampage: Vec::new(),
+                    potential_kill: false,
                     attacks: Vec::new(),
                 })
                 .collect();
         }
+        self.targets.clear();
+        for e in &targets.enemies {
+            let d = v.rules().unit(e.kind);
+            let tier = if d.on_primary_layer() {
+                if d.is_combat() {
+                    if v.visible_field_target(e.plot) != Some(CombatTarget::Unit(e.id)) {
+                        continue;
+                    }
+                } else if !targets.single_primary_target(v, e) {
+                    continue;
+                }
+                v.visible_threat(e.id).map(|t| priority(v, targets, t))
+            } else if v
+                .visible_occupation_target(e.id)
+                .is_some_and(|act| occupation::exposed(v, targets, e.plot, act))
+            {
+                None
+            } else {
+                continue;
+            };
+            self.targets.push(Observed {
+                id: e.id,
+                owner: e.owner,
+                plot: e.plot,
+                priority: tier,
+            });
+        }
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        for source in &mut self.0 {
+        for source in &mut self.sources {
             source.attacks.clear();
-            source.recruits.clear();
+            source.occupations.clear();
+            source.stops.clear();
+            source.rampage.clear();
             let Some(u) = v.own_unit(source.id) else {
                 continue;
             };
             let def = v.rules().unit(u.kind);
+            source
+                .stops
+                .extend(q.planning_reach(u.id).iter().map(|a| Stop {
+                    plot: a.plot,
+                    turn: a.turn,
+                    moves: !a.remaining.is_zero(),
+                    embarked: a.embarked,
+                }));
+            if !def.is_combat() {
+                continue;
+            }
             let range = occupation::weapon_range(v, u);
             let radius = 2 * (v.movement_allowance(u.id).unwrap().q8() / 256) + range;
             for e in &targets.enemies {
                 let d = v.rules().unit(e.kind);
-                if !d.on_primary_layer() {
-                    continue;
-                }
-                if (d.is_combat() || support::is_support(v, e.kind))
-                    && q.planner_can_reach(u.id, e.plot, 2, range, def.ranged != 0)
-                {
-                    source.recruits.push((e.id, e.plot));
-                }
                 if v.distance(u.plot, e.plot) > radius {
                     continue;
                 }
-                if !d.is_combat() {
-                    if targets.single_primary_target(v, e) {
-                        for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
-                            source.attacks.push(Prediction {
-                                target: CombatTarget::Unit(e.id),
-                                target_plot: e.plot,
-                                mode: AttackMode::Melee,
-                                origin: p.plot,
-                                turn: p.turn,
-                                damage: 150,
-                                kills: true,
-                                self_damage: 0,
-                                reply: 0,
-                                reply_cost: 0,
-                                priority: Some(Priority::Capture),
-                            });
-                        }
+                let Some(target) = self.targets.iter().find(|t| t.id == e.id) else {
+                    continue;
+                };
+                if !d.on_primary_layer() {
+                    source.entry(v, &mut q, u, e, i32::from(e.hp) * 3 / 2);
+                } else if !d.is_combat() {
+                    if support::is_support(v, e.kind) {
+                        source.entry(v, &mut q, u, e, i32::from(e.hp));
                     }
-                    continue;
-                }
-                if v.visible_field_target(e.plot) != Some(CombatTarget::Unit(e.id)) {
-                    continue;
-                }
-                if let Some(t) = v.visible_threat(e.id) {
-                    source.project(v, &mut q, u, e.plot, Some(priority(v, targets, t)));
+                    for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
+                        let damage = if support::is_support(v, e.kind) {
+                            i32::from(e.hp)
+                        } else {
+                            150
+                        };
+                        source.potential_kill |= damage > i32::from(e.hp);
+                        source.attacks.push(Prediction {
+                            target: CombatTarget::Unit(e.id),
+                            target_plot: e.plot,
+                            mode: AttackMode::Melee,
+                            origin: p.plot,
+                            turn: p.turn,
+                            damage,
+                            kills: true,
+                            self_damage: 0,
+                            reply: 0,
+                            reply_cost: 0,
+                            priority: Some(Priority::Capture),
+                        });
+                    }
+                } else if let Some(tier) = target.priority {
+                    source.project(v, &mut q, u, e.plot, Some(tier));
                 }
             }
             for &plot in sites {
@@ -154,11 +298,63 @@ impl Plans {
                     source.project(v, &mut q, u, plot, None);
                 }
             }
+            if u.tribe.is_some() {
+                source.rampage = rampage::collect(v, targets, u, radius, |plot| {
+                    source.attacks.iter().any(|a| a.target_plot == plot)
+                        || source.occupations.iter().any(|a| {
+                            self.targets
+                                .iter()
+                                .any(|t| t.id == a.target && t.plot == plot)
+                        })
+                });
+            }
         }
         *scratch = q.into_scratch(None);
     }
 }
 impl Source {
+    fn entry(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        u: &Unit,
+        e: &c6_view::VisibleUnit,
+        damage: i32,
+    ) {
+        let before = self.occupations.len();
+        let def = v.rules().unit(u.kind);
+        if def.range > 0 || e.plot == u.plot {
+            if let Some(a) = self
+                .stops
+                .iter()
+                .find(|a| a.plot == e.plot && (!a.embarked || def.flags.fights_embarked))
+            {
+                let delay = a.plot != u.plot && (!a.moves || !v.can_attack_after_moving(u.id));
+                self.occupations.push(Entry {
+                    target: e.id,
+                    origin: a.plot,
+                    turn: a.turn + 1 + u32::from(delay),
+                    damage,
+                });
+            }
+        } else {
+            for p in q.candidate_positions(u.id, AttackMode::Melee, e.plot, true) {
+                if !self.occupations[before..]
+                    .iter()
+                    .any(|x| x.origin == p.plot)
+                {
+                    self.occupations.push(Entry {
+                        target: e.id,
+                        origin: p.plot,
+                        turn: p.turn,
+                        damage,
+                    });
+                }
+            }
+        }
+        self.potential_kill |= self.occupations.len() > before && damage > i32::from(e.hp);
+    }
+
     fn project(
         &mut self,
         v: &PlayerView<'_>,
@@ -183,6 +379,7 @@ impl Source {
             }
             for p in positions {
                 if let Some(prediction) = Prediction::simulate(v, u, a, p.plot, p.turn, priority) {
+                    self.potential_kill |= prediction.damage > i32::from(a.target_hp);
                     self.attacks.push(prediction);
                 }
             }

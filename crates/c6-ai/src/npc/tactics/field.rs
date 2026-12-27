@@ -38,10 +38,7 @@ impl MinorSeat {
             {
                 true
             } else if u.hp < Unit::MAX_HP {
-                if u.hp * 2 > Unit::MAX_HP
-                    || v.iter_attacks_matching(unit, |_| true)
-                        .any(|a| a.forecast.defender_damage > i32::from(a.target_hp))
-                {
+                if u.hp * 2 > Unit::MAX_HP || self.activation.battle.plans.has_kill(unit) {
                     continue;
                 }
                 true
@@ -148,12 +145,7 @@ impl MinorSeat {
 
     /// Chase follows healing but precedes every wander draw. Execute one
     /// order at a time so the next recruit sees the new stacking situation.
-    pub(super) fn chase(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-        targets: &mut Targets,
-    ) -> Option<Command> {
+    pub(super) fn chase(&mut self, v: &PlayerView<'_>, targets: &mut Targets) -> Option<Command> {
         if targets.enemies.is_empty() || v.player().kind == PlayerKind::FreeCities {
             return None;
         }
@@ -175,7 +167,7 @@ impl MinorSeat {
                 None => {}
                 _ => continue,
             }
-            let Some(to) = chase_destination(v, q, u, targets) else {
+            let Some(to) = chase_destination(v, &self.activation.battle.plans, u, targets) else {
                 continue;
             };
             self.activation.done.push(id);
@@ -207,7 +199,7 @@ impl MinorSeat {
 
 fn chase_destination(
     v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
+    plans: &attacks::Plans,
     u: &Unit,
     targets: &Targets,
 ) -> Option<PlotId> {
@@ -217,16 +209,17 @@ fn chase_destination(
     for enemy in &targets.enemies {
         let plot = enemy.plot;
         let distance = v.distance(u.plot, plot);
-        if distance >= 8
+        if !plans.targeted(u.id, enemy)
+            || distance >= 8
             || best.is_some_and(|old: PlotId| old.index() >= plot.index())
-            || !attacks::low_priority(v, targets, enemy.id)
+            || !plans.low_priority(enemy)
         {
             continue;
         }
         if distance == 0 {
             return Some(u.plot);
         }
-        if q.can_reach_defender(u.id, plot, 2) {
+        if plans.reaches(u.id, plot, 2) {
             best = Some(plot);
         }
     }
@@ -240,9 +233,10 @@ fn chase_destination(
     if v.distance(u.plot, goal) <= range {
         return Some(u.plot);
     }
-    q.planning_reach(u.id)
+    plans
+        .stops(u.id)
         .iter()
-        .find(|a| a.can_stop && a.turn == 0 && v.distance(a.plot, goal) <= range)
+        .find(|a| a.turn == 0 && v.distance(a.plot, goal) <= range)
         .map(|a| a.plot)
 }
 
