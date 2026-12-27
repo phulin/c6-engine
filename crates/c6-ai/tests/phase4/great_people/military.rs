@@ -379,18 +379,28 @@ fn local_loyalty_harbor_trade_and_air_capacity_apply_only_at_the_host() {
         sim.state().cities().get(c).unwrap().incoming_trade_bonuses,
         1
     );
-    let (mut sim, _, gp) = setup("marina_raskova", Some(Role::Aerodrome), |w, _| {
+    let (mut sim, host, gp) = setup("marina_raskova", Some(Role::Aerodrome), |w, _| {
         let base = Base::Aerodrome(w.state().board().district(plot(3)).unwrap());
-        for _ in 0..4 {
+        // This field has neither a Hangar nor an Airport.
+        for _ in 0..2 {
             let id = spawn(w, A, kind("fighter"), 3);
             w.base_aircraft(id, base);
         }
     });
     let base = Base::Aerodrome(sim.state().board().district(plot(3)).unwrap());
+    assert_eq!(
+        combat::air::aerodrome_capacity(r, sim.state(), host),
+        Some((2, 2))
+    );
     assert!(combat::air::available_base(r, sim.state(), A, base).is_none());
     activate(&mut sim, gp);
+    let restored = restore(&sim, A);
     assert_eq!(
-        combat::air::available_base(r, restore(&sim, A).state(), A, base),
+        combat::air::aerodrome_capacity(r, restored.state(), host),
+        Some((2, 3))
+    );
+    assert_eq!(
+        combat::air::available_base(r, restored.state(), A, base),
         Some(plot(3))
     );
 }
