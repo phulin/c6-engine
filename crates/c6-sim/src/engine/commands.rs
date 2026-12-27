@@ -363,6 +363,10 @@ pub enum GameEvent {
     CivicQueueChanged {
         player: PlayerId,
     },
+    GovernorChanged {
+        player: PlayerId,
+        event: c6_state::governors::GovernorEvent,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

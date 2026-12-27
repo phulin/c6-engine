@@ -13,6 +13,9 @@ pub(in crate::engine) fn report_progress(
     use c6_state::delta::ResearchCompletion;
     for delta in world.take_progress() {
         events.push(match delta {
+            Delta::GovernorChanged { player, event } => {
+                GameEvent::GovernorChanged { player, event }
+            }
             Delta::ResearchCompleted(ResearchCompletion::Technology { player, tech }) => {
                 GameEvent::TechCompleted { player, tech }
             }

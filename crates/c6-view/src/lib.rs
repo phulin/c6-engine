@@ -917,6 +917,22 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    pub fn can_appoint_governor(&self, governor: GovernorKind) -> bool {
+        self.player.can_appoint_governor(governor)
+    }
+
+    pub fn can_promote_governor(&self, promotion: c6_rules::GovernorPromotion) -> bool {
+        self.player.can_promote_governor(promotion)
+    }
+
+    /// Owner turns until effects apply at the current post or after a
+    /// legal assignment. Zero means immediate establishment on return.
+    pub fn governor_turns_remaining(&self, governor: GovernorKind, city: CityId) -> Option<u8> {
+        (self.player.governor_at(city) == Some(governor)
+            || self.can_assign_governor(governor, city))
+        .then(|| self.player.governor_turns_remaining(governor, city))
+    }
+
     pub fn can_assign_governor(&self, governor: GovernorKind, city: CityId) -> bool {
         diplomacy::loyalty::can_assign_governor(self.state, self.actor, governor, city).is_ok()
     }

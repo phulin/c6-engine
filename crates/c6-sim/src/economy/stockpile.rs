@@ -416,8 +416,9 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
         let Some(c) = state.cities().get(cid) else {
             continue;
         };
-        // Each extracting plot receives the city's entire diversity bonus.
-        let diversity = modifiers::sum_i32(
+        // Each extracting plot receives the city's entire accumulation
+        // modifier, including Defense Logistics and strategic diversity.
+        let local = modifiers::sum_i32(
             rules,
             state,
             TargetKind::City,
@@ -472,7 +473,7 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 } else {
                     0
                 };
-                gains[res.index()] += def.extraction + bonus.max(0) + diversity + prize;
+                gains[res.index()] += def.extraction + bonus.max(0) + local + prize;
             }
         }
     }

@@ -573,3 +573,6 @@ fn self_play_governors_fill_vacancies_without_displacing_each_other() {
     }
     panic!("governor assignment prevented the activation from finishing");
 }
+
+#[path = "governors/postings.rs"]
+mod postings;

@@ -120,15 +120,7 @@ impl PlayerView<'_> {
             if owner == self.actor || access == 0 {
                 return None;
             }
-            let turns_remaining = (access >= 3).then(|| {
-                let elapsed = p
-                    .governors
-                    .sites
-                    .iter()
-                    .find_map(|&(posted, at, turns)| (posted == g && at == id).then_some(turns))
-                    .unwrap_or_default();
-                g.turns_to_establish().saturating_sub(elapsed)
-            });
+            let turns_remaining = (access >= 3).then(|| p.governor_turns_remaining(g, id));
             Some(GovernorIntelligence {
                 owner,
                 governor: (access >= 2 && city.owner == owner).then_some(g),

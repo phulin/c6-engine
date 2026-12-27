@@ -2,6 +2,7 @@
 //! identity, rosters and sight never escape as mutable references.
 use super::{Delta, DeltaLog, Player, PlayerId, WorldMut};
 use crate::delta::ResearchCompletion;
+use crate::governors::GovernorEvent;
 use c6_core::{
     BeliefId, BitMask64, BitMask128, BitMask192, CityId, CivicKind, GovernmentKind, PlotId,
     PolicyKind, ReligionId, ResourceKind, TechKind,
@@ -142,7 +143,11 @@ impl Deref for PlayerEdit<'_> {
 impl WorldMut<'_> {
     /// Host cities can belong to distinct players. Publish both relationships
     /// on a move, just one for new envoy or import effects, and none for ordinary progress.
-    fn change_posting(&mut self, player: PlayerId, change: impl FnOnce(&mut Player)) -> bool {
+    fn change_posting(
+        &mut self,
+        player: PlayerId,
+        change: impl FnOnce(&mut Player, &mut DeltaLog),
+    ) -> bool {
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
         };
@@ -161,7 +166,7 @@ impl WorldMut<'_> {
         };
         let protected = citadel(p);
         let before = posting(p);
-        change(p);
+        change(p, self.deltas);
         let after = posting(p);
         // Detaching Citadel explicitly sets both ignore flags to false,
         // including any value copied by an earlier conquest.
@@ -195,7 +200,7 @@ impl WorldMut<'_> {
     }
 
     pub fn appoint_governor(&mut self, player: PlayerId, governor: c6_rules::GovernorKind) {
-        self.change_posting(player, |p| p.appoint_governor(governor));
+        self.change_posting(player, |p, log| p.appoint_governor(governor, log));
     }
 
     pub fn assign_governor(
@@ -204,16 +209,34 @@ impl WorldMut<'_> {
         governor: c6_rules::GovernorKind,
         city: CityId,
     ) {
-        self.change_posting(player, |p| {
-            p.unassign_governor(city);
-            p.appoint_governor(governor);
+        self.change_posting(player, |p, log| {
+            p.appoint_governor(governor, log);
+            p.unassign_governor(city, log);
+            let previous = p.governor_assignments[governor as usize];
+            if previous.is_some() {
+                p.unassign_governor(previous, log);
+            }
             p.governor_assignments[governor as usize] = city;
+            if p.is_established(governor) {
+                log.push(Delta::GovernorChanged {
+                    player,
+                    event: GovernorEvent::Established(governor, city),
+                });
+            }
+            log.push(Delta::GovernorChanged {
+                player,
+                event: GovernorEvent::Assigned(governor, city),
+            });
         });
     }
 
     pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
-        self.change_posting(player, |p| {
+        self.change_posting(player, |p, log| {
             p.governor_titles -= 1;
+            log.push(Delta::GovernorChanged {
+                player,
+                event: GovernorEvent::Promoted(promotion),
+            });
             p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
         });
     }
@@ -226,12 +249,24 @@ impl WorldMut<'_> {
             &mut [CityId; c6_rules::GovernorKind::COUNT],
         ),
     ) {
-        self.change_posting(player, |p| {
+        self.change_posting(player, |p, _| {
             update(&mut p.governors, &mut p.governor_assignments)
         });
     }
     pub fn unassign_governor(&mut self, player: PlayerId, city: CityId) {
-        self.change_posting(player, |p| p.unassign_governor(city));
+        self.change_posting(player, |p, log| p.unassign_governor(city, log));
+    }
+    pub fn neutralize_governor(&mut self, player: PlayerId, city: CityId, turns: u8) {
+        self.change_posting(player, |p, log| {
+            if let Some(g) = p.governor_at(city) {
+                p.unassign_governor(city, log);
+                p.governors.neutralized[g as usize] = turns;
+                log.push(Delta::GovernorChanged {
+                    player,
+                    event: GovernorEvent::Neutralized(g, turns),
+                });
+            }
+        });
     }
     pub fn advance_governors(&mut self, player: PlayerId) -> bool {
         self.change_posting(player, Player::advance_governors)
@@ -247,7 +282,23 @@ impl PlayerEdit<'_> {
     }
 
     pub fn set_governor_titles(&mut self, count: u8) {
+        if self.player.kind != crate::PlayerKind::Major {
+            return;
+        }
+        let count = if count > self.player.governor_titles {
+            let spent: u8 = c6_rules::GovernorKind::ALL
+                .into_iter()
+                .map(|g| self.player.governor_title_count(g))
+                .sum();
+            count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
+        } else {
+            count
+        };
         if count > self.player.governor_titles {
+            self.log.push(Delta::GovernorChanged {
+                player: self.player.id,
+                event: GovernorEvent::TitlesGranted(count - self.player.governor_titles),
+            });
             self.player.governors.considered = false;
         }
         self.player.governor_titles = count;

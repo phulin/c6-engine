@@ -424,7 +424,7 @@ impl<'a> WorldMut<'a> {
                     p.capital = capital;
                 }
             }
-            p.unassign_governor(city_id);
+            p.unassign_governor(city_id, self.deltas);
             p.governors.sites.retain(|&(_, city, _)| city != city_id);
         }
         // A captured or razed city also loses every visiting ambassador.
@@ -437,7 +437,7 @@ impl<'a> WorldMut<'a> {
             let old_len = p.governors.sites.len();
             p.governors.sites.retain(|&(_, site, _)| site != city_id);
             if assigned {
-                p.unassign_governor(city_id);
+                p.unassign_governor(city_id, self.deltas);
                 self.deltas
                     .push(Delta::DiplomacyChanged { a: id, b: owner });
             }

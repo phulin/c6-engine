@@ -459,14 +459,9 @@ fn reward(
             world.state().turn() + briefing::source_duration(world.state()),
         ),
         Mission::NeutralizeGovernor => {
-            if let Some(p) = world.state().players().get(s.owner)
-                && let Some(g) = p.governor_at(s.city)
-            {
-                world.unassign_governor(s.owner, s.city);
-                // Experience starts at level one, before this mission can earn a promotion.
-                let turns = briefing::neutralization(world.state(), rank);
-                world.edit_governors(s.owner, |gov, _| gov.neutralized[g as usize] = turns);
-            }
+            // Experience starts at level one, before this mission can earn a promotion.
+            let turns = briefing::neutralization(world.state(), rank);
+            world.neutralize_governor(s.owner, s.city, turns);
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
         Mission::FabricateScandal => scandal::resolve(rules, world, actor, s, rank),

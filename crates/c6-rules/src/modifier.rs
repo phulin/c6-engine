@@ -516,6 +516,8 @@ pub enum ModifierOp {
     PerFlatOriginTerrain(Terrain, Yields),
     TradeProgressDifference(u8),
     PerForeignRoutePassingThrough(Yields),
+    /// CityDistricts includes completed districts even while pillaged.
+    PerCompletedDistrict(crate::DistrictRole, i32),
 }
 
 mod predicate;
@@ -569,6 +571,9 @@ impl ModifierDef {
             ),
             HandicapYields { .. } => {
                 self.target == TargetKind::City && self.channel == LocalYieldPercent
+            }
+            PerCompletedDistrict(..) => {
+                self.target == TargetKind::City && matches!(self.channel, Housing | Amenities)
             }
             PerForeignRoutePassingThrough(_) => {
                 self.target == TargetKind::City && self.channel == YieldFlat

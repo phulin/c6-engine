@@ -393,7 +393,11 @@ fn neutralization_ends_on_owner_activation_and_victors_aura_starts_before_loyalt
         w.edit_governors(actor, |g, _| g.neutralized[Victor as usize] = 1);
         let order = assign(Victor, city);
         assert!(loaded(w.state()).validate(actor, &order).is_err());
-        let (mut sim, _) = activate(state, actor);
+        let (mut sim, events) = activate(state, actor);
+        assert!(events.contains(&GameEvent::GovernorChanged {
+            player: actor,
+            event: c6_state::governors::GovernorEvent::Recovered(Victor),
+        }));
         sim.execute(actor, order).unwrap();
         let mut state = sim.snapshot();
         let mut w = state.world_mut(&mut log);
@@ -686,4 +690,76 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
         Some(sim.state().cities().get(city).unwrap().plot)
     );
     sim.execute(ROME, operate(0, Mission::Counterspy)).unwrap();
+}
+
+#[test]
+fn governor_defense_logistics_starts_after_collection_and_ends_on_removal() {
+    use c6_rules::GovernorPromotion::DefenseLogistics;
+    use c6_state::governors::GovernorEvent::*;
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let city = capital(&state, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = w.state().cities().get(city).unwrap().plot;
+    let mine = w
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| p != center && w.state().board().is_passable_land(p))
+        .unwrap();
+    w.set_resource(center, i.iron);
+    w.set_resource(mine, i.iron);
+    w.set_improvement(mine, i.mine);
+    w.player_mut(CHINA)
+        .unwrap()
+        .insert_revealed_resource(i.iron);
+    w.player_mut(CHINA).unwrap().set_governor_titles(3);
+    w.assign_governor(CHINA, Victor, city);
+    w.promote_governor(CHINA, DefenseLogistics);
+    for _ in 1..Victor.turns_to_establish() {
+        w.advance_governors(CHINA);
+    }
+    let amount = |s: &GameState| {
+        economy::stockpile::accumulation(r, s, s.players().get(CHINA).unwrap())[i.iron.index()]
+    };
+    assert_eq!(amount(&state), 4);
+    let (mut sim, events) = activate(state, CHINA);
+    assert!(events.contains(&GameEvent::GovernorChanged {
+        player: CHINA,
+        event: Established(Victor, city)
+    }));
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .strategic_amount(i.iron),
+        4
+    );
+    assert_eq!(amount(sim.state()), 6);
+    let report = sim.execute(CHINA, assign(Pingala, city)).unwrap();
+    assert!(report.events.contains(&GameEvent::GovernorChanged {
+        player: CHINA,
+        event: Removed(Victor, city)
+    }));
+    assert_eq!(amount(sim.state()), 4);
+    sim.execute(CHINA, assign(Victor, city)).unwrap();
+    let mut s = loaded(sim.state()).snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.set_improvement_pillaged(mine, true);
+    assert_eq!(amount(w.state()), 3);
+    w.neutralize_governor(CHINA, city, 7);
+    assert_eq!(amount(w.state()), 2);
+    assert!(
+        !w.state()
+            .players()
+            .get(CHINA)
+            .unwrap()
+            .is_established(Victor)
+    );
 }

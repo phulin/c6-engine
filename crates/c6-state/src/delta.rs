@@ -66,6 +66,10 @@ pub enum Delta {
         reward: c6_rules::boosts::Reward,
     },
     ResearchCompleted(ResearchCompletion),
+    GovernorChanged {
+        player: PlayerId,
+        event: crate::governors::GovernorEvent,
+    },
     /// War reports from nested influence callbacks without an engine event sink.
     PatronageWar {
         a: PlayerId,
@@ -252,6 +256,7 @@ impl DeltaLog {
         match delta {
             Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
+            | Delta::GovernorChanged { .. }
             | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
@@ -335,6 +340,7 @@ impl DeltaLog {
                 d,
                 Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }
+                    | Delta::GovernorChanged { .. }
                     | Delta::PatronageWar { .. }
             )
         })

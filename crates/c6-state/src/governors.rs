@@ -1,8 +1,22 @@
 //! Per-governor promotions and decaying turns on site.
-use crate::Player;
+use crate::{Delta, DeltaLog, Player};
 use c6_core::CityId;
 use c6_rules::{GovernorKind as G, GovernorPromotion};
 use serde::{Deserialize, Serialize};
+
+/// Observable changes within a command, including intermediate postings
+/// that can be removed again by an influence callback.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GovernorEvent {
+    TitlesGranted(u8),
+    Appointed(G),
+    Promoted(GovernorPromotion),
+    Assigned(G, CityId),
+    Established(G, CityId),
+    Removed(G, CityId),
+    Neutralized(G, u8),
+    Recovered(G),
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Governors {
@@ -49,10 +63,14 @@ impl Player {
     pub fn can_appoint_governor(&self, g: G) -> bool {
         self.governor_titles > 0 && !self.has_governor(g)
     }
-    pub(crate) fn appoint_governor(&mut self, g: G) {
+    pub(crate) fn appoint_governor(&mut self, g: G, log: &mut DeltaLog) {
         if !self.has_governor(g) {
             self.governors.considered = false;
             self.governor_titles = self.governor_titles.saturating_sub(1);
+            log.push(Delta::GovernorChanged {
+                player: self.id,
+                event: GovernorEvent::Appointed(g),
+            });
         }
         self.governors.earned[g as usize] |= 1;
     }
@@ -73,30 +91,46 @@ impl Player {
             && self.governors.earned[g as usize] & promotion.bit() != 0
             && self.is_established(g)
     }
+    /// Includes retained progress at a previous posting, which decays
+    /// once per owner activation while the governor is elsewhere.
+    pub fn governor_turns_remaining(&self, g: G, city: CityId) -> u8 {
+        let elapsed = self
+            .governors
+            .sites
+            .iter()
+            .find_map(|&(who, at, n)| (who == g && at == city).then_some(n))
+            .unwrap_or_default();
+        g.turns_to_establish().saturating_sub(elapsed)
+    }
+
     pub fn is_established(&self, g: G) -> bool {
         let city = self.governor_assignments[g as usize];
-        city.is_some()
-            && self
-                .governors
-                .sites
-                .iter()
-                .any(|&(who, at, n)| who == g && at == city && n >= g.turns_to_establish())
+        city.is_some() && self.governor_turns_remaining(g, city) == 0
     }
-    pub fn unassign_governor(&mut self, city: CityId) {
+    pub(crate) fn unassign_governor(&mut self, city: CityId, log: &mut DeltaLog) {
         if let Some(g) = self.governor_at(city) {
             self.governors.earned[g as usize] |= 1;
             self.governors.considered = false;
             self.governor_assignments[g as usize] = CityId::NONE;
+            log.push(Delta::GovernorChanged {
+                player: self.id,
+                event: GovernorEvent::Removed(g, city),
+            });
         }
     }
-    pub fn advance_governors(&mut self) {
-        for turns in &mut self.governors.neutralized {
-            *turns = turns.saturating_sub(1);
-        }
+    pub(crate) fn advance_governors(&mut self, log: &mut DeltaLog) {
         let mut seen = 0u8;
         self.governors.sites.retain_mut(|(g, city, n)| {
             if self.governor_assignments[*g as usize] == *city {
-                *n = (*n + 1).min(g.turns_to_establish());
+                if *n < g.turns_to_establish() {
+                    *n += 1;
+                    if *n == g.turns_to_establish() {
+                        log.push(Delta::GovernorChanged {
+                            player: self.id,
+                            event: GovernorEvent::Established(*g, *city),
+                        });
+                    }
+                }
                 seen |= 1 << (*g as usize);
             } else {
                 *n = n.saturating_sub(1);
@@ -104,6 +138,16 @@ impl Player {
             *n > 0
         });
         for g in G::ALL {
+            let turns = &mut self.governors.neutralized[g as usize];
+            if *turns > 0 {
+                *turns -= 1;
+                if *turns == 0 {
+                    log.push(Delta::GovernorChanged {
+                        player: self.id,
+                        event: GovernorEvent::Recovered(g),
+                    });
+                }
+            }
             let city = self.governor_assignments[g as usize];
             if city.is_some() && seen & (1 << (g as usize)) == 0 {
                 self.governors.sites.push((g, city, 1));

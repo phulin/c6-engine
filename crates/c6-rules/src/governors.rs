@@ -28,6 +28,9 @@ trees! {
 }
 
 impl GovernorKind {
+    /// XP2 caps lifetime points by all promotion definitions, including
+    /// appointments and the six leader-specific titles outside these trees.
+    pub const TITLE_LIMIT: u8 = (Self::COUNT + GovernorPromotion::ALL.len() + 6) as u8;
     pub const BISHOP_PRESSURE_PERCENT: i32 = 100;
     pub const GRAND_INQUISITOR_STRENGTH: i32 = 10;
     pub const fn turns_to_establish(self) -> u8 {
@@ -95,6 +98,12 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
     add(City, CombatStrength, EstablishedGovernor(Victor), Add(5));
     add(
         City,
+        ResourceExtraction,
+        EstablishedPromotion(DefenseLogistics),
+        Add(1),
+    );
+    add(
+        City,
         AntiAirStrength,
         EstablishedPromotion(AirDefenseInitiative),
         Add(25),
@@ -150,6 +159,19 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         AddYields(Yields::whole(2, 0, 0, 0, 0, 0)),
     );
 
+    for (role, channel, amount) in [
+        (crate::DistrictRole::Aqueduct, Housing, 2),
+        (crate::DistrictRole::Neighborhood, Housing, 2),
+        (crate::DistrictRole::Canal, Amenities, 1),
+        (crate::DistrictRole::Dam, Amenities, 1),
+    ] {
+        add(
+            City,
+            channel,
+            EstablishedPromotion(WaterWorks),
+            PerCompletedDistrict(role, amount),
+        );
+    }
     add(
         Player,
         TrainedBuilderCharges,

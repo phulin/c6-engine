@@ -11,7 +11,7 @@ use c6_rules::{
 };
 use c6_state::{GameState, PlayerKind};
 pub(crate) use plots::PlotSources;
-pub(crate) use resources::LocalResources;
+pub(crate) use resources::{LocalResources, improved_types};
 
 #[derive(Clone, Copy, Debug)]
 pub struct EvalContext {
@@ -421,41 +421,6 @@ fn on_or_adjacent_to_coast(state: &GameState, plot: PlotId) -> bool {
             .any(coast)
 }
 
-/// CountLocalResourceTypes uses visible resources assigned to this city in
-/// its three rings. Any intact improvement qualifies. Districts do not count.
-pub(crate) fn improved_types(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &EvalContext,
-    class: Option<c6_rules::ResourceClass>,
-) -> c6_core::BitMask64 {
-    let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) else {
-        return c6_core::BitMask64::EMPTY;
-    };
-    let Some(owner) = state.players().get(city.owner) else {
-        return c6_core::BitMask64::EMPTY;
-    };
-    let board = state.board();
-    let mut counted = c6_core::BitMask64::default();
-    for &p in &city.territory {
-        let Some(kind) = board.resource(p) else {
-            continue;
-        };
-        let resource = rules.resource(kind);
-        if class.is_none_or(|k| resource.class == k)
-            && !counted.contains(kind.index())
-            && board.city_owner(p) == Some(city.id)
-            && board.geometry().distance(city.plot, p) <= crate::economy::CITY_WORK_RADIUS
-            && state.sees_resource(owner, resource)
-            && board.improvement(p).is_some()
-            && !board.is_improvement_pillaged(p)
-        {
-            counted.insert(kind.index());
-        }
-    }
-    counted
-}
-
 pub(crate) fn coastal_wonders<'a>(
     state: &'a GameState,
     city: &'a c6_state::City,
@@ -485,6 +450,17 @@ pub fn sum_i32(
             }
             ModifierOp::ResourceDiversity(class, amount) => {
                 total += amount * improved_types(rules, state, ctx, Some(class)).count() as i32;
+            }
+            ModifierOp::PerCompletedDistrict(role, amount) => {
+                if let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) {
+                    total += amount
+                        * city
+                            .districts
+                            .iter()
+                            .filter_map(|&id| state.districts().get(id))
+                            .filter(|d| d.completed && rules.district(d.kind).role == role)
+                            .count() as i32;
+                }
             }
             ModifierOp::PerCoastalWonder(amount) => {
                 if let Some(city) = ctx.city.and_then(|cid| state.cities().get(cid)) {
