@@ -466,6 +466,7 @@ impl<'a> WorldMut<'a> {
                 city.trading_posts = Default::default();
                 // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
                 city.full_cost_repairs = Default::default();
+                city.repair_plots.clear();
                 city.barrier_repair_credit = None;
                 city.foreign_routes_passing_through = 0;
                 city.owner_before_occupation = None;

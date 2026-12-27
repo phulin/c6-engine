@@ -448,3 +448,64 @@ fn competing_neighborhood_builds_at_different_plots_use_separate_accounts() {
         437
     );
 }
+
+#[test]
+fn alternate_wonder_repair_is_one_owner_option_and_never_allows_a_qin_charge() {
+    use c6_state::ConstructionRequest;
+    let (r, i) = stock_rules();
+    let kind = i.pyramids;
+    let (mut sim, (city, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(Leader::QinShiHuang));
+        w.player_mut(A).unwrap().insert_tech(i.masonry);
+        for x in [1, 3] {
+            w.set_terrain(plot(x), Terrain::Desert, false);
+        }
+        w.complete_wonder(kind, city, plot(1));
+        w.set_wonder_pillaged(plot(1), true);
+        (city, spawn(w, A, i.builder, 3))
+    });
+    let request = ConstructionRequest::Wonder {
+        kind,
+        plot: Some(plot(3)),
+    };
+    let item = ProductionItem::Wonder {
+        kind,
+        plot: plot(1),
+    };
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.construction_target(city, request), Some(item));
+    sim.execute(
+        A,
+        Command::City(CityOrder::Construct {
+            city,
+            request,
+            append: false,
+        }),
+    )
+    .unwrap();
+    assert!(sim.state().board().wonder_site(plot(3)).is_some());
+    for credit_amount in [123, 21877] {
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.own_wonder_count(city), 1);
+        assert_eq!(
+            view.iter_wonder_plots(city, kind).collect::<Vec<_>>(),
+            [plot(1)]
+        );
+        assert!(view.producible_items(city).contains(&item));
+        assert!(!view.can_contribute_wonder_production(builder));
+        let other = PlayerView::from_simulator(&sim, B).unwrap();
+        assert_eq!(other.own_wonder_count(city), 0);
+        assert_eq!(other.construction_target(city, request), None);
+        assert!(other.iter_wonder_plots(city, kind).next().is_none());
+        credit(&mut sim, city, credit_amount);
+    }
+    assert_eq!(sim.state().operating_wonder_city(kind), Some(city));
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.own_wonder_count(city), 1);
+    assert!(view.iter_wonder_plots(city, kind).next().is_none());
+    assert_eq!(r.wonder(kind).cost, 220);
+}

@@ -490,3 +490,88 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
     assert!(s.board().is_improvement_pillaged(resort));
     assert!(!s.history().contains(&(minor, MomentKey::SeasideResort)));
 }
+
+#[test]
+fn siege_discards_secondary_sites_then_recapture_reseeds_only_the_original_repair() {
+    let (r, i) = stock_rules();
+    let (mut s, city, ring) = settlement();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [a, b] = [ring[0], ring[1]];
+    for p in [a, b] {
+        clear(&mut w, p);
+        w.set_terrain(p, Terrain::Desert, false);
+    }
+    for owner in [ROME, CHINA] {
+        w.player_mut(owner).unwrap().insert_tech(i.masonry);
+        w.player_mut(owner).unwrap().insert_tech(i.bronze_working);
+    }
+    let kind = i.pyramids;
+    w.complete_wonder(kind, city, a);
+    economy::wonders::set_damage(r, &mut w, a, true);
+    let mut sim = ready(s);
+    let order = Command::City(CityOrder::Construct {
+        city,
+        request: c6_state::ConstructionRequest::Wonder {
+            kind,
+            plot: Some(b),
+        },
+        append: false,
+    });
+    replay(&mut sim, order.clone());
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    economy::credit_production(r, &mut w, sim.runtime(), city, 410);
+    for p in [a, b] {
+        w.set_resource(p, i.iron);
+        w.set_fallout(p, 4);
+    }
+    w.set_war(ROME, CHINA, true);
+    let mut sim = assault(s, city, ring[5], ROME);
+    assert_eq!(sim.state().fallout(a), 0);
+    assert_eq!(sim.state().fallout(b), 4);
+    assert_eq!(iron(sim.state(), ROME), r.resource(i.iron).extraction);
+    assert!(sim.state().board().wonder_site(b).is_none());
+    let mut razed = ready(sim.snapshot());
+    replay(&mut razed, decide(city, CaptureDisposition::Raze));
+    assert_eq!(iron(razed.state(), ROME), 0);
+    assert!(razed.state().wonder_ever_built(kind));
+    assert_eq!(razed.state().wonder_city(kind), None);
+    assert!(!razed.state().board().wonder_pillaged(kind));
+    replay(&mut sim, decide(city, CaptureDisposition::Keep));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.set_resource(b, ResourceKind::NONE);
+    w.set_fallout(b, 0);
+    let mut sim = ready(s);
+    replay(&mut sim, order.clone());
+    assert!(sim.state().board().wonder_site(b).is_none());
+    assert_eq!(sim.state().cities().get(city).unwrap().queue[0].cost, 5500);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    economy::credit_production(r, &mut w, sim.runtime(), city, 2900);
+    let center = w.state().cities().get(city).unwrap().plot;
+    let unit = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.plot == center)
+        .unwrap()
+        .0;
+    w.remove_unit(unit);
+    let mut sim = assault(s, city, ring[5], CHINA);
+    replay(&mut sim, order);
+    let front = sim.state().cities().get(city).unwrap().queue[0];
+    assert_eq!((front.cost, front.progress), (5500, 0));
+    assert_eq!(iron(sim.state(), ROME), 0);
+    assert_eq!(iron(sim.state(), CHINA), r.resource(i.iron).extraction);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(
+        economy::credit_production(r, &mut w, sim.runtime(), city, 5500),
+        Some(front.item)
+    );
+    assert_eq!(w.state().operating_wonder_city(kind), Some(city));
+    assert_eq!(w.state().board().wonder(a), Some(kind));
+    assert!(!w.state().board().has_structure(b));
+}

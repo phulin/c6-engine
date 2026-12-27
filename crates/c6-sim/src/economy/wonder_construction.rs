@@ -19,8 +19,8 @@ pub(super) fn started<'a>(
 }
 
 /// Unit commands and Great Person activations both test the unfinished
-/// marker against the active building type, irrespective of the order's
-/// coordinates or the completed building's location during repair.
+/// marker against the active building type. A repair marker already
+/// passes IsWonderComplete even if the building itself is pillaged.
 pub(crate) fn contributor_site(
     state: &GameState,
     actor: c6_core::PlayerId,
@@ -32,7 +32,7 @@ pub(crate) fn contributor_site(
     (city.owner == actor
         && b.owner(plot) == Some(actor)
         && b.city_owner(plot) == Some(city.id)
-        && b.wonder(plot).is_none()
+        && state.completed_wonder_at(plot).is_none()
         && matches!(city.active_order()?.item, ProductionItem::Wonder{kind,..} if kind==site.kind))
     .then_some(site)
 }
@@ -203,6 +203,7 @@ pub(super) fn finish(
         )
     });
     w.complete_wonder(kind, city, plot);
+    super::site_supply_changed(rules, w, plot);
     if rules.wonder(kind).canal {
         complete_connections(rules, w, Some(runtime), city, plot);
     }

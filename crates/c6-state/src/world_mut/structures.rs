@@ -170,6 +170,7 @@ impl WorldMut<'_> {
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
+            city.repair_plots.retain(|&(k, _)| k != kind);
             city.full_cost_repairs.remove(kind.index());
             if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
                 city.barrier_repair_credit = None;
@@ -215,6 +216,7 @@ impl WorldMut<'_> {
             }
         }
         city.buildings.insert(kind.index());
+        city.repair_plots.retain(|&(k, _)| k != kind);
         city.full_cost_repairs.remove(kind.index());
         if city.barrier_repair_credit.is_some_and(|(k, _)| k == kind) {
             city.barrier_repair_credit = None;

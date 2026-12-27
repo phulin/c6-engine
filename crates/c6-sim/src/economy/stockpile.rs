@@ -439,7 +439,13 @@ pub(super) fn extraction(rules: &CompiledRules, state: &GameState, player: &Play
                 .district(plot)
                 .and_then(|id| state.districts().get(id))
                 .is_some_and(|d| d.city == cid && !d.pillaged);
-            if improved || district {
+            // Accumulation checks GetDistrictAt without filtering
+            // internal districts or requiring a finished building.
+            if improved
+                || district
+                || b.wonder(plot).is_some()
+                || b.wonder_site(plot).is_some_and(|site| site.city == cid)
+            {
                 let mut ctx = EvalContext::for_city(actor, cid);
                 ctx.plot = Some(plot);
                 let bonus = modifiers::sum_i32(

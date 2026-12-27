@@ -131,7 +131,7 @@ fn signed_export_shortfall_counts_only_under_uncapped_luxury_policy() {
                 support,
             }]
         });
-        economy::reconcile_resource_changes(r, w);
+        economy::allocate_luxuries(r, w, CHINA);
     };
     policy(&mut w, true);
     assert_eq!(grants(w.state()), [1, 1]);
@@ -391,4 +391,79 @@ fn fuel_upkeep_even_with_no_stock_reallocates_after_new_park_grants() {
     spawn_unit(r, &mut w, CHINA, i.infantry, center, None);
     power::military_upkeep(r, &mut w, CHINA);
     assert_eq!(grants(w.state()), [0, 1, 1, 1, 1]);
+}
+
+#[test]
+fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource_signal() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), CHINA);
+    let center = w.state().cities().get(home).unwrap().plot;
+    let host = outpost(&mut w, center, 4);
+    let campus = district(&mut w, host, i.campus);
+    let plot = w.state().districts().get(campus).unwrap().plot;
+    w.player_mut(CHINA)
+        .unwrap()
+        .insert_tech(r.district(i.campus).prereq_tech.unwrap());
+    w.set_resource(plot, i.silk);
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.silk, 1));
+    w.edit_congress(|c| {
+        c.resolutions = vec![Resolution {
+            target: Target::Luxury(i.silk),
+            support: true,
+        }]
+    });
+    economy::allocate_luxuries(r, &mut w, CHINA);
+    assert_eq!(grants(w.state()), [4, 4]);
+    crate::disasters::pillage_district(r, &mut w, campus);
+    assert_eq!(grants(w.state()), [1, 1]);
+    let repair = ProductionItem::RepairDistrict(campus);
+    let cost = economy::city_production_cost_hundredths(
+        r,
+        w.state(),
+        w.state().cities().get(host).unwrap(),
+        repair,
+    );
+    economy::queue::place_order(
+        r,
+        &mut w,
+        host,
+        ProductionOrder {
+            item: repair,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    let mut s = checkpoint(w.state());
+    let rt = SimRuntime::rebuild(&s);
+    let mut w = s.world_mut(&mut log);
+    assert_eq!(
+        economy::credit_production(r, &mut w, &rt, host, cost),
+        Some(repair)
+    );
+    assert_eq!(grants(w.state()), [4, 4]);
+    diplomacy::congress::resolve(r, &mut w, &mut Vec::new());
+    assert!(w.state().congress().resolutions.is_empty());
+    economy::reconcile_resource_changes(r, &mut w);
+    assert_eq!(grants(w.state()), [4, 4]);
+    let mut s = checkpoint(w.state());
+    let mut w = s.world_mut(&mut log);
+    crate::disasters::pillage_district(r, &mut w, campus);
+    assert_eq!(grants(w.state()), [1, 1]);
+    economy::complete_item(r, &mut w, &rt, host, repair);
+    assert_eq!(grants(w.state()), [1, 1]);
+    w.player_mut(CHINA).unwrap().free_luxuries_mut().clear();
+    economy::reconcile_resource_changes(r, &mut w);
+    lifecycle::ownership::transfer(r, &mut w, host, ROME, 100);
+    assert_eq!(grants(w.state()), [0]);
+    assert_eq!(w.state().cities().get(host).unwrap().luxury_amenities, 1);
+    lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
+    assert_eq!(grants(w.state()), [1, 1]);
 }

@@ -431,9 +431,9 @@ pub(super) fn finish_order(
 
     match item {
         ProductionItem::RepairDistrict(id) => {
-            let d = world.state().districts().get(id)?;
-            if world.state().fallout(d.plot) > 0 {
-                world.set_fallout(d.plot, 0);
+            let plot = world.state().districts().get(id)?.plot;
+            if world.state().fallout(plot) > 0 {
+                world.set_fallout(plot, 0);
             }
             world.edit_district(id, |d| {
                 d.pillaged = false;
@@ -441,6 +441,7 @@ pub(super) fn finish_order(
                 d.suspended_fraction = 0;
             });
             world.edit_city(city_id, |c| c.zoning.retain(|&site| site != id));
+            super::site_supply_changed(rules, world, plot);
         }
         ProductionItem::RepairBuilding(kind) => commission(rules, world, city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
@@ -580,6 +581,7 @@ pub(super) fn finish_district(
         world.mark_adjacent_cities_navigable(plot);
     }
     if original {
+        super::site_supply_changed(rules, world, plot);
         crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
     }
     let d = rules.district(kind);

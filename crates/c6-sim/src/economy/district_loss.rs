@@ -105,6 +105,15 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     }
     if !dependent.is_empty() {
         w.edit_city(d.city, |c| {
+            // JustRemoveBuilding also zeroes the seeded repair progress
+            // of a surviving building in another instance of this type.
+            for i in c.pillaged_buildings.iter_ones() {
+                if dependent.contains(i) {
+                    c.full_cost_repairs.insert(i);
+                }
+            }
+            c.repair_plots
+                .retain(|&(k, _)| !dependent.contains(k.index()));
             c.building_plots.retain(|&(k, _)| {
                 c.buildings.contains(k.index()) || !dependent.contains(k.index())
             });
@@ -143,6 +152,7 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     let changed = queue::retain_orders(w, d.city, keep);
     w.remove_district(id);
     if d.completed {
+        super::site_supply_changed(r, w, d.plot);
         district_cost::refresh_all(r, w, owner);
         changed
     } else {

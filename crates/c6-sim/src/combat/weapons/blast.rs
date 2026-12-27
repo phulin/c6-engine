@@ -49,6 +49,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         w.pillage_building(city, k);
         w.edit_city(city, |c| {
             c.full_cost_repairs.insert(k.index());
+            c.repair_plots.retain(|&(kind, _)| kind != k);
             if c.barrier_repair_credit.is_some_and(|(kind, _)| kind == k) {
                 c.barrier_repair_credit = None;
             }
@@ -67,6 +68,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
                 d.outer_max_hp = capacity;
             }
         });
+        economy::site_supply_changed(rules, w, d.plot);
         for project in &rules.projects {
             if project.district == kind {
                 erase(rules, w, city, |item| {

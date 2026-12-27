@@ -162,6 +162,7 @@ pub fn apply_found_city(
         barrier_repair_credit: None,
         building_eras: Vec::new(),
         building_plots: Vec::new(),
+        repair_plots: Vec::new(),
         construction_requests: Vec::new(),
         queue: Vec::new(),
         suspended: Vec::new(),

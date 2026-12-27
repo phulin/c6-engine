@@ -57,7 +57,7 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
     }
 }
 
-pub(super) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
+pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
     let mut affected = Vec::new();
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
@@ -157,6 +157,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
             economy::wonders::change_existing(r, w, owner, kind, false);
         }
         w.destroy_wonder(p);
+        economy::site_supply_changed(r, w, p);
         if !active
             && economy::queue::retain_orders(
                 w,
@@ -171,12 +172,22 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         }
     }
     if let Some(site) = w.state().board().wonder_site(p).copied() {
+        // RemoveDistrictBuildings addresses the construction account,
+        // which may differ from the wonder's actual building location.
+        // A marker left after a prior repair no longer owns that account.
+        let account = w
+            .state()
+            .board()
+            .wonder_repair_plot(site.kind)
+            .or_else(|| (!w.state().wonder_ever_built(site.kind)).then_some(p));
         economy::wonder_construction::resolve_site(r, w, p);
-        if economy::queue::retain_orders(
-            w,
-            site.city,
-            |o| !matches!(o.item, ProductionItem::Wonder {plot,..} if plot==p),
-        ) {
+        if account == Some(p)
+            && economy::queue::retain_orders(
+                w,
+                site.city,
+                |o| !matches!(o.item, ProductionItem::Wonder {kind,..} if kind==site.kind),
+            )
+        {
             economy::queue::activate_front(r, w, site.city);
         }
     }

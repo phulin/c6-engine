@@ -89,7 +89,7 @@ pub fn prepare_building(
     (percent > 0
         && city.owner == actor
         && s.board().city_owner(u.plot) == Some(city.id)
-        && city.building_plot(kind) == Some(u.plot))
+        && city.construction_plot(kind) == Some(u.plot))
     .then(|| Contribution {
         city: city.id,
         unit,

@@ -254,10 +254,21 @@ pub(in crate::economy) fn place_at(
     let Some(c) = s.cities().get(id) else {
         return false;
     };
-    if c.building_plot(kind).is_some() {
+    if c.construction_plot(kind).is_some() {
         return false;
     }
-    let Some(plot) = request.or_else(|| host(r, s, c, kind)) else {
+    // An implicit location uses the first prerequisite district, even
+    // when repairing a building commissioned at another instance.
+    let required = r.building(kind).district;
+    let Some(plot) = request.or_else(|| {
+        c.districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+            .find(|d| {
+                d.completed && (d.kind == required || r.district(d.kind).replaces == Some(required))
+            })
+            .map(|d| d.plot)
+    }) else {
         return false;
     };
     let def = r.building(kind);
@@ -274,7 +285,11 @@ pub(in crate::economy) fn place_at(
         if let Some(other) = old {
             c.building_plots.retain(|&(k, _)| k != other);
         }
-        c.building_plots.push((kind, plot));
+        if c.has_building(kind) {
+            c.repair_plots.push((kind, plot));
+        } else {
+            c.building_plots.push((kind, plot));
+        }
     });
     old.is_some_and(|other| {
         super::queue::retain_orders(w, id, |o| o.item != ProductionItem::Building(other))

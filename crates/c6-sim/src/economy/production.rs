@@ -96,7 +96,7 @@ fn production_scale(
         // bonuses each multiply (and truncate) in sequence.
         ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
             let river = city
-                .building_plot(k)
+                .construction_plot(k)
                 .filter(|&p| state.board().crosses_river(city.plot, p))
                 .map_or(ONE, |_| {
                     factor(Channel::RiverCrossingBuildingProductionPercent).max(ONE)

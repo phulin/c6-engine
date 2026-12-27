@@ -222,6 +222,14 @@ pub(super) fn transfer(
     };
     let owner = c.owner;
     let buildings = c.buildings;
+    // Transfer restores the internal district under each actual wonder.
+    // SetPillaged(false) clears fallout even for a pillaged building.
+    for plot in c.territory.clone() {
+        if w.state().board().wonder(plot).is_some() && w.state().fallout(plot) > 0 {
+            w.set_fallout(plot, 0);
+        }
+    }
+    let c = w.state().cities().get(city).unwrap();
     if let Some(plot) = c.territory.iter().copied().find(|&p| {
         w.state()
             .board()

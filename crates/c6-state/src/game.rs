@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 166;
+pub const SNAPSHOT_VERSION: u32 = 187;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -616,6 +616,18 @@ impl GameState {
             WonderStatus::Standing(city) => Some(city),
             _ => None,
         }
+    }
+
+    /// CityAttributes::IsWonderComplete tests ownership by building type.
+    /// A secondary construction marker can pass without hosting a second
+    /// building. Effects, damage and destruction use Board::wonder instead.
+    pub fn completed_wonder_at(&self, plot: PlotId) -> Option<WonderKind> {
+        self.board.wonder(plot).or_else(|| {
+            let site = self.board.wonder_site(plot)?;
+            (self.wonder_city(site.kind) == Some(site.city)
+                && self.board.city_owner(plot) == Some(site.city))
+            .then_some(site.kind)
+        })
     }
 
     /// Physical ownership continues during pillage. Recurring effects require operation.

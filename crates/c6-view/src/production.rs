@@ -479,7 +479,8 @@ impl<'a> PlayerView<'a> {
         ))
     }
 
-    /// Completed and in-progress wonders known to this city's owner.
+    /// Completed and in-progress wonders. A repair can leave additional
+    /// internal districts but the city owns only one instance per type.
     pub fn own_wonder_count(&self, city: CityId) -> usize {
         let Some(c) = self.own_city(city) else {
             return 0;
@@ -491,11 +492,9 @@ impl<'a> PlayerView<'a> {
                     .board()
                     .wonder(p)
                     .is_some_and(|k| self.state.wonder_city(k) == Some(city))
-                    || self
-                        .state
-                        .board()
-                        .wonder_site(p)
-                        .is_some_and(|site| site.city == city)
+                    || self.state.board().wonder_site(p).is_some_and(|site| {
+                        site.city == city && !self.state.wonder_ever_built(site.kind)
+                    })
             })
             .count()
     }

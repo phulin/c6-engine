@@ -113,7 +113,9 @@ pub fn district_adjacency_yields(
                 }
             }
             CommercialHub => bonus += 2 * pools,
-            TheaterSquare => bonus += 2 * (pools + i32::from(b.wonder(n).is_some())),
+            TheaterSquare => {
+                bonus += 2 * (pools + i32::from(state.completed_wonder_at(n).is_some()))
+            }
             IndustrialZone | Harbor => {
                 if role == IndustrialZone
                     && !unique

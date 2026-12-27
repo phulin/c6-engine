@@ -228,6 +228,29 @@ pub(crate) fn refresh_supply(rules: &CompiledRules, world: &mut WorldMut<'_>, pi
     allocate(rules, world, pid, false);
 }
 
+/// District and placed-building signals update resource ownership before
+/// successor production, growth, and other callbacks in the same operation.
+pub(crate) fn site_supply_changed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+    let s = w.state();
+    let b = s.board();
+    if let Some(resource) = b.resource(plot)
+        && matches!(
+            r.resource(resource).class,
+            c6_rules::ResourceClass::Bonus | c6_rules::ResourceClass::Luxury
+        )
+        && let Some(owner) = b.owner(plot)
+    {
+        if s.players()
+            .get(owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
+        {
+            reconcile_resource_changes(r, w);
+        } else {
+            refresh_supply(r, w, owner);
+        }
+    }
+}
+
 pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
     allocate(rules, world, pid, true);
 }
@@ -269,10 +292,6 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
             } else {
                 extra
             },
-            resolution: world
-                .state()
-                .congress()
-                .outcome(c6_state::congress::Target::Luxury(res.kind)),
         })
         .collect();
     let changed = player.allocation_resources != balances;
@@ -282,13 +301,19 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
     let mut resources: Vec<_> = balances
         .iter()
         .filter_map(|b| {
-            if (b.owned <= 0 && b.imported <= 0) || b.resolution == Some(false) {
+            // ChangeBannedResource / ChangeNoCapResource update counters
+            // only. A subsequent AllocateLuxuries reads the current term.
+            let resolution = world
+                .state()
+                .congress()
+                .outcome(c6_state::congress::Target::Luxury(b.kind));
+            if (b.owned <= 0 && b.imported <= 0) || resolution == Some(false) {
                 return None;
             }
             // ChangeResourceAmount debits the domestic account at export.
             // A pillaged supplier can owe copies. The uncapped resolution
             // multiplies by signed availability, unlike ordinary access.
-            let copies = if b.resolution == Some(true) {
+            let copies = if resolution == Some(true) {
                 b.owned + b.imported
             } else {
                 1

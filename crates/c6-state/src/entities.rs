@@ -223,7 +223,6 @@ pub struct AllocationResource {
     pub exported: i32,
     pub imported: i32,
     pub extra: i32,
-    pub resolution: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -802,6 +801,9 @@ pub struct City {
     /// A construction site exists as soon as a building reaches the front,
     /// even before investment, and remains its location after completion.
     pub building_plots: Vec<(BuildingKind, PlotId)>,
+    /// PreCreateBuilding may place a repair in another Neighborhood.
+    /// The commissioned building remains at its own location throughout.
+    pub repair_plots: Vec<(BuildingKind, PlotId)>,
     pub queue: Vec<ProductionOrder>,
     pub construction_requests: Vec<crate::ConstructionRequest>,
     /// Off-queue work for items without a physical construction site.
@@ -856,6 +858,16 @@ impl City {
         self.building_plots
             .iter()
             .find_map(|&(k, p)| (kind == k).then_some(p))
+    }
+
+    pub fn construction_plot(&self, kind: BuildingKind) -> Option<PlotId> {
+        if self.has_building(kind) {
+            self.repair_plots
+                .iter()
+                .find_map(|&(k, plot)| (k == kind).then_some(plot))
+        } else {
+            self.building_plot(kind)
+        }
     }
 
     pub fn has_building(&self, kind: BuildingKind) -> bool {

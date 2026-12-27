@@ -315,6 +315,15 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         .filter(|&p| b.is_passable_land(p) && !s.units().iter().any(|(_, u)| u.plot == p));
     let (a, b) = (approaches.next().unwrap(), approaches.next().unwrap());
     drop(approaches);
+    let monument = s
+        .cities()
+        .get(city)
+        .unwrap()
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| p != plot && p != a && p != b)
+        .unwrap();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     w.set_active_player(CHINA);
@@ -322,6 +331,9 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
         w.set_met(x, y);
     }
     w.set_war(CHINA, minor, true);
+    w.complete_wonder(i.pyramids, city, monument);
+    economy::wonders::set_damage(r, &mut w, monument, true);
+    w.player_mut(minor).unwrap().insert_tech(i.masonry);
     w.set_war(ROME, CHINA, true);
     w.edit_city(city, |c| {
         c.population = 6;
@@ -368,6 +380,17 @@ fn china_takes_bologna_then_rome_returns_the_seat_by_melee_and_liberation() {
     assert_eq!((c.owner, c.loyalty, c.occupied), (minor, 100, false));
     assert_eq!(c.owner_before_occupation, Some(minor));
     assert_eq!(c.identity.liberator, Some(ROME));
+    let repair = ProductionItem::Wonder {
+        kind: i.pyramids,
+        plot: monument,
+    };
+    assert!(economy::can_produce(r, s, city, repair).is_ok());
+    assert_eq!(
+        economy::city_production_cost_hundredths(r, s, c, repair),
+        5500
+    );
+    assert_eq!(s.operating_wonder_city(i.pyramids), None);
+    assert_eq!(s.board().city_owner(monument), Some(city));
     assert!(s.players().get(minor).unwrap().alive);
     assert_eq!(capital(s, minor), city);
     assert!(c.has_building(i.palace));

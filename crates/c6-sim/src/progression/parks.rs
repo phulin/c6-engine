@@ -82,7 +82,7 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         total += i32::from(forestry(state, n));
         // DISTRICT_WONDER contributes one independently of terrain
         // and features preserved beneath the completed wonder.
-        total += i32::from(b.wonder(n).is_some());
+        total += i32::from(state.completed_wonder_at(n).is_some());
         if let Some(site) = b.landmark(n) {
             total += i32::from(site.appeal);
         }

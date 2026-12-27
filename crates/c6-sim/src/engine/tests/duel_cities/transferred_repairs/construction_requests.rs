@@ -172,15 +172,18 @@ fn blast_cleared_repair_reserves_a_second_marker_but_only_restores_original_buil
     let mut sim = checkpoint(w.state());
     sim.execute(CHINA, request(city, Some(b), false)).unwrap();
     assert_eq!(sim.state().board().wonder_repair_plot(i.pyramids), Some(b));
-    sim.execute(
-        CHINA,
-        Command::Unit(UnitOrder::WonderProduction { unit: u }),
-    )
-    .unwrap();
-    assert_eq!(front(&sim, city).progress, 3300);
+    // Both markers satisfy IsWonderComplete, which blocks Qin's command.
+    assert!(
+        sim.validate(
+            CHINA,
+            &Command::Unit(UnitOrder::WonderProduction { unit: u })
+        )
+        .is_err()
+    );
+    assert_eq!(front(&sim, city).progress, 0);
     let mut w = sim.state.world_mut(&mut sim.deltas);
     let rng = w.state().rng().gameplay;
-    assert_eq!(invest(&mut w, city, 18700), Some(item));
+    assert_eq!(invest(&mut w, city, 22000), Some(item));
     assert_eq!(w.state().rng().gameplay, rng);
     assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
     assert!(w.state().board().wonder(b).is_none());
@@ -417,3 +420,5 @@ fn transferred_wonder_repair_keeps_the_credit_and_never_starts_the_proposed_mark
     assert_eq!(invest(&mut w, city, cost), Some(item));
     assert_eq!(w.state().board().operating_wonder(a), Some(i.pyramids));
 }
+
+mod reconstruction;

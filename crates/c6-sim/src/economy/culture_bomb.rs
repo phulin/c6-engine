@@ -53,7 +53,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
         let b = s.board();
         if b.owner(p) == Some(owner)
             || b.geometry().distance(center, p) > 3
-            || b.wonder(p).is_some()
+            || s.completed_wonder_at(p).is_some()
             || s.in_park(p)
         {
             continue;

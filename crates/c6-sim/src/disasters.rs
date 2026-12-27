@@ -35,6 +35,7 @@ pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, 
     }
     if !pillaged {
         world.edit_district(id, |d| d.pillaged = true);
+        crate::economy::site_supply_changed(rules, world, plot);
         prioritize_repair(rules, world, city, id);
     }
 }

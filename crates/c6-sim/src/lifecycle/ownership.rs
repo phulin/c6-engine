@@ -239,6 +239,10 @@ fn transfer_with_identity(
     world.edit_city(city, |c| c.power_demand = c.required_power(rules));
     economy::power::free_source_changed(rules, world, city);
     economy::defenses::acquired(rules, world, city, old);
+    // A liberation or raze can follow immediately. Publish the transfer's
+    // intermediate supply even if the final counts will match the opening.
+    economy::refresh_supply(rules, world, old);
+    economy::refresh_supply(rules, world, recipient);
     if first_acquisition {
         crate::progression::religion::grant_pantheon_unit(rules, world, recipient);
     }
@@ -376,6 +380,7 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
     let Some(lost) = world.remove_city(city) else {
         return;
     };
+    economy::refresh_supply(rules, world, lost.owner);
     movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
     let s = world.state();
     let mut ships: Vec<_> = s

@@ -178,7 +178,7 @@ fn venue(
             }
         }
     }
-    if b.wonder(plot).is_some() && district.is_none_or(|d| !d.pillaged) {
+    if s.completed_wonder_at(plot).is_some() && district.is_none_or(|d| !d.pillaged) {
         venues[1] = Some(Venue::Wonder);
         base += 1000;
         valid = true;
