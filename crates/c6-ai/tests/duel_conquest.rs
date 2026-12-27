@@ -229,7 +229,7 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
     }
 }
 
-fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
+fn march(sim: &mut Simulator, unit: UnitId, target: PlotId, hold_fire: bool) {
     let v = view(sim);
     let Some(u) = v.own_unit(unit) else { return };
     if !(u.kind == v.stock_ids().warrior
@@ -261,7 +261,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
         });
     if let Some(a) = v
         .iter_legal_attacks(unit)
-        .filter(|a| !rally || a.target_plot != target)
+        .filter(|a| !(rally || hold_fire) || a.target_plot != target)
         .filter(|a| {
             a.target_plot != target && (d > 1 || v.assault_site(target).is_some_and(|s| s.armed))
                 || a.mode == AttackMode::Ranged
@@ -321,7 +321,7 @@ fn march(sim: &mut Simulator, unit: UnitId, target: PlotId) {
     }
 }
 
-fn invade(sim: &mut Simulator, target: PlotId) {
+fn invade(sim: &mut Simulator, target: PlotId, hold_fire: bool) {
     if view(sim).can_declare_war(QIN) {
         issue(
             sim,
@@ -344,7 +344,7 @@ fn invade(sim: &mut Simulator, target: PlotId) {
         .collect::<Vec<_>>();
     army.sort_by_key(|x| x.0);
     for (_, id) in army {
-        march(sim, id, target);
+        march(sim, id, target, hold_fire);
         if sim.state().victory().is_some() {
             break;
         }
@@ -368,6 +368,7 @@ fn garrison(sim: &mut Simulator) {
 struct Siege {
     shots: u32,
     ordered: bool,
+    damaged: bool,
     repaired: bool,
     ram: bool,
     breached: bool,
@@ -378,6 +379,7 @@ impl Siege {
         let v = view(sim);
         let city = v.player().capital;
         let c = sim.state().cities().get(city).unwrap();
+        self.damaged |= c.outer_hp < c.outer_max_hp;
         if self.ordered && c.outer_hp == c.outer_max_hp {
             self.repaired = true;
         }
@@ -402,9 +404,11 @@ impl Siege {
                     && v.distance(u.plot, c.plot) == 1
             });
         }
-        let shot = v
-            .iter_legal_city_strikes(city)
-            .max_by_key(|&id| sim.state().units().get(id).unwrap().hp);
+        let shot = v.iter_legal_city_strikes(city).min_by_key(|&id| {
+            let u = sim.state().units().get(id).unwrap();
+            // Clear raiders first so they cannot reset the repair timer.
+            (u.owner == ROME, u.hp)
+        });
         if let Some(target) = shot {
             let site = c6_sim::combat::strikes::Site::City(city);
             assert!(c.has_building(v.stock_ids().ancient_walls) && c.outer_hp > 0);
@@ -474,7 +478,10 @@ fn campaign(fortified: bool) {
             issue(&mut sim, Command::EndTurn);
             continue;
         }
-        invade(&mut sim, target);
+        // Let Qin repair after the first bombardment. Rome continues to
+        // fight other units and bring up the ram during the ceasefire.
+        let hold_fire = fortified && !siege.repaired && siege.damaged;
+        invade(&mut sim, target, hold_fire);
         if sim.state().victory().is_some() {
             break;
         }
