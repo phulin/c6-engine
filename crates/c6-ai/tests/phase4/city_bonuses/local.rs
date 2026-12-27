@@ -252,7 +252,11 @@ fn mexico_city_stretches_zoo_and_aquarium_ranges_independently() {
             let base = amenities(w);
             effect(w, C, CityState::MexicoCity);
             assert_eq!(amenities(w), base + 1);
+            // XP2 checks the regional building's own pillage flag.
             w.edit_district(source, |d| d.pillaged = true);
+            assert_eq!(amenities(w), base + 1);
+            w.edit_district(source, |d| d.pillaged = false);
+            w.pillage_building(home, b.kind);
             assert_eq!(amenities(w), base);
         });
     }
