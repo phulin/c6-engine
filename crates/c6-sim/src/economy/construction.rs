@@ -245,6 +245,42 @@ pub fn complete_item(
     finish_funded(rules, world, runtime, city_id, item);
 }
 
+/// GrantFreeBuildingIgnore requests a refund when CreateBuilding
+/// removes a queued order. Suspended work alone does not qualify.
+pub(crate) fn grant_building(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    city: CityId,
+    kind: c6_core::BuildingKind,
+) {
+    let c = w.state().cities().get(city).unwrap();
+    // Ignoring unlocks does not bypass a district construction ban.
+    // A pillaged building can pass CanConstruct, but CreateBuilding
+    // does not run the repair step in CheckIfBuildingFinished.
+    let Some(item) = buildings::forecast_building(rules, w.state(), c, kind) else {
+        return;
+    };
+    let refund = c.queue.iter().find(|o| o.item == item).copied();
+    let changed = queue::retain_orders(w, city, |o| o.item != item);
+    if let Some(order) = refund.filter(|o| o.has_progress()) {
+        w.edit_city(city, |c| {
+            let fraction = c.overflow_fraction + order.fraction;
+            c.production_overflow = c
+                .production_overflow
+                .saturating_add(order.progress)
+                .saturating_add(i32::from(fraction / 64));
+            c.overflow_fraction = fraction % 64;
+        });
+    }
+    if matches!(item, ProductionItem::Building(_)) {
+        finish_funded(rules, w, rt, city, item);
+    }
+    if changed {
+        queue::activate_front(rules, w, city);
+    }
+}
+
 /// The building-completion grant is based on the nominal production cost,
 /// independently of purchase currency, discounts or accumulated progress.
 pub(crate) fn create_building(

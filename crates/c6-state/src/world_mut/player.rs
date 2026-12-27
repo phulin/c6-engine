@@ -52,16 +52,30 @@ impl WorldMut<'_> {
         class: c6_rules::GreatPersonClass,
         delta: i32,
     ) -> bool {
+        self.change_person_points_precise(player, class, i64::from(delta) * 64)
+    }
+
+    /// Apply 1/6400-point units without rounding the balance or crediting a
+    /// competition with the fractional carry from an earlier turn.
+    pub fn change_person_points_precise(
+        &mut self,
+        player: PlayerId,
+        class: c6_rules::GreatPersonClass,
+        delta: i64,
+    ) -> bool {
         let Some(p) = self.state.players.get_mut(player) else {
             return false;
         };
         let balance = &mut p.gp_points[class as usize];
-        let next = balance.saturating_add(delta).max(0);
-        if *balance == next {
+        let fraction = &mut p.gp_fractions.balance[class as usize];
+        let old = i64::from(*balance) * 64 + i64::from(*fraction);
+        let next = old.saturating_add(delta).clamp(0, i64::from(i32::MAX) * 64);
+        if old == next {
             return false;
         }
-        let change = (next - *balance) / 100;
-        *balance = next;
+        let change = ((next - old) / 6400) as i32;
+        *balance = (next / 64) as i32;
+        *fraction = (next % 64) as u8;
         if change > 0 && !self.state.congress().competitions.is_empty() {
             use c6_rules::{CompetitionKind as K, GreatPersonClass::*};
             if class != Prophet {
@@ -455,6 +469,7 @@ player_fields! {
         set_favor_at_activation: favor_at_activation: i32,
         set_gold: gold: i64,
         set_governor_titles: governor_titles: u8,
+        set_gp_fractions: gp_fractions: crate::great_people::Fractions,
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         set_highest_melee_strength: highest_melee_strength: i16,
         set_highest_ranged_strength: highest_ranged_strength: i16,

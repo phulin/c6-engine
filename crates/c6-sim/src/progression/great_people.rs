@@ -1,4 +1,4 @@
-//! XP2 Great People. Point totals are hundredths. Offer and patronage prices
+//! XP2 Great People. Rates use Q8, balances retain sub-cent precision. Offer and patronage prices
 //! are whole points or whole units of currency.
 pub mod actions;
 pub(crate) mod military;
@@ -52,9 +52,11 @@ pub fn settle_great_people(
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
-    if !p.alive || p.kind != PlayerKind::Major || p.cities.is_empty() {
+    if !p.alive || p.kind != PlayerKind::Major {
         return;
     }
+    // CalculatePointsPerTurn accumulates local sources in Q8. Effects
+    // attached to qualifying cities can instead grant player-wide points.
     let mut gains = [0i32; Class::COUNT];
     // Player feature requirements grant once for the entire footprint.
     let mut counted = 0u64;
@@ -69,7 +71,7 @@ pub fn settle_great_people(
             {
                 counted |= 1 << site.order;
                 for (class, amount) in points {
-                    gains[class as usize] += 100 * i32::from(amount);
+                    gains[class as usize] += 256 * i32::from(amount);
                 }
             }
         }
@@ -83,7 +85,13 @@ pub fn settle_great_people(
             &ctx,
         ) {
             if let c6_rules::ModifierOp::GreatPersonPoints(class, n) = m.def.op {
-                local[class as usize] += n;
+                // Wonders are building rows. Bologna and city-conditioned
+                // policies use AdjustGreatPersonPoints on the player.
+                if matches!(m.source, c6_rules::ModifierSource::Wonder(_)) {
+                    local[class as usize] += n;
+                } else {
+                    gains[class as usize] += 256 * n;
+                }
             }
         }
         for bi in c
@@ -124,14 +132,14 @@ pub fn settle_great_people(
                     c6_rules::Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
-                gains[class as usize] += base * (100 + pct).max(0);
+                gains[class as usize] += base * 256 * (100 + pct).max(0) / 100;
             }
         }
     }
     for class in Class::ALL {
         let mut ctx = crate::modifiers::EvalContext::for_player(actor);
         ctx.great_person = Some(class);
-        gains[class as usize] += 100
+        gains[class as usize] += 256
             * crate::modifiers::sum_i32(
                 rules,
                 world.state(),
@@ -151,7 +159,8 @@ pub fn settle_great_people(
                     Channel::GreatPersonPointsPercent,
                     &ctx,
                 );
-                *base = *base * (100 + pct).max(0) / 100;
+                // The empire rate is quantized before multiplication.
+                *base += *base * (pct.max(0) * 256 / 100) / 256;
             }
         }
     }
@@ -162,17 +171,26 @@ pub fn settle_great_people(
         .filter(|&class| {
             p.gp_earned[class as usize] > 0 && !can_earn_class(rules, world.state(), actor, class)
         })
-        .map(|class| i64::from(p.gp_earned[class as usize]))
-        .sum();
-    if p.gp_earned != gains || faith > 0 {
+        .map(|class| {
+            let index = class as usize;
+            i64::from(p.gp_earned[index]) * 64 + i64::from(p.gp_fractions.earned[index])
+        })
+        .sum::<i64>()
+        + i64::from(p.gp_fractions.faith);
+    let mut fractions = p.gp_fractions;
+    fractions.faith = (faith % 64) as u8;
+    fractions.earned = gains.map(|v| (v * 25 % 64) as u8);
+    let earned = gains.map(|v| v * 25 / 64);
+    if p.gp_earned != earned || p.gp_fractions != fractions || faith >= 64 {
         let mut p = world.player_mut(actor).unwrap();
-        p.set_gp_earned(gains);
-        p.set_faith(p.faith.saturating_add(faith));
+        p.set_gp_earned(earned);
+        p.set_gp_fractions(fractions);
+        p.set_faith(p.faith.saturating_add(faith / 64));
     }
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
         if amount > 0 {
-            change_points(rules, world, actor, class, amount);
+            change_precise(rules, world, actor, class, i64::from(amount) * 25);
         }
     }
 }
@@ -407,6 +425,7 @@ fn highest(rules: &CompiledRules, s: &GameState, class: Class, offer: Offer) -> 
         .max_by_key(|(id, p)| {
             (
                 p.person_points_at_speed(class, s.game_speed()),
+                p.gp_fractions.balance[class as usize],
                 std::cmp::Reverse(id.index()),
             )
         })
@@ -433,13 +452,23 @@ pub(crate) fn change_points(
     class: Class,
     delta: i32,
 ) {
+    change_precise(rules, w, actor, class, i64::from(delta) * 64)
+}
+
+fn change_precise(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    class: Class,
+    delta: i64,
+) {
     initialize(rules, w);
     if !w
         .state()
         .players()
         .get(actor)
         .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        || !w.change_person_points(actor, class, delta)
+        || !w.change_person_points_precise(actor, class, delta)
     {
         return;
     }

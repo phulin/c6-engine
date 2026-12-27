@@ -193,7 +193,7 @@ pub(super) fn attach(r: &mut Ruleset) {
                 Always,
                 AddPercent(100),
             ),
-            m(Player, GreatPersonPointsPercent, Always, AddPercent(-50)),
+            m(City, GreatPersonPointsPercent, Always, AddPercent(-50)),
         ],
     );
     add("retainers", vec![amenity(HasGarrison, 1)]);

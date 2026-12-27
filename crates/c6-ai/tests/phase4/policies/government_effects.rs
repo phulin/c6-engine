@@ -182,7 +182,7 @@ fn classical_republic_city_effects_and_empire_great_person_multiplier() {
             c6_sim::progression::great_people::settle_great_people(r, i, w, A);
             assert_eq!(
                 w.state().players().get(A).unwrap().gp_points[GreatPersonClass::Scientist as usize],
-                if legacy { 100 } else { 115 }
+                if legacy { 100 } else { 114 }
             );
         });
     }

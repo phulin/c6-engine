@@ -353,6 +353,7 @@ pub struct Player {
     pub gp_points: [i32; GreatPersonClass::COUNT],
     /// Per-turn and project earnings since the last religion settlement.
     pub gp_earned: [i32; GreatPersonClass::COUNT],
+    pub gp_fractions: crate::great_people::Fractions,
     /// Available Governor Titles and fixed-size assignment table (`CityId::NONE` = unassigned).
     pub governor_titles: u8,
     #[serde(default)]
@@ -557,6 +558,7 @@ impl Player {
             revealed_resources: BitMask64::EMPTY,
             gp_points: [0; GreatPersonClass::COUNT],
             gp_earned: [0; GreatPersonClass::COUNT],
+            gp_fractions: Default::default(),
             governor_titles: 0,
             governors: Default::default(),
             launched_inquisition: false,

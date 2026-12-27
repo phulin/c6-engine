@@ -301,10 +301,7 @@ impl Activation {
                         Building::Factory => ids.factory,
                     };
                     let k = replacement(base);
-                    let city = city();
-                    if !w.state().cities().get(city).unwrap().has_building(k) {
-                        economy::complete_item(r, w, rt, city, ProductionItem::Building(k));
-                    }
+                    economy::construction::grant_building(r, w, rt, city(), k);
                 }
                 ExtraDistrict => w.edit_city(city(), |c| c.engineers.districts += 1),
                 HousingAmenities(h, a) => w.edit_city(city(), |c| {
