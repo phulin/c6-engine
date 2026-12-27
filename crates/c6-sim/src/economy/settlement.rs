@@ -49,7 +49,7 @@ pub fn settle_city_activation(
         city_id,
     );
     let step = settle_opening(rules, world, runtime, city_id, opening)?;
-    reassign_citizens(rules, world, city_id);
+    finish_city(rules, world, city_id);
     step.completed
 }
 
@@ -62,23 +62,54 @@ pub(crate) fn settle_opening(
     city_id: CityId,
     opening: super::OpeningYields,
 ) -> Option<CityStep> {
-    let mut step = production_and_growth(rules, world, runtime, city_id, opening, CityTurn::Live)?;
+    through_borders(rules, world, runtime, city_id, opening, CityTurn::Live)
+}
+
+pub(super) fn through_borders(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    opening: super::OpeningYields,
+    turn: CityTurn,
+) -> Option<CityStep> {
+    let mut step = production_and_growth(rules, world, runtime, city_id, opening, turn)?;
     let c = world.state().cities().get(city_id)?;
     let territory = c.territory.len();
-    super::borders::activate(rules, world, city_id, c.owner, step.output.income.culture);
+    super::borders::activate(
+        rules,
+        world,
+        city_id,
+        c.owner,
+        step.output.income.culture,
+        turn,
+    )?;
 
     // Annexation reallocates workers. Otherwise loyalty can use the same
     // live, post-growth yields that Culture just read. Completions always
     // refresh again in the engine after publishing unit arrivals.
-    if step.completed.is_none() && world.state().cities().get(city_id)?.territory.len() != territory
-    {
+    if world.state().cities().get(city_id)?.territory.len() != territory {
         step.output = super::opening_yields(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
         );
     }
-    crate::combat::strikes::restore(world, city_id);
     Some(step)
+}
+
+/// City::TurnManager finishes after cultural identity, before pending transfers.
+pub(crate) fn finish_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+    reassign_citizens(rules, world, city_id);
+    crate::combat::strikes::restore(world, city_id);
+    if world
+        .state()
+        .cities()
+        .get(city_id)
+        .is_some_and(|c| c.used_project_charge)
+    {
+        world.edit_city(city_id, |c| c.used_project_charge = false);
+    }
+    super::power::free_source_changed(rules, world, city_id);
 }
 
 pub(crate) struct CityStep {
@@ -89,8 +120,8 @@ pub(crate) struct CityStep {
 
 /// BuildQueue::DoBuilds evaluates this city at its own turn, then
 /// DoCityGrowth reads live yields. Only empire income uses the earlier
-/// player-wide snapshot. Stop before border draws for owner forecasts.
-pub(super) fn production_and_growth(
+/// player-wide snapshot.
+fn production_and_growth(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     runtime: &SimRuntime,
@@ -102,9 +133,8 @@ pub(super) fn production_and_growth(
     let city = world.state().cities().get(city_id)?;
     let projects = city.project_yields_q8;
     let front = city.active_order().map(|o| o.item);
-    if city.used_project_charge || city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
+    if city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
         world.edit_city(city_id, |c| {
-            c.used_project_charge = false;
             c.project_yields_q8 = [0; 4];
             c.production_overflow = c
                 .production_overflow

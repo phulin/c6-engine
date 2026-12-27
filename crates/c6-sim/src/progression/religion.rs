@@ -39,6 +39,7 @@ pub fn religious_healing(
     })
 }
 mod pressure;
+pub(crate) use pressure::project_pressure;
 pub use pressure::{city_pressure_q8, settle_pressure};
 
 use crate::diplomacy::intelligence::gossip::{self, Gossip};

@@ -88,7 +88,8 @@ impl PlayerView<'_> {
     /// the front and complete it on the host city's production step. The
     /// forecast separates opening income, each city's production and the
     /// rates after dispatch. Includes research, taxation, disbands and
-    /// policy expiry. Random draws or resource reveals preclude a forecast.
+    /// policy expiry, domestic religious spread and loyalty. Unknown
+    /// pressure, border draws or resource reveals preclude a forecast.
     /// See PowerForecast for which other turn components are held fixed.
     pub fn power_forecast(
         &self,
@@ -101,6 +102,25 @@ impl PlayerView<'_> {
             self.runtime,
             self.actor,
             order,
+        )
+    }
+
+    /// Production and purchase gates after the current queues, growth,
+    /// loyalty transfers and power dispatch. Uses the same visibility and
+    /// randomness restrictions as power_forecast(None).
+    pub fn activation_order_forecast(
+        &self,
+        city: CityId,
+        item: c6_state::ProductionItem,
+    ) -> Option<c6_sim::economy::power::OrderForecast> {
+        c6_sim::economy::power::forecast_order(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.runtime,
+            self.actor,
+            city,
+            item,
         )
     }
 

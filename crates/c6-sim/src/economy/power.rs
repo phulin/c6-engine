@@ -205,7 +205,7 @@ pub(crate) fn free_source_changed(r: &CompiledRules, w: &mut WorldMut<'_>, city:
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
-    if !c.ever_generated_power && free_power(r, w.state(), c) > 0 {
+    if !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0) {
         gossip::notify(w, Gossip::Power(city), c.owner, None);
         w.edit_city(city, |c| c.ever_generated_power = true);
     }

@@ -1,0 +1,312 @@
+//! Owner activation through production, loyalty and dispatch on seed one.
+use super::*;
+use c6_core::ReligionId;
+
+fn visible(s: &GameState) -> GameState {
+    let mut known = s.clone();
+    let mut log = DeltaLog::new();
+    known
+        .world_mut(&mut log)
+        .update_player_sight(CHINA, |p, b, _| {
+            for i in 0..b.plot_count() {
+                p.visible.insert(i);
+                p.discovered.insert(i);
+            }
+        });
+    known
+}
+
+fn unavailable(s: &GameState) {
+    let (r, i) = stock_rules();
+    assert!(power::forecast(r, i, s, &SimRuntime::rebuild(s), CHINA, None).is_none());
+}
+
+#[test]
+fn routed_conversion_relays_before_production_then_growth_and_governor_change_loyalty() {
+    let (r, i) = stock_rules();
+    // Leave the other settlers in place to isolate domestic spread.
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let settler = *w
+        .state()
+        .players()
+        .get(CHINA)
+        .unwrap()
+        .units
+        .iter()
+        .find(|&&id| w.state().units().get(id).unwrap().kind == i.settler)
+        .unwrap();
+    let center = w.state().units().get(settler).unwrap().plot;
+    let home = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, center, String::new());
+    let relay = found(&mut w, center, 5);
+    let destination = w.state().cities().get(relay).unwrap().plot;
+    let edge = found(&mut w, destination, 5);
+    for id in [relay, edge] {
+        district(&mut w, id, i.holy_site);
+        w.add_city_building(id, i.shrine);
+        w.add_city_building(id, i.temple);
+    }
+    let worship = r
+        .beliefs
+        .iter()
+        .find(|b| b.worship_building.is_some())
+        .unwrap();
+    let faith = w.insert_religion(c6_state::Religion {
+        id: ReligionId::NONE,
+        founder: CHINA,
+        holy_city: home,
+        founder_belief: i.belief_tithe,
+        follower_belief: i.belief_choral_music,
+        worship: Some(worship.id),
+        enhancer: None,
+    });
+    let trader = spawn_unit(r, &mut w, CHINA, i.trader, center, None);
+    w.add_trade_route(c6_state::TradeRoute {
+        origin: home,
+        destination: relay,
+        path: vec![center, destination],
+        started_turn: w.state().turn(),
+        owner: CHINA,
+        turns_remaining: 20,
+        trader_unit: trader,
+    });
+    // Four from the holy city plus one outbound. The newly converted
+    // Holy Site then adds two to the last city's four on the same pass.
+    w.edit_city(relay, |c| c.add_religion_pressure(faith, 45));
+    w.edit_city(edge, |c| {
+        c.add_religion_pressure(faith, 44);
+        c.set_loyalty_q8(49 * 256);
+        c.food_stored = 1499;
+    });
+    promote(&mut w, edge, Promotion::Provision);
+    w.edit_governors(CHINA, |g, _| g.sites[0].2 -= 1);
+    w.player_mut(CHINA).unwrap().set_faith(1000000);
+    let item = Building(worship.worship_building.unwrap());
+    assert!(economy::can_produce(r, w.state(), edge, item).is_err());
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    unavailable(&s);
+    let known = visible(&s);
+    let prediction = predict(&known, None);
+    let quote = power::forecast_order(r, i, &known, &rt, CHINA, edge, item).unwrap();
+    assert!(quote.producible && quote.affordable_faith);
+    for a in &prediction.activation[1..] {
+        assert_eq!(a.religion_before_production, Some(faith));
+        assert_eq!(a.religion, Some(faith));
+    }
+    let a = &prediction.activation[2];
+    // +20 domestic, +8 governor, +3 founded religion and -3 displeased.
+    assert_eq!(a.loyalty_q8, 77 * 256);
+    assert_eq!((a.population, a.worked_plots.len()), (2, 2));
+    assert!(prediction.cities[2].yields.culture > a.before_production.yields.culture);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.finish_activation(ROME, &mut vec![]);
+    let after = sim.state();
+    let c = after.cities().get(edge).unwrap();
+    assert_eq!(c.loyalty_q8(), a.loyalty_q8);
+    assert_eq!(c.worked_plots, a.worked_plots);
+    assert_eq!(c.pressure_q8(faith), 100 * 256);
+    assert_eq!(
+        power::CityPower::current(r, after, edge).unwrap(),
+        prediction.cities[2]
+    );
+    assert_eq!(
+        quote.faith,
+        crate::progression::religion::benefits::building_cost(
+            r,
+            after,
+            CHINA,
+            edge,
+            worship.worship_building.unwrap()
+        )
+        .ok()
+    );
+}
+
+#[test]
+fn cultural_claim_reallocates_workers_and_unknown_replacement_declines() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = w.state().cities().get(home).unwrap().plot;
+    let plot = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(site, 2)
+        .find(|&p| {
+            let b = w.state().board();
+            b.owner(p).is_none() && b.is_passable_land(p)
+        })
+        .unwrap();
+    w.edit_city(home, |c| {
+        c.culture_stored = 999;
+        c.used_project_charge = true;
+        c.next_culture_plot = None;
+        c.set_loyalty_q8(90 * 256);
+    });
+    assert!(economy::border_turns(r, w.state(), home) == Some(1));
+    unavailable(w.state());
+    w.edit_city(home, |c| c.next_culture_plot = Some(plot));
+    w.update_player_sight(CHINA, |p, _, _| {
+        p.visible.remove(plot.index());
+    });
+    unavailable(w.state());
+    let mut s = visible(&s);
+    let mut w = s.world_mut(&mut log);
+    w.edit_city(home, |c| c.worked_plots.clear());
+    let forecast = predict(w.state(), None);
+    let a = &forecast.activation[0];
+    assert_eq!(a.annexed, Some(plot));
+    assert_eq!(a.loyalty_q8, 100 * 256);
+    assert_eq!(a.worked_plots.len(), 1);
+    let mut sim = Simulator::from_snapshot(s);
+    sim.finish_activation(ROME, &mut vec![]);
+    let after = sim.state();
+    assert_eq!(after.board().city_owner(plot), Some(home));
+    let c = after.cities().get(home).unwrap();
+    assert!(!c.used_project_charge);
+    assert_eq!(c.worked_plots, a.worked_plots);
+    assert_eq!(
+        power::CityPower::current(r, after, home).unwrap(),
+        forecast.cities[0]
+    );
+}
+
+#[test]
+fn queued_rebellion_keeps_regional_yields_for_later_city_then_removes_plant_before_dispatch() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let iz = district(&mut w, home, i.industrial_zone);
+    let site = w.state().districts().get(iz).unwrap().plot;
+    let other = found(&mut w, site, 5);
+    w.add_city_building(home, i.factory);
+    w.add_city_building(home, i.coal_plant);
+    w.add_city_building(other, i.factory);
+    w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
+    w.edit_city(home, |c| {
+        c.set_loyalty_q8(1);
+        c.military_loyalty = -40;
+    });
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let known = visible(&s);
+    let prediction = predict(&known, None);
+    assert!(prediction.activation[0].rebelled);
+    assert_eq!(prediction.activation[1].before_production.city, other);
+    assert_eq!(prediction.cities.len(), 1);
+    assert_eq!(prediction.cities[0].missing, 2);
+    assert!(prediction.deliveries.is_empty());
+    assert_eq!(prediction.stock[i.coal.index()], 2);
+    assert!(power::forecast_order(r, i, &known, &rt, CHINA, home, Building(i.granary)).is_none());
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut events = vec![];
+    sim.finish_activation(ROME, &mut events);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e,GameEvent::CityRebelled{city,..} if *city==home))
+    );
+    let after = sim.state();
+    assert_eq!(capital(after, CHINA), other);
+    assert_eq!(
+        power::CityPower::current(r, after, other).unwrap(),
+        prediction.cities[0]
+    );
+    assert_eq!(
+        after.players().get(CHINA).unwrap().strategic_stock,
+        prediction.stock
+    );
+}
+
+#[test]
+fn post_dispatch_order_quotes_recheck_training_population_and_never_probe_a_foreign_center() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let rome = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_city(home, |c| c.food_stored = 1499);
+    w.player_mut(CHINA).unwrap().set_gold(500000);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let settler = Unit(i.settler);
+    assert!(economy::can_produce(r, &s, home, settler).is_err());
+    assert!(power::forecast_order(r, i, &s, &rt, CHINA, rome, settler).is_none());
+    let foreign = s.cities().get(rome).unwrap().plot;
+    assert!(
+        power::forecast_order(
+            r,
+            i,
+            &s,
+            &rt,
+            CHINA,
+            home,
+            District {
+                kind: i.campus,
+                plot: foreign
+            }
+        )
+        .is_none()
+    );
+    let quote = power::forecast_order(r, i, &s, &rt, CHINA, home, settler).unwrap();
+    assert!(quote.producible && quote.affordable_gold);
+    assert_eq!(quote.faith, None);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.finish_activation(ROME, &mut vec![]);
+    assert!(economy::can_produce(r, sim.state(), home, settler).is_ok());
+    assert_eq!(
+        quote.gold,
+        economy::gold_purchase_cost_hundredths(r, sim.state(), home, settler)
+    );
+}
+
+#[test]
+fn growth_in_contested_territory_cannot_be_used_to_measure_foreign_population() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = w.state().cities().get(home).unwrap().plot;
+    let remote = found(&mut w, site, 5);
+    lifecycle::ownership::transfer(r, &mut w, remote, ROME, 100);
+    w.set_met(ROME, CHINA);
+    w.edit_city(home, |c| {
+        c.food_stored = 1499;
+        c.set_loyalty_q8(60 * 256);
+    });
+    for population in [6, 8] {
+        w.edit_city(remote, |c| c.population = population);
+        let target = w.state().cities().get(remote).unwrap().plot;
+        w.update_player_sight(CHINA, |p, _, _| {
+            p.visible.remove(target.index());
+        });
+        let s = w.state();
+        assert!(economy::growth_forecast(r, s, home).unwrap().change_q8 > 0);
+        unavailable(s);
+        assert!(
+            power::forecast_order(
+                r,
+                i,
+                s,
+                &SimRuntime::rebuild(s),
+                CHINA,
+                home,
+                Unit(i.settler)
+            )
+            .is_none()
+        );
+    }
+}

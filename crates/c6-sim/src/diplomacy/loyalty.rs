@@ -76,6 +76,7 @@ struct Pressure {
     domestic: i64,
     foreign: i64,
     direct: i32,
+    friendly: i32,
 }
 
 impl Pressure {
@@ -160,6 +161,7 @@ fn pressure_for_owner(
                 );
             if id == owner {
                 result.direct += raw;
+                result.friendly += raw;
             } else {
                 result.direct -= raw;
                 contributions[id.index()] += i64::from(raw);
@@ -420,6 +422,52 @@ pub(crate) fn accumulate(c: &mut City, id: PlayerId, n: i64) {
     } else if n > 0 {
         c.identity.accumulated.push((id, n));
     }
+}
+
+/// The owner sees current aggregate identity pressure, not the separate
+/// foreign inputs. Recalculating a ratio after a domestic population or
+/// project change could disclose the strength of an unseen rival city.
+pub(crate) fn can_project(
+    r: &CompiledRules,
+    before: &GameState,
+    after: &GameState,
+    city: CityId,
+    runtime: &SimRuntime,
+    output: economy::OpeningYields,
+) -> bool {
+    let c = before.cities().get(city).unwrap();
+    let actor = c.owner;
+    if !before.players().iter().any(|(id, p)| {
+        id != actor
+            && p.kind == PlayerKind::Major
+            && before.diplomacy().has_met(actor, id)
+            && !before.same_team(actor, id)
+            && before.diplomacy().get(actor, id).alliance_kind != Some(Alliance::Cultural)
+    }) {
+        return true;
+    }
+    let old = pressure(r, before, c, &mut [0; 64]);
+    let c = after.cities().get(city).unwrap();
+    let new = pressure(r, after, c, &mut [0; 64]);
+    if old.domestic == new.domestic {
+        return true;
+    }
+    // +20 net of our governors is possible only with a saturated
+    // ratio and no direct foreign penalties. Foreign pressure is then
+    // at most one third of our old pressure. Both extremes must clamp
+    // to the same score before we can publish the new balance.
+    if old.delta() - old.friendly != 20 * ONE {
+        return false;
+    }
+    let minimum = Pressure {
+        domestic: new.domestic,
+        foreign: old.domestic / 3,
+        direct: new.friendly,
+        ..Default::default()
+    }
+    .delta();
+    minimum == 20 * ONE + new.friendly
+        || c.loyalty_q8() + minimum + local(r, after, runtime, c, output) >= 100 * ONE
 }
 
 pub(crate) fn settle(

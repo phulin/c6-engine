@@ -292,13 +292,15 @@ pub(super) fn activate(
     city: CityId,
     owner: PlayerId,
     culture: i64,
-) {
+    turn: super::production::CityTurn,
+) -> Option<()> {
+    let forecast = matches!(turn, super::production::CityTurn::Forecast { .. });
     let s = w.state();
     if s.congress()
         .outcome(c6_state::congress::Target::Borders(owner))
         == Some(false)
     {
-        return;
+        return Some(());
     }
     if s.players()
         .get(owner)
@@ -319,9 +321,22 @@ pub(super) fn activate(
         } else {
             i64::from(c.culture_stored) * CENT + i64::from(c.culture_fraction) + gain
         };
-        let preview = c
-            .next_culture_plot
-            .filter(|&p| s.board().owner(p).is_none());
+        // A cached site is an owner observation. Check sight before
+        // testing whether a rival has taken it. Drawing a replacement
+        // or projecting new sight would require private information.
+        let mut preview = c.next_culture_plot;
+        if excess >= 0 {
+            if forecast {
+                let plot = preview?;
+                if !s.players().get(owner)?.visible.contains(plot.index()) {
+                    return None;
+                }
+            }
+            preview = preview.filter(|&p| s.board().owner(p).is_none());
+            if forecast && preview.is_none() {
+                return None;
+            }
+        }
         w.edit_city(city, |c| {
             c.culture_stored = stored.div_euclid(CENT) as i32;
             c.culture_fraction = stored.rem_euclid(CENT) as u8;
@@ -335,7 +350,12 @@ pub(super) fn activate(
             });
         }
     }
+    // The next random preview only matters on a subsequent turn.
+    if forecast {
+        return Some(());
+    }
     // Even civilization levels unable to expand culturally draw a preview.
     let next = pick(r, w, city);
     w.edit_city(city, |c| c.next_culture_plot = next);
+    Some(())
 }
