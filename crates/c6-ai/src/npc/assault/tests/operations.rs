@@ -127,11 +127,7 @@ fn allocate(npc: &mut NpcDriver, sim: &Simulator, blocked: &[UnitId]) {
     seat.collect_operation_targets(&v, &mut Default::default(), &mut Default::default(), true);
     seat.plan(&v);
     for slot in seat.schedule_assaults(&v) {
-        seat.muster(
-            &v,
-            &mut v.spatial_queries_with_scratch(Default::default()),
-            slot,
-        );
+        seat.muster(&v, slot);
     }
     seat.controllers.finish(&seat.operations);
 }
@@ -264,6 +260,28 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
     panic!("no attack from {:?}", force(&npc, actor));
 }
 
+// The siege rally validates even brand-new recruits. The synthetic
+// frontier army in setup is dispersed around the enemy, so move the
+// land members into an actual assembly before expecting a lock.
+fn stage_at_home(sim: &Simulator, actor: PlayerId, w: &mut WorldMut<'_>) {
+    let s = sim.state();
+    let p = s.players().get(actor).unwrap();
+    let center = s.cities().get(p.capital).unwrap().plot;
+    let b = s.board();
+    let g = b.geometry();
+    let mut stations = g
+        .neighborhood(center, 2)
+        .filter(|&q| b.is_passable_land(q) && !s.units().iter().any(|(_, u)| u.plot == q));
+    for &id in &p.units {
+        let u = s.units().get(id).unwrap();
+        if sim.rules().unit(u.kind).domain == c6_rules::Domain::Land
+            && g.distance(u.plot, center) > 2
+        {
+            w.move_unit(id, stations.next().unwrap());
+        }
+    }
+}
+
 #[test]
 fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     let actor = PlayerId::new(3);
@@ -284,6 +302,13 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
     let siege = edit(&siege, |w| {
         w.edit_unit(id, |u| u.kind = siege.stock_ids().catapult);
     });
+    let mut dispersed = npc.clone();
+    allocate(&mut dispersed, &siege, &[]);
+    assert_eq!(
+        force(&dispersed, actor).unwrap().stage,
+        AssaultStage::Assemble
+    );
+    let siege = edit(&siege, |w| stage_at_home(&siege, actor, w));
     allocate(&mut npc, &siege, &[]);
     let f = force(&npc, actor).unwrap();
     assert!(f.locked());
@@ -309,16 +334,16 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
     let mut stopped = npc.clone();
     stopped.choose_from_simulator(&peace, &mut rng);
     assert!(force(&stopped, actor).is_none());
-    // Keep every team member beyond the two-hex arrival ring for a
-    // separate stalled march, including those who started by the target.
+    // The opening planner uses full allowance even for a spent unit.
+    // Keep every member beyond its forecast of the two-hex arrival ring.
     let first = sim.state().turn();
     let g = sim.state().board().geometry();
     for elapsed in [14, 15] {
         let later = edit(&sim, |w| {
             w.set_turn(first + elapsed);
-            let stations = g.neighborhood(team.proposal.rally, 5).filter(|&q| {
+            let stations = g.neighborhood(team.proposal.rally, 8).filter(|&q| {
                 sim.state().board().is_passable_land(q)
-                    && g.distance(q, team.proposal.plot) > 2
+                    && g.distance(q, team.proposal.plot) > 6
                     && !sim.state().units().iter().any(|(_, u)| u.plot == q)
             });
             for (&unit, to) in team.units.iter().zip(stations) {
@@ -380,7 +405,8 @@ fn walled_duel_objective_requests_ram_then_locks_after_delivery_and_drops_on_los
         let mut ram = UnitId::NONE;
         let delivery = edit(&sim, |w| {
             w.set_turn(sim.state().turn() + 1);
-            let mut support = *sim.state().units().get(units[1]).unwrap();
+            stage_at_home(&sim, actor, w);
+            let mut support = *w.state().units().get(units[1]).unwrap();
             support.kind = ids.battering_ram;
             ram = w.spawn_unit(support);
         });
@@ -487,6 +513,49 @@ fn offscreen_component_loss_between_orders_cancels_both_duel_minors_without_a_re
             }));
             copy.state.seat_mut(actor).check_assaults(&v);
             assert!(force(&copy, actor).is_none());
+        }
+    }
+}
+
+#[test]
+fn siege_rally_counts_chains_and_requires_a_strict_majority_on_both_duel_seats() {
+    let start = duel();
+    for actor in [PlayerId::new(2), PlayerId::new(3)] {
+        let (mut npc, sim, _) = war(&start, actor);
+        allocate(&mut npc, &sim, &[]);
+        let mut f = force(&npc, actor).unwrap().clone();
+        f.proposal.operation = AssaultType::Siege;
+        f.units.truncate(4);
+        let g = sim.state().board().geometry();
+        let rally = f.proposal.rally;
+        let pick = |from, radius, gap| {
+            g.neighborhood(rally, radius)
+                .find(|&p| g.distance(p, rally) == radius as u32 && g.distance(from, p) == gap)
+                .unwrap()
+        };
+        let a = pick(rally, 2, 2);
+        let b = pick(a, 4, 2);
+        let c = pick(b, 6, 2);
+        let far = pick(rally, 10, 10);
+        let distant = g
+            .neighbors_raw(far)
+            .into_iter()
+            .find(|p| p.is_some())
+            .unwrap();
+        for (third, expected) in [(distant, false), (c, true)] {
+            let moved = edit(&sim, |w| {
+                for (&id, p) in f.units.iter().zip([a, b, third, far]) {
+                    w.move_unit(id, p);
+                }
+            });
+            let v = PlayerView::from_simulator(&moved, actor).unwrap();
+            assert_eq!(f.rallied(&v, 0), expected);
+            f.proposal.operation = AssaultType::Early;
+            assert!(f.rallied(&v, 0));
+            let mut restored: AssaultForce =
+                bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
+            assert!(restored.rallied(&v, 4));
+            f.proposal.operation = AssaultType::Siege;
         }
     }
 }

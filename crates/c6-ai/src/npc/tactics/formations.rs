@@ -14,6 +14,7 @@ struct Pair {
 pub(super) struct Assignments {
     orders: Option<Vec<Pair>>,
     siege: Vec<(c6_core::CityId, Pair)>,
+    raid: Option<(Mission, bool)>,
     // The partner is marked processed, but remains on the tactical list
     // for actions such as promotion that do not test that flag.
     processed: Vec<UnitId>,
@@ -188,57 +189,53 @@ impl MinorSeat {
     }
 }
 
-// Siege City Assault node 13 runs only while assembling. Match each
-// support to a melee member of this team at the support's own location.
-// A match more than one turn away keeps the rally node running.
+// MatchUnitsForFormation uses TurnsTo, which includes the starting
+// location and occupied positions. Ties favor fewer remaining moves,
+// then the first melee member in team order.
 impl Activation {
-    pub(in crate::npc) fn match_siege(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-        f: &crate::npc::AssaultForce,
-    ) -> bool {
-        let mut ready = true;
-        let members = f
-            .units
+    fn partner(&self, v: &PlayerView<'_>, units: &[UnitId], charge: &Unit) -> Option<(u32, Pair)> {
+        units
             .iter()
-            .filter_map(|&id| v.own_unit(id))
-            .filter(|u| u.escort.is_none());
-        for charge in members
-            .clone()
-            .filter(|u| v.rules().unit(u.kind).formation == FormationClass::Support)
-        {
-            let best = members
-                .clone()
-                .filter_map(|guard| {
-                    let d = v.rules().unit(guard.kind);
-                    if d.formation != FormationClass::LandCombat
-                        || d.ranged > 0
-                        || d.bombard > 0
-                        || d.promotion_class == c6_rules::UnitClass::Recon
-                    {
-                        return None;
-                    }
-                    if guard.plot == charge.plot {
-                        return Some((0, 0, guard.id));
-                    }
-                    let stop = q
-                        .reach(guard.id, 2)
-                        .iter()
-                        .find(|a| a.can_stop && a.plot == charge.plot)?;
-                    Some((stop.turn + 1, stop.remaining.q8(), guard.id))
-                })
-                .min_by_key(|&(turn, moves, _)| (turn, moves));
-            if let Some((turn, _, guard)) = best {
-                ready &= turn <= 1;
-                self.formations.siege.push((
-                    f.proposal.target,
+            .filter_map(|&id| {
+                let guard = v.own_unit(id)?;
+                let d = v.rules().unit(guard.kind);
+                if guard.escort.is_some()
+                    || d.formation != FormationClass::LandCombat
+                    || d.promotion_class == c6_rules::UnitClass::Recon
+                    || d.bombard > 0
+                    || d.ranged > 0 && d.promotion_class != c6_rules::UnitClass::GiantDeathRobot
+                {
+                    return None;
+                }
+                let stop = self.stops(id).iter().find(|a| a.plot == charge.plot)?;
+                Some((stop.turn, stop.remaining.q8(), id))
+            })
+            .min_by_key(|&(turn, moves, _)| (turn, moves))
+            .map(|(turn, _, guard)| {
+                (
+                    turn,
                     Pair {
                         mover: guard,
                         target: charge.id,
                         destination: charge.plot,
                     },
-                ));
+                )
+            })
+    }
+
+    pub(in crate::npc) fn match_siege(
+        &mut self,
+        v: &PlayerView<'_>,
+        f: &crate::npc::AssaultForce,
+    ) -> bool {
+        let mut ready = true;
+        for charge in f.units.iter().filter_map(|&id| v.own_unit(id)).filter(|u| {
+            u.escort.is_none()
+                && v.rules().unit(u.kind).promotion_class == c6_rules::UnitClass::Support
+        }) {
+            if let Some((turn, pair)) = self.partner(v, &f.units, charge) {
+                ready &= turn == 0;
+                self.formations.siege.push((f.proposal.target, pair));
             }
         }
         self.formations.siege.sort_by_key(|(_, pair)| {
@@ -251,6 +248,36 @@ impl Activation {
 }
 
 impl MinorSeat {
+    // Each of the three Barbarian City Attack formation nodes updates
+    // once before its orders. A two-turn match keeps that child running
+    // even when the army already satisfies the rally radius.
+    pub(in crate::npc) fn raid_formation(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        tribe: c6_core::TribeId,
+    ) -> (bool, Option<Command>) {
+        let Some(op @ RaidCity { units, .. }) = TacticalOrder::groups(v, &self.operations)
+            .find(|op| matches!(op,RaidCity{tribe:id,..} if *id==tribe))
+        else {
+            return (true, None);
+        };
+        let key = op.key().unwrap();
+        if let Some((old, ready)) = self.activation.formations.raid
+            && old == key
+        {
+            return (ready, None);
+        }
+        let pair = units
+            .iter()
+            .filter_map(|&id| v.own_unit(id))
+            .find(|u| u.escort.is_none() && v.rules().unit(u.kind).flags.ram)
+            .and_then(|charge| self.activation.partner(v, units, charge));
+        let ready = pair.is_none_or(|(turn, _)| turn == 0);
+        self.activation.formations.raid = Some((key, ready));
+        (ready, pair.and_then(|(_, p)| self.meet(v, q, p)))
+    }
+
     pub(super) fn siege_formations(
         &mut self,
         v: &PlayerView<'_>,
@@ -277,37 +304,59 @@ impl MinorSeat {
             {
                 continue;
             }
-            let Some(guard) = v.own_unit(mover).filter(|u| u.escort.is_none()) else {
-                continue;
-            };
-            if guard.plot == destination {
-                if let Some(cmd) = self.activation.formations.link(v, mover, target) {
-                    return Some(cmd);
-                }
-                continue;
-            }
-            if !q
-                .reach(mover, 2)
-                .iter()
-                .any(|a| a.can_stop && a.plot == destination)
-            {
-                continue;
-            }
-            if let Some(cmd) = q
-                .take_path_to(mover, destination)
-                .and_then(|path| movement(v, guard, path))
-            {
-                self.activation.done.push(mover);
-                if PendingStep::destination(&cmd) == Some(destination) {
-                    self.activation.queue(PendingStep::Escort {
-                        unit: PendingActor::for_unit(v, &self.operations, mover),
-                        to: destination,
-                        target,
-                    });
-                }
+            if let Some(cmd) = self.meet(
+                v,
+                q,
+                Pair {
+                    mover,
+                    target,
+                    destination,
+                },
+            ) {
                 return Some(cmd);
             }
         }
         None
+    }
+
+    fn meet(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        pair: Pair,
+    ) -> Option<Command> {
+        let Pair {
+            mover,
+            target,
+            destination,
+        } = pair;
+        let guard = v.own_unit(mover).filter(|u| u.escort.is_none())?;
+        if guard.plot == destination {
+            return self.activation.formations.link(v, mover, target);
+        }
+        if !self.activation.available(mover)
+            || !q
+                .reach(mover, 2)
+                .iter()
+                .any(|a| a.can_stop && a.plot == destination)
+        {
+            return None;
+        }
+        let cmd = movement(v, guard, q.take_path_to(mover, destination)?)?;
+        self.activation.done.push(mover);
+        if let Some(to) = PendingStep::destination(&cmd) {
+            let unit = PendingActor::for_unit(v, &self.operations, mover);
+            self.activation.queue(if to == destination {
+                PendingStep::Escort { unit, to, target }
+            } else {
+                PendingStep::Meet {
+                    unit,
+                    to,
+                    partner: PendingActor::for_unit(v, &self.operations, target),
+                    from: destination,
+                }
+            });
+        }
+        Some(cmd)
     }
 }

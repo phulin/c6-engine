@@ -356,7 +356,7 @@ fn only_an_unprocessed_single_can_be_borrowed_from_a_lower_bid() {
                     (!donor.units.contains(&id) || Some(&id) == donor.units.last()).then_some(id)
                 })
                 .collect();
-            seat.muster(&view, &mut view.spatial_queries(), receiver);
+            seat.muster(&view, receiver);
             let forces = teams(&driver, actor);
             assert_eq!(forces.len(), 2);
             assert_eq!(

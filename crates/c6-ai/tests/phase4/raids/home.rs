@@ -543,9 +543,13 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
     let mut seen = 0;
     let mut reports = Vec::new();
     let mut launched = Vec::new();
-    // Scout travel depends on the opening's discovery rolls. Watch for
-    // both deliveries and launches within the first 30 turns.
-    for turn in 1..=30 {
+    // Observe deliveries in the opening. Raid City node 5 allows ten
+    // turns from the first recruitment pass, including the final attempt.
+    // Casualties can reopen a filled slot while the camp is reinforcing.
+    let mut deadline = 30;
+    let mut turn = 0;
+    while turn < deadline {
+        turn += 1;
         runner.run_until(turn).unwrap();
         let s = runner.sim.state();
         for (i, t) in s.tribes().iter().enumerate() {
@@ -561,16 +565,32 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
                 assert_eq!(s.cities().get(report.city).unwrap().owner, report.owner);
                 reports.push((i, report.owner));
             }
+            let limit = s.game_speed().adjust(10) as u32;
+            if let Some(m) = t.muster
+                && !m.assault
+                && t.last_delivery.is_some_and(|d| d <= 30)
+            {
+                deadline = deadline.max(m.started + limit);
+                assert!(turn < m.started + limit);
+                assert!(t.needed.iter().any(|&n| n > 0));
+            }
             if let Some(e) = &t.expedition
                 && !e.assault
                 && t.last_recruit == Some(turn)
             {
                 assert!(reports.contains(&(i, e.target.owner)));
-                assert!(t.last_delivery.is_some_and(|delivered| delivered <= turn));
+                let delivered = t.last_delivery.unwrap();
+                assert!(delivered <= 30 && delivered <= turn && turn <= delivered + limit);
                 assert_eq!(e.members.len(), 3);
-                assert!(e.members.iter().all(|&id| {
-                    s.units().get(id).unwrap().tribe == Some(TribeId::new(i as u32))
-                }));
+                let force = t.name.kind.force(e.target.difficulty, true);
+                let mut counts = [0u8; 4];
+                for &id in &e.members {
+                    let unit = s.units().get(id).unwrap();
+                    assert_eq!(unit.tribe, Some(TribeId::new(i as u32)));
+                    let tags = runner.sim.rules().unit(unit.kind).recruit_tags;
+                    counts[force.slot(tags).unwrap()] += 1;
+                }
+                assert_eq!(counts, force.slots.map(|(_, n)| n));
                 launched.push(e.target.owner);
             }
         }
@@ -585,5 +605,5 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
             return;
         }
     }
-    panic!("missing opening raid after 30 turns: reports {reports:?}, launches {launched:?}");
+    panic!("missing opening raid after {turn} turns: reports {reports:?}, launches {launched:?}");
 }

@@ -121,6 +121,7 @@ impl MinorSeat {
                     }
                     Siege => {
                         if let Some(cmd) = self.activation.volley.siege.next(
+                            &self.activation.battle.plans,
                             v,
                             &self.operations,
                             q,

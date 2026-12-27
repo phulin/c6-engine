@@ -4,8 +4,9 @@ use super::*;
 use crate::npc::{MinorSeat, NpcOperation, production::Military};
 use c6_core::{UnitId, UnitKind};
 use c6_rules::{AttackMode, Domain, UnitClass};
-use c6_sim::movement::SpatialQueries;
 use c6_state::Unit;
+
+mod assembly;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AssaultStage {
@@ -24,6 +25,7 @@ pub struct AssaultForce {
     pub stage: AssaultStage,
     pub(in crate::npc) request: Option<UnitKind>,
     waiting: u8,
+    detached: Vec<UnitId>,
     pub(super) backup: Option<AssaultProposal>,
     pub(super) last_power: i32,
     breach_checked: Option<u32>,
@@ -65,8 +67,9 @@ impl Roles {
         }
         let combat = d.is_combat() && d.promotion_class != UnitClass::Recon;
         let artillery = d.bombard > 0;
+        let robot = d.promotion_class == UnitClass::GiantDeathRobot;
         Self {
-            melee: usize::from(combat && d.ranged == 0 && !artillery),
+            melee: usize::from(robot || combat && d.ranged == 0 && !artillery),
             ranged: usize::from(d.ranged > 0 || artillery),
             combat: usize::from(combat),
             artillery: usize::from(artillery),
@@ -75,7 +78,7 @@ impl Roles {
             // SIEGE_ALL. Engineers also have the forbidden CIVILIAN role.
             support: usize::from(d.promotion_class == UnitClass::Support && !d.build_charges),
             siege_all: usize::from(
-                artillery || d.flags.ram || d.flags.siege_tower || d.flags.anti_air_class,
+                robot || artillery || d.flags.ram || d.flags.siege_tower || d.flags.anti_air_class,
             ),
             leader: usize::from(kind == v.stock_ids().great_general),
         }
@@ -149,6 +152,9 @@ impl AssaultForce {
         // SwitchToBackupTarget changes both team points. The trigger value,
         // recruiting city, locked roster and march clock belong to the tree.
         let trigger = self.proposal.value_q8;
+        if self.locked() || self.proposal.rally != next.rally {
+            self.detached.clear();
+        }
         self.proposal = next;
         self.proposal.value_q8 = trigger;
         self.breach_checked = None;
@@ -327,7 +333,13 @@ impl AssaultForce {
                 .copied()
                 .filter(|&id| {
                     let d = v.rules().unit(unit(id).kind);
-                    d.domain == Domain::Sea && d.is_combat()
+                    d.domain == Domain::Sea
+                        && (d.is_combat()
+                            || unit(id).kind == v.stock_ids().great_admiral
+                                && !self
+                                    .units
+                                    .iter()
+                                    .any(|&id| unit(id).kind == v.stock_ids().great_admiral))
                 })
                 .collect::<Vec<_>>();
             // The naval team receives the ID-sorted remainder of the land pool.
@@ -492,6 +504,7 @@ impl MinorSeat {
                 stage: AssaultStage::Assemble,
                 request: None,
                 waiting: 0,
+                detached: Vec::new(),
                 backup: None,
                 last_power: 0,
                 breach_checked: None,
@@ -516,12 +529,7 @@ impl MinorSeat {
         slots
     }
 
-    pub(in crate::npc) fn muster(
-        &mut self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-        slot: usize,
-    ) {
+    pub(in crate::npc) fn muster(&mut self, v: &PlayerView<'_>, slot: usize) {
         use NpcOperation::*;
         let mut pool =
             v.units_in_slot_order()
@@ -578,12 +586,9 @@ impl MinorSeat {
             if !offers.is_empty() {
                 ready = f.recruit(v, &mut offers, enemy, base, report.coastal);
             }
-            let land = |id: &UnitId| {
-                v.own_unit(*id)
-                    .filter(|u| v.rules().unit(u.kind).domain == Domain::Land)
-            };
             if !f.locked() {
-                let paired = !p.operation.siege() || self.activation.match_siege(v, q, f);
+                let paired = !p.operation.siege() || self.activation.match_siege(v, f);
+                let rallied = f.rallied(v, previous);
                 if !ready {
                     let military = Military::assess(
                         v,
@@ -602,14 +607,14 @@ impl MinorSeat {
                     if !requests.iter().any(|r| r.slot == slot) {
                         requests.push(crate::npc::production::Request { slot, kind: k, bid });
                     }
-                } else if paired
-                    && f.units
-                        .iter()
-                        .filter_map(land)
-                        .any(|u| v.distance(u.plot, p.rally) <= 2)
-                {
-                    f.stage = AssaultStage::March(v.turn());
+                } else {
+                    // An assembled strength no longer solicits production,
+                    // even while the members are still closing ranks.
                     f.request = None;
+                }
+                if ready && paired && rallied {
+                    f.detached.clear();
+                    f.stage = AssaultStage::March(v.turn());
                     f.recruit(v, &mut pool, enemy, base, report.coastal);
                     if !offers.is_empty() {
                         f.recruit(v, &mut offers, enemy, base, report.coastal);
@@ -617,17 +622,7 @@ impl MinorSeat {
                 }
             }
             if let AssaultStage::March(start) = f.stage {
-                let closest = f
-                    .units
-                    .iter()
-                    .filter_map(land)
-                    .filter(|u| !v.rules().unit(u.kind).flags.paradrop)
-                    .min_by_key(|u| v.distance(u.plot, p.plot));
-                if closest.is_some_and(|u| {
-                    v.distance(u.plot, p.plot) <= 2
-                        || f.units[..previous].contains(&u.id)
-                            && q.can_reach_ring_with_moves(u.id, p.plot, 2)
-                }) {
+                if f.arrived(v, &self.activation, previous) {
                     f.stage = AssaultStage::Attack;
                 } else if v.turn().saturating_sub(start) >= v.game_speed().adjust(15) as u32 {
                     return false;

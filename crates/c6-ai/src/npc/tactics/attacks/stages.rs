@@ -87,29 +87,39 @@ fn attack_pass(tier: Priority) -> Option<usize> {
 impl MinorSeat {
     // Run one operation's ordered children to completion before the
     // next tree gets a turn. A prepared volley survives command boundaries.
-    pub(in crate::npc) fn team_action(
+    pub(in crate::npc) fn assault_attacks(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
         q: &mut SpatialQueries<'_>,
         tribe: c6_core::TribeId,
+    ) -> Option<Command> {
+        use raiders::AttackPass as Pass;
+        self.raid_attacks(v, targets, q, Pass::AssaultMarch)
+            .or_else(|| {
+                self.activation.volley.siege.next(
+                    &self.activation.battle.plans,
+                    v,
+                    &self.operations,
+                    q,
+                    Some(tribe),
+                    &[],
+                    None,
+                )
+            })
+            .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
+    }
+
+    pub(in crate::npc) fn team_action(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
         assault: bool,
     ) -> Option<Command> {
         use raiders::AttackPass as Pass;
         if assault {
-            self.raid_attacks(v, targets, q, Pass::AssaultMarch)
-                .or_else(|| {
-                    self.activation.volley.siege.next(
-                        v,
-                        &self.operations,
-                        q,
-                        Some(tribe),
-                        &[],
-                        None,
-                    )
-                })
-                .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
-                .or_else(|| self.operation_pillage(v, targets, q, true))
+            self.operation_pillage(v, targets, q, true)
         } else {
             self.raid_attacks(v, targets, q, Pass::RaidUnits)
                 .or_else(|| self.operation_pillage(v, targets, q, false))
@@ -136,6 +146,7 @@ impl MinorSeat {
             let cmd = match stage {
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
                 Opening::Siege => self.activation.volley.siege.next(
+                    &self.activation.battle.plans,
                     v,
                     &self.operations,
                     q,

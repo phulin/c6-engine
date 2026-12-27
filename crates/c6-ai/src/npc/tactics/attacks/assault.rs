@@ -45,7 +45,7 @@ fn siege<'a>(order: &TacticalOrder<'a>) -> Option<(PlotId, &'a [UnitId])> {
 enum Task {
     Support(UnitId),
     Surround,
-    Position(UnitId, PlotId),
+    Position,
     Fire(UnitId),
 }
 
@@ -53,11 +53,16 @@ enum Task {
 pub(super) struct Deployment {
     initialized: bool,
     pending: Vec<(Mission, Task)>,
+    stations: Vec<(UnitId, PlotId)>,
+    cursor: usize,
+    moved: bool,
+    last: Option<(UnitId, PlotId)>,
 }
 
 impl Deployment {
     pub(super) fn next(
         &mut self,
+        plans: &Plans,
         v: &PlayerView<'_>,
         ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
@@ -84,17 +89,13 @@ impl Deployment {
                 let Some(site) = v.assault_site(goal) else {
                     continue;
                 };
-                let roster;
-                let members = if matches!(op, CityAssault(_)) {
-                    roster = v
-                        .player()
-                        .units_in_slot_order()
-                        .filter(|id| members.contains(id))
-                        .collect::<Vec<_>>();
-                    roster.as_slice()
-                } else {
-                    members
-                };
+                // Control::GetMyUnits walks player slots even if the
+                // raid's recruitment order differs.
+                let members = v
+                    .player()
+                    .units_in_slot_order()
+                    .filter(|id| members.contains(id))
+                    .collect::<Vec<_>>();
                 self.pending
                     .extend(members.iter().rev().map(|&id| (idx, Task::Fire(id))));
                 self.pending.push((idx, Task::Surround));
@@ -135,25 +136,43 @@ impl Deployment {
                 Task::Surround => {
                     let ring = Ring::new(v, goal);
                     if v.visible_siege(goal) != Some(true) {
-                        let active = if matches!(idx, Mission::Assault(..)) {
-                            v.player()
-                                .units_in_slot_order()
-                                .filter(assigned)
-                                .collect::<Vec<_>>()
-                        } else {
-                            members.iter().copied().filter(assigned).collect::<Vec<_>>()
-                        };
-                        let moves = ring.assign(v, q, &active);
-                        self.pending.extend(
-                            moves
-                                .into_iter()
-                                .rev()
-                                .map(|(id, to)| (idx, Task::Position(id, to))),
-                        );
+                        let active = v
+                            .player()
+                            .units_in_slot_order()
+                            .filter(assigned)
+                            .collect::<Vec<_>>();
+                        self.stations = ring.assign(v, plans, &active);
+                        self.cursor = 0;
+                        self.moved = false;
+                        self.last = None;
+                        self.pending.push((idx, Task::Position));
                     }
                     continue;
                 }
-                Task::Support(id) | Task::Position(id, _) | Task::Fire(id) => id,
+                Task::Position => {
+                    // A station occupied by another assigned member waits
+                    // for the next sweep. Repeat only after actual movement.
+                    if let Some((id, from)) = self.last.take() {
+                        self.moved |= v.own_unit(id).is_some_and(|u| u.plot != from);
+                    }
+                    if self.cursor == self.stations.len() {
+                        if !self.moved {
+                            continue;
+                        }
+                        self.cursor = 0;
+                        self.moved = false;
+                    }
+                    let (id, p) = self.stations[self.cursor];
+                    self.cursor += 1;
+                    self.pending.push((idx, Task::Position));
+                    if self.stations.iter().any(|(other, _)| {
+                        assigned(other) && v.own_unit(*other).is_some_and(|u| u.plot == p)
+                    }) {
+                        continue;
+                    }
+                    id
+                }
+                Task::Support(id) | Task::Fire(id) => id,
             };
             let Some(u) = v
                 .own_unit(id)
@@ -184,26 +203,23 @@ impl Deployment {
                     {
                         continue;
                     }
-                    let Some(stop) = q
-                        .reach(id, 1)
-                        .iter()
-                        .find(|a| a.can_stop && v.distance(a.plot, goal) == 1)
-                    else {
+                    let Some(stop) = plans.ring(v, u, goal, 1, false, 1) else {
                         continue;
                     };
-                    stop.plot
+                    stop
                 }
-                Task::Position(_, p) => {
-                    if p == u.plot || !q.reach(id, 2).iter().any(|a| a.can_stop && a.plot == p) {
-                        continue;
-                    }
-                    p
-                }
+                Task::Position => self.stations[self.cursor - 1].1,
                 Task::Surround => unreachable!(),
             };
-            if let Some(path) = q.take_path_to(id, to)
+            // The planner proposes a destination. The live formation
+            // still needs a legal route after all preceding commands.
+            if q.reach(id, 2).iter().any(|a| a.can_stop && a.plot == to)
+                && let Some(path) = q.take_path_to(id, to)
                 && let Some(cmd) = super::super::movement(v, u, path)
             {
+                if task == Task::Position {
+                    self.last = Some((id, u.plot));
+                }
                 return Some(cmd);
             }
         }
@@ -251,29 +267,27 @@ impl Ring {
     fn assign(
         &self,
         v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
+        plans: &Plans,
         members: &[UnitId],
     ) -> Vec<(UnitId, PlotId)> {
         let mut troops = Vec::new();
         for &id in members {
             let Some(u) = v.own_unit(id) else { continue };
             let def = v.rules().unit(u.kind);
-            if u.movement.is_zero() || def.bombard > 0 {
+            if u.movement.is_zero() || def.bombard > 0 || plans.stops(id).is_empty() {
                 continue;
             }
             let mut arrival = [None; 6];
             let start = self.plots.iter().position(|&p| p == u.plot);
-            if let Some(i) = start {
-                arrival[i] = Some((true, true));
-            }
-            for step in q.reach(id, 2).iter().filter(|a| a.can_stop) {
+            for step in plans.stops(id) {
                 if let Some(i) = self.plots.iter().position(|&p| p == step.plot)
                     && self.domain[i] == Some(def.domain)
+                    && arrival[i].is_none()
                 {
                     arrival[i] = Some((step.turn == 0, !step.remaining.is_zero()));
                 }
             }
-            if arrival.iter().all(Option::is_none) {
+            if start.is_none() && arrival.iter().all(Option::is_none) {
                 continue;
             }
             let coverage = if v.exerts_control(id) {
@@ -294,7 +308,7 @@ impl Ring {
             .enumerate()
             .filter_map(|(i, idx)| {
                 let t = troops.get(idx?)?;
-                (t.start != Some(i)).then_some((t.id, self.plots[i]))
+                Some((t.id, self.plots[i]))
             })
             .collect()
     }
@@ -353,7 +367,9 @@ fn placements(troops: &[Troop], mut counts: [i16; 6]) -> [Option<usize>; 6] {
     for (idx, t) in troops.iter().enumerate() {
         if let Some(i) = t.start {
             slots[i] = Some(idx);
-            t.count(&mut counts, i, 1);
+            if matches!(t.arrival[i], Some((true, _))) {
+                t.count(&mut counts, i, 1);
+            }
         }
     }
     for _ in 0..3 {

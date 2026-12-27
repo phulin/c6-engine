@@ -226,18 +226,35 @@ impl MinorSeat {
                 {
                     return Some(cmd);
                 }
-                if let Some(cmd) = expedition_event(v, id, t, e) {
+                let phase = RaidPhase::current(t, e, v);
+                let mut ready = true;
+                // Nodes 15 and 19-21 precede the march and siege
+                // rendezvous. The assembly node has no attack pass.
+                if running
+                    && matches!(phase, RaidPhase::Assault | RaidPhase::Siege)
+                    && let Some(cmd) = self.assault_attacks(v, targets, q, id)
+                {
+                    return Some(cmd);
+                }
+                if assault {
+                    let (formed, cmd) = self.raid_formation(v, q, id);
+                    if cmd.is_some() {
+                        return cmd;
+                    }
+                    ready = formed;
+                }
+                if ready && let Some(cmd) = expedition_event(v, id, t, e) {
                     self.activation.replan();
                     return Some(cmd);
                 }
                 if !running {
                     return None;
                 }
-                if let Some(cmd) = self.team_action(v, targets, q, id, assault) {
+                if let Some(cmd) = self.team_action(v, targets, q, assault) {
                     return Some(cmd);
                 }
-                let phase = RaidPhase::current(t, e, v);
-                if self.activation.movement().orders.is_none()
+                if ready
+                    && self.activation.movement().orders.is_none()
                     && (matches!(phase, RaidPhase::Approach | RaidPhase::Assault)
                         || t.can_finish_pillage(v.turn(), v.game_speed()))
                     && q.expedition_advance(id).is_some()
@@ -297,30 +314,6 @@ fn expedition_event(v: &PlayerView<'_>, id: TribeId, t: &Tribe, e: &Expedition) 
     let phase = RaidPhase::current(t, e, v);
     if phase == RaidPhase::Return && v.tribe_rallied(id) {
         return Some(Command::Raid(RaidOrder::ReturnRaid { tribe: id }));
-    }
-    // Make Formation runs at the rally, on the march and
-    // under siege. Its stock melee partner joins the ram.
-    if e.assault {
-        use c6_rules::barbarians::RecruitTag;
-        let candidates = |tag| {
-            e.members
-                .iter()
-                .filter_map(|&uid| v.own_unit(uid))
-                .filter(move |u| {
-                    u.escort.is_none()
-                        && !(t.scout == u.id && t.report.is_some())
-                        && v.rules().unit(u.kind).recruit_tags.contains(tag)
-                })
-        };
-        if let Some(charge) = candidates(RecruitTag::BatteringRam).next()
-            && let Some(guard) =
-                candidates(RecruitTag::Melee).find(|g| v.can_escort(g.id, charge.id))
-        {
-            return Some(Command::Movement(MovementOrder::Escort {
-                guard: guard.id,
-                charge: charge.id,
-            }));
-        }
     }
     if v.expedition_at_objective(id) {
         return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));

@@ -142,7 +142,7 @@ impl MinorSeat {
         let before = old.stage;
         let previous = old.units.clone();
         let protect = !self.alpha_ready(v, old);
-        self.muster(v, q, slot);
+        self.muster(v, slot);
         let Some(op @ CityAssault(f)) = TacticalOrder::groups(v, &self.operations)
             .find(|o| matches!(o,CityAssault(f) if f.slot == slot))
         else {
@@ -221,6 +221,7 @@ impl MinorSeat {
                 Formation => self.siege_formations(v, q),
                 Pillage | Districts => self.operation_pillage(v, targets, q, false),
                 Siege => self.activation.volley.siege.next(
+                    &self.activation.battle.plans,
                     v,
                     &self.operations,
                     q,

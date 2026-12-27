@@ -90,6 +90,12 @@ pub(super) enum PendingStep {
         plot: PlotId,
         target: UnitId,
     },
+    Meet {
+        unit: PendingActor,
+        to: PlotId,
+        partner: PendingActor,
+        from: PlotId,
+    },
     Escort {
         unit: PendingActor,
         to: PlotId,
@@ -117,7 +123,8 @@ impl PendingStep {
             Self::RampageOccupy { unit, plot, .. }
             | Self::Occupy { unit, plot, .. }
             | Self::Pillage { unit, plot, .. } => (unit, Some(plot)),
-            Self::Escort { unit, to, .. }
+            Self::Meet { unit, to, .. }
+            | Self::Escort { unit, to, .. }
             | Self::FinishAt { unit, to }
             | Self::ScoutShelter { unit, to } => (unit, Some(to)),
             Self::FinishMoves { unit } => (unit, None),
@@ -192,9 +199,33 @@ impl Activation {
             targets.refresh(v);
         }
         match step {
+            Meet {
+                partner, to, from, ..
+            } => {
+                if partner.mission != actor.mission
+                    || partner != PendingActor::for_unit(v, operations, partner.id)
+                    || !self.available(partner.id)
+                    || v.own_unit(partner.id)?.plot != from
+                    || !v.can_queue_move_to(partner.id, to)
+                {
+                    return None;
+                }
+                self.done.push(partner.id);
+                self.queue(Escort {
+                    unit: partner,
+                    to,
+                    target: unit,
+                });
+                Some(Command::Movement(MovementOrder::MoveTo {
+                    unit: partner.id,
+                    destination: to,
+                }))
+            }
             Escort { target, .. } => {
-                if matches!(actor.mission, Some(Mission::Assault(..)))
-                    && PendingActor::for_unit(v, operations, target).mission != actor.mission
+                if matches!(
+                    actor.mission,
+                    Some(Mission::Assault(..) | Mission::Tribe(..))
+                ) && PendingActor::for_unit(v, operations, target).mission != actor.mission
                 {
                     return None;
                 }

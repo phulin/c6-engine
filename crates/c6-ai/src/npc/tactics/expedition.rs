@@ -1,7 +1,6 @@
 //! Return reports to the camp and move the operation's own roster as a team.
 use super::*;
 use crate::npc::RaidPhase;
-use c6_rules::barbarians::RecruitTag;
 use c6_view::DeploymentRegion;
 
 #[derive(Clone, Copy)]
@@ -21,43 +20,6 @@ impl RaidPhase {
             Self::Assemble | Self::Assault | Self::Siege | Self::FreeApproach => 2,
         }
     }
-    fn assault(self) -> bool {
-        matches!(self, Self::Assemble | Self::Assault | Self::Siege)
-    }
-}
-
-fn available(v: &PlayerView<'_>, u: &Unit, tag: RecruitTag) -> bool {
-    u.escort.is_none() && v.rules().unit(u.kind).recruit_tags.contains(tag)
-}
-
-/// Only the stock melee tribe's assault has a siege support slot. The
-/// formation meets on the support's tile. Equal arrival times prefer
-/// fewer moves left on the escort (OperationTeam::MatchUnitsForFormation).
-fn rendezvous(
-    v: &PlayerView<'_>,
-    q: &mut SpatialQueries<'_>,
-    members: &[UnitId],
-) -> Option<(UnitId, UnitId)> {
-    let support = members
-        .iter()
-        .filter_map(|&id| v.own_unit(id))
-        .find(|u| available(v, u, RecruitTag::BatteringRam))?;
-    let escort = members
-        .iter()
-        .filter_map(|&id| v.own_unit(id))
-        .filter(|u| available(v, u, RecruitTag::Melee))
-        .filter_map(|u| {
-            if u.plot == support.plot {
-                return Some((0, 0, u.id));
-            }
-            let a = q
-                .reach(u.id, 2)
-                .iter()
-                .find(|a| a.plot == support.plot && a.can_stop)?;
-            Some((a.turn + 1, a.remaining.q8(), u.id))
-        })
-        .min_by_key(|&(turn, moves, _)| (turn, moves))?;
-    Some((escort.2, support.id))
 }
 
 impl MinorSeat {
@@ -285,23 +247,15 @@ impl Activation {
         deployment: Deployment,
         goal: PlotId,
     ) {
-        let (spacing, hostile, assault, pillaging) = match deployment {
-            Deployment::Assault(stage) => {
-                (2, stage != crate::npc::AssaultStage::Assemble, false, false)
-            }
-            Deployment::Defense => (1, false, false, false),
+        let (spacing, hostile, pillaging) = match deployment {
+            Deployment::Assault(stage) => (2, stage != crate::npc::AssaultStage::Assemble, false),
+            Deployment::Defense => (1, false, false),
             Deployment::Raid(phase) => (
                 phase.spacing(),
                 !(phase.rallying()
                     || matches!(phase, RaidPhase::FreeApproach | RaidPhase::FreeAssault)),
-                phase.assault(),
                 matches!(phase, RaidPhase::Pillage { .. }),
             ),
-        };
-        let pair = if assault {
-            rendezvous(v, q, members)
-        } else {
-            None
         };
         let mut units = members
             .iter()
@@ -331,18 +285,6 @@ impl Activation {
             {
                 continue;
             }
-            if let Some((guard, charge)) = pair {
-                if u.id == charge {
-                    continue;
-                }
-                if u.id == guard {
-                    let to = v.own_unit(charge).unwrap().plot;
-                    if to != u.plot && routes.path(q, u, Some(to)).is_some() {
-                        self.queue_path(v, q, u, to, reserved);
-                    }
-                    continue;
-                }
-            }
             let def = v.rules().unit(u.kind);
             if in_position {
                 continue;
@@ -359,25 +301,12 @@ impl Activation {
             let occupied =
                 hostile || reserved.contains(&goal) || q.observed_stop(u.id, goal).is_none();
             let range = range.max(u32::from(occupied));
-            // Planning::CanReach includes the current plot. Our spatial
-            // reach omits it, but it needs the same region check as a move.
-            let can_drop = def.flags.paradrop && u.escort.is_none();
-            let mut reachable = false;
-            let to = if v.distance(u.plot, goal) == range {
-                reachable = true;
-                Some(u.plot)
-            } else {
-                q.reach(u.id, 2)
-                    .iter()
-                    .find(|a| {
-                        if !a.can_stop || v.distance(a.plot, goal) != range {
-                            return false;
-                        }
-                        reachable = true;
-                        !reserved.contains(&a.plot)
-                    })
-                    .map(|a| a.plot)
-            };
+            // CanReach consults the activation planner. Intervening
+            // movement can change occupancy, but cannot add new stops.
+            let can_drop = def.flags.paradrop && u.escort.is_none() && !self.stops(u.id).is_empty();
+            let station = self.battle.plans.ring(v, u, goal, range, false, 2);
+            let reachable = station.is_some();
+            let to = station.filter(|&p| p == u.plot || !reserved.contains(&p));
             let exact = to.filter(|&p| {
                 q.observed_stop(u.id, p).is_some_and(|stop| {
                     v.deployment_region(stop) != Some(DeploymentRegion::Distinct)

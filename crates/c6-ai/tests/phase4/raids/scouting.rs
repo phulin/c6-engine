@@ -246,3 +246,60 @@ fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_togeth
         assert_eq!(choose(&sim, &mut driver), Command::EndTurn);
     }
 }
+
+#[test]
+fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, charge)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (t, _) = camp(w, 16, 17);
+        let guard = spawn(w, C, ids.warrior, 14);
+        let charge = spawn(w, C, ids.battering_ram, 11);
+        let other = spawn(w, C, ids.archer, 15);
+        for id in [guard, charge, other] {
+            w.edit_unit(id, |u| u.tribe = Some(t));
+        }
+        w.edit_tribe(t, |t| {
+            t.expedition = Some(c6_state::Expedition {
+                target: target(city),
+                assault: true,
+                members: vec![guard, other, charge],
+                progress: c6_state::ExpeditionProgress::Recruited,
+            })
+        });
+        (guard, charge)
+    });
+    let mut ai = NpcDriver::new();
+    for i in 0..3 {
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(cmd, choose(&sim, &mut restored));
+        match i {
+            0 => assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,destination,..}) if unit==guard && destination==plot(12)),
+                "{cmd:?}"
+            ),
+            1 => assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveTo{unit,destination}) if unit==charge && destination==plot(12)),
+                "{cmd:?}"
+            ),
+            _ => assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::Escort { guard, charge })
+            ),
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+    assert_eq!(
+        sim.state().tribes()[0]
+            .expedition
+            .as_ref()
+            .unwrap()
+            .progress,
+        c6_state::ExpeditionProgress::Recruited
+    );
+}
