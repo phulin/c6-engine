@@ -11,6 +11,9 @@ pub use capture::CapturePreview;
 mod conquest;
 mod experience;
 pub use experience::{influence_strength, weapon_strength};
+mod observation;
+pub(crate) use observation::Reach;
+pub use observation::{attack_range, observed_range};
 mod priority;
 mod retreat;
 pub use priority::prepare_priority_target;
@@ -180,20 +183,6 @@ fn best_target(
         .map(|u| CombatTarget::Unit(u.id))
 }
 
-pub fn attack_range(
-    rules: &CompiledRules,
-    state: &GameState,
-    unit: &Unit,
-    mode: AttackMode,
-) -> u32 {
-    if matches!(mode, AttackMode::Melee | AttackMode::Theological) {
-        return 1;
-    }
-    (rules.unit(unit.kind).range as i32
-        + modifiers::unit_bonus(rules, state, unit, Channel::AttackRange))
-    .max(0) as u32
-}
-
 /// XP2 tests the unit's maximum moves at the firing hex, independently
 /// of how many movement points have already been spent.
 pub fn can_attack_after_moving(rules: &CompiledRules, state: &GameState, unit: &Unit) -> bool {
@@ -298,7 +287,7 @@ pub(crate) fn prepare_attack_from(
         .board()
         .geometry()
         .distance(air::position(rules, state, unit), target_plot);
-    let max_range = attack_range(rules, state, unit, mode);
+    let max_range = attack_range(rules, state, runtime, unit, mode);
     if (dist == 0 && def.domain != Domain::Air) || dist > max_range {
         return Err(CombatError::OutOfRange);
     }

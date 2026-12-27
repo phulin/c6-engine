@@ -120,7 +120,13 @@ impl PlayerView<'_> {
             .into_iter()
             .filter(|u| self.rules.unit(u.kind).flags.bypass_combat)
             .flat_map(move |u| {
-                let range = combat::attack_range(self.rules, self.state, u, AttackMode::Ranged);
+                let range = combat::attack_range(
+                    self.rules,
+                    self.state,
+                    self.runtime,
+                    u,
+                    AttackMode::Ranged,
+                );
                 self.state
                     .board()
                     .geometry()

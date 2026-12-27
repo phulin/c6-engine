@@ -449,7 +449,7 @@ impl<'a> PlayerView<'a> {
     pub fn attack_range(&self, unit: UnitId, mode: AttackMode) -> Option<u32> {
         let u = self.state.units().get(unit)?;
         (u.owner == self.actor && self.rules.unit(u.kind).supports_attack_mode(mode))
-            .then(|| combat::attack_range(self.rules, self.state, u, mode))
+            .then(|| combat::attack_range(self.rules, self.state, self.runtime, u, mode))
     }
 
     pub fn iter_legal_attacks(&self, unit: UnitId) -> impl Iterator<Item = AttackOption> + '_ {
@@ -479,7 +479,7 @@ impl<'a> PlayerView<'a> {
                 .into_iter()
                 .filter(move |&mode| def.supports_attack_mode(mode))
                 .flat_map(move |mode| {
-                    let range = combat::attack_range(self.rules, self.state, u, mode);
+                    let range = combat::attack_range(self.rules, self.state, self.runtime, u, mode);
                     self.state
                         .board()
                         .geometry()
@@ -638,7 +638,7 @@ impl PlayerView<'_> {
         let reach = [AttackMode::Ranged, AttackMode::Bombard]
             .into_iter()
             .filter(|&m| def.supports_attack_mode(m))
-            .map(|m| combat::attack_range(self.rules, self.state, u, m))
+            .map(|m| combat::observed_range(self.rules, self.state, self.runtime, u, m, self.actor))
             .max();
         Some(VisibleThreat {
             unit: VisibleUnit {

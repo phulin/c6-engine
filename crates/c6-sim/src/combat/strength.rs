@@ -400,6 +400,7 @@ pub(super) fn unit_strength_q8(
     } else {
         air::position(rules, state, unit)
     };
+    total += observation::targeting_bonus(rules, state, runtime, unit, unit_plot, observer);
     total += state.unit_grants(unit.id).training.strength(if attacking {
         state.board().is_hills(unit_plot)
     } else {

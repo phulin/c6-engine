@@ -302,3 +302,6 @@ mod occupied_targets;
 
 #[path = "combat/deactivation.rs"]
 mod deactivation;
+
+#[path = "combat/observation.rs"]
+mod observation;

@@ -591,12 +591,12 @@ impl<'a> SpatialQueries<'a> {
         {
             return;
         }
-        let range = combat::attack_range(self.rules, self.state, u, mode);
+        let reach = combat::Reach::new(self.rules, self.state, u, mode);
         for (plot, _) in self
             .state
             .board()
             .geometry()
-            .in_radius(target, range)
+            .in_radius(target, reach.maximum())
             .skip(1)
         {
             let Some((mut preview, turn, occupant)) = self.preview_position(u, plot, swaps) else {
@@ -805,7 +805,7 @@ impl<'a> SpatialQueries<'a> {
                     combat::check_attack_readiness(self.rules, self.state, u, mode).is_ok()
                 })
             {
-                let range = combat::attack_range(self.rules, self.state, u, mode);
+                let reach = combat::Reach::new(self.rules, self.state, u, mode);
                 let mut moved = *u;
                 moved.has_moved = true;
                 let can_move = self.rules.unit(u.kind).domain != Domain::Air
@@ -813,7 +813,7 @@ impl<'a> SpatialQueries<'a> {
                 if !relevant(
                     &self.scratch,
                     u.plot,
-                    range,
+                    reach.maximum(),
                     if can_move {
                         u.movement.max(formation_mp).q8()
                     } else {
@@ -833,6 +833,14 @@ impl<'a> SpatialQueries<'a> {
                     None
                 };
                 let mut scatter = |origin: PlotId, embarked: bool, parked: bool| {
+                    let range = reach.at(
+                        self.rules,
+                        self.state,
+                        self.runtime,
+                        u,
+                        origin,
+                        Some(self.actor),
+                    );
                     let mut hit = |i: usize| {
                         if self.scratch.attackers[i] != source {
                             self.scratch.attackers[i] = source;

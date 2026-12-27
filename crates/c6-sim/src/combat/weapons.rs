@@ -67,7 +67,7 @@ pub fn validate(
                 }
                 (
                     air::position(rules, state, unit),
-                    super::attack_range(rules, state, unit, AttackMode::Bombard),
+                    super::attack_range(rules, state, runtime, unit, AttackMode::Bombard),
                 )
             } else {
                 (unit.plot, strike.device.range())

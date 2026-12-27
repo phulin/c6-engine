@@ -133,7 +133,15 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
             .any(|district| {
                 let distance = g.distance(district.plot, plot);
                 if d.ranged > 0 || d.bombard > 0 {
-                    distance <= combat::attack_range(r, s, u, c6_rules::AttackMode::Ranged)
+                    distance
+                        <= combat::observed_range(
+                            r,
+                            s,
+                            rt,
+                            u,
+                            c6_rules::AttackMode::Ranged,
+                            c.owner,
+                        )
                 } else {
                     distance * 256 < 2 * movement::max_movement(r, s, u.id).q8()
                 }

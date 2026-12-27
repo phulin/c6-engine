@@ -40,7 +40,8 @@ impl SpatialQueries<'_> {
                 continue;
             }
             let power = combat::influence_strength(r, s, unit).max(0) as u16;
-            let range = combat::attack_range(r, s, unit, AttackMode::Ranged);
+            let reach = combat::Reach::new(r, s, unit, AttackMode::Ranged);
+            let range = reach.maximum();
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
@@ -64,6 +65,7 @@ impl SpatialQueries<'_> {
                 None
             };
             let mut project = |from, embarked, can_attack: bool, parked: bool| {
+                let range = reach.at(r, s, rt, &u, from, Some(actor));
                 for (p, _) in g.in_radius(from, range) {
                     add(p)
                 }
