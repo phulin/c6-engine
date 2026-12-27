@@ -48,10 +48,7 @@ impl Scores {
             - value::income(amount, self.discount, start)
     }
     fn military(&self, v: &PlayerView<'_>, d: &UnitDef, tech: bool) -> i32 {
-        if !d.trainable()
-            || d.flags.major_civ_only
-            || d.flags.unique && !v.player().unique_units.contains(d.kind.index())
-        {
+        if !v.trainable_unit_type(d.kind) {
             return 0;
         }
         let mut total = 0;

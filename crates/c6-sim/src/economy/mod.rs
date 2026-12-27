@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod citizens;
+mod successors;
 pub use citizens::reassign_citizens;
 mod adjacency;
 pub use adjacency::district_adjacency_yields;

@@ -4,6 +4,8 @@ use super::*;
 use c6_rules::{Domain, UnitClass, UnitDef};
 use c6_sim::combat::neutral_efficiency;
 
+type CityRank = ((i32, i32, i32), std::cmp::Reverse<u8>);
+
 #[derive(Default)]
 pub(in crate::npc) struct Military {
     pub threat: Option<i32>,
@@ -11,7 +13,7 @@ pub(in crate::npc) struct Military {
     pub major_war: bool,
     pub major_wars: i32,
     pub outmatched: bool,
-    preference: i32,
+    pub(super) preference: i32,
     opponents: Vec<(UnitKind, bool)>,
 }
 
@@ -19,7 +21,7 @@ fn strength(u: &UnitDef) -> i32 {
     i32::from(u.melee.max(u.ranged))
 }
 fn scout(u: &UnitDef) -> bool {
-    u.promotion_class == UnitClass::Recon
+    u.flags.explorer
 }
 fn eligible(u: &UnitDef) -> bool {
     u.melee > 0
@@ -76,11 +78,15 @@ impl Military {
         };
         let mut own = 0;
         let mut defenders = 0;
+        let mut known = v.known_players();
+        // Met players missing from the live roster were eliminated.
+        // Unmet reports can still come from barbarian attacks.
+        let relevant = |id| id == v.actor() || !v.has_met(id) || known.iter().any(|p| p.0 == id);
         let opponents = memory
             .iter()
             .filter(|report| {
                 let d = r.unit(report.kind);
-                d.melee > 0 && !scout(d) && !d.obsolete_tech.is_some_and(|k| p.has_tech(k))
+                relevant(report.owner) && d.melee > 0 && !scout(d) && !p.unit_obsolete(d)
             })
             .map(|report| {
                 (
@@ -115,9 +121,8 @@ impl Military {
         let foreign = memory
             .iter()
             .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat());
-        let mut known = v.known_players();
         for u in foreign.clone() {
-            if !known.iter().any(|x| x.0 == u.owner) {
+            if !v.has_met(u.owner) && !known.iter().any(|x| x.0 == u.owner) {
                 known.push((u.owner, u.side, v.is_at_war(u.owner)));
             }
         }
@@ -217,9 +222,49 @@ impl Military {
         }
     }
 
+    /// CalculateBestUnits includes retained obsolete types. For locked
+    /// units, Research requests an efficiency only for tech unlocks in
+    /// the reachable part of its three-layer tree.
+    fn tracked(v: &PlayerView<'_>, d: &UnitDef) -> bool {
+        let player = v.player();
+        v.trainable_unit_type(d.kind)
+            && (!player.unit_obsolete(d) || v.owned_units().any(|(_, u)| u.kind == d.kind))
+            && (player.has_unit_prerequisites(d)
+                || d.prereq_tech.is_some_and(|tech| {
+                    crate::npc::development::Research::new(v)
+                        .tech_estimate(v, tech, false)
+                        .0
+                        > 0
+                }))
+    }
+
+    /// CalculateBestUnitsInCity scales both rankings by copies. The raw
+    /// value used by unit upgrades is independent of the training city.
+    pub(super) fn city_rank(
+        &self,
+        v: &PlayerView<'_>,
+        city: CityId,
+        d: &UnitDef,
+    ) -> Option<CityRank> {
+        if d.prereq_resource
+            .is_some_and(|k| v.available_strategic_resource(k) <= 0)
+        {
+            return None;
+        }
+        let n = v.trained_copies(city, d.kind)?;
+        let (enemy, all, strength) = self.efficiencies(v, d);
+        Some((
+            (enemy * n, all * n, strength),
+            std::cmp::Reverse(d.collection_index),
+        ))
+    }
+
     /// UnitProduction averages reciprocal matchup efficiencies over known
     /// armies. With no samples XP2 starts each entry at one.
     pub fn efficiencies(&self, v: &PlayerView<'_>, d: &UnitDef) -> (i32, i32, i32) {
+        if !Self::tracked(v, d) {
+            return (0, 0, 0);
+        }
         let mut all = 0i64;
         let mut enemies = 0i64;
         let mut count = 0i64;
@@ -263,6 +308,11 @@ impl Military {
             return None;
         }
         let mut value = self.efficiencies(v, d).1;
+        // ValueManager applies the obsolete-in-use premium before the
+        // city strength bonus. Absent types have zero raw efficiency.
+        if v.player().unit_obsolete(d) {
+            value *= 3;
+        }
         if d.melee > v.player().highest_melee_strength {
             value += 128 * v.player().cities.len() as i32;
         }

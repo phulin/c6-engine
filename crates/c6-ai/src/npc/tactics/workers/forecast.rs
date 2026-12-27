@@ -56,12 +56,9 @@ pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, 
                 .iter()
                 .filter(|u| {
                     u.prereq_resource == Some(k)
-                        && u.trainable()
-                        && !u.flags.major_civ_only
-                        && (!u.flags.unique || player.unique_units.contains(u.kind.index()))
-                        && u.prereq_tech.is_none_or(|t| player.has_tech(t))
-                        && u.prereq_civic.is_none_or(|c| player.has_civic(c))
-                        && !u.obsolete_tech.is_some_and(|t| player.has_tech(t))
+                        && v.trainable_unit_type(u.kind)
+                        && player.has_unit_prerequisites(u)
+                        && !player.unit_obsolete(u)
                 })
                 .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))
                 .max();

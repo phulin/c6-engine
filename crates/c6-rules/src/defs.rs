@@ -310,6 +310,8 @@ pub struct UnitFlags {
     pub unique: bool,
     pub untrainable: bool,
     pub faith_purchase: bool,
+    /// The stock explorer pseudo-yield is narrower than the Recon promotion class.
+    pub explorer: bool,
     pub ram: bool,
     pub siege_tower: bool,
     pub engineer: bool,
@@ -435,6 +437,7 @@ pub struct UnitDef {
     pub resource_cost: u16,
     pub resource_upkeep: u8,
     pub obsolete_tech: Option<TechKind>,
+    pub obsolete_civic: Option<CivicKind>,
     pub upgrade_to: Option<UnitKind>,
     pub flags: UnitFlags,
     pub modifiers: Vec<ModifierDef>,

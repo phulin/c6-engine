@@ -141,6 +141,7 @@ fn roman_legion_replaces_swordsmen_in_both_production_and_upgrade_after_reload()
         .unwrap()
         .producible_items(city);
     assert!(items.contains(&Unit(legion)) && !items.contains(&Unit(ids.swordsman)));
+    assert!(!items.contains(&Unit(ids.warrior)));
     let plan = economy::actions::prepare_upgrade(rules, sim.state(), A, warrior).unwrap();
     assert_eq!(plan.next_kind, legion);
 }

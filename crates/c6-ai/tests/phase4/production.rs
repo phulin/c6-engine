@@ -242,6 +242,8 @@ mod dispatch;
 mod projects;
 #[path = "production/stockpile.rs"]
 mod stockpile;
+#[path = "production/successors.rs"]
+mod successors;
 
 #[path = "production/bonus.rs"]
 mod bonus;

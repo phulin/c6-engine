@@ -337,14 +337,17 @@ fn discard_invalid_orders(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         .get(city_id)
         .and_then(|c| c.active_order())
     {
-        if super::construction::check_item(
-            rules,
-            world.state(),
-            city_id,
-            order.item,
-            super::construction::OrderCheck::Continuing,
-        )
-        .is_ok()
+        // UpdateUnitProgress checks an existing unit itself. Removing it
+        // here would lose both the upgrade chain and invested production.
+        if order.item.unit().is_some()
+            || super::construction::check_item(
+                rules,
+                world.state(),
+                city_id,
+                order.item,
+                super::construction::OrderCheck::Continuing,
+            )
+            .is_ok()
         {
             break;
         }

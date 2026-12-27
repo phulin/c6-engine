@@ -173,8 +173,8 @@ pub(super) fn check_item(
             {
                 return Err("no available spy slot");
             }
-            if let Some(obs) = def.obsolete_tech
-                && player.has_tech(obs)
+            if player.unit_obsolete(def)
+                || super::successors::superseded(rules, state, city, player, item)
             {
                 return Err("unit is obsolete");
             }

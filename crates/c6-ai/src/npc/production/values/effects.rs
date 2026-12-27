@@ -59,13 +59,9 @@ impl Evaluation<'_> {
                         .production_cost(self.c.id, ProductionItem::Unit(u.kind))
                         .is_some()
             })
-            .max_by_key(|u| {
-                (
-                    self.military.efficiencies(self.v, u),
-                    std::cmp::Reverse(u.collection_index),
-                )
-            })
-            .and_then(|u| self.unit(u.kind))
+            .filter_map(|u| Some((self.military.city_rank(self.v, self.c.id, u)?, u)))
+            .max_by_key(|(rank, _)| *rank)
+            .and_then(|(_, u)| self.unit(u.kind))
             .unwrap_or(0)
     }
 
@@ -482,6 +478,97 @@ mod tests {
                     let bonus = eval.building_effects(b, 2) - eval.training(b, 2);
                     assert_eq!(bonus, whole(horse));
                     assert_eq!(bonus > 0, supply);
+                },
+            );
+        }
+    }
+
+    #[test]
+    fn research_efficiency_uses_a_reachable_technology_but_not_a_civic_or_a_distant_unlock() {
+        fixture(|eval| {
+            let v = eval.v;
+            let ids = v.stock_ids();
+            let score = |k| eval.military.efficiencies(v, v.rules().unit(k)).1;
+            assert_eq!(score(ids.warrior), 256);
+            assert_eq!(score(ids.archer), 256);
+            assert_eq!(score(ids.bomber), 0);
+            let ship = v
+                .rules()
+                .units
+                .iter()
+                .find(|d| {
+                    d.domain == Domain::Sea
+                        && d.is_combat()
+                        && d.trainable()
+                        && d.prereq_civic.is_some()
+                        && !d.flags.unique
+                })
+                .unwrap();
+            assert_eq!(score(ship.kind), 0);
+        });
+    }
+
+    #[test]
+    fn only_the_explorer_pseudo_yield_omits_recon_from_combat_samples() {
+        fixture(|eval| {
+            let v = eval.v;
+            let ids = v.stock_ids();
+            let later = v.rules().unit(ids.scout).upgrade_to.unwrap();
+            let sample = |kind| Sighting {
+                damage: 0,
+                formation: Default::default(),
+                age: 1,
+                owner: v.actor(),
+                side: PlayerKind::CityState,
+                unit: UnitId::new(0),
+                kind,
+                plot: eval.c.plot,
+            };
+            let report = |units: &[Sighting]| {
+                Military::assess(v, eval.c, units)
+                    .efficiencies(v, v.rules().unit(ids.warrior))
+                    .1
+            };
+            assert_eq!(report(&[sample(ids.scout)]), 256);
+            let expected = 65536
+                / c6_sim::combat::neutral_efficiency(
+                    v.rules().unit(later),
+                    v.rules().unit(ids.warrior),
+                );
+            assert_ne!(expected, 256);
+            assert_eq!(report(&[sample(ids.scout), sample(later)]), expected as i32);
+        });
+    }
+
+    #[test]
+    fn obsolete_premium_requires_a_live_copy_and_leaves_raw_upgrade_efficiency_alone() {
+        let (rules, ids) = stock_rules();
+        for retained in [false, true] {
+            with_city(
+                |w, actor, city| {
+                    if retained {
+                        let rt = SimRuntime::rebuild(w.state());
+                        c6_sim::economy::complete_item(
+                            rules,
+                            w,
+                            &rt,
+                            city,
+                            ProductionItem::Unit(ids.warrior),
+                        );
+                    }
+                    w.player_mut(actor).unwrap().insert_tech(ids.gunpowder);
+                },
+                |eval| {
+                    let d = rules.unit(ids.warrior);
+                    let v = eval.v;
+                    let raw = eval.military.efficiencies(v, d).1;
+                    assert_eq!(raw, if retained { 256 } else { 0 });
+                    let expected = (raw * 3
+                        + 128 * i32::from(d.melee > v.player().highest_melee_strength))
+                        * eval.military.preference.max(0)
+                        >> 8;
+                    assert_eq!(eval.military.unit_income(v, eval.c, d), Some(expected));
+                    assert!(eval.unit(ids.warrior).is_none());
                 },
             );
         }

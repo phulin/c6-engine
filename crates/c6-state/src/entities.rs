@@ -420,7 +420,7 @@ impl Player {
         d.domain == c6_rules::Domain::Land
             && d.is_combat()
             && d.class != c6_rules::UnitClass::Recon
-            && !d.obsolete_tech.is_some_and(|tech| self.has_tech(tech))
+            && !self.unit_obsolete(d)
     }
 
     /// Standalone players have no handicap until configured.
@@ -587,6 +587,19 @@ impl Player {
         speed: c6_rules::GameSpeed,
     ) -> i32 {
         self.gp_points[class as usize].saturating_add(100 * self.free_person_points_at_speed(speed))
+    }
+
+    #[inline]
+    pub fn has_unit_prerequisites(&self, unit: &c6_rules::UnitDef) -> bool {
+        unit.prereq_tech.is_none_or(|t| self.has_tech(t))
+            && unit.prereq_civic.is_none_or(|c| self.has_civic(c))
+    }
+
+    /// Stock XP2 uses mandatory techs and ordinary civics. Both are
+    /// unconditional cutoffs, independent of resources or replacements.
+    pub fn unit_obsolete(&self, unit: &c6_rules::UnitDef) -> bool {
+        unit.obsolete_tech.is_some_and(|t| self.has_tech(t))
+            || unit.obsolete_civic.is_some_and(|c| self.has_civic(c))
     }
 
     #[inline]

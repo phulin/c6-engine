@@ -406,11 +406,16 @@ impl<'a> PlayerView<'a> {
         valid.then_some(c)
     }
 
+    /// Permanent type restrictions for this seat, before research, city and stock checks.
+    pub fn trainable_unit_type(&self, kind: c6_core::UnitKind) -> bool {
+        economy::trainable_unit_type(self.rules, self.player, kind)
+    }
+
     /// Check the unit type and naval access for a combat production forecast.
     /// Does not authorize an order. Live training still requires all prerequisites.
     pub fn potential_combat_unit(&self, city: CityId, kind: c6_core::UnitKind) -> bool {
         self.own_city(city).is_some()
-            && economy::trainable_unit_type(self.rules, self.player, kind)
+            && self.trainable_unit_type(kind)
             && self.rules.unit(kind).is_combat()
             && (self.rules.unit(kind).domain != c6_rules::Domain::Sea || self.can_train_naval(city))
     }

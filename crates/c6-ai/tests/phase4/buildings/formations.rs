@@ -315,3 +315,27 @@ fn training_reserves_charges_and_shares_progress_by_unit_type_across_ranks() {
     assert_eq!(state.players().get(A).unwrap().strategic_amount(i.iron), 0);
     assert_eq!(deployed(&state, i.swordsman, Corps), plot(4));
 }
+
+#[test]
+fn predecessor_uses_the_same_rank_and_discount_as_the_successor_order() {
+    let (r, i) = stock_rules();
+    for iron in [44, 45] {
+        let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = military_city(w, None);
+            w.add_city_building(city, building("military_academy"));
+            civic(w, "nationalism");
+            civic(w, "mobilization");
+            let mut player = w.player_mut(A).unwrap();
+            player.insert_tech(i.iron_working);
+            player.strategic_stock_mut()[i.iron.index()] = iron;
+            city
+        });
+        for kind in [i.warrior, i.swordsman] {
+            let army = Formation { kind, rank: Army };
+            assert_eq!(
+                economy::can_produce(r, sim.state(), city, army).is_ok(),
+                (iron == 45) == (kind == i.swordsman)
+            );
+        }
+    }
+}

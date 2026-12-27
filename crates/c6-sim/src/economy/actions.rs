@@ -103,25 +103,13 @@ pub fn prepare_upgrade(
         return Err("unit must be inside friendly territory to upgrade");
     }
     let old_def = rules.unit(unit.kind);
-    let next_kind = old_def.upgrade_to.ok_or("unit has no upgrade")?;
     let player = state.players().get(actor).ok_or("unknown player")?;
     if player.kind == c6_state::PlayerKind::Barbarian {
         return Err("barbarians cannot upgrade units");
     }
-    let next_kind = rules
-        .leader(player.leader)
-        .map_or(next_kind, |l| l.unit(next_kind));
+    let next_kind = super::successors::available_upgrade(rules, player, unit.kind)
+        .ok_or("upgrade unavailable")?;
     let new_def = rules.unit(next_kind);
-    if let Some(tech) = new_def.prereq_tech
-        && !player.has_tech(tech)
-    {
-        return Err("missing upgrade technology");
-    }
-    if new_def.prereq_civic.is_some_and(|c| !player.has_civic(c))
-        || (new_def.flags.unique && !player.unique_units.contains(next_kind.index()))
-    {
-        return Err("upgrade unavailable");
-    }
     let (gold_cost, levy_rate) = upgrade_cost(
         rules,
         state,

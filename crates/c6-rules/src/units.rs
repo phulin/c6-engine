@@ -133,6 +133,8 @@ pub(crate) fn install(r: &mut Ruleset) {
                     .find(|res| res.key == $res).expect("unit resource").kind),
                 resource_cost: $need, resource_upkeep: $upkeep,
                 obsolete_tech: (!$obsolete.is_empty()).then(|| tech($obsolete).kind),
+                obsolete_civic: matches!($key,"battering_ram"|"siege_tower").then(||
+                    r.civics.iter().find(|c|c.key=="civil_engineering").expect("unit obsolescence civic").kind),
                 upgrade_to: None, flags, modifiers: Vec::new(),
             });
             upgrades.push($upgrade);
@@ -142,7 +144,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     }
     unit!(0, "settler", "Settler", Land, Civilian, Civilian, Start, 80, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 1, "", 0, 0, "", "", [can_found_city, capturable_civilian]);
     unit!(1, "builder", "Builder", Land, Civilian, Civilian, Start, 50, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0, "", 0, 0, "", "", [can_improve, capturable_civilian]);
-    unit!(20, "scout", "Scout", Land, LandCombat, Recon, Start, 30, 3, 2, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "skirmisher", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
+    unit!(20, "scout", "Scout", Land, LandCombat, Recon, Start, 30, 3, 2, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "skirmisher", [explorer, exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(21, "warrior", "Warrior", Land, LandCombat, Melee, Start, 40, 2, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving]);
     unit!(22, "slinger", "Slinger", Land, LandCombat, Ranged, Start, 35, 2, 2, 0, 5, 15, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "machinery", "archer", [can_attack_after_moving], Ranged);
     unit!(28, "archer", "Archer", Land, LandCombat, Ranged, Tech("archery"), 60, 2, 2, 1, 15, 25, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving], Ranged);

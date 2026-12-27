@@ -20,7 +20,8 @@ fn score(rules: &CompiledRules, state: &GameState, p: &Player, unit: &UnitDef) -
     for report in p.espionage.armies() {
         let known = rules.unit(report.kind);
         if known.melee == 0
-            || known.obsolete_tech.is_some_and(|t| p.has_tech(t))
+            || known.flags.explorer
+            || p.unit_obsolete(known)
             || !state
                 .players()
                 .get(report.owner)
@@ -67,9 +68,8 @@ fn score(rules: &CompiledRules, state: &GameState, p: &Player, unit: &UnitDef) -
 }
 
 fn eligible(rules: &CompiledRules, state: &GameState, p: &Player, u: &UnitDef) -> bool {
-    if u.prereq_tech.is_some_and(|t| !p.has_tech(t))
-        || u.prereq_civic.is_some_and(|c| !p.has_civic(c))
-        || u.obsolete_tech.is_some_and(|t| p.has_tech(t))
+    if !p.has_unit_prerequisites(u)
+        || p.unit_obsolete(u)
         || u.flags.unique && !p.unique_units.contains(u.kind.index())
         || rules
             .leader(p.leader)

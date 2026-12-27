@@ -170,23 +170,22 @@ fn city_order(
             }
             Unit(k) => {
                 let def = v.rules().unit(k);
-                if !def.is_combat()
-                    || matches!(
-                        def.promotion_class,
-                        UnitClass::Recon | UnitClass::GiantDeathRobot | UnitClass::NavalCarrier
-                    )
-                    || def.build_charges
-                {
+                if !def.is_combat() || def.build_charges {
                     continue;
                 }
-                if military.threat.is_some() {
-                    let key = (
-                        military.efficiencies(v, def),
-                        std::cmp::Reverse(def.collection_index),
-                    );
-                    if defense.is_none_or(|(score, _)| key > score) {
-                        defense = Some((key, item));
-                    }
+                if military.threat.is_some()
+                    && let Some(key) = military.city_rank(v, city, def)
+                    && defense.is_none_or(|(score, _)| key > score)
+                {
+                    defense = Some((key, item));
+                }
+                // MinorCivUnitBuilds gives Recon and Carrier zero production
+                // preference. Emergency purchases use combat rankings instead.
+                if matches!(
+                    def.promotion_class,
+                    UnitClass::Recon | UnitClass::NavalCarrier
+                ) {
+                    continue;
                 }
                 if idle && let Some(score) = eval.unit(k) {
                     unit_value = unit_value.max(score);

@@ -174,6 +174,18 @@ pub(super) fn invest(
     id: CityId,
     gain: Credit,
 ) -> Option<ProductionItem> {
+    use super::successors::{Progress, update_front};
+    let replacement = match update_front(rules, w, id) {
+        Progress::Normal => None,
+        Progress::Replaced(old_price) => Some(old_price),
+        Progress::NoCredit => {
+            w.edit_city(id, |c| {
+                c.production_overflow = 0;
+                c.overflow_fraction = 0;
+            });
+            return None;
+        }
+    };
     let state = w.state();
     let city = state.cities().get(id)?;
     let (incoming, overflow) = match gain {
@@ -241,7 +253,7 @@ pub(super) fn invest(
     } else {
         credit >= remaining
     };
-    if progress == 0 && credit > 0 {
+    if (progress == 0 || replacement.is_some()) && progress + credit > 0 {
         super::stockpile::spend(rules, w, owner, id, item);
         // Only a first investment starts a MaxPlayerInstances project.
         if let ProductionItem::Project(kind) = item
@@ -263,7 +275,10 @@ pub(super) fn invest(
             *slot = slot.saturating_add(amount);
         }
         (c.production_overflow, c.overflow_fraction) = if completed {
-            split(overflow - remaining)
+            // AddProgress computes the overflow limit before the order changes.
+            let required =
+                replacement.map_or(remaining, |price| (value(price, 0) - progress).max(0));
+            split(overflow - required)
         } else {
             (0, 0)
         };
