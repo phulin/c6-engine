@@ -151,6 +151,10 @@ pub struct Relation {
     /// Quarter points earned with this partner. XP2 keeps the balance between treaties.
     #[serde(default)]
     pub alliance_points: i32,
+    /// XP2 keeps the conquest claim after a peace ends active occupation.
+    pub occupies_original_city: bool,
+    /// Attacking a city-state blocks envoys independently of subsequent war causes.
+    pub influence_blocked: bool,
     pub grievances: i32,
     #[serde(default)]
     pub weariness: i32,
@@ -247,6 +251,16 @@ impl DiplomacyMatrix {
     ) {
         let i = self.idx(sender, host);
         self.cells[i].representation = value;
+    }
+
+    pub(crate) fn set_occupation_claim(&mut self, owner: PlayerId, prior: PlayerId, value: bool) {
+        let i = self.idx(owner, prior);
+        self.cells[i].occupies_original_city = value;
+    }
+
+    pub(crate) fn block_influence(&mut self, sender: PlayerId, minor: PlayerId) {
+        let i = self.idx(sender, minor);
+        self.cells[i].influence_blocked = true;
     }
 
     pub(crate) fn set_history(&mut self, a: PlayerId, b: PlayerId, history: DiplomaticHistory) {
@@ -459,6 +473,8 @@ impl DiplomacyMatrix {
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
+            self.cells[ab].peace_until = 0;
+            self.cells[ba].peace_until = 0;
             self.cells[ab].representation = Representation::None;
             self.cells[ba].representation = Representation::None;
             self.cells[ab].history.denounced_on = None;
@@ -485,6 +501,7 @@ impl DiplomacyMatrix {
         } else {
             self.deals
                 .retain(|deal| !deal.between(a, b) || deal.terms.peace.is_none());
+            self.cells[ab].influence_blocked = false;
             let until = if treaty_turns == 0 {
                 0
             } else {

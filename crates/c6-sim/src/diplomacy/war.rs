@@ -139,10 +139,7 @@ fn begin(
     // XP2 SetAtWar meets the players before recording the war. A minor
     // following its suzerain can be the opponent's first contact with it.
     // Survey its capital and draw the quest before begin_war cancels it.
-    if [a, b].into_iter().any(|id| living_minor(w.state(), id)) {
-        progression::boosts::met(rules, w, a, b);
-    }
-    let contact = !w.state().diplomacy().has_met(a, b);
+    progression::boosts::met(rules, w, a, b);
     let influence = w
         .state()
         .players()
@@ -168,9 +165,6 @@ fn begin(
     super::congress::emergency::war(w, a, b, cause);
     if let Some(before) = influence {
         before.resolve(rules, w, a);
-    }
-    if contact {
-        progression::ages::exploration::contact(rules, w, a, b);
     }
     if !matches!(
         cause,
@@ -287,13 +281,7 @@ fn individual(
     events: &mut Vec<GameEvent>,
 ) {
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
-    let met = w.state().diplomacy().has_met(a, b);
     begin(rules, w, a, b, cause, events);
-    if !minor && !met {
-        for player in [a, b] {
-            progression::boosts::on_major_met(rules, ids, w, player);
-        }
-    }
     if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
         progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
         return;
@@ -487,8 +475,15 @@ pub(crate) fn align_minors(
             for raw in inherited.iter_ones() {
                 let opponent = PlayerId::from_index(raw);
                 let s = w.state();
+                // CanDeclareWarOn exempts a suzerain declaration from
+                // the existing-war check. A previously attacked city-state
+                // now becomes the initiator, without refunding the attacker's
+                // envoys or lifting its separate influence block.
+                let follows = !s.diplomacy().at_war(minor, opponent)
+                    || (kind == PlayerKind::Major
+                        && s.diplomacy().get(opponent, minor).initiated_war.is_some());
                 if opponent != minor
-                    && !s.diplomacy().at_war(minor, opponent)
+                    && follows
                     && s.players()
                         .get(opponent)
                         .is_some_and(|p| p.alive && p.kind == kind)

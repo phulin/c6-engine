@@ -842,6 +842,8 @@ mod conquest;
 mod culture;
 #[path = "phase4/deals.rs"]
 mod deals;
+#[path = "phase4/duel_war.rs"]
+mod duel_war;
 #[path = "phase4/envoys.rs"]
 mod envoys;
 #[path = "phase4/espionage.rs"]

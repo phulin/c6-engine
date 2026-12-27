@@ -247,6 +247,8 @@ fn cyber_warfare_only_freezes_grievances_caused_by_card_holder() {
         found(w, B, 10);
         found(w, C, 18);
         slot(w, &["cyber_warfare"]);
+        w.set_met(A, B);
+        w.set_met(C, A);
         w.add_grievances(A, B, 25);
         w.add_grievances(C, A, 25);
         w.add_grievances(B, C, 25);

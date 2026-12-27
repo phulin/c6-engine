@@ -630,6 +630,7 @@ impl<'a> WorldMut<'a> {
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         self.detach_city(city_id, old_owner, true);
+        self.check_occupation_claim(old_owner, new_owner);
         self.register_return(new_owner);
         self.register_city_regions(new_owner, plot);
         if let Some(new_p) = self.state.players.get_mut(new_owner) {

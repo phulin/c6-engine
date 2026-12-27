@@ -78,6 +78,34 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
+    pub fn set_occupation_claim(&mut self, owner: PlayerId, prior: PlayerId, value: bool) {
+        if owner != prior
+            && self
+                .state
+                .diplomacy
+                .get(owner, prior)
+                .occupies_original_city
+                != value
+        {
+            self.state
+                .diplomacy
+                .set_occupation_claim(owner, prior, value);
+            self.deltas
+                .push(Delta::DiplomaticOpinionChanged { a: owner, b: prior });
+        }
+    }
+
+    /// XP2 refreshes this diplomatic record on transfer, not on peace.
+    pub fn check_occupation_claim(&mut self, owner: PlayerId, prior: PlayerId) {
+        let occupied = self.state.players().get(owner).is_some_and(|p| {
+            p.cities
+                .iter()
+                .filter_map(|&id| self.state.cities().get(id))
+                .any(|c| c.occupied && c.owner_before_occupation == Some(prior))
+        });
+        self.set_occupation_claim(owner, prior, occupied);
+    }
+
     pub fn set_war(&mut self, a: PlayerId, b: PlayerId, at_war: bool) {
         if at_war {
             self.begin_war(a, b, WarCause::Formal);
@@ -99,7 +127,8 @@ impl WorldMut<'_> {
     }
 
     pub fn begin_war(&mut self, a: PlayerId, b: PlayerId, cause: WarCause) {
-        if self.state.diplomacy.at_war(a, b) || a == b {
+        if a == b || (self.state.diplomacy.at_war(a, b) && !matches!(cause, WarCause::Suzerain(_)))
+        {
             return;
         }
 
@@ -143,6 +172,7 @@ impl WorldMut<'_> {
             .is_some_and(|p| p.kind == crate::PlayerKind::CityState)
         {
             self.state.diplomacy.remove_envoys(a, b, u16::MAX);
+            self.state.diplomacy.block_influence(a, b);
         }
         self.state
             .diplomacy

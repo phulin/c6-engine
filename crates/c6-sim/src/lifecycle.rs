@@ -339,8 +339,14 @@ pub(crate) fn defeats(
             world.edit_quests(|q| q.cancel_for(pid));
             world.forget_army(pid);
             ownership::reset_occupation(world, pid, None);
-            for other in world.state().diplomacy().war_mask(pid).iter_ones() {
-                world.end_war(pid, PlayerId::from_index(other), false);
+            // OnPlayerDestroyed resets the war-change turn even for
+            // peaceful pairs. A liberated player inherits that truce.
+            // This is not a negotiated peace or weariness reduction.
+            for other in 0..world.state().players().slot_count() {
+                let other = PlayerId::from_index(other);
+                if other != pid {
+                    world.end_war(other, pid, true);
+                }
             }
             defeated.push(pid);
         }

@@ -78,6 +78,11 @@ impl<'a> PlayerView<'a> {
         diplomacy::missions::pending(self.state, self.actor, sender)
     }
 
+    /// Includes direct peace with city-states, which cannot negotiate deals.
+    pub fn can_make_peace(&self, target: PlayerId) -> bool {
+        diplomacy::can_make_peace(self.state, self.actor, target).is_ok()
+    }
+
     pub fn can_declare_war(&self, target: PlayerId) -> bool {
         self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Surprise)
             || self.can_declare_war_with_cause(target, c6_state::diplomacy::WarCause::Formal)

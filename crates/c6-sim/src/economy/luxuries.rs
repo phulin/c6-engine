@@ -35,7 +35,7 @@ pub(super) fn copies_from(
             p.has_established_promotion(city, title)
                 && s.cities().get(city).is_some_and(|c| c.owner == minor.id)
         })
-        && s.diplomacy().get(p.id, minor.id).initiated_war.is_none()
+        && !s.diplomacy().get(p.id, minor.id).influence_blocked
 }
 
 fn domestic(

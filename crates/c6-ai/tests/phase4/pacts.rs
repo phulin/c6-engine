@@ -254,7 +254,8 @@ fn envoy_ties_end_only_inherited_wars_and_new_suzerains_join_immediately() {
         for minor in [D, F] {
             w.set_met(C, minor);
             w.set_met(A, minor);
-            w.add_envoys(B, minor, 3);
+            // Only D's patron goes to war with A.
+            w.add_envoys(if minor == D { B } else { E }, minor, 3);
             w.add_envoys(C, minor, 2);
         }
         w.player_mut(C).unwrap().set_envoys_available(3);

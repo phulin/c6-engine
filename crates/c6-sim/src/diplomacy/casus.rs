@@ -93,19 +93,17 @@ pub(super) fn justified(
                     || (civic(ids.c_defensive_tactics) && flag(a, RuleFlag::EarlyLiberationWar))
             };
             unlocked
-                && s.cities().iter().any(|(_, city)| {
-                    city.owner == b
-                        && city.owner_before_occupation.is_some_and(|prior| {
-                            if reconquest {
-                                return prior == a;
-                            }
-                            let rel = s.diplomacy().get(a, prior);
-                            (rel.friendship || rel.alliance)
-                                && s.players()
-                                    .get(prior)
-                                    .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-                        })
-                })
+                && if reconquest {
+                    s.diplomacy().get(b, a).occupies_original_city
+                } else {
+                    s.players().iter().any(|(prior, p)| {
+                        let rel = s.diplomacy().get(a, prior);
+                        p.alive
+                            && p.kind == PlayerKind::Major
+                            && (rel.friendship || rel.alliance)
+                            && s.diplomacy().get(b, prior).occupies_original_city
+                    })
+                }
         }
         Protectorate => {
             civic(ids.c_defensive_tactics)

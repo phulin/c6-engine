@@ -45,12 +45,7 @@ fn check_influence(
     }
     // Only the aggressor is blocked. A minor joining its suzerain's war
     // can still lose that suzerain to an enemy envoy.
-    if state
-        .diplomacy()
-        .get(actor, city_state)
-        .initiated_war
-        .is_some()
-    {
+    if state.diplomacy().get(actor, city_state).influence_blocked {
         return Err("influence blocked by declaration of war");
     }
     Ok(a.envoys_available)
@@ -256,7 +251,15 @@ pub fn decay_grievances(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_
             let s = world.state();
             let (a, b) = (PlayerId::new(i), PlayerId::new(j));
             let ab = s.diplomacy().get(a, b);
-            if ab.at_war {
+            // DiplomaticRelations processes met, ever-alive major pairs only.
+            if ab.at_war
+                || !ab.met
+                || ![a, b].into_iter().all(|id| {
+                    s.players()
+                        .get(id)
+                        .is_some_and(|p| p.kind == PlayerKind::Major)
+                })
+            {
                 continue;
             }
             let net = ab.grievances - s.diplomacy().get(b, a).grievances;
@@ -278,10 +281,11 @@ pub fn decay_grievances(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_
                     .into_iter()
                     .flat_map(|p| p.cities.iter())
                     .filter_map(|&id| s.cities().get(id))
-                    .filter(|c| c.original_owner == founder)
-                    .map(|c| if c.is_original_capital { 3 } else { 1 })
-                    .max()
-                    .unwrap_or_default()
+                    .any(|c| c.original_owner == founder && c.is_original_capital)
+                    .then_some(3)
+                    .unwrap_or_else(|| {
+                        i32::from(s.diplomacy().get(owner, founder).occupies_original_city)
+                    })
             };
             let decay =
                 10 - s.world_era() as i32 - occupation(causer, holder) + occupation(holder, causer);

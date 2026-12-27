@@ -254,9 +254,13 @@ pub(crate) fn resolve(
             let s = world.state();
             if let Some(c) = s.cities().get(city) {
                 let previous = predecessor(s, c);
-                let occupied = s.players().get(previous).is_some_and(|p| {
+                let claim = s.players().get(previous).is_some_and(|p| {
                     super::survives(rules, s, p) && p.kind != PlayerKind::FreeCities
-                }) && s.is_at_war(c.owner, previous);
+                });
+                let occupied = claim && s.is_at_war(c.owner, previous);
+                if claim {
+                    world.set_occupation_claim(actor, previous, true);
+                }
                 conquest::capture(rules, world, city, previous, false);
                 world.edit_city(city, |c| {
                     c.owner_before_occupation = Some(previous);
@@ -395,12 +399,17 @@ pub(crate) fn rebel(
     city: CityId,
     target: Rebellion,
 ) -> Option<PlayerId> {
-    let previous = world.state().cities().get(city)?.owner;
+    let c = world.state().cities().get(city)?;
+    let previous = c.owner;
+    let occupied = c.owner_before_occupation.filter(|_| c.occupied);
     let recipient = match target {
         Rebellion::Free => free_player(rules, world)?,
         Rebellion::Join(player) => player,
     };
     change_allegiance(rules, world, city, recipient);
+    if let Some(prior) = occupied {
+        world.check_occupation_claim(previous, prior);
+    }
     if matches!(target, Rebellion::Join(_)) {
         world.edit_city(city, |c| c.identity.rebelled_from = Some(previous));
     }
