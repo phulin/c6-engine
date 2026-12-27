@@ -314,7 +314,7 @@ fn local(
             -2..=-1 => -3,
             _ => 0,
         };
-        if city.population >= 2 && opening.yields.food < i32::from(city.population) * 200 {
+        if city.population >= 2 && opening.surplus_q8(city.population) < 0 {
             points -= 4;
         }
     }

@@ -515,9 +515,16 @@ pub fn city_yields(rules: &CompiledRules, state: &GameState, city_id: CityId) ->
 pub(crate) struct OpeningYields {
     pub yields: Yields,
     pub amenities: i32,
+    pub food_q8: i64,
     pub production_q8: i64,
     pub income: IncomeQ8,
     pub overflow_cap_q8: i64,
+}
+
+impl OpeningYields {
+    pub(crate) fn surplus_q8(&self, population: u16) -> i64 {
+        self.food_q8 - i64::from(population) * 2 * 256
+    }
 }
 
 pub(crate) fn opening_yields(
@@ -723,12 +730,14 @@ pub(super) fn opening_for_workers(
     income.faith += project(Faith);
     income.modify(extra, non_food_pct);
     y = income.hundredths(y);
-    y.food = apply(y.food, extra.food);
+    let food_q8 = rate(ticks(y.food), extra.food);
+    y.food = (food_q8 * 100 / 256) as i32;
     y.production = apply(y.production, extra.production + non_food_pct);
 
     OpeningYields {
         yields: y,
         amenities,
+        food_q8,
         production_q8,
         income,
         overflow_cap_q8,

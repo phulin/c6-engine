@@ -126,7 +126,7 @@ pub(crate) fn change(
     let old_followers = previous.followers(before.unwrap_or(ReligionId::NONE));
     w.edit_city(city, edit);
     if w.state().cities().get(city)?.population != old_population {
-        crate::economy::citizens::population_changed(rules, w, city, old_population);
+        crate::economy::citizens::population_changed(rules, w, city);
         crate::progression::ages::settlement::growth(rules, w, city, old_population);
         crate::progression::boosts::population(rules, w, city);
     }

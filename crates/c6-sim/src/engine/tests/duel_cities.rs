@@ -118,7 +118,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     for turn in 1..=4 {
         let mut opening =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
-        opening.yields.food = (housing - 1) * 200 + 100;
+        opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
         economy::settle_opening(r, &mut w, &rt, id, opening);
         let c = w.state().cities().get(id).unwrap();
         // Happy +10% adds 25 Q8 ticks. Halving 281 then quartering leaves 35.
@@ -131,7 +131,7 @@ fn housing_and_loyalty_scale_the_combined_rate_and_keep_q8_carry() {
     w.edit_city(id, |c| c.loyalty = 25);
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
-    opening.yields.food = (housing - 1) * 200 + 100;
+    opening.food_q8 = i64::from(2 * (housing - 1) + 1) * 256;
     economy::settle_opening(r, &mut w, &rt, id, opening);
     let c = w.state().cities().get(id).unwrap();
     assert_eq!(c.food_stored * 64 + i32::from(c.food_fraction), 4 * 35 * 25);
@@ -292,7 +292,7 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
     let mut opening =
         economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
     assert_eq!(opening.amenities, -1);
-    opening.yields.food = 400;
+    opening.food_q8 = 4 * 256;
     economy::settle_opening(r, &mut w, &rt, id, opening);
     let c = w.state().cities().get(id).unwrap();
     // (+51 Surplus Logistics -38 displeased +256) * 3/4 = 201 ticks.

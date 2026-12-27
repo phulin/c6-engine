@@ -119,7 +119,6 @@ pub(super) fn reward(
                     progression::religion::benefits::change(rules, world, id, |c| {
                         c.population = c.population.saturating_add(amount)
                     });
-                    super::reassign_citizens(rules, world, id);
                 }
                 progression::boosts::empire_population(rules, world, owner, inspiration);
                 super::reconcile_luxury_amenities(rules, world);

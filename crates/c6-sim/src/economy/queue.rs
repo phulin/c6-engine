@@ -316,6 +316,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                 .wonder_site(plot)
                 .is_some_and(|site| site.kind == kind && site.city == city)
             {
+                super::reassign_citizens(rules, w, city);
                 return;
             }
             if super::can_produce(rules, w.state(), city, order.item).is_ok() {
@@ -328,7 +329,12 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                     super::construction::buildings::place(rules, w, city, k);
                 }
                 ProductionItem::District { kind, plot } => {
-                    reserve_district(rules, w, city, kind, plot);
+                    if w.state().board().district(plot).is_some() {
+                        // Restarting an existing site runs the same worker pass.
+                        super::reassign_citizens(rules, w, city);
+                    } else {
+                        reserve_district(rules, w, city, kind, plot);
+                    }
                 }
                 _ => {}
             }

@@ -67,6 +67,7 @@ pub(crate) fn settle_opening(
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
     let projects = city.project_yields_q8;
+    let front = city.active_order().map(|o| o.item);
     if city.used_project_charge || city.production_salvage > 0 || city.project_yields_q8 != [0; 4] {
         world.edit_city(city_id, |c| {
             c.used_project_charge = false;
@@ -93,7 +94,10 @@ pub(crate) fn settle_opening(
     // DoBuilds also replaces the previous activation's project credit,
     // even if the current order is still in progress.
     let c = world.state().cities().get(city_id)?;
-    let growth = if completed_item.is_some() || projects != c.project_yields_q8 {
+    let growth = if completed_item.is_some()
+        || projects != c.project_yields_q8
+        || front != c.active_order().map(|o| o.item)
+    {
         super::opening_yields(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
@@ -101,14 +105,7 @@ pub(crate) fn settle_opening(
     } else {
         opening
     };
-    let surplus = growth.yields.food - i32::from(c.population) * 200;
-    let delta = if surplus > 0 {
-        let factor = growth_q8(rules, world.state(), c, growth.amenities);
-        let food_q8 = i64::from(surplus) * 256 / 100;
-        (food_q8 * i64::from(factor) >> 8) * TICK
-    } else {
-        i64::from(surplus) * CENT
-    };
+    let delta = turn_food_q8(rules, world.state(), c, growth) * TICK;
     let changed = change_food(rules, world, city_id, delta);
 
     // City::Culture reads the post-growth population, assignments and
@@ -362,6 +359,57 @@ pub(super) fn credit_food_with_rules(
     delta_food: i32,
 ) -> bool {
     change_food(rules, world, city_id, i64::from(delta_food) * CENT)
+}
+
+fn turn_food_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    c: &c6_state::City,
+    opening: super::OpeningYields,
+) -> i64 {
+    let surplus = opening.surplus_q8(c.population);
+    if surplus > 0 {
+        surplus * i64::from(growth_q8(rules, state, c, opening.amenities)) >> 8
+    } else {
+        surplus
+    }
+}
+
+/// City growth at current assignments and modifiers. Production completions
+/// and other effects before the growth step may change this rate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GrowthForecast {
+    pub surplus_q8: i64,
+    pub change_q8: i64,
+    pub turns_until_growth: Option<i32>,
+    pub turns_until_starvation: Option<i32>,
+}
+
+/// The displayed timers divide in Q8 before taking the ceiling. Starvation
+/// counts down to an empty bar. Population only falls once the bar is negative.
+pub fn growth_forecast(
+    rules: &CompiledRules,
+    state: &GameState,
+    id: CityId,
+) -> Option<GrowthForecast> {
+    let c = state.cities().get(id)?;
+    let opening = super::opening_yields(&mut modifiers::YieldBatch::new(rules, state), id);
+    let change = turn_food_q8(rules, state, c, opening);
+    let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
+    let turns = |amount: i64| {
+        let ratio = amount * 256 / (change.abs() * TICK);
+        ((ratio + 255) >> 8) as i32
+    };
+    Some(GrowthForecast {
+        surplus_q8: opening.surplus_q8(c.population),
+        change_q8: change,
+        turns_until_growth: (change > 0).then(|| {
+            let cost = i64::from(food_threshold_at_speed(c.population, state.game_speed())) * CENT;
+            turns(cost - stored)
+        }),
+        turns_until_starvation: (change < 0 && c.population >= 2)
+            .then(|| if stored == 0 { 1 } else { turns(stored) }),
+    })
 }
 
 fn growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City, net: i32) -> i32 {

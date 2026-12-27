@@ -2,7 +2,7 @@
 
 mod improvements;
 mod projects;
-use super::{queue, reassign_citizens, stockpile};
+use super::{queue, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
@@ -372,7 +372,13 @@ pub(super) fn finish_funded(
         ProductionItem::RepairBuilding(kind) => world.add_city_building(city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
-            if def.population_cost > 0 {
+            // Provision suppresses payment at completion (including purchases).
+            // CanTrain still requires the normal minimum population.
+            if def.population_cost > 0
+                && !world.state().players().get(owner).is_some_and(|p| {
+                    p.has_established_promotion(city_id, c6_rules::GovernorPromotion::Provision)
+                })
+            {
                 crate::progression::religion::benefits::change(rules, world, city_id, |c| {
                     c.population = c
                         .population
@@ -504,7 +510,6 @@ pub(super) fn finish_funded(
             }
             crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
             super::wonders::reward(rules, world, runtime, city_id, kind, plot);
-            reassign_citizens(rules, world, city_id);
             crate::progression::ages::record_with_rules(
                 rules,
                 world,

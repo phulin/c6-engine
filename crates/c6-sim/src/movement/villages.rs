@@ -235,7 +235,6 @@ fn apply(
         Reward::Population { inspiration } => {
             let city = nearest(s, required_unit());
             progression::religion::benefits::change(r, w, city, |c| c.population += 1);
-            crate::economy::reassign_citizens(r, w, city);
             progression::boosts::empire_population(r, w, owner, inspiration);
         }
         Reward::BestUnit(class) => {

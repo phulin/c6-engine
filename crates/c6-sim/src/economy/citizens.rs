@@ -31,7 +31,10 @@ pub(super) fn specialists(r: &CompiledRules, s: &GameState, p: PlotId) -> Option
     };
     for i in city.buildings.iter_ones() {
         let building = &r.buildings[i];
-        if building.district != d.kind && Some(building.district) != def.replaces {
+        if !city.building_plot(building.kind).map_or_else(
+            || building.district == d.kind || Some(building.district) == def.replaces,
+            |site| site == p,
+        ) {
             continue;
         }
         jobs.yields += building.citizen_yields;
@@ -297,9 +300,14 @@ pub fn reassign_citizens(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
     assign(r, w, id, false);
 }
 
-pub(crate) fn population_changed(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, old: u16) {
+pub(crate) fn population_changed(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
     if let Some(c) = w.state().cities().get(id) {
-        assign(r, w, id, c.population > old);
+        // ChangeNumCitizens consumes idle population first. Only a loss
+        // larger than the idle pool forces an immediate redistribution.
+        let population = usize::from(c.population);
+        if population != c.worked_plots.len() {
+            assign(r, w, id, population > c.worked_plots.len());
+        }
     }
 }
 
@@ -311,21 +319,31 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
     let sources = PlotSources::new(r, s, c.owner, Some(id));
     let pop = c.population as usize;
     let focus = c.citizen_focus.masks();
-    let mut locked = Vec::with_capacity(c.locked_plots.len().min(pop));
-    let mut worked = Vec::with_capacity(pop.min(36));
+    // TryAssignAllWorkers preserves existing jobs, even when the harvest
+    // that grew the city just removed the last yield on a worked tile.
+    let mut locked = if keep {
+        c.locked_plots.clone()
+    } else {
+        Vec::with_capacity(c.locked_plots.len().min(pop))
+    };
+    let mut worked = if keep {
+        c.worked_plots.clone()
+    } else {
+        Vec::with_capacity(pop.min(36))
+    };
     let mut slots = Vec::with_capacity(c.territory.len().min(36));
     for plot in s.board().geometry().city_plots(c.plot) {
         let Some(job) = jobs(r, s, c, plot, sources.as_ref()) else {
             continue;
         };
         let forced = count(&c.locked_plots, plot).min(job.capacity);
-        locked.extend(std::iter::repeat_n(plot, forced as usize));
         let existing = if keep {
-            count(&c.worked_plots, plot).min(job.capacity).max(forced)
+            count(&c.worked_plots, plot)
         } else {
+            locked.extend(std::iter::repeat_n(plot, forced as usize));
+            worked.extend(std::iter::repeat_n(plot, forced as usize));
             forced
         };
-        worked.extend(std::iter::repeat_n(plot, existing as usize));
         // TryAssignAllWorkers deducts both GetPlotWorkers (which includes
         // locks) and GetPlotForcedWorkers from the specialist capacity.
         let open = job.capacity.saturating_sub(existing).saturating_sub(forced);
@@ -341,16 +359,15 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
     }
     if worked.len() < pop && !slots.is_empty() {
         let available = pop - worked.len();
-        let food = super::yields::opening_for_workers(
+        let opening = super::yields::opening_for_workers(
             &mut YieldBatch::new(r, s),
             c,
             &worked,
             None,
             sources.as_ref(),
-        )
-        .yields
-        .food;
-        let needed = ((i32::from(c.population) * 200 - food) / 100).max(0);
+        );
+        // FixedPoint::AsInt floors the signed surplus before negation.
+        let needed = (-(opening.surplus_q8(c.population) >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);
     }
     if c.worked_plots != worked || c.locked_plots != locked {

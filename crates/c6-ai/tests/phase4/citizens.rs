@@ -473,3 +473,6 @@ fn park_host_follows_the_southern_base_tile() {
     assert_eq!(parks::amenities(sim.state(), b), 2);
     assert!(sim.state().in_park(p));
 }
+
+#[path = "citizens/duel.rs"]
+mod duel;

@@ -186,6 +186,12 @@ impl PlayerView<'_> {
             / (i32::from(self.rules.unit(self.stock_ids.builder).charges) + extra).max(1)
     }
 
+    /// Current food rates and displayed timers, before any pending builds.
+    pub fn city_growth(&self, city: CityId) -> Option<economy::GrowthForecast> {
+        self.own_city(city)?;
+        economy::growth_forecast(self.rules, self.state, city)
+    }
+
     pub fn city_housing(&self, city: CityId) -> Option<i32> {
         self.player
             .cities
