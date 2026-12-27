@@ -360,3 +360,6 @@ fn restored_strip_keeps_a_returning_patrol_in_its_original_slot() {
         base.plot(game.state()).unwrap()
     );
 }
+
+#[path = "sustainment.rs"]
+mod sustainment;

@@ -8,6 +8,9 @@ use c6_rules::AttackMode;
 
 #[derive(Default)]
 pub(in crate::combat) struct Exchange {
+    // A location attack reports the last support exchange's attack
+    // modifier. Without support the aircraft just displays GetCombat.
+    pub location_strength_q8: i32,
     pub from_interceptor: i32,
     pub from_anti_air: i32,
     pub interceptor_damage: i32,
@@ -60,7 +63,10 @@ pub(in crate::combat) fn support_exchange(
     target: CombatTarget,
     mut roll: impl FnMut() -> i32,
 ) -> (i32, Exchange) {
-    let mut exchange = Exchange::default();
+    let mut exchange = Exchange {
+        location_strength_q8: combat_base(rules, state, plane) * 256,
+        ..Default::default()
+    };
     let strength = |id, attacking, method, target| {
         strength::unit_strength_q8(
             rules,
@@ -89,6 +95,7 @@ pub(in crate::combat) fn support_exchange(
         let interceptor = state.units().get(id).unwrap();
         let method = AttackMode::Melee;
         let a = strength(plane.id, true, method, CombatTarget::Unit(id));
+        exchange.location_strength_q8 = a;
         let b = defense(id, method);
         exchange.from_interceptor = hit(b, a, roll());
         incoming += exchange.from_interceptor;
@@ -114,6 +121,7 @@ pub(in crate::combat) fn support_exchange(
     if let Some(id) = support.anti_air {
         // AA proposes ranged combat but uses the aircraft's melee base.
         let a = strength(plane.id, true, AttackMode::Ranged, CombatTarget::Unit(id));
+        exchange.location_strength_q8 = a;
         let b = defense(id, AttackMode::Ranged);
         exchange.from_anti_air = hit(b, a, roll());
         incoming += exchange.from_anti_air;
@@ -132,7 +140,6 @@ pub(in crate::combat) fn simulate(
     mut roll: impl FnMut() -> i32,
 ) -> (CombatForecast, Exchange) {
     let plane = state.units().get(plan.attacker).unwrap();
-    let def = rules.unit(plane.kind);
     let (mut incoming, mut exchange) = support_exchange(
         rules,
         state,
@@ -150,7 +157,7 @@ pub(in crate::combat) fn simulate(
                 pillaged: defense::can_pillage(rules, state, plane, plot, incoming)
                     && defense::pillage_target(rules, state, plot).is_some(),
                 attacker_damage: incoming,
-                attacker_strength: i32::from(def.melee),
+                attacker_strength: (exchange.location_strength_q8 + 128) >> 8,
                 defender_strength: 0,
                 defender_damage: 0,
                 wall_damage: 0,
@@ -197,7 +204,9 @@ pub(in crate::combat) fn simulate(
             let u = primary.unwrap();
             let target = rules.unit(u.kind);
             let b = defense(id, method);
-            let damage = if b == 0 {
+            // The civilian branch checks the base weapon, before
+            // wounds and negative fuel modifiers, and draws no roll.
+            let damage = if target.anti_air == 0 && combat_base(rules, state, u) == 0 {
                 crate::combat::CIVILIAN_DAMAGE
             } else {
                 hit(a, b, roll())

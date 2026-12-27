@@ -4,7 +4,7 @@ use c6_rules::{Device, WeaponProject};
 use c6_sim::combat::weapons::{Launcher, Strike, forecast};
 use c6_state::diplomacy::WarCause;
 
-fn arm(w: &mut WorldMut<'_>, target: PlotId) {
+pub(super) fn arm(w: &mut WorldMut<'_>, target: PlotId) {
     w.edit_arsenal(A, |a| a.weapons = [2, 1]);
     w.update_player_sight(A, |p, _, _| {
         p.discovered.insert(target.index());
@@ -18,7 +18,7 @@ fn launch(sim: &mut Simulator, strike: Strike, stopped: bool) {
     ));
 }
 
-fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simulator {
+pub(super) fn fund(sim: &Simulator, city: CityId, item: ProductionItem) -> Simulator {
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);

@@ -440,3 +440,63 @@ fn flood_damage_visits_stacked_units_in_arrival_order_and_reports_to_last_target
     assert_eq!(w.state().units().get(support).unwrap().hp, hp);
     assert_eq!(impact.0, [(b, 2)]);
 }
+
+#[test]
+fn extreme_hurricane_rolls_once_for_the_ship_and_sinks_its_remote_patrol_with_the_deck() {
+    use crate::{Simulator, world::spawn_unit};
+    use c6_rules::{Leader, stock_rules, weather::STORMS};
+    use c6_state::air::Base;
+    let (r, i) = stock_rules();
+    let event = STORMS
+        .into_iter()
+        .find(|e| e.source == Source::Hurricane && e.severity == Severity::Extreme)
+        .unwrap();
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let b = s.board();
+    let port = (0..b.plot_count())
+        .map(|p| PlotId::new(p as u32))
+        .find(|&p| b.is_navigable_water(p) && b.owner(p).is_none())
+        .unwrap();
+    let at = b
+        .geometry()
+        .neighborhood(port, 1)
+        .find(|&p| p != port)
+        .unwrap();
+    let a = PlayerId::new(0);
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let ship = spawn_unit(r, &mut w, a, i.aircraft_carrier, port, None);
+    let deck = spawn_unit(r, &mut w, a, i.bomber, port, None);
+    let patrol = spawn_unit(r, &mut w, a, i.fighter, port, None);
+    for id in [deck, patrol] {
+        w.base_aircraft(id, Base::Carrier(ship));
+    }
+    w.patrol(patrol, Some(at));
+    let mut record = Occurrence::new(w.state().turn(), event.source, event.severity, port);
+    let mut impact = Impact::default();
+    let mut rng = w.state().rng().gameplay;
+    for hit in 1..=2 {
+        for _ in 0..8 {
+            rng.below(100);
+        }
+        let loss = 60 + rng.below(20) as i16;
+        weather(r, &mut w, port, event, 100, &mut record, &mut impact);
+        assert_eq!(rng, w.state().rng().gameplay);
+        if hit == 1 {
+            assert_eq!(w.state().units().get(ship).unwrap().hp, 100 - loss);
+            for id in [deck, patrol] {
+                assert_eq!(w.state().units().get(id).unwrap().hp, 100);
+            }
+        }
+    }
+    assert_eq!(record.units_lost, 1);
+    assert_eq!(impact.0, [(a, 2)]);
+    for id in [ship, deck, patrol] {
+        assert!(w.state().units().get(id).is_none());
+        assert!(w.state().flight(id).is_none());
+    }
+}

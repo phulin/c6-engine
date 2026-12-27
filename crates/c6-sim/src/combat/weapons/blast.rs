@@ -81,11 +81,17 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
             c.hp = 0;
             c.outer_hp = 0;
         }
+        // DetonateWMD calls RemoveBuilding after SetPillaged, even when
+        // the building has no queued repair. JustRemoveBuilding zeroes
+        // its progress. Removing a completed district order does not.
+        for k in &buildings {
+            c.full_cost_repairs.insert(k.index());
+        }
         c.queue.retain(|o| !center && !removed(o.item));
         c.suspended.retain(|o| !removed(o.item));
     });
     for order in &orders {
-        if !removed(order.item) {
+        if !removed(order.item) || matches!(order.item, ProductionItem::RepairDistrict(_)) {
             economy::queue::suspend(w, city, *order);
         }
     }

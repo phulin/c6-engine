@@ -469,6 +469,8 @@ impl<'a> WorldMut<'a> {
                 // Transfer destroys the old trade component. The new
                 // owner may receive a post via acquisition effects.
                 city.trading_posts = Default::default();
+                // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
+                city.full_cost_repairs = Default::default();
                 city.foreign_routes_passing_through = 0;
                 city.owner_before_occupation = None;
                 city.identity.liberator = None;

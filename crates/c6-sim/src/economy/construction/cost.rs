@@ -127,13 +127,6 @@ fn production_cost(
                 super::super::district_cost::repair(cost)
             }
         }),
-        ProductionItem::RepairBuilding(kind) => super::super::district_cost::repair(
-            state
-                .start_era()
-                .opening()
-                .production_cost(speed.adjust(rules.building(kind).cost))
-                .max(1),
-        ),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
             let def = rules.unit(kind);
             let cost = current_unit_cost(rules, state, player_id, kind);
@@ -145,17 +138,23 @@ fn production_cost(
                 as i32
                 * 100
         }
-        ProductionItem::Building(kind) => {
+        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => {
             let def = rules.building(kind);
             let multiplier = city
                 .filter(|_| def.blocks_coastal_flooding)
                 .map_or(1, |city| crate::climate::coast::multiplier(state, city));
-            state
+            let whole = state
                 .start_era()
                 .opening()
                 .production_cost(speed.adjust(def.cost * multiplier))
-                .max(1)
-                * 100
+                .max(1);
+            if matches!(item, ProductionItem::RepairBuilding(_))
+                && !city.is_some_and(|c| c.full_cost_repairs.contains(kind.index()))
+            {
+                super::super::district_cost::repair(whole)
+            } else {
+                whole * 100
+            }
         }
         ProductionItem::District { kind, plot } => {
             super::super::district_cost::price(rules, state, player_id, kind, plot) * 100

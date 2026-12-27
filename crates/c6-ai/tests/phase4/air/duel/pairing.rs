@@ -1,7 +1,7 @@
 //! Late Duel stages where the parent order, child order and unit IDs disagree.
 use super::*;
 
-fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
+pub(super) fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
     let (r, _) = stock_rules();
     let c = w.state().cities().get(city).unwrap();
     let plot = c
@@ -21,7 +21,7 @@ fn field(w: &mut WorldMut<'_>, city: CityId) -> Base {
     Base::Aerodrome(w.state().board().district(plot).unwrap())
 }
 
-fn deck(w: &mut WorldMut<'_>, near: PlotId) -> Base {
+pub(super) fn deck(w: &mut WorldMut<'_>, near: PlotId) -> Base {
     let b = w.state().board();
     let p = b
         .geometry()

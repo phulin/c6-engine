@@ -773,6 +773,8 @@ pub struct City {
     pub zoning: Vec<DistrictId>,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
+    /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.
+    pub full_cost_repairs: BitMask128,
     /// Current world era at construction or repair. Ancient is implicit.
     pub building_eras: Vec<(BuildingKind, Era)>,
     /// A construction site exists as soon as a building reaches the front,

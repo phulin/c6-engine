@@ -544,7 +544,7 @@ pub(super) fn unit_strength_q8(
             if role != StrengthRole::SupportComparison {
                 fractional += air::support_bonus(rules, state, runtime, unit, defender_plot);
             }
-            return (total * 256 + fractional).max(256);
+            return total * 256 + fractional;
         }
         // Defending terrain, feature, fort, fortification, and river crossing.
         // GetTerrainBonus reads the defending plot regardless of domain.
@@ -613,12 +613,9 @@ pub(super) fn unit_strength_q8(
         total += allies * 2 * (100 + percent) / 100;
     }
 
-    let strength = total * 256 + fractional;
-    if role == StrengthRole::Primary && !opp_is_site && !vs_air && def.domain != Domain::Air {
-        strength
-    } else {
-        strength.max(256)
-    }
+    // CalculateDamage receives the signed sum of the base weapon and
+    // modifiers. A fuel deficit can exceed the entire weapon rating.
+    total * 256 + fractional
 }
 
 /// Intrinsic district ratings, including the fractional garrison

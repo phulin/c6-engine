@@ -399,7 +399,9 @@ pub(super) fn invest(
         matches!(item, ProductionItem::Project(k) if rules.project(k).repair_outer_defenses);
     let variable = repair
         || match item {
-            ProductionItem::Building(k) => rules.building(k).blocks_coastal_flooding,
+            ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
+                rules.building(k).blocks_coastal_flooding
+            }
             ProductionItem::Project(k) => rules.project(k).progress_target_percent.is_some(),
             ProductionItem::Unit(k) => {
                 rules.unit(k).cost_progression != 0

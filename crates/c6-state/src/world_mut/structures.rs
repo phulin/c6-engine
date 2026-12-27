@@ -157,6 +157,7 @@ impl WorldMut<'_> {
                 .retain(|&v| v != crate::works::Venue::Building(kind));
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
+            city.full_cost_repairs.remove(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {
                 id,
                 owner: city.owner,
@@ -198,6 +199,7 @@ impl WorldMut<'_> {
             }
         }
         city.buildings.insert(kind.index());
+        city.full_cost_repairs.remove(kind.index());
         city.pillaged_buildings.remove(kind.index());
         self.deltas
             .push(Delta::CityBuildingsChanged { id: city_id, owner });
