@@ -129,6 +129,56 @@ fn resume(world: &mut WorldMut<'_>, rules: &CompiledRules, id: TradeRouteId) -> 
     Some(())
 }
 
+/// Player::Trade::DoTurnActivate refreshes directed paths only from
+/// home cities with an idle Trader. This is independent of current
+/// capacity, contact and peace. Only success replaces the old path.
+pub(crate) fn refresh_itineraries(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) {
+    let s = world.state();
+    let Some(player) = s.players().get(actor) else {
+        return;
+    };
+    let mut origins = Vec::new();
+    for &id in &player.units {
+        if let Some(u) = s.units().get(id)
+            && rules.unit(u.kind).flags.is_trader
+            && !super::is_active_trader(s, id)
+            && let Some((city, c)) = s.city_at_plot(u.plot)
+            && c.owner == actor
+            && !origins.contains(&(city, u.plot))
+        {
+            origins.push((city, u.plot));
+        }
+    }
+    for (origin, start) in origins {
+        let s = world.state();
+        let mut search = Search::new(rules, s, actor, origin);
+        let mut replacements = Vec::new();
+        for (_, p) in s.players().iter().filter(|(_, p)| p.alive) {
+            for &dest in &p.cities {
+                if origin == dest
+                    || s.trade_routes()
+                        .iter()
+                        .any(|(_, r)| r.origin == origin && r.destination == dest)
+                {
+                    continue;
+                }
+                if let Some(c) = s.cities().get(dest)
+                    && search.fresh(dest, start, c.plot).is_ok()
+                {
+                    replacements.push((dest, search.take_path()));
+                }
+            }
+        }
+        for (destination, path) in replacements {
+            world.remember_itinerary(origin, destination, path);
+        }
+    }
+}
+
 pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     for i in 0..world.state().trade_routes().slot_count() {
         let id = TradeRouteId::from_index(i);
@@ -184,6 +234,11 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
     }
     if remaining == 0 {
         if let Some(route) = world.remove_trade_route(id) {
+            // ExpireRoute creates both posts before cleanup signals
+            // successful completion to the era manager.
+            for city in [route.origin, route.destination] {
+                super::establish_post(rules, world, route.owner, city);
+            }
             crate::progression::ages::quests::award(
                 rules,
                 world,
@@ -191,11 +246,8 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 c6_rules::Dedication::ReformTheCoinage,
                 1,
             );
-            for city in [route.origin, route.destination] {
-                super::establish_post(rules, world, route.owner, city);
-            }
         }
     } else {
-        world.edit_trade_route(id, |r| r.turns_remaining = remaining as u16);
+        world.set_trade_route_remaining(id, remaining as u16);
     }
 }

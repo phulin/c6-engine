@@ -226,6 +226,12 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
     );
     add(
         City,
+        YieldFlat,
+        EstablishedGovernor(Reyna),
+        PerForeignRoutePassingThrough(Yields::whole(0, 0, 3, 0, 0, 0)),
+    );
+    add(
+        City,
         BorderGrowthPercent,
         EstablishedGovernor(Reyna),
         AddPercent(20),

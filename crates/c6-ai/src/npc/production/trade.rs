@@ -1,5 +1,6 @@
 //! City trade knowledge and low-priority recruitment. Per-seat memory
-//! preserves discovery order, including the original order on tied offers.
+//! preserves discovery order before ranking all available offers.
+mod ranking;
 use super::*;
 use c6_core::PlayerId;
 use c6_sim::UnitOrder;
@@ -12,11 +13,13 @@ struct Center {
     plot: PlotId,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Quote {
     destination: Center,
     base: i32,
     rank: i32,
+    #[serde(default)]
+    corridor: Option<c6_sim::economy::trade::ObservedItinerary>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -76,10 +79,8 @@ impl Connections {
                     continue;
                 }
             }
-            let offer = match market {
-                Some(market) => v.foreign_offer(market, posts),
-                None => v.trade_offer(self.city, dest.city, posts),
-            };
+            let prior = existing.as_ref().and_then(|q| q.corridor.as_ref());
+            let offer = v.trade_bid(self.city, dest.city, market, posts, prior);
             let Some(offer) = offer else {
                 if existing.is_none() {
                     self.failed.push(dest)
@@ -100,7 +101,13 @@ impl Connections {
             let q = Quote {
                 destination: dest,
                 base: value::normalize(offer.forecast) + incoming,
-                rank: (value::normalize(offer.dispatched) + incoming) * factor,
+                rank: (value::normalize(c6_core::Yields {
+                    gold: 0,
+                    ..offer.dispatched
+                }) + offer.dispatched_gold_q8 / 2
+                    + incoming)
+                    * factor,
+                corridor: offer.corridor,
             };
             if let Some(old) = existing {
                 *old = q
@@ -215,15 +222,23 @@ impl Trade {
                 .iter()
                 .filter(|dest| dest.owner == v.actor() || !v.is_at_war(dest.owner))
                 .filter_map(|dest| city.paths.iter().find(|q| q.destination == *dest))
+                .map(|q| (self.rank(v, q), q))
                 .collect();
-            offers.sort_by_key(|q| std::cmp::Reverse(self.rank(v, q)));
-            for q in offers {
+            ranking::order(&mut offers);
+            for (_, q) in offers {
                 let Center {
                     city: destination,
                     owner,
                     plot,
                 } = q.destination;
-                if v.can_send_trader_to(trader, destination, owner, plot, &posts) {
+                if v.can_send_trader_via(
+                    trader,
+                    destination,
+                    owner,
+                    plot,
+                    &posts,
+                    q.corridor.as_ref(),
+                ) {
                     return Some(UnitOrder::EstablishTradeRoute {
                         trader,
                         destination,

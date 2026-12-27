@@ -64,6 +64,14 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
                 .with_runtime_verification(true);
         }
         let u = sim.state().units().get(trader).unwrap();
+        assert_eq!(
+            sim.state()
+                .cities()
+                .get(dest)
+                .unwrap()
+                .foreign_routes_passing_through,
+            u32::from(step != 24)
+        );
         assert_eq!(u.plot, plot(8 - 6u32.abs_diff(step % 12)), "step {step}");
         assert!(u.movement.is_zero());
         for city in [start, dest] {
@@ -86,6 +94,7 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
         sim.execute(B, Command::EndTurn).unwrap();
     }
     assert!(sim.state().trade_routes().is_empty());
+    assert!(sim.state().trade_itinerary(start, dest).is_some());
 }
 
 #[test]
@@ -621,3 +630,6 @@ mod fire;
 mod leader_trade;
 #[path = "trade/portals.rs"]
 mod portals;
+
+#[path = "trade/lifecycle.rs"]
+mod trade_lifecycle;

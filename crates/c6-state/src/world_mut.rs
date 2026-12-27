@@ -585,6 +585,7 @@ impl<'a> WorldMut<'a> {
         for id in routes {
             self.cancel_trade_route(id);
         }
+        self.forget_city_itineraries(city_id);
     }
 
     pub fn transfer_city(&mut self, city_id: CityId, new_owner: PlayerId) {
@@ -592,6 +593,10 @@ impl<'a> WorldMut<'a> {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
             if old != new_owner {
+                // Transfer destroys the old trade component. The new
+                // owner may receive a post via acquisition effects.
+                city.trading_posts = Default::default();
+                city.foreign_routes_passing_through = 0;
                 city.owner_before_occupation = None;
                 city.identity.liberator = None;
                 city.identity.fraction_q8 = 0;

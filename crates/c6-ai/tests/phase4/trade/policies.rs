@@ -156,11 +156,11 @@ fn alliance_bonuses_follow_the_sender_and_each_endpoint_scales_its_own_income() 
         send(&mut sim, trader, dest);
         assert_eq!(
             income(&sim, start),
-            Yields::whole(6, 6, 9, 0, 0, 0).scale_percent(if sender { -50 } else { 0 })
+            Yields::whole(6, 6, 7, 0, 0, 0).scale_percent(if sender { -50 } else { 0 })
         );
         assert_eq!(
             income(&sim, dest),
-            Yields::whole(6, 6, 3, 0, 0, 0).scale_percent(if receiver { -50 } else { 0 })
+            Yields::whole(6, 6, 4, 0, 0, 0).scale_percent(if receiver { -50 } else { 0 })
         );
     }
 }

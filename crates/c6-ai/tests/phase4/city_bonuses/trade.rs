@@ -210,6 +210,8 @@ fn shared_hunza_uses_the_saved_detour_until_the_route_is_replaced() {
             baseline + 100
         );
         w.remove_trade_route(id);
+        assert_eq!(income(w), baseline + 100);
+        w.remember_itinerary(from, to, (2..=5).map(plot).collect());
         assert_eq!(income(w), baseline);
     });
 }

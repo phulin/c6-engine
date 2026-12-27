@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 102;
+pub const SNAPSHOT_VERSION: u32 = 103;
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -183,6 +183,9 @@ pub struct GameState {
     pub(crate) escorts: Vec<crate::world_mut::escorts::EscortGroup>,
     pub(crate) unit_grants: Vec<crate::UnitGrants>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
+    /// Directed trade paths persist after expiry and failed itinerary
+    /// updates. An active route carries its own path instead of an entry here.
+    pub(crate) inactive_itineraries: Vec<crate::entities::Itinerary>,
     pub(crate) religions: EntityStore<ReligionId, Religion>,
     pub(crate) pantheons_claimed: BitMask64,
     pub(crate) research: Option<crate::research::Research>,
@@ -295,6 +298,7 @@ impl GameState {
             escorts: Vec::new(),
             unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),
+            inactive_itineraries: Vec::new(),
             religions: EntityStore::new(),
             pantheons_claimed: BitMask64::EMPTY,
             research: None,

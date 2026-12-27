@@ -1,0 +1,234 @@
+//! Offers use an observer's last survey. The physical graph may have
+//! found a different path through unseen terrain and stays private.
+use super::*;
+
+/// Validate a remembered connection through the same range and refueling
+/// rules as actual dispatch, using only observed terrain and infrastructure.
+pub fn observed_path(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+    posts: &[PlotId],
+) -> bool {
+    let (Some(orig), Some(dest)) = (state.cities().get(origin), state.cities().get(destination))
+    else {
+        return false;
+    };
+    origin != destination
+        && path::Search::new(rules, state, orig.owner, origin)
+            .observed(posts)
+            .trace(destination, orig.plot, dest.plot)
+            .is_ok()
+}
+
+/// TradeKnowledge ignores path bonuses when valuing a future Trader.
+/// Selecting a route for an existing Trader includes them.
+pub struct Offer {
+    pub corridor: Option<ObservedItinerary>,
+    pub forecast: c6_core::Yields,
+    pub dispatched: c6_core::Yields,
+    pub dispatched_gold_q8: i32,
+    pub received: c6_core::Yields,
+    pub connected_by_road: bool,
+}
+
+/// The parts of a foreign offer the origin can observe without a path.
+/// Keep the observed location with the terms so pricing a later itinerary
+/// never consults a city's live location, survival or ownership in fog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ForeignMarket {
+    origin: CityId,
+    destination: CityId,
+    plot: PlotId,
+    terms: income::Potential,
+}
+
+impl ForeignMarket {
+    pub fn observe(
+        rules: &CompiledRules,
+        state: &GameState,
+        origin: CityId,
+        destination: CityId,
+    ) -> Option<Self> {
+        let orig = state.cities().get(origin)?;
+        let dest = state.cities().get(destination)?;
+        (orig.owner != dest.owner
+            && state
+                .players()
+                .get(orig.owner)?
+                .visible
+                .contains(dest.plot.index()))
+        .then(|| Self {
+            origin,
+            destination,
+            plot: dest.plot,
+            terms: income::potential(rules, state, orig, dest),
+        })
+    }
+
+    pub fn offer(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        actor: PlayerId,
+        posts: &[PlotId],
+    ) -> Option<Offer> {
+        self.offer_with_history(rules, state, actor, posts, None)
+    }
+
+    pub fn offer_with_history(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        actor: PlayerId,
+        posts: &[PlotId],
+        prior: Option<&ObservedItinerary>,
+    ) -> Option<Offer> {
+        if !state.players().get(actor)?.cities.contains(&self.origin)
+            || state
+                .players()
+                .get(actor)?
+                .cities
+                .contains(&self.destination)
+        {
+            return None;
+        }
+        self.price(rules, state, posts, prior, true, c6_core::Yields::ZERO)
+    }
+
+    fn price(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        posts: &[PlotId],
+        prior: Option<&ObservedItinerary>,
+        international: bool,
+        received: c6_core::Yields,
+    ) -> Option<Offer> {
+        let orig = state.cities().get(self.origin)?;
+        let player = state.players().get(orig.owner)?;
+        if !player.discovered.contains(self.plot.index()) {
+            return None;
+        }
+        let prior = prior
+            .filter(|i| i.matches(state, orig.owner, self.origin, self.destination, self.plot));
+        let active = state
+            .trade_routes()
+            .iter()
+            .any(|(_, r)| r.origin == self.origin && r.destination == self.destination);
+        let refresh = !active
+            && player.units.iter().any(|&id| {
+                state.units().get(id).is_some_and(|u| {
+                    u.plot == orig.plot
+                        && rules.unit(u.kind).flags.is_trader
+                        && !is_active_trader(state, id)
+                })
+            });
+        let fresh = if prior.is_none() || refresh {
+            let mut search =
+                path::Search::new(rules, state, orig.owner, self.origin).observed(posts);
+            search
+                .fresh(self.destination, orig.plot, self.plot)
+                .ok()
+                .map(|()| search.path())
+        } else {
+            None
+        };
+        let path = fresh.or_else(|| prior.map(|i| i.plots.clone()))?;
+        let established = active || refresh || prior.is_some();
+        let connected_by_road = !international
+            && established
+            && path.iter().all(|&p| {
+                if player.visible.contains(p.index()) {
+                    state.board().route_tier(p) != c6_core::RouteTier::None
+                } else {
+                    player.remembered[p.index()].route_tier() != c6_core::RouteTier::None
+                }
+            });
+        let sent = self
+            .terms
+            .origin(rules, state, orig, international, &path, Some(posts));
+        Some(Offer {
+            forecast: self.terms.forecast(rules, state, orig, international),
+            dispatched: sent.units,
+            dispatched_gold_q8: sent.gold_q8,
+            received,
+            connected_by_road,
+            corridor: established.then_some(ObservedItinerary {
+                actor: orig.owner,
+                origin: self.origin,
+                destination: self.destination,
+                plots: path,
+            }),
+        })
+    }
+}
+
+/// A directed itinerary observed at an idle Trader activation. As on
+/// the physical graph, a failed refresh leaves the previous path intact.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ObservedItinerary {
+    actor: PlayerId,
+    origin: CityId,
+    destination: CityId,
+    plots: Vec<PlotId>,
+}
+
+impl ObservedItinerary {
+    pub fn matches(
+        &self,
+        state: &GameState,
+        actor: PlayerId,
+        origin: CityId,
+        destination: CityId,
+        plot: PlotId,
+    ) -> bool {
+        actor == self.actor
+            && origin == self.origin
+            && self.destination == destination
+            && self.plots.last() == Some(&plot)
+            && state
+                .cities()
+                .get(origin)
+                .is_some_and(|c| c.owner == actor && Some(&c.plot) == self.plots.first())
+            && state
+                .players()
+                .get(actor)
+                .is_some_and(|p| self.plots.iter().all(|i| p.discovered.contains(i.index())))
+    }
+}
+
+pub fn offer(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+    posts: &[PlotId],
+) -> Option<Offer> {
+    offer_with_history(rules, state, origin, destination, posts, None)
+}
+
+pub fn offer_with_history(
+    rules: &CompiledRules,
+    state: &GameState,
+    origin: CityId,
+    destination: CityId,
+    posts: &[PlotId],
+    prior: Option<&ObservedItinerary>,
+) -> Option<Offer> {
+    if origin == destination {
+        return None;
+    }
+    let orig = state.cities().get(origin)?;
+    let dest = state.cities().get(destination)?;
+    let international = orig.owner != dest.owner;
+    let market = ForeignMarket {
+        origin,
+        destination,
+        plot: dest.plot,
+        terms: income::potential(rules, state, orig, dest),
+    };
+    let received = income::destination_yields(rules, state, orig, dest, false).units;
+    market.price(rules, state, posts, prior, international, received)
+}

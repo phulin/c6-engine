@@ -18,20 +18,24 @@ pub fn route_yields(
     else {
         return Yields::ZERO;
     };
-    if let Some((_, r)) = state
-        .trade_routes()
-        .iter()
-        .find(|(_, r)| r.origin == origin && r.destination == destination)
-    {
-        return origin_yields(rules, state, orig, dest, &r.path);
-    }
-    let mut search = Search::new(rules, state, orig.owner, origin);
-    let path = if search.find(destination).is_ok() {
-        search.path()
+    let path = if let Some(path) = state.trade_itinerary(origin, destination) {
+        path
     } else {
-        Vec::new()
+        let mut search = Search::new(rules, state, orig.owner, origin);
+        if origin != destination && search.trace(destination, orig.plot, dest.plot).is_ok() {
+            return origin_yields(rules, state, orig, dest, &search.path()).units;
+        }
+        &[]
     };
-    origin_yields(rules, state, orig, dest, &path)
+    origin_yields(rules, state, orig, dest, path).units
+}
+
+/// Transport efficiency can change gold by a single Q8 unit. Keep that
+/// value for settlement, plunder and bid comparisons across endpoints.
+#[derive(Clone, Copy)]
+pub(super) struct Amount {
+    pub units: Yields,
+    pub gold_q8: i32,
 }
 
 pub(super) fn origin_yields(
@@ -40,20 +44,9 @@ pub(super) fn origin_yields(
     orig: &City,
     dest: &City,
     path: &[PlotId],
-) -> Yields {
-    projected_origin(rules, state, orig, dest, path, None)
-}
-
-pub(super) fn projected_origin(
-    rules: &CompiledRules,
-    state: &GameState,
-    orig: &City,
-    dest: &City,
-    path: &[PlotId],
-    posts: Option<&[PlotId]>,
-) -> Yields {
+) -> Amount {
     let terms = potential(rules, state, orig, dest);
-    terms.origin(rules, state, orig, orig.owner != dest.owner, path, posts)
+    terms.origin(rules, state, orig, orig.owner != dest.owner, path, None)
 }
 
 /// Non-path parts of the public potential-route quote. Destination
@@ -61,10 +54,21 @@ pub(super) fn projected_origin(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Potential {
     fixed: Yields,
+    route_bonus: Yields,
     district_gold: i32,
 }
 
 impl Potential {
+    pub(super) fn forecast(
+        self,
+        rules: &CompiledRules,
+        state: &GameState,
+        orig: &City,
+        international: bool,
+    ) -> Yields {
+        scale(rules, state, orig, international, self.fixed, 0).units
+    }
+
     pub(super) fn origin(
         self,
         rules: &CompiledRules,
@@ -73,9 +77,16 @@ impl Potential {
         international: bool,
         path: &[PlotId],
         posts: Option<&[PlotId]>,
-    ) -> Yields {
+    ) -> Amount {
         let (bonus, q8) = transport(rules, state, orig, path, self.district_gold, posts);
-        scale(rules, state, orig, international, self.fixed + bonus, q8)
+        scale(
+            rules,
+            state,
+            orig,
+            international,
+            self.fixed + self.route_bonus + bonus,
+            q8,
+        )
     }
 }
 
@@ -149,6 +160,18 @@ pub(super) fn potential(
             offer = Yields::ZERO;
         }
     }
+    Potential {
+        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer,
+        route_bonus: route_bonus(rules, state, orig, dest),
+        district_gold,
+    }
+}
+
+// Manager::CalculateDestinationYieldsFromModifiers reads the origin
+// bonus vector too. A potential route with ignorePath=true has no such
+// vector, even when both partners are known to be allies.
+fn route_bonus(rules: &CompiledRules, state: &GameState, orig: &City, dest: &City) -> Yields {
+    let mut total = route_modifiers(rules, state, orig, dest, Channel::TradeRouteBonus);
     total.production += 100 * state.congress().member_trade(orig.owner, dest.owner);
     if state
         .players()
@@ -157,10 +180,7 @@ pub(super) fn potential(
     {
         total.gold += 100 * state.congress().minor_trade(orig.owner);
     }
-    Potential {
-        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer,
-        district_gold,
-    }
+    total
 }
 
 pub(super) fn destination_yields(
@@ -168,7 +188,8 @@ pub(super) fn destination_yields(
     state: &GameState,
     orig: &City,
     dest: &City,
-) -> Yields {
+    settlement: bool,
+) -> Amount {
     let mut sum = route_modifiers(rules, state, dest, orig, Channel::TradeReceived)
         + route_modifiers(rules, state, orig, dest, Channel::TradeToDestination);
     if orig.owner != dest.owner
@@ -179,8 +200,15 @@ pub(super) fn destination_yields(
     {
         sum.gold += 400;
     }
-    sum.production += 100 * state.congress().member_trade(orig.owner, dest.owner);
-    scale(rules, state, dest, orig.owner != dest.owner, sum, 0)
+    sum += route_bonus(rules, state, orig, dest);
+    // The scalar GetDestinationYieldAmount compares city IDs. The vector
+    // preview compares owners instead (Rules::Economic::Instance).
+    let international = if settlement {
+        orig.id != dest.id
+    } else {
+        orig.owner != dest.owner
+    };
+    scale(rules, state, dest, international, sum, 0)
 }
 
 fn scale(
@@ -190,7 +218,7 @@ fn scale(
     international: bool,
     sum: Yields,
     transport_gold_q8: i32,
-) -> Yields {
+) -> Amount {
     let pct = crate::modifiers::sum_i32(
         rules,
         state,
@@ -217,15 +245,15 @@ fn scale(
     if foreign_pct != 0 {
         result = result.scale_percent(foreign_pct);
     }
-    // Transport can be fractional. Preserve its Q8 bits through the endpoint
-    // multiplier before converting to the economy's hundredths.
-    if transport_gold_q8 != 0 {
-        let raw = i64::from(sum.gold) * 256 / 100 + i64::from(transport_gold_q8);
-        let factor = i64::from(100 + pct) * 256 / 100;
-        let foreign_factor = i64::from(100 + foreign_pct) * 256 / 100;
-        result.gold = (((((raw * factor) >> 8) * foreign_factor) >> 8) * 100 / 256) as i32;
+    let raw = i64::from(sum.gold) * 256 / 100 + i64::from(transport_gold_q8);
+    let factor = i64::from(100 + pct) * 256 / 100;
+    let foreign_factor = i64::from(100 + foreign_pct) * 256 / 100;
+    let gold_q8 = ((((raw * factor) >> 8) * foreign_factor) >> 8) as i32;
+    result.gold = gold_q8 * 100 / 256;
+    Amount {
+        units: result,
+        gold_q8,
     }
-    result
 }
 
 /// XP2 counts features strictly after the origin, but includes both endpoints
@@ -308,20 +336,25 @@ pub fn city_trade_route_yields(
     city_id: CityId,
 ) -> Yields {
     let mut total = Yields::ZERO;
+    let mut gold_q8 = 0_i64;
     for (_, r) in state.trade_routes().iter() {
-        if r.origin == city_id
-            && let (Some(orig), Some(dest)) = (
-                state.cities().get(city_id),
-                state.cities().get(r.destination),
-            )
-        {
-            total += origin_yields(rules, state, orig, dest, &r.path);
-        } else if r.destination == city_id
-            && let (Some(dest), Some(orig)) =
-                (state.cities().get(city_id), state.cities().get(r.origin))
-        {
-            total += destination_yields(rules, state, orig, dest);
+        if r.origin != city_id && r.destination != city_id {
+            continue;
         }
+        let (Some(orig), Some(dest)) = (
+            state.cities().get(r.origin),
+            state.cities().get(r.destination),
+        ) else {
+            continue;
+        };
+        let income = if r.origin == city_id {
+            origin_yields(rules, state, orig, dest, &r.path)
+        } else {
+            destination_yields(rules, state, orig, dest, true)
+        };
+        total += income.units;
+        gold_q8 += i64::from(income.gold_q8);
     }
+    total.gold = (gold_q8 * 100 / 256) as i32;
     total
 }

@@ -812,6 +812,12 @@ impl<'a> YieldBatch<'a> {
                         }
                     }
                 }
+                ModifierOp::PerForeignRoutePassingThrough(y) => {
+                    if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
+                        total +=
+                            y.scale_percent((c.foreign_routes_passing_through as i32 - 1) * 100);
+                    }
+                }
                 ModifierOp::PerPopulation(y) => {
                     if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
                         total += y.scale_percent((i32::from(c.population) - 1) * 100);

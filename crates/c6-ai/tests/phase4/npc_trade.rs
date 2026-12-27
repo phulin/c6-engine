@@ -465,3 +465,51 @@ fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
     assert_eq!(counts(&ai), (4, 0));
     assert_eq!(counts(&restored), (4, 0));
 }
+
+#[test]
+fn saved_forward_road_changes_domestic_priority_after_a_failed_observed_refresh() {
+    use c6_core::RouteTier;
+    let ids = stock_rules().1;
+    let (sim, (origin, home, foreign, trader)) = scenario(MINOR, |w| {
+        let foreign = found(w, A, 2);
+        let origin = found(w, C, 9);
+        let home = found(w, C, 21);
+        for x in 9..=21 {
+            w.set_route(plot(x), RouteTier::Ancient);
+        }
+        w.remember_itinerary(origin, home, (9..=21).map(plot).collect());
+        activate(w, 0);
+        spawn(w, C, ids.warrior, 3);
+        (origin, home, foreign, spawn(w, C, ids.trader, 9))
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    let saved = serde_json::to_vec(ai.state()).unwrap();
+    for gap in [false, true] {
+        let blocked = edit(&sim, 1, |w| {
+            for row in 0..8 {
+                w.set_terrain(PlotId::new(row * 24 + 15), Terrain::Mountain, false);
+            }
+            if gap {
+                w.set_route(plot(16), RouteTier::None);
+            } else {
+                w.set_route_pillaged(plot(16), true);
+            }
+            activate(w, 1);
+        });
+        let v = PlayerView::from_simulator(&blocked, C).unwrap();
+        // A fresh route cannot cross, but the prior observed path is
+        // still available. CheckRoadAlongPath uses the installed tier.
+        assert!(v.trade_offer(origin, home, &[]).is_none());
+        let mut restored = NpcDriver::from_state(serde_json::from_slice(&saved).unwrap());
+        let command = choose(&blocked, &mut restored);
+        assert_eq!(
+            command,
+            Command::Unit(UnitOrder::EstablishTradeRoute {
+                trader,
+                destination: if gap { home } else { foreign }
+            })
+        );
+        blocked.validate(C, &command).unwrap();
+    }
+}

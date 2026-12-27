@@ -955,6 +955,13 @@ impl Simulator {
             self.publish_sight();
         }
 
+        if player_kind != PlayerKind::Barbarian {
+            economy::trade::refresh_itineraries(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
+        }
         if human {
             self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);

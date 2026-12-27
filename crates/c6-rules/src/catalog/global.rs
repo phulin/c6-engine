@@ -96,39 +96,20 @@ pub(super) fn install(r: &mut Ruleset) {
             op,
         });
     }
-    for (alliance, outgoing, incoming) in [
-        (
-            Alliance::Economic,
-            Yields::whole(0, 0, 6, 0, 0, 0),
-            Yields::whole(0, 0, 3, 0, 0, 0),
-        ),
-        (
-            Alliance::Research,
-            Yields::whole(0, 0, 0, 2, 0, 0),
-            Yields::whole(0, 0, 0, 1, 0, 0),
-        ),
-        (
-            Alliance::Cultural,
-            Yields::whole(0, 0, 0, 0, 2, 0),
-            Yields::whole(0, 0, 0, 0, 1, 0),
-        ),
-        (
-            Alliance::Religious,
-            Yields::whole(0, 0, 0, 0, 0, 2),
-            Yields::whole(0, 0, 0, 0, 0, 1),
-        ),
+    // Both XP2 endpoint calculations read the route's origin bonus.
+    // These are route modifiers, absent from the ignore-path forecast.
+    for (alliance, bonus) in [
+        (Alliance::Economic, Yields::whole(0, 0, 4, 0, 0, 0)),
+        (Alliance::Research, Yields::whole(0, 0, 0, 2, 0, 0)),
+        (Alliance::Cultural, Yields::whole(0, 0, 0, 0, 2, 0)),
+        (Alliance::Religious, Yields::whole(0, 0, 0, 0, 0, 2)),
     ] {
-        for (channel, y) in [
-            (Channel::TradeSent, outgoing),
-            (Channel::TradeReceived, incoming),
-        ] {
-            r.global_modifiers.push(ModifierDef {
-                target: TargetKind::City,
-                channel,
-                predicate: Predicate::Alliance(alliance),
-                op: ModifierOp::AddYields(y),
-            });
-        }
+        r.global_modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel: Channel::TradeRouteBonus,
+            predicate: Predicate::Alliance(alliance),
+            op: ModifierOp::AddYields(bonus),
+        });
     }
     r.global_modifiers.push(ModifierDef {
         target: TargetKind::Combat,

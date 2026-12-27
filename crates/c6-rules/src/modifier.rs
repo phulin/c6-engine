@@ -248,6 +248,7 @@ pub enum Channel {
     GreatPersonActivationTiles,
     InfluencePercent,
     FriendlyNavalHealing,
+    TradeRouteBonus,
 }
 }
 
@@ -509,6 +510,7 @@ pub enum ModifierOp {
     PerCityTerrainPair(Terrain, Yields),
     PerFlatOriginTerrain(Terrain, Yields),
     TradeProgressDifference(u8),
+    PerForeignRoutePassingThrough(Yields),
 }
 
 mod predicate;
@@ -551,6 +553,7 @@ impl ModifierDef {
                 | TradePost
                 | TradeToDestination
                 | TradeToOrigin
+                | TradeRouteBonus
                 | DistrictYieldFlat
                 | DistrictAdjacencyFlat
         );
@@ -561,6 +564,9 @@ impl ModifierDef {
             ),
             HandicapYields { .. } => {
                 self.target == TargetKind::City && self.channel == LocalYieldPercent
+            }
+            PerForeignRoutePassingThrough(_) => {
+                self.target == TargetKind::City && self.channel == YieldFlat
             }
             PerCoastalWonder(_) => self.target == TargetKind::City && self.channel == TourismFlat,
             PerHighestAllianceLevel(_) => {

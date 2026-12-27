@@ -108,6 +108,10 @@ impl<'a> Search<'a> {
         self.result
     }
 
+    pub(super) fn take_path(&mut self) -> Vec<PlotId> {
+        std::mem::take(&mut self.result)
+    }
+
     pub fn find(&mut self, destination: CityId) -> Result<(), &'static str> {
         if self.origin == destination {
             return Err("cannot trade with the same city");
@@ -157,7 +161,20 @@ impl<'a> Search<'a> {
         {
             return Err("trade route already active");
         }
-        self.trace(destination, start, dest.plot)
+        // IsRouteAllowed is followed by HasAnyPath, which checks a
+        // *forward* edge or a new TestPath. Only after that succeeds can
+        // StartRoute reverse the opposite edge instead of the fresh path.
+        if let Some(path) = self.state.trade_itinerary(self.origin, destination) {
+            self.result.clear();
+            self.result.extend_from_slice(path);
+        } else {
+            self.fresh(destination, start, dest.plot)?;
+            if let Some(reverse) = self.state.trade_itinerary(destination, self.origin) {
+                self.result.clear();
+                self.result.extend(reverse.iter().rev().copied());
+            }
+        }
+        Ok(())
     }
 
     fn revealed(&self, p: PlotId) -> bool {
@@ -325,16 +342,32 @@ impl<'a> Search<'a> {
         start: PlotId,
         goal: PlotId,
     ) -> Result<(), &'static str> {
+        // A physical itinerary may span hidden terrain. Observed offers
+        // and AI path checks always work from the player's own survey.
+        if self.posts.is_none() {
+            if let Some(path) = self.state.trade_itinerary(self.origin, destination) {
+                self.result.clear();
+                self.result.extend_from_slice(path);
+                return Ok(());
+            }
+            if let Some(reverse) = self.state.trade_itinerary(destination, self.origin) {
+                self.result.clear();
+                self.result.extend(reverse.iter().rev().copied());
+                return Ok(());
+            }
+        }
+        self.fresh(destination, start, goal)
+    }
+
+    pub(super) fn fresh(
+        &mut self,
+        destination: CityId,
+        start: PlotId,
+        goal: PlotId,
+    ) -> Result<(), &'static str> {
         self.result.clear();
-        if let Some((_, r)) = self.state.trade_routes().iter().find(|(_, r)| {
-            r.origin == destination
-                && r.destination == self.origin
-                && r.path.len() > 1
-                && (self.posts.is_none()
-                    || (r.owner == self.player.id && r.path.iter().all(|&p| self.revealed(p))))
-        }) {
-            self.result.extend(r.path.iter().rev().copied());
-            return Ok(());
+        if !self.revealed(goal) {
+            return Err("city is undiscovered");
         }
         let g = self.state.board().geometry();
         // XP2 keeps a short land refuel at embark districts, then caps

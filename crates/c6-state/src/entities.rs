@@ -783,6 +783,9 @@ pub struct City {
     /// Players that have established trading posts here.
     #[serde(default)]
     pub trading_posts: BitMask64,
+    /// Registered foreign routes, including those ending here. New cities
+    /// on an existing path do not inherit traffic retroactively.
+    pub foreign_routes_passing_through: u32,
     /// Ordered Q8 pressures. ReligionId::NONE is the unaffiliated population.
     pub faiths: Vec<crate::CityFaith>,
 }
@@ -935,6 +938,13 @@ impl Unit {
     pub fn can_promote(&self) -> bool {
         self.xp >= self.xp_for_next_level()
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Itinerary {
+    pub origin: CityId,
+    pub destination: CityId,
+    pub path: Vec<PlotId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

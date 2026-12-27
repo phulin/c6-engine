@@ -191,6 +191,7 @@ pub fn apply_found_city(
         military_loyalty: 0,
         engineers: Default::default(),
         trading_posts: Default::default(),
+        foreign_routes_passing_through: 0,
         faiths: Vec::new(),
     });
 

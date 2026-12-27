@@ -66,6 +66,26 @@ impl PlayerView<'_> {
         market.offer(self.rules, self.state, self.actor, posts)
     }
 
+    /// Apply a remembered forward path to a known market. Only domestic
+    /// partners can be priced directly without a prior visible market.
+    pub fn trade_bid(
+        &self,
+        origin: CityId,
+        destination: CityId,
+        market: Option<&trade::ForeignMarket>,
+        posts: &[PlotId],
+        prior: Option<&trade::ObservedItinerary>,
+    ) -> Option<trade::Offer> {
+        if let Some(market) = market {
+            market.offer_with_history(self.rules, self.state, self.actor, posts, prior)
+        } else if self.player.cities.contains(&origin) && self.player.cities.contains(&destination)
+        {
+            trade::offer_with_history(self.rules, self.state, origin, destination, posts, prior)
+        } else {
+            None
+        }
+    }
+
     pub fn observed_trading_post(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())
@@ -95,6 +115,18 @@ impl PlayerView<'_> {
         plot: PlotId,
         posts: &[PlotId],
     ) -> bool {
+        self.can_send_trader_via(trader, destination, owner, plot, posts, None)
+    }
+
+    pub fn can_send_trader_via(
+        &self,
+        trader: UnitId,
+        destination: CityId,
+        owner: PlayerId,
+        plot: PlotId,
+        posts: &[PlotId],
+        prior: Option<&trade::ObservedItinerary>,
+    ) -> bool {
         self.state.cities().get(destination).is_some_and(|c| {
             c.owner == owner
                 && c.plot == plot
@@ -102,7 +134,9 @@ impl PlayerView<'_> {
                     .remembered_plot(plot)
                     .is_some_and(|m| m.owner() == Some(owner))
         }) && self.idle_trader_origin(trader).is_some_and(|origin| {
-            trade::observed_path(self.rules, self.state, origin, destination, posts)
+            prior
+                .is_some_and(|path| path.matches(self.state, self.actor, origin, destination, plot))
+                || trade::observed_path(self.rules, self.state, origin, destination, posts)
         }) && trade::can_establish_route(self.rules, self.state, self.actor, trader, destination)
             .is_ok()
     }

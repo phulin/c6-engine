@@ -386,7 +386,13 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     let mut w = s.world_mut(&mut log);
     economy::trade::cancel_routes_between(&mut w, A, B);
     assert_eq!(scores(w.state()), [1, 0]);
+    // Transfer creates a fresh trade component. A new post must be
+    // established before the recipient contributes visibility.
     w.transfer_city(dest, C);
+    assert_eq!(scores(w.state()), [0, 0]);
+    w.edit_city(dest, |city| {
+        city.trading_posts.insert(A.index());
+    });
     assert_eq!(scores(w.state()), [0, 1]);
     let second = found(&mut w, C, 16);
     w.edit_city(second, |city| {
@@ -395,5 +401,5 @@ fn ortoo_counts_post_owners_once_and_follows_city_transfers() {
     assert_eq!(scores(w.state()), [0, 1]);
     w.transfer_city(dest, B);
     let saved = serde_json::to_vec(w.state()).unwrap();
-    assert_eq!(scores(&serde_json::from_slice(&saved).unwrap()), [1, 1]);
+    assert_eq!(scores(&serde_json::from_slice(&saved).unwrap()), [0, 1]);
 }
