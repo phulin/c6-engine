@@ -293,6 +293,7 @@ mod tests {
             turn: 0,
             remaining: Default::default(),
             unit_remaining: Some(Default::default()),
+            exit_cost: Default::default(),
             embarked: false,
             tunnel,
             can_stop,
