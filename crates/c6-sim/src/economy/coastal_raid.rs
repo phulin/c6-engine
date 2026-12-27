@@ -162,7 +162,7 @@ impl Plan {
             }
             Target::Site => {
                 if !activate_site(r, w, plot, Some(unit)) {
-                    w.set_improvement_pillaged(plot, true);
+                    w.damage_improvement(plot);
                 }
             }
             Target::Pillage(plan) => {

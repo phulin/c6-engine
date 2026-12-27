@@ -167,7 +167,7 @@ pub(super) fn detonate(
             district(rules, w, id);
         }
         if w.state().board().improvement(p).is_some() {
-            w.set_improvement_pillaged(p, true);
+            w.damage_improvement(p);
         }
         w.set_route_pillaged(p, true);
         w.set_fallout(p, strike.device.duration().max(w.state().fallout(p)));

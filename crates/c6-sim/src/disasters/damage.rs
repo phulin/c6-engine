@@ -193,7 +193,7 @@ fn tile(
                 // PlayerRandomDamageArray omits specific destruction (slot 3).
                 record.tiles_damaged += u32::from(record.source != Source::Drought);
             } else {
-                w.set_improvement_pillaged(p, true);
+                w.damage_improvement(p);
                 // Specific improvement pillage (slot 2) is counted twice.
                 if kind == Improvement {
                     record.tiles_damaged += if record.source == Source::Drought {

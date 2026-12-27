@@ -4,6 +4,8 @@ use super::*;
 
 use c6_state::PlayerKind;
 
+mod improvements;
+
 pub(super) fn occupied(r: &CompiledRules, s: &GameState, actor: PlayerId, p: PlotId) -> bool {
     s.players()
         .get(actor)
@@ -231,7 +233,10 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         let lost = match f.base {
             Base::Carrier(_) => continue,
             Base::Aerodrome(id) => s.districts().get(id).is_none_or(|d| d.pillaged),
-            Base::Airstrip(p) => !is_strip(r, s, actor, p) || s.board().is_improvement_pillaged(p),
+            // Detached aircraft still need relocation when the site
+            // disappeared. Live strips are processed in acquisition order.
+            Base::Airstrip(p) if is_strip(r, s, actor, p) => continue,
+            Base::Airstrip(_) => true,
             Base::Center(id) => disabled_center(s, id),
         };
         if lost || occupied(r, s, actor, f.base.plot(s).unwrap_or(u.plot)) {
@@ -253,54 +258,13 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
                 .map_or(0, slot),
         ),
         Base::Aerodrome(id) => (0, slot(id)),
-        Base::Airstrip(p) => (
-            1,
-            s.board()
-                .outside_improvements()
-                .iter()
-                .position(|&q| q == p)
-                .unwrap_or(p.index()),
-        ),
+        Base::Airstrip(p) => (1, p.index()),
         Base::Carrier(_) => unreachable!(),
     });
     for (_, id) in disabled {
         evacuate(r, w, id, None)
     }
-    let s = w.state();
-    let mut captures = Vec::new();
-    // ExecuteImprovementCaptures applies to every stock improvement
-    // buildable outside borders. Air slots only govern forced rebasing.
-    // Improvements built for a city-state also grant sight, but its
-    // tiles never change hands through occupation alone.
-    let b = s.board();
-    for &p in b.outside_improvements() {
-        let Some(kind) = b.improvement(p) else {
-            continue;
-        };
-        if b.improvement_owner(p) != Some(actor)
-            || b.city_owner(p).is_some()
-            || !r.improvement(kind).neutral_site
-            || !occupied(r, s, actor, p)
-        {
-            continue;
-        }
-        // Capture uses the final surviving unit on the primary layer.
-        let captor = s
-            .units()
-            .iter()
-            .filter(|(_, u)| {
-                u.hp > 0 && r.unit(u.kind).on_primary_layer() && position(r, s, u) == p
-            })
-            .max_by_key(|(id, _)| s.arrival_order(*id))
-            .map(|(_, u)| u.owner);
-        if let Some(owner) = captor {
-            captures.push((p, kind, owner));
-        }
-    }
-    for (p, kind, owner) in captures {
-        w.set_improvement_by(p, kind, Some(owner));
-        crate::progression::constructed_improvement(r, w, p);
-    }
+    improvements::opening(r, w, actor);
 }
 
 /// Aircraft are checked after their carriers. Carrier children return

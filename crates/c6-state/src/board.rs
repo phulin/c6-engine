@@ -111,13 +111,14 @@ pub struct Board {
     pub(crate) improvement: Vec<ImprovementKind>,
     #[serde(with = "crate::sparse")]
     pub(crate) improvement_owner: Vec<PlayerId>,
-    /// Improvements outside their builder's borders grant independent
-    /// sight. Build order also determines captures on neutral land.
-    #[serde(default)]
+    /// Filter by improvement owner to recover each player's acquisition
+    /// order, including intervening sites within city borders.
+    improvement_order: Vec<PlotId>,
     // Order of mountain improvement activation/removal is significant for
     // equal-cost paths. Rules determine which kinds supply portal links.
     mountain_changes: Vec<(PlotId, ImprovementKind, bool)>,
-    pub(crate) outside_improvements: Vec<PlotId>,
+    /// Independent sight sources beyond the builder's borders.
+    outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,
     /// Inland centers granted sea access by a completed canal. The
     /// grant survives subsequent damage or destruction of the crossing.
@@ -174,6 +175,7 @@ impl Board {
             improvement: vec![ImprovementKind::NONE; n],
             improvement_owner: vec![PlayerId::NONE; n],
             mountain_changes: Vec::new(),
+            improvement_order: Vec::new(),
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
             canal_centers: Vec::new(),
@@ -264,6 +266,26 @@ impl Board {
         self.improvement_owner[plot.index()].into_option()
     }
 
+    pub fn improvement_order(&self) -> &[PlotId] {
+        &self.improvement_order
+    }
+
+    /// Called for a new or reconstructed site, including restoration
+    /// after a city transfer. Repair alone preserves its position.
+    pub(crate) fn assign_improvement(&mut self, p: PlotId, owner: PlayerId) {
+        if self.improvement_owner(p).is_some() {
+            self.improvement_order.retain(|&id| id != p);
+            self.outside_improvements.retain(|&id| id != p);
+        }
+        self.improvement_owner[p.index()] = owner;
+        if owner.is_some() {
+            self.improvement_order.push(p);
+            if self.owner(p) != Some(owner) {
+                self.outside_improvements.push(p);
+            }
+        }
+    }
+
     pub fn outside_improvements(&self) -> &[PlotId] {
         &self.outside_improvements
     }
@@ -303,17 +325,20 @@ impl Board {
         if self.improvement_owner[i] != owner
             && (self.improvement[i].is_some() || self.has_camp(p) || self.has_goody(p))
         {
-            self.record_mountain_transition(p, self.improvement(p));
-            self.improvement_owner[i] = owner;
-            self.improvement_pillaged.remove(i);
+            // AnnexPlot removes and reconstructs a foreign improvement.
+            // Even an intact tunnel loses and regains its portal links.
+            let kind = self.improvement(p);
+            self.clear_improvement(p);
+            self.record_mountain_transition(p, kind);
+            self.improvement[i] = kind.unwrap_or(ImprovementKind::NONE);
+            self.assign_improvement(p, owner);
         }
     }
 
     pub(crate) fn clear_improvement(&mut self, p: PlotId) {
-        self.outside_improvements.retain(|&id| id != p);
+        self.assign_improvement(p, PlayerId::NONE);
         self.record_mountain_transition(p, None);
         self.improvement[p.index()] = ImprovementKind::NONE;
-        self.improvement_owner[p.index()] = PlayerId::NONE;
         self.improvement_pillaged.remove(p.index());
     }
 
@@ -515,6 +540,10 @@ impl Board {
     #[inline]
     pub fn blocked_feature(&self, plot: PlotId) -> bool {
         self.feature(plot) == Feature::Ice || self.landmark(plot).is_some_and(|s| s.impassable)
+    }
+    #[inline]
+    pub fn is_impassable(&self, plot: PlotId) -> bool {
+        self.terrain(plot) == Terrain::Mountain || self.blocked_feature(plot)
     }
     #[inline]
     pub fn is_passable_land(&self, plot: PlotId) -> bool {

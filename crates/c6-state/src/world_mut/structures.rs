@@ -90,21 +90,31 @@ impl WorldMut<'_> {
         b.record_mountain_transition(plot, kind.is_some().then_some(kind));
         let territory = b.owner(plot);
         if let Some(old) = b.improvement_owner(plot).filter(|&p| Some(p) != territory) {
-            b.outside_improvements.retain(|&id| id != plot);
             self.deltas.push(Delta::SightChanged { owner: old });
         }
         if let Some(owner) = builder.filter(|&p| kind.is_some() && Some(p) != territory) {
-            b.outside_improvements.push(plot);
             self.deltas.push(Delta::SightChanged { owner });
         }
-        self.state.board.improvement_owner[i] = if kind.is_some() {
-            builder.unwrap_or(PlayerId::NONE)
-        } else {
-            PlayerId::NONE
-        };
-        self.state.board.improvement[i] = kind;
+        b.assign_improvement(
+            plot,
+            if kind.is_some() {
+                builder.unwrap_or(PlayerId::NONE)
+            } else {
+                PlayerId::NONE
+            },
+        );
+        b.improvement[i] = kind;
         self.state.board.improvement_pillaged.remove(i);
         self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    /// XP2's improvement builder rejects structural damage on impassable
+    /// plots. A disaster can still count the attempt against its victim.
+    pub fn damage_improvement(&mut self, plot: PlotId) {
+        if !self.state.board.is_impassable(plot) && !self.state.board.is_improvement_pillaged(plot)
+        {
+            self.set_improvement_pillaged(plot, true);
+        }
     }
 
     pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {

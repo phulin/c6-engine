@@ -354,6 +354,9 @@ pub(super) fn prepare_plunder(
     use crate::modifiers::{self, EvalContext};
     use c6_rules::{Channel, TargetKind};
     let b = state.board();
+    if b.is_impassable(plot) {
+        return Err("impassable pillage target");
+    }
     // XP2 Pillage::CanStart tests an improvement first. An asset with
     // NO_PLUNDER can still be disabled.
     let (target, plunder, base) = if let Some(imp) = b.improvement(plot) {
@@ -433,7 +436,7 @@ pub(super) fn prepare_plunder(
 
 pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: PillageTarget) {
     match target {
-        PillageTarget::Improvement => world.set_improvement_pillaged(plot, true),
+        PillageTarget::Improvement => world.damage_improvement(plot),
         PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
         PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
     }

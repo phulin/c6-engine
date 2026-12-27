@@ -506,7 +506,7 @@ impl<'a> WorldMut<'a> {
             b.owner[p.index()] = new_owner;
             // City transfers preserve the previous owner's pillage flags.
             if b.improvement_owner(p) == Some(old_owner) {
-                b.improvement_owner[p.index()] = new_owner;
+                b.assign_improvement(p, new_owner);
             } else if b.improvement(p).is_some() {
                 if let Some(owner) = b.improvement_owner(p) {
                     self.deltas.push(Delta::SightChanged { owner });

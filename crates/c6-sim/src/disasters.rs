@@ -55,7 +55,7 @@ pub(crate) fn damage_structures(rules: &CompiledRules, world: &mut WorldMut<'_>,
         return;
     }
     if board.improvement(plot).is_some() {
-        world.set_improvement_pillaged(plot, true);
+        world.damage_improvement(plot);
     } else if let Some(id) = board.district(plot)
         && board.wonder_site(plot).is_none()
     {

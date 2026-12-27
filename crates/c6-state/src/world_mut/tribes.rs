@@ -60,7 +60,7 @@ impl WorldMut<'_> {
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
         if !self.state.board.camps.contains(plot.index()) {
             self.state.board.camps.insert(plot.index());
-            self.state.board.clear_improvement(plot);
+            self.set_improvement(plot, c6_core::ImprovementKind::NONE);
             self.state.camps.push(BarbarianCamp {
                 plot,
                 spawned_turn: turn,
