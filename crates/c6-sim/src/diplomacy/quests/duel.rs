@@ -64,12 +64,13 @@ fn contact_rewards_and_unique_benefits_follow_the_live_lead() {
             progression::boosts::met(r, &mut w, major, minor);
             assert!(w.state().quest(major, minor).is_some());
             let after = economy::city_yields(r, w.state(), city);
-            // Both default seats receive Prince’s +8% science and culture.
+            // Prince adds 8% to the total before display rounding. Rome's
+            // culture rises from 911 to 1,188 ticks (3.55 to 4.64).
             let tokens = i32::from(major == first);
             assert_eq!(w.state().effective_envoys(major, minor), tokens);
             assert_eq!(
                 after.culture - before.culture,
-                108 * tokens * i32::from(minor == MOHENJO)
+                109 * tokens * i32::from(minor == MOHENJO)
             );
             assert_eq!(
                 after.science - before.science,

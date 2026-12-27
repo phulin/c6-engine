@@ -98,12 +98,13 @@ fn conservation_and_golden_age_requirements_recheck_operating_buildings() {
         w.add_city_building(city, wall);
         w.add_city_building(city, building("arena"));
         let faith = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), city).faith;
-        let initial = faith(w);
+        // Four Faith plus 10% gives 1,126 ticks before display rounding.
+        assert_eq!(faith(w), 439);
         assert_eq!(income(w), 0);
         w.edit_age(A, |a| a.age = Age::Golden);
         assert_eq!(income(w), 0);
-        // The same local happiness multiplier applies to both four-faith grants.
-        assert_eq!(faith(w), 2 * initial);
+        // The two grants combine before the multiplier and round only once.
+        assert_eq!(faith(w), 879);
         w.player_mut(A).unwrap().insert_civic(civic("conservation"));
         for (age, n) in [(Age::Golden, 7), (Age::Heroic, 7), (Age::Normal, 4)] {
             w.edit_age(A, |a| a.age = age);

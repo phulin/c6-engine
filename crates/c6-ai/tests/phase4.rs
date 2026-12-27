@@ -285,6 +285,10 @@ fn loyalty_thresholds_scale_non_food_and_surplus_separately() {
         w.edit_city(city, |c| c.loyalty = level);
         let mut expected = base.scale_percent(pct);
         expected.food = base.food;
+        // The Palace and one citizen produce 256 + 76 culture ticks.
+        // At 75% that leaves 249 ticks, displayed as 0.97 culture.
+        let culture_ticks = 332 * (100 + pct) / 100;
+        expected.culture = culture_ticks * 100 / 256;
         assert_eq!(economy::city_yields(sim.rules(), w.state(), city), expected);
         economy::settle_city_activation(sim.rules(), &mut w, sim.runtime(), city);
         assert_eq!(w.state().cities().get(city).unwrap().food_stored, growth);

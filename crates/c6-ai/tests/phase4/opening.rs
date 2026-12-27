@@ -221,7 +221,10 @@ fn opening_handicaps_scale_city_yields_and_combat_with_distinct_thresholds_and_o
         assert_eq!(y.food, base.food);
         assert_eq!(y.production, base.production * (100 + 20 * levels) / 100);
         assert_eq!(y.gold, base.gold * (100 + 20 * levels) / 100);
-        assert_eq!(y.science, base.science * (100 + 8 * levels) / 100);
+        // The Palace and one citizen give 640 ticks of science. Each 8%
+        // difficulty step is applied before conversion to hundredths.
+        let science = [640, 691, 742, 793, 844, 896][levels as usize];
+        assert_eq!(y.science, science * 100 / 256);
         for (id, cs, xp) in [(uid, strength, xp), (minor, 0, 0)] {
             let u = s.units().get(id).unwrap();
             assert_eq!(
