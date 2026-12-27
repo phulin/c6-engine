@@ -505,7 +505,7 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Orde
             world.edit_great_people(|g| g.created.push(id));
             world.edit_works(slot.city, |v| v.push(work));
             inspire_if_themed(rules, world, slot);
-            super::religion::benefits::activated(rules, world, creator);
+            super::great_people::activated(rules, world, creator);
             let remaining = id.person.works().len()
                 - world
                     .state()

@@ -91,6 +91,7 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
             w.set_improvement(p, ImprovementKind::NONE);
         }
         crate::climate::coast::claim(r, w, city, p);
+        crate::world::activate_annexed_plot(r, w, p);
         // XP2 checks the founder flag, but exports the current majority,
         // which can be foreign or unaffiliated.
         if converts

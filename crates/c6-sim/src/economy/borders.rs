@@ -133,7 +133,17 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
     let owner = c.owner;
     let kind = s.players().get(owner).unwrap().kind;
     let target = match kind {
-        PlayerKind::Major => 6 + u32::from(s.start_era().opening().extra_tiles),
+        PlayerKind::Major => {
+            6 + u32::from(s.start_era().opening().extra_tiles)
+                + modifiers::sum_i32(
+                    r,
+                    s,
+                    TargetKind::Player,
+                    Channel::FoundingTiles,
+                    &EvalContext::for_player(owner),
+                )
+                .max(0) as u32
+        }
         PlayerKind::CityState => MINOR_START,
         _ => return,
     };

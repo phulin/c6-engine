@@ -197,7 +197,8 @@ impl Simulator {
                     if via.len() >= g.plot_count() {
                         return Err(CommandError::Rule("route too long".into()));
                     }
-                    let mut from = self.state.units().get(*unit).unwrap().plot;
+                    let u = self.state.units().get(*unit).unwrap();
+                    let mut from = self.state.formation_plot(u);
                     for &plot in via.iter().chain(std::iter::once(destination)) {
                         if plot.index() >= g.plot_count() || plot == from {
                             return Err(CommandError::Rule("invalid waypoint".into()));

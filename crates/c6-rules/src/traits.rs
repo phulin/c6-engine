@@ -234,7 +234,15 @@ pub(crate) fn populate(
         ],
         C::Babylon => vec![player(EurekaPercent, 100), local(Always, 0, -50, 0)],
         C::China => vec![player(EurekaPercent, 10), player(InspirationPercent, 10)],
-        C::Russia => vec![plot(Terrain(T::Tundra), production + faith)],
+        C::Russia => vec![
+            plot(Terrain(T::Tundra), production + faith),
+            player(FoundingTiles, 5),
+            city(
+                GreatPersonActivationTiles,
+                HasDistrict(def.district(ids.holy_site)),
+                1,
+            ),
+        ],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],
         C::Greece => vec![player(WildcardSlots, 1)],
         C::Egypt => vec![

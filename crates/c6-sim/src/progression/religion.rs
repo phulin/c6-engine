@@ -303,7 +303,7 @@ pub(crate) fn found(
     follower_belief: BeliefId,
 ) -> ReligionId {
     super::ages::record_with_rules(rules, world, actor, super::ages::Moment::Religion);
-    benefits::activated(rules, world, prophet_id);
+    super::great_people::activated(rules, world, prophet_id);
     world.remove_unit(prophet_id);
     let mut religion = Religion {
         id: ReligionId::NONE,

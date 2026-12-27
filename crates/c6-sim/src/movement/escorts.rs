@@ -96,11 +96,12 @@ pub(crate) fn formation_cursor(
         unit.movement = movement_remaining(r, s, &unit);
         return Ok(unit);
     }
+    unit.plot = s.formation_plot(&unit);
     let mut remaining = Budget::new();
     let mut start = Budget::new();
     for id in s.escort_group(unit.id).members() {
         let member = s.units().get(id).ok_or(MoveError::InvalidEscort)?;
-        if member.escort != unit.escort || member.plot != unit.plot || member.owner != unit.owner {
+        if member.escort != unit.escort || member.owner != unit.owner {
             return Err(MoveError::InvalidEscort);
         }
         let shares = shares_mobility(r, s, member);
@@ -139,6 +140,7 @@ pub(crate) fn landing(r: &CompiledRules, s: &GameState, unit: &Unit) -> Option<U
         exit = exit.max(m.exit_cost);
     }
     let mut land = leader?;
+    land.plot = s.formation_plot(&land);
     land.movement = remaining.get();
     land.movement_start = start.get();
     land.has_moved = moved;

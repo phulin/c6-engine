@@ -28,6 +28,15 @@ impl EscortGroup {
 }
 
 impl GameState {
+    /// Formation paths start at the captain. Expulsion can place a prefix
+    /// before a later member fails validation, leaving that member physically
+    /// at the old plot until the formation next moves or disbands.
+    pub fn formation_plot(&self, unit: &crate::Unit) -> c6_core::PlotId {
+        unit.escort
+            .and_then(|key| self.units().get(self.escorts[key.index()].first()))
+            .map_or(unit.plot, |u| u.plot)
+    }
+
     #[inline]
     pub fn escort_group(&self, id: UnitId) -> EscortGroup {
         self.units()
@@ -113,7 +122,13 @@ impl WorldMut<'_> {
         }
     }
     pub fn move_formation(&mut self, id: UnitId, to: c6_core::PlotId) {
-        for uid in self.state.escort_group(id).members() {
+        self.place_formation_prefix(id, to, CAPACITY);
+    }
+
+    /// Apply the ordered placements accepted before the first rejection.
+    /// Keep the original command group even if the placement was partial.
+    pub fn place_formation_prefix(&mut self, id: UnitId, to: c6_core::PlotId, count: usize) {
+        for uid in self.state.escort_group(id).members().take(count) {
             self.move_one(uid, to);
         }
     }

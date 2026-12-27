@@ -1,5 +1,4 @@
-//! The unified declarative modifier system compiles recurring effects into
-//! flat slices partitioned by target and channel for fast lookups.
+//! Recurring effects compile into flat slices partitioned by target and channel.
 
 use crate::defs::{AttackMode, Domain, Era, Feature, Ruleset, Terrain, UnitClass};
 use c6_core::{
@@ -25,8 +24,7 @@ pub enum ModifierSource {
     EmpireBuilding(BuildingKind),
 }
 
-// Every index used in the packed modifier tables must grow with its enum.
-// Keep the public discriminants dense and reject gaps at compile time.
+// Reject discriminant gaps at compile time so packed indices grow with each enum.
 macro_rules! indexed_enum {
     ($(#[$attr:meta])* pub enum $name:ident { $($item:ident $(= $id:literal)?),+ $(,)? }) => {
         $(#[$attr])*
@@ -243,6 +241,8 @@ pub enum Channel {
     RiverCrossingDistrictProductionPercent,
     NonWonderProductionPercent,
     TrainedBuilderCharges,
+    FoundingTiles,
+    GreatPersonActivationTiles,
 }
 }
 

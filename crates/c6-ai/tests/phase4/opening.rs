@@ -626,3 +626,6 @@ fn advanced_start_replacement_city_keeps_first_settlement_bonuses_through_captur
 }
 #[path = "opening/borders.rs"]
 mod borders;
+
+#[path = "opening/annexations.rs"]
+mod annexations;

@@ -289,3 +289,65 @@ pub(crate) fn policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
         }
     }
 }
+
+/// Primary-layer expulsions run before the annexed improvement activates.
+/// Process unpaired surface units in arrival order, then aircraft at their
+/// actual locations (a deployed fighter may be away from its home base).
+pub(crate) fn annexed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+    let s = w.state();
+    let mut occupants: Vec<_> = s
+        .units()
+        .iter()
+        .filter_map(|(id, u)| {
+            let def = r.unit(u.kind);
+            (def.on_primary_layer() && crate::combat::air::position(r, s, u) == plot)
+                .then(|| (def.domain == Domain::Air, s.arrival_order(id), id))
+        })
+        .collect();
+    occupants.sort_unstable();
+    for (air, _, id) in occupants {
+        let s = w.state();
+        let Some(u) = s.units().get(id) else { continue };
+        if crate::combat::air::position(r, s, u) != plot {
+            continue;
+        }
+        if air {
+            if !placement::valid_at(r, s, u, plot) {
+                crate::combat::air::expel(r, w, id, true);
+            }
+            continue;
+        }
+        let group = s.escort_group(id);
+        // XP2 returns immediately on the first member needing an alternative.
+        // The alternative is ranked for this member alone.
+        let Some(first) = group
+            .members()
+            .filter_map(|m| s.units().get(m))
+            .find(|m| !placement::valid_at(r, s, m, plot))
+        else {
+            continue;
+        };
+        let mut single = *first;
+        single.plot = plot;
+        single.escort = None;
+        let ocean = super::profile::Member::resolve(r, s, first).is_ok_and(|m| m.ocean);
+        let Some(to) = placement::alternate(r, s, &single, |p| {
+            !ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean
+                || super::zoc::Site::live(r, s, p)
+                    .guarded(first.owner, |host| s.is_at_war(first.owner, host))
+                    .is_some()
+        }) else {
+            // Failure to find a revealed alternative only kills aircraft.
+            continue;
+        };
+        // Set validates each unit again at the chosen location without
+        // searching a second time. A later rejection cannot undo a placement.
+        let accepted = group
+            .members()
+            .take_while(|&m| placement::valid_at(r, s, s.units().get(m).unwrap(), to))
+            .count();
+        placement::relocate_prefix(r, w, id, to, Some(accepted));
+        w.take_waypoints(id);
+        w.edit_unit(id, |u| u.standing_order = c6_state::StandingOrder::None);
+    }
+}

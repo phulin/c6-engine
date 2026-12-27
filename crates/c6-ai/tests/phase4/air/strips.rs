@@ -317,3 +317,77 @@ fn a_fighter_deployed_elsewhere_is_not_a_garrison_casualty() {
     let f = sim.state().flight(plane).unwrap();
     assert_eq!((f.base, f.patrol), (Base::Center(base), None));
 }
+
+#[test]
+fn annexation_expels_a_deployed_fighter_and_destroys_a_stranded_one() {
+    let ids = stock_rules().1;
+    for patrol in [true, false] {
+        let (mut sim, (city, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            w.player_mut(A).unwrap().set_gold(50000);
+            w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+            let plane = if patrol {
+                let home = found(w, B, 8);
+                let plane = spawn(w, B, ids.fighter, 8);
+                w.base_aircraft(plane, Base::Center(home));
+                w.patrol(plane, Some(plot(4)));
+                plane
+            } else {
+                spawn(w, B, ids.settler, 19);
+                station(w, B, 4)
+            };
+            (city, plane)
+        });
+        sim.execute(
+            A,
+            Command::City(CityOrder::PurchasePlot {
+                city,
+                plot: plot(4),
+            }),
+        )
+        .unwrap();
+        if patrol {
+            assert_eq!(sim.state().flight(plane).unwrap().patrol, None);
+            assert_eq!(sim.state().units().get(plane).unwrap().plot, plot(8));
+        } else {
+            assert!(sim.state().units().get(plane).is_none());
+            assert!(sim.state().flight(plane).is_none());
+        }
+    }
+}
+
+#[test]
+fn alternative_placement_respects_a_patrol_over_the_only_adjacent_landing() {
+    let ids = stock_rules().1;
+    for patrol in [false, true] {
+        let (mut sim, (city, guard)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 16);
+            w.player_mut(A).unwrap().set_gold(50000);
+            w.player_mut(A).unwrap().insert_civic(ids.c_early_empire);
+            for p in w.state().board().geometry().neighbors_raw(plot(4)) {
+                if p != plot(3) && p != plot(5) {
+                    w.set_terrain(p, Terrain::Mountain, false);
+                }
+            }
+            let plane = spawn(w, A, ids.fighter, 2);
+            w.base_aircraft(plane, Base::Center(city));
+            if patrol {
+                w.patrol(plane, Some(plot(5)));
+            }
+            (city, spawn(w, B, ids.warrior, 4))
+        });
+        sim.execute(
+            A,
+            Command::City(CityOrder::PurchasePlot {
+                city,
+                plot: plot(4),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            sim.state().units().get(guard).unwrap().plot == plot(5),
+            !patrol
+        );
+    }
+}

@@ -296,7 +296,12 @@ impl<'a> PlayerView<'a> {
             .get(unit)
             .filter(|u| u.owner == self.actor && (u.escort.is_some() || !u.movement.is_zero()))
             .into_iter()
-            .flat_map(|u| self.state.board().geometry().neighbors_raw(u.plot))
+            .flat_map(|u| {
+                self.state
+                    .board()
+                    .geometry()
+                    .neighbors_raw(self.state.formation_plot(u))
+            })
             .filter_map(PlotId::into_option)
             .filter(move |&to| self.can_step(unit, to))
     }

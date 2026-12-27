@@ -40,16 +40,29 @@ pub(super) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 
 }
 
 pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+    relocate_prefix(r, w, id, to, None)
+}
+
+pub(super) fn relocate_prefix(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: UnitId,
+    to: PlotId,
+    prefix: Option<usize>,
+) {
+    let count = prefix.unwrap_or(usize::MAX);
     let s = w.state();
     let group = s.escort_group(id);
     let water = s.board().terrain(to).is_water() && !infrastructure::bridge(r, s, to);
     let turns = fortification(r, s, to);
-    w.move_formation(id, to);
-    for member in group.members() {
+    w.place_formation_prefix(id, to, count);
+    for member in group.members().take(count) {
         w.edit_unit(member, |u| {
             u.embarked = water && r.unit(u.kind).domain == Domain::Land;
             u.fortified_turns = turns;
-            u.standing_order = StandingOrder::None;
+            if prefix.is_none() {
+                u.standing_order = StandingOrder::None;
+            }
         });
     }
 }
@@ -253,7 +266,7 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     }
     let def = r.unit(u.kind);
     if s.units().iter().any(|(_, other)| {
-        if other.plot != p || other.id == u.id {
+        if other.id == u.id || crate::combat::air::position(r, s, other) != p {
             return false;
         }
         let occupied = r.unit(other.kind);
@@ -265,6 +278,25 @@ fn admissible(r: &CompiledRules, s: &GameState, u: &Unit, member: &Member, p: Pl
     }
 
     true
+}
+
+/// Direct placement checks the terrain and foreign defenders. Only the
+/// alternative search additionally excludes same-class friendly occupants.
+pub(super) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
+    let b = s.board();
+    if !(b.is_passable_land(p) || b.is_navigable_water(p)) {
+        return false;
+    }
+    let Ok(m) = Member::resolve(r, s, u) else {
+        return false;
+    };
+    (m.ocean || b.terrain(p) != c6_rules::Terrain::Ocean)
+        && permitted(r, s, u, &m, p)
+        && !s.units().iter().any(|(_, v)| {
+            v.owner != u.owner
+                && crate::combat::air::position(r, s, v) == p
+                && r.unit(v.kind).on_primary_layer()
+        })
 }
 
 /// Validate an existing unit against terrain, access and the other occupants.

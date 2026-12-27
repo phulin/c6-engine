@@ -183,7 +183,9 @@ impl<'a> SpatialQueries<'a> {
         if goal.index() >= self.state.board().plot_count() {
             return false;
         }
-        let gap = g.distance(u.plot, goal).abs_diff(radius);
+        let gap = g
+            .distance(self.state.formation_plot(u), goal)
+            .abs_diff(radius);
         if u.movement.is_zero() || gap == 0 {
             return !u.movement.is_zero();
         }
@@ -295,7 +297,7 @@ impl<'a> SpatialQueries<'a> {
                 .checked_div(minimum)
                 .unwrap_or(self.state.board().plot_count() as u32);
         }
-        nav.step_bound(self.state.board().geometry(), u.plot, total, minimum)
+        nav.step_bound(self.state.board().geometry(), cursor.plot, total, minimum)
     }
 
     /// Exact stop and ordinal in the last public reach, until a new path
@@ -412,7 +414,7 @@ impl<'a> SpatialQueries<'a> {
         if end.index() >= geom.plot_count() || goal.is_some_and(|p| p != end) {
             return false;
         }
-        let distance = geom.distance(u.plot, end);
+        let distance = geom.distance(self.state.formation_plot(u), end);
         if distance as usize != hint.len() {
             return false;
         }
@@ -424,9 +426,9 @@ impl<'a> SpatialQueries<'a> {
                 return false;
             };
             if !boundary.contains(end.index())
-                || boundary
-                    .iter_ones()
-                    .any(|i| geom.distance(u.plot, PlotId::new(i as u32)) < distance)
+                || boundary.iter_ones().any(|i| {
+                    geom.distance(self.state.formation_plot(u), PlotId::new(i as u32)) < distance
+                })
             {
                 return false;
             }
@@ -468,7 +470,7 @@ impl<'a> SpatialQueries<'a> {
         let u = self.own(unit)?;
         let seen = &self.state.players().get(self.actor)?.discovered;
         let geom = self.state.board().geometry();
-        if borders_fog(geom, seen, u.plot) {
+        if borders_fog(geom, seen, self.state.formation_plot(u)) {
             self.last_path = None;
             self.last_reach = None;
             return Some(&[]);

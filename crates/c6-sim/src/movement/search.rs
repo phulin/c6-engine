@@ -606,7 +606,7 @@ pub(super) fn run<const SINGLE: bool>(
         #[cfg(test)]
         Target::ExhaustiveFrontier => (None, None, None),
     };
-    let start = u.plot;
+    let start = state.formation_plot(u);
     let geom = state.board().geometry();
     if goal.is_some_and(|g| g.index() >= geom.plot_count()) {
         return false;

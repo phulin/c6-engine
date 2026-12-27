@@ -25,7 +25,7 @@ pub fn can_move_to(
     };
     let d = r.unit(u.kind);
     destination.index() < s.board().plot_count()
-        && destination != u.plot
+        && destination != s.formation_plot(u)
         && !d.flags.spy
         && !d.flags.is_trader
         && d.domain != Domain::Air

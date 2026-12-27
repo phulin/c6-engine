@@ -15,6 +15,31 @@ use c6_state::{GameState, PlayerKind, StandingOrder, Unit, WorldMut, great_peopl
 pub use pool::initialize;
 use serde::{Deserialize, Serialize};
 
+/// Activation fires once per action or created work, even when charges remain.
+/// The unit's plot determines the receiving city, independently of birthplace.
+pub(crate) fn activated(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId) {
+    super::religion::benefits::activated(r, w, unit);
+    let s = w.state();
+    let Some(u) = s.units().get(unit) else { return };
+    let Some(city) = s
+        .board()
+        .city_owner(u.plot)
+        .filter(|_| s.board().owner(u.plot) == Some(u.owner))
+    else {
+        return;
+    };
+    let amount = modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::City,
+        Channel::GreatPersonActivationTiles,
+        &EvalContext::for_city(u.owner, city),
+    );
+    if amount > 0 {
+        crate::economy::borders::acquire(r, w, city, amount as u32);
+    }
+}
+
 /// Accrue Great Person points for `actor` from completed specialty districts,
 /// and reserve or recruit the highest eligible claimant on each change.
 pub fn settle_great_people(

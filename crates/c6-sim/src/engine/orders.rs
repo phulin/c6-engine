@@ -103,7 +103,7 @@ impl Simulator {
             let Some(&cursor) = self.state.units().get(unit) else {
                 break;
             };
-            if cursor.plot == destination {
+            if self.state.formation_plot(&cursor) == destination {
                 complete = true;
                 break;
             }
