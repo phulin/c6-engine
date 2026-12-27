@@ -49,6 +49,22 @@ fn concurrent(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, Unit
     (npc, sim, veteran)
 }
 
+// CanAlphaStrikeCity bypasses recovery when the team can take half the
+// garrison HP this turn. Leave only the wounded veteran able to act on
+// the second team so the test exercises recovery regardless of approach.
+fn awaiting_recovery(start: &Simulator, actor: PlayerId) -> (NpcDriver, Simulator, UnitId) {
+    let (npc, sim, veteran) = concurrent(start, actor);
+    let second = teams(&npc, actor)[1];
+    let sim = edit(&sim, |w| {
+        for &id in &second.units {
+            if id != veteran {
+                w.edit_unit(id, |u| u.movement = MovementPoints::ZERO);
+            }
+        }
+    });
+    (npc, sim, veteran)
+}
+
 fn mover(cmd: &Command) -> Option<UnitId> {
     match *cmd {
         Command::Movement(
@@ -64,7 +80,7 @@ fn mover(cmd: &Command) -> Option<UnitId> {
 fn whole_tree_deploys_before_the_other_trees_recovery_and_resumes_after_a_loss() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
-        let (mut npc, mut sim, veteran) = concurrent(&start, actor);
+        let (mut npc, mut sim, veteran) = awaiting_recovery(&start, actor);
         // Allocation order is independent of the storage order.
         npc.state.seat_mut(actor).operations.reverse();
         let first = teams(&npc, actor)[0].clone();
@@ -256,7 +272,7 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
 fn visible_transfer_discards_only_the_interrupted_march() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
-        let (mut npc, mut sim, veteran) = concurrent(&start, actor);
+        let (mut npc, mut sim, veteran) = awaiting_recovery(&start, actor);
         let first = teams(&npc, actor)[0].clone();
         let mut rng = sim.state().rng().policy;
         for _ in 0..80 {
