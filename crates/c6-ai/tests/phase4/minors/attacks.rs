@@ -238,3 +238,6 @@ fn civilian_capture_prefers_earlier_plots_then_first_eligible_responder() {
     assert!(sim.state().units().get(earlier).is_none());
     assert!(sim.state().units().get(later).is_some());
 }
+
+#[path = "camps.rs"]
+mod camps;

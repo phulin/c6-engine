@@ -1,6 +1,8 @@
 //! Coordinate visible targets and occupied or reachable firing positions.
 //! Each order is checked again against the observer's current view.
 mod assault;
+mod camps;
+pub(super) use camps::{CampPass, camp_strike};
 mod occupation;
 mod pillage;
 mod support;
@@ -560,6 +562,13 @@ impl MinorSeat {
             }
         }
         let barbarian = v.player().kind == PlayerKind::Barbarian;
+        if barbarian
+            && tier > Priority::High
+            && self.activation.phase == crate::npc::ActivationPhase::Combat
+            && let Some(cmd) = self.defend_camps(v, targets, q)
+        {
+            return Some(cmd);
+        }
         if barbarian
             && tier >= Priority::BarbarianCapture
             && let Some(order) = self.capture_on_entry(v, targets, q)

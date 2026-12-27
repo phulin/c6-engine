@@ -56,14 +56,21 @@ pub(super) enum PendingStep {
         unit: PendingActor,
         to: PlotId,
     },
+    CampAttack {
+        unit: PendingActor,
+        from: PlotId,
+        camp: PlotId,
+        plot: PlotId,
+        target: UnitId,
+    },
 }
 
 impl PendingStep {
     fn actor_and_origin(self) -> (PendingActor, PlotId) {
         match self {
-            Self::RampageAttack { unit, from, .. } | Self::CoastalRaid { unit, from, .. } => {
-                (unit, from)
-            }
+            Self::RampageAttack { unit, from, .. }
+            | Self::CampAttack { unit, from, .. }
+            | Self::CoastalRaid { unit, from, .. } => (unit, from),
             Self::RampageOccupy { unit, plot, .. }
             | Self::Occupy { unit, plot, .. }
             | Self::Pillage { unit, plot, .. } => (unit, plot),
@@ -111,7 +118,11 @@ impl Activation {
         }
         if matches!(
             step,
-            RampageAttack { .. } | RampageOccupy { .. } | Occupy { .. } | Pillage { .. }
+            CampAttack { .. }
+                | RampageAttack { .. }
+                | RampageOccupy { .. }
+                | Occupy { .. }
+                | Pillage { .. }
         ) {
             targets.refresh(v);
         }
@@ -135,6 +146,9 @@ impl Activation {
                     },
                 ))
             }
+            CampAttack {
+                camp, plot, target, ..
+            } => attacks::camp_strike(v, targets, u, camp, plot, target),
             RampageAttack { plot, mode, .. } => rampage::attack(v, targets, u, mode, plot),
             RampageOccupy { target, .. } => rampage::act_on_tile(v, targets, unit, target),
             Occupy { target, .. } => attacks::act(v, targets, unit, target),

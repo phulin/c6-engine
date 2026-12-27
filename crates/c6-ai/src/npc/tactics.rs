@@ -44,6 +44,7 @@ pub struct Activation {
     pub(super) settlers: Option<Vec<super::settlement::Order>>,
     sheltered: Vec<PlotId>,
     volley: attacks::Volley,
+    camps: attacks::CampPass,
     exploration: exploration::Exploration,
     field_orders: attacks::FieldOrders,
     pending: Option<PendingStep>,
@@ -221,6 +222,15 @@ impl MinorSeat {
         // determines only what to rebuild, never which phases to run.
         if phase < Fortify || review {
             targets.observe(v);
+        }
+        // Completing a stationary camp fortification cannot reveal a
+        // target. Resume the camp list without restarting higher attacks.
+        if phase == Combat
+            && !review
+            && self.activation.camps.started()
+            && let Some(cmd) = self.resume_camps(v, targets, scratch)
+        {
+            return cmd;
         }
         // Workers and movement can expose a target or bring it in range.
         // Finish the reaction without restarting the interrupted phase.

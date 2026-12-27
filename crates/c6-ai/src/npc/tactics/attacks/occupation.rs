@@ -3,7 +3,7 @@
 use super::*;
 use c6_sim::combat::occupation::Action;
 
-fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
+pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
     if v.is_visible_camp(plot) || v.is_visible_village(plot) {
         return false;
     }

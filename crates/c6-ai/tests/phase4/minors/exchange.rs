@@ -239,16 +239,20 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
             let home = found(w, A, 2);
             found(w, B, 21);
             let faith = crate::layers::religion(w, A, home);
-            w.place_camp(plot(10), 1);
+            w.place_camp(plot(11), 1);
             let tribe = w
                 .start_tribe(
-                    plot(10),
+                    plot(11),
                     TribeName {
                         kind: TribeKind::Melee,
                         number: 1,
                     },
                 )
                 .unwrap();
+            // The camp is occupied, so its designated guard cannot return
+            // during Defend Camps. It remains eligible for this later pass.
+            let blocker = spawn(w, C, ids.warrior, 11);
+            w.edit_unit(blocker, |u| u.movement = MovementPoints::ZERO);
             let guard = spawn(w, C, ids.warrior, 10);
             w.edit_unit(guard, |u| u.tribe = Some(tribe));
             w.edit_tribe(tribe, |t| t.defender = guard);

@@ -287,7 +287,7 @@ fn swap_into_occupied_firing_position_then_recheck_after_resume() {
 }
 
 #[test]
-fn designated_guard_needs_a_field_partner_but_an_exposed_field_unit_can_risk_a_lethal_exchange() {
+fn field_volley_can_risk_a_lethal_exchange_and_solo_guard_fires_in_defend_camps() {
     use c6_rules::barbarians::{TribeKind, TribeName};
     let ids = stock_rules().1;
     for partner in [false, true] {
@@ -339,7 +339,15 @@ fn designated_guard_needs_a_field_partner_but_an_exposed_field_unit_can_risk_a_l
             );
             sim.execute(C, cmd).unwrap();
         } else {
-            assert!(!matches!(cmd, Command::Combat(CombatOrder::Attack { .. })));
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: guard,
+                    mode: AttackMode::Ranged,
+                    plot: plot(8)
+                })
+            );
+            sim.execute(C, cmd).unwrap();
         }
     }
 }
