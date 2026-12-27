@@ -215,6 +215,9 @@ fn traded_city_carries_its_resources_and_works_without_spending_them_twice() {
     let (mut sim, (a, b, city, attached, other, unit)) = setup(|w, a, b, _| {
         let city = found(w, A, 9);
         let museum = venue(w, city, 10, "museum_art");
+        // HasSlotsForGreatWorks reserves room for the attached work
+        // before checking the separate relic against a second slot.
+        venue(w, b, 16, "temple");
         let work = authored(w, slot(city, museum, 0), "donatello", 0);
         let other = relic(w, a, 4);
         let unit = spawn(w, A, ids.warrior, 9);
@@ -511,3 +514,6 @@ fn a_requested_city_decision_waits_for_the_recipients_activation() {
     assert!(sim.state().pending_capture().is_none());
     assert_eq!(sim.state().diplomacy().get(A, B).grievances, 0);
 }
+
+#[path = "deal_execution.rs"]
+mod deal_execution;

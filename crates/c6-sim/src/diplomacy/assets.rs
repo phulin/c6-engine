@@ -5,13 +5,13 @@ use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{
     GameState, PlayerKind, WorldMut,
-    diplomacy::{CitySettlement, Deal, Payment, Terms},
+    diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Slot, Work},
 };
 
 #[derive(Default)]
 pub(super) struct Plan {
-    immediate: Vec<(Work, Option<Slot>)>,
+    steps: Vec<Step>,
     held: Vec<(Work, Slot)>,
 }
 
@@ -51,129 +51,354 @@ pub(super) fn attached(t: &Terms, id: CityId) -> bool {
             .any(|i| i.city == id && i.settlement == CitySettlement::Return)
 }
 
+enum Step {
+    Work(Work, Option<Slot>),
+    City(CityId, PlayerId, PlayerId),
+    Captive(PlayerId, PlayerId, u16),
+    Peace(CityTerm),
+}
+
+/// Cities::MakeAssociated adds locked work and resource items at negotiation
+/// time. Resource amounts use extraction definitions without empire bonuses.
+pub(super) fn bind(r: &CompiledRules, s: &GameState, d: &mut Deal) -> Result<(), &'static str> {
+    let t = &mut d.terms;
+    for (from, to, p) in [(d.from, d.to, &t.give), (d.to, d.from, &t.request)] {
+        let recipient = s.players().get(to).unwrap();
+        for &spy in &p.captives {
+            let agent = recipient
+                .espionage
+                .spies
+                .get(usize::from(spy))
+                .and_then(Option::as_ref)
+                .filter(|a| a.captured_by == Some(from))
+                .ok_or("invalid prisoner")?;
+            if let Some(name) = agent.citizen {
+                t.attachments.push(Attachment::Prisoner {
+                    owner: to,
+                    spy,
+                    name,
+                });
+            }
+        }
+        let player = s.players().get(from).unwrap();
+        let returns = t
+            .peace
+            .iter()
+            .flatten()
+            .filter(|i| i.occupier == from && i.settlement == CitySettlement::Return)
+            .map(|i| i.city);
+        for city in p.cities.iter().copied().chain(returns) {
+            let c = s
+                .cities()
+                .get(city)
+                .filter(|c| c.owner == from)
+                .ok_or("invalid city")?;
+            for slot in works::city_slots(r, s, c) {
+                if let Some(work) = c
+                    .works
+                    .iter()
+                    .find(|w| w.slot == slot)
+                    .and_then(Work::identity)
+                {
+                    t.attachments.push(Attachment::Work { city, work });
+                }
+            }
+            let b = s.board();
+            for &plot in &c.territory {
+                let Some(kind) = b.resource(plot) else {
+                    continue;
+                };
+                let def = r.resource(kind);
+                if !s.sees_resource(player, def)
+                    || !matches!(
+                        def.class,
+                        c6_rules::ResourceClass::Strategic | c6_rules::ResourceClass::Luxury
+                    )
+                {
+                    continue;
+                }
+                let district = b
+                    .district(plot)
+                    .and_then(|i| s.districts().get(i))
+                    .is_some_and(|x| x.completed && !x.pillaged);
+                if !district
+                    && (b.improvement(plot) != Some(def.improvement_on(b.terrain(plot)))
+                        || b.is_improvement_pillaged(plot))
+                {
+                    continue;
+                }
+                let n = if def.class == c6_rules::ResourceClass::Luxury {
+                    1
+                } else {
+                    def.extraction
+                };
+                let prior = t.attachments.iter_mut().find_map(|a| match a {
+                    Attachment::Resource {
+                        city: id,
+                        kind: k,
+                        amount,
+                    } if *id == city && *k == kind => Some(amount),
+                    _ => None,
+                });
+                if let Some(amount) = prior {
+                    *amount += n;
+                } else {
+                    t.attachments.push(Attachment::Resource {
+                        city,
+                        kind,
+                        amount: n,
+                    });
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn find_work(
+    s: &GameState,
+    from: PlayerId,
+    id: c6_state::works::WorkIdentity,
+) -> Result<Work, &'static str> {
+    s.players()
+        .get(from)
+        .unwrap()
+        .cities
+        .iter()
+        .filter_map(|&i| s.cities().get(i))
+        .flat_map(|c| &c.works)
+        .find(|w| w.identity() == Some(id))
+        .copied()
+        .ok_or("Great Work unavailable")
+}
+
+#[derive(Default)]
+struct Outgoing {
+    works: Vec<Work>,
+    prisoners: Vec<u16>,
+    attached: Vec<Work>,
+}
+
 fn outgoing(
     s: &GameState,
     t: &Terms,
     from: PlayerId,
     to: PlayerId,
     p: &Payment,
-) -> Result<Vec<Work>, &'static str> {
+) -> Result<Outgoing, &'static str> {
     for (i, &id) in p.cities.iter().enumerate() {
         if p.cities[..i].contains(&id) || !tradable_city(s, id, from, to, t.peace.is_some()) {
             return Err("invalid or duplicate city exchange");
         }
     }
-    // Captive::IsValid checks the jailer's list. A capital is only
-    // required when enacting the item, after any city transfers.
+    let mut out = Outgoing::default();
     let recipient = s.players().get(to).unwrap();
-    for (i, &spy) in p.captives.iter().enumerate() {
-        if p.captives[..i].contains(&spy) || !recipient.captives_held_by(from).any(|id| id == spy) {
-            return Err("invalid or duplicate captive");
+    for &spy in &p.captives {
+        let name = t.attachments.iter().find_map(|a| match *a {
+            Attachment::Prisoner {
+                owner,
+                spy: id,
+                name,
+            } if owner == to && id == spy => Some(name),
+            _ => None,
+        });
+        // Captive::IsValid and Enact use the name, never the position in
+        // the prison. Unnamed scenario agents only have their roster ID.
+        let actual = recipient
+            .captives_held_by(from)
+            .find(|&i| {
+                let agent = recipient.espionage.spies[usize::from(i)].unwrap();
+                agent.citizen == name && (name.is_some() || spy == i)
+            })
+            .ok_or("invalid captive")?;
+        if out.prisoners.contains(&actual) {
+            return Err("duplicate captive");
+        }
+        out.prisoners.push(actual);
+    }
+    for a in &t.attachments {
+        if let Attachment::Work { city, work } = *a
+            && s.cities().get(city).is_some_and(|c| c.owner == from)
+        {
+            out.attached.push(find_work(s, from, work)?);
         }
     }
-    let player = s.players().get(from).unwrap();
-    p.works
-        .iter()
-        .enumerate()
-        .map(|(i, id)| {
-            if p.works[..i].contains(id) {
-                return Err("duplicate Great Work");
+    for (i, &id) in p.works.iter().enumerate() {
+        let work = find_work(s, from, id)?;
+        if p.works[..i].contains(&id) || attached(t, work.slot.city) || out.attached.contains(&work)
+        {
+            return Err("duplicate or attached Great Work");
+        }
+        out.works.push(work);
+    }
+    Ok(out)
+}
+
+/// HasSlotsForGreatWorks checks each independent item last, counting
+/// the city's child works in the other items.
+fn check_slots(
+    r: &CompiledRules,
+    s: &GameState,
+    owner: PlayerId,
+    incoming: &Outgoing,
+    outgoing: &Outgoing,
+) -> Result<(), &'static str> {
+    if incoming.works.is_empty() {
+        return Ok(());
+    }
+    let mut slots = Vec::new();
+    for &id in &s.players().get(owner).unwrap().cities {
+        let c = s.cities().get(id).unwrap();
+        for slot in works::city_slots(r, s, c) {
+            if !c.works.iter().any(|w| w.slot == slot)
+                || outgoing
+                    .works
+                    .iter()
+                    .chain(&outgoing.attached)
+                    .any(|w| w.slot == slot)
+            {
+                slots.push((c, slot));
             }
-            player
-                .cities
+        }
+    }
+    let mut used = vec![false; slots.len()];
+    let items = &incoming.works;
+    for last in 0..items.len() {
+        used.fill(false);
+        for work in items[..last]
+            .iter()
+            .chain(&items[last + 1..])
+            .chain(&incoming.attached)
+            .chain(&items[last..=last])
+        {
+            let i = slots
                 .iter()
-                .filter(|&&city| !attached(t, city))
-                .filter_map(|&city| s.cities().get(city))
-                .flat_map(|c| &c.works)
-                .find(|w| w.identity() == Some(*id))
-                .copied()
-                .ok_or("Great Work unavailable")
-        })
-        .collect()
+                .enumerate()
+                .position(|(i, &(c, slot))| !used[i] && works::compatible(r, s, c, slot, work))
+                .ok_or("no compatible Great Work slot")?;
+            used[i] = true;
+        }
+    }
+    Ok(())
 }
 
 impl Plan {
-    fn receive(
-        &mut self,
-        r: &CompiledRules,
-        s: &GameState,
-        t: &Terms,
-        owner: PlayerId,
-        incoming: &[Work],
-        outgoing: &[Work],
-        requested: bool,
-    ) -> Result<(), &'static str> {
-        if incoming.is_empty() {
-            return Ok(());
-        }
-        let mut slots = Vec::new();
-        for &id in &s.players().get(owner).unwrap().cities {
-            if attached(t, id) {
-                continue;
-            }
-            let c = s.cities().get(id).unwrap();
-            for slot in works::city_slots(r, s, c) {
-                let occupied = c.works.iter().any(|w| w.slot == slot);
-                if !occupied || outgoing.iter().any(|w| w.slot == slot) {
-                    slots.push((c, slot, occupied));
-                }
-            }
-        }
-        if incoming.len() > slots.len() {
-            return Err("no room for Great Works");
-        }
-        let mut used = vec![false; slots.len()];
-        let place = |work: &Work, used: &mut [bool], released: bool| {
-            let index = slots
-                .iter()
-                .enumerate()
-                .position(|(i, &(c, slot, occupied))| {
-                    !used[i] && (released || !occupied) && works::compatible(r, s, c, slot, work)
-                })?;
-            used[index] = true;
-            Some(slots[index].1)
-        };
-        // XP2 checks each item after tentatively placing all the others.
-        for last in 0..incoming.len() {
-            used.fill(false);
-            for work in incoming[..last]
-                .iter()
-                .chain(&incoming[last + 1..])
-                .chain(&incoming[last..=last])
-            {
-                place(work, &mut used, true).ok_or("no compatible Great Work slot")?;
-            }
-        }
-        // Give items are enacted first, then requested items. Works that
-        // need an occupied slot are held for a second pass after both sides
-        // have released their outgoing works.
-        used.fill(false);
-        let mut held = Vec::new();
-        for &work in incoming {
-            let slot = place(&work, &mut used, requested);
-            self.immediate.push((work, slot));
-            if slot.is_none() {
-                held.push(work);
-            }
-        }
-        for work in held {
-            let slot = place(&work, &mut used, true).ok_or("no slot after exchange")?;
-            self.held.push((work, slot));
-        }
-        Ok(())
-    }
-
     pub(super) fn prepare(
         r: &CompiledRules,
         s: &GameState,
         d: &Deal,
     ) -> Result<Self, &'static str> {
-        let mut plan = Self::default();
+        use Exchange::*;
         let t = &d.terms;
         let give = outgoing(s, t, d.from, d.to, &t.give)?;
         let take = outgoing(s, t, d.to, d.from, &t.request)?;
-        plan.receive(r, s, t, d.to, &give, &take, false)?;
-        plan.receive(r, s, t, d.from, &take, &give, true)?;
+        check_slots(r, s, d.to, &give, &take)?;
+        check_slots(r, s, d.from, &take, &give)?;
+        let mut plan = Self::default();
+        let mut lists = [
+            (GiveWork, give.works.len()),
+            (RequestWork, take.works.len()),
+            (GiveCity, t.give.cities.len()),
+            (GiveCaptive, give.prisoners.len()),
+            (RequestCity, t.request.cities.len()),
+            (RequestCaptive, take.prisoners.len()),
+            (PeaceCity, t.peace.as_ref().map_or(0, Vec::len)),
+        ];
+        let count: usize = lists.iter().map(|&(_, n)| n).sum();
+        if !t.exchange_order.is_empty() && count != t.exchange_order.len() {
+            return Err("incomplete exchange order");
+        }
+        if count == 0 {
+            return Ok(plan);
+        }
+        let mut held = Vec::new();
+        // Model physical occupancy in enactment order. A held work frees its
+        // old slot immediately. It is retried after the final item.
+        let mut slots = Vec::new();
+        if !give.works.is_empty() || !take.works.is_empty() {
+            for owner in [d.from, d.to] {
+                for &id in &s.players().get(owner).unwrap().cities {
+                    let c = s.cities().get(id).unwrap();
+                    for slot in works::city_slots(r, s, c) {
+                        slots.push((
+                            owner,
+                            slot,
+                            attached(t, id) || c.works.iter().any(|w| w.slot == slot),
+                        ));
+                    }
+                }
+            }
+        }
+        let place = |slots: &mut Vec<(PlayerId, Slot, bool)>, to, work: Work| {
+            let (_, slot, occupied) = slots.iter_mut().find(|(owner, slot, busy)| {
+                *owner == to
+                    && !*busy
+                    && works::compatible(r, s, s.cities().get(slot.city).unwrap(), *slot, &work)
+            })?;
+            *occupied = true;
+            Some(*slot)
+        };
+        for i in 0..count {
+            let (kind, n) = lists
+                .iter_mut()
+                .find(|(k, n)| *n > 0 && t.exchange_order.get(i).is_none_or(|x| x == k))
+                .ok_or("invalid exchange order")?;
+            let (from, to, p, out) = match kind {
+                GiveCity | GiveWork | GiveCaptive => (d.from, d.to, &t.give, &give),
+                _ => (d.to, d.from, &t.request, &take),
+            };
+            let step = match kind {
+                GiveWork | RequestWork => {
+                    let work = out.works[out.works.len() - *n];
+                    let src = slots
+                        .iter_mut()
+                        .find(|(_, slot, _)| *slot == work.slot)
+                        .ok_or("missing source slot")?;
+                    src.2 = false;
+                    let dest = place(&mut slots, to, work);
+                    if dest.is_none() {
+                        held.push((to, work))
+                    }
+                    Step::Work(work, dest)
+                }
+                GiveCity | RequestCity => Step::City(p.cities[p.cities.len() - *n], from, to),
+                GiveCaptive | RequestCaptive => {
+                    Step::Captive(from, to, out.prisoners[out.prisoners.len() - *n])
+                }
+                PeaceCity => {
+                    let items = t.peace.as_ref().unwrap();
+                    Step::Peace(items[items.len() - *n])
+                }
+            };
+            *n -= 1;
+            let moved = match step {
+                Step::City(id, _, recipient) => Some((id, recipient)),
+                Step::Peace(term) if term.settlement == CitySettlement::Return => {
+                    Some((term.city, d.partner(term.occupier).unwrap()))
+                }
+                _ => None,
+            };
+            if let Some((id, recipient)) = moved {
+                slots.sort_by_key(|(_, slot, _)| slot.city == id);
+                for (owner, slot, busy) in &mut slots {
+                    if slot.city == id {
+                        *owner = recipient;
+                        *busy = s
+                            .cities()
+                            .get(id)
+                            .unwrap()
+                            .works
+                            .iter()
+                            .any(|w| w.slot == *slot)
+                    }
+                }
+            }
+            plan.steps.push(step);
+        }
+        for (to, work) in held {
+            let slot = place(&mut slots, to, work).ok_or("no slot after exchange")?;
+            plan.held.push((work, slot));
+        }
         Ok(plan)
     }
 
@@ -185,35 +410,52 @@ impl Plan {
         d: &mut Deal,
         events: &mut Vec<GameEvent>,
     ) {
-        // Each successful receipt checks theming immediately. Even a museum
-        // about to give away another piece can inspire Cultural Heritage.
         let place = |w: &mut WorldMut<'_>, work: Work, slot: Slot| {
             w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
             works::inspire_if_themed(r, w, slot);
         };
-        for (work, slot) in self.immediate {
-            w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
-            if let Some(slot) = slot {
-                place(w, work, slot);
+        for step in self.steps {
+            match step {
+                Step::Work(work, slot) => {
+                    w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
+                    if let Some(slot) = slot {
+                        place(w, work, slot)
+                    }
+                }
+                Step::City(id, from, to) => super::conquest::exchange(r, w, id, from, to),
+                Step::Peace(term) => super::conquest::settle(r, w, d.from, d.to, &[term], events),
+                Step::Captive(from, to, spy) => {
+                    let release = espionage::Order::Release { owner: to, spy };
+                    if espionage::validate(r, w.state(), from, release).is_ok() {
+                        espionage::apply(r, ids, w, from, release, events);
+                    }
+                }
+            }
+        }
+        // Associated items are appended by Validate. Luxury children are
+        // zero-duration and have no transfer. Accumulating children debit
+        // the old stock (clamped to zero) and credit the full stated rate.
+        for a in d.terms.attachments.drain(..) {
+            if let Attachment::Resource { city, kind, amount } = a
+                && r.resource(kind).class == c6_rules::ResourceClass::Strategic
+            {
+                let to = w.state().cities().get(city).unwrap().owner;
+                let from = if d.from == to { d.to } else { d.from };
+                let mut payer = w.player_mut(from).unwrap();
+                let stock = &mut payer.strategic_stock_mut()[kind.index()];
+                *stock = (*stock - amount).max(0);
+                w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
             }
         }
         for (work, slot) in self.held {
-            place(w, work, slot);
+            place(w, work, slot)
         }
-        for (from, to, p) in [
-            (d.from, d.to, &mut d.terms.give),
-            (d.to, d.from, &mut d.terms.request),
-        ] {
-            for city in p.cities.drain(..) {
-                super::conquest::exchange(r, w, city, from, to);
-            }
-            for spy in p.captives.drain(..) {
-                let release = espionage::Order::Release { owner: to, spy };
-                if espionage::validate(r, w.state(), from, release).is_ok() {
-                    espionage::apply(r, ids, w, from, release, events);
-                }
-            }
-            p.works.clear();
+        d.terms.peace = None;
+        d.terms.exchange_order.clear();
+        for payment in [&mut d.terms.give, &mut d.terms.request] {
+            payment.works.clear();
+            payment.cities.clear();
+            payment.captives.clear();
         }
     }
 }

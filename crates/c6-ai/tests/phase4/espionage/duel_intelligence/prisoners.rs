@@ -442,3 +442,55 @@ fn first_live_listener_supplies_the_level_even_when_a_senior_agent_was_released(
     command(&mut sim, Command::Espionage(Order::Recall { spy: 1 }));
     assert_eq!(view(&sim, B).diplomatic_visibility(A), Some(2));
 }
+
+#[test]
+fn deal_binds_the_citizen_and_returns_only_the_first_matching_prison_record() {
+    use c6_state::intelligence::CitizenId;
+    let mut state = setup();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    recruit(&mut w, B);
+    imprison(&mut w, B, 1, A);
+    imprison(&mut w, B, 0, A);
+    w.edit_spies(B, |agents| {
+        for a in agents.iter_mut().flatten() {
+            a.citizen = Some(CitizenId(7));
+        }
+        agents[1].as_mut().unwrap().rank = 2;
+    });
+    let mut sim = restore(&state);
+    let offer = |captives| {
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                give: Payment {
+                    captives,
+                    gold: 3,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        })
+    };
+    assert!(sim.execute(A, offer(vec![0, 1])).is_err());
+    command(&mut sim, offer(vec![0]));
+    until(&mut sim, 1, B);
+    let mut stale = sim.snapshot();
+    stale.world_mut(&mut log).edit_spies(B, |agents| {
+        for a in agents.iter_mut().flatten() {
+            a.citizen = Some(CitizenId(8));
+        }
+    });
+    let mut stale = restore(&stale);
+    let before = stale.snapshot();
+    assert!(stale.execute(B, Command::Deal(Accept { from: A })).is_err());
+    assert!(stale.state() == &before);
+    command(&mut sim, Command::Deal(Accept { from: A }));
+    let p = view(&sim, B).player();
+    assert!(p.espionage.spies[0].is_none());
+    let returned = p.espionage.spies[1].unwrap();
+    assert_eq!(returned.rank, 2);
+    assert_eq!(returned.station.unwrap().city, p.capital);
+    assert_eq!(p.espionage.occupied_slots(), 1);
+    assert!(p.off_map_spies().is_empty());
+}

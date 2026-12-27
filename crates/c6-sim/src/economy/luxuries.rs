@@ -42,7 +42,6 @@ fn domestic(
     r: &CompiledRules,
     s: &GameState,
     player: &Player,
-    include: impl Fn(c6_core::CityId) -> bool,
     bonus: bool,
     mut add: impl FnMut(ResourceKind, i32),
 ) {
@@ -51,9 +50,6 @@ fn domestic(
     }
     let b = s.board();
     for &city in &player.cities {
-        if !include(city) {
-            continue;
-        }
         let Some(c) = s.cities().get(city) else {
             continue;
         };
@@ -82,18 +78,7 @@ fn domestic(
 }
 
 pub(crate) fn inventory(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {
-    inventory_from(r, s, p, |_| true)
-}
-
-/// Copies attached to a city in the same proposal cannot also be sold
-/// as independent shipments.
-pub(crate) fn inventory_from(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    include: impl Fn(c6_core::CityId) -> bool,
-) -> [Supply; 64] {
-    gather(r, s, p, include, false)
+    gather(r, s, p, false)
 }
 
 pub(super) fn amenities(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply; 64] {
@@ -101,22 +86,13 @@ pub(super) fn amenities(r: &CompiledRules, s: &GameState, p: &Player) -> [Supply
         r,
         s,
         p,
-        |_| true,
         s.has_city_state_bonus(p.id, c6_rules::CityState::BuenosAires),
     )
 }
 
-fn gather(
-    r: &CompiledRules,
-    s: &GameState,
-    p: &Player,
-    include: impl Fn(c6_core::CityId) -> bool,
-    bonus: bool,
-) -> [Supply; 64] {
+fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) -> [Supply; 64] {
     let mut supply = [Supply::default(); 64];
-    domestic(r, s, p, include, bonus, |k, n| {
-        supply[k.index()].domestic += n
-    });
+    domestic(r, s, p, bonus, |k, n| supply[k.index()].domestic += n);
     if p.kind == PlayerKind::Major {
         for m in crate::modifiers::matching_modifiers(
             r,
@@ -158,14 +134,9 @@ fn gather(
                         c6_rules::GovernorPromotion::Affluence,
                     ));
             if copies > 0 {
-                domestic(
-                    r,
-                    s,
-                    minor,
-                    |_| true,
-                    false,
-                    |k, n| supply[k.index()].imported += n * copies,
-                );
+                domestic(r, s, minor, false, |k, n| {
+                    supply[k.index()].imported += n * copies
+                });
             }
         }
     }

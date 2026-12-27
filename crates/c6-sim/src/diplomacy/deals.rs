@@ -14,11 +14,32 @@ pub(super) fn treaty_duration(s: &GameState) -> u32 {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Order {
-    Offer { to: PlayerId, terms: Terms },
-    Accept { from: PlayerId },
-    Decline { from: PlayerId },
-    Withdraw { to: PlayerId },
-    Demand { to: PlayerId, request: Payment },
+    Offer {
+        to: PlayerId,
+        terms: Terms,
+    },
+    Accept {
+        from: PlayerId,
+    },
+    Decline {
+        from: PlayerId,
+    },
+    Withdraw {
+        to: PlayerId,
+    },
+    Demand {
+        to: PlayerId,
+        request: Payment,
+    },
+    /// Give and request in the replacement are from the countering player's perspective.
+    Counter {
+        proposal: Box<Deal>,
+        terms: Terms,
+    },
+    /// Unlike Accept, reject a superseded proposal from the same partner.
+    AcceptOffer {
+        proposal: Box<Deal>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,6 +49,7 @@ pub enum Status {
     Declined,
     Withdrawn,
     Expired,
+    Countered,
 }
 
 pub(crate) struct Plan {
@@ -67,8 +89,22 @@ fn check_payment(
     let payer = state.players().get(from).ok_or("unknown player")?;
     let payee = state.players().get(to).ok_or("unknown player")?;
     let check_balance = accepting || actor == from;
-    if payment.open_borders && !payer.has_civic(ids.c_early_empire) {
-        return Err("border treaty requires Early Empire");
+    if payment.open_borders {
+        if !payer.has_civic(ids.c_early_empire) {
+            return Err("border treaty requires Early Empire");
+        }
+        if state.diplomacy().deals().iter().any(|d| {
+            d.active
+                && d.between(from, to)
+                && d.expires > state.turn()
+                && if d.from == from {
+                    d.terms.give.open_borders
+                } else {
+                    d.terms.request.open_borders
+                }
+        }) {
+            return Err("border treaty already active");
+        }
     }
     if check_balance
         && ((payment.gold > 0 && payer.gold < i64::from(payment.gold) * 100)
@@ -99,15 +135,27 @@ fn check_payment(
         }
         seen.insert(kind.index());
         let amount = i32::from(n);
+        let linked: i32 = terms
+            .attachments
+            .iter()
+            .filter_map(|a| match *a {
+                c6_state::diplomacy::Attachment::Resource {
+                    city,
+                    kind: k,
+                    amount,
+                } if k == kind && state.cities().get(city).is_some_and(|c| c.owner == from) => {
+                    Some(amount)
+                }
+                _ => None,
+            })
+            .sum();
         match class {
             ResourceClass::Luxury => {
                 if check_balance {
                     let stock = inventory.get_or_insert_with(|| {
-                        crate::economy::luxuries::inventory_from(rules, state, payer, |id| {
-                            !super::assets::attached(terms, id)
-                        })
+                        crate::economy::luxuries::inventory(rules, state, payer)
                     });
-                    if stock[kind.index()].available() < amount {
+                    if stock[kind.index()].available() < amount + linked {
                         return Err("insufficient domestic luxury copies");
                     }
                 }
@@ -115,7 +163,7 @@ fn check_payment(
             ResourceClass::Strategic => {
                 use crate::economy::stockpile::{available, capacity};
                 if (check_balance
-                    && amount > available(payer, kind).min(capacity(rules, state, payer)))
+                    && amount + linked > available(payer, kind).min(capacity(rules, state, payer)))
                     || ((accepting || actor == to)
                         && available(payee, kind) + amount > capacity(rules, state, payee))
                 {
@@ -152,14 +200,37 @@ pub(crate) fn prepare(
     order: Order,
 ) -> Result<Plan, &'static str> {
     let deals = state.diplomacy().deals();
-    let propose = |to, terms| {
-        if deals.iter().any(|d| !d.active && d.between(actor, to)) {
+    let pending = |proposal: &Deal| {
+        if proposal.active || proposal.to != actor || proposal.expires <= state.turn() {
+            return Err("not an incoming proposal");
+        }
+        deals
+            .iter()
+            .position(|d| d == proposal)
+            .ok_or("proposal has changed")
+    };
+    let order = match order {
+        Order::AcceptOffer { proposal } => {
+            pending(&proposal)?;
+            Order::Accept {
+                from: proposal.from,
+            }
+        }
+        other => other,
+    };
+    let propose = |to, mut terms: Terms, index: Option<usize>| {
+        terms.attachments.clear();
+        if index.is_none() && deals.iter().any(|d| !d.active && d.between(actor, to)) {
             return Err("already negotiating");
         }
         Ok(Plan {
             assets: Default::default(),
-            status: Status::Proposed,
-            index: None,
+            status: if index.is_some() {
+                Status::Countered
+            } else {
+                Status::Proposed
+            },
+            index,
             deal: Deal {
                 from: actor,
                 to,
@@ -170,6 +241,13 @@ pub(crate) fn prepare(
         })
     };
     let mut plan = match order {
+        Order::Counter { proposal, terms } => {
+            let index = pending(&proposal)?;
+            if proposal.terms.demand || terms.demand {
+                return Err("tribute demands cannot be countered");
+            }
+            propose(proposal.from, terms, Some(index))?
+        }
         Order::Demand { to, request } => propose(
             to,
             Terms {
@@ -177,12 +255,13 @@ pub(crate) fn prepare(
                 demand: true,
                 ..Default::default()
             },
+            None,
         )?,
         Order::Offer { to, terms } => {
             if terms.demand {
                 return Err("use the demand order for tribute");
             }
-            propose(to, terms)?
+            propose(to, terms, None)?
         }
         _ => {
             let (from, to, status) = match order {
@@ -272,7 +351,8 @@ pub(crate) fn prepare(
             return Err("alliance requires friendship");
         }
         if rel.alliance {
-            if terms.joint_war.is_some()
+            if !terms.exchange_order.is_empty()
+                || terms.joint_war.is_some()
                 || terms.give != Payment::default()
                 || terms.request != Payment::default()
                 || !deals.iter().any(|d| {
@@ -298,6 +378,10 @@ pub(crate) fn prepare(
             }
         }
     }
+    if plan.status != Status::Accepted {
+        super::assets::bind(rules, state, &mut plan.deal)?;
+    }
+    let terms = &plan.deal.terms;
     check_payment(
         rules,
         ids,
@@ -362,7 +446,7 @@ pub(crate) fn apply(
     if let Some(index) = plan.index {
         world.remove_deal(index);
     }
-    if plan.status == Status::Proposed {
+    if matches!(plan.status, Status::Proposed | Status::Countered) {
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
         use super::intelligence::gossip::{Gossip, notify};
@@ -370,15 +454,12 @@ pub(crate) fn apply(
         if d.terms.peace.is_some() {
             super::war::peace(rules, world, from, to, events);
         }
+        transfer(rules, world, d.from, d.to, &mut d.terms.give);
+        transfer(rules, world, d.to, d.from, &mut d.terms.request);
         plan.assets.apply(rules, ids, world, &mut d, events);
-        if let Some(items) = d.terms.peace.take() {
-            super::conquest::settle(rules, world, from, to, &items, events);
-        }
         d.active = true;
         d.expires = world.state().turn() + treaty_duration(world.state());
         super::agreements::apply(rules, ids, world, &mut d, events);
-        transfer(rules, world, d.from, d.to, &mut d.terms.give);
-        transfer(rules, world, d.to, d.from, &mut d.terms.request);
         let t = &d.terms;
         if t.demand {
             let mut h = world.state().diplomacy().get(to, from).history;
@@ -511,9 +592,11 @@ fn expire(
         ];
         let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
         let valid = super::agreements::valid_at_settlement(world.state(), d)
-            && [d.from, d.to]
+            // Item::IsExpired only considers the date and war. Recurring
+            // gold, resource and border items survive a peaceful elimination.
+            && ((d.active && !treaty) || [d.from, d.to]
                 .into_iter()
-                .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
+                .all(|id| world.state().players().get(id).is_some_and(|p| p.alive)));
         let due = world.state().turn() == expires && !treaty && (!d.active || after_tax);
         if !valid || world.state().turn() > expires || due {
             let luxury = d.active

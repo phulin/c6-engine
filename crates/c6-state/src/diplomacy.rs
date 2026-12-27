@@ -602,8 +602,47 @@ pub struct CityTerm {
     pub settlement: CitySettlement,
 }
 
+/// Each entry consumes the next item of its kind, in that payment's list order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Exchange {
+    GiveWork,
+    RequestWork,
+    GiveCity,
+    RequestCity,
+    GiveCaptive,
+    RequestCaptive,
+    PeaceCity,
+}
+
+/// Locked details of an offer as sent. A city's extraction may change before
+/// acceptance. A prisoner can be replaced by another agent of the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Attachment {
+    Prisoner {
+        owner: PlayerId,
+        spy: u16,
+        name: crate::intelligence::CitizenId,
+    },
+    Work {
+        city: c6_core::CityId,
+        work: crate::works::WorkIdentity,
+    },
+    Resource {
+        city: c6_core::CityId,
+        kind: c6_core::ResourceKind,
+        amount: i32,
+    },
+}
+
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
+    /// Empty selects give then request for works, then cities and prisoners,
+    /// followed by occupation terms. Explicit sequences must cover every asset.
+    #[serde(default)]
+    pub exchange_order: Vec<Exchange>,
+    /// Filled by the simulator when proposing. Rebuilt when countering.
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
     /// Recorded for both pending tribute and any resulting recurring payment.
     #[serde(default)]
     pub demand: bool,

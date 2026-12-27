@@ -371,10 +371,30 @@ pub(crate) fn apply(
             });
         }
         Order::Release { owner, spy } => {
-            let index = usize::from(spy);
-            let agent = world.state().players().get(owner).unwrap().espionage.spies[index].unwrap();
-            return_captive(rules, world, owner, index);
-            if let Some(name) = agent.citizen {
+            let player = world.state().players().get(owner).unwrap();
+            let name = player.espionage.spies[usize::from(spy)].unwrap().citizen;
+            let first = name
+                .and_then(|name| {
+                    player.captives_held_by(actor).find(|&id| {
+                        player.espionage.spies[usize::from(id)].unwrap().citizen == Some(name)
+                    })
+                })
+                .unwrap_or(spy);
+            return_captive(rules, world, owner, usize::from(first));
+            if let Some(name) = name {
+                // GetCapturedSpy picks the first matching prison record.
+                // RemoveCapturedSpy and RemoveOffMapSpy erase all matches.
+                world.edit_spies(owner, |agents| {
+                    for entry in agents {
+                        if entry.is_some_and(|a| {
+                            !a.on_map()
+                                && a.citizen == Some(name)
+                                && (a.captured_by.is_none() || a.captured_by == Some(actor))
+                        }) {
+                            *entry = None;
+                        }
+                    }
+                });
                 world.remove_stranded_records(owner, name);
             }
         }
