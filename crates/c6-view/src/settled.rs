@@ -74,3 +74,105 @@ impl PlayerView<'_> {
                 .is_some_and(|&id| id != 0)
     }
 }
+
+/// Only the adjustment applicable to a currently available promotion.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReconPriority {
+    Terrain,
+    Sight,
+    Neutral,
+}
+
+impl PlayerView<'_> {
+    /// The minor's promotion evaluator consumes one fixed verdict. No map
+    /// dimensions, locations or user-selected thresholds enter the query.
+    pub fn recon_promotion_priority(&self, id: c6_core::UnitId) -> Option<ReconPriority> {
+        use c6_rules::{ModifierOp, RuleFlag, UnitClass};
+        let u = self.own_unit(id)?;
+        if !matches!(
+            self.player.kind,
+            PlayerKind::CityState | PlayerKind::FreeCities
+        ) || self.rules.unit(u.kind).promotion_class != UnitClass::Recon
+        {
+            return None;
+        }
+        let mut terrain = false;
+        let mut sight = false;
+        for m in self
+            .iter_legal_promotions(id)
+            .flat_map(|k| &self.rules.promotion(k).modifiers)
+        {
+            match m.op {
+                ModifierOp::SetFlag(RuleFlag::IgnoreHills | RuleFlag::IgnoreWoods) => {
+                    terrain = true
+                }
+                ModifierOp::SetFlag(RuleFlag::SeeThroughFeatures) => sight = true,
+                _ => {}
+            }
+        }
+        if !terrain && !sight {
+            return None;
+        }
+        let fraction = self.recon_area_revealed(u.plot)?;
+        Some(if terrain && fraction <= 0.25 {
+            ReconPriority::Terrain
+        } else if sight && fraction > 0.75 {
+            ReconPriority::Sight
+        } else {
+            ReconPriority::Neutral
+        })
+    }
+
+    fn recon_area_revealed(&self, location: c6_core::PlotId) -> Option<f32> {
+        use c6_core::{EntityId, PlotId};
+        let b = self.state.board();
+        let regions = b.camp_regions();
+        let mut seen = BitSet::new(b.plot_count());
+        let mut component = Vec::new();
+        let mut ordinal = 0;
+        // Map/Area/Builder numbers connected components by their first plot.
+        // Impassable land and water also consume ordinals.
+        let category = |p| {
+            (
+                b.terrain(p).is_water(),
+                b.is_passable_land(p) || b.is_navigable_water(p),
+            )
+        };
+        for index in 0..b.plot_count() {
+            if !seen.insert(index) {
+                continue;
+            }
+            ordinal += 1;
+            let start = PlotId::from_index(index);
+            let kind = category(start);
+            component.clear();
+            component.push(start);
+            let mut cursor = 0;
+            while cursor < component.len() {
+                let p = component[cursor];
+                cursor += 1;
+                for n in b.geometry().neighbors_raw(p) {
+                    if n.is_some() && category(n) == kind && seen.insert(n.index()) {
+                        component.push(n);
+                    }
+                }
+            }
+            if seen.contains(location.index()) {
+                let visible = component.iter().filter(|&&p| self.is_visible(p)).count();
+                // Targets.cpp credits revealed-only cells by region ID in
+                // the area table. Both ID sequences restart on map rebuild.
+                let remembered = regions
+                    .iter()
+                    .enumerate()
+                    .filter(|&(i, &r)| {
+                        usize::from(r) == ordinal
+                            && self.player.discovered.contains(i)
+                            && !self.player.visible.contains(i)
+                    })
+                    .count();
+                return Some((visible + remembered) as f32 / component.len() as f32);
+            }
+        }
+        None
+    }
+}

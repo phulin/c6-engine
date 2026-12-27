@@ -1,8 +1,7 @@
 //! XP2 tactical actions interleaved with attacks by each minor's priority list.
 use super::*;
-use c6_rules::{Channel, FormationClass, MilitaryFormation, ModifierOp};
+use c6_rules::{FormationClass, MilitaryFormation};
 use c6_state::PlayerKind;
-use std::cmp::Reverse;
 
 impl MinorSeat {
     pub(super) fn support(
@@ -54,55 +53,6 @@ impl MinorSeat {
             }
         }
         None
-    }
-
-    pub(super) fn promotion(&self, v: &PlayerView<'_>, u: &Unit) -> Option<c6_core::PromotionKind> {
-        let d = v.rules().unit(u.kind);
-        v.iter_legal_promotions(u.id).min_by_key(|&k| {
-            let p = v.rules().promotion(k);
-            let cost = v.game_speed().adjust(
-                d.cost + d.cost_progression * i32::from(v.player().unit_built_count(u.kind)),
-            );
-            // Promotion healing has the same value for every candidate.
-            let mut value = 0;
-            for m in &p.modifiers {
-                let ModifierOp::Add(n) = m.op else { continue };
-                value += match m.channel {
-                    Channel::MovementAllowance => (0.33f32 * n as f32 * cost as f32) as i32,
-                    Channel::SightRange if d.sight > 0 => {
-                        (0.25f32 * n as f32 * cost as f32 / f32::from(d.sight)) as i32
-                    }
-                    Channel::CombatStrength if d.melee > 0 => {
-                        let mut counts = Vec::<(c6_core::UnitKind, i32)>::new();
-                        for s in self.observations.iter().filter(|s| {
-                            s.side == PlayerKind::Major
-                                && v.is_at_war(s.owner)
-                                && v.rules().unit(s.kind).is_combat()
-                        }) {
-                            if let Some((_, count)) = counts.iter_mut().find(|c| c.0 == s.kind) {
-                                *count += 1
-                            } else {
-                                counts.push((s.kind, 1))
-                            }
-                        }
-                        counts
-                            .into_iter()
-                            .filter_map(|(kind, count)| {
-                                let enemy = v.rules().unit(kind).melee;
-                                (enemy > 0).then(|| {
-                                    ((f32::from(d.melee - enemy) + 0.04 * n as f32) * count as f32)
-                                        as i32
-                                })
-                            })
-                            .max()
-                            .unwrap_or(0)
-                            .clamp(0, 10)
-                    }
-                    _ => 0,
-                }
-            }
-            Reverse(value.max(5 * i32::from(p.tier)))
-        })
     }
 
     pub(super) fn shelter(

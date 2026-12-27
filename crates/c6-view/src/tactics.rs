@@ -670,6 +670,28 @@ impl PlayerView<'_> {
             .then(|| combat::weapon_strength(self.rules, self.state, u, method))
     }
 
+    /// Owned-unit inputs to XP2 promotion analysis. Cost is the current
+    /// player cost before city discounts or military formation pricing.
+    pub fn current_unit_cost(&self, id: UnitId) -> Option<i32> {
+        Some(c6_sim::economy::current_unit_cost(
+            self.rules,
+            self.state,
+            self.actor,
+            self.own_unit(id)?.kind,
+        ))
+    }
+    pub fn unit_sight(&self, id: UnitId) -> Option<u32> {
+        Some(c6_sim::visibility::sight_range(
+            self.rules,
+            self.state,
+            self.own_unit(id)?,
+        ))
+    }
+    pub fn can_attack_after_moving(&self, id: UnitId) -> bool {
+        self.own_unit(id)
+            .is_some_and(|u| combat::can_attack_after_moving(self.rules, self.state, u))
+    }
+
     /// Strength used to evaluate local danger for an owned unit.
     pub fn influence_strength(&self, id: UnitId) -> Option<i32> {
         Some(combat::influence_strength(

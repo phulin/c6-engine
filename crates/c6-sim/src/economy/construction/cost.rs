@@ -76,7 +76,7 @@ pub(crate) fn formation_price(
 
 /// Whole production before formation and Congress modifiers. Player::Units
 /// scales the escalated cost, including all previously built copies.
-pub(crate) fn current_unit_cost(
+pub fn current_unit_cost(
     rules: &CompiledRules,
     state: &GameState,
     player_id: PlayerId,

@@ -402,7 +402,7 @@ pub(crate) fn clear_shot(
     clear
 }
 
-fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) -> u32 {
+pub fn sight_range(rules: &CompiledRules, state: &GameState, unit: &c6_state::Unit) -> u32 {
     let extra = crate::modifiers::unit_bonus(rules, state, unit, c6_rules::Channel::SightRange);
     (rules.unit(unit.kind).sight as i32 + extra).max(0) as u32
 }

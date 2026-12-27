@@ -306,14 +306,6 @@ fn group_step(
             );
         }
     }
-    if occupants.capturable
-        && state.escort_group(unit_id).members().any(|id| {
-            let d = rules.unit(state.units().get(id).unwrap().kind);
-            (!parked || d.domain != Domain::Sea) && d.can_capture_on_entry()
-        })
-    {
-        occupants.capturable = false;
-    }
     let edge = Edge {
         from: TileNav::live(rules, state, from),
         to: TileNav::live(rules, state, to),
@@ -324,24 +316,16 @@ fn group_step(
             .guarded(unit.owner, |host| state.is_at_war(unit.owner, host)),
         occupants,
     };
-    let member = |u: &c6_state::Unit| {
-        let profile = Member::resolve(rules, state, u)?;
-        let start = if u.id == unit_id {
-            embarked
-        } else {
-            profile.embarked_at(edge.from)
-        };
-        profile.step(edge, start, allow_pass_through_friendly)
-    };
-    let mut step = member(unit)?;
-    if unit.escort.is_some() {
-        for id in state.escort_group(unit_id).others(unit_id).filter(|id| {
-            !parked || rules.unit(state.units().get(*id).unwrap().kind).domain != Domain::Sea
-        }) {
-            let partner = member(state.units().get(id).ok_or(MoveError::InvalidEscort)?)?;
-            step.cost = step.cost.max(partner.cost);
+    let mut step = if unit.escort.is_none() {
+        Member::resolve(rules, state, unit)?.step(edge, embarked, allow_pass_through_friendly)?
+    } else {
+        let mut profile =
+            profile::UnitMoveProfile::new(rules, state, unit).ok_or(MoveError::InvalidEscort)?;
+        if parked {
+            profile = profile.without_ships().ok_or(MoveError::InvalidEscort)?.0;
         }
-    }
+        profile.checked_step(edge, embarked, allow_pass_through_friendly)?
+    };
     step.triggers_zoc = group_zoc(
         rules,
         state,
@@ -690,14 +674,20 @@ pub(crate) fn combat_edge(
     };
     let mut cost = MovementPoints::ZERO;
     let mut legal = true;
-    for member in s.escort_group(id).members() {
-        let unit = s.units().get(member).unwrap();
-        let m = Member::resolve(r, s, unit).unwrap();
+    let mut charge = |m: Member, embarked| {
         legal &= !occupants.conflict(m.stack);
-        if let Ok(step) = m.step(edge, unit.embarked, true) {
+        if let Ok(step) = m.step(edge, embarked, true) {
             cost = cost.max(step.cost);
         } else {
             legal = false;
+        }
+    };
+    if u.escort.is_none() {
+        charge(Member::resolve(r, s, u).unwrap(), u.embarked);
+    } else {
+        let profile = profile::UnitMoveProfile::new(r, s, u).unwrap();
+        for m in profile.moving_members() {
+            charge(m, m.embarked_at(edge.from));
         }
     }
     (cost, legal)

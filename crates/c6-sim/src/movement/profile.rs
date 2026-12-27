@@ -184,15 +184,40 @@ pub(super) struct Member {
     combat: bool,
     captures: bool,
     pub(super) ocean: bool,
-    cliffs: bool,
-    hills: bool,
-    woods: bool,
-    rivers: bool,
-    terrain: bool,
-    free_disembark: bool,
+    exemptions: Exemptions,
+    shares: bool,
     open: bool,
     district_access: bool,
     pub(super) blocked_by: c6_core::BitMask64,
+}
+
+/// The formation tests each cost component independently. An exemption
+/// applies when every member has it or an Escort Mobility source grants it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Exemptions(u8);
+impl Exemptions {
+    const CLIFFS: u8 = 1;
+    const RIVERS: u8 = 2;
+    const HILLS: u8 = 4;
+    const WOODS: u8 = 8;
+    const SHORES: u8 = 16;
+    const TERRAIN: u8 = 32;
+
+    fn has(self, property: u8) -> bool {
+        self.0 & property != 0
+    }
+
+    fn for_group(members: impl Iterator<Item = Member>) -> Self {
+        let mut all = u8::MAX;
+        let mut shared = 0;
+        for m in members {
+            all &= m.exemptions.0;
+            if m.shares {
+                shared |= m.exemptions.0;
+            }
+        }
+        Self(all | shared)
+    }
 }
 
 impl Member {
@@ -246,13 +271,20 @@ impl Member {
                         c6_rules::great_people::actions::Legacy::OceanNavigation as usize,
                     ))
                 || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
-            cliffs: ability(RuleFlag::ScaleCliffs),
-            rivers: f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty),
-            hills: f.ignores_hills || ability(RuleFlag::IgnoreHills),
-            woods: f.ignores_woods || ability(RuleFlag::IgnoreWoods),
-            terrain: def.religious_strength > 0
-                && modifiers::has_ability(r, s, u, c6_rules::RuleFlag::MissionaryTerrain),
-            free_disembark: f.free_disembark || ability(RuleFlag::IgnoreShores),
+            exemptions: Exemptions(
+                u8::from(ability(RuleFlag::ScaleCliffs)) * Exemptions::CLIFFS
+                    | u8::from(f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty))
+                        * Exemptions::RIVERS
+                    | u8::from(f.ignores_hills || ability(RuleFlag::IgnoreHills))
+                        * Exemptions::HILLS
+                    | u8::from(f.ignores_woods || ability(RuleFlag::IgnoreWoods))
+                        * Exemptions::WOODS
+                    | u8::from(f.free_disembark || ability(RuleFlag::IgnoreShores))
+                        * Exemptions::SHORES
+                    | u8::from(def.religious_strength > 0 && ability(RuleFlag::MissionaryTerrain))
+                        * Exemptions::TERRAIN,
+            ),
+            shares: u.escort.is_some() && super::shares_mobility(r, s, u),
             open: super::borders::exempt(def, s, u.id),
             district_access: f.is_trader || f.spy,
             blocked_by: {
@@ -307,7 +339,12 @@ impl Member {
         if water && to.bits & OCEAN != 0 && !self.ocean {
             return Err(MoveError::CannotEnterOcean);
         }
-        if transition && !to.city() && from.cliffs & (1 << dir) != 0 && !self.cliffs {
+        if transition
+            && !from.city()
+            && !to.city()
+            && from.cliffs & (1 << dir) != 0
+            && !self.exemptions.has(Exemptions::CLIFFS)
+        {
             return Err(MoveError::CliffBlocked);
         }
         let mask = self.stack;
@@ -335,21 +372,28 @@ impl Member {
         let bridge = self.domain == Domain::Land && to.bridge();
         let water = to.water() && !bridge;
         let transition = self.domain == Domain::Land && next_embarked != embarked;
-        let river = !self.rivers && !water && !from.water() && from.river(dir);
+        let river =
+            !self.exemptions.has(Exemptions::RIVERS) && !water && !from.water() && from.river(dir);
         let cost = if bridge {
             Mp::HALF
         } else if to.city() {
             Mp::ONE
         } else {
             let mut whole = 1;
-            if !water && !self.terrain {
-                whole += (to.bits & HILLS != 0 && !self.hills) as u32;
-                whole += (to.bits & ROUGH != 0 && !(self.woods && to.bits & WOODS != 0)) as u32;
+            if !water && !self.exemptions.has(Exemptions::TERRAIN) {
+                whole += (to.bits & HILLS != 0 && !self.exemptions.has(Exemptions::HILLS)) as u32;
+                whole += (to.bits & ROUGH != 0
+                    && !(self.exemptions.has(Exemptions::WOODS) && to.bits & WOODS != 0))
+                    as u32;
             }
             if river {
                 whole += 2;
             }
-            if transition && !self.free_disembark && !from.free_embark() && !to.free_embark() {
+            if transition
+                && !self.exemptions.has(Exemptions::SHORES)
+                && !from.free_embark()
+                && !to.free_embark()
+            {
                 whole += 2;
             }
             let regular = Mp::from_whole(whole);
@@ -394,7 +438,7 @@ pub(super) struct UnitMoveProfile {
     pub zoc: bool,
     // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
     allowances: [[[Mp; 2]; 3]; CAPACITY],
-    shares: [bool; CAPACITY],
+    exemptions: Exemptions,
 }
 
 impl UnitMoveProfile {
@@ -404,7 +448,7 @@ impl UnitMoveProfile {
         let mut zoc = !lead.ignores_zoc;
         let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
         let mut escort = [None; CAPACITY - 1];
-        let mut shares = [false; CAPACITY];
+
         let embarked_base = super::embarked_base(r, s, u.owner);
         for (index, id) in std::iter::once(u.id)
             .chain(s.escort_group(u.id).others(u.id))
@@ -424,7 +468,7 @@ impl UnitMoveProfile {
             } else {
                 base
             };
-            shares[index] = u.escort.is_some() && super::shares_mobility(r, s, member);
+
             for (i, bonus) in bonuses.into_iter().enumerate() {
                 for (j, whole) in [base, water].into_iter().enumerate() {
                     let moves = Mp::from_whole(whole).add_signed_whole(bonus);
@@ -438,7 +482,9 @@ impl UnitMoveProfile {
             formations,
             zoc,
             allowances,
-            shares,
+            exemptions: Exemptions::for_group(
+                std::iter::once(lead).chain(escort.iter().flatten().copied()),
+            ),
         })
     }
     /// Compact the surviving land members and keep the original indices
@@ -466,10 +512,15 @@ impl UnitMoveProfile {
             land.zoc &= !m.ignores_zoc;
             indices[n] = i;
             land.allowances[n] = self.allowances[i];
-            land.shares[n] = self.shares[i];
+
             n += 1;
         }
-        (n > 0 && land.formations != self.formations).then_some((land, indices))
+        if n == 0 || land.formations == self.formations {
+            return None;
+        }
+        let exemptions = Exemptions::for_group(std::iter::once(land.lead).chain(land.partners()));
+        land.exemptions = exemptions;
+        Some((land, indices))
     }
 
     #[inline]
@@ -489,9 +540,9 @@ impl UnitMoveProfile {
             return a;
         }
         let mut budget = super::escorts::Budget::new();
-        budget.add(a, self.shares[0]);
-        for (i, _) in self.partners().enumerate() {
-            budget.add(mp(i + 1), self.shares[i + 1]);
+        budget.add(a, self.lead.shares);
+        for (i, member) in self.partners().enumerate() {
+            budget.add(mp(i + 1), member.shares);
         }
         budget.get()
     }
@@ -519,15 +570,27 @@ impl UnitMoveProfile {
         edge
     }
 
+    pub fn moving_members(&self) -> impl Iterator<Item = Member> {
+        std::iter::once(self.lead)
+            .chain(self.partners())
+            .map(|m| Member {
+                exemptions: self.exemptions,
+                ..m
+            })
+    }
     pub fn can_enter(&self, edge: Edge, embarked: bool) -> bool {
         let edge = self.group_edge(edge);
-        let Ok(_) = self.lead.entry(edge, embarked, true) else {
-            return false;
-        };
-        self.partners().all(|partner| {
-            partner
-                .entry(edge, partner.embarked_at(edge.from), true)
-                .is_ok()
+        self.moving_members().enumerate().all(|(i, m)| {
+            m.entry(
+                edge,
+                if i == 0 {
+                    embarked
+                } else {
+                    m.embarked_at(edge.from)
+                },
+                true,
+            )
+            .is_ok()
         })
     }
 
@@ -537,14 +600,22 @@ impl UnitMoveProfile {
 
     #[inline]
     pub fn step(&self, edge: Edge, embarked: bool) -> Option<StepCost> {
+        self.checked_step(edge, embarked, true).ok()
+    }
+
+    pub fn checked_step(
+        &self,
+        edge: Edge,
+        embarked: bool,
+        pass: bool,
+    ) -> Result<StepCost, MoveError> {
         let edge = self.group_edge(edge);
-        let mut step = self.lead.step(edge, embarked, true).ok()?;
-        for partner in self.partners() {
-            let other = partner
-                .step(edge, partner.embarked_at(edge.from), true)
-                .ok()?;
+        let mut members = self.moving_members();
+        let mut step = members.next().unwrap().step(edge, embarked, pass)?;
+        for m in members {
+            let other = m.step(edge, m.embarked_at(edge.from), pass)?;
             step.cost = step.cost.max(other.cost);
         }
-        Some(step)
+        Ok(step)
     }
 }

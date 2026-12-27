@@ -4,7 +4,7 @@ use PlayerKind::*;
 use c6_ai::NpcDriver;
 use c6_rules::MilitaryFormation;
 
-fn tactical(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
+pub(super) fn tactical(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
     for _ in 0..16 {
         let cmd = npc_order(sim, ai);
         if !matches!(cmd, Command::Progression(_) | Command::City(_)) {

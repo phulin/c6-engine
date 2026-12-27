@@ -3,6 +3,7 @@
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
 mod field;
+mod promotions;
 pub(super) use attacks::defensive_strike;
 mod captives;
 pub use captives::Captive;

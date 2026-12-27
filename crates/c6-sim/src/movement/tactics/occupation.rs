@@ -24,7 +24,8 @@ impl SpatialQueries<'_> {
         if u.plot == target || def.range > 0 {
             if let Some((at, turn, occupant)) = self.preview_position(u, target, true) {
                 let delay = u.plot != target
-                    && (at.movement.is_zero() || !def.flags.can_attack_after_moving);
+                    && (at.movement.is_zero()
+                        || !crate::combat::can_attack_after_moving(self.rules, self.state, u));
                 if (!at.embarked || def.flags.fights_embarked) && !(turn > 0 && delay) {
                     self.scratch.positions.push(AttackPosition {
                         plot: target,

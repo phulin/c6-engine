@@ -524,6 +524,7 @@ pub fn can_promote(
 ) -> bool {
     let class = rules.unit(unit.kind).promotion_class;
     !unit.movement.is_zero()
+        && !matches!(unit.standing_order, c6_state::StandingOrder::MoveTo { .. })
         && unit.can_promote()
         && class != c6_rules::UnitClass::GiantDeathRobot
         && unit

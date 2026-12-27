@@ -581,3 +581,123 @@ fn a_retreating_civilian_keeps_its_identity_and_an_engineer_is_not_capturable() 
         sim.runtime().verify_matches_rebuild(s).unwrap();
     }
 }
+
+#[test]
+fn escort_mobility_shares_only_the_escorts_own_exemptions() {
+    use c6_rules::training::Training;
+    let (r, ids) = stock_rules();
+    let promotion = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "escort_mobility")
+        .unwrap()
+        .kind;
+    for (shares, alpine, whole) in [(false, true, 2), (true, false, 2), (true, true, 1)] {
+        let (mut sim, (horse, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 16);
+            let horse = spawn(w, A, ids.horseman, 4);
+            let builder = spawn(w, A, ids.builder, 4);
+            w.set_terrain(plot(5), Terrain::Grassland, true);
+            if shares {
+                w.edit_unit(horse, |u| {
+                    u.promotions.insert(promotion.index());
+                });
+            }
+            if alpine {
+                w.edit_unit_grants(horse, |g| {
+                    g.training.insert(Training::Alpine);
+                });
+            }
+            (horse, builder)
+        });
+        link(&mut sim, horse, builder);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        for id in [horse, builder] {
+            let cost =
+                c6_sim::movement::prepare_step(r, sim.state(), sim.runtime(), A, id, plot(5))
+                    .unwrap()
+                    .cost;
+            assert_eq!(cost, MovementPoints::from_whole(whole));
+            let step = v.spatial_queries().route(id, plot(5)).unwrap()[0];
+            assert_eq!(
+                step.remaining,
+                MovementPoints::from_whole((if shares { 4 } else { 2 }) - whole)
+            );
+        }
+        sim.execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: builder,
+                to: plot(5),
+            }),
+        )
+        .unwrap();
+        assert_group(&sim, &[horse, builder]);
+    }
+}
+
+#[test]
+fn cliffs_allow_embarkation_from_cities_or_with_commando() {
+    let (r, ids) = stock_rules();
+    let commando = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "commando")
+        .unwrap()
+        .kind;
+    for (city, promoted) in [(true, false), (false, true), (false, false)] {
+        let (sim, id) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, if city { 4 } else { 1 });
+            w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+            let id = spawn(w, A, ids.warrior, 4);
+            w.set_terrain(plot(5), Terrain::Coast, false);
+            w.set_cliff(plot(4), c6_core::Direction::East);
+            if promoted {
+                w.edit_unit(id, |u| {
+                    u.promotions.insert(commando.index());
+                });
+            }
+            id
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.can_step(id, plot(5)), city || promoted);
+        assert_eq!(
+            c6_sim::movement::prepare_step(r, sim.state(), sim.runtime(), A, id, plot(5)).is_ok(),
+            city || promoted
+        );
+    }
+}
+
+#[test]
+fn promotion_requires_no_queued_movement_operation() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        let id = spawn(w, A, ids.warrior, 4);
+        w.edit_unit(id, |u| {
+            u.xp = 15;
+            u.standing_order = StandingOrder::MoveTo {
+                destination: plot(11),
+                allow_attack: false,
+            };
+        });
+        id
+    });
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .iter_legal_promotions(unit)
+            .next()
+            .is_none()
+    );
+    assert!(
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::PromoteUnit {
+                unit,
+                promotion: ids.battlecry
+            })
+        )
+        .is_err()
+    );
+}
