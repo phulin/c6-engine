@@ -502,6 +502,11 @@ impl<'a> PlayerView<'a> {
         })
     }
 
+    pub fn own_city_threat_profile(&self, city: CityId) -> Option<(i32, i32)> {
+        self.own_city(city)?;
+        combat::city_threat_profile(self.rules, self.state, self.runtime, city)
+    }
+
     pub fn own_city_defense(&self, city: CityId) -> Option<i32> {
         self.own_city_defense_profile(city)
             .map(|(defense, _)| defense)

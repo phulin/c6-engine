@@ -184,6 +184,12 @@ impl<'a> SpatialQueries<'a> {
         {
             return None;
         }
+        self.attack_leg(unit, goal)
+    }
+
+    // The issued destination was visible. A refreshed first-turn stop
+    // need not be visible and cannot grant sight of hidden occupants.
+    pub(crate) fn attack_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         self.route_with_policy(unit, Target::Attack(goal, self.runtime))
     }
 
@@ -238,15 +244,9 @@ impl<'a> SpatialQueries<'a> {
         // Never overwrite the journal-backed observed batch with
         // assumed terrain while looking beyond the current frontier.
         let mut exploration;
-        let (nav, view) = if let Target::Explore(goal, ..) = target
-            && goal.index() < self.state.board().plot_count()
-            && !self
-                .state
-                .players()
-                .get(self.actor)?
-                .discovered
-                .contains(goal.index())
-        {
+        // A visible goal can lie beyond an unexplored intermediate.
+        // PathValid restricts terrain entry only on revealed tiles.
+        let (nav, view) = if matches!(target, Target::Explore(..) | Target::Attack(..)) {
             exploration = Navigation::default();
             (
                 &mut exploration,

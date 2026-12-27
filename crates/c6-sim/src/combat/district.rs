@@ -7,7 +7,10 @@ use c6_state::{District, PlayerKind};
 pub(super) struct Defenses {
     pub owner: PlayerId,
     pub capacity: i16,
+    /// District::GetDefenseStrength(false), before battle modifiers.
     pub strength: i32,
+    pub walls: bool,
+    battle: i32,
     pub base: i32,
     pub bonus: i32,
     pub hp: i16,
@@ -18,6 +21,7 @@ pub(super) struct Defenses {
 impl Defenses {
     pub(super) fn against(&self, r: &CompiledRules, s: &GameState, attacker: PlayerId) -> i32 {
         self.strength
+            + self.battle
             + 256
                 * (strength::player_strength(r, s, self.owner, None)
                     + s.congress().emergency_strength(self.owner, attacker, false))
@@ -108,7 +112,7 @@ pub(super) fn defenses(
         base = base.max(rating);
     }
     let ctx = EvalContext::for_city(city.owner, city.id);
-    let mut bonus = strength::terrain_defense_bonus(rules, s, plot);
+    let mut bonus = 0;
     if outer_hp > 0 {
         let walls = city
             .buildings
@@ -158,7 +162,9 @@ pub(super) fn defenses(
         owner: city.owner,
         capacity: city.outer_max_hp,
         base: militia_base,
-        strength: base + bonus * 256 - wound,
+        strength: base + bonus * 256,
+        battle: strength::terrain_defense_bonus(rules, s, plot) * 256 - wound,
+        walls: outer_hp > 0,
         bonus,
         hp,
         max_hp: i32::from(max_hp),

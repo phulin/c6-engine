@@ -21,6 +21,12 @@ pub struct ReadyUnit {
 }
 
 impl PlayerView<'_> {
+    /// The ranged plot operation can be held when movement is spent.
+    /// Immediate attacks and forecasts require movement now.
+    pub fn can_queue_range_attack(&self, unit: UnitId, plot: PlotId) -> bool {
+        combat::range_order(self.rules, self.state, self.runtime, self.actor, unit, plot).is_ok()
+    }
+
     pub fn can_force_end_turn(&self) -> bool {
         self.player.alive
             && self.state.active_player() == self.actor

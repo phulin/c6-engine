@@ -4,6 +4,34 @@
 use super::*;
 use crate::movement::{NavView, allowance_in};
 
+/// Validate the plot operation separately from an immediate attack. The
+/// operation selects the stronger weapon, preferring ranged on ties.
+pub fn range_order(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: PlayerId,
+    id: UnitId,
+    plot: PlotId,
+) -> Result<Option<AttackPlan>, CombatError> {
+    let u = s.units().get(id).ok_or(CombatError::UnknownUnit)?;
+    if u.owner != actor {
+        return Err(CombatError::NotOwned);
+    }
+    if r.unit(u.kind).domain == Domain::Air {
+        return Err(CombatError::UnsupportedMode);
+    }
+    let mode = if weapon_strength(r, s, u, AttackMode::Bombard)
+        > weapon_strength(r, s, u, AttackMode::Ranged)
+    {
+        AttackMode::Bombard
+    } else {
+        AttackMode::Ranged
+    };
+    let plan = prepare_attack_from(r, s, rt, actor, u, mode, plot, Approach::RangeOrder)?;
+    Ok((!u.movement.is_zero()).then_some(plan))
+}
+
 fn mobile(r: &CompiledRules, s: &GameState, u: &Unit) -> bool {
     r.unit(u.kind).flags.can_attack_after_moving
         || modifiers::has_ability(r, s, u, c6_rules::RuleFlag::AttackAfterMoving)

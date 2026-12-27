@@ -299,3 +299,6 @@ mod conquest;
 mod destination;
 #[path = "orders/turn_review.rs"]
 mod turn_review;
+
+#[path = "orders/ranged_operations.rs"]
+mod ranged_operations;

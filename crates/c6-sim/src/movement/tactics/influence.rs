@@ -2,10 +2,7 @@
 //! strength over movement stops and range without a line-of-fire test.
 use super::*;
 use c6_core::EntityId;
-use combat::{
-    CombatTarget,
-    strikes::{Site, origin_for},
-};
+use combat::CombatTarget;
 
 impl SpatialQueries<'_> {
     /// One contribution per visible hostile, even for overlapping firing arcs.
@@ -135,22 +132,23 @@ impl SpatialQueries<'_> {
                 } {
                     continue;
                 }
-                let sites =
-                    std::iter::once((city.plot, Site::City(id), Some(CombatTarget::City(id))))
-                        .chain(city.districts.iter().filter_map(|&did| {
-                            let d = s.districts().get(did)?;
-                            Some((
-                                d.plot,
-                                Site::District(did),
-                                r.district(d.kind)
-                                    .defensible
-                                    .then_some(CombatTarget::District(did)),
-                            ))
-                        }));
-                for (plot, site, target) in sites {
+                // The center already belongs to the district list. Count
+                // every visible district once, even with no shot remaining.
+                for &did in &city.districts {
+                    let Some(d) = s.districts().get(did) else {
+                        continue;
+                    };
+                    let plot = d.plot;
                     if !friendly && !player.visible.contains(plot.index()) {
                         continue;
                     }
+                    let target = if plot == city.plot {
+                        Some(CombatTarget::City(id))
+                    } else if d.max_hp > 0 && r.district(d.kind).defensible {
+                        Some(CombatTarget::District(did))
+                    } else {
+                        None
+                    };
                     if let Some(t) = target {
                         let value = combat::site_strength(r, s, rt, t).max(0) as u16;
                         let here = &mut out[plot.index()];
@@ -160,7 +158,14 @@ impl SpatialQueries<'_> {
                             *here = here.saturating_add(value)
                         }
                     }
-                    let shooting = origin_for(r, s, city.owner, site, true).is_some();
+                    // CanAttack uses live walls. The command checks
+                    // completion, pillage and remaining shots separately.
+                    let shooting = target.is_some()
+                        && if plot == city.plot {
+                            city.outer_hp > 0
+                        } else {
+                            combat::district_outer_hp(d, city.outer_max_hp) > 0
+                        };
                     if friendly && !shooting {
                         continue;
                     }

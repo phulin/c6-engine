@@ -13,6 +13,18 @@ fn occupied_approach_cannot_stage_an_attack_even_when_movement_would_allow_trans
             for p in w.state().board().geometry().neighbors_raw(plot(7)) {
                 if p != plot(6) {
                     w.set_terrain(p, Terrain::Mountain, false);
+                    // All alternative approaches must be known impassable.
+                    // An unexplored mountain is still a prospective route.
+                    w.remember_plot(
+                        A,
+                        p,
+                        c6_sim::visibility::snapshot_plot_for_player(
+                            stock_rules().0,
+                            w.state(),
+                            A,
+                            p,
+                        ),
+                    );
                 }
             }
             unit

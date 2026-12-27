@@ -146,6 +146,19 @@ impl Simulator {
                 }
             }
             match order {
+                StandingOrder::HeldRangeAttack { plot } => {
+                    let order = crate::CombatOrder::RangeAttack { attacker: id, plot };
+                    if let Ok(plan) = self.prepare_combat(actor, &order) {
+                        self.apply_combat(actor, plan, events);
+                        self.publish_unit_arrivals();
+                    } else {
+                        movement::orders::clear(
+                            &mut self.state.world_mut(&mut self.deltas),
+                            id,
+                            true,
+                        );
+                    }
+                }
                 StandingOrder::MoveTo { .. } => {
                     self.advance_unit_move_to(actor, id, true, events);
                     // An attack can finish the route without taking a

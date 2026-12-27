@@ -41,10 +41,16 @@ pub enum CombatOrder {
         attacker: UnitId,
         plot: PlotId,
     },
+    /// Fire now or hold the plot order until movement refreshes.
+    RangeAttack {
+        attacker: UnitId,
+        plot: PlotId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     Attack(combat::AttackPlan),
+    HoldRangeAttack(UnitId, PlotId),
     Strike(combat::strikes::StrikePlan),
     Occupation(UnitId, combat::occupation::Action),
     Pillage(economy::actions::PillagePlan),
@@ -59,6 +65,19 @@ impl Simulator {
         command: &CombatOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            CombatOrder::RangeAttack { attacker, plot } => Ok(
+                match combat::range_order(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *attacker,
+                    *plot,
+                )? {
+                    Some(plan) => Plan::Attack(plan),
+                    None => Plan::HoldRangeAttack(*attacker, *plot),
+                },
+            ),
             CombatOrder::PriorityTarget { attacker, plot } => {
                 Ok(Plan::Attack(combat::prepare_priority_target(
                     &self.rules,
@@ -140,6 +159,11 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::HoldRangeAttack(unit, plot) => {
+                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
+                    u.standing_order = c6_state::StandingOrder::HeldRangeAttack { plot }
+                });
+            }
             Plan::Attack(atk_plan) => {
                 let outcome: CombatOutcome = {
                     let mut world = self.state.world_mut(&mut self.deltas);

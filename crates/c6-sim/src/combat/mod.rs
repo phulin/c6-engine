@@ -186,7 +186,7 @@ fn best_target(
 }
 
 mod readiness;
-pub use readiness::can_attack_after_moving;
+pub use readiness::{can_attack_after_moving, range_order};
 pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
@@ -231,6 +231,7 @@ pub(crate) enum Approach {
     /// A previous projected move has already detached the naval escorts.
     Landed,
     Priority,
+    RangeOrder,
 }
 
 pub(crate) fn prepare_attack_from(
@@ -249,7 +250,17 @@ pub(crate) fn prepare_attack_from(
         return Err(CombatError::NotOwned);
     }
     let projected = matches!(approach, Approach::Projected | Approach::Landed);
-    if projected {
+    if approach == Approach::RangeOrder {
+        // RangeAttack::CanStart checks attacks and HasMoved even in HOLD.
+        // A unit with no moves will repeat these checks on activation.
+        if unit.hp <= 0
+            || unit.attacks_remaining == 0
+            || !rules.unit(unit.kind).supports_attack_mode(mode)
+            || !ready_at(rules, state, unit, mode, crate::movement::NavView::Actual)
+        {
+            return Err(CombatError::CannotAttack);
+        }
+    } else if projected {
         check_action(rules, unit, mode)?;
         if !ready_at(
             rules,

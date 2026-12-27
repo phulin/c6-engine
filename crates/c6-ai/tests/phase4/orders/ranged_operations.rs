@@ -1,0 +1,251 @@
+use super::*;
+
+fn fire(attacker: UnitId) -> Command {
+    Command::Combat(CombatOrder::RangeAttack {
+        attacker,
+        plot: plot(7),
+    })
+}
+
+fn encounter(kind: UnitKind) -> (Simulator, (UnitId, UnitId)) {
+    let i = stock_rules().1;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, i.settler, 1);
+        spawn(w, B, i.settler, 20);
+        w.set_war(A, B, true);
+        let shooter = spawn(w, A, kind, 5);
+        w.edit_unit(shooter, |u| u.movement = MovementPoints::ZERO);
+        (shooter, spawn(w, B, i.warrior, 7))
+    })
+}
+
+#[test]
+fn held_shot_waits_for_refill_and_can_be_cancelled_across_restore() {
+    let i = stock_rules().1;
+    let (mut sim, (unit, target)) = encounter(i.archer);
+    let v = view(&sim);
+    assert!(v.can_queue_range_attack(unit, plot(7)));
+    assert!(!v.can_attack(unit, AttackMode::Ranged, plot(7)));
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .can_queue_range_attack(unit, plot(7))
+    );
+    let report = sim.execute(A, fire(unit)).unwrap();
+    assert!(
+        !report
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::CombatResolved { .. }))
+    );
+    assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
+    assert_eq!(
+        view(&sim).own_unit(unit).unwrap().standing_order,
+        StandingOrder::HeldRangeAttack { plot: plot(7) }
+    );
+    assert!(view(&sim).can_cancel(unit) && view(&sim).can_wake(unit));
+    let mut replay = restore(&sim);
+    let mut canceled = restore(&sim);
+    issue(&mut canceled, Cancel { unit });
+    next(&mut canceled);
+    assert_eq!(canceled.state().units().get(target).unwrap().hp, 100);
+    next(&mut sim);
+    next(&mut replay);
+    assert_eq!(sim.state(), replay.state());
+    assert!(sim.state().units().get(target).unwrap().hp < 100);
+    assert!(!view(&sim).can_cancel(unit));
+    assert_eq!(view(&sim).own_unit(unit).unwrap().attacks_remaining, 0);
+    assert!(!view(&sim).can_queue_range_attack(unit, plot(7)));
+}
+
+#[test]
+fn held_operation_rechecks_the_plot_instead_of_following_a_unit() {
+    let i = stock_rules().1;
+    for replace in [false, true] {
+        let (mut sim, (unit, target)) = encounter(i.archer);
+        sim.execute(A, fire(unit)).unwrap();
+        sim.execute(A, Command::EndTurn).unwrap();
+        sim.execute(
+            B,
+            Command::Movement(MoveUnit {
+                unit: target,
+                to: plot(8),
+            }),
+        )
+        .unwrap();
+        let mut s = sim.snapshot();
+        let replacement =
+            replace.then(|| spawn(&mut s.world_mut(&mut DeltaLog::new()), B, i.warrior, 7));
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        sim.execute(B, Command::EndTurn).unwrap();
+        assert_eq!(sim.state().units().get(target).unwrap().hp, 100);
+        assert!(!view(&sim).can_cancel(unit));
+        assert_eq!(view(&sim).ready_to_move(unit), !replace);
+        if let Some(id) = replacement {
+            assert!(sim.state().units().get(id).unwrap().hp < 100);
+        }
+    }
+}
+
+#[test]
+fn setup_and_visibility_gate_the_order_even_while_held() {
+    let i = stock_rules().1;
+    for kind in [i.catapult, i.warrior, i.battering_ram] {
+        let (sim, (unit, _)) = encounter(kind);
+        assert!(!view(&sim).can_queue_range_attack(unit, plot(7)));
+        assert!(sim.validate(A, &fire(unit)).is_err());
+    }
+    let (sim, (unit, _)) = encounter(i.archer);
+    assert!(!view(&sim).can_queue_range_attack(unit, plot(16)));
+    assert!(!view(&sim).can_queue_range_attack(unit, PlotId::NONE));
+}
+
+#[test]
+fn unspent_bombard_order_matches_direct_forecast_and_resolution_with_spent_support() {
+    let i = stock_rules().1;
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        let city = found(w, B, 7);
+        w.set_war(A, B, true);
+        w.add_city_building(city, i.ancient_walls);
+        w.edit_city(city, |c| {
+            c.outer_hp = 100;
+            c.outer_max_hp = 100
+        });
+        let unit = spawn(w, A, i.catapult, 5);
+        let support = spawn(w, A, i.battering_ram, 5);
+        w.link_escort(unit, support);
+        w.edit_unit(support, |u| u.movement = MovementPoints::ZERO);
+        unit
+    });
+    let mut other = restore(&sim);
+    let option = view(&sim)
+        .legal_attacks(unit)
+        .into_iter()
+        .find(|a| a.target_plot == plot(7))
+        .unwrap();
+    assert_eq!(option.mode, AttackMode::Bombard);
+    assert_eq!(option.forecast.defender_damage, 1);
+    assert!(option.forecast.wall_damage > 1);
+    let direct = Command::Combat(CombatOrder::Attack {
+        attacker: unit,
+        mode: option.mode,
+        plot: plot(7),
+    });
+    assert_eq!(
+        sim.execute(A, fire(unit)).unwrap(),
+        other.execute(A, direct).unwrap()
+    );
+    assert_eq!(sim.state(), other.state());
+}
+
+#[test]
+fn visible_attack_and_exploration_goals_can_cross_unseen_intermediates() {
+    let i = stock_rules().1;
+    let mut observed = None;
+    for terrain in [Terrain::Grassland, Terrain::Mountain] {
+        let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_war(A, B, true);
+            spawn(w, A, i.warrior, 12);
+            spawn(w, B, i.warrior, 11);
+            w.set_terrain(plot(6), terrain, false);
+            spawn(w, A, i.horseman, 3)
+        });
+        let v = view(&sim);
+        assert!(!v.is_discovered(plot(6)) && v.is_visible(plot(11)));
+        let mut q = v.spatial_queries();
+        let paths = (
+            q.attack_route(unit, plot(11)).unwrap().to_vec(),
+            q.exploration_route(unit, plot(10), true, true)
+                .unwrap()
+                .to_vec(),
+        );
+        assert!(paths.0.iter().any(|step| step.plot == plot(6)));
+        if let Some(before) = observed {
+            assert_eq!(before, paths);
+        }
+        observed = Some(paths);
+        let mut replay = restore(&sim);
+        let order = Command::Movement(AttackMove {
+            unit,
+            destination: plot(11),
+        });
+        let report = sim.execute(A, order.clone()).unwrap();
+        assert_eq!(report, replay.execute(A, order).unwrap());
+        assert_eq!(sim.state(), replay.state());
+        assert!(view(&sim).is_discovered(plot(6)));
+        assert_eq!(
+            report
+                .events
+                .iter()
+                .any(|e| matches!(e,GameEvent::UnitMoved{to,..} if *to==plot(6))),
+            terrain == Terrain::Grassland
+        );
+    }
+}
+
+#[test]
+fn district_knowledge_and_influence_count_the_center_once_before_battle_adjustments() {
+    let (r, i) = stock_rules();
+    for remaining in [0, 100] {
+        let (sim, (city, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+            w.set_terrain(plot(7), Terrain::Grassland, true);
+            let city = found(w, B, 7);
+            w.set_war(A, B, true);
+            w.add_city_building(city, i.ancient_walls);
+            w.edit_city(city, |c| {
+                c.hp = c.max_hp / 2;
+                c.outer_max_hp = 100;
+                c.outer_hp = remaining
+            });
+            (city, spawn(w, A, i.archer, 5))
+        });
+        let v = view(&sim);
+        let id = sim.state().board().district(plot(7)).unwrap();
+        let (q8, walls, shot) =
+            c6_sim::combat::district_ratings(r, sim.state(), sim.runtime(), id).unwrap();
+        let rating = q8 / 256;
+        assert_eq!(walls, remaining > 0);
+        assert_eq!(
+            v.visible_city_defenses(city).next().unwrap().1,
+            (rating - if walls { 0 } else { 10 }).max(0)
+        );
+        let influence = v.spatial_queries().observed_influence();
+        assert_eq!(influence[plot(7).index()], rating as u16);
+        assert_eq!(
+            influence[plot(6).index()],
+            if walls { shot as u16 } else { 1 }
+        );
+        let hit = v
+            .legal_attacks(unit)
+            .into_iter()
+            .find(|a| a.target_plot == plot(7))
+            .unwrap();
+        assert_eq!(hit.forecast.defender_strength, rating + 3 - 5);
+    }
+}
+
+#[test]
+fn garrison_contributes_to_excess_strength_but_not_the_threat_baseline() {
+    let i = stock_rules().1;
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
+        w.player_mut(A).unwrap().set_highest_melee_strength(35);
+        let guard = spawn(w, A, i.swordsman, 5);
+        w.edit_unit(guard, |u| u.hp = 50);
+        city
+    });
+    let v = view(&sim);
+    let (defense, bonus) = v.own_city_defense_profile(city).unwrap();
+    assert_eq!(defense, 30 + bonus);
+    assert_eq!(
+        v.own_city_threat_profile(city),
+        Some((25 + bonus, (5 + bonus) * 256))
+    );
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .own_city_threat_profile(city)
+            .is_none()
+    );
+}

@@ -210,7 +210,7 @@ fn assess_with_operations<'a>(
                 close += 1;
             }
             let (defense, _) =
-                *profile.get_or_insert_with(|| v.own_city_defense_profile(city.id).unwrap());
+                *profile.get_or_insert_with(|| v.own_city_threat_profile(city.id).unwrap());
             let rating = i32::from(if def.bombard > 0 {
                 combat.max(def.bombard + 20)
             } else {
@@ -231,11 +231,17 @@ fn assess_with_operations<'a>(
         if total <= 0 || nearest.is_none() {
             continue;
         }
-        let (defense, bonus) = profile.unwrap();
+        let (defense, bonus_q8) = profile.unwrap();
         let can_war = war || barbarian || v.denounced_either_way(owner);
         // The attack flag persists across armies during this city review.
         home.under_attack |= close > 2;
-        if war && home.under_attack || pressure >= defense + if can_war { 5 } else { 20.max(bonus) }
+        if war && home.under_attack
+            || (pressure - defense) * 256
+                >= if can_war {
+                    5 * 256
+                } else {
+                    (20 * 256).max(bonus_q8)
+                }
         {
             home.priority = if can_war {
                 2 + i32::from(city.districts.len() > 2)

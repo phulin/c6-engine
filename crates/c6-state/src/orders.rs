@@ -30,6 +30,10 @@ pub enum StandingOrder {
     HeldExplore,
     RestRepair,
     HeldRestRepair,
+    /// A ranged operation stores the plot, never a defender identity.
+    HeldRangeAttack {
+        plot: PlotId,
+    },
 }
 
 impl Unit {
@@ -52,6 +56,7 @@ impl Unit {
             | AutomateExploration
             | HeldExplore
             | RestRepair
+            | HeldRangeAttack { .. }
             | HeldRestRepair
             | FortifyUntilHealed
             | Alert
@@ -68,6 +73,7 @@ impl Unit {
             Skip
             | Sleep
             | HeldExplore
+            | HeldRangeAttack { .. }
             | HeldRestRepair
             | HeldMoveTo { .. }
             | HeldFortify

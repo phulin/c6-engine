@@ -212,6 +212,42 @@ impl Simulator {
         }
     }
 
+    // UpdatePathCache uses the same movement modifiers for the first-turn
+    // stop and the original destination. A stop can still be in fog.
+    fn route_to(
+        &mut self,
+        cursor: &Unit,
+        goal: PlotId,
+        order: RouteOrder,
+        steps: &mut Vec<Waypoint>,
+    ) {
+        let actor = cursor.owner;
+        let visible = &self.state.players().get(actor).unwrap().visible;
+        let mut query;
+        let path = if order == RouteOrder::Move {
+            let view = movement::exploration_view(&self.rules, &self.state, cursor);
+            movement::route(
+                &self.rules,
+                &self.state,
+                &mut self.runtime,
+                cursor.id,
+                goal,
+                view,
+                usize::MAX,
+            )
+        } else {
+            query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+            if order == RouteOrder::Attack {
+                query.attack_leg(cursor.id, goal)
+            } else {
+                query.exploration_route(cursor.id, goal, true, true)
+            }
+        };
+        if let Some(path) = path {
+            cache_route(steps, path, self.state.turn(), visible);
+        }
+    }
+
     fn follow_route(
         &mut self,
         actor: PlayerId,
@@ -290,19 +326,8 @@ impl Simulator {
                     .unwrap()
                     .plot;
                 steps.clear();
-                if stop != destination && !exploring && !attacking {
-                    let view = movement::exploration_view(&self.rules, &self.state, &cursor);
-                    if let Some(path) = movement::route(
-                        &self.rules,
-                        &self.state,
-                        &mut self.runtime,
-                        unit,
-                        stop,
-                        view,
-                        usize::MAX,
-                    ) {
-                        cache_route(&mut steps, path, self.state.turn(), visible);
-                    }
+                if stop != destination {
+                    self.route_to(&cursor, stop, order, &mut steps);
                 }
             }
             if steps.is_empty() {
@@ -318,42 +343,11 @@ impl Simulator {
                     );
                     self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
-                let turn = self.state.turn();
-                let mut query;
-                let path = if exploring || attacking {
-                    query = movement::SpatialQueries::new(
-                        &self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                    );
-                    if attacking {
-                        query.attack_route(unit, destination)
-                    } else {
-                        query.exploration_route(unit, destination, true, true)
-                    }
-                } else {
-                    let view = movement::exploration_view(&self.rules, &self.state, &cursor);
-                    movement::route(
-                        &self.rules,
-                        &self.state,
-                        &mut self.runtime,
-                        unit,
-                        destination,
-                        view,
-                        usize::MAX,
-                    )
-                };
-                let Some(path) = path.filter(|p| !p.is_empty()) else {
+                self.route_to(&cursor, destination, order, &mut steps);
+                if steps.is_empty() {
                     complete = true;
                     break;
-                };
-                cache_route(
-                    &mut steps,
-                    path,
-                    turn,
-                    &self.state.players().get(actor).unwrap().visible,
-                );
+                }
             }
             if steps.last().is_some_and(|p| p.turn > self.state.turn()) {
                 break;

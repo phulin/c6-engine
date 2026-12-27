@@ -671,7 +671,7 @@ pub fn observed_defense(
     let site = district::target(r, s, actor, plot)?;
     let d = district::defenses(r, s, rt, site);
     Some((
-        (d.strength / 256 - if d.capacity > 0 { 0 } else { 10 }).max(0),
+        (d.strength / 256 - if d.walls { 0 } else { 10 }).max(0),
         d.base,
     ))
 }
@@ -704,6 +704,19 @@ pub fn city_defense_profile(
     state.cities().get(city_id)?;
     let d = district::defenses(rules, state, runtime, CombatTarget::City(city_id));
     Some(((d.strength + 128) >> 8, d.bonus))
+}
+
+/// CityBuild compares pressure with the ungarrisoned district. Its
+/// separate excess-strength test does include the garrison, in Q8.
+pub fn city_threat_profile(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    city: CityId,
+) -> Option<(i32, i32)> {
+    s.cities().get(city)?;
+    let d = district::defenses(r, s, rt, CombatTarget::City(city));
+    Some((d.base + d.bonus, d.strength - 256 * d.base))
 }
 
 /// District attack rating before battle-specific damage and bonuses.
