@@ -25,7 +25,7 @@ impl Schedule {
         };
         let kilwa = r
             .suzerainty_wonder
-            .and_then(|k| s.wonder_city(k))
+            .and_then(|k| s.operating_wonder_city(k))
             .filter(|&id| s.cities().get(id).is_some_and(|city| city.owner == owner));
         for (id, minor) in s.players().iter() {
             let Some(kind) = minor

@@ -364,6 +364,6 @@ fn crossing(rules: &CompiledRules, m: c6_state::RememberedPlot) -> bool {
         && rules.district(m.district_kind).role == c6_rules::DistrictRole::Canal)
         || (m.wonder.is_some() && {
             let w = rules.wonder(m.wonder);
-            w.bridge || w.canal
+            (w.bridge && !m.wonder_pillaged) || w.canal
         })
 }

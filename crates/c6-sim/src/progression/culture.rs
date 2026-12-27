@@ -99,7 +99,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         }
     }
     for w in &r.wonders {
-        if let Some(id) = s.wonder_city(w.kind)
+        if let Some(id) = s.operating_wonder_city(w.kind)
             && s.cities().get(id).is_some_and(|c| c.owner == actor)
         {
             let base = 2 + (player.era as i32 - w.era as i32).max(0);

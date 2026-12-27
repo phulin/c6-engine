@@ -19,7 +19,7 @@ pub(crate) fn dual_domain(rules: &CompiledRules, state: &GameState, plot: PlotId
 pub fn bridge(rules: &CompiledRules, state: &GameState, plot: PlotId) -> bool {
     state
         .board()
-        .wonder(plot)
+        .operating_wonder(plot)
         .is_some_and(|k| rules.wonder(k).bridge)
 }
 

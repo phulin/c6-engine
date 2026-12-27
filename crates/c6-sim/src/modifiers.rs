@@ -169,7 +169,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
                 })
             }),
         ModifierSource::Wonder(kind) => state
-            .wonder_city(kind)
+            .operating_wonder_city(kind)
             .and_then(|cid| state.cities().get(cid))
             .is_some_and(|c| c.owner == ctx.player),
         ModifierSource::Promotion(kind) => ctx
@@ -483,7 +483,7 @@ pub fn sum_i32(
             }
             ModifierOp::ImprovementAmenities(k, radius, types) => {
                 let Some(center) = state
-                    .wonder_city(k)
+                    .operating_wonder_city(k)
                     .and_then(|id| state.cities().get(id))
                     .and_then(|c| {
                         c.territory
@@ -903,7 +903,7 @@ impl<'a> YieldBatch<'a> {
                 ModifierOp::PerWonder(y) => {
                     if let Some(c) = ctx.city.and_then(|id| state.cities().get(id)) {
                         for &plot in &c.territory {
-                            if state.board().wonder(plot).is_some() {
+                            if state.board().operating_wonder(plot).is_some() {
                                 total += y;
                             }
                         }

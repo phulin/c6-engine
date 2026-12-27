@@ -180,6 +180,19 @@ pub(super) fn detonate(
         }
     }
     for &p in &plots {
+        // AffectBuildings runs before the internal district exclusion.
+        // An unfinished wonder has no building at this location.
+        if let Some(kind) = w.state().board().wonder(p)
+            && let Some(city) = w.state().wonder_city(kind)
+        {
+            economy::wonders::set_damage(rules, w, p, true);
+            erase(
+                rules,
+                w,
+                city,
+                |item| matches!(item, ProductionItem::Wonder {kind: k, ..} if k == kind),
+            );
+        }
         if let Some(id) = w.state().board().district(p)
             && w.state().board().wonder_site(p).is_none()
         {

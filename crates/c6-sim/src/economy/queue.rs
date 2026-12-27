@@ -324,7 +324,9 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         if let ProductionItem::Wonder { kind, plot } = order.item {
             use super::construction::{OrderCheck, check_item};
             if check_item(rules, w.state(), city, order.item, OrderCheck::Front).is_ok() {
-                if w.state().board().wonder_site(plot).is_some() {
+                if w.state().board().wonder_site(plot).is_some()
+                    || w.state().board().wonder(plot) == Some(kind)
+                {
                     super::reassign_citizens(rules, w, city);
                 } else {
                     super::wonder_construction::start(rules, w, city, kind, plot);

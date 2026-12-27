@@ -511,6 +511,13 @@ pub(super) fn finish_order(
             // Only the first construction can annex tiles, consume draws or
             // run rewards. A stale immediate completion may outlive a transfer.
             if world.state().wonder_ever_built(kind) {
+                if world.state().wonder_city(kind) == Some(city_id)
+                    && world.state().board().wonder_pillaged(kind)
+                    && plot.index() < world.state().board().plot_count()
+                    && world.state().board().wonder(plot) == Some(kind)
+                {
+                    super::wonders::set_damage(rules, world, plot, false);
+                }
                 return None;
             }
             super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot, turn);

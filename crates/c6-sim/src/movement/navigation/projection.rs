@@ -295,7 +295,7 @@ fn remembered<'a>(
         city,
         m.route,
         m.edge_masks(),
-        wonder.is_some_and(|w| w.bridge),
+        wonder.is_some_and(|w| w.bridge && !m.wonder_pillaged),
         canal,
         active.is_some_and(|d| d.free_embark),
     );

@@ -567,9 +567,16 @@ pub fn predicate_matches(
                 ) => rules.district(kind).role == *role,
                 (
                     Predicate::ProducingNearRiver,
-                    c6_state::ProductionItem::District { plot, .. }
-                    | c6_state::ProductionItem::Wonder { plot, .. },
+                    c6_state::ProductionItem::District { plot, .. },
                 ) => plot.is_some() && state.board().has_any_river(plot),
+                (
+                    Predicate::ProducingNearRiver,
+                    c6_state::ProductionItem::Wonder { kind, plot },
+                ) => {
+                    plot.is_some()
+                        && !state.board().wonder_pillaged(kind)
+                        && state.board().has_any_river(plot)
+                }
                 (
                     Predicate::WonderEraBetween(a, b),
                     c6_state::ProductionItem::Wonder { kind, .. },

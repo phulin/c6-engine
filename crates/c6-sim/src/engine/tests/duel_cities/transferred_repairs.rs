@@ -270,3 +270,5 @@ fn a_center_blast_promotes_the_repair_successor_before_clearing_production() {
     assert!(c.has_operating_building(i.monument));
     assert!(!c.worked_plots.is_empty());
 }
+
+mod wonders;

@@ -150,9 +150,22 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         && let Some(owner) = w.state().cities().get(city).map(|c| c.owner)
     {
         use crate::progression::government::{Layout, changes_slots};
-        let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, w.state(), owner));
-        economy::wonders::change_existing(r, w, owner, kind, false);
+        let active = !w.state().board().wonder_pillaged(kind);
+        let layout =
+            (active && changes_slots(r.wonder(kind))).then(|| Layout::before(r, w.state(), owner));
+        if active {
+            economy::wonders::change_existing(r, w, owner, kind, false);
+        }
         w.destroy_wonder(p);
+        if !active
+            && economy::queue::retain_orders(
+                w,
+                city,
+                |o| !matches!(o.item, ProductionItem::Wonder {kind: k, ..} if k == kind),
+            )
+        {
+            economy::queue::activate_front(r, w, city);
+        }
         if let Some(layout) = layout {
             layout.rebuild(r, w);
         }

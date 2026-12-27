@@ -17,6 +17,12 @@ pub struct WonderSite {
     pub connections: [Option<DistrictId>; 2],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct WonderDamage {
+    pub kind: WonderKind,
+    pub credited: bool,
+}
+
 /// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedPlot {
@@ -39,6 +45,7 @@ pub struct RememberedPlot {
     /// city even if neither the Harbor nor the center is currently visible.
     pub district_city: Option<CityId>,
     pub wonder: WonderKind,
+    pub wonder_pillaged: bool,
 }
 
 impl RememberedPlot {
@@ -124,6 +131,8 @@ pub struct Board {
     /// grant survives subsequent damage or destruction of the crossing.
     pub(crate) canal_centers: Vec<PlotId>,
     pub(crate) wonder_sites: Vec<WonderSite>,
+    /// Blasts erase the initial repair credit. A transfer restores it.
+    pub(crate) damaged_wonders: Vec<WonderDamage>,
     #[serde(with = "crate::sparse")]
     pub(crate) wonder: Vec<WonderKind>,
     #[serde(with = "crate::sparse")]
@@ -180,6 +189,7 @@ impl Board {
             improvement_pillaged: BitSet::new(n),
             canal_centers: Vec::new(),
             wonder_sites: Vec::new(),
+            damaged_wonders: Vec::new(),
             wonder: vec![WonderKind::NONE; n],
             route: vec![RouteTier::None; n],
             route_pillaged: BitSet::new(n),
@@ -360,6 +370,24 @@ impl Board {
         self.district(plot).is_some()
             || self.wonder(plot).is_some()
             || self.wonder_site(plot).is_some()
+    }
+
+    pub fn wonder_pillaged(&self, kind: WonderKind) -> bool {
+        self.damaged_wonders.iter().any(|d| d.kind == kind)
+    }
+
+    pub fn wonder_repair_credit(&self, kind: WonderKind) -> bool {
+        self.damaged_wonders
+            .iter()
+            .any(|d| d.kind == kind && d.credited)
+    }
+
+    pub fn operating_wonder(&self, plot: PlotId) -> Option<WonderKind> {
+        self.wonder(plot).filter(|&k| !self.wonder_pillaged(k))
+    }
+
+    pub(crate) fn clear_wonder_damage(&mut self, kind: WonderKind) {
+        self.damaged_wonders.retain(|d| d.kind != kind);
     }
 
     pub fn wonder(&self, plot: PlotId) -> Option<WonderKind> {

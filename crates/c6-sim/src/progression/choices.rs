@@ -134,7 +134,7 @@ pub(crate) fn new_unit(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
     for wonder in &r.wonders {
         if let Some(p) = wonder.grants_promotion
             && w.state()
-                .wonder_city(wonder.kind)
+                .operating_wonder_city(wonder.kind)
                 .and_then(|city| w.state().cities().get(city))
                 .is_some_and(|c| c.owner == owner)
         {

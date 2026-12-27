@@ -648,6 +648,19 @@ pub(crate) fn transfer_wonders(
         if w.state().wonder_city(d.kind) != Some(city) {
             continue;
         }
+        if w.state().board().wonder_pillaged(d.kind) {
+            // Transfer signals construction before replaying pillage. Permanent
+            // training stays on units already present at acquisition. Recurring
+            // charges would attach and immediately detach, for no net change.
+            if let Some(new) = recipient
+                && r.units
+                    .iter()
+                    .any(|u| u.wonder_training.is_some_and(|(kind, _)| kind == d.kind))
+            {
+                crate::economy::wonders::change_existing(r, w, new, d.kind, true);
+            }
+            continue;
+        }
         crate::economy::wonders::change_existing(r, w, old, d.kind, false);
         if let Some(new) = recipient {
             crate::economy::wonders::change_existing(r, w, new, d.kind, true);
@@ -681,7 +694,7 @@ fn grant(
                 d.extra_person_charge == Some(class)
                     && world
                         .state()
-                        .wonder_city(d.kind)
+                        .operating_wonder_city(d.kind)
                         .and_then(|id| world.state().cities().get(id))
                         .is_some_and(|c| c.owner == actor)
             })

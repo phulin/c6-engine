@@ -481,6 +481,11 @@ impl<'a> WorldMut<'a> {
             .diplomacy
             .city_reports
             .retain(|r| r.city != city_id);
+        for damage in &mut self.state.board.damaged_wonders {
+            if self.state.wonders_built[damage.kind.index()] == WonderStatus::Standing(city_id) {
+                damage.credited = true;
+            }
+        }
         self.state.board.canal_centers.retain(|&p| p != plot);
         // DestroyAll releases the last district first. Restoration creates
         // the center first and takes the most recently vacated local slot.
@@ -574,6 +579,7 @@ impl<'a> WorldMut<'a> {
                 self.state.board.city_owner[p.index()] = CityId::NONE;
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {
+                    self.state.board.clear_wonder_damage(wonder);
                     self.state.wonders_built[wonder.index()] = WonderStatus::Destroyed;
                     self.state.board.wonder[p.index()] = WonderKind::NONE;
                 }

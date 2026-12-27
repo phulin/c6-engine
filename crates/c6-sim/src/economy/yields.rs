@@ -59,6 +59,11 @@ fn tile<const NATURAL: bool>(
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
     // valid owner. Pillaged improvements lose their own output below.
     let b = state.board();
+    // Rules::Yields checks the wonder marker before terrain, resources
+    // or specialists, including an unfinished site or damaged building.
+    if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() {
+        return Yields::ZERO;
+    }
     if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
         return specialists.yields;
     }
@@ -95,7 +100,7 @@ fn tile<const NATURAL: bool>(
         && rules
             .wonders
             .iter()
-            .any(|w| w.prevents_floods && state.wonder_city(w.kind) == Some(city))
+            .any(|w| w.prevents_floods && state.operating_wonder_city(w.kind) == Some(city))
     {
         y.faith += 100 * river.floods.iter().sum::<u32>() as i32;
     }
@@ -286,7 +291,7 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     let mut hundredths = water + 100 * (i32::from(city.engineers.housing) + start.housing);
 
     for &plot in &city.territory {
-        if let Some(kind) = b.wonder(plot) {
+        if let Some(kind) = b.operating_wonder(plot) {
             hundredths += rules.wonder(kind).housing * 100;
         }
     }
@@ -448,7 +453,7 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
                 capped_amenities = (capped_amenities + 1).min(limit);
             }
         }
-        if let Some(kind) = state.board().wonder(plot) {
+        if let Some(kind) = state.board().operating_wonder(plot) {
             supply += rules.wonder(kind).amenities;
         }
     }
@@ -602,7 +607,7 @@ pub(super) fn opening_for_workers(
     let mut y = output(city.plot);
 
     for &plot in &city.territory {
-        if let Some(kind) = state.board().wonder(plot) {
+        if let Some(kind) = state.board().operating_wonder(plot) {
             y += rules.wonder(kind).yields;
         }
     }

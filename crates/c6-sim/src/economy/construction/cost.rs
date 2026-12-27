@@ -166,12 +166,18 @@ fn production_cost(
             super::super::district_cost::price(rules, state, player_id, kind, plot) * 100
         }
         ProductionItem::Wonder { kind, .. } => {
-            state
+            let whole = state
                 .start_era()
                 .opening()
                 .production_cost(speed.adjust(rules.wonder(kind).cost))
-                .max(1)
-                * 100
+                .max(1);
+            if city.is_some_and(|c| state.wonder_city(kind) == Some(c.id))
+                && state.board().wonder_repair_credit(kind)
+            {
+                super::super::district_cost::repair(whole)
+            } else {
+                whole * 100
+            }
         }
         ProductionItem::Project(kind) => {
             let def = rules.project(kind);

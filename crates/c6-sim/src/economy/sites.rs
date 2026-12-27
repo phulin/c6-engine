@@ -229,7 +229,8 @@ fn wonder_check<'a>(
     {
         return Err("wonder obsolete at configured start");
     }
-    if state.wonder_ever_built(kind) {
+    let repair = state.wonder_city(kind) == Some(city.id) && state.board().wonder_pillaged(kind);
+    if !repair && state.wonder_ever_built(kind) {
         return Err("wonder already built");
     }
     if let Some(t) = def.prereq_tech
@@ -259,7 +260,20 @@ fn wonder_check<'a>(
             .chain(&city.suspended)
             .any(|o| o.item == item && o.has_progress())
     });
-    if let Some(site) = placed.filter(|_| invested) {
+    // CanConstruct handles an owned building before the instance cap
+    // and construction-site checks. The locationless repair command
+    // resolves GetBestWonderLocation to the existing wonder marker.
+    if repair || !invested {
+        if !repair && def.requires_religion && player.religion.is_none() {
+            return Err("must have founded a religion");
+        }
+        if !def.requires.is_empty() && !def.requires.iter().copied().any(has_building) {
+            return Err("missing prerequisite building");
+        }
+        if let Some(required) = def.adjacent_district {
+            super::wonder_sites::district_ready(rules, state, city, player, required)?;
+        }
+    } else if let Some(site) = placed {
         if state.board().is_flooded(site.plot)
             || state.fallout(site.plot) > 0
             || super::wonder_sites::occupied(rules, state, player.id, site.plot)
@@ -272,18 +286,17 @@ fn wonder_check<'a>(
         }) {
             return Err("prerequisite building pillaged");
         }
-    } else {
-        if def.requires_religion && player.religion.is_none() {
-            return Err("must have founded a religion");
-        }
-        if !def.requires.is_empty() && !def.requires.iter().copied().any(has_building) {
-            return Err("missing prerequisite building");
-        }
-        if let Some(required) = def.adjacent_district {
-            super::wonder_sites::district_ready(rules, state, city, player, required)?;
-        }
     }
-    Ok(move |plot| {
+    Ok(move |plot: PlotId| {
+        if repair {
+            let b = state.board();
+            return (plot.index() < b.plot_count()
+                && b.wonder(plot) == Some(kind)
+                && b.city_owner(plot) == Some(city.id)
+                && !b.is_flooded(plot))
+            .then_some(())
+            .ok_or("invalid wonder repair site");
+        }
         if state.in_park(plot) {
             return Err("protected national park");
         }

@@ -497,6 +497,37 @@ impl WorldMut<'_> {
         }
     }
 
+    /// The building and its works survive. Only the building is damaged,
+    /// never the internal district used by adjacency and appeal.
+    pub fn set_wonder_pillaged(&mut self, plot: PlotId, damaged: bool) {
+        let Some(kind) = self.state.board.wonder(plot) else {
+            return;
+        };
+        let Some(id) = self.state.wonder_city(kind) else {
+            return;
+        };
+        let Some(c) = self.state.cities.get(id) else {
+            return;
+        };
+        let owner = c.owner;
+        let was_damaged = self.state.board.wonder_pillaged(kind);
+        self.state.board.clear_wonder_damage(kind);
+        if damaged {
+            self.state
+                .board
+                .damaged_wonders
+                .push(crate::board::WonderDamage {
+                    kind,
+                    credited: false,
+                });
+            if !was_damaged {
+                self.pillage_incident(c.plot);
+            }
+        }
+        self.deltas.push(Delta::CityBuildingsChanged { id, owner });
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
     pub fn destroy_wonder(&mut self, plot: PlotId) {
         let Some(kind) = self.state.board.wonder(plot) else {
             return;
@@ -507,6 +538,7 @@ impl WorldMut<'_> {
         let Some(city) = self.state.cities.get_mut(id) else {
             return;
         };
+        self.state.board.clear_wonder_damage(kind);
         self.state.wonders_built[kind.index()] = WonderStatus::Destroyed;
         self.state.board.wonder[plot.index()] = WonderKind::NONE;
         let venue = crate::works::Venue::Wonder(kind);

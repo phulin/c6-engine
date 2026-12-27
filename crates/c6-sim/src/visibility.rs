@@ -192,6 +192,7 @@ fn snapshot(
             .unwrap_or(c6_core::ImprovementKind::NONE),
         district_kind,
         district_city: district.map(|d| d.city),
+        wonder_pillaged: b.wonder(plot).is_some_and(|k| b.wonder_pillaged(k)),
         wonder: b.wonder(plot).unwrap_or(c6_core::WonderKind::NONE),
     }
 }

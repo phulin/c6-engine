@@ -23,7 +23,8 @@ pub(super) fn reward(
         .wonders
         .iter()
         .filter(|d| {
-            d.envoys_per_local_wonder != 0 && world.state().wonder_city(d.kind) == Some(city)
+            d.envoys_per_local_wonder != 0
+                && world.state().operating_wonder_city(d.kind) == Some(city)
         })
         .map(|d| d.envoys_per_local_wonder)
         .sum();
@@ -276,5 +277,37 @@ pub(crate) fn change_existing(
                 w.edit_unit(id, |u| u.charges = n);
             }
         }
+    }
+}
+
+/// SetPillaged dispatches the building signal independently of its
+/// district. A second blast clears production credit again but does
+/// not dispatch a second loss of modifiers.
+pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, damaged: bool) {
+    use crate::progression::government::{Layout, changes_slots};
+    let s = w.state();
+    let Some(kind) = s.board().wonder(plot) else {
+        return;
+    };
+    let Some(city) = s.wonder_city(kind) else {
+        return;
+    };
+    let Some(owner) = s.cities().get(city).map(|c| c.owner) else {
+        return;
+    };
+    if s.board().wonder_pillaged(kind) == damaged {
+        if damaged {
+            w.set_wonder_pillaged(plot, true);
+        }
+        return;
+    }
+    let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, s, owner));
+    w.set_wonder_pillaged(plot, damaged);
+    change_existing(r, w, owner, kind, !damaged);
+    if !damaged {
+        progression::choices::wonder_acquired(r, w, city, kind);
+    }
+    if let Some(layout) = layout {
+        layout.rebuild(r, w);
     }
 }

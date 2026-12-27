@@ -99,7 +99,7 @@ pub(crate) fn creation_effects(
     }
     if let Some((wonder, t)) = r.unit(kind).wonder_training
         && w.state()
-            .wonder_city(wonder)
+            .operating_wonder_city(wonder)
             .and_then(|city| w.state().cities().get(city))
             .is_some_and(|c| c.owner == owner)
     {

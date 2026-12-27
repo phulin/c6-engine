@@ -370,7 +370,7 @@ pub(crate) fn changes_slots(def: &c6_rules::WonderDef) -> bool {
 pub(crate) fn city_slots(r: &CompiledRules, s: &GameState, city: c6_core::CityId) -> bool {
     r.wonders
         .iter()
-        .any(|def| s.wonder_city(def.kind) == Some(city) && changes_slots(def))
+        .any(|def| s.operating_wonder_city(def.kind) == Some(city) && changes_slots(def))
 }
 
 /// A Plaza building unlocks the government most recently selected in its
