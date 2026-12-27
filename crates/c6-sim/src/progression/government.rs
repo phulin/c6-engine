@@ -2,7 +2,12 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
-use c6_state::{Anarchy, GameState, Player, WorldMut};
+use c6_state::{
+    Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, PolicyPosition, WorldMut,
+};
+mod positions;
+pub(crate) use positions::{Loadout, prepare};
+pub use positions::{placements, validate_policies};
 
 pub fn policy_available(
     p: &c6_state::Player,
@@ -22,20 +27,43 @@ pub fn policy_available(
         }
 }
 
-pub(crate) fn expire_policies(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    let era = world.state().world_era();
-    let Some(mut p) = world.player_mut(actor) else {
+pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
+    policy_available(p, s.world_era(), def)
+        && def
+            .requires_available_person
+            .is_none_or(|class| super::great_people::can_earn_class(r, s, p.id, class))
+}
+
+pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    let Some(p) = w.state().players().get(actor) else {
         return;
     };
-    let mut cards = std::mem::take(p.active_policies_mut());
-    let before = cards.len();
-    cards.retain(|k| policy_available(&p, era, rules.policy(*k)));
-    *p.active_policies_mut() = cards;
-    if p.active_policies.len() != before {
+    let mut dropped = false;
+    for i in (0..p.active_policies.len()).rev() {
+        let s = w.state();
+        let p = s.players().get(actor).unwrap();
+        if !eligible(r, s, p, r.policy(p.active_policies[i])) {
+            w.player_mut(actor).unwrap().remove_policy(i);
+            dropped = true;
+        }
+    }
+    if dropped {
+        let mut p = w.player_mut(actor).unwrap();
         p.set_last_policy_change(None);
         p.set_policy_unlocked_this_turn(true);
-        crate::movement::borders::policies(rules, world, actor);
+        crate::movement::borders::policies(r, w, actor);
     }
+}
+
+pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
+    p.kind == c6_state::PlayerKind::Major
+        && !p.cities.is_empty()
+        && p.policy_unlocked_this_turn
+        && p.government_review != GovernmentReview::Considered
+        && (p.government_review == GovernmentReview::CivicUnlock
+            || p.human_difficulty.is_some()
+                && s.start_era() >= c6_rules::Era::Medieval
+                && s.elapsed_turns() <= 1)
 }
 
 pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
@@ -112,49 +140,6 @@ pub fn policy_unlock_cost(rules: &CompiledRules, state: &GameState, actor: Playe
     (max - elapsed * drop).max(min) / 5 * 500
 }
 
-fn allocate(slots: &mut [u8; 4], desired: Slot) -> Option<Slot> {
-    let slot = if desired == Slot::GreatPerson || slots[desired as usize] == 0 {
-        Slot::Wildcard
-    } else {
-        desired
-    };
-    let left = &mut slots[slot as usize];
-    *left = left.checked_sub(1)?;
-    Some(slot)
-}
-
-pub fn validate_policies(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    policies: &[PolicyKind],
-) -> Result<(), &'static str> {
-    let p = state.players().get(actor).ok_or("unknown player")?;
-    if p.government.is_none() {
-        return Err("no government");
-    }
-    let mut slots = policy_slots(rules, state, p);
-    // A partial command must not strand a player with a mandatory empty slot.
-    // After confirming a full loadout the screen closes for the turn.
-    if p.last_policy_change == Some(state.turn())
-        && p.active_policies != policies
-        && p.active_policies.len() >= capacity(slots)
-    {
-        return Err("policies already changed this turn");
-    }
-    for (i, &k) in policies.iter().enumerate() {
-        if policies[..i].contains(&k) {
-            return Err("duplicate policy card");
-        }
-        let def = rules.policies.get(k.index()).ok_or("unknown policy")?;
-        if !policy_available(p, state.world_era(), def) {
-            return Err("policy is unavailable or obsolete");
-        }
-        allocate(&mut slots, def.slot).ok_or("no matching or wildcard slot available")?;
-    }
-    Ok(())
-}
-
 fn capacity(slots: [u8; 4]) -> usize {
     slots.into_iter().map(usize::from).sum()
 }
@@ -169,7 +154,7 @@ pub(crate) fn needs_cards(rules: &CompiledRules, s: &GameState, p: &Player) -> b
     }
     let mut available = [0usize; 4];
     for def in &rules.policies {
-        if policy_available(p, s.world_era(), def) {
+        if eligible(rules, s, p, def) {
             available[(def.slot as usize).min(3)] += 1;
         }
     }
@@ -210,11 +195,9 @@ pub fn anarchy_turns(p: &Player, gov: GovernmentKind) -> u32 {
 }
 
 fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, PolicyKind)> {
-    let mut slots = policy_slots(r, s, p);
-    let mut previous: Vec<_> = p
-        .active_policies
-        .iter()
-        .filter_map(|&card| Some((allocate(&mut slots, r.policy(card).slot)?, card)))
+    let mut previous: Vec<_> = placements(r, s, p)
+        .into_iter()
+        .map(|entry| (entry.position.slot, entry.policy))
         .collect();
     previous.sort_by_key(|&(_, card)| {
         std::cmp::Reverse(r.policy(card).prereq_civic.map(|k| r.civic(k).cost))
@@ -227,6 +210,12 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     let p = s.players().get(actor).unwrap();
     let turns = anarchy_turns(p, gov);
     let previous = assignments(r, s, p);
+    let former = p.government;
+    let mut player = w.player_mut(actor).unwrap();
+    if former.is_some() {
+        player.remember_government(r.government(former).tier, former);
+    }
+    player.remember_government(r.government(gov).tier, gov);
     if turns > 0 {
         w.player_mut(actor).unwrap().change_government(
             GovernmentKind::NONE,
@@ -298,22 +287,29 @@ impl Layout {
         let total = capacity(slots);
         let mut cards = Vec::new();
         for (slot, n) in slots.into_iter().enumerate() {
-            for &(_, card) in previous
+            for (index, &(kind, card)) in previous
                 .iter()
                 .filter(|(kind, _)| *kind as usize == slot)
                 .take(n as usize)
+                .enumerate()
             {
                 if total - cards.len() < 2 {
                     break;
                 }
-                if policy_available(p, s.world_era(), r.policy(card)) {
-                    cards.push(card);
+                if eligible(r, s, p, r.policy(card)) {
+                    cards.push(PolicyPlacement {
+                        position: PolicyPosition {
+                            slot: kind,
+                            index: index as u8,
+                        },
+                        policy: card,
+                    });
                 }
             }
         }
         {
             let mut p = w.player_mut(actor).unwrap();
-            *p.active_policies_mut() = cards;
+            p.set_policy_slots(&cards);
             p.set_last_policy_change(None);
             p.set_policy_unlocked_this_turn(true);
         }
@@ -334,4 +330,48 @@ pub(crate) fn city_slots(r: &CompiledRules, s: &GameState, city: c6_core::CityId
     r.wonders
         .iter()
         .any(|def| s.wonder_city(def.kind) == Some(city) && changes_slots(def))
+}
+
+/// A Plaza building unlocks the government most recently selected in its
+/// tier. A player who skipped that tier uses the current government.
+pub(crate) fn unlock_legacy(
+    r: &CompiledRules,
+    p: &mut c6_state::world_mut::PlayerEdit<'_>,
+    tier: u8,
+) {
+    let last = p.last_governments[usize::from(tier - 1)];
+    let gov = if last.is_some() { last } else { p.government };
+    if gov.is_some()
+        && r.policies
+            .iter()
+            .any(|d| d.restriction == c6_rules::PolicyRestriction::Legacy(gov))
+        && p.insert_government_legacy(gov)
+    {
+        p.set_last_policy_change(None);
+        p.set_policy_unlocked_this_turn(true);
+    }
+}
+
+/// Destruction retracts unlocked cards of the building's tier. Losing an
+/// active legacy opens its slot without granting a government change.
+pub(crate) fn lose_legacy(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, tier: u8) {
+    let mut p = w.player_mut(owner).unwrap();
+    let mut changed = false;
+    for gov in r.governments.iter().filter(|g| g.tier == tier) {
+        if !p.remove_government_legacy(gov.kind) {
+            continue;
+        }
+        if let Some(i) = p
+            .active_policies
+            .iter()
+            .position(|&k| r.policy(k).restriction == c6_rules::PolicyRestriction::Legacy(gov.kind))
+        {
+            p.remove_policy(i);
+            p.set_last_policy_change(None);
+            changed = true;
+        }
+    }
+    if changed {
+        crate::movement::borders::policies(r, w, owner);
+    }
 }

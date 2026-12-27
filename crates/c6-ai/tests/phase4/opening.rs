@@ -357,6 +357,25 @@ fn advanced_opening_seeds_all_start_eras_then_founds_and_resumes() {
         .with_runtime_verification(true);
         let s = sim.state();
         assert_eq!(s.start_era(), start_era);
+        for (_, p) in s.players().iter() {
+            let chiefdom = start_era == Classical
+                && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState);
+            assert_eq!(
+                p.government,
+                if chiefdom {
+                    ids.chiefdom
+                } else {
+                    c6_core::GovernmentKind::NONE
+                }
+            );
+            if p.kind != PlayerKind::Major {
+                assert!(p.active_policies.is_empty());
+                assert!(!sim.obligations(p.id).iter().any(|x| matches!(
+                    x,
+                    Obligation::ConsiderGovernment | Obligation::ChoosePolicies
+                )));
+            }
+        }
         assert_eq!(s.world_era(), start_era);
         assert_eq!(s.elapsed_turns(), 0);
         assert!(s.start_turn() > 1);
@@ -482,5 +501,61 @@ fn advanced_opening_obsolescence_is_inclusive_and_ignores_later_research() {
         assert!(!state.reached_turn_limit());
         state.world_mut(&mut log).set_turn(start + 7);
         assert!(state.reached_turn_limit());
+    }
+}
+
+#[test]
+fn human_advanced_start_review_expires_after_the_second_turn_and_does_not_use_chiefdom() {
+    let mut sim = Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        StockSetup {
+            start_era: c6_rules::Era::Medieval,
+            seats: &[SeatDifficulty {
+                human: true,
+                difficulty: None,
+            }],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true);
+    assert!(!sim.obligations(A).contains(&Obligation::ConsiderGovernment));
+    let settler = sim.state().players().get(A).unwrap().units[0];
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: "Capital".into(),
+        }),
+    )
+    .unwrap();
+    let original = sim.snapshot();
+    for offset in 0..=2 {
+        let mut s = original.clone();
+        let turn = s.start_turn() + offset;
+        s.world_mut(&mut DeltaLog::new()).set_turn(turn);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(view.policy_slots(), [0; 4]);
+        assert_eq!(view.anarchy_turns(sim.stock_ids().chiefdom), 0);
+        assert_eq!(
+            sim.obligations(A).contains(&Obligation::ConsiderGovernment),
+            offset <= 1
+        );
+        if offset <= 1 {
+            sim.execute(
+                A,
+                Command::Progression(ProgressionOrder::ConsiderGovernment),
+            )
+            .unwrap();
+            assert!(!sim.obligations(A).contains(&Obligation::ConsiderGovernment));
+        }
+        let government = sim.stock_ids().oligarchy;
+        sim.execute(
+            A,
+            Command::Progression(ProgressionOrder::SetGovernment { government }),
+        )
+        .unwrap();
+        assert_eq!(sim.state().players().get(A).unwrap().government, government);
     }
 }

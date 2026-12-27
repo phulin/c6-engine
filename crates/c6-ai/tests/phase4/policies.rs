@@ -84,6 +84,7 @@ fn great_person_cards_consume_wildcards_in_stock_governments() {
         let (sim, _) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
             found(w, B, 20);
+            c6_sim::progression::great_people::initialize(r, w);
             let mut p = w.player_mut(A).unwrap();
             p.set_government(
                 r.governments

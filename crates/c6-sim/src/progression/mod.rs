@@ -198,11 +198,27 @@ fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Tech
             .saturating_add(def.victory_points),
     );
 }
-fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
+fn record_civic(
+    r: &CompiledRules,
+    p: &mut c6_state::world_mut::PlayerEdit<'_>,
+    def: &c6_rules::CivicDef,
+) {
     if def.repeatable && p.has_civic(def.kind) {
         p.repeat_civic()
     }
     p.insert_civic(def.kind);
+    use c6_state::GovernmentReview;
+    if p.government_review != GovernmentReview::Considered {
+        let opens = r
+            .governments
+            .iter()
+            .any(|g| g.prereq_civic == Some(def.kind));
+        p.set_government_review(if opens {
+            GovernmentReview::CivicUnlock
+        } else {
+            GovernmentReview::None
+        });
+    }
     p.set_last_policy_change(None);
     p.set_policy_unlocked_this_turn(true);
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
@@ -311,7 +327,7 @@ pub fn boost_civic(
     p.civic_progress_mut()[civic.index()] = progress;
     *p.lifetime_culture_mut() += i64::from((progress - before).max(0));
     if progress >= cost {
-        record_civic(&mut p, def);
+        record_civic(rules, &mut p, def);
         p.set_district_discounts(None);
         if p.current_civic == Some(civic) {
             p.set_current_civic(None);
@@ -482,7 +498,7 @@ pub fn credit_culture(
             let overflow = *prog - cost;
             *prog = if def.repeatable { 0 } else { cost };
             p.set_culture_overflow(overflow);
-            record_civic(&mut p, def);
+            record_civic(rules, &mut p, def);
             p.set_district_discounts(None);
             p.set_current_civic(None);
 

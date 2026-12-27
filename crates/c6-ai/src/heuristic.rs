@@ -124,6 +124,9 @@ impl Policy for HeuristicPolicy {
                         return Command::Progression(ProgressionOrder::ChooseCivic { civic });
                     }
                 }
+                Obligation::ConsiderGovernment => {
+                    return Command::Progression(ProgressionOrder::ConsiderGovernment);
+                }
                 Obligation::ChoosePolicies => {
                     self.policies_set_turn = view.turn();
                     return Command::Progression(ProgressionOrder::SetPolicies {

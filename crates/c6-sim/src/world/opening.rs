@@ -76,9 +76,17 @@ pub(super) fn participants(
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            // StartingGovernments.Change requests a review, not an adoption.
+            if era >= Era::Medieval {
+                c6_core::GovernmentKind::NONE
+            } else {
+                ids.chiefdom
+            },
         );
         player.city_state = minor;
+        if player.government.is_some() {
+            player.government_changed_on = Some(w.state().turn());
+        }
         player.gold = i64::from(setup.speed.adjust(opening.gold)) * 100;
         player.faith = i64::from(setup.speed.adjust(opening.faith)) * 100;
         player.era = era;

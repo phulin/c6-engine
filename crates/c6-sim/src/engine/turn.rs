@@ -266,6 +266,7 @@ impl Simulator {
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         if let Some(mut p) = self.state.world_mut(&mut self.deltas).player_mut(actor) {
             p.set_policy_unlocked_this_turn(false);
+            p.set_government_review(c6_state::GovernmentReview::None);
         }
         diplomacy::intelligence::deactivate(
             &self.rules,
@@ -722,6 +723,18 @@ impl Simulator {
                 if let Some(mut p) = world.player_mut(actor) {
                     p.set_faith(p.faith.saturating_add(yields.faith.max(0) as i64));
                 }
+                if completed.is_none()
+                    && world
+                        .state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .active_policies
+                        .iter()
+                        .any(|&c| self.rules.policy(c).requires_available_person.is_some())
+                {
+                    progression::expire_policies(&self.rules, &mut world, actor);
+                }
                 progression::culture::settle_tourism(&self.rules, &mut world, actor);
                 completed
             };
@@ -797,13 +810,9 @@ impl Simulator {
             // Finish every city's pressure calculation before moving any borders.
             for (cid, target) in rebellions {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(new_owner) = lifecycle::ownership::rebel(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    cid,
-                    target,
-                ) {
+                if let Some(new_owner) =
+                    lifecycle::ownership::rebel(&self.rules, &mut world, cid, target)
+                {
                     events.push(GameEvent::CityRebelled {
                         city: cid,
                         previous_owner: actor,

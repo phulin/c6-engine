@@ -6,7 +6,7 @@ use crate::{
     economy, movement,
 };
 use c6_core::{CityId, PlayerId};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::CompiledRules;
 use c6_state::{GameState, Player, PlayerKind, WorldMut};
 use serde::{Deserialize, Serialize};
 
@@ -155,6 +155,13 @@ fn transfer_with_identity(
     crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
     let layouts = city_slots(rules, world.state(), city)
         .then(|| [old, recipient].map(|id| Layout::before(rules, world.state(), id)));
+    let buildings = world.state().cities().get(city).unwrap().buildings;
+    for i in buildings.iter_ones() {
+        let tier = rules.buildings[i].government_tier;
+        if tier > 0 {
+            crate::progression::government::lose_legacy(rules, world, old, tier);
+        }
+    }
     world.transfer_city(city, recipient);
     if let Some(layouts) = layouts {
         for layout in layouts {
@@ -186,7 +193,6 @@ fn transfer_with_identity(
 
 pub(crate) fn resolve(
     rules: &CompiledRules,
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     city: CityId,
     choice: CaptureDisposition,
@@ -195,7 +201,7 @@ pub(crate) fn resolve(
     let identity = &world.state().cities().get(city).unwrap().identity;
     match choice {
         CaptureDisposition::Reject => {
-            if let Some(free) = free_player(rules, ids, world) {
+            if let Some(free) = free_player(rules, world) {
                 world.edit_city(city, |c| {
                     c.identity.rejected.insert(actor.index());
                     c.identity.accumulated.retain(|&(id, _)| id != actor);
@@ -295,7 +301,7 @@ pub(crate) fn queue_accession(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -> Option<PlayerId> {
+fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<PlayerId> {
     let state = world.state();
     let existing = state
         .players()
@@ -315,7 +321,7 @@ fn free_player(rules: &CompiledRules, ids: StockIds, world: &mut WorldMut<'_>) -
                 rules.civics.len(),
                 rules.units.len(),
                 rules.resources.len(),
-                ids.chiefdom,
+                c6_core::GovernmentKind::NONE,
             ));
             crate::world::previous_research(rules, world, free);
             free
@@ -358,14 +364,13 @@ fn change_allegiance(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
 
 pub(crate) fn rebel(
     rules: &CompiledRules,
-    ids: StockIds,
     world: &mut WorldMut<'_>,
     city: CityId,
     target: Rebellion,
 ) -> Option<PlayerId> {
     let previous = world.state().cities().get(city)?.owner;
     let recipient = match target {
-        Rebellion::Free => free_player(rules, ids, world)?,
+        Rebellion::Free => free_player(rules, world)?,
         Rebellion::Join(player) => player,
     };
     change_allegiance(rules, world, city, recipient);

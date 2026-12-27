@@ -322,11 +322,7 @@ pub(super) fn finish_funded(
                 && let Some(mut p) = world.player_mut(owner)
             {
                 p.grant_plaza_title(Some(kind));
-                if p.government.is_some()
-                    && rules.government(p.government).tier == bdef.government_tier
-                {
-                    p.insert_government_legacy(p.government);
-                }
+                crate::progression::government::unlock_legacy(rules, &mut p, bdef.government_tier);
             }
         }
         ProductionItem::District { kind, plot } => {

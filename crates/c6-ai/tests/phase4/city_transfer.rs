@@ -115,11 +115,20 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
         insert(w, id, ids.holy_site, plot(9), false);
         insert(w, id, district("government"), PlotId::new(2 * 24 + 8), true);
         w.add_city_building(id, gov);
+        let mut p = w.player_mut(B).unwrap();
+        p.insert_government_legacy(ids.oligarchy);
+        p.set_government(ids.autocracy);
+        p.active_policies_mut().push(ids.oligarchic_legacy);
+        p.set_last_policy_change(Some(1));
     });
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert_eq!(c.districts.len(), 1);
     assert!(!c.has_building(gov));
+    let old = s.players().get(B).unwrap();
+    assert!(!old.government_legacies.contains(ids.oligarchy.index()));
+    assert!(!old.has_policy(ids.oligarchic_legacy));
+    assert!(old.last_policy_change.is_none());
     assert_eq!(
         s.districts().iter().filter(|(_, d)| d.city == city).count(),
         1

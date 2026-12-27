@@ -1,6 +1,7 @@
 use crate::diplomacy::influence::Influence;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
+use crate::progression::government::{self, Loadout};
 use crate::{diplomacy, movement, progression};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::GovernorKind;
@@ -31,6 +32,12 @@ pub enum ProgressionOrder {
     SetPolicies {
         policies: Vec<PolicyKind>,
     },
+    /// Complete loadout. Omitted positions are cleared before new cards are placed.
+    SetPolicySlots {
+        placements: Vec<c6_state::PolicyPlacement>,
+    },
+    /// Acknowledge the opportunity without changing government.
+    ConsiderGovernment,
 }
 
 pub(in crate::engine) enum Plan {
@@ -46,7 +53,9 @@ pub(in crate::engine) enum Plan {
     ChooseCivic(CivicKind),
     SetGovernment(GovernmentKind),
     UnlockPolicies(i64),
-    SetPolicies(Vec<PolicyKind>, i64),
+    SetPolicies(Vec<c6_state::PolicyPlacement>, i64),
+    ConsiderGovernment,
+    Unchanged,
 }
 
 impl Simulator {
@@ -109,23 +118,38 @@ impl Simulator {
                 }
                 Ok(Plan::UnlockPolicies(price))
             }
-            ProgressionOrder::SetPolicies { policies } => {
-                progression::validate_policies(&self.rules, &self.state, actor, policies)
-                    .map_err(|m| CommandError::Rule(m.into()))?;
-                let player = self.state.players().get(actor).unwrap();
-                let price = if player.active_policies == *policies {
-                    0
-                } else {
-                    progression::policy_unlock_cost(&self.rules, &self.state, actor)
-                };
-                if price > 0 && player.gold < price {
-                    return Err(CommandError::Rule(
-                        "insufficient gold to unlock policies".into(),
-                    ));
+            ProgressionOrder::ConsiderGovernment => {
+                if !government::needs_review(&self.state, player) {
+                    return Err(CommandError::Rule("no pending government review".into()));
                 }
-                Ok(Plan::SetPolicies(policies.clone(), price))
+                Ok(Plan::ConsiderGovernment)
+            }
+            ProgressionOrder::SetPolicies { policies } => {
+                self.plan_policies(player, Loadout::Auto(policies))
+            }
+            ProgressionOrder::SetPolicySlots { placements } => {
+                self.plan_policies(player, Loadout::Explicit(placements))
             }
         }
+    }
+
+    fn plan_policies(
+        &self,
+        player: &c6_state::Player,
+        loadout: Loadout<'_>,
+    ) -> Result<Plan, CommandError> {
+        let Some(next) = government::prepare(&self.rules, &self.state, player, loadout)
+            .map_err(|e| CommandError::Rule(e.into()))?
+        else {
+            return Ok(Plan::Unchanged);
+        };
+        let price = progression::policy_unlock_cost(&self.rules, &self.state, player.id);
+        if price > 0 && player.gold < price {
+            return Err(CommandError::Rule(
+                "insufficient gold to unlock policies".into(),
+            ));
+        }
+        Ok(Plan::SetPolicies(next, price))
     }
 
     pub(in crate::engine) fn apply_progression(&mut self, actor: PlayerId, plan: Plan) {
@@ -201,17 +225,25 @@ impl Simulator {
                     gov,
                 );
             }
+            Plan::Unchanged => {}
+            Plan::ConsiderGovernment => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .player_mut(actor)
+                    .unwrap()
+                    .set_government_review(c6_state::GovernmentReview::Considered);
+            }
             Plan::SetPolicies(policies, price) => {
                 let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
-                for &kind in &policies {
-                    if !world
-                        .state()
-                        .players()
-                        .get(actor)
-                        .unwrap()
-                        .active_policies
-                        .contains(&kind)
+                let old = government::placements(
+                    &self.rules,
+                    world.state(),
+                    world.state().players().get(actor).unwrap(),
+                );
+                for assignment in &policies {
+                    let kind = assignment.policy;
+                    if !old.contains(assignment)
                         && gossip::current(
                             &self.rules,
                             world.state(),
@@ -223,16 +255,13 @@ impl Simulator {
                         gossip::notify(&mut world, Gossip::Policy(kind), actor, None);
                     }
                 }
-                if let Some(mut p) = world.player_mut(actor) {
-                    if p.active_policies != policies {
-                        if price > 0 {
-                            *p.gold_mut() -= price;
-                            p.set_policy_unlocked_this_turn(true);
-                        }
-                        p.set_last_policy_change(Some(turn));
-                        *p.active_policies_mut() = policies;
-                    }
+                let mut p = world.player_mut(actor).unwrap();
+                if price > 0 {
+                    *p.gold_mut() -= price;
+                    p.set_policy_unlocked_this_turn(true);
                 }
+                p.set_last_policy_change(Some(turn));
+                p.set_policy_slots(&policies);
                 movement::borders::policies(&self.rules, &mut world, actor);
             }
         }

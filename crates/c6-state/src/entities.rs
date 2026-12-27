@@ -275,10 +275,13 @@ pub struct Player {
     pub faith: i64,
     pub era: Era,
     pub ages: AgeProgress,
-    /// NONE while a previously used government is being restored.
+    /// NONE during anarchy or when setup provides no starting government.
     pub government: GovernmentKind,
     pub governments_used: BitMask64,
     pub government_changed_on: Option<u32>,
+    pub government_review: crate::GovernmentReview,
+    /// Last selection for each nonzero tier, including a pending restoration.
+    pub last_governments: [GovernmentKind; 4],
     pub anarchy: Option<Anarchy>,
     #[serde(default)]
     pub government_legacies: BitMask64,
@@ -298,6 +301,7 @@ pub struct Player {
     pub new_favor: i32,
     pub competition_rewards: crate::congress::CompetitionRewards,
     pub active_policies: Vec<PolicyKind>,
+    pub(crate) policy_positions: Vec<crate::PolicyPosition>,
     pub policy_unlocked_this_turn: bool,
     pub last_policy_change: Option<u32>,
     pub techs: BitMask128,
@@ -502,6 +506,8 @@ impl Player {
                 BitMask64::EMPTY
             },
             government_changed_on: None,
+            government_review: crate::GovernmentReview::None,
+            last_governments: [GovernmentKind::NONE; 4],
             anarchy: None,
             government_legacies: BitMask64::EMPTY,
             revived_players: BitMask64::EMPTY,
@@ -516,6 +522,7 @@ impl Player {
             new_favor: 0,
             competition_rewards: Default::default(),
             active_policies: Vec::new(),
+            policy_positions: Vec::new(),
             policy_unlocked_this_turn: false,
             last_policy_change: None,
             techs: BitMask128::EMPTY,
@@ -636,6 +643,10 @@ impl Player {
     }
 
     #[inline]
+    pub fn policy_positions(&self) -> &[crate::PolicyPosition] {
+        &self.policy_positions
+    }
+
     pub fn has_policy(&self, policy: PolicyKind) -> bool {
         self.active_policies.contains(&policy)
     }

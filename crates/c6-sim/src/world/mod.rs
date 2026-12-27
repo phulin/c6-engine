@@ -430,7 +430,7 @@ pub(crate) fn generate_seats(
             rules.civics.len(),
             rules.units.len(),
             rules.resources.len(),
-            ids.chiefdom,
+            c6_core::GovernmentKind::NONE,
         ));
         world
             .player_mut(barbarian)

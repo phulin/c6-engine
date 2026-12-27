@@ -304,6 +304,10 @@ pub fn iter_obligations<'a>(
                 .chain(civic.then_some(Obligation::ChooseCivic))
                 .chain(production)
                 .chain(
+                    progression::government::needs_review(state, p)
+                        .then_some(Obligation::ConsiderGovernment),
+                )
+                .chain(
                     progression::government::needs_cards(rules, state, p)
                         .then_some(Obligation::ChoosePolicies),
                 )

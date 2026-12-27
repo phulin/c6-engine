@@ -144,6 +144,11 @@ impl<'a> PlayerView<'a> {
         progression::government::policy_slots(self.rules, self.state, self.player)
     }
 
+    /// Current occupied positions, including cards placed in wildcard slots.
+    pub fn policy_placements(&self) -> Vec<c6_state::PolicyPlacement> {
+        progression::government::placements(self.rules, self.state, self.player)
+    }
+
     pub fn anarchy_turns(&self, gov: GovernmentKind) -> u32 {
         progression::government::anarchy_turns(self.player, gov)
     }
@@ -790,7 +795,9 @@ impl<'a> PlayerView<'a> {
         self.rules
             .policies
             .iter()
-            .filter(|pol| progression::policy_available(self.player, self.state.world_era(), pol))
+            .filter(|pol| {
+                progression::government::eligible(self.rules, self.state, self.player, pol)
+            })
             .map(|pol| pol.kind)
             .collect()
     }

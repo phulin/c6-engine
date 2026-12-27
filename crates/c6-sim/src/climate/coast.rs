@@ -187,6 +187,9 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
             .unwrap()
             .has_building(building.kind)
         {
+            if building.government_tier > 0 {
+                crate::progression::government::lose_legacy(r, w, owner, building.government_tier);
+            }
             w.remove_city_building(d.city, building.kind);
             w.edit_works(d.city, |works| {
                 works.retain(|work| {

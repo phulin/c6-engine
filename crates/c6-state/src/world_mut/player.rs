@@ -283,6 +283,13 @@ impl PlayerEdit<'_> {
             self.set_governor_titles(self.player.governor_titles.saturating_add(1));
         }
     }
+    pub fn remove_government_legacy(&mut self, kind: GovernmentKind) -> bool {
+        let changed = self.player.government_legacies.remove(kind.index());
+        if changed {
+            self.policies_changed();
+        }
+        changed
+    }
     pub fn insert_government_legacy(&mut self, kind: GovernmentKind) -> bool {
         let index = kind.index();
         let changed = self.player.government_legacies.insert(index);
@@ -330,12 +337,43 @@ impl PlayerEdit<'_> {
         self.player.government_changed_on = Some(turn);
         self.player.anarchy = pending;
         self.player.active_policies.clear();
+        self.player.policy_positions.clear();
+        self.player.government_review = crate::GovernmentReview::Considered;
         self.player.last_policy_change = None;
         self.player.policy_unlocked_this_turn = gov.is_some();
         self.policies_changed();
     }
 
+    pub fn remember_government(&mut self, tier: u8, gov: GovernmentKind) {
+        if let Some(i) = tier.checked_sub(1)
+            && let Some(last) = self.player.last_governments.get_mut(usize::from(i))
+        {
+            *last = gov;
+            self.policies_changed();
+        }
+    }
+    pub fn set_government_review(&mut self, value: crate::GovernmentReview) {
+        self.player.government_review = value;
+    }
+    pub fn remove_policy(&mut self, i: usize) {
+        self.player.active_policies.remove(i);
+        if !self.player.policy_positions.is_empty() {
+            self.player.policy_positions.remove(i);
+        }
+        self.policies_changed();
+    }
+    pub fn set_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
+        self.policies_changed();
+        self.player.active_policies.clear();
+        self.player.policy_positions.clear();
+        for a in assignments {
+            self.player.active_policies.push(a.policy);
+            self.player.policy_positions.push(a.position);
+        }
+    }
+    /// Unpositioned scenario grants use automatic placement on the next rebuild.
     pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
+        self.player.policy_positions.clear();
         self.policies_changed();
         &mut self.player.active_policies
     }

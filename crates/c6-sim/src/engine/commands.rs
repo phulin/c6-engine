@@ -42,6 +42,7 @@ pub enum Obligation {
     ResolveCapture(CityId),
     ChooseTech,
     ChooseCivic,
+    ConsiderGovernment,
     ChoosePolicies,
     ChooseProduction(CityId),
     ChooseArtifactPlayer(UnitId),
