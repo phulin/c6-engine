@@ -465,24 +465,12 @@ pub fn observed_units<'a>(
     runtime: &'a SimRuntime,
     player: &'a Player,
 ) -> impl Iterator<Item = (&'a c6_state::Unit, PlotId)> + 'a {
-    let stationed = runtime
+    runtime
         .visible_units(&player.visible)
         .filter_map(move |id| {
             let u = state.units().get(id)?;
-            if rules.unit(u.kind).domain == c6_rules::Domain::Air
-                && state.flight(id).is_some_and(|f| f.patrol.is_some())
-            {
-                return None;
-            }
             sees_unit(rules, state, player, u).then_some((u, u.plot))
-        });
-    stationed.chain(state.flights().iter().filter_map(move |f| {
-        let plot = f.patrol?;
-        if !player.visible.contains(plot.index()) {
-            return None;
-        }
-        Some((state.units().get(f.unit)?, plot))
-    }))
+        })
 }
 
 fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> BitMask64 {
@@ -588,22 +576,6 @@ fn add_sources(
         }
     }
     let mut add = |i, detect| add(i, detect, None);
-    for flight in state.flights() {
-        if let Some(plot) = flight.patrol
-            && state
-                .units()
-                .get(flight.unit)
-                .is_some_and(|u| u.owner == player.id)
-        {
-            visit_sight(
-                state.board(),
-                plot,
-                2,
-                elevated(rules, state.board(), state.districts(), plot),
-                &mut add,
-            );
-        }
-    }
     for station in player
         .espionage
         .spies

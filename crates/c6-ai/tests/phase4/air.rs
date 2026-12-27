@@ -316,3 +316,6 @@ fn disband_carrier_removes_its_wing_and_does_not_pay_salvage() {
     assert_eq!(sim.state().players().get(A).unwrap().gold, gold);
     assert!(sim.state().flights().is_empty() && sim.state().units().get(plane).is_none());
 }
+
+#[path = "air/duel.rs"]
+mod duel;

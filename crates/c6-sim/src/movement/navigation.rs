@@ -346,7 +346,12 @@ impl Navigation {
             let i = u.plot.index();
             let def = r.unit(u.kind);
             let enemy = self.war.contains(u.owner.index());
-            self.occupants[i].add(def, u.owner == actor, enemy);
+            self.occupants[i].add(
+                def,
+                u.owner == actor,
+                enemy,
+                def.domain == Domain::Air && s.flight(u.id).is_some_and(|f| f.patrol.is_some()),
+            );
             self.occupants[i].embarked_defender |= enemy && u.embarked && def.is_combat();
             let religious = def.stack_bit() == c6_rules::UnitDef::RELIGIOUS;
             if u.owner == actor

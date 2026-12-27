@@ -66,7 +66,7 @@ fn destination(
         if matches!(base, Base::Airstrip(_)) && s.board().is_improvement_pillaged(p) {
             return None;
         }
-        (p != origin
+        ((p != current || s.flight(u.id).is_some_and(|f| f.patrol.is_some()))
             && map.distance(origin, p) <= range
             && exclude.is_none_or(|c| {
                 s.board().city_owner(p) != Some(c) || matches!(base, Base::Carrier(_))
@@ -108,7 +108,12 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
     let Some(u) = w.state().units().get(unit) else {
         return;
     };
-    if let Some((base, destination)) = destination(r, w.state(), u, u.plot, exclude) {
+    let origin = w
+        .state()
+        .flight(unit)
+        .and_then(|f| f.base.plot(w.state()))
+        .unwrap_or(u.plot);
+    if let Some((base, destination)) = destination(r, w.state(), u, origin, exclude) {
         super::apply(
             w,
             Plan {
@@ -199,7 +204,7 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             Base::Airstrip(p) => !is_strip(r, s, actor, p) || s.board().is_improvement_pillaged(p),
             Base::Center(_) => false,
         };
-        if lost || occupied(r, s, actor, u.plot) {
+        if lost || occupied(r, s, actor, f.base.plot(s).unwrap_or(u.plot)) {
             disabled.push((f.base, f.unit))
         }
     }

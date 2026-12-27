@@ -62,7 +62,10 @@ fn base_slot(
         .iter()
         .filter(|f| f.base == base && Some(f.unit) != returning)
         .count() as i32;
-    (used < slots).then_some(plot)
+    let reserved = returning
+        .and_then(|id| state.flight(id))
+        .is_some_and(|f| f.base == base);
+    (slots > 0 && (reserved || used < slots)).then_some(plot)
 }
 
 fn base_capacity(
@@ -138,12 +141,37 @@ pub fn production_base(
         .find_map(|b| available_base(rules, state, c.owner, b).map(|p| (b, p)))
 }
 
-/// Patrols keep their base link but attack and defend at the deployed plot.
-pub fn position(rules: &CompiledRules, state: &GameState, u: &Unit) -> PlotId {
-    if rules.unit(u.kind).domain == Domain::Air {
-        state.flight(u.id).and_then(|f| f.patrol).unwrap_or(u.plot)
-    } else {
-        u.plot
+/// The spatial index and unit location include deployed patrols.
+pub fn position(_rules: &CompiledRules, _state: &GameState, u: &Unit) -> PlotId {
+    u.plot
+}
+
+/// MoveChildren leaves a patrol in place while the carrier is within
+/// deployment range. A forced return finishes the aircraft's moves.
+pub(crate) fn carrier_moved(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    carrier: UnitId,
+    destination: PlotId,
+) {
+    for i in 0..w.state().flights().len() {
+        let s = w.state();
+        let f = s.flights()[i];
+        if f.base != Base::Carrier(carrier) {
+            continue;
+        }
+        let Some(plot) = f.patrol else { continue };
+        let u = s.units().get(f.unit).unwrap();
+        let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
+        if s.board().geometry().distance(plot, destination) > range {
+            apply(
+                w,
+                Plan {
+                    order: Order::Return { unit: f.unit },
+                    destination,
+                },
+            );
+        }
     }
 }
 
@@ -193,6 +221,9 @@ pub fn prepare(
             if def.class != UnitClass::AirFighter || plot.index() >= state.board().plot_count() {
                 return Err("invalid patrol");
             }
+            let home = flight
+                .and_then(|f| f.base.plot(state))
+                .ok_or("aircraft has no base")?;
             let board = state.board();
             if !state
                 .players()
@@ -202,7 +233,7 @@ pub fn prepare(
                 .contains(plot.index())
                 || !(board.is_passable_land(plot) || board.is_navigable_water(plot))
                 || board.geometry().distance(current, plot) > moves
-                || board.geometry().distance(u.plot, plot) > moves
+                || board.geometry().distance(home, plot) > moves
                 || board
                     .owner(plot)
                     .is_some_and(|p| p != actor && !state.diplomacy().get(actor, p).alliance)
@@ -227,21 +258,31 @@ pub fn prepare(
 }
 
 pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
-    let unit = match plan.order {
-        Order::Rebase { unit, base } => {
-            world.move_unit(unit, plan.destination);
-            world.base_aircraft(unit, base);
-            unit
-        }
+    let (unit, receiving) = match plan.order {
+        Order::Rebase { unit, base } => (unit, Some(base)),
+        Order::Return { unit } => (unit, Some(world.state().flight(unit).unwrap().base)),
         Order::Patrol { unit, plot } => {
             world.patrol(unit, Some(plot));
-            unit
-        }
-        Order::Return { unit } => {
-            world.patrol(unit, None);
-            unit
+            (unit, None)
         }
     };
+    if let Some(mut base) = receiving {
+        // XP2 ReBaseUnit resolves the destination by location. A docked
+        // carrier receives the aircraft only after the city slot is filled.
+        let s = world.state();
+        if matches!(base, Base::Carrier(_))
+            && let Some((id, city)) = s.city_at_plot(plan.destination)
+            && city.owner == s.units().get(unit).unwrap().owner
+            && !s
+                .flights()
+                .iter()
+                .any(|f| f.unit != unit && f.base == Base::Center(id))
+        {
+            base = Base::Center(id);
+        }
+        world.move_unit(unit, plan.destination);
+        world.base_aircraft(unit, base);
+    }
     world.edit_unit(unit, |u| {
         u.acted_this_turn = true;
         u.movement = MovementPoints::ZERO;
@@ -256,6 +297,7 @@ pub(crate) use defense::combat_base;
 pub(super) use defense::{anti_air_strength, choose_defense, pillage, support_bonus, target};
 mod strike;
 pub(super) use strike::{Exchange, simulate, support_exchange};
+pub use strike::{Forecast, forecast};
 
 pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit) -> i32 {
     if rules.unit(unit.kind).flags.advanced_pillaging

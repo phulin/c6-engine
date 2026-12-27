@@ -12,7 +12,7 @@ fn permit(w: &mut WorldMut<'_>) {
     w.player_mut(A).unwrap().insert_tech(tech);
 }
 
-fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
+pub(super) fn open_turn(w: &mut WorldMut<'_>, city: CityId) {
     let (r, ids) = stock_rules();
     w.edit_city(city, |c| {
         c.queue.push(ProductionOrder {

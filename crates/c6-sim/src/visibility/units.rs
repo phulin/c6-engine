@@ -105,14 +105,6 @@ pub(crate) fn plan(
             .get(id)
             .map(|u| Source::resolve(rules, state, u));
         let observers = |src: Source| recipients(rules, state, BitMask64::bit(src.owner.index()));
-        // Patrols contribute an independent source, handled by the full path.
-        if before
-            .into_iter()
-            .chain(after)
-            .any(|s| rules.unit(s.kind).domain == c6_rules::Domain::Air)
-        {
-            return false;
-        }
         let from = before.map_or(BitMask64::EMPTY, observers);
         let to = if before.map(|s| s.owner) == after.map(|s| s.owner) {
             from

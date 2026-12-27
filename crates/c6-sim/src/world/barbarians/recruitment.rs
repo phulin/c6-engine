@@ -107,18 +107,12 @@ struct Activation<'a> {
 
 impl Activation<'_> {
     fn occupied(&self, plot: PlotId) -> bool {
-        // Runtime links deployed aircraft at their base. Their actual
-        // primary-layer occupancy moves with the patrol.
-        self.state
-            .flights()
-            .iter()
-            .any(|flight| flight.patrol == Some(plot))
-            || self.runtime.units_at(plot).any(|id| {
-                self.state.units().get(id).is_some_and(|u| {
-                    self.rules.unit(u.kind).on_primary_layer()
-                        && crate::combat::air::position(self.rules, self.state, u) == plot
-                })
-            })
+        self.runtime.units_at(plot).any(|id| {
+            self.state
+                .units()
+                .get(id)
+                .is_some_and(|u| self.rules.unit(u.kind).on_primary_layer())
+        })
     }
 
     fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {

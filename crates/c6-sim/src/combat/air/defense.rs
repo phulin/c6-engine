@@ -1,6 +1,5 @@
 //! XP2 chooses a primary defender first, then searches independently for
-//! interceptor and AA support. A deployed flight occupies its patrol hex for
-//! these searches, even though the spatial index keeps it at its home base.
+//! interceptor and AA support, in arrival order within each plot.
 use super::*;
 use crate::economy::actions::{self, PillageTarget};
 use crate::{
@@ -17,12 +16,15 @@ pub struct Defense {
     pub anti_air: Option<UnitId>,
 }
 
-fn patrols(state: &GameState, plot: PlotId) -> impl Iterator<Item = &Unit> {
-    state
-        .flights()
-        .iter()
-        .filter(move |f| f.patrol == Some(plot))
-        .filter_map(|f| state.units().get(f.unit))
+fn patrols<'a>(
+    state: &'a GameState,
+    runtime: &'a SimRuntime,
+    plot: PlotId,
+) -> impl Iterator<Item = &'a Unit> {
+    runtime
+        .units_at(plot)
+        .filter(|&id| state.flight(id).is_some_and(|f| f.patrol.is_some()))
+        .filter_map(|id| state.units().get(id))
 }
 
 pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) -> i32 {
@@ -71,11 +73,7 @@ pub(in crate::combat) fn target(
     let occupants = runtime
         .units_at(plot)
         .filter_map(|id| state.units().get(id))
-        .filter(|u| {
-            position(rules, state, u) == plot
-                && crate::visibility::sees_unit(rules, state, observer, u)
-        })
-        .chain(patrols(state, plot))
+        .filter(|u| crate::visibility::sees_unit(rules, state, observer, u))
         .filter(|u| u.owner != attacker.owner && u.hp > 0 && rules.unit(u.kind).on_primary_layer());
     // TestAirAttackInto tests the strongest visible occupant, including
     // civilians. Execution then excludes aircraft from a bomber's targets.
@@ -102,13 +100,19 @@ pub(in crate::combat) fn target(
     if let Some((_, id)) = primary {
         return Some(CombatTarget::Unit(id));
     }
-    if !enemy || !bomber || i32::from(attacker.hp) < required_hp(rules, state, attacker) {
+    if !bomber || i32::from(attacker.hp) < required_hp(rules, state, attacker) {
         return None;
     }
-    let improved = board.improvement(plot).is_some()
+    // A military engineer can build an airstrip outside national borders.
+    // CanAirPillage tests the improvement owner separately from plot ownership.
+    let improved = board.owner(plot) != Some(attacker.owner)
+        && board
+            .improvement_owner(plot)
+            .is_some_and(|owner| state.is_at_war(attacker.owner, owner))
+        && board.improvement(plot).is_some()
         && !board.is_improvement_pillaged(plot)
         && (board.is_passable_land(plot) || board.is_navigable_water(plot));
-    let built = district.is_some_and(|d| d.completed) && board.wonder_site(plot).is_none();
+    let built = enemy && district.is_some_and(|d| d.completed) && board.wonder_site(plot).is_none();
     (improved || built).then_some(CombatTarget::Location(plot))
 }
 
@@ -191,7 +195,7 @@ pub(in crate::combat) fn choose_defense(
     let (mut center_air, mut center_aa) = (!air, false);
     for tile in std::iter::once(plot).chain(neighbors.into_iter().filter_map(PlotId::into_option)) {
         if !center_air {
-            for u in patrols(state, tile) {
+            for u in patrols(state, runtime, tile) {
                 let d = rules.unit(u.kind);
                 if eligible(u) && d.domain == Domain::Air && d.is_combat() {
                     let value = score(u);
@@ -287,7 +291,7 @@ pub(in crate::combat) fn support_bonus(
         .filter_map(PlotId::into_option)
     {
         if air {
-            bonus += patrols(state, tile)
+            bonus += patrols(state, runtime, tile)
                 .filter(|u| {
                     let d = rules.unit(u.kind);
                     d.domain == Domain::Air && d.is_combat()

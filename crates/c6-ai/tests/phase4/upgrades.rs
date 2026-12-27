@@ -115,7 +115,7 @@ fn replacement_detaches_and_preserves_experience_in_allied_and_suzerain_territor
 }
 
 #[test]
-fn upgraded_aircraft_preserves_base_pairing_without_old_patrol() {
+fn upgraded_aircraft_preserves_base_pairing_and_intercept_activity() {
     let (r, ids) = stock_rules();
     let (mut sim, (home, old)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
@@ -123,7 +123,8 @@ fn upgraded_aircraft_preserves_base_pairing_without_old_patrol() {
         let biplane = r.units.iter().find(|u| u.key == "biplane").unwrap();
         let plane = spawn(w, A, biplane.kind, 3);
         w.base_aircraft(plane, Base::Center(home));
-        w.patrol(plane, Some(plot(6)));
+        // Upgrade tests the deployed plot for friendly territory.
+        w.patrol(plane, Some(plot(4)));
         let next = r.unit(ids.fighter);
         let mut p = w.player_mut(A).unwrap();
         p.set_gold(100000);
@@ -134,6 +135,10 @@ fn upgraded_aircraft_preserves_base_pairing_without_old_patrol() {
     let new = upgrade(&mut sim, old);
     assert!(sim.state().flight(old).is_none());
     let flight = sim.state().flight(new).unwrap();
-    assert_eq!((flight.base, flight.patrol), (Base::Center(home), None));
+    assert_eq!(
+        (flight.base, flight.patrol),
+        (Base::Center(home), Some(plot(4)))
+    );
+    assert_eq!(sim.state().units().get(new).unwrap().plot, plot(4));
     assert_eq!(sim.state().units().get(new).unwrap().kind, ids.fighter);
 }

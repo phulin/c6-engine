@@ -68,8 +68,8 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         }
         return;
     };
-    if aircraft && s.flight(id).is_some() {
-        let patrol = (u.plot != to).then_some(to);
+    if aircraft && let Some(f) = s.flight(id) {
+        let patrol = (f.base.plot(s) != Some(to)).then_some(to);
         w.patrol(id, patrol);
     } else {
         placement::place_valid_prefix(r, w, id, to);

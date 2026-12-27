@@ -169,13 +169,16 @@ pub(super) struct Occupants {
     pub embarked_defender: bool,
 }
 impl Occupants {
-    pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool) {
+    pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool, intercepting: bool) {
         let bit = def.stack_bit();
         if friendly {
             self.friendly |= bit;
         } else if !war {
             self.neutral |= bit;
-        } else if def.domain == Domain::Air || def.on_primary_layer() && !def.is_combat() {
+        } else if def.domain == Domain::Air && !intercepting {
+            // Stationed aircraft permit an overrun. An intercepting
+            // fighter blocks hostile entry on the primary layer.
+        } else if def.on_primary_layer() && !def.is_combat() {
             self.capturable = true;
         } else {
             self.hostile |= def.layer_mask();

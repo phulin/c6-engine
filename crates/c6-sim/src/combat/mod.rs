@@ -769,7 +769,7 @@ pub fn apply_unit_attack(
             }
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
-            let owner = world.state().board().owner(plan.target_plot).unwrap();
+            let owner = world.state().board().owner(plan.target_plot);
             if !matches!(plan.target, CombatTarget::Location(_)) {
                 world.record_aggressor(plan.target_plot, attacker_owner);
             }
@@ -800,7 +800,12 @@ pub fn apply_unit_attack(
                 atk_hp_after = u.hp;
             });
             // XP2 melee district resolution shares only the district's zero award.
-            let share_with = (plan.mode != AttackMode::Melee).then_some(owner);
+            // A successful location pillage shares XP only with a plot owner.
+            // An airstrip outside borders can have a builder but no owner.
+            let share_with = owner.filter(|_| {
+                plan.mode != AttackMode::Melee
+                    && (!matches!(plan.target, CombatTarget::Location(_)) || nums.pillaged)
+            });
             experience::award(
                 rules,
                 world,
@@ -837,14 +842,15 @@ pub fn apply_unit_attack(
                         false,
                     );
                 }
-                let owner = support_owner.unwrap_or(owner);
-                crate::progression::ages::quests::kill(
-                    rules,
-                    world,
-                    owner,
-                    Some(plan.attacker),
-                    plan.attacker,
-                );
+                if let Some(owner) = support_owner.or(owner) {
+                    crate::progression::ages::quests::kill(
+                        rules,
+                        world,
+                        owner,
+                        Some(plan.attacker),
+                        plan.attacker,
+                    );
+                }
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }

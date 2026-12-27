@@ -352,6 +352,8 @@ fn group_step(
                 rules.unit(other.kind),
                 other.owner == unit.owner,
                 state.is_at_war(unit.owner, other.owner),
+                rules.unit(other.kind).domain == Domain::Air
+                    && state.flight(id).is_some_and(|f| f.patrol.is_some()),
             );
         }
     }
@@ -602,6 +604,9 @@ pub(crate) fn move_and_spend(rules: &CompiledRules, world: &mut WorldMut<'_>, pl
     let group = world.state().escort_group(plan.unit);
     world.move_formation(plan.unit, plan.to);
     for id in group.members() {
+        if !world.state().flights().is_empty() {
+            crate::combat::air::carrier_moved(rules, world, id, plan.to);
+        }
         crate::visibility::scout_discoveries(rules, world, id);
     }
     let arrival = world
@@ -707,7 +712,7 @@ pub(crate) fn combat_edge(
     let mut occupants = Occupants::default();
     for other in rt.units_at(to).filter_map(|id| s.units().get(id)) {
         if !s.is_at_war(u.owner, other.owner) {
-            occupants.add(r.unit(other.kind), u.owner == other.owner, false);
+            occupants.add(r.unit(other.kind), u.owner == other.owner, false, false);
         }
     }
     let edge = Edge {

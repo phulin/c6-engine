@@ -2,7 +2,7 @@
 //! places the group before capture. Combat and coastal raids attempt it first.
 use crate::runtime::SimRuntime;
 use c6_core::{CityId, MovementPoints, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain};
+use c6_rules::CompiledRules;
 use c6_state::{GameState, WorldMut};
 
 /// A multi-unit captor tests CanAddUnit, including colocation, against
@@ -160,7 +160,9 @@ pub(crate) fn clear(
             u.plot == plot
                 && w.state().is_at_war(actor, u.owner)
                 && def.on_primary_layer()
-                && (!def.is_combat() || def.domain == Domain::Air)
+                // Formation movement only captures noncombat units.
+                // Overrun bases evacuate their aircraft at activation.
+                && !def.is_combat()
         })
         .collect();
     for id in targets.into_iter().rev() {

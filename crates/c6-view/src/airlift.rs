@@ -56,6 +56,22 @@ impl PlayerView<'_> {
         })
     }
 
+    /// Forecast a conventional air mission without advancing gameplay RNG.
+    pub fn forecast_air_strike(
+        &self,
+        attacker: UnitId,
+        plot: PlotId,
+    ) -> Option<combat::air::Forecast> {
+        combat::air::forecast(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            attacker,
+            plot,
+        )
+    }
+
     pub fn forecast_priority_target(&self, attacker: UnitId, plot: PlotId) -> Option<AttackOption> {
         let plan = combat::prepare_priority_target(
             self.rules,

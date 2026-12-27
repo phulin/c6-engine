@@ -17,6 +17,10 @@ fn plot(x: u32) -> PlotId {
 }
 
 fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
+    spawn_at(w, owner, kind, plot(x))
+}
+
+fn spawn_at(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, plot: PlotId) -> UnitId {
     let def = stock_rules().0.unit(kind);
     let mp = MovementPoints::from_whole(def.base_movement as u32);
     w.spawn_unit(Unit {
@@ -24,7 +28,7 @@ fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitI
         tribe: None,
         owner,
         kind,
-        plot: plot(x),
+        plot,
         hp: 100,
         movement: mp,
         movement_start: mp,

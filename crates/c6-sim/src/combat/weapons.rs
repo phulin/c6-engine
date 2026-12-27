@@ -115,19 +115,12 @@ pub fn validate(
         if dist != 0 && dist != strike.device.radius() {
             continue;
         }
-        let occupants = runtime
+        let mut occupants = runtime
             .units_at(plot)
             .filter_map(|id| state.units().get(id))
-            .filter(|u| {
-                rules.unit(u.kind).on_primary_layer() && air::position(rules, state, u) == plot
-            });
-        let patrols = state
-            .flights()
-            .iter()
-            .filter(|f| f.patrol == Some(plot))
-            .filter_map(|f| state.units().get(f.unit));
+            .filter(|u| rules.unit(u.kind).on_primary_layer());
         if b.owner(plot).is_some_and(|owner| !can_hit(owner))
-            || occupants.chain(patrols).any(|u| !can_hit(u.owner))
+            || occupants.any(|u| !can_hit(u.owner))
         {
             return Err("strike would violate diplomatic restrictions");
         }

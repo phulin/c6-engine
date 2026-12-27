@@ -17,3 +17,16 @@ pub struct Flight {
     pub patrol: Option<PlotId>,
     pub last_intercept: Option<u32>,
 }
+
+impl Base {
+    /// A deployed fighter occupies its patrol plot. Its parent still owns
+    /// the reserved slot and determines the deployment radius.
+    pub fn plot(self, state: &crate::GameState) -> Option<PlotId> {
+        match self {
+            Self::Center(id) => Some(state.cities().get(id)?.plot),
+            Self::Aerodrome(id) => Some(state.districts().get(id)?.plot),
+            Self::Carrier(id) => Some(state.units().get(id)?.plot),
+            Self::Airstrip(plot) => Some(plot),
+        }
+    }
+}

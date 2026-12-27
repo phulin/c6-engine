@@ -98,15 +98,7 @@ impl WorldMut<'_> {
             .iter()
             .filter_map(|(id, u)| {
                 let def = rules.unit(u.kind);
-                let location = if def.domain == c6_rules::Domain::Air {
-                    self.state
-                        .flight(id)
-                        .and_then(|f| f.patrol)
-                        .unwrap_or(u.plot)
-                } else {
-                    u.plot
-                };
-                (location == plot
+                (u.plot == plot
                     && def.on_primary_layer()
                     && self.state.players().get(u.owner)?.kind != crate::PlayerKind::Barbarian)
                     .then_some((id, u.owner))

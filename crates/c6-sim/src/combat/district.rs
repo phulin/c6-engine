@@ -36,7 +36,7 @@ pub(crate) fn garrison<'a>(
         .filter(|u| {
             let def = rules.unit(u.kind);
             u.hp > 0
-                && (def.domain != Domain::Air || include_air && air::position(rules, s, u) == plot)
+                && (def.domain != Domain::Air || include_air)
                 && def.on_primary_layer()
                 && def.is_combat()
         })
@@ -314,7 +314,6 @@ pub fn besieged(r: &CompiledRules, s: &GameState, rt: &SimRuntime, id: DistrictI
             u.hp > 0
                 && def.is_combat()
                 && def.on_primary_layer()
-                && def.domain != Domain::Air
                 && s.is_at_war(c.owner, u.owner)
                 && crate::visibility::sees_unit(r, s, owner, u)
         })

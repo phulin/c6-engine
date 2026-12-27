@@ -8,6 +8,8 @@ use c6_rules::AttackMode;
 
 #[derive(Default)]
 pub(in crate::combat) struct Exchange {
+    pub from_interceptor: i32,
+    pub from_anti_air: i32,
     pub interceptor_damage: i32,
     pub interceptor_xp: u16,
     pub attacker_xp: u16,
@@ -88,7 +90,8 @@ pub(in crate::combat) fn support_exchange(
         let method = AttackMode::Melee;
         let a = strength(plane.id, true, method, CombatTarget::Unit(id));
         let b = defense(id, method);
-        incoming += hit(b, a, roll());
+        exchange.from_interceptor = hit(b, a, roll());
+        incoming += exchange.from_interceptor;
         exchange.interceptor_damage = hit(a, b, roll());
         exchange.interceptor_xp = versus_unit(
             rules,
@@ -112,7 +115,8 @@ pub(in crate::combat) fn support_exchange(
         // AA proposes ranged combat but uses the aircraft's melee base.
         let a = strength(plane.id, true, AttackMode::Ranged, CombatTarget::Unit(id));
         let b = defense(id, AttackMode::Ranged);
-        incoming += hit(b, a, roll());
+        exchange.from_anti_air = hit(b, a, roll());
+        incoming += exchange.from_anti_air;
         if incoming >= i32::from(plane.hp) {
             exchange.support_kill.get_or_insert(id);
         }
@@ -255,4 +259,59 @@ pub(in crate::combat) fn simulate(
         },
         exchange,
     )
+}
+
+/// Damage by supporting member, separate from the primary defender's
+/// retaliation. Hidden units affect damage without disclosing their IDs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Forecast {
+    pub target: CombatTarget,
+    pub combat: CombatForecast,
+    pub visible_defense: Defense,
+    pub from_interceptor: i32,
+    pub from_anti_air: i32,
+    pub to_interceptor: i32,
+}
+
+pub fn forecast(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    unit: UnitId,
+    plot: PlotId,
+) -> Option<Forecast> {
+    let observer = state.players().get(actor)?;
+    let u = state.units().get(unit).filter(|u| u.owner == actor)?;
+    let def = rules.unit(u.kind);
+    if def.domain != Domain::Air || plot.index() >= state.board().plot_count() {
+        return None;
+    }
+    let mode = if def.bombard > def.ranged {
+        AttackMode::Bombard
+    } else {
+        AttackMode::Ranged
+    };
+    let plan =
+        crate::combat::prepare_unit_attack(rules, state, runtime, actor, unit, mode, plot).ok()?;
+    let (combat, exchange) = simulate(rules, state, runtime, plan, || {
+        crate::combat::COMBAT_FORECAST_ROLL
+    });
+    let visible = |id: &UnitId| {
+        state
+            .units()
+            .get(*id)
+            .is_some_and(|v| crate::visibility::sees_unit(rules, state, observer, v))
+    };
+    Some(Forecast {
+        target: plan.target,
+        combat,
+        visible_defense: Defense {
+            interceptor: plan.defense.interceptor.filter(visible),
+            anti_air: plan.defense.anti_air.filter(visible),
+        },
+        from_interceptor: exchange.from_interceptor,
+        from_anti_air: exchange.from_anti_air,
+        to_interceptor: exchange.interceptor_damage,
+    })
 }

@@ -20,8 +20,11 @@ impl WorldMut<'_> {
     }
 
     pub fn patrol(&mut self, unit: UnitId, plot: Option<PlotId>) {
-        if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit) {
-            f.patrol = plot;
+        if let Some(index) = self.state.flights.iter().position(|f| f.unit == unit) {
+            let base = self.state.flights[index].base;
+            let destination = plot.or_else(|| base.plot(self.state)).expect("live base");
+            self.move_one(unit, destination);
+            self.state.flights[index].patrol = plot;
             let owner = self.state.units.get(unit).unwrap().owner;
             self.deltas.push(Delta::SightChanged { owner });
         }
@@ -43,11 +46,10 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn move_aircraft(&mut self, carrier: UnitId, to: PlotId) {
-        for flight in &mut self.state.flights {
-            if flight.base == Base::Carrier(carrier) {
+        for flight in &self.state.flights {
+            if flight.base == Base::Carrier(carrier) && flight.patrol.is_none() {
                 let u = self.state.units.get_mut(flight.unit).unwrap();
                 let from = std::mem::replace(&mut u.plot, to);
-                flight.patrol = None;
                 self.state.placements.arrive(u.id);
                 self.deltas.push(Delta::UnitMoved {
                     id: u.id,
