@@ -70,7 +70,10 @@ fn tamar_stacks_with_first_real_envoy_for_shared_foreign_majority_only() {
 #[test]
 fn tiers_include_replacements_and_pillaging_and_pre_ethiopia_trade() {
     let r = stock_rules().0;
-    let (old, _) = c6_rules::catalog::build_stock_rules_with_content(Content { ethiopia: false });
+    let (old, _) = c6_rules::catalog::build_stock_rules_with_content(Content {
+        ethiopia: false,
+        ..Default::default()
+    });
     assert!(
         old.districts
             .iter()

@@ -39,7 +39,7 @@ fn raid(unit: UnitId, x: u32) -> Command {
 
 fn visits(sim: &Simulator) -> u32 {
     let p = sim.state().players().get(A).unwrap();
-    Category::ALL
+    Category::TRIBAL
         .into_iter()
         .map(|cat| p.village_history.count(cat))
         .sum()

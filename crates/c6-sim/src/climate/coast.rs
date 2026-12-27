@@ -134,8 +134,8 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     if w.state().board().has_camp(p) {
         w.remove_camp(r, p);
     }
-    if w.state().board().has_village(p) {
-        w.take_village(p);
+    if w.state().board().has_goody(p) {
+        w.take_goody(p);
     }
     if w.state().board().improvement(p).is_some() {
         w.set_improvement(p, ImprovementKind::NONE);

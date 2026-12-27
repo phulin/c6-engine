@@ -4,6 +4,14 @@ use super::*;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Content {
     pub ethiopia: bool,
+    pub maya_gran_colombia: bool,
+}
+
+impl Content {
+    pub const INSTALLED: Self = Self {
+        ethiopia: true,
+        maya_gran_colombia: true,
+    };
 }
 
 /// The complete immutable ruleset. All tables are dense `Vec`s indexed by `*Kind::index()`.

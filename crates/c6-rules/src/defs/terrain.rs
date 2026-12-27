@@ -60,15 +60,27 @@ pub enum Feature {
     Lake = 9,
     Volcano = 10,
     GeothermalFissure = 11,
+    BurningWoods,
+    BurntWoods,
+    BurningRainforest,
+    BurntRainforest,
 }
 
 impl Feature {
-    pub const COUNT: usize = Self::GeothermalFissure as usize + 1;
+    pub const COUNT: usize = Self::BurntRainforest as usize + 1;
+
+    pub const fn fire_affected(self) -> bool {
+        matches!(
+            self,
+            Self::BurningWoods | Self::BurntWoods | Self::BurningRainforest | Self::BurntRainforest
+        )
+    }
 
     /// Additional movement cost (whole points) for entering a tile with this feature.
     #[inline]
     pub const fn movement_surcharge(self) -> u32 {
         match self {
+            f if f.fire_affected() => 1,
             Self::Woods | Self::Rainforest | Self::Marsh | Self::Reef => 1,
             _ => 0,
         }
@@ -78,6 +90,7 @@ impl Feature {
     #[inline]
     pub const fn defense_modifier(self) -> i32 {
         match self {
+            f if f.fire_affected() => 3,
             Self::Woods | Self::Rainforest => 3,
             Self::Marsh | Self::Floodplains => -2,
             _ => 0,
@@ -87,7 +100,7 @@ impl Feature {
     /// Whether this feature blocks line of sight (like hills).
     #[inline]
     pub const fn blocks_sight(self) -> bool {
-        matches!(self, Self::Woods | Self::Rainforest)
+        self.fire_affected() || matches!(self, Self::Woods | Self::Rainforest)
     }
 
     #[inline]
@@ -110,7 +123,14 @@ impl Feature {
             // Eruptions roll individual permanent yields.
             Self::VolcanicSoil => Yields::ZERO,
             Self::GeothermalFissure => Yields::whole(0, 0, 0, 1, 0, 0),
-            Self::None | Self::Ice | Self::Lake | Self::Volcano => Yields::ZERO,
+            Self::BurningWoods
+            | Self::BurntWoods
+            | Self::BurningRainforest
+            | Self::BurntRainforest
+            | Self::None
+            | Self::Ice
+            | Self::Lake
+            | Self::Volcano => Yields::ZERO,
         }
     }
 }

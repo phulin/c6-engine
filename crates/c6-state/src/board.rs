@@ -137,6 +137,7 @@ pub struct Board {
     pub(crate) fresh_water: BitSet,
     pub(crate) camps: BitSet,
     pub(crate) villages: BitSet,
+    pub(crate) meteor_sites: Vec<PlotId>,
 }
 
 impl Board {
@@ -177,6 +178,7 @@ impl Board {
             fresh_water: BitSet::new(n),
             camps: BitSet::new(n),
             villages: BitSet::new(n),
+            meteor_sites: Vec::new(),
         }
     }
 
@@ -285,7 +287,7 @@ impl Board {
         self.outside_improvements.retain(|&id| id != p);
         self.owner[i] = owner;
         if self.improvement_owner[i] != owner
-            && (self.improvement[i].is_some() || self.has_camp(p) || self.has_village(p))
+            && (self.improvement[i].is_some() || self.has_camp(p) || self.has_goody(p))
         {
             self.record_mountain_transition(p, self.improvement(p));
             self.improvement_owner[i] = owner;
@@ -446,8 +448,14 @@ impl Board {
     }
 
     #[inline]
-    pub fn has_village(&self, plot: PlotId) -> bool {
+    pub fn has_goody(&self, plot: PlotId) -> bool {
         self.villages.contains(plot.index())
+    }
+    pub fn has_meteor(&self, plot: PlotId) -> bool {
+        self.has_goody(plot) && self.meteor_sites.contains(&plot)
+    }
+    pub fn has_village(&self, plot: PlotId) -> bool {
+        self.has_goody(plot) && !self.has_meteor(plot)
     }
 
     #[inline]

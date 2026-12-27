@@ -11,6 +11,7 @@ pub struct UnitGrants {
     pub training: TrainingFlags,
     pub stored_promotions: u8,
     pub deferred_charges: u8,
+    pub ignore_resource_maintenance: bool,
 }
 impl GameState {
     #[inline]

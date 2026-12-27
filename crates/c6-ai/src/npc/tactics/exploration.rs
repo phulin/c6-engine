@@ -27,7 +27,7 @@ fn outlook(v: &PlayerView<'_>, unit: UnitId, p: PlotId) -> Outlook {
             result.new += 1;
         }
     });
-    if v.is_visible_village(p) {
+    if v.is_visible_goody(p) {
         // The hut shortcut is only an objective for major players.
         result.new = 0;
         result.road = false;

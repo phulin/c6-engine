@@ -188,7 +188,7 @@ impl Targets {
         let p = e.plot;
         !self.traders.contains(&p)
             && !v.is_visible_camp(p)
-            && !v.is_visible_village(p)
+            && !v.is_visible_goody(p)
             && self
                 .foreign_primary
                 .iter()

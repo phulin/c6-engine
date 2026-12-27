@@ -400,3 +400,46 @@ pub(crate) fn grant_founding(
         record_training(r, w, owner, kind);
     }
 }
+
+/// The meteor modifier grants a unit of the best available promotion
+/// class in the selected city. This bypasses temporary resource shortages
+/// and production costs, and attaches the fuel exemption to the new ID.
+pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+    let s = world.state();
+    let Some(city) = s.cities().get(city_id) else {
+        return;
+    };
+    let Some(owner) = s.players().get(city.owner) else {
+        return;
+    };
+    let eligible = rules.units.iter().filter(|def| {
+        def.promotion_class == c6_rules::UnitClass::HeavyCavalry
+            && trainable_unit_type(rules, owner, def.kind)
+    });
+    let strength = |u: &c6_rules::UnitDef| u.melee.max(u.ranged);
+    // First definition wins equal strengths. With no researched candidate
+    // the effect explicitly falls back to the weakest ever-trainable one.
+    let Some(def) = eligible
+        .clone()
+        .filter(|d| {
+            d.prereq_tech.is_none_or(|k| owner.has_tech(k))
+                && d.prereq_civic.is_none_or(|k| owner.has_civic(k))
+        })
+        .min_by_key(|d| std::cmp::Reverse(strength(d)))
+        .or_else(|| eligible.min_by_key(|d| strength(d)))
+    else {
+        return;
+    };
+    let plot = super::super::placement::military_origin(rules, s, city, def);
+    if let Some(unit) = grant_at_origin(
+        rules,
+        world,
+        None,
+        city_id,
+        def.kind,
+        Deployment::Checked(plot),
+        c6_rules::MilitaryFormation::Single,
+    ) {
+        world.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
+    }
+}

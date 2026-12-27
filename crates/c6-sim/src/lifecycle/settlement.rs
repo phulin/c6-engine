@@ -42,6 +42,7 @@ pub(super) fn site(
         )
     };
     if !terrain.is_passable_land()
+        || feature.fire_affected()
         || matches!(feature, Feature::Ice | Feature::Oasis)
         || occupied
         || b.natural_wonder(plot).is_some()

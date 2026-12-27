@@ -33,6 +33,7 @@ fn military_upkeep(
         let def = rules.unit(unit.kind);
         if let Some(res) = def.prereq_resource
             && def.resource_upkeep > 0
+            && !world.state().unit_grants(id).ignore_resource_maintenance
         {
             demand[res.index()] += def.resource_upkeep as i32;
         }

@@ -127,7 +127,7 @@ fn raidable_tile(
     {
         return None;
     }
-    if b.has_camp(plot) || b.has_village(plot) {
+    if b.has_camp(plot) || b.has_goody(plot) {
         (!b.is_improvement_pillaged(plot)).then_some(Target::Site)
     } else {
         actions::prepare_plunder(r, s, player, unit, plot, cost)

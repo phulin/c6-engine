@@ -288,6 +288,10 @@ fn units(
                 return None;
             }
             let def = r.unit(u.kind);
+            // Both KillCivilian and DamageUnit use the primary map layer.
+            if !def.on_primary_layer() {
+                return None;
+            }
             let civilian = def.formation == FormationClass::Civilian;
             let hit = if civilians {
                 civilian && !def.great_person

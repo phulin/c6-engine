@@ -158,7 +158,9 @@ fn category_weight_rounds_once_and_invalid_subtypes_do_not_dilute_draws() {
     assert_eq!(weights(w.state(), id)[6], 100);
     w.player_mut(MINOR).unwrap().set_alive(false);
     assert_eq!(weights(w.state(), id)[6], 60);
-    let weights: Vec<_> = (0..12).map(|n| Category::Gold.weight(n)).collect();
+    let weights: Vec<_> = (0..12)
+        .map(|n| Category::Gold.weight(n, c6_rules::Content::default()))
+        .collect();
     assert_eq!(weights, [700, 350, 175, 88, 44, 22, 11, 5, 3, 1, 1, 1]);
 }
 
@@ -172,16 +174,16 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
     p.set_human_difficulty(Some(Difficulty::Prince));
     p.village_history_mut().record(Category::Culture);
     let balance = p.gold;
-    // At turn one Culture has 350 weight, followed by Gold, Military,
-    // Science and Survivors at 700 each. Gold offers only the small grant.
+    // At turn one Culture has 400 weight, followed by Gold, Military,
+    // Science and Survivors at 800 each. Gold offers only the small grant.
     let mut rng = (0..)
         .map(StockRng::from_seed)
-        .find(|rng| (350..700).contains(&rng.clone().below(3150)))
+        .find(|rng| (400..800).contains(&rng.clone().below(3600)))
         .unwrap();
     crate::progression::research::initialize(stock_rules().0, &mut w);
     crate::progression::great_people::initialize(stock_rules().0, &mut w);
     *w.gameplay_rng() = rng;
-    rng.below(3150);
+    rng.below(3600);
     rng.below(55);
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let report = sim
@@ -290,7 +292,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 .map(StockRng::from_seed)
                 .find(|rng| {
                     let mut test = *rng;
-                    test.below(4900) / 700 == group as u32
+                    test.below(5600) / 800 == group as u32
                         && (low..low + weight).contains(&test.below(100))
                         // Keep exercising first-in-the-world Classical era score
                         // by targeting Iron Working on the free technology roll.
@@ -299,12 +301,12 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                 .unwrap();
             low += weight;
             *w.gameplay_rng() = rng;
-            rng.below(4900);
+            rng.below(5600);
             rng.below(100);
             assert!(enter(r, &mut w, HUT, id));
             assert!(!s.board().has_village(HUT));
             let p = s.players().get(ACTOR).unwrap();
-            assert_eq!(p.village_history.count(Category::ALL[group]), 1);
+            assert_eq!(p.village_history.count(Category::TRIBAL[group]), 1);
             assert_eq!(
                 p.ages.era_score,
                 // The free tech draw wins the first Classical technology worldwide.
@@ -541,11 +543,11 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
             .map(StockRng::from_seed)
             .find(|rng| {
                 let mut roll = *rng;
-                roll.below(3500) / 700 == index
+                roll.below(4000) / 800 == index
             })
             .unwrap();
         *w.gameplay_rng() = rng;
-        rng.below(3500);
+        rng.below(4000);
         rng.below(subweight);
         crate::world::activate_annexed_plot(r, &mut w, HUT);
         crate::world::activate_annexed_plot(r, &mut w, HUT);
@@ -565,4 +567,71 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         );
         assert_eq!(s.units().get(id).unwrap().xp, 0);
     }
+}
+
+#[test]
+fn meteor_uses_best_researched_heavy_cavalry_without_oil_or_village_score() {
+    let (r, ids) = stock_rules();
+    let (mut s, unit) = setup(ids.scout, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let tank = r
+        .units
+        .iter()
+        .find(|d| d.promotion_class == UnitClass::HeavyCavalry && d.resource_upkeep > 0)
+        .unwrap();
+    let mut p = w.player_mut(ACTOR).unwrap();
+    let initial_score = p.ages.era_score;
+    p.insert_tech(tank.prereq_tech.unwrap());
+    p.set_human_difficulty(Some(Difficulty::Prince));
+    w.place_meteor(HUT);
+    w.move_unit(unit, HUT);
+    let mut draw = *w.gameplay_rng();
+    draw.below(800);
+    draw.below(100);
+    assert!(crate::world::activate_site(r, &mut w, HUT, Some(unit)));
+    assert!(!crate::world::activate_site(r, &mut w, HUT, Some(unit)));
+    assert_eq!(draw, *w.gameplay_rng());
+    let player = w.state().players().get(ACTOR).unwrap();
+    assert_eq!(player.village_history.count(Category::Meteor), 1);
+    // The first Oil unit awards its own two points (player and world first).
+    // The meteor site contributes no village moment.
+    assert!(
+        w.state()
+            .history()
+            .contains(&(ACTOR, c6_state::MomentKey::StrategicUnit(ids.oil)))
+    );
+    assert_eq!(player.ages.era_score, initial_score + 2);
+    assert_eq!(w.state().units().get(unit).unwrap().xp, 5);
+    let (id, _) = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == tank.kind)
+        .unwrap();
+    assert!(w.state().unit_grants(id).ignore_resource_maintenance);
+    w.player_mut(ACTOR).unwrap().strategic_stock_mut()[ids.oil.index()] = 2;
+    crate::economy::power::settle(r, &mut w, ACTOR);
+    assert_eq!(
+        w.state().players().get(ACTOR).unwrap().strategic_stock[ids.oil.index()],
+        2
+    );
+}
+#[test]
+fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
+    let (r, ids) = stock_rules();
+    let (mut s, _) = setup(ids.scout, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = w.state().players().get(ACTOR).unwrap().cities[0];
+    w.place_meteor(HUT);
+    w.transfer_territory(city, HUT);
+    crate::world::activate_annexed_plot(r, &mut w, HUT);
+    assert!(!w.state().board().has_goody(HUT));
+    assert!(
+        w.state()
+            .units()
+            .iter()
+            .any(|(_, u)| u.kind == ids.heavy_chariot && u.owner == ACTOR)
+    );
 }

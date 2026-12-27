@@ -4,7 +4,7 @@ use super::*;
 use c6_sim::combat::occupation::Action;
 
 pub(super) fn exposed(v: &PlayerView<'_>, targets: &Targets, plot: PlotId, action: Action) -> bool {
-    if v.is_visible_camp(plot) || v.is_visible_village(plot) {
+    if v.is_visible_camp(plot) || v.is_visible_goody(plot) {
         return false;
     }
     match v.visible_target(AttackMode::Melee, plot) {

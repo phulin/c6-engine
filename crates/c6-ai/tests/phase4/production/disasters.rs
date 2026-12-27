@@ -104,8 +104,8 @@ fn named_river_rolls_before_fertility_and_before_the_no_event_interval() {
         sim.state().climate().disasters.river(1).unwrap().floods,
         [1, 0, 0]
     );
-    // The second draw has 20+19+13 points for floods and 31 for weather.
-    assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) == 83), None);
+    // The second draw has 20+19+13 points for floods plus 31 for weather and 6 for fires and meteor showers.
+    assert_eq!(roll_round(&mut sim, |rng| rng.below(2000) == 89), None);
     assert_eq!(sim.state().climate().disasters.history.len(), 1);
 }
 
@@ -414,4 +414,93 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
         [0, 1, 0]
     );
     assert!(d.fertility_added > 0);
+}
+
+#[test]
+fn forest_fire_hits_primary_layer_and_only_reports_visible_ignition() {
+    let (_, ids) = stock_rules();
+    let (mut sim, (warrior, builder, missionary)) = prepared(|w, _| {
+        w.set_feature(plot(3), Feature::Woods);
+        w.set_improvement(plot(3), ids.farm);
+        (
+            spawn(w, A, ids.warrior, 3),
+            spawn(w, A, ids.builder, 3),
+            spawn(w, A, ids.missionary, 3),
+        )
+    });
+    let e = roll_round(&mut sim, |rng| (35..37).contains(&rng.below(2000))).unwrap();
+    assert_eq!(
+        (e.source, e.plot, e.end_turn, e.spread),
+        (Source::ForestFire, plot(3), 11, false)
+    );
+    assert_eq!(sim.state().board().feature(plot(3)), Feature::BurningWoods);
+    assert!(sim.state().board().is_improvement_pillaged(plot(3)));
+    assert!(sim.state().units().get(builder).is_none());
+    assert!(sim.state().units().get(warrior).is_none_or(|u| u.hp <= 50));
+    assert_eq!(sim.state().units().get(missionary).unwrap().hp, 100);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .fire_started(plot(3)),
+        Some(2)
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .fire_started(plot(3)),
+        None
+    );
+}
+
+#[test]
+fn meteor_on_unowned_soil_is_visible_and_claimed_on_move_after_reload() {
+    let (_, ids) = stock_rules();
+    let target = plot(4);
+    let (mut sim, unit) = prepared(|w, _| {
+        for i in 0..192 {
+            let q = PlotId::new(i);
+            if q != target && w.state().board().owner(q).is_none() {
+                w.set_terrain(q, Terrain::Tundra, false)
+            }
+        }
+        spawn(w, A, ids.scout, 3)
+    });
+    let e = roll_round(&mut sim, |rng| (31..33).contains(&rng.below(2000))).unwrap();
+    assert_eq!((e.source, e.plot), (Source::MeteorShower, target));
+    let saved = serde_json::to_vec(sim.state()).unwrap();
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap())
+        .with_runtime_verification(true);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.is_visible_meteor(target) && view.is_visible_goody(target));
+    assert!(!view.is_visible_village(target));
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .is_visible_meteor(target)
+    );
+    let result = sim
+        .execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: target }),
+        )
+        .unwrap();
+    assert!(
+        result
+            .events
+            .iter()
+            .any(|e| matches!(e,GameEvent::MeteorClaimed{player:A,plot}if *plot==target))
+    );
+    assert!(
+        !result
+            .events
+            .iter()
+            .any(|e| matches!(e, GameEvent::VillageClaimed { .. }))
+    );
+    assert!(!sim.state().board().has_goody(target));
+    assert!(
+        sim.state()
+            .units()
+            .iter()
+            .any(|(_, u)| u.kind == ids.heavy_chariot && u.owner == A)
+    );
 }

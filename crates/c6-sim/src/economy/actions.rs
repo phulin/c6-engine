@@ -190,6 +190,8 @@ pub fn apply_upgrade(
     // XP2 feeds the whole part of the old multiplier to a percent
     // adjustment on the fresh unit. Permanent abilities reapply separately.
     let source = world.state().units().get(plan.unit).unwrap();
+    // IgnoreResourceMaintenance belongs to the created unit, not an ability.
+    grants.ignore_resource_maintenance = false;
     grants.experience_percent =
         crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
     let base = world.state().flight(plan.unit).map(|flight| flight.base);
@@ -564,7 +566,7 @@ pub fn harvest_at(
         BuilderAction::RemoveFeature | BuilderAction::HarvestResource
     ) || b.owner(plot) != Some(actor)
         || b.improvement(plot).is_some()
-        || b.has_village(plot)
+        || b.has_goody(plot)
         || b.has_camp(plot)
     {
         return Err("requires a clear owned site");
@@ -668,7 +670,7 @@ pub fn prepare_builder_action(
     {
         return Err("requires a civilian builder");
     }
-    if b.improvement(plot).is_some() || b.has_village(plot) || b.has_camp(plot) {
+    if b.improvement(plot).is_some() || b.has_goody(plot) || b.has_camp(plot) {
         return Err("remove improvement first");
     }
     if action == BuilderAction::PlantForest {

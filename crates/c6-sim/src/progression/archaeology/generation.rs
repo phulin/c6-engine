@@ -93,7 +93,7 @@ impl Selection<'_> {
             || b.has_structure(plot)
             || b.improvement(plot).is_some()
             || b.has_camp(plot)
-            || b.has_village(plot)
+            || b.has_goody(plot)
             || b.natural_wonder(plot).is_some()
             || b.resource(plot).is_some()
             || if self.water {

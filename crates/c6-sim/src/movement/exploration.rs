@@ -67,7 +67,7 @@ pub fn can_automate_explore(
     let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
         return false;
     };
-    destination(r, s, rt, u, &[]).is_some_and(|p| !s.board().has_village(p))
+    destination(r, s, rt, u, &[]).is_some_and(|p| !s.board().has_goody(p))
 }
 
 pub(crate) fn destination(
@@ -132,7 +132,7 @@ pub(crate) fn destination(
         {
             continue;
         }
-        if b.has_village(p) {
+        if b.has_goody(p) {
             return Some(p);
         }
         let (mut fresh, mut unseen, mut road) = (0, 0, false);

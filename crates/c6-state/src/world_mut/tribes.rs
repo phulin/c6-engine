@@ -51,14 +51,21 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn place_meteor(&mut self, plot: PlotId) {
+        self.place_village(plot);
+        self.state.board.meteor_sites.push(plot);
+    }
+
     pub fn place_village(&mut self, plot: PlotId) {
+        self.state.board.meteor_sites.retain(|&p| p != plot);
         self.state.board.villages.insert(plot.index());
         self.state.board.clear_improvement(plot);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
-    pub fn take_village(&mut self, plot: PlotId) -> bool {
+    pub fn take_goody(&mut self, plot: PlotId) -> bool {
         if self.state.board.villages.remove(plot.index()) {
+            self.state.board.meteor_sites.retain(|&p| p != plot);
             self.state.board.clear_improvement(plot);
             self.deltas.push(Delta::PlotChanged { plot });
             true
@@ -69,6 +76,10 @@ impl WorldMut<'_> {
 
     pub fn report_camp_cleared(&mut self, player: PlayerId, plot: PlotId) {
         self.deltas.push(Delta::CampCleared { player, plot });
+    }
+
+    pub fn report_meteor_claimed(&mut self, player: PlayerId, plot: PlotId) {
+        self.deltas.push(Delta::MeteorClaimed { player, plot });
     }
 
     pub fn report_village_claimed(&mut self, player: PlayerId, plot: PlotId) {

@@ -66,7 +66,7 @@ pub(crate) fn activate_site(
 ) -> bool {
     let board = world.state().board();
     let camp = board.has_camp(plot);
-    if !camp && !board.has_village(plot) {
+    if !camp && !board.has_goody(plot) {
         return false;
     }
     let owner = if let Some(id) = unit {
@@ -84,6 +84,9 @@ pub(crate) fn activate_site(
             return false;
         }
         world.report_camp_cleared(owner, plot);
+    } else if board.has_meteor(plot) {
+        let trigger = unit.and_then(|id| world.state().units().get(id).copied());
+        return crate::movement::villages::meteor(rules, world, plot, owner, trigger);
     } else {
         let claimed = match unit {
             None => crate::movement::villages::annex(rules, world, plot, owner),

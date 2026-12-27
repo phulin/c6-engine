@@ -35,6 +35,9 @@ pub enum Source {
     SeaLevel,
     NuclearAccident,
     Eyjafjallajokull,
+    MeteorShower,
+    RainforestFire,
+    ForestFire,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -158,7 +161,9 @@ pub enum Effect {
 impl Source {
     /// XP2 rolls MinHP + Rand(MaxHP - MinHP).
     pub fn damage_span(self) -> u32 {
-        if self == Self::NuclearAccident {
+        if matches!(self, Self::RainforestFire | Self::ForestFire) {
+            51
+        } else if self == Self::NuclearAccident {
             30
         } else {
             20
@@ -192,5 +197,46 @@ pub fn accident_damage(severity: Severity) -> &'static [(Effect, u32)] {
             (Civilians, 100),
         ],
         Severity::Phase(_) => &[],
+    }
+}
+
+/// Ordinary, non-triggered additions from the Maya and Gran Colombia pack.
+/// Registration order controls the single shared event roll.
+pub const ONE_OFFS: [Source; 3] = [MeteorShower, RainforestFire, ForestFire];
+
+impl Source {
+    pub fn one_off_weight(self, intensity: Intensity, plots: u32, temperature: f32) -> u32 {
+        let base = [30, 40, 60, 100, 150][intensity as usize] * plots / (84 * 54);
+        match self {
+            MeteorShower => base,
+            ForestFire | RainforestFire => {
+                base.saturating_add_signed(((base * 50) as f32 * temperature) as i32 / 100)
+            }
+            _ => 0,
+        }
+    }
+    pub fn ignition(self, feature: crate::Feature) -> bool {
+        matches!(
+            (self, feature),
+            (ForestFire, crate::Feature::Woods) | (RainforestFire, crate::Feature::Rainforest)
+        )
+    }
+    pub fn succession(self, age: u32) -> Option<(crate::Feature, c6_core::Yields)> {
+        use crate::Feature::{
+            BurningRainforest, BurningWoods, BurntRainforest, BurntWoods, Rainforest, Woods,
+        };
+        let feature = match (self, age) {
+            (ForestFire, 0) => BurningWoods,
+            (RainforestFire, 0) => BurningRainforest,
+            (ForestFire, 2) => BurntWoods,
+            (RainforestFire, 2) => BurntRainforest,
+            (ForestFire, 6) => Woods,
+            (RainforestFire, 6) => Rainforest,
+            _ => return None,
+        };
+        Some((
+            feature,
+            c6_core::Yields::whole(i32::from(age == 2), i32::from(age == 6), 0, 0, 0, 0),
+        ))
     }
 }

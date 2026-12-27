@@ -24,7 +24,7 @@ fn terrain_mask(terrains: &[Terrain]) -> u8 {
 }
 
 pub fn build_stock_rules() -> (Arc<CompiledRules>, StockIds) {
-    build_stock_rules_with_content(Content { ethiopia: true })
+    build_stock_rules_with_content(Content::INSTALLED)
 }
 
 pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, StockIds) {

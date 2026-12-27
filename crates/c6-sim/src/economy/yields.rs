@@ -73,7 +73,7 @@ fn tile<const NATURAL: bool>(
         y += b.feature(plot).yields_on(b.terrain(plot));
     }
     let mut appeal = None;
-    let unimproved = b.improvement(plot).is_none() && !b.has_camp(plot) && !b.has_village(plot);
+    let unimproved = b.improvement(plot).is_none() && !b.has_camp(plot) && !b.has_goody(plot);
     let disasters = &state.climate().disasters;
     y += disasters.fertility(plot);
     // Great Bath counts all historical floods of the plot's river, including

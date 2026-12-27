@@ -2,6 +2,7 @@
 mod accidents;
 mod damage;
 mod events;
+mod one_off;
 mod weather;
 use crate::economy::queue::prioritize_repair;
 use c6_core::{DistrictId, PlotId};

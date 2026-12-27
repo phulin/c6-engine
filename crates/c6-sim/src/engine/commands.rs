@@ -305,6 +305,10 @@ pub enum GameEvent {
     ExtendedPlay {
         player: PlayerId,
     },
+    MeteorClaimed {
+        player: PlayerId,
+        plot: PlotId,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

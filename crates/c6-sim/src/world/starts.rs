@@ -258,7 +258,7 @@ pub(super) fn villages(w: &mut WorldMut<'_>, starts: &[PlotId]) {
             {
                 continue;
             }
-            if offsets(b, p, 3, 2).any(|(q, d)| d <= 3 && b.has_village(q))
+            if offsets(b, p, 3, 2).any(|(q, d)| d <= 3 && b.has_goody(q))
                 || offsets(b, p, 3, 3).any(|(q, d)| d <= 4 && starts.contains(&q))
             {
                 continue;

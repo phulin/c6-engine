@@ -134,6 +134,9 @@ pub fn projected_improvement_site(
     if b.natural_wonder(plot).is_some() {
         return Err("natural wonder");
     }
+    if feature.fire_affected() {
+        return Err("feature recovering from fire");
+    }
     if b.is_flooded(plot) || feature == c6_rules::Feature::Ice {
         return Err("flooded or frozen plot");
     }
@@ -208,7 +211,7 @@ pub fn projected_improvement_site(
         || b.has_structure(plot)
         || (b.improvement(plot).is_some() && clearing != Some(RemoveImprovement))
         || b.has_camp(plot)
-        || b.has_village(plot)
+        || b.has_goody(plot)
     {
         return Err("plot already has improvement or district");
     }

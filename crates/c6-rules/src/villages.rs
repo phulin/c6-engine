@@ -14,10 +14,11 @@ pub enum Category {
     Science,
     Survivors,
     Diplomacy,
+    Meteor,
 }
 
 impl Category {
-    pub const ALL: [Self; 7] = [
+    pub const TRIBAL: [Self; 7] = [
         Self::Culture,
         Self::Gold,
         Self::Faith,
@@ -27,10 +28,12 @@ impl Category {
         Self::Diplomacy,
     ];
 
-    /// Seven equally weighted categories. Halve in Q8, rounding once at
+    pub const COUNT: usize = Self::Meteor as usize + 1;
+    /// The initial multiplier counts every installed definition before
+    /// filtering by improvement type. Halve in Q8, rounding once at
     /// the end. At ten previous awards the floor of one is permanent.
-    pub fn weight(self, previous: u32) -> u32 {
-        let initial = Self::ALL.len() as u32 * 100;
+    pub fn weight(self, previous: u32, content: crate::Content) -> u32 {
+        let initial = (Self::TRIBAL.len() as u32 + u32::from(content.maya_gran_colombia)) * 100;
         ((((initial << 8) >> previous.min(10)) + 128) >> 8).max(1)
     }
 }
@@ -81,7 +84,7 @@ pub struct Choice {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Villages {
-    pub choices: [Vec<Choice>; Category::ALL.len()],
+    pub choices: [Vec<Choice>; Category::TRIBAL.len()],
     pub strategics: [ResourceKind; 7],
     pub recon_experience: u16,
 }

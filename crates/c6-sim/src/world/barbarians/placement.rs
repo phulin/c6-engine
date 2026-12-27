@@ -30,7 +30,7 @@ fn score(s: &GameState, p: PlotId, human_min: u32) -> Option<u32> {
         || b.owner(p).is_some()
         || b.has_structure(p)
         || b.improvement(p).is_some()
-        || b.has_village(p)
+        || b.has_goody(p)
         || b.natural_wonder(p).is_some()
         || b.resource(p).is_some()
         || s.in_park(p)

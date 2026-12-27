@@ -69,7 +69,7 @@ fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
             }
             if b.has_camp(p) {
                 cost += 100
-            } else if b.has_village(p) || b.improvement(p).is_some() {
+            } else if b.has_goody(p) || b.improvement(p).is_some() {
                 cost -= 5
             }
             if b.natural_wonder(p).is_some() {

@@ -204,9 +204,9 @@ pub struct TourismProgress {
     pub dominant_over: BitMask64,
 }
 
-/// Successful tribal village draws, independent of rewards that could be applied.
+/// Successful village and meteor draws, independent of rewards that could be applied.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VillageHistory([u32; c6_rules::villages::Category::ALL.len()]);
+pub struct VillageHistory([u32; c6_rules::villages::Category::COUNT]);
 
 impl VillageHistory {
     pub fn count(&self, category: c6_rules::villages::Category) -> u32 {

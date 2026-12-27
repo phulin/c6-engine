@@ -11,7 +11,7 @@ pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
     (!matches!(b.feature(plot), Feature::None | Feature::Lake) || b.natural_wonder(plot).is_some())
         && b.improvement(plot).is_none()
         && !b.has_camp(plot)
-        && !b.has_village(plot)
+        && !b.has_goody(plot)
         && b.city_owner(plot)
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| {
@@ -92,6 +92,7 @@ pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
         }
         total += match b.feature(n) {
             Feature::Woods | Feature::Oasis => 1,
+            f if f.fire_affected() => -1,
             Feature::Rainforest | Feature::Marsh | Feature::Floodplains => -1,
             _ => 0,
         };

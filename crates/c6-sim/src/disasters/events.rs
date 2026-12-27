@@ -167,6 +167,7 @@ pub(crate) fn advance(
     events: &mut Vec<GameEvent>,
 ) {
     super::weather::resume(r, w, events);
+    super::one_off::resume(r, w, events);
     discover(w);
     let turns = expected_turns(w.state());
     activity(w, turns);
@@ -178,9 +179,11 @@ pub(crate) fn advance(
     let choices = candidates(r, w.state());
     let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
     let accidents = accidents::candidates(w.state());
+    let one_off = super::one_off::candidates(r, w.state());
     let weight = choices.iter().map(|x| x.weight).sum::<u32>()
         + weather.iter().map(|x| x.1).sum::<u32>()
-        + accidents.iter().map(|x| x.weight).sum::<u32>();
+        + accidents.iter().map(|x| x.weight).sum::<u32>()
+        + one_off.iter().map(|x| x.1).sum::<u32>();
     let mut ticket = roll(w, weight.max(turns.saturating_mul(10)));
     for choice in choices {
         if ticket < choice.weight {
@@ -209,6 +212,13 @@ pub(crate) fn advance(
     for (event, weight) in weather {
         if ticket < weight {
             super::weather::start(r, w, event, events);
+            return;
+        }
+        ticket -= weight;
+    }
+    for (source, weight) in one_off {
+        if ticket < weight {
+            super::one_off::start(r, w, source, events);
             return;
         }
         ticket -= weight;

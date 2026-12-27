@@ -13,6 +13,8 @@ pub struct Disasters {
     pub reactors: Vec<Reactor>,
     pub storms: Vec<Storm>,
     pub droughts: Vec<Drought>,
+    /// In activation order, referencing the original event in history.
+    pub active_fires: Vec<usize>,
     pub(crate) fertility: Vec<(PlotId, Yields)>,
 }
 
@@ -45,6 +47,7 @@ pub struct Occurrence {
     pub plot: PlotId,
     pub river: Option<u32>,
     pub mitigated: bool,
+    pub spread: bool,
     /// XP2 counts successful structural damage applications, not unique plots.
     pub tiles_damaged: u32,
     pub fertility_added: i32,
@@ -64,6 +67,7 @@ impl Occurrence {
             plot,
             river: None,
             mitigated: false,
+            spread: false,
             tiles_damaged: 0,
             fertility_added: 0,
             population_lost: 0,

@@ -152,6 +152,10 @@ pub enum Delta {
         player: PlayerId,
         plot: PlotId,
     },
+    MeteorClaimed {
+        player: PlayerId,
+        plot: PlotId,
+    },
     VillageClaimed {
         player: PlayerId,
         plot: PlotId,
@@ -210,9 +214,9 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::CampCleared { .. } | Delta::VillageClaimed { .. } => {
-                self.dirty.set(DirtyMask::SITE_REWARD)
-            }
+            Delta::MeteorClaimed { .. }
+            | Delta::CampCleared { .. }
+            | Delta::VillageClaimed { .. } => self.dirty.set(DirtyMask::SITE_REWARD),
             Delta::OrderChanged { .. }
             | Delta::ArchaeologyChanged
             | Delta::CaptureDecisionChanged { .. }
