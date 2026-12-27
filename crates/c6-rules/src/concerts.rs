@@ -58,3 +58,46 @@ impl ConcertEffect {
         })
     }
 }
+
+/// Unit_RockbandResults_XP2 in draw order. The two highest results
+/// increase both band level and promotion experience, with separate caps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConcertResult {
+    pub stars: u8,
+    pub threshold: i32,
+    pub tourism_percent: i32,
+    pub album_sales: i32,
+    pub advances: bool,
+    pub retires: bool,
+}
+
+impl ConcertResult {
+    pub const MAX_LEVEL: i32 = 4;
+    pub const MAX_PROMOTIONS: u8 = 4; // including the initial unit level
+    pub const STOCK: [Self; 6] = [
+        Self::row(6, 17, 200, 200, true, false),
+        Self::row(5, 15, 0, 150, true, false),
+        Self::row(4, 13, 150, 100, false, false),
+        Self::row(3, 11, -25, 50, false, false),
+        Self::row(2, 9, 100, 0, false, true),
+        Self::row(1, 7, -25, 0, false, true),
+    ];
+
+    const fn row(
+        stars: u8,
+        threshold: i32,
+        tourism_percent: i32,
+        album_sales: i32,
+        advances: bool,
+        retires: bool,
+    ) -> Self {
+        Self {
+            stars,
+            threshold,
+            tourism_percent,
+            album_sales,
+            advances,
+            retires,
+        }
+    }
+}

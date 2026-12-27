@@ -409,7 +409,7 @@ pub(super) fn initial(r: &CompiledRules, s: &GameState, u: &Unit, member: &Membe
 
 /// Direct placement checks the terrain and foreign defenders. Only the
 /// alternative search additionally excludes same-class friendly occupants.
-pub(super) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
+pub(crate) fn valid_at(r: &CompiledRules, s: &GameState, u: &Unit, p: PlotId) -> bool {
     let b = s.board();
     if !(b.is_passable_land(p) || b.is_navigable_water(p)) {
         return false;

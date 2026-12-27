@@ -566,27 +566,49 @@ pub(crate) fn relic_slot(
     origin: c6_core::PlotId,
 ) -> Option<Slot> {
     let mut nearest = None;
-    let mut best = u32::MAX;
+    // GetNearestRelicSlot scans the static object-to-building collection
+    // in database order, then cities, then the first vacancy. The general
+    // ReceiveGreatWork path instead uses the city's collection order.
+    let mut best = (u32::MAX, u16::MAX);
     for &id in &state.players().get(owner)?.cities {
         let city = state.cities().get(id)?;
-        for slot in city_slots(rules, state, city) {
-            if !collection(rules, slot.venue).accepts(slot.index, WorkKind::Relic, None)
-                || at(state, slot).is_some()
-            {
+        for venue in venues(rules, state, city) {
+            let (order, slots) = match venue {
+                Venue::Building(k) => {
+                    let b = rules.building(k);
+                    (b.collection_index, b.work_slots)
+                }
+                Venue::Wonder(k) => {
+                    let b = rules.wonder(k);
+                    (b.collection_index, b.work_slots)
+                }
+            };
+            // Extra Bank slots from a Great Merchant do not register the
+            // Bank in the relic object's building collection.
+            if !(0..slots).any(|i| collection(rules, venue).accepts(i, WorkKind::Relic, None)) {
                 continue;
             }
-            let plot = match slot.venue {
-                Venue::Building(kind) => {
-                    let building = rules.building(kind);
+            let Some(slot) = (0..capacity(rules, city, venue))
+                .map(|index| Slot {
+                    city: id,
+                    venue,
+                    index,
+                })
+                .find(|&slot| at(state, slot).is_none())
+            else {
+                continue;
+            };
+            let plot = match venue {
+                Venue::Building(kind) => city.building_plot(kind).unwrap_or_else(|| {
+                    let required = rules.building(kind).district;
                     city.districts
                         .iter()
                         .filter_map(|&d| state.districts().get(d))
                         .find(|d| {
-                            d.kind == building.district
-                                || rules.district(d.kind).replaces == Some(building.district)
+                            d.kind == required || rules.district(d.kind).replaces == Some(required)
                         })
                         .map_or(city.plot, |d| d.plot)
-                }
+                }),
                 Venue::Wonder(kind) => {
                     let Some(&plot) = city
                         .territory
@@ -598,9 +620,9 @@ pub(crate) fn relic_slot(
                     plot
                 }
             };
-            let distance = state.board().geometry().distance(origin, plot);
-            if distance < best {
-                best = distance;
+            let rank = (state.board().geometry().distance(origin, plot), order);
+            if rank < best {
+                best = rank;
                 nearest = Some(slot);
             }
         }

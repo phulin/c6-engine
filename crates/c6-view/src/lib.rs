@@ -416,6 +416,11 @@ impl<'a> PlayerView<'a> {
             })
     }
 
+    /// Revealed eligible venues, independent of movement remaining.
+    pub fn iter_concert_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
+        progression::concerts::activation_plots(self.rules, self.state, self.actor, unit)
+    }
+
     pub fn concert(&self, unit: UnitId) -> Option<progression::concerts::Concert> {
         progression::concerts::prepare(self.rules, self.state, self.actor, unit)
     }

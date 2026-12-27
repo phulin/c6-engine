@@ -2,7 +2,7 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{GameEvent, modifiers};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
-use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, UnitClass, Venue};
+use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
 use c6_state::{GameState, PlayerKind, Unit, WorldMut};
 
 #[derive(Clone, Copy, Debug)]
@@ -12,10 +12,35 @@ pub struct Concert {
     target: PlayerId,
     city: CityId,
     plot: PlotId,
-    sales: i32,
+    pub sales: i32,
+    pub effective_level: i32,
+    peace_percent: i32,
     pub base_tourism: i32,
     /// Counts of 3d6 outcomes in descending order of stars.
     pub weights: [u32; 6],
+}
+
+impl Concert {
+    /// The tooltip computes Q8 survival against all 216 possible rolls.
+    /// The actual weighted draw excludes rolls below the last row.
+    pub fn retirement_percent(&self) -> u32 {
+        let survival: u32 = ConcertResult::STOCK
+            .iter()
+            .zip(self.weights)
+            .filter_map(|(row, weight)| (!row.retires).then_some(weight))
+            .sum();
+        (100 * 256 - (survival * 256 / 216) * 100) / 256
+    }
+
+    /// One-time award in draw order, after album sales and Flower Power.
+    pub fn tourism_by_result(&self) -> [i32; 6] {
+        ConcertResult::STOCK.map(|row| self.award(row))
+    }
+
+    fn award(&self, row: ConcertResult) -> i32 {
+        let amount = (100 + self.sales + row.tourism_percent) * self.base_tourism / 100;
+        amount * (100 + self.peace_percent) / 100
+    }
 }
 
 fn weights(level: i32) -> [u32; 6] {
@@ -24,7 +49,7 @@ fn weights(level: i32) -> [u32; 6] {
     ];
     let mut high = 19;
     std::array::from_fn(|i| {
-        let low = (17 - 2 * i as i32 - (level - 1)).clamp(8 - i as i32, high - 1);
+        let low = (ConcertResult::STOCK[i].threshold - (level - 1)).clamp(8 - i as i32, high - 1);
         let n = DICE[low as usize..high as usize].iter().sum();
         high = low;
         n
@@ -47,18 +72,43 @@ pub(crate) fn can_name(r: &CompiledRules, s: &GameState, actor: PlayerId, id: Un
 }
 
 pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> Option<Concert> {
-    let u = s.units().get(id)?;
-    let b = s.board();
+    let (u, band) = named_band(r, s, actor, id)?;
+    if u.movement.is_zero() {
+        return None;
+    }
     let plot = u.plot;
-    let target = b.owner(plot)?;
-    if u.owner != actor
-        || u.movement.is_zero()
-        || r.unit(u.kind).promotion_class != UnitClass::RockBand
-        || target == actor
-        || s.players().get(target)?.kind != PlayerKind::Major
-        || s.city_at_plot(plot).is_some()
-        || !(b.is_passable_land(plot) || b.is_navigable_water(plot))
+    let (city, target, base, level) = venue(r, s, u, band, plot)?;
+    let peace_percent = if s
+        .players()
+        .iter()
+        .any(|(id, p)| p.alive && p.kind == PlayerKind::Major && s.is_at_war(target, id))
     {
+        0
+    } else {
+        modifiers::unit_bonus(r, s, u, Channel::PeaceConcertPercent)
+    };
+    Some(Concert {
+        unit: id,
+        owner: actor,
+        target,
+        city,
+        plot,
+        peace_percent,
+        sales: band.sales + i32::from(s.players().get(actor)?.competition_rewards.band_sales),
+        base_tourism: base,
+        effective_level: level,
+        weights: weights(level),
+    })
+}
+
+fn named_band<'s>(
+    r: &CompiledRules,
+    s: &'s GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> Option<(&'s Unit, &'s c6_state::works::Band)> {
+    let u = s.units().get(id)?;
+    if u.owner != actor || r.unit(u.kind).promotion_class != UnitClass::RockBand {
         return None;
     }
     let band = s
@@ -67,8 +117,45 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
         .tourism
         .bands
         .iter()
-        .find(|band| band.unit == id)?;
-    if band.played.contains(&plot) {
+        .find(|b| b.unit == id)?;
+    Some((u, band))
+}
+
+/// GetActivationPlots tests revealed plots even after the band finishes
+/// its moves. It does not predict how many turns the trip would take.
+pub fn activation_plots<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> impl Iterator<Item = PlotId> + 'a {
+    named_band(r, s, actor, id)
+        .into_iter()
+        .flat_map(move |(u, band)| {
+            s.players()
+                .get(actor)
+                .unwrap()
+                .discovered
+                .iter_ones()
+                .map(|i| PlotId::new(i as u32))
+                .filter(move |&p| venue(r, s, u, band, p).is_some())
+        })
+}
+
+fn venue(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    band: &c6_state::works::Band,
+    plot: PlotId,
+) -> Option<(CityId, PlayerId, i32, i32)> {
+    let b = s.board();
+    let target = b.owner(plot)?;
+    if target == u.owner
+        || s.players().get(target)?.kind != PlayerKind::Major
+        || s.city_at_plot(plot).is_some()
+        || band.played.contains(&plot)
+    {
         return None;
     }
     let city = b.city_owner(plot)?;
@@ -82,7 +169,12 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
         venues[0] = def.venue;
         for i in c.buildings.iter_ones() {
             let building = &r.buildings[i];
-            if building.district == d.kind || Some(building.district) == def.replaces {
+            // A placed but unfinished building has no building bit. A
+            // pillaged one still contributes if another venue qualifies.
+            if c.building_plot(building.kind).map_or_else(
+                || building.district == d.kind || Some(building.district) == def.replaces,
+                |site| site == plot,
+            ) {
                 base += building.concert_tourism;
                 valid |= building.concert_tourism > 0 && !c.pillaged_buildings.contains(i);
             }
@@ -118,16 +210,10 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
             }
         }
     }
-    valid.then_some(Concert {
-        unit: id,
-        owner: actor,
-        target,
-        city,
-        plot,
-        sales: band.sales + i32::from(s.players().get(actor)?.competition_rewards.band_sales),
-        base_tourism: base,
-        weights: weights(level),
-    })
+    // Policy expulsion may strand a band when no alternate plot is
+    // available. Check placement independently of the previous move.
+    (valid && crate::movement::placement::valid_at(r, s, u, plot))
+        .then_some((city, target, base, level))
 }
 
 pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {
@@ -137,9 +223,8 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         target,
         city,
         plot,
-        sales,
-        base_tourism,
         weights,
+        ..
     } = plan;
     let mut roll = w.gameplay_rng().below(weights.iter().sum());
     let mut index = 0;
@@ -147,35 +232,21 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         roll -= weights[index];
         index += 1;
     }
-    gossip::notify(
-        w,
-        Gossip::Concert(city, 6 - index as u8),
-        target,
-        Some(owner),
-    );
-    let mut tourism = (100 + sales + [200, 0, 150, -25, 100, -25][index]) * base_tourism / 100;
+    let result = ConcertResult::STOCK[index];
+    let tourism = plan.award(result);
     let u = *w.state().units().get(unit).expect("validated concert");
-    let s = w.state();
-    if !s
-        .players()
-        .iter()
-        .any(|(id, p)| p.alive && p.kind == PlayerKind::Major && s.is_at_war(target, id))
-    {
-        tourism =
-            tourism * (100 + modifiers::unit_bonus(r, s, &u, Channel::PeaceConcertPercent)) / 100;
-    }
     super::culture::credit(w, owner, target, i64::from(tourism) * 256);
-    let retired = index >= 4;
+    let retired = result.retires;
     if let Some(mut p) = w.player_mut(owner)
         && let Some(b) = p.tourism_mut().bands.iter_mut().find(|b| b.unit == unit)
     {
-        b.sales += [200, 150, 100, 50, 0, 0][index];
+        b.sales += result.album_sales;
         b.played.push(plot);
-        if index < 2 {
-            b.level = (b.level + 1).min(4);
+        if result.advances {
+            b.level = (b.level + 1).min(ConcertResult::MAX_LEVEL);
         }
     }
-    if index < 2 && u.level < 3 {
+    if result.advances && u.level < ConcertResult::MAX_PROMOTIONS - 1 {
         super::choices::offer(r, w, unit);
     }
     for effect in effects(r, &u) {
@@ -222,6 +293,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
             }
         }
     }
+    gossip::notify(w, Gossip::Concert(city, result.stars), target, Some(owner));
     crate::progression::ages::record_with_rules(
         r,
         w,
@@ -233,13 +305,13 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
     } else {
         w.edit_unit(unit, |u| {
             u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
+            // FinishMoves alone preserves healing eligibility.
         });
     }
     GameEvent::ConcertPerformed {
         unit,
         plot,
-        stars: 6 - index as u8,
+        stars: result.stars,
         tourism,
         retired,
     }

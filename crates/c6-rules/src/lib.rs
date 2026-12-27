@@ -16,7 +16,7 @@ pub mod congress;
 pub use congress::CompetitionKind;
 pub mod defs;
 pub mod disasters;
-pub use concerts::{ConcertEffect, Venue};
+pub use concerts::{ConcertEffect, ConcertResult, Venue};
 mod espionage;
 pub use espionage::{Mission, SpyEffect};
 mod governors;

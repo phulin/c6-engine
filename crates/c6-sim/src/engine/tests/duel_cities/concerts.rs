@@ -1,0 +1,551 @@
+//! Stock Duel with late infrastructure staged around the two actual capitals.
+//! Orders and gameplay draws are replayed through the command boundary.
+use super::*;
+use crate::{
+    CityOrder, Command, CultureOrder, GameEvent, MovementOrder, UnitOrder,
+    progression::{concerts::*, culture::*, parks},
+};
+use c6_core::{PlotId, PromotionKind, StockRng, UnitId, UnitKind};
+use c6_rules::UnitClass;
+use c6_state::VictoryKind;
+
+fn band() -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|u| u.promotion_class == UnitClass::RockBand)
+        .unwrap()
+        .kind
+}
+fn promote(unit: UnitId, promotion: PromotionKind) -> Command {
+    Command::Unit(UnitOrder::PromoteUnit { unit, promotion })
+}
+fn promotion(key: &str) -> PromotionKind {
+    stock_rules()
+        .0
+        .promotions
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap()
+        .kind
+}
+fn card(w: &mut WorldMut<'_>, actor: PlayerId, key: &str) {
+    let policy = stock_rules()
+        .0
+        .policies
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap()
+        .kind;
+    w.player_mut(actor)
+        .unwrap()
+        .active_policies_mut()
+        .push(policy);
+}
+fn name(unit: UnitId) -> Command {
+    Command::Culture(CultureOrder::NameBand {
+        unit,
+        name: "Roads to Rome".into(),
+    })
+}
+fn play(unit: UnitId) -> Command {
+    Command::Culture(CultureOrder::PerformConcert { unit })
+}
+fn ready(mut s: GameState) -> Simulator {
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
+    Simulator::from_snapshot(s).with_runtime_verification(true)
+}
+fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+    let bytes = serde_json::to_vec(sim.state()).unwrap();
+    let mut copy = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap())
+        .with_runtime_verification(true);
+    let events = sim.execute(ROME, cmd.clone()).unwrap().events;
+    assert_eq!(events, copy.execute(ROME, cmd).unwrap().events);
+    assert_eq!(sim.state(), copy.state());
+    events
+}
+fn concert_at(s: &mut GameState, plot: PlotId) -> UnitId {
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(ROME, CHINA);
+    w.player_mut(CHINA).unwrap().set_lifetime_culture(100_000);
+    spawn_unit(stock_rules().0, &mut w, ROME, band(), plot, None)
+}
+fn seed(w: &mut WorldMut<'_>, bound: u32, draw: u32) {
+    *w.gameplay_rng() = (0..)
+        .map(StockRng::from_seed)
+        .find(|&rng| {
+            let mut copy = rng;
+            copy.below(bound) == draw
+        })
+        .unwrap();
+}
+
+#[test]
+fn cold_war_purchase_creates_a_choice_and_roadies_tour_the_closed_border() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, ROME);
+    let host = capital(&s, CHINA);
+    let buy = Command::City(CityOrder::PurchaseFaith {
+        city: home,
+        unit: band(),
+    });
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ROME).unwrap().set_faith(130_000);
+    assert!(economy::faith_purchase_cost_hundredths(r, w.state(), home, band()).is_err());
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_civic(r.unit(band()).prereq_civic.unwrap());
+    w.player_mut(CHINA)
+        .unwrap()
+        .insert_civic(r.border_civic.unwrap());
+    card(&mut w, ROME, "future_victory_culture");
+    let venue = tourism::theater(&mut w, host);
+    let mut sim = ready(s);
+    replay(&mut sim, buy.clone());
+    let p = sim.state().players().get(ROME).unwrap();
+    let unit = *p.units.last().unwrap();
+    assert_eq!(p.faith, 70_000);
+    assert!(sim.validate(ROME, &buy).is_err());
+    assert!(sim.validate(ROME, &play(unit)).is_err());
+    replay(&mut sim, name(unit));
+    assert!(sim.validate(ROME, &name(unit)).is_err());
+    // Start the next leg on land adjacent to the theater.
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.edit_unit(unit, |u| u.movement = u.movement_start);
+    let mut sim = ready(s);
+    replay(&mut sim, promote(unit, promotion("roadies")));
+    let mp = crate::movement::max_movement(r, sim.state(), unit);
+    assert_eq!(mp, c6_core::MovementPoints::from_whole(8));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    let b = w.state().board();
+    let from = b
+        .geometry()
+        .neighborhood(venue, 1)
+        .find(|&p| {
+            p != venue
+                && b.is_passable_land(p)
+                && b.owner(p) != Some(CHINA)
+                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+        })
+        .unwrap();
+    w.move_unit(unit, from);
+    w.edit_unit(unit, |u| {
+        u.movement = mp;
+        u.movement_start = mp;
+    });
+    let mut sim = ready(s);
+    assert_eq!(
+        economy::faith_purchase_cost_hundredths(r, sim.state(), home, band()),
+        Ok(70_000)
+    );
+    assert!(!sim.state().diplomacy().has_open_borders(CHINA, ROME));
+    replay(
+        &mut sim,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: venue }),
+    );
+    assert_eq!(
+        prepare(r, sim.state(), ROME, unit).unwrap().base_tourism,
+        250
+    );
+    replay(&mut sim, play(unit));
+    assert_eq!(sim.state().board().city_owner(venue), Some(host));
+    assert!(
+        sim.state()
+            .cities()
+            .get(host)
+            .unwrap()
+            .has_building(ids.amphitheater)
+    );
+}
+
+#[test]
+fn all_six_rows_credit_the_band_owner_including_final_shows() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let plot = tourism::theater(&mut s.world_mut(&mut log), host);
+    let unit = concert_at(&mut s, plot);
+    let mut w = s.world_mut(&mut log);
+    w.edit_unit(unit, |u| {
+        u.promotions.insert(promotion("pop").index());
+        u.promotions.insert(promotion("indie").index());
+        u.level = 2;
+        u.xp = 45;
+    });
+    w.set_open_borders(CHINA, ROME, true);
+    let mut sim = ready(s);
+    replay(&mut sim, name(unit));
+    let q = prepare(r, sim.state(), ROME, unit).unwrap();
+    assert_eq!(q.weights, [4, 16, 36, 52, 52, 36]);
+    assert_eq!(q.retirement_percent(), 50);
+    let awards = [750, 250, 625, 187, 500, 187];
+    assert_eq!(q.tourism_by_result(), awards);
+    let gold = sim.state().players().get(ROME).unwrap().gold;
+    for (i, draw) in [3, 4, 20, 56, 108, 160].into_iter().enumerate() {
+        let mut s = sim.snapshot();
+        seed(&mut s.world_mut(&mut log), 196, draw);
+        let mut branch = ready(s);
+        let events = replay(&mut branch, play(unit));
+        assert!(events.contains(&GameEvent::ConcertPerformed {
+            unit,
+            plot,
+            stars: 6 - i as u8,
+            tourism: awards[i],
+            retired: i >= 4
+        }));
+        let s = branch.state();
+        let p = s.players().get(ROME).unwrap();
+        assert_eq!(p.gold - gold, i64::from(awards[i] / 4) * 100);
+        assert_eq!(p.cumulative_tourism[1], i64::from(awards[i]));
+        assert!(p.tourism.locations.is_empty());
+        assert_eq!(s.players().get(CHINA).unwrap().cumulative_tourism[0], 0);
+        assert_eq!(s.cities().get(host).unwrap().loyalty, 60);
+        assert_eq!(visiting_tourists(s, ROME), i64::from(awards[i] / 400));
+        assert_eq!(domestic_tourists(s, CHINA), 10 - i64::from(awards[i] / 400));
+        assert_eq!(p.tourism.bands.is_empty(), i >= 4);
+        if i < 4 {
+            let u = s.units().get(unit).unwrap();
+            assert_eq!(u.can_promote(), i < 2);
+            assert_eq!(u.promotion_choices.is_some(), i < 2);
+            assert!(!u.acted_this_turn && u.movement.is_zero());
+            let b = &p.tourism.bands[0];
+            assert_eq!(b.played, [plot]);
+            assert_eq!(b.sales, [200, 150, 100, 50][i]);
+            assert_eq!(b.level, 1 + i32::from(i < 2));
+            assert!(!activation_plots(r, s, ROME, unit).any(|p| p == plot));
+        } else {
+            assert!(s.units().get(unit).is_none());
+        }
+        assert!(s.cities().get(host).unwrap().has_building(ids.amphitheater));
+    }
+}
+
+#[test]
+fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
+    use crate::{CombatOrder, progression::works::relic_slot};
+    use c6_state::works::Venue;
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, ROME);
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = PlotId::new;
+    let settler = spawn_unit(r, &mut w, CHINA, ids.settler, p(498), None);
+    let second = lifecycle::apply_found_city(r, ids, &mut w, CHINA, settler, p(498), String::new());
+    let basil = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "st_basils_cathedral")
+        .unwrap()
+        .kind;
+    w.complete_wonder(basil, host, p(495));
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        second,
+        ProductionItem::District {
+            kind: ids.holy_site,
+            plot: p(497),
+        },
+    );
+    economy::create_building(r, &mut w, second, ids.shrine);
+    economy::create_building(r, &mut w, second, ids.temple);
+    let temple = Venue::Building(ids.temple);
+    assert_eq!(
+        relic_slot(r, w.state(), CHINA, p(495)).unwrap().venue,
+        Venue::Wonder(basil)
+    );
+    assert_eq!(
+        relic_slot(r, w.state(), CHINA, p(496)).unwrap().venue,
+        temple
+    );
+    let belief = |key: &str| r.beliefs.iter().find(|d| d.key == key).unwrap().id;
+    let mut faith = |founder, holy_city, founder_belief, follower_belief| {
+        w.insert_religion(c6_state::Religion {
+            id: c6_core::ReligionId::NONE,
+            founder,
+            holy_city,
+            founder_belief,
+            follower_belief,
+            worship: None,
+            enhancer: None,
+        })
+    };
+    let roman = faith(ROME, home, ids.belief_tithe, ids.belief_work_ethic);
+    let chinese = faith(CHINA, host, belief("pilgrimage"), belief("reliquaries"));
+    let attacker = spawn_unit(r, &mut w, ROME, ids.apostle, p(495), None);
+    let defender = spawn_unit(r, &mut w, CHINA, ids.apostle, p(496), None);
+    w.edit_unit(attacker, |u| {
+        u.religion = Some(roman);
+        u.attacks_remaining = 1;
+    });
+    w.edit_unit(defender, |u| {
+        u.religion = Some(chinese);
+        u.hp = 1;
+        u.promotions.insert(promotion("martyr").index());
+    });
+    let mut sim = ready(s);
+    replay(
+        &mut sim,
+        Command::Combat(CombatOrder::Attack {
+            attacker,
+            mode: AttackMode::Theological,
+            plot: p(496),
+        }),
+    );
+    let s = sim.state();
+    assert!(s.units().get(defender).is_none());
+    let work = s.cities().get(second).unwrap().works[0];
+    assert_eq!(
+        (work.slot.venue, work.slot.index, work.creator),
+        (temple, 0, defender)
+    );
+    assert_eq!(
+        relic_slot(r, s, CHINA, p(496)).unwrap().venue,
+        Venue::Wonder(basil)
+    );
+}
+
+#[test]
+fn host_censorship_blocks_a_stranded_band_even_with_open_borders() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let plot = tourism::theater(&mut s.world_mut(&mut log), host);
+    let unit = concert_at(&mut s, plot);
+    let mut w = s.world_mut(&mut log);
+    w.set_open_borders(CHINA, ROME, true);
+    let broadcast = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "broadcast_center")
+        .unwrap()
+        .kind;
+    economy::create_building(r, &mut w, host, broadcast);
+    w.pillage_building(host, broadcast);
+    let mut sim = ready(s);
+    assert!(
+        activation_plots(r, sim.state(), ROME, unit)
+            .next()
+            .is_none()
+    );
+    replay(&mut sim, name(unit));
+    assert!(activation_plots(r, sim.state(), ROME, unit).any(|p| p == plot));
+    assert_eq!(
+        prepare(r, sim.state(), ROME, unit).unwrap().base_tourism,
+        1000
+    );
+    for blocked in [true, false] {
+        let mut s = sim.snapshot();
+        let mut w = s.world_mut(&mut log);
+        if blocked {
+            card(&mut w, CHINA, "music_censorship");
+        } else {
+            w.pillage_building(host, ids.amphitheater);
+        }
+        let mut branch = ready(s);
+        assert!(
+            activation_plots(r, branch.state(), ROME, unit)
+                .next()
+                .is_none()
+        );
+        let before = branch.snapshot();
+        assert!(branch.execute(ROME, play(unit)).is_err());
+        assert_eq!(branch.state(), &before);
+    }
+}
+
+#[test]
+fn festival_and_album_tour_earn_visitors_without_taking_host_attractions() {
+    use c6_state::works::Park;
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let wonder = PlotId::new(495);
+    let north = PlotId::new(497);
+    let plots = parks::site(&s, north).unwrap();
+    let unit = concert_at(&mut s, north);
+    let mut w = s.world_mut(&mut log);
+    w.complete_wonder(ids.pyramids, host, wonder);
+    for plot in plots {
+        if w.state().board().city_owner(plot) != Some(host) {
+            w.transfer_territory(host, plot);
+        }
+        w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
+        w.set_feature(plot, c6_rules::Feature::Woods);
+    }
+    w.create_park(Park {
+        founder: CHINA,
+        city: host,
+        plots,
+    });
+    w.edit_unit(unit, |u| {
+        u.promotions.insert(promotion("music_festival").index());
+        u.level = 1;
+        u.xp = 15;
+    });
+    card(&mut w, ROME, "future_victory_culture");
+    let appeal = plots
+        .iter()
+        .map(|&p| parks::appeal(r, w.state(), p))
+        .sum::<i32>();
+    settle_tourism(r, &mut w, CHINA);
+    let china = w.state().players().get(CHINA).unwrap();
+    assert!(
+        china
+            .tourism
+            .locations
+            .iter()
+            .any(|l| l.plot == plots[3] && l.lifetime == appeal)
+    );
+    assert!(
+        china
+            .tourism
+            .locations
+            .iter()
+            .any(|l| l.plot == wonder && l.lifetime == 2)
+    );
+    let history = china.tourism.locations.clone();
+    seed(&mut w, 206, 10); // level two, five stars
+    let mut sim = ready(s);
+    replay(&mut sim, name(unit));
+    let q = prepare(r, sim.state(), ROME, unit).unwrap();
+    assert_eq!((q.base_tourism, q.effective_level), (1000, 2));
+    replay(&mut sim, play(unit));
+    assert_eq!(
+        sim.state().players().get(ROME).unwrap().cumulative_tourism[1],
+        1000
+    );
+    assert!(evaluate_culture_victory(sim.state()).is_none());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut log)
+        .edit_unit(unit, |u| u.movement = u.movement_start);
+    let mut sim = ready(s);
+    assert!(sim.validate(ROME, &play(unit)).is_err());
+    replay(&mut sim, promote(unit, promotion("album_cover_art")));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(unit, wonder);
+    w.edit_unit(unit, |u| u.movement = u.movement_start);
+    seed(&mut w, 212, 0);
+    let mut sim = ready(s);
+    let q = prepare(r, sim.state(), ROME, unit).unwrap();
+    assert_eq!((q.base_tourism, q.sales, q.effective_level), (1000, 150, 3));
+    replay(&mut sim, play(unit));
+    let s = sim.state();
+    assert_eq!(s.players().get(ROME).unwrap().cumulative_tourism[1], 5500);
+    assert_eq!(visiting_tourists(s, ROME), 10);
+    assert_eq!(domestic_tourists(s, CHINA), 0);
+    assert_eq!(s.players().get(CHINA).unwrap().tourism.locations, history);
+    assert!(s.players().get(ROME).unwrap().tourism.locations.is_empty());
+    assert!(s.victory().is_none());
+    assert_eq!(evaluate_culture_victory(s).unwrap().winner, ROME);
+    for _ in 0..s.players().slot_count() {
+        let actor = sim.state().active_player();
+        sim.finish_activation(actor, &mut Vec::new());
+        if sim.state().victory().is_some() {
+            break;
+        }
+    }
+    let victory = sim.state().victory().unwrap();
+    assert_eq!((victory.kind, victory.winner), (VictoryKind::Culture, ROME));
+}
+
+#[test]
+fn space_rock_university_sale_and_conversion_resolve_even_on_retirement() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, ROME);
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let plot = PlotId::new(495);
+    let unit = concert_at(&mut s, plot);
+    let mut w = s.world_mut(&mut log);
+    let faith = w.insert_religion(c6_state::Religion {
+        id: c6_core::ReligionId::NONE,
+        founder: ROME,
+        holy_city: home,
+        founder_belief: ids.belief_tithe,
+        follower_belief: ids.belief_work_ethic,
+        worship: None,
+        enhancer: None,
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        host,
+        ProductionItem::District {
+            kind: ids.campus,
+            plot,
+        },
+    );
+    w.player_mut(ROME)
+        .unwrap()
+        .competition_rewards_mut()
+        .band_sales = 125;
+    w.edit_unit(unit, |u| {
+        u.level = 2;
+        u.xp = 45;
+        u.promotions.insert(promotion("space_rock").index());
+        u.promotions.insert(promotion("religious_rock").index());
+    });
+    seed(&mut w, 206, 205);
+    let mut sim = ready(s);
+    replay(&mut sim, name(unit));
+    let q = prepare(r, sim.state(), ROME, unit).unwrap();
+    assert_eq!((q.base_tourism, q.effective_level, q.sales), (500, 2, 125));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    economy::create_building(r, &mut w, host, ids.university);
+    let mut sim = ready(s);
+    let q = prepare(r, sim.state(), ROME, unit).unwrap();
+    assert_eq!(q.tourism_by_result()[5], 2000);
+    replay(&mut sim, play(unit));
+    let s = sim.state();
+    assert!(s.units().get(unit).is_none());
+    assert_eq!(s.players().get(ROME).unwrap().cumulative_tourism[1], 2000);
+    assert_eq!(
+        s.cities().get(host).unwrap().majority_religion(),
+        Some(faith)
+    );
+}
+
+#[test]
+fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
+    use crate::progression::works::{city_slots, relic_slot};
+    use c6_state::works::Venue;
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    tourism::writer(&mut w, city);
+    let bank = r.buildings.iter().find(|b| b.key == "bank").unwrap().kind;
+    w.add_city_building(city, bank);
+    w.edit_city(city, |c| c.medici_bank = Some(bank));
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(
+        city_slots(r, w.state(), c)
+            .filter(|s| s.venue == Venue::Building(bank))
+            .count(),
+        2
+    );
+    assert!(relic_slot(r, w.state(), CHINA, c.plot).is_none());
+}
