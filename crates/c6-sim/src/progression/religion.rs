@@ -504,6 +504,11 @@ pub struct SpreadForecast {
     pub followers: u16,
     pub majority: Option<ReligionId>,
     pub remove_heresy: bool,
+    /// Actual pressure gained by this faith and lost by competing faiths.
+    pub added_q8: i32,
+    pub removed_q8: i64,
+    /// Zero retires the unit immediately.
+    pub charges_remaining: u8,
 }
 
 pub fn forecast_spread(
@@ -533,6 +538,14 @@ pub fn forecast_spread(
         followers: projected.followers(religion),
         majority: projected.majority_religion(),
         remove_heresy,
+        added_q8: projected.pressure_q8(religion) - city.pressure_q8(religion),
+        removed_q8: city
+            .faiths
+            .iter()
+            .filter(|entry| entry.religion != religion)
+            .map(|entry| i64::from(entry.pressure_q8 - projected.pressure_q8(entry.religion)))
+            .sum(),
+        charges_remaining: unit.charges - 1,
     })
 }
 
@@ -586,8 +599,18 @@ pub fn apply_spread(
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
     let spread = spread_effect(rules, world.state(), unit, city, religion);
     let population = i32::from(city.population);
-    let converted = benefits::attributed_change(rules, world, city_id, owner, spread);
-    if converted == Some(religion)
+    // The unit checks the pre-spread initiation flag and the final majority.
+    // The city-change callback can award envoys and change patronage between
+    // those two reads. Resolve the population reward with the new patron.
+    let initiated = city.initiated(religion);
+    benefits::attributed_change(rules, world, city_id, owner, spread);
+    let initiated_now = !initiated
+        && world
+            .state()
+            .cities()
+            .get(city_id)
+            .is_some_and(|c| c.majority_religion() == Some(religion));
+    if initiated_now
         && world
             .state()
             .has_city_state_bonus(owner, c6_rules::CityState::Fez)
@@ -595,7 +618,7 @@ pub fn apply_spread(
         let science = world.state().game_speed().adjust(20 * population);
         super::instant_science(rules, world, owner, science * 100);
     }
-    if converted == Some(religion)
+    if initiated_now
         && gold > 0
         && let Some(mut player) = world.player_mut(owner)
     {

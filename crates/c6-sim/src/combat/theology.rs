@@ -263,13 +263,17 @@ fn spread(
     center: c6_core::PlotId,
     amount: i32,
 ) {
-    let loss = loser.religion.filter(|_| {
-        !modifiers::has_ability(
-            rules,
-            world.state(),
-            loser,
-            c6_rules::RuleFlag::MonasticIsolation,
-        )
+    // ApplyReligiousCombatImpact reads the founder of the losing faith.
+    // The dead unit can have a different owner and may already be detached.
+    let loss = loser.religion.filter(|&id| {
+        world.state().religions().get(id).is_some_and(|faith| {
+            !modifiers::has_flag(
+                rules,
+                world.state(),
+                c6_rules::RuleFlag::MonasticIsolation,
+                &modifiers::EvalContext::for_player(faith.founder),
+            )
+        })
     });
     crate::progression::religion::benefits::nearby_pressure(
         rules,

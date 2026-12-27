@@ -406,20 +406,11 @@ pub fn faith_order_cost(
     if def.flags.faith_purchase && !super::training::training_site(rules, state, city, def) {
         return Err("training district unavailable");
     }
-    if def.religious_strength > 0 {
-        let has_holy_site = city.districts.iter().any(|&did| {
-            state.districts().get(did).is_some_and(|d| {
-                d.completed
-                    && !d.pillaged
-                    && rules.district(d.kind).role == c6_rules::DistrictRole::HolySite
-            })
-        });
-        if !has_holy_site {
-            return Err("requires completed Holy Site");
-        }
-        if city.majority_religion().is_none() {
-            return Err("city has no majority religion");
-        }
+    // CanTrain checks the specific building, not the district where it
+    // stands. A damaged Holy Site can still leave an intact prerequisite
+    // and a valid city-center placement.
+    if def.religious_strength > 0 && city.majority_religion().is_none() {
+        return Err("city has no majority religion");
     }
     if !super::super::placement::can_purchase_unit(rules, state, city, def) {
         return Err(if def.tracks_religion() {

@@ -172,18 +172,8 @@ fn grant_at_origin(
             &ctx,
         )
         .max(0) as u8
-    } else if def.flags.can_spread_religion || def.flags.requires_inquisition {
-        let mut ctx = EvalContext::for_city(owner, city_id);
-        ctx.target_unit_kind = Some(kind);
-        [TargetKind::Player, TargetKind::City]
-            .into_iter()
-            .map(|target| {
-                modifiers::sum_i32(rules, world.state(), target, Channel::SpreadCharges, &ctx)
-            })
-            .sum::<i32>()
-            .max(0) as u8
     } else {
-        0
+        spread_bonus(rules, world.state(), city, def)
     };
     let max_mp = crate::movement::initial_movement(rules, world.state(), owner, def);
     let unit_religion = if def.tracks_religion() {
@@ -261,11 +251,7 @@ fn grant_at_origin(
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);
     }
-    if def.tracks_religion()
-        && world.state().players().get(owner).is_some_and(|p| {
-            p.has_established_promotion(city_id, c6_rules::GovernorPromotion::PatronSaint)
-        })
-    {
+    if def.tracks_religion() && patron_saint(world.state(), owner, city_id) {
         world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
     }
     if matches!(
@@ -372,4 +358,85 @@ pub(crate) fn grant_meteor_unit(rules: &CompiledRules, world: &mut WorldMut<'_>,
     ) {
         world.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
     }
+}
+
+fn spread_bonus(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    def: &c6_rules::UnitDef,
+) -> u8 {
+    if !def.flags.can_spread_religion && !def.flags.requires_inquisition {
+        return 0;
+    }
+    let mut ctx = EvalContext::for_city(city.owner, city.id);
+    ctx.target_unit_kind = Some(def.kind);
+    [TargetKind::Player, TargetKind::City]
+        .into_iter()
+        .map(|target| modifiers::sum_i32(r, s, target, Channel::SpreadCharges, &ctx))
+        .sum::<i32>()
+        .max(0) as u8
+}
+
+fn patron_saint(s: &GameState, owner: PlayerId, city: CityId) -> bool {
+    s.players().get(owner).is_some_and(|p| {
+        p.has_established_promotion(city, c6_rules::GovernorPromotion::PatronSaint)
+    })
+}
+
+/// Deterministic results of a religious unit purchase. A random proposal
+/// is generated only when the order executes, never while quoting it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReligiousPurchase {
+    pub faith_hundredths: i64,
+    pub affordable: bool,
+    pub plot: PlotId,
+    pub religion: c6_core::ReligionId,
+    /// Spread charges, or healing charges for a Guru.
+    pub charges: u8,
+    pub granted: c6_core::BitMask192,
+    /// Choices earned at creation, including the one stored by Patron Saint.
+    pub promotions: u8,
+    /// Applies to the initial offer. A later offer checks patronage again.
+    pub unlimited_choices: bool,
+}
+
+pub fn religious_purchase(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    city: CityId,
+    kind: UnitKind,
+) -> Option<ReligiousPurchase> {
+    use crate::progression::choices;
+    let c = s.cities().get(city)?;
+    let p = s.players().get(actor)?;
+    let def = r.units.get(kind.index())?;
+    if c.owner != actor || def.religious_strength == 0 {
+        return None;
+    }
+    let faith_hundredths = faith_purchase_cost_hundredths(r, s, city, kind).ok()?;
+    let apostle = def.promotion_class == c6_rules::UnitClass::Apostle;
+    let mut granted = c6_core::BitMask192::default();
+    if apostle {
+        for id in choices::wonder_promotions(r, s, actor) {
+            if choices::eligible(r, def.promotion_class, &granted, id) {
+                granted.insert(id.index());
+            }
+        }
+    }
+    Some(ReligiousPurchase {
+        faith_hundredths,
+        affordable: p.faith >= faith_hundredths,
+        plot: super::super::placement::unit_origin(r, s, c, def, c.plot),
+        religion: c.majority_religion()?,
+        charges: def.charges.saturating_add(spread_bonus(r, s, c, def)),
+        granted,
+        promotions: if apostle {
+            1 + u8::from(patron_saint(s, actor, city))
+        } else {
+            0
+        },
+        unlimited_choices: apostle && choices::unlimited(r, s, actor, kind),
+    })
 }

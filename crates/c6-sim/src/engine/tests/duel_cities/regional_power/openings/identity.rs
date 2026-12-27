@@ -93,6 +93,17 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     unavailable(&s);
     let known = visible(&s);
     let prediction = predict(&known, None);
+    assert!(economy::religious_purchase(r, &s, CHINA, edge, i.apostle).is_none());
+    assert!(power::forecast_order(r, i, &s, &rt, CHINA, edge, Unit(i.apostle)).is_none());
+    let apostle = power::forecast_order(r, i, &known, &rt, CHINA, edge, Unit(i.apostle))
+        .unwrap()
+        .religious_purchase
+        .unwrap();
+    assert_eq!(
+        (apostle.religion, apostle.charges, apostle.promotions),
+        (faith, 3, 1)
+    );
+    assert!(apostle.affordable);
     let quote = power::forecast_order(r, i, &known, &rt, CHINA, edge, item).unwrap();
     assert!(quote.producible && quote.affordable_faith);
     for a in &prediction.activation[1..] {
@@ -111,6 +122,10 @@ fn routed_conversion_relays_before_production_then_growth_and_governor_change_lo
     assert_eq!(c.loyalty_q8(), a.loyalty_q8);
     assert_eq!(c.worked_plots, a.worked_plots);
     assert_eq!(c.pressure_q8(faith), 100 * 256);
+    assert_eq!(
+        economy::religious_purchase(r, after, CHINA, edge, i.apostle),
+        Some(apostle)
+    );
     assert_eq!(
         power::CityPower::current(r, after, edge).unwrap(),
         prediction.cities[2]

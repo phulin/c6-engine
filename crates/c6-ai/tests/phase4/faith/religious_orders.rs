@@ -444,3 +444,6 @@ fn captured_rome_uses_the_first_faith_on_the_site_for_terrain_only() {
         assert_eq!(c.pressure_q8(theirs), incoming + 250 * 256);
     }
 }
+
+#[path = "ordination.rs"]
+mod ordination;

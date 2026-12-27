@@ -183,6 +183,8 @@ pub struct OrderForecast {
     pub faith: Option<i64>,
     pub affordable_gold: bool,
     pub affordable_faith: bool,
+    /// Recruitment after this activation's pressure and production changes.
+    pub religious_purchase: Option<economy::ReligiousPurchase>,
 }
 
 pub fn forecast_order(
@@ -220,13 +222,19 @@ pub fn forecast_order(
     let gold = producible
         .then(|| economy::gold_purchase_cost_hundredths(r, &s, city, item))
         .flatten();
+    let mut religious_purchase = None;
     let faith = match item {
+        Unit(kind) if r.unit(kind).religious_strength > 0 => {
+            religious_purchase = economy::religious_purchase(r, &s, actor, city, kind);
+            religious_purchase.map(|q| q.faith_hundredths)
+        }
         Building(k) => progression::religion::benefits::building_cost(r, &s, actor, city, k).ok(),
         Unit(_) | Formation { .. } => economy::faith_order_cost(r, &s, city, item).ok(),
         District { kind, plot } => economy::faith_district_cost(r, &s, actor, city, kind, plot),
         _ => None,
     };
     Some(OrderForecast {
+        religious_purchase,
         producible,
         gold,
         faith,

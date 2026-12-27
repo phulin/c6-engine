@@ -66,7 +66,10 @@ pub(crate) fn holy_site_faith(
     for i in city.buildings.iter_ones() {
         let building = &r.buildings[i];
         if !city.pillaged_buildings.contains(i)
-            && r.district(building.district).role == DistrictRole::HolySite
+            && city.building_plot(building.kind).map_or_else(
+                || r.district(building.district).role == DistrictRole::HolySite,
+                |site| site == plot,
+            )
         {
             faith += building.yields.faith;
         }

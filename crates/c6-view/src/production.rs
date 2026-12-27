@@ -71,6 +71,16 @@ impl<'a> PlayerView<'a> {
     pub fn base_upgrade_price(&self, old: c6_core::UnitKind) -> Option<i64> {
         economy::actions::base_upgrade_price(self.rules, self.state, self.actor, old)
     }
+    /// Preview the city majority, placement, charges and promotion grants
+    /// without drawing a random proposal or consuming Faith.
+    pub fn religious_purchase(
+        &self,
+        city: CityId,
+        unit: c6_core::UnitKind,
+    ) -> Option<economy::ReligiousPurchase> {
+        economy::religious_purchase(self.rules, self.state, self.actor, city, unit)
+    }
+
     pub fn faith_unit_cost(&self, city: CityId, unit: c6_core::UnitKind) -> Option<i64> {
         self.state
             .cities()

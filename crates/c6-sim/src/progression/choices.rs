@@ -20,15 +20,24 @@ pub(crate) fn eligible(
     })
 }
 
+pub(crate) fn unlimited(
+    r: &CompiledRules,
+    s: &c6_state::GameState,
+    owner: PlayerId,
+    kind: UnitKind,
+) -> bool {
+    let mut ctx = EvalContext::for_player(owner);
+    ctx.target_unit_kind = Some(kind);
+    has_flag(r, s, RuleFlag::UnlimitedPromotionChoices, &ctx)
+}
+
 fn draw(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
     kind: UnitKind,
 ) -> Option<[PromotionKind; 3]> {
-    let mut ctx = EvalContext::for_player(owner);
-    ctx.target_unit_kind = Some(kind);
-    if has_flag(r, w.state(), RuleFlag::UnlimitedPromotionChoices, &ctx) {
+    if unlimited(r, w.state(), owner, kind) {
         return None;
     }
     let class = r.unit(kind).promotion_class;
@@ -129,17 +138,23 @@ pub(crate) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, p: Prom
     set(r, w, id, p);
 }
 
+pub(crate) fn wonder_promotions<'a>(
+    r: &'a CompiledRules,
+    s: &'a c6_state::GameState,
+    owner: PlayerId,
+) -> impl Iterator<Item = PromotionKind> + 'a {
+    r.wonders.iter().filter_map(move |wonder| {
+        let promotion = wonder.grants_promotion?;
+        let city = s.operating_wonder_city(wonder.kind)?;
+        (s.cities().get(city)?.owner == owner).then_some(promotion)
+    })
+}
+
 pub(crate) fn new_unit(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
     let owner = w.state().units().get(id).unwrap().owner;
-    for wonder in &r.wonders {
-        if let Some(p) = wonder.grants_promotion
-            && w.state()
-                .operating_wonder_city(wonder.kind)
-                .and_then(|city| w.state().cities().get(city))
-                .is_some_and(|c| c.owner == owner)
-        {
-            grant(r, w, id, p);
-        }
+    let promotions = wonder_promotions(r, w.state(), owner).collect::<Vec<_>>();
+    for p in promotions {
+        grant(r, w, id, p);
     }
 }
 
