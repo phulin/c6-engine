@@ -165,7 +165,6 @@ pub(super) fn recruit(
             target_city: raid.city,
             target_plot: raid.plot,
             at_target,
-            recruited: raid.members.is_none(),
             units,
         });
     }

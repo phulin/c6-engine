@@ -255,7 +255,7 @@ fn forecast_must_exceed_remaining_health_before_it_preempts_plunder() {
 }
 
 #[test]
-fn neighboring_civilian_suppresses_unit_damage_only_while_present() {
+fn support_is_measured_when_battle_lines_are_drawn_and_survives_restore() {
     let (sim, (unit, ally)) = exposed(29, true, false);
     let mut ai = NpcDriver::new();
     let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -275,7 +275,16 @@ fn neighboring_civilian_suppresses_unit_damage_only_while_present() {
             .unwrap()
             .own_layer_support(unit)
     );
+    let mut saved = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    // The retreat list was set when the ally was still next to the unit.
     let cmd = choose(&sim, &mut ai);
+    assert_eq!(cmd, Command::Combat(CombatOrder::Pillage { unit }));
+    assert_eq!(cmd, choose(&resume(sim.snapshot()), &mut saved));
+    let mut next = sim.snapshot();
+    next.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    let cmd = choose(&resume(next), &mut saved);
     assert!(
         matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit:id,..}|MovementOrder::MoveVia{unit:id,..}) if id==unit),
         "{cmd:?}"

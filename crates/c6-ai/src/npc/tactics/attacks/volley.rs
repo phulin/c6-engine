@@ -70,6 +70,7 @@ pub(super) fn same_controller(
 
 pub(super) fn collect(
     v: &PlayerView<'_>,
+    battle: &team::BattleLines,
     targets: &Targets,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
@@ -82,8 +83,9 @@ pub(super) fn collect(
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
-    let cities_only = !units_only && order.and_then(nearby_group).is_some();
-    if targets.enemies.is_empty() && objective.is_none() {
+    let cities_only = !units_only
+        && (order.and_then(nearby_group).is_some() || order.is_some_and(|o| !battle.engaged(o)));
+    if (cities_only || targets.enemies.is_empty()) && objective.is_none() {
         return;
     }
     let def = v.rules().unit(u.kind);
@@ -125,7 +127,7 @@ pub(super) fn collect(
             if expect.is_some_and(|e| e != target)
                 || units_only && !matches!(target, CombatTarget::Unit(_))
                 || cities_only && matches!(target, CombatTarget::Unit(_))
-                || !eligible(v, targets, u, order, target, p)
+                || !eligible(v, battle, u, order, target, p)
             {
                 continue;
             }
@@ -434,6 +436,7 @@ impl Volley {
     pub(super) fn next(
         &mut self,
         v: &PlayerView<'_>,
+        battle: &team::BattleLines,
         targets: &Targets,
         ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
@@ -445,7 +448,7 @@ impl Volley {
             };
             if u.plot != aim.start
                 || (u.has_moved && !aim.next_turn)
-                || !aim.live(v, targets, ops, u)
+                || !aim.live(v, battle, targets, ops, u)
             {
                 continue;
             }
@@ -517,7 +520,7 @@ impl Volley {
             let Some(u) = v.own_unit(aim.unit) else {
                 continue;
             };
-            if u.plot != aim.origin || !aim.live(v, targets, ops, u) {
+            if u.plot != aim.origin || !aim.live(v, battle, targets, ops, u) {
                 continue;
             }
             if aim.support_entry(targets) {
@@ -551,7 +554,14 @@ impl Aim {
                 .iter()
                 .any(|e| self.defender == CombatTarget::Unit(e.id) && self.target == e.plot)
     }
-    fn live(self, v: &PlayerView<'_>, targets: &Targets, ops: &[NpcOperation], u: &Unit) -> bool {
+    fn live(
+        self,
+        v: &PlayerView<'_>,
+        battle: &team::BattleLines,
+        targets: &Targets,
+        ops: &[NpcOperation],
+        u: &Unit,
+    ) -> bool {
         let role = TacticalOrder::for_unit(v, ops, self.unit);
         let order = role.as_ref();
         if order.and_then(TacticalOrder::key) != self.mission {
@@ -564,7 +574,7 @@ impl Aim {
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };
-        if !eligible(v, targets, u, order, target, self.target) || target != self.defender {
+        if !eligible(v, battle, u, order, target, self.target) || target != self.defender {
             return false;
         }
         if v.rules().unit(u.kind).domain == Domain::Air {

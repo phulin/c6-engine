@@ -1,6 +1,117 @@
 //! OperationTeam's contact radius and Operation Attack Units' target
 //! radius are separate tests. Only the latter uses remaining movement.
 use super::*;
+use c6_core::{CityId, TribeId};
+
+/// An operation retains its team through the approach, fighting and return
+/// phases. A later operation at the same camp starts with new recruits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum Team {
+    Tribe(TribeId, CityId),
+    Independent(CityId, CityId),
+}
+
+impl Team {
+    fn of(order: &TacticalOrder<'_>) -> Option<Self> {
+        match *order {
+            RaidCity {
+                tribe, target_city, ..
+            } => Some(Self::Tribe(tribe, target_city)),
+            FreeCityAssault {
+                home_city,
+                target_city,
+                ..
+            } => Some(Self::Independent(home_city, target_city)),
+            _ => None,
+        }
+    }
+}
+
+/// Military::UpdateOps records contacts and threatened members before
+/// executing orders. A subsequent move changes neither assessment.
+/// New recruits bypass the contact gate and have no prior exposure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct BattleLines {
+    quiet: Vec<Team>,
+    endangered: Vec<(TribeId, UnitId)>,
+}
+
+impl BattleLines {
+    pub(super) fn engaged(&self, order: &TacticalOrder<'_>) -> bool {
+        Team::of(order).is_none_or(|team| !self.quiet.contains(&team))
+    }
+    pub(super) fn endangered(&self, tribe: TribeId, unit: UnitId) -> bool {
+        self.endangered.contains(&(tribe, unit))
+    }
+}
+
+impl MinorSeat {
+    /// Targets::WarStarted can also trigger WarUpdateOps during a turn.
+    /// Both operation owners here are always hostile. Meeting another
+    /// player does not declare war or start a new operation assessment.
+    pub(in crate::npc) fn find_battle_lines(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        scratch: &mut SpatialScratch,
+    ) {
+        let lines = &mut self.activation.battle;
+        let mut queries = None;
+        let mut influence = None;
+        for order in TacticalOrder::groups(v, &self.operations) {
+            let Some(team) = Team::of(&order) else {
+                continue;
+            };
+            let members = match order {
+                RaidCity { tribe, units, .. }
+                    if v.own_tribe(tribe)
+                        .is_some_and(|t| t.last_recruit != Some(v.turn())) =>
+                {
+                    units
+                }
+                FreeCityAssault {
+                    home_city, units, ..
+                } if v
+                    .own_city(home_city)
+                    .and_then(|c| c.identity.independent.as_deref())
+                    .and_then(|f| f.retaliation.as_ref())
+                    .is_some_and(|r| r.members.is_some()) =>
+                {
+                    units
+                }
+                _ => continue,
+            };
+            targets.observe(v);
+            let mut contact = false;
+            for u in members.iter().filter_map(|&id| v.own_unit(id)) {
+                if !in_area(v, targets, u) {
+                    continue;
+                }
+                contact = true;
+                let Team::Tribe(tribe, _) = team else { break };
+                if v.rules().unit(u.kind).bombard == 0
+                    && protection::endangered(
+                        v,
+                        targets,
+                        u,
+                        queries.get_or_insert_with(|| {
+                            v.spatial_queries_with_scratch(std::mem::take(scratch))
+                        }),
+                        &mut influence,
+                    )
+                {
+                    lines.endangered.push((tribe, u.id));
+                }
+            }
+            if !contact {
+                lines.quiet.push(team);
+            }
+        }
+        if let Some(q) = queries {
+            *scratch = q.into_scratch(influence);
+        }
+    }
+}
 
 pub(super) fn horizon(v: &PlayerView<'_>, u: &Unit) -> u32 {
     2 * v.base_moves(u.id).expect("own operation member")
@@ -40,39 +151,9 @@ fn in_area(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
 
 /// The XP2 Raid City, Barbarian City Attack and Free Cities Assault rows
 /// all set Nearby. It takes precedence even when Along March is also set.
-pub(super) fn nearby(
-    v: &PlayerView<'_>,
-    targets: &Targets,
-    order: &TacticalOrder<'_>,
-    units: &[UnitId],
-    target: PlotId,
-) -> bool {
-    let members = || units.iter().filter_map(|&id| v.own_unit(id));
-    let mut nearby = false;
-    for member in members() {
-        if !attacks::assault_fighter(v, member) {
-            continue;
-        }
-        let distance = v.distance(member.plot, target);
-        if distance <= (member.movement.q8() / 256).max(2) {
-            // This target itself activates the team in the ordinary case.
-            if distance <= horizon(v, member) {
-                return true;
-            }
-            nearby = true;
-        }
-    }
-    if !nearby {
-        return false;
-    }
-    // Extra movement can extend the attack test beyond the team's
-    // observation radius. New recruits bypass that gate for one turn.
-    let new = match order {
-        RaidCity { tribe, .. } => v
-            .own_tribe(*tribe)
-            .is_some_and(|t| t.last_recruit == Some(v.turn())),
-        FreeCityAssault { recruited, .. } => *recruited,
-        _ => false,
-    };
-    new || members().any(|member| in_area(v, targets, member))
+pub(super) fn nearby(v: &PlayerView<'_>, units: &[UnitId], target: PlotId) -> bool {
+    units.iter().filter_map(|&id| v.own_unit(id)).any(|member| {
+        attacks::assault_fighter(v, member)
+            && v.distance(member.plot, target) <= (member.movement.q8() / 256).max(2)
+    })
 }

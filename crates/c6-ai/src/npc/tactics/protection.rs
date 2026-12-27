@@ -4,7 +4,7 @@ use super::*;
 use c6_sim::combat::{COMBAT_FORECAST_ROLL, compute_damage};
 use c6_state::Expedition;
 
-fn endangered(
+pub(super) fn endangered(
     v: &PlayerView<'_>,
     targets: &Targets,
     u: &Unit,
@@ -79,15 +79,13 @@ impl MinorSeat {
     pub(super) fn evacuate(
         &mut self,
         v: &PlayerView<'_>,
-        targets: &Targets,
         u: &Unit,
         e: &Expedition,
         q: &mut SpatialQueries<'_>,
         danger: &mut Option<Vec<u16>>,
     ) -> Option<Command> {
         let id = u.id;
-        if !endangered(v, targets, u, q, danger)
-            || v.owned_cities().any(|(_, c)| c.plot == u.plot)
+        if v.owned_cities().any(|(_, c)| c.plot == u.plot)
             || v.iter_visible_foreign_cities().any(|c| c.plot == u.plot)
         {
             return None;

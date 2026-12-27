@@ -13,7 +13,6 @@ impl MinorSeat {
     pub(super) fn protect_raiders(
         &mut self,
         v: &PlayerView<'_>,
-        targets: &Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         if v.player().kind != c6_state::PlayerKind::Barbarian {
@@ -22,13 +21,12 @@ impl MinorSeat {
         let teams = v
             .own_tribes()
             .filter_map(|(id, t)| Some((id, t, t.expedition.as_ref().filter(|e| !e.assault)?)));
-        self.protect_teams(v, targets, teams, q, &mut None)
+        self.protect_teams(v, teams, q, &mut None)
     }
 
     pub(in crate::npc) fn protect_teams<'a>(
         &mut self,
         v: &PlayerView<'_>,
-        targets: &Targets,
         teams: impl Iterator<Item = (TribeId, &'a Tribe, &'a Expedition)>,
         q: &mut SpatialQueries<'_>,
         danger: &mut Option<Vec<u16>>,
@@ -48,7 +46,9 @@ impl MinorSeat {
                     continue;
                 }
                 // A later endangered unit outranks an earlier recovery.
-                if let Some(cmd) = self.evacuate(v, targets, u, e, q, danger) {
+                if self.activation.battle.endangered(tribe, unit)
+                    && let Some(cmd) = self.evacuate(v, u, e, q, danger)
+                {
                     return Some(cmd);
                 }
                 if recovery.is_some() || !t.protects_raider(v.turn(), v.game_speed(), u) {

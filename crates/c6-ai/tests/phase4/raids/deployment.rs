@@ -419,3 +419,83 @@ fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius
         );
     }
 }
+
+#[test]
+fn first_contact_on_the_march_is_not_a_war_declaration() {
+    let ids = stock_rules().1;
+    let (mut sim, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, scout) = camp(w, 16, 17);
+        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        let unit = spawn(w, C, ids.archer, 10);
+        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| {
+            t.expedition = Some(Expedition {
+                target: report(city),
+                assault: false,
+                members: vec![unit],
+                progress: ExpeditionProgress::Recruited,
+            });
+        });
+        spawn(w, A, ids.warrior, 7);
+        for x in 3..=10 {
+            remember(w, plot(x));
+        }
+        unit
+    });
+    let mut driver = NpcDriver::new();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.is_at_war(A));
+    assert!(!v.is_visible(plot(7)));
+    let first = choose(&sim, &mut driver);
+    assert_eq!(
+        first,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(9) })
+    );
+    sim.execute(C, first).unwrap();
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(v.is_visible(plot(7)));
+    assert!(v.can_attack(unit, AttackMode::Ranged, plot(7)));
+    let shot = Command::Combat(CombatOrder::Attack {
+        attacker: unit,
+        mode: AttackMode::Ranged,
+        plot: plot(7),
+    });
+    let mut restored = NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+    );
+    // A fresh assessment here would authorize the shot and abandon
+    // the original march. The existing team had no enemy contacts.
+    let step = choose(&sim, &mut driver);
+    assert_eq!(
+        step,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(8) })
+    );
+    assert_eq!(choose(&resume(sim.snapshot()), &mut restored), step);
+    assert_eq!(driver.state(), restored.state());
+    let mut next = sim.snapshot();
+    next.world_mut(&mut DeltaLog::new())
+        .set_turn(sim.state().turn() + 1);
+    assert_eq!(choose(&resume(next), &mut restored), shot);
+}
+
+#[test]
+fn expedition_players_are_already_hostile_even_before_first_contact() {
+    for kind in [PlayerKind::Barbarian, PlayerKind::FreeCities] {
+        let (sim, ()) = scenario(&[PlayerKind::Major, PlayerKind::Major, kind], |w| {
+            found(w, A, 3);
+            found(w, B, 22);
+            if kind == PlayerKind::FreeCities {
+                found(w, C, 12);
+            }
+            w.set_active_player(C);
+        });
+        for (actor, other) in [(A, C), (C, A)] {
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
+            assert!(v.is_at_war(other));
+            assert!(!v.can_declare_war(other));
+        }
+    }
+}

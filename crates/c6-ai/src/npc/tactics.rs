@@ -49,6 +49,7 @@ pub struct Activation {
     pub(super) settlers: Option<super::settlement::Plan>,
     sheltered: Vec<PlotId>,
     evacuations: Option<Vec<refuge::Evacuation>>,
+    battle: team::BattleLines,
     volley: attacks::Volley,
     camps: attacks::CampPass,
     exploration: exploration::Exploration,

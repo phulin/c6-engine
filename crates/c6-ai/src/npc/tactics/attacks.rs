@@ -335,7 +335,7 @@ fn evaluate(
 
 fn eligible(
     v: &PlayerView<'_>,
-    targets: &Targets,
+    battle: &team::BattleLines,
     u: &Unit,
     order: Option<&TacticalOrder<'_>>,
     target: CombatTarget,
@@ -357,7 +357,7 @@ fn eligible(
                 && v.assault_site(plot).is_some()
         }
         Some(group @ (RaidCity { units, .. } | FreeCityAssault { units, .. })) => {
-            assault_fighter(v, u) && team::nearby(v, targets, group, units, plot)
+            battle.engaged(group) && assault_fighter(v, u) && team::nearby(v, units, plot)
         }
         _ => matches!(target, CombatTarget::Unit(_)),
     }
@@ -391,7 +391,8 @@ impl MinorSeat {
         let mut shots = Vec::new();
         let mut tier = Priority::Low;
         for op in TacticalOrder::groups(v, &self.operations) {
-            let Some(units) = nearby_group(&op) else {
+            let Some(units) = nearby_group(&op).filter(|_| self.activation.battle.engaged(&op))
+            else {
                 continue;
             };
             for &id in units {
@@ -405,6 +406,7 @@ impl MinorSeat {
                 if self.activation.batch == super::MovementBatch::PlanMovement {
                     volley::collect(
                         v,
+                        &self.activation.battle,
                         targets,
                         q,
                         u,
@@ -417,7 +419,14 @@ impl MinorSeat {
                     let role = TacticalOrder::for_unit(v, &self.operations, id);
                     for attack in v.iter_attacks_matching(id, |p| {
                         matches!(p.target, CombatTarget::Unit(_))
-                            && eligible(v, targets, u, role.as_ref(), p.target, p.target_plot)
+                            && eligible(
+                                v,
+                                &self.activation.battle,
+                                u,
+                                role.as_ref(),
+                                p.target,
+                                p.target_plot,
+                            )
                     }) {
                         if let Some(shot) = evaluate(v, targets, u, role.as_ref(), attack, u.plot)
                             && shot.priority <= tier
@@ -433,9 +442,14 @@ impl MinorSeat {
             return None;
         }
         self.activation.volley.plan(v, None, shots, tier);
-        self.activation
-            .volley
-            .next(v, targets, &self.operations, q, &mut self.activation.done)
+        self.activation.volley.next(
+            v,
+            &self.activation.battle,
+            targets,
+            &self.operations,
+            q,
+            &mut self.activation.done,
+        )
     }
 
     fn next_shot(
@@ -447,11 +461,14 @@ impl MinorSeat {
         if let Some(cmd) = self.next_occupation(v, targets, q) {
             return Some(cmd);
         }
-        if let Some(cmd) =
-            self.activation
-                .volley
-                .next(v, targets, &self.operations, q, &mut self.activation.done)
-        {
+        if let Some(cmd) = self.activation.volley.next(
+            v,
+            &self.activation.battle,
+            targets,
+            &self.operations,
+            q,
+            &mut self.activation.done,
+        ) {
             return Some(cmd);
         }
         if v.player().kind == PlayerKind::Barbarian
@@ -550,6 +567,7 @@ impl MinorSeat {
             {
                 volley::collect(
                     v,
+                    &self.activation.battle,
                     targets,
                     q,
                     u,
@@ -562,7 +580,14 @@ impl MinorSeat {
                 for attack in v.iter_attacks_matching(id, |p| {
                     !(order.and_then(nearby_group).is_some()
                         && matches!(p.target, CombatTarget::Unit(_)))
-                        && eligible(v, targets, u, order, p.target, p.target_plot)
+                        && eligible(
+                            v,
+                            &self.activation.battle,
+                            u,
+                            order,
+                            p.target,
+                            p.target_plot,
+                        )
                 }) {
                     if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
                         && shot.priority <= tier
@@ -630,16 +655,19 @@ impl MinorSeat {
             return Some(cmd);
         }
         self.activation.volley.plan(v, Some(&recruits), shots, tier);
-        if let Some(cmd) =
-            self.activation
-                .volley
-                .next(v, targets, &self.operations, q, &mut self.activation.done)
-        {
+        if let Some(cmd) = self.activation.volley.next(
+            v,
+            &self.activation.battle,
+            targets,
+            &self.operations,
+            q,
+            &mut self.activation.done,
+        ) {
             return Some(cmd);
         }
         if let Some(cmd) = self
             .operation_pillage(v, targets, q, true)
-            .or_else(|| self.protect_raiders(v, targets, q))
+            .or_else(|| self.protect_raiders(v, q))
         {
             return Some(cmd);
         }

@@ -147,6 +147,9 @@ impl MinorSeat {
                         return cmd;
                     }
                     self.plan(v, scratch);
+                    if matches!(kind, PlayerKind::Barbarian | PlayerKind::FreeCities) {
+                        self.find_battle_lines(v, targets, scratch);
+                    }
                     if kind == PlayerKind::CityState {
                         production::plan(v, &mut self.development, rng)
                     }

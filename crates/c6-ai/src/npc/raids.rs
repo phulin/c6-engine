@@ -164,12 +164,11 @@ impl MinorSeat {
                     if targets.interrupts.assaults.is_empty() {
                         return None;
                     }
-                    targets.observe(v);
                     let teams = targets.interrupts.assaults.iter().filter_map(|&id| {
                         let t = v.own_tribe(id)?;
                         Some((id, t, t.expedition.as_ref()?))
                     });
-                    self.protect_teams(v, targets, teams, &mut q, &mut danger)
+                    self.protect_teams(v, teams, &mut q, &mut danger)
                 });
             *scratch = q.into_scratch(danger);
             if response.is_some() {
