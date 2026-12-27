@@ -3,6 +3,36 @@ use crate::disasters::{River, Volcano};
 use c6_rules::Feature;
 
 impl WorldMut<'_> {
+    /// The game clock advances before random events. Hold radiation at its
+    /// current strength until the fallout manager runs later in this round.
+    pub fn begin_world_turn(&mut self) {
+        for (_, until) in &mut self.state.fallout {
+            *until += 1;
+        }
+        self.set_turn(self.state.turn + 1);
+    }
+
+    /// Decay all plots together, including fallout added by this turn's
+    /// reactor accidents. Return each affected workforce only once.
+    pub fn decay_fallout(&mut self) -> Vec<c6_core::CityId> {
+        let mut reopened = Vec::new();
+        let turn = self.state.turn;
+        self.state.fallout.retain_mut(|(plot, until)| {
+            *until -= 1;
+            if *until > turn {
+                return true;
+            }
+            self.deltas.push(Delta::PlotChanged { plot: *plot });
+            if let Some(city) = self.state.board.city_owner(*plot)
+                && !reopened.contains(&city)
+            {
+                reopened.push(city);
+            }
+            false
+        });
+        reopened
+    }
+
     /// Associate a floodplain with a named river. Unassigned floodplains
     /// cannot flood and are ineligible for Dams.
     pub fn set_floodplain(&mut self, plot: PlotId, river: u32, edges: u8) {

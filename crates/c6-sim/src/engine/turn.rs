@@ -1,6 +1,7 @@
 //! Activation, queued movement, reconciliation and round boundaries.
 
 pub(super) mod income;
+mod round;
 mod units;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
@@ -80,26 +81,7 @@ impl Simulator {
                 events.push(GameEvent::PlayerEliminated { player });
             }
         }
-        // Envoys, governor assignments, and elimination can all change the
-        // suzerain of a city-state without a declaration of war.
-        let minor_diplomacy = |delta: &c6_state::Delta| {
-            let c6_state::Delta::DiplomacyChanged { a, b } = *delta else {
-                return false;
-            };
-            [a, b].into_iter().any(|id| {
-                self.state
-                    .players()
-                    .get(id)
-                    .is_some_and(|p| p.kind == PlayerKind::CityState)
-            })
-        };
-        if eliminated || self.deltas.entries().iter().any(minor_diplomacy) {
-            diplomacy::war::align_minors(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                events,
-            );
-        }
+        self.align_minor_changes(0, eliminated, events);
         let lost_major = defeated.iter().any(|&pid| {
             self.state
                 .players()
@@ -161,6 +143,29 @@ impl Simulator {
                 .expect("SimRuntime spatial index drifted from authoritative GameState");
         }
         self.deltas.clear();
+    }
+
+    fn align_minor_changes(&mut self, since: usize, eliminated: bool, events: &mut Vec<GameEvent>) {
+        // Envoys, governor assignments, and elimination can all change the
+        // suzerain of a city-state without a declaration of war.
+        let minor_diplomacy = |delta: &c6_state::Delta| {
+            let c6_state::Delta::DiplomacyChanged { a, b } = *delta else {
+                return false;
+            };
+            [a, b].into_iter().any(|id| {
+                self.state
+                    .players()
+                    .get(id)
+                    .is_some_and(|p| p.kind == PlayerKind::CityState)
+            })
+        };
+        if eliminated || self.deltas.entries()[since..].iter().any(minor_diplomacy) {
+            diplomacy::war::align_minors(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                events,
+            );
+        }
     }
 
     fn publish_claim(&mut self, events: &mut Vec<GameEvent>) {
@@ -333,33 +338,7 @@ impl Simulator {
         };
 
         if wrapped {
-            let new_turn = self.state.turn() + 1;
-            {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                if world.state().quests().needs_cleanup() {
-                    world.edit_quests(|log| log.cleanup());
-                }
-                let mut reopened = Vec::new();
-                for p in world.state().fallout_expiring(new_turn) {
-                    if let Some(city) = world.state().board().city_owner(p)
-                        && !reopened.contains(&city)
-                    {
-                        reopened.push(city);
-                    }
-                }
-                world.set_turn(new_turn);
-                progression::religion::select_pantheon_founder(&mut world);
-                for city in reopened {
-                    economy::reassign_citizens(&self.rules, &mut world, city);
-                }
-                diplomacy::deals::start_round(&self.rules, self.stock_ids, &mut world, events);
-                crate::climate::warming(&self.rules, &mut world);
-                // XP2 resolves outstanding claims before random events and
-                // the era change. Successors draw at the outgoing era price.
-                progression::great_people::begin_round(&self.rules, &mut world);
-                crate::climate::advance_events(&self.rules, &mut world, events);
-            }
-            self.settle_round_boundary(events);
+            self.begin_world_turn(events);
             if self.state.phase() == Phase::Finished {
                 return;
             }
@@ -540,43 +519,6 @@ impl Simulator {
                 world.edit_district(id, |d| d.hp = (d.hp + 20).min(d.max_hp));
             }
         }
-    }
-
-    /// Round boundary for the world era and Congress.
-    fn settle_round_boundary(&mut self, events: &mut Vec<GameEvent>) {
-        diplomacy::decay_grievances(&self.rules, &mut self.state.world_mut(&mut self.deltas));
-        let mut world = self.state.world_mut(&mut self.deltas);
-        // Flood mitigation and other climate awards belong to the outgoing
-        // era. Publish them before expiring its quests and freezing scores.
-        income::report_progress(&mut world, events);
-        let scheduled = world.state().era_transition_turn();
-        if scheduled.is_some_and(|t| world.state().turn() >= t) {
-            report_expiring_dedications(world.state(), events);
-        }
-        let ages = progression::ages::begin_round(&self.rules, &mut world);
-        if scheduled.is_none()
-            && let Some(transition_turn) = world.state().era_transition_turn()
-        {
-            events.push(GameEvent::EraCountdownStarted { transition_turn });
-        }
-        for (player, age) in ages {
-            events.push(GameEvent::AgeStarted {
-                player,
-                age,
-                era: world.state().world_era(),
-            });
-        }
-
-        diplomacy::congress::emergency::settle(&self.rules, self.stock_ids, &mut world, events);
-        diplomacy::congress::competitions::settle(&self.rules, &mut world, events);
-        income::report_progress(&mut world, events);
-        diplomacy::award_favor(&self.rules, &mut world);
-        if self.state.world_era() >= c6_rules::Era::Medieval {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            diplomacy::congress::advance_with_rules(&self.rules, &mut world, events);
-        }
-
-        self.settle_after_action(events);
     }
 
     /// Player::TurnManager runs empire income, player components, each city,

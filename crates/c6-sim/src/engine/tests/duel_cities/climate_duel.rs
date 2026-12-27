@@ -447,3 +447,33 @@ fn planted_woods_dispatch_the_terrain_change_but_miss_the_forest_hash_gate() {
     assert_eq!((c.removed_features, c.planted_woods), (before + 1, 0));
     checkpoint(sim.state());
 }
+
+#[test]
+fn radiation_survives_the_clock_change_until_the_post_event_tick() {
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = capital(w.state(), ROME);
+    let territory = w.state().cities().get(city).unwrap().territory.clone();
+    let [a, b, c] = [territory[0], territory[1], territory[2]];
+    w.set_fallout(a, 1);
+    w.set_fallout(b, 1);
+    w.set_fallout(c, 4);
+    w.fire_silo(a);
+    let turn = w.state().turn();
+    w.begin_world_turn();
+    assert_eq!(w.state().turn(), turn + 1);
+    assert!(!w.state().silo_fired(a));
+    assert_eq!([a, b, c].map(|p| w.state().fallout(p)), [1, 1, 4]);
+    // Model the reactor event inserting radiation after the turn changed.
+    let reactor = territory[3];
+    w.set_fallout(reactor, 10);
+    assert_eq!(w.decay_fallout(), [city]);
+    assert_eq!(
+        [a, b, c, reactor].map(|p| w.state().fallout(p)),
+        [0, 0, 3, 9]
+    );
+    let saved = checkpoint(w.state());
+    assert_eq!(saved.state().fallout(c), 3);
+    assert_eq!(saved.state().fallout(reactor), 9);
+}

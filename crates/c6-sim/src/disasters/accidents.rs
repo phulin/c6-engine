@@ -49,11 +49,8 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
         }
         match effect {
             Effect::Fallout(duration) => {
-                // Fallout::DoTurn follows RandomEvents in this same round.
-                // Existing radiation already decayed with our turn counter.
-                let remaining = duration - 1;
-                if remaining > w.state().fallout(p) {
-                    w.set_fallout(p, remaining);
+                if duration > w.state().fallout(p) {
+                    w.set_fallout(p, duration);
                 }
             }
             // DestroySpecifiedBuilding requires a city center. A reactor's

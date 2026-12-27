@@ -392,3 +392,6 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     assert_eq!(v.city_state_quest(BOLOGNA), Some(quest));
     assert_eq!(v.effective_envoys(BOLOGNA), Some(1));
 }
+
+#[path = "duel_minors/rounds.rs"]
+mod rounds;

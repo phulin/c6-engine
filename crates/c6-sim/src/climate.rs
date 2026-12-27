@@ -212,6 +212,9 @@ pub(crate) fn advance_events(
         });
         events.push(GameEvent::ClimatePhaseChanged { phase });
     }
+    for city in world.decay_fallout() {
+        crate::economy::reassign_citizens(rules, world, city);
+    }
     // XP2 updates reactor age after event selection, even for pillaged plants.
     if !world.state().climate().disasters.reactors.is_empty() {
         world.edit_climate(|c| {
