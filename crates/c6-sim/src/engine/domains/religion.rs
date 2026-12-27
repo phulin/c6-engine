@@ -1,11 +1,24 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
-use crate::progression;
+use crate::progression::religion;
 use c6_core::{BeliefId, CityId, PlayerId, UnitId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ReligionOrder {
+    ActivateProphet {
+        prophet: UnitId,
+    },
+    DefineReligion {
+        kind: c6_rules::ReligionKind,
+        custom_name: Option<String>,
+    },
+    AddBelief {
+        belief: BeliefId,
+    },
+    Evangelize {
+        apostle: UnitId,
+    },
     LaunchInquisition {
         apostle: UnitId,
     },
@@ -49,7 +62,10 @@ pub(in crate::engine) enum Plan {
     ConvertBarbarians(UnitId, Vec<UnitId>),
     ReligiousHeal(UnitId, Vec<UnitId>),
     LaunchInquisition(UnitId, u8),
-    Evangelize(UnitId, BeliefId, c6_core::ReligionId),
+    ActivateProphet(UnitId, CityId),
+    DefineReligion(c6_rules::ReligionIdentity),
+    AddBelief(c6_core::ReligionId, BeliefId),
+    Evangelize(UnitId, Option<(c6_core::ReligionId, BeliefId)>),
     FoundPantheon(BeliefId),
     FoundReligion {
         prophet: UnitId,
@@ -71,21 +87,44 @@ impl Simulator {
         actor: PlayerId,
         command: &ReligionOrder,
     ) -> Result<Plan, CommandError> {
+        let identity = |kind: c6_rules::ReligionKind, name: Option<&str>| {
+            if !self.state.available_religions().any(|k| k == kind) {
+                return Err(CommandError::Rule("religion already taken".into()));
+            }
+            kind.identity(name)
+                .map_err(|m| CommandError::Rule(m.into()))
+        };
         match command {
+            ReligionOrder::ActivateProphet { prophet } => {
+                religion::founding_site(&self.rules, &self.state, actor, *prophet)
+                    .map(|city| Plan::ActivateProphet(*prophet, city))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            ReligionOrder::DefineReligion { kind, custom_name } => {
+                if !religion::can_define_religion(&self.state, actor) {
+                    return Err(CommandError::Rule("no pending religion".into()));
+                }
+                identity(*kind, custom_name.as_deref()).map(Plan::DefineReligion)
+            }
+            ReligionOrder::AddBelief { belief } => {
+                religion::can_add_belief(&self.rules, &self.state, actor, *belief)
+                    .map(|id| Plan::AddBelief(id, *belief))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            ReligionOrder::Evangelize { apostle } => {
+                religion::can_earn_belief(&self.rules, &self.state, actor, *apostle)
+                    .map(|_| Plan::Evangelize(*apostle, None))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
             ReligionOrder::LaunchInquisition { apostle } => {
-                progression::religion::inquisition_cost(&self.rules, &self.state, actor, *apostle)
+                religion::inquisition_cost(&self.rules, &self.state, actor, *apostle)
                     .map(|n| Plan::LaunchInquisition(*apostle, n))
                     .map_err(|m| CommandError::Rule(m.into()))
             }
             ReligionOrder::RemoveHeresy { inquisitor } => {
-                let (city, religion) = progression::religion::spread_target(
-                    &self.rules,
-                    &self.state,
-                    actor,
-                    *inquisitor,
-                    true,
-                )
-                .map_err(|m| CommandError::Rule(m.into()))?;
+                let (city, religion) =
+                    religion::spread_target(&self.rules, &self.state, actor, *inquisitor, true)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SpreadReligion {
                     unit: *inquisitor,
                     city,
@@ -93,18 +132,12 @@ impl Simulator {
                 })
             }
             ReligionOrder::EvangelizeBelief { apostle, belief } => {
-                progression::religion::can_evangelize(
-                    &self.rules,
-                    &self.state,
-                    actor,
-                    *apostle,
-                    *belief,
-                )
-                .map(|r| Plan::Evangelize(*apostle, *belief, r))
-                .map_err(|m| CommandError::Rule(m.into()))
+                religion::can_evangelize(&self.rules, &self.state, actor, *apostle, *belief)
+                    .map(|r| Plan::Evangelize(*apostle, Some((r, *belief))))
+                    .map_err(|m| CommandError::Rule(m.into()))
             }
             ReligionOrder::FoundPantheon { belief } => {
-                progression::religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
+                religion::can_found_pantheon(&self.rules, &self.state, actor, *belief)
                     .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::FoundPantheon(*belief))
             }
@@ -119,7 +152,7 @@ impl Simulator {
                 follower_belief,
                 ..
             } => {
-                let holy_city = progression::religion::can_found_religion(
+                let holy_city = religion::can_found_religion(
                     &self.rules,
                     &self.state,
                     actor,
@@ -132,11 +165,7 @@ impl Simulator {
                     kind, custom_name, ..
                 } = command
                 {
-                    if !self.state.available_religions().any(|k| k == *kind) {
-                        return Err(CommandError::Rule("religion already taken".into()));
-                    }
-                    kind.identity(custom_name.as_deref())
-                        .map_err(|m| CommandError::Rule(m.into()))?
+                    identity(*kind, custom_name.as_deref())?
                 } else {
                     self.state
                         .default_religion()
@@ -151,7 +180,7 @@ impl Simulator {
                 })
             }
             ReligionOrder::ConvertBarbarians { unit } => {
-                let targets = progression::religion::conversion::targets(
+                let targets = religion::conversion::targets(
                     &self.rules,
                     &self.state,
                     &self.runtime,
@@ -165,23 +194,15 @@ impl Simulator {
                 }
                 Ok(Plan::ConvertBarbarians(*unit, targets))
             }
-            ReligionOrder::ReligiousHeal { unit } => progression::religion::guru::targets(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                *unit,
-            )
-            .map(|targets| Plan::ReligiousHeal(*unit, targets))
-            .map_err(|m| CommandError::Rule(m.into())),
+            ReligionOrder::ReligiousHeal { unit } => {
+                religion::guru::targets(&self.rules, &self.state, &self.runtime, actor, *unit)
+                    .map(|targets| Plan::ReligiousHeal(*unit, targets))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
             ReligionOrder::SpreadReligion { unit } => {
-                let (city, religion) = progression::religion::can_spread_religion(
-                    &self.rules,
-                    &self.state,
-                    actor,
-                    *unit,
-                )
-                .map_err(|m| CommandError::Rule(m.into()))?;
+                let (city, religion) =
+                    religion::can_spread_religion(&self.rules, &self.state, actor, *unit)
+                        .map_err(|m| CommandError::Rule(m.into()))?;
                 Ok(Plan::SpreadReligion {
                     unit: *unit,
                     city,
@@ -195,15 +216,9 @@ impl Simulator {
         match plan {
             Plan::ConvertBarbarians(unit, targets) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::conversion::apply(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    unit,
-                    targets,
-                );
+                religion::conversion::apply(&self.rules, &mut world, actor, unit, targets);
             }
-            Plan::ReligiousHeal(unit, targets) => progression::religion::guru::heal(
+            Plan::ReligiousHeal(unit, targets) => religion::guru::heal(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
                 unit,
@@ -223,15 +238,40 @@ impl Simulator {
                     actor,
                     crate::progression::ages::Moment::First(c6_state::MomentKey::Inquisition),
                 );
-                progression::religion::spend_charges(&mut world, apostle, cost);
+                religion::spend_charges(&mut world, apostle, cost);
             }
-            Plan::Evangelize(apostle, belief, rel) => {
+            Plan::ActivateProphet(prophet, city) => religion::activate_prophet(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+                prophet,
+                city,
+            ),
+            Plan::DefineReligion(identity) => {
+                religion::define_religion(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    actor,
+                    identity,
+                    None,
+                );
+            }
+            Plan::AddBelief(id, belief) => religion::add_belief(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                id,
+                belief,
+            ),
+            Plan::Evangelize(apostle, choice) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::evangelize(&self.rules, &mut world, rel, apostle, belief);
+                religion::earn_belief(&mut world, actor, apostle);
+                if let Some((id, belief)) = choice {
+                    religion::add_belief(&self.rules, &mut world, id, belief);
+                }
             }
             Plan::FoundPantheon(belief) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::found_pantheon(&self.rules, &mut world, actor, belief);
+                religion::found_pantheon(&self.rules, &mut world, actor, belief);
             }
             Plan::FoundReligion {
                 identity,
@@ -241,7 +281,7 @@ impl Simulator {
                 follower_belief,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::found(
+                religion::found(
                     &self.rules,
                     &mut world,
                     actor,
@@ -257,7 +297,7 @@ impl Simulator {
                 religion,
             } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                progression::religion::apply_spread(&self.rules, &mut world, unit, city, religion);
+                religion::apply_spread(&self.rules, &mut world, unit, city, religion);
             }
         }
     }

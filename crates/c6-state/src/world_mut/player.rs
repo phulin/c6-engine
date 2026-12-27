@@ -658,6 +658,7 @@ player_fields! {
         set_pantheon: pantheon: Option<BeliefId>,
         set_last_policy_change: last_policy_change: Option<u32>,
         set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
+        set_religion_progress: religion_progress: crate::ReligionProgress,
         set_religion: religion: Option<ReligionId>,
         set_shortages: shortages: BitMask64,
         set_start_plot: start_plot: Option<PlotId>,

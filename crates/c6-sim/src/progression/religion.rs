@@ -75,12 +75,7 @@ pub(crate) fn select_pantheon_founder(world: &mut WorldMut<'_>) {
     world.set_pantheon_founder(next);
 }
 
-pub fn can_found_pantheon(
-    rules: &CompiledRules,
-    state: &GameState,
-    actor: PlayerId,
-    belief: BeliefId,
-) -> Result<(), &'static str> {
+fn pantheon_eligible(state: &GameState, actor: PlayerId) -> Result<(), &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
     if !p.alive || p.kind != PlayerKind::Major || state.pantheon_founder() != Some(actor) {
         return Err("not this player's turn to found a pantheon");
@@ -91,6 +86,47 @@ pub fn can_found_pantheon(
     if p.faith < pantheon_cost(state) {
         return Err("insufficient faith for a pantheon");
     }
+    Ok(())
+}
+
+/// DoReligion checks after Faith income and pressure. A later Faith grant
+/// can enable the operation without sending a fresh notification.
+pub(crate) fn check_pantheon_notification(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let eligible = pantheon_eligible(world.state(), actor).is_ok();
+    if let Some(p) = world.state().players().get(actor)
+        && p.human_difficulty.is_some()
+        && p.religion_progress.pantheon_notification != eligible
+    {
+        let mut progress = p.religion_progress;
+        progress.pantheon_notification = eligible;
+        world
+            .player_mut(actor)
+            .unwrap()
+            .set_religion_progress(progress);
+    }
+}
+
+pub(crate) fn obligation(s: &GameState, p: &c6_state::Player) -> Option<crate::Obligation> {
+    use crate::Obligation::*;
+    p.human_difficulty?;
+    if p.religion_progress.unspent_beliefs > 0 {
+        return Some(if p.religion.is_none() {
+            ChooseReligion
+        } else {
+            ChooseBelief
+        });
+    }
+    (p.religion_progress.pantheon_notification && pantheon_eligible(s, p.id).is_ok())
+        .then_some(ChoosePantheon)
+}
+
+pub fn can_found_pantheon(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    belief: BeliefId,
+) -> Result<(), &'static str> {
+    pantheon_eligible(state, actor)?;
     let def = rules.beliefs.get(belief.index()).ok_or("unknown belief")?;
     if def.kind != BeliefKind::Pantheon {
         return Err("belief is not a pantheon");
@@ -112,6 +148,7 @@ pub(crate) fn found_pantheon(
     belief: BeliefId,
 ) {
     world.claim_pantheon(actor, belief);
+    check_pantheon_notification(world, actor);
     grant_pantheon_unit(rules, world, actor);
     let cost = pantheon_cost(world.state());
     if let Some(mut p) = world.player_mut(actor) {
@@ -170,12 +207,11 @@ fn choose_secondary(rules: &CompiledRules, rel: &mut Religion, belief: BeliefId)
     }
 }
 
-pub fn can_evangelize(
+pub fn can_earn_belief(
     rules: &CompiledRules,
     state: &GameState,
     actor: PlayerId,
     apostle: UnitId,
-    belief: BeliefId,
 ) -> Result<ReligionId, &'static str> {
     let u = state.units().get(apostle).ok_or("unknown apostle")?;
     let def = rules.unit(u.kind);
@@ -191,48 +227,121 @@ pub fn can_evangelize(
     }
     // The operation grants a belief to the player's founded religion,
     // independent of which religion this particular apostle spreads.
-    let id = state
-        .players()
-        .get(actor)
-        .and_then(|p| p.religion)
-        .ok_or("player has no founded religion")?;
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    let id = player.religion.ok_or("player has no founded religion")?;
     let rel = state.religions().get(id).ok_or("unknown religion")?;
-    if rel.founder != actor
-        || !secondary_slot(rules, belief, Some(rel))
-        || belief_claimed(state, belief)
-    {
+    if rel.founder != actor || rel.belief_count() + player.religion_progress.unspent_beliefs >= 4 {
+        return Err("all beliefs already earned");
+    }
+    Ok(id)
+}
+
+fn validate_choice(
+    rules: &CompiledRules,
+    state: &GameState,
+    id: ReligionId,
+    belief: BeliefId,
+) -> Result<ReligionId, &'static str> {
+    let rel = state.religions().get(id).ok_or("unknown religion")?;
+    let allowed = if rel.follower_belief.is_none() {
+        rules
+            .beliefs
+            .get(belief.index())
+            .is_some_and(|d| d.kind == BeliefKind::Follower)
+    } else {
+        secondary_slot(rules, belief, Some(rel))
+    };
+    if !allowed || belief_claimed(state, belief) {
         return Err("requires an unclaimed belief in an open class");
     }
     Ok(id)
 }
 
-pub(crate) fn evangelize(
+pub fn can_add_belief(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    belief: BeliefId,
+) -> Result<ReligionId, &'static str> {
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    if player.religion_progress.unspent_beliefs == 0 {
+        return Err("no belief available");
+    }
+    validate_choice(
+        rules,
+        state,
+        player.religion.ok_or("define a religion first")?,
+        belief,
+    )
+}
+
+pub fn can_evangelize(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    apostle: UnitId,
+    belief: BeliefId,
+) -> Result<ReligionId, &'static str> {
+    let id = can_earn_belief(rules, state, actor, apostle)?;
+    validate_choice(rules, state, id, belief)
+}
+
+pub(crate) fn earn_belief(world: &mut WorldMut<'_>, actor: PlayerId, apostle: UnitId) {
+    let mut progress = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .religion_progress;
+    progress.unspent_beliefs += 1;
+    world
+        .player_mut(actor)
+        .unwrap()
+        .set_religion_progress(progress);
+    world.delay_unit_death(apostle);
+}
+
+pub(crate) fn add_belief(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     id: ReligionId,
-    apostle: UnitId,
     belief: BeliefId,
 ) {
-    world.delay_unit_death(apostle);
-    world.edit_religion(id, |rel| choose_secondary(rules, rel, belief));
-    let complete = |rel: &Religion| {
-        rel.founder_belief.is_some()
-            && rel.follower_belief.is_some()
-            && rel.enhancer.is_some()
-            && rel.worship.is_some()
-    };
-    if let Some(rel) = world
+    let rel = world.state().religions().get(id).unwrap();
+    let founder = rel.founder;
+    let mut progress = world
         .state()
-        .religions()
-        .get(id)
-        .filter(|rel| complete(rel))
-    {
-        let founder = rel.founder;
+        .players()
+        .get(founder)
+        .unwrap()
+        .religion_progress;
+    let earned = rel.belief_count() + progress.unspent_beliefs;
+    progress.unspent_beliefs -= 1;
+    world
+        .player_mut(founder)
+        .unwrap()
+        .set_religion_progress(progress);
+    world.edit_religion(id, |rel| {
+        if rules.belief(belief).kind == BeliefKind::Follower {
+            rel.follower_belief = belief;
+        } else {
+            choose_secondary(rules, rel, belief);
+        }
+    });
+    // The moment dispatcher checks earned slots when a belief is attached.
+    // Two apostles may retire before either choice is made.
+    let key = c6_state::MomentKey::MaxBeliefs;
+    if earned >= 4 && world.remember_moment(founder, key) {
         let world_first = !world
             .state()
-            .religions()
+            .history()
             .iter()
-            .any(|(other, r)| other != id && complete(r));
+            .any(|&(other, k)| other != founder && k == key)
+            && !world
+                .state()
+                .religions()
+                .iter()
+                .any(|(other, r)| other != id && r.belief_count() == 4);
         super::ages::record_with_rules(
             rules,
             world,
@@ -276,7 +385,7 @@ pub fn founding_site(
     if p.pantheon.is_none() {
         return Err("must found a pantheon first");
     }
-    if p.religion.is_some() {
+    if p.religion.is_some() || p.religion_progress.unspent_beliefs > 0 {
         return Err("religion already founded");
     }
     let u = state.units().get(prophet_id).ok_or("unknown unit")?;
@@ -372,18 +481,74 @@ pub(crate) fn found(
     identity: c6_rules::ReligionIdentity,
     [founder_belief, follower_belief]: [BeliefId; 2],
 ) -> ReligionId {
+    activate_prophet(rules, world, actor, prophet_id, holy_city);
+    let id = define_religion(rules, world, actor, identity, Some(holy_city));
+    add_belief(rules, world, id, follower_belief);
+    add_belief(rules, world, id, founder_belief);
+    id
+}
+
+pub(crate) fn activate_prophet(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    prophet_id: UnitId,
+    holy_city: CityId,
+) {
+    let mut progress = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .religion_progress;
+    progress.holy_plot = world.state().cities().get(holy_city).map(|c| c.plot);
+    world
+        .player_mut(actor)
+        .unwrap()
+        .set_religion_progress(progress);
     super::great_people::activated(rules, world, prophet_id);
     world.delay_unit_death(prophet_id);
-    let mut religion = Religion {
+    progress.prophet = world.state().great_people().individual(prophet_id);
+    progress.unspent_beliefs = 2;
+    world
+        .player_mut(actor)
+        .unwrap()
+        .set_religion_progress(progress);
+}
+
+pub fn can_define_religion(s: &GameState, actor: PlayerId) -> bool {
+    s.players()
+        .get(actor)
+        .is_some_and(|p| p.religion.is_none() && p.religion_progress.unspent_beliefs > 0)
+}
+
+pub(crate) fn define_religion(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    identity: c6_rules::ReligionIdentity,
+    // The combined operation already checked this site. A later definition
+    // must test all cities again, even a new settlement at the same plot.
+    checked_site: Option<CityId>,
+) -> ReligionId {
+    let holy_city = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .religion_progress
+        .holy_plot
+        .and_then(|plot| world.state().city_at_plot(plot))
+        .map_or(CityId::NONE, |(id, _)| id);
+    let religion = Religion {
         id: ReligionId::NONE,
         founder: actor,
         holy_city,
         founder_belief: BeliefId::NONE,
-        follower_belief,
+        follower_belief: BeliefId::NONE,
         worship: None,
         enhancer: None,
     };
-    choose_secondary(rules, &mut religion, founder_belief);
     let id = world.register_religion_with_identity(religion, identity);
     // Game::FoundReligion converts in local slot order before publishing
     // OnReligionFounded. Conversion moments and boosts can fire in the loop.
@@ -395,7 +560,7 @@ pub(crate) fn found(
         .cities_in_slot_order()
         .collect::<Vec<_>>();
     for city in cities {
-        if city == holy_city || has_holy_site(rules, world.state(), city) {
+        if Some(city) == checked_site || has_holy_site(rules, world.state(), city) {
             benefits::change(rules, world, city, |c| c.apply_founding_pressure(id));
         }
     }

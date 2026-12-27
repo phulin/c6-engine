@@ -1,7 +1,57 @@
 //! City religious pressure and follower apportionment. Entries retain first
 //! arrival order because XP2 awards equal remainders to the later entry.
 use crate::City;
-use c6_core::ReligionId;
+use c6_core::{EntityId, ReligionId};
+
+/// The Prophet designates a location before a religion exists. The city at
+/// those coordinates can change while a human defers the choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ReligionProgress {
+    pub holy_plot: Option<c6_core::PlotId>,
+    pub prophet: Option<c6_rules::great_people::IndividualId>,
+    pub founded_turn: Option<u32>,
+    pub unspent_beliefs: u8,
+    /// ReligionScreen lists filled classes in acquisition order.
+    pub belief_order: [Option<c6_rules::BeliefKind>; 4],
+    pub pantheon_notification: bool,
+}
+
+impl crate::Religion {
+    pub fn belief(&self, class: c6_rules::BeliefKind) -> Option<c6_core::BeliefId> {
+        use c6_rules::BeliefKind::*;
+        match class {
+            Follower => self.follower_belief.into_option(),
+            Founder => self.founder_belief.into_option(),
+            Enhancer => self.enhancer,
+            Worship => self.worship,
+            Pantheon => None,
+        }
+    }
+
+    pub(crate) fn update_order(&self, order: &mut [Option<c6_rules::BeliefKind>; 4]) {
+        use c6_rules::BeliefKind::*;
+        let previous = *order;
+        *order = [None; 4];
+        let mut next = 0;
+        for class in previous
+            .into_iter()
+            .flatten()
+            .chain([Follower, Founder, Worship, Enhancer])
+        {
+            if self.belief(class).is_some() && !order.contains(&Some(class)) {
+                order[next] = Some(class);
+                next += 1;
+            }
+        }
+    }
+
+    pub fn belief_count(&self) -> u8 {
+        u8::from(self.follower_belief.is_some())
+            + u8::from(self.founder_belief.is_some())
+            + u8::from(self.worship.is_some())
+            + u8::from(self.enhancer.is_some())
+    }
+}
 
 const PER_CITIZEN: i32 = 50 * 256;
 const FOUNDING: i32 = 200 * 256;

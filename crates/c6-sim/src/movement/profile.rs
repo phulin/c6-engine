@@ -380,6 +380,7 @@ impl Member {
         };
 
         let ability = |flag| modifiers::has_ability(r, s, u, flag);
+        let zeal = def.religious_strength > 0 && ability(RuleFlag::MissionaryTerrain);
         Ok(Self {
             domain: def.domain,
             stack: def.stack_bit(),
@@ -404,7 +405,7 @@ impl Member {
                 || r.ocean_tech.is_some_and(|t| p.has_tech(t)),
             exemptions: Exemptions(
                 u8::from(ability(RuleFlag::ScaleCliffs)) * Exemptions::CLIFFS
-                    | u8::from(f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty))
+                    | u8::from(zeal || f.ignores_rivers || ability(RuleFlag::IgnoresRiverPenalty))
                         * Exemptions::RIVERS
                     | u8::from(f.ignores_hills || ability(RuleFlag::IgnoreHills))
                         * Exemptions::HILLS
@@ -412,8 +413,7 @@ impl Member {
                         * Exemptions::WOODS
                     | u8::from(f.free_disembark || ability(RuleFlag::IgnoreShores))
                         * Exemptions::SHORES
-                    | u8::from(def.religious_strength > 0 && ability(RuleFlag::MissionaryTerrain))
-                        * Exemptions::TERRAIN,
+                    | u8::from(zeal) * Exemptions::TERRAIN,
             ),
             shares: u.escort.is_some() && super::shares_mobility(r, s, u),
             open: super::borders::exempt(def, s, u.id),

@@ -99,15 +99,7 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
     if let Some(faith) = p.religion
         && let Some(rel) = s.religions().get(faith)
     {
-        score.beliefs = [
-            rel.follower_belief.is_some(),
-            rel.founder_belief.is_some(),
-            rel.worship.is_some(),
-            rel.enhancer.is_some(),
-        ]
-        .into_iter()
-        .filter(|&filled| filled)
-        .count() as u32;
+        score.beliefs = u32::from(rel.belief_count());
         score.foreign_conversions = s
             .cities()
             .iter()

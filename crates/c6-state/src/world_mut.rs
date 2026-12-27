@@ -738,10 +738,15 @@ impl<'a> WorldMut<'a> {
         religion.id = id;
         let founder = religion.founder;
         let holy = religion.holy_city;
+        let mut order = [None; 4];
+        religion.update_order(&mut order);
         self.state.religions.insert(religion);
         self.deltas.push(Delta::ReligionChanged { player: founder });
         if let Some(p) = self.state.players.get_mut(founder) {
             p.religion = Some(id);
+            p.religion_progress.belief_order = order;
+            p.religion_progress.founded_turn = Some(self.state.turn);
+            p.religion_progress.holy_plot = self.state.cities.get(holy).map(|c| c.plot);
         }
         if let Some(city) = self.state.cities.get(holy) {
             self.remember_moment(founder, crate::MomentKey::ReligionFounded(id, city.plot));
@@ -752,6 +757,9 @@ impl<'a> WorldMut<'a> {
     pub fn edit_religion(&mut self, id: ReligionId, change: impl FnOnce(&mut Religion)) {
         if let Some(religion) = self.state.religions.get_mut(id) {
             change(religion);
+            if let Some(p) = self.state.players.get_mut(religion.founder) {
+                religion.update_order(&mut p.religion_progress.belief_order);
+            }
             self.deltas.push(Delta::ReligionChanged {
                 player: religion.founder,
             });

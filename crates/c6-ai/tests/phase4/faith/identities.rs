@@ -197,3 +197,222 @@ fn congress_breaks_ties_by_definition_but_city_ties_follow_arrival_across_transf
     );
     assert_eq!(lifecycle::live_score(sim.rules(), s, B).beliefs, 2);
 }
+
+fn select(belief: BeliefId) -> Command {
+    Command::Religion(ReligionOrder::AddBelief { belief })
+}
+
+#[test]
+fn human_choices_are_private_until_committed_and_earned_slots_limit_evangelization() {
+    use Obligation::{ChooseBelief, ChooseReligion};
+    let (sim, [(city, prophet), _]) = start();
+    let ids = stock_rules().1;
+    let mut sim = checkpoint(&sim, |w| {
+        w.player_mut(A)
+            .unwrap()
+            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    });
+    let define = Command::Religion(ReligionOrder::DefineReligion {
+        kind: Custom2,
+        custom_name: Some("Luna".into()),
+    });
+    let activate = Command::Religion(ReligionOrder::ActivateProphet { prophet });
+    assert!(sim.validate(A, &define).is_err());
+    sim.execute(A, activate).unwrap();
+    sim = checkpoint(&sim, |_| {});
+    assert_eq!(
+        sim.validate(A, &Command::EndTurn),
+        Err(CommandError::PendingObligation(ChooseReligion))
+    );
+    assert!(sim.validate(A, &Command::ForceEndTurn).is_ok());
+    let home = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(home.player().religion_progress.holy_plot, Some(plot(2)));
+    assert!(home.pending_religions().eq(ReligionKind::ALL));
+    assert_eq!(home.pending_beliefs().count(), 0);
+    assert!(home.own_city(city).unwrap().majority_religion().is_none());
+    let away = PlayerView::from_simulator(&sim, B).unwrap();
+    assert_eq!(away.pending_religions().count(), 0);
+    assert_eq!(away.founded_religions().count(), 0);
+    assert!(sim.validate(A, &select(ids.belief_work_ethic)).is_err());
+    sim.execute(A, define.clone()).unwrap();
+    sim = checkpoint(&sim, |_| {});
+    assert!(sim.validate(A, &define).is_err());
+    assert_eq!(
+        sim.validate(A, &Command::EndTurn),
+        Err(CommandError::PendingObligation(ChooseBelief))
+    );
+    let home = PlayerView::from_simulator(&sim, A).unwrap();
+    let id = home.player().religion.unwrap();
+    assert_eq!(
+        home.player().religion_progress.founded_turn,
+        Some(home.turn())
+    );
+    assert_eq!(home.own_city(city).unwrap().majority_religion(), Some(id));
+    assert_eq!(home.live_score().beliefs, 0);
+    assert_eq!(home.pending_beliefs().count(), 9);
+    assert!(
+        home.pending_beliefs()
+            .all(|b| home.rules().belief(b).kind == c6_rules::BeliefKind::Follower)
+    );
+    assert!(sim.validate(A, &select(ids.belief_tithe)).is_err());
+    sim.execute(A, select(ids.belief_work_ethic)).unwrap();
+    sim = checkpoint(&sim, |_| {});
+    assert!(sim.obligations(A).contains(&ChooseBelief));
+    assert!(sim.validate(A, &select(ids.belief_choral_music)).is_err());
+    let worship = belief("mosque");
+    sim.execute(A, select(worship)).unwrap();
+    assert!(sim.validate(A, &select(ids.belief_tithe)).is_err());
+    assert!(!sim.obligations(A).contains(&ChooseBelief));
+    let mut apostles = Vec::new();
+    sim = checkpoint(&sim, |w| {
+        for x in [1, 2, 3] {
+            let unit = spawn(w, A, ids.apostle, x);
+            w.edit_unit(unit, |u| u.religion = Some(id));
+            apostles.push(unit);
+        }
+    });
+    for &apostle in &apostles[..2] {
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(view.can_evangelize(apostle));
+        sim.execute(A, Command::Religion(ReligionOrder::Evangelize { apostle }))
+            .unwrap();
+        sim = checkpoint(&sim, |_| {});
+        assert!(sim.state().units().get(apostle).is_none());
+    }
+    let home = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!home.can_evangelize(apostles[2]));
+    assert_eq!(home.live_score().beliefs, 2);
+    assert_eq!(home.player().religion_progress.unspent_beliefs, 2);
+    let before = home.player().ages.era_score;
+    let enhancer = belief("scripture");
+    sim.execute(A, select(enhancer)).unwrap();
+    sim = checkpoint(&sim, |_| {});
+    assert_eq!(
+        sim.state().players().get(A).unwrap().ages.era_score,
+        before + 4
+    );
+    assert!(sim.obligations(A).contains(&ChooseBelief));
+    sim.execute(A, select(ids.belief_tithe)).unwrap();
+    let away = PlayerView::from_simulator(&sim, B).unwrap();
+    assert!(away.religion_beliefs(id).eq([
+        ids.belief_work_ethic,
+        worship,
+        enhancer,
+        ids.belief_tithe
+    ]));
+    assert_eq!(
+        sim.state().players().get(A).unwrap().ages.era_score,
+        before + 4
+    );
+    assert!(!sim.obligations(A).contains(&ChooseBelief));
+}
+
+#[test]
+fn human_pantheon_notification_waits_for_income_and_the_reserved_seat() {
+    let ids = stock_rules().1;
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        for actor in [A, B] {
+            let mut p = w.player_mut(actor).unwrap();
+            p.set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+            p.set_faith(2500);
+        }
+    });
+    assert!(sim.obligations(A).is_empty());
+    assert_eq!(sim.state().pantheon_founder(), Some(A));
+    sim.execute(A, Command::EndTurn).unwrap();
+    sim.execute(B, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().pantheon_founder(), Some(B));
+    sim.execute(A, Command::EndTurn).unwrap();
+    sim = checkpoint(&sim, |_| {});
+    assert_eq!(sim.obligations(B), [Obligation::ChoosePantheon]);
+    assert_eq!(
+        sim.validate(B, &Command::EndTurn),
+        Err(CommandError::PendingObligation(Obligation::ChoosePantheon))
+    );
+    sim.execute(
+        B,
+        Command::Religion(ReligionOrder::FoundPantheon {
+            belief: ids.belief_fertility_rites,
+        }),
+    )
+    .unwrap();
+    assert!(sim.obligations(B).is_empty());
+}
+
+#[test]
+fn missionary_zeal_grants_founders_existing_foreign_faith_units_both_movement_exemptions() {
+    let (mut sim, [(_, a), (_, b)]) = start();
+    let ids = stock_rules().1;
+    sim = checkpoint(&sim, |w| w.set_active_player(B));
+    sim.execute(B, order(B, b, Buddhism, None)).unwrap();
+    let foreign = sim.state().players().get(B).unwrap().religion.unwrap();
+    let mut unit = UnitId::NONE;
+    sim = checkpoint(&sim, |w| {
+        w.set_active_player(A);
+        w.set_river(plot(4), c6_core::Direction::East);
+        w.set_terrain(plot(5), Terrain::Grassland, true);
+        unit = spawn(w, A, ids.missionary, 4);
+        w.edit_unit(unit, |u| u.religion = Some(foreign));
+    });
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::ActivateProphet { prophet: a }),
+    )
+    .unwrap();
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::DefineReligion {
+            kind: Catholicism,
+            custom_name: None,
+        }),
+    )
+    .unwrap();
+    sim.execute(A, select(ids.belief_work_ethic)).unwrap();
+    let walk = Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) });
+    let mut before = checkpoint(&sim, |_| {});
+    before.execute(A, walk.clone()).unwrap();
+    assert_eq!(
+        before.state().units().get(unit).unwrap().movement,
+        MovementPoints::ZERO
+    );
+    sim.execute(A, select(belief("missionary_zeal"))).unwrap();
+    sim.execute(A, walk).unwrap();
+    assert_eq!(
+        sim.state().units().get(unit).unwrap().movement,
+        MovementPoints::from_whole(3)
+    );
+}
+
+#[test]
+fn pending_holy_coordinates_survive_resettlement_but_the_site_must_still_exist_to_convert() {
+    let (mut sim, [(original, prophet), _]) = start();
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::ActivateProphet { prophet }),
+    )
+    .unwrap();
+    sim = checkpoint(&sim, |w| {
+        found(w, A, 9);
+        w.remove_city(original).unwrap();
+        found(w, A, 2);
+        let mut runtime = SimRuntime::rebuild(w.state());
+        c6_sim::visibility::refresh_all(stock_rules().0, w, &mut runtime);
+    });
+    sim.execute(
+        A,
+        Command::Religion(ReligionOrder::DefineReligion {
+            kind: Shinto,
+            custom_name: None,
+        }),
+    )
+    .unwrap();
+    let state = sim.state();
+    let (replacement, city) = state.city_at_plot(plot(2)).unwrap();
+    let religion = state.players().get(A).unwrap().religion.unwrap();
+    assert_ne!(original, replacement);
+    assert_eq!(
+        state.religions().get(religion).unwrap().holy_city,
+        replacement
+    );
+    assert_eq!(city.pressure_q8(religion), 0);
+}

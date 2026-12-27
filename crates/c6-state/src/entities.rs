@@ -348,6 +348,7 @@ pub struct Player {
     pub pantheon: Option<BeliefId>,
     /// Founded religion ID (if any).
     pub religion: Option<ReligionId>,
+    pub religion_progress: crate::ReligionProgress,
     /// Lifetime accumulated Culture in hundredths (for Domestic Tourists).
     pub lifetime_culture: i64,
     /// Cumulative Tourism sent to each player slot (for Foreign Tourists).
@@ -574,6 +575,7 @@ impl Player {
             diplomatic_victory_points: 0,
             pantheon: None,
             religion: None,
+            religion_progress: Default::default(),
             lifetime_culture: 0,
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),

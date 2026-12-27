@@ -108,6 +108,25 @@ impl Policy for HeuristicPolicy {
                         c6_sim::progression::great_people::Order::Recruit(person),
                     );
                 }
+                Obligation::ChoosePantheon => {
+                    if let Some(&belief) = view.available_pantheons().first() {
+                        return Command::Religion(ReligionOrder::FoundPantheon { belief });
+                    }
+                }
+                Obligation::ChooseReligion => {
+                    if let Some(kind) = view.pending_religions().find(|k| !k.requires_custom_name())
+                    {
+                        return Command::Religion(ReligionOrder::DefineReligion {
+                            kind,
+                            custom_name: None,
+                        });
+                    }
+                }
+                Obligation::ChooseBelief => {
+                    if let Some(belief) = view.pending_beliefs().next() {
+                        return Command::Religion(ReligionOrder::AddBelief { belief });
+                    }
+                }
                 Obligation::ChooseDedication => {
                     if let Some(dedication) = view.available_dedications().next() {
                         return Command::Progression(ProgressionOrder::ChooseDedication {

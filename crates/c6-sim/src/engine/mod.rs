@@ -350,5 +350,6 @@ pub fn iter_obligations<'a>(
         .chain(submit)
         .chain(dedication)
         .chain(claims)
+        .chain(major.and_then(|p| progression::religion::obligation(state, p)))
         .chain(choices)
 }

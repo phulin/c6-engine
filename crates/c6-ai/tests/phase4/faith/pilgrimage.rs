@@ -152,7 +152,35 @@ fn establish(
     });
     assert!(sim.validate(actor, &cmd).is_err());
     step(sim, prophet, site);
-    issue(sim, cmd);
+    let mut combined = reload(sim);
+    issue(&mut combined, cmd);
+    let kind = PlayerView::from_simulator(sim, actor)
+        .unwrap()
+        .founding_religions(prophet)
+        .next()
+        .unwrap();
+    for action in [
+        ReligionOrder::ActivateProphet { prophet },
+        ReligionOrder::DefineReligion {
+            kind,
+            custom_name: None,
+        },
+        ReligionOrder::AddBelief {
+            belief: follower_belief,
+        },
+        ReligionOrder::AddBelief {
+            belief: founder_belief,
+        },
+    ] {
+        issue(sim, Command::Religion(action));
+        *sim = reload(sim);
+        assert!(
+            !sim.obligations(actor)
+                .iter()
+                .any(|o| matches!(o, Obligation::ChooseReligion | Obligation::ChooseBelief))
+        );
+    }
+    assert_eq!(combined.state(), sim.state());
     assert!(sim.state().units().get(prophet).is_none());
     sim.state().players().get(actor).unwrap().religion.unwrap()
 }
@@ -196,7 +224,18 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     {
         issue(
             &mut sim,
-            Command::Religion(ReligionOrder::EvangelizeBelief { apostle, belief }),
+            Command::Religion(ReligionOrder::Evangelize { apostle }),
+        );
+        sim = reload(&sim);
+        assert!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .pending_beliefs()
+                .any(|b| b == belief)
+        );
+        issue(
+            &mut sim,
+            Command::Religion(ReligionOrder::AddBelief { belief }),
         );
         assert!(sim.state().units().get(apostle).is_none());
     }

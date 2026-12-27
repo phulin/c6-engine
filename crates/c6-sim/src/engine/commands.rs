@@ -53,8 +53,11 @@ impl Command {
                 | R::ReligiousHeal { unit }
                 | R::SpreadReligion { unit }
                 | R::LaunchInquisition { apostle: unit }
+                | R::Evangelize { apostle: unit }
                 | R::EvangelizeBelief { apostle: unit, .. }
                 | R::RemoveHeresy { inquisitor: unit }
+                | R::ActivateProphet { prophet: unit }
+                | R::FoundReligionAs { prophet: unit, .. }
                 | R::FoundReligion { prophet: unit, .. },
             ) => unit,
             Self::Culture(
@@ -119,6 +122,9 @@ pub enum Obligation {
     SubmitCongress,
     ClaimGreatPerson(c6_rules::great_people::IndividualId),
     ChooseDedication,
+    ChoosePantheon,
+    ChooseReligion,
+    ChooseBelief,
     ResolveCapture(CityId),
     ChooseTech,
     ChooseCivic,

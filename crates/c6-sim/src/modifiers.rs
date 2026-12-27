@@ -140,16 +140,12 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
                 Founder => founded().is_some_and(|r| r.founder_belief == id),
                 Follower => local().is_some_and(|r| r.follower_belief == id),
                 Worship => local().is_some_and(|r| r.worship == Some(id)),
-                Enhancer if ctx.combat.is_some() || (ctx.city.is_none() && ctx.unit.is_none()) => {
+                // Missionary Zeal attaches to the founder's units, including
+                // those bought in cities following somebody else's religion.
+                Enhancer if ctx.combat.is_some() || ctx.city.is_none() => {
                     founded().is_some_and(|r| r.enhancer == Some(id))
                 }
-                Enhancer => ctx
-                    .unit
-                    .and_then(|u| state.units().get(u))
-                    .and_then(|u| u.religion)
-                    .and_then(|rid| state.religions().get(rid))
-                    .or_else(local)
-                    .is_some_and(|r| r.enhancer == Some(id)),
+                Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
             }
         }
         ModifierSource::Policy(kind) => player.has_policy(kind),

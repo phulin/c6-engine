@@ -397,17 +397,41 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
             // and populace intact. The prospective buildings must change.
             let mut branch =
                 Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
-            branch
-                .execute(
-                    actor,
-                    Command::Religion(ReligionOrder::FoundReligion {
-                        prophet,
-                        founder_belief,
-                        follower_belief: belief(&v, "feed_the_world"),
-                    }),
-                )
-                .unwrap();
+            let individual = branch.state().great_people().individual(prophet).unwrap();
+            let mut commit = |order| {
+                branch.execute(actor, Command::Religion(order)).unwrap();
+                let bytes = bincode::serialize(branch.state()).unwrap();
+                branch = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
+                    .with_runtime_verification(true);
+                branch.snapshot()
+            };
+            let pending = commit(ReligionOrder::ActivateProphet { prophet });
+            let owner = pending.players().get(actor).unwrap();
+            assert_eq!(owner.religion_progress.prophet, Some(individual));
+            assert_eq!(owner.religion_progress.unspent_beliefs, 2);
+            assert!(owner.religion.is_none());
+            assert!(pending.units().get(prophet).is_none());
+            let defined = commit(ReligionOrder::DefineReligion {
+                kind: c6_rules::ReligionKind::Confucianism,
+                custom_name: None,
+            });
+            let faith = defined.players().get(actor).unwrap().religion.unwrap();
+            assert_eq!(
+                defined.cities().get(p.capital).unwrap().majority_religion(),
+                Some(faith)
+            );
+            assert_eq!(defined.religions().get(faith).unwrap().belief_count(), 0);
+            let follower = belief(&v, "feed_the_world");
+            commit(ReligionOrder::AddBelief { belief: follower });
+            commit(ReligionOrder::AddBelief {
+                belief: founder_belief,
+            });
             let branch_view = PlayerView::from_simulator(&branch, actor).unwrap();
+            assert!(
+                branch_view
+                    .religion_beliefs(faith)
+                    .eq([follower, founder_belief])
+            );
             for b in [i.shrine, i.temple] {
                 let y = branch_view.building_output(p.capital, b).unwrap();
                 assert_eq!((y.food, y.culture), (300, 0));

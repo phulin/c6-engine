@@ -28,7 +28,7 @@ pub use orders::ConstructionRequest;
 pub mod quests;
 mod religion;
 pub mod research;
-pub use religion::{CityFaith, InheritedReligion};
+pub use religion::{CityFaith, InheritedReligion, ReligionProgress};
 mod sparse;
 mod tribes;
 pub use tribes::{Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};

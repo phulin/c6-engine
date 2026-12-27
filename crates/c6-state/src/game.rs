@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 238;
+pub const SNAPSHOT_VERSION: u32 = 240;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -75,6 +75,7 @@ pub struct PendingCapture {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MomentKey {
     ReligionFounded(ReligionId, PlotId),
+    MaxBeliefs,
     WartimeConversion(PlotId),
     HolyCityConversion(ReligionId),
     GovernmentTier(u8),
