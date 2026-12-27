@@ -76,10 +76,12 @@ pub(super) fn collect(
     ops: &[NpcOperation],
     shots: &mut Vec<Shot>,
     tier: &mut Priority,
+    units_only: bool,
 ) {
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
-    let objective = assault::objective(order, u, v);
+    let objective = assault::objective(order, u, v).filter(|_| !units_only);
+    let cities_only = !units_only && matches!(order, Some(FreeCityAssault { .. }));
     if targets.enemies.is_empty() && objective.is_none() {
         return;
     }
@@ -100,14 +102,23 @@ pub(super) fn collect(
             .into_iter()
             .flat_map(|p| (0..=3).flat_map(move |r| v.ring(p, r)))
             .filter(|&p| v.assault_site(p).is_some());
-        for p in targets.enemies.iter().map(|e| e.plot).chain(sites) {
+        for p in targets
+            .enemies
+            .iter()
+            .filter(|_| !cities_only)
+            .map(|e| e.plot)
+            .chain(sites)
+        {
             if v.distance(u.plot, p) > radius {
                 continue;
             }
             let Some(target) = v.visible_target(mode, p) else {
                 continue;
             };
-            if !eligible(v, u, order, target, p) {
+            if units_only && !matches!(target, CombatTarget::Unit(_))
+                || cities_only && matches!(target, CombatTarget::Unit(_))
+                || !eligible(v, u, order, target, p)
+            {
                 continue;
             }
             let origins = q.attack_positions(u.id, mode, p);

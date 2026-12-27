@@ -520,6 +520,22 @@ pub(super) fn unit_strength_q8(
     (total * 256 + fractional).max(256)
 }
 
+/// CityKnowledge prices a district without outer defenses ten points lower.
+pub fn observed_defense(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    actor: c6_core::PlayerId,
+    plot: c6_core::PlotId,
+) -> Option<(i32, i32)> {
+    let site = district::target(r, s, actor, plot)?;
+    let d = district::defenses(r, s, rt, site);
+    Some((
+        (d.strength / 256 - if d.capacity > 0 { 0 } else { 10 }).max(0),
+        d.base,
+    ))
+}
+
 /// Authoritative city defensive strength (Civ VI formula).
 pub(crate) fn site_strength(
     r: &CompiledRules,

@@ -159,6 +159,10 @@ struct Shot {
     priority: Priority,
 }
 
+fn assault_fighter(v: &PlayerView<'_>, u: &Unit) -> bool {
+    !u.movement.is_zero() && u.escort.is_none() && v.rules().unit(u.kind).bombard == 0
+}
+
 fn evaluate(
     v: &PlayerView<'_>,
     targets: &Targets,
@@ -187,8 +191,13 @@ fn evaluate(
             },
         ) = order
         {
+            let free = matches!(order, Some(FreeCityAssault { .. }));
+            if free && !assault_fighter(v, u) {
+                return None;
+            }
             let civilian = !v.rules().unit(t.unit.kind).is_combat();
-            if !civilian
+            if !free
+                && !civilian
                 && v.iter_visible_foreign_cities()
                     .find(|c| c.id == *target_city)
                     .is_some_and(|c| c.owner != t.unit.owner)
@@ -196,7 +205,8 @@ fn evaluate(
                 return None;
             }
             if !units.iter().filter_map(|&id| v.own_unit(id)).any(|member| {
-                v.distance(member.plot, t.unit.plot) <= (member.movement.q8() / 256).max(2)
+                (!free || assault_fighter(v, member))
+                    && v.distance(member.plot, t.unit.plot) <= (member.movement.q8() / 256).max(2)
             }) {
                 return None;
             }
@@ -220,7 +230,16 @@ fn evaluate(
             }
             let counter = v.forecast_return_at(u.id, id, origin)?;
             let loss = f.attacker_damage + counter.defender_damage;
-            let equal_required = !matches!(order,Some(RaidCity{units,..}|FreeCityAssault{units,..}) if units.len()>1);
+            let equal_required = match order {
+                Some(RaidCity { units, .. }) => units.len() <= 1,
+                Some(FreeCityAssault { units, .. }) => units
+                    .iter()
+                    .filter_map(|&id| v.own_unit(id))
+                    .filter(|m| assault_fighter(v, m))
+                    .nth(1)
+                    .is_none(),
+                _ => true,
+            };
             if equal_required && loss > damage + counter.attacker_damage || loss > i32::from(u.hp) {
                 return None;
             }
@@ -323,6 +342,67 @@ impl MinorSeat {
         cmd
     }
 
+    // Free Cities Assault runs nearby attacks before siege deployment.
+    // The threat-conditional node and the unconditional attack both use
+    // Nearby. The attack node gives it precedence over AlongLineOfMarch.
+    fn assault_units(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+    ) -> Option<Command> {
+        if targets.enemies.is_empty() {
+            return None;
+        }
+        let mut shots = Vec::new();
+        let mut tier = Priority::Low;
+        for op in &self.operations {
+            let NpcOperation::FreeCityAssault { units, .. } = op else {
+                continue;
+            };
+            for &id in units {
+                let Some(u) = v.own_unit(id) else { continue };
+                if u.attacks_remaining == 0
+                    || !self.activation.available(id)
+                    || !assault_fighter(v, u)
+                {
+                    continue;
+                }
+                if self.activation.batch == super::MovementBatch::PlanMovement {
+                    volley::collect(
+                        v,
+                        targets,
+                        q,
+                        u,
+                        &self.operations,
+                        &mut shots,
+                        &mut tier,
+                        true,
+                    );
+                } else if targets.in_range(v, u) {
+                    let role = TacticalOrder::for_unit(v, &self.operations, id);
+                    for attack in
+                        v.iter_attacks_matching(id, |p| matches!(p.target, CombatTarget::Unit(_)))
+                    {
+                        if let Some(shot) = evaluate(v, targets, u, role.as_ref(), attack, u.plot)
+                            && shot.priority <= tier
+                        {
+                            tier = shot.priority;
+                            shots.push(shot);
+                        }
+                    }
+                }
+            }
+        }
+        if shots.is_empty() {
+            return None;
+        }
+        self.activation.volley.plan(v, shots, tier);
+        self.activation
+            .volley
+            .next(v, targets, &self.operations, q, &mut self.activation.done)
+    }
+
     fn next_shot(
         &mut self,
         v: &PlayerView<'_>,
@@ -340,6 +420,11 @@ impl MinorSeat {
             return Some(cmd);
         }
         if let Some(cmd) = self.operation_pillage(v, targets, q, false) {
+            return Some(cmd);
+        }
+        if v.player().kind == PlayerKind::FreeCities
+            && let Some(cmd) = self.assault_units(v, targets, q)
+        {
             return Some(cmd);
         }
         if let Some(cmd) = self.activation.volley.siege.next(v, &self.operations, q) {
@@ -416,11 +501,22 @@ impl MinorSeat {
                 && !matches!(order, Some(Garrison { .. }))
                 && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot)
             {
-                volley::collect(v, targets, q, u, &self.operations, &mut shots, &mut tier);
+                volley::collect(
+                    v,
+                    targets,
+                    q,
+                    u,
+                    &self.operations,
+                    &mut shots,
+                    &mut tier,
+                    false,
+                );
             } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
-                for attack in
-                    v.iter_attacks_matching(id, |p| eligible(v, u, order, p.target, p.target_plot))
-                {
+                for attack in v.iter_attacks_matching(id, |p| {
+                    !(matches!(order, Some(FreeCityAssault { .. }))
+                        && matches!(p.target, CombatTarget::Unit(_)))
+                        && eligible(v, u, order, p.target, p.target_plot)
+                }) {
                     if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
                         && shot.priority <= tier
                     {

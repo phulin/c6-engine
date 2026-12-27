@@ -163,7 +163,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
 #[test]
 fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
     let ids = stock_rules().1;
-    for (n, attacked, expected) in [(1, true, 0), (2, false, 0), (2, true, 2), (7, true, 6)] {
+    for (n, attacked, expected) in [(1, true, 0), (2, false, 0), (2, true, 2), (7, true, 2)] {
         let (mut sim, target) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
             found(w, B, 22);
@@ -216,6 +216,13 @@ fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
             let Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { city, units }) = &order else {
                 panic!("{order:?}")
             };
+            if n == 7 {
+                let locations: Vec<_> = units
+                    .iter()
+                    .map(|&id| sim.state().units().get(id).unwrap().plot)
+                    .collect();
+                assert_eq!(locations, vec![plot(12), plot(13)]);
+            }
             let duplicate = Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
                 city: *city,
                 units: vec![units[0]; 2],
@@ -224,6 +231,64 @@ fn free_city_requires_an_incident_two_fighters_and_caps_retaliation_at_six() {
             sim.execute(C, order.clone()).unwrap();
             assert!(sim.execute(C, order).is_err());
         }
+    }
+}
+
+#[test]
+fn free_city_recruits_to_observed_district_strength_and_keeps_approach_across_restore() {
+    let ids = stock_rules().1;
+    for (visible, expected) in [(false, 2), (true, 6)] {
+        let (mut sim, (home, target, scout)) = scenario(&[Major, Major, FreeCities], |w| {
+            let target = found(w, A, 3);
+            found(w, B, 22);
+            let home = found(w, C, 9);
+            w.set_active_player(C);
+            w.player_mut(A).unwrap().set_highest_melee_strength(75);
+            let mut free = c6_state::entities::FreeCity::default();
+            let scout = spawn(w, C, ids.scout, 9);
+            free.roster.push(scout);
+            for x in [7, 8, 10, 11, 12, 15, if visible { 5 } else { 14 }] {
+                free.roster.push(spawn(w, C, ids.warrior, x));
+            }
+            w.edit_city(home, |c| c.identity.independent = Some(Box::new(free)));
+            w.record_aggressor(plot(9), A);
+            (home, target, scout)
+        });
+        let mut ai = NpcDriver::new();
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(
+            view.visible_city_defenses(target)
+                .any(|(p, _, base)| p == plot(3) && base == 65),
+            visible
+        );
+        let cmd = npc_order(&sim, &mut ai);
+        sim.execute(C, cmd).unwrap();
+        let cmd = npc_order(&sim, &mut ai);
+        sim.execute(C, cmd).unwrap();
+        let mut restored = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+        );
+        let cmd = npc_order(&sim, &mut ai);
+        assert_eq!(cmd, npc_order(&sim, &mut restored));
+        let Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { city, units }) = &cmd else {
+            panic!("{cmd:?}")
+        };
+        assert_eq!(*city, home);
+        assert_eq!(units.len(), expected);
+        assert!(!units.contains(&scout));
+        let invalid = Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
+            city: home,
+            units: vec![units[0], scout],
+        });
+        assert!(sim.execute(C, invalid).is_err());
+        sim.execute(C, cmd).unwrap();
+        assert!(
+            ai.state().seats[C.index()]
+                .operations
+                .iter()
+                .any(|op| matches!(op,FreeCityAssault{at_target,..} if *at_target==visible))
+        );
+        assert_eq!(npc_order(&sim, &mut ai), npc_order(&sim, &mut restored));
     }
 }
 

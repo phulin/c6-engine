@@ -8,6 +8,7 @@ pub(super) struct Defenses {
     pub owner: PlayerId,
     pub capacity: i16,
     pub strength: i32,
+    pub base: i32,
     pub bonus: i32,
     pub hp: i16,
     pub max_hp: i32,
@@ -66,7 +67,8 @@ pub(super) fn defenses(
     } else {
         owner
     };
-    let mut base = 256 * (i32::from(militia.highest_melee_strength) - 10);
+    let militia_base = i32::from(militia.highest_melee_strength) - 10;
+    let mut base = 256 * militia_base;
     // Selection compares combat ratings first. Wounds affect only the
     // chosen garrison's contribution. Aircraft cannot supply that rating.
     let garrison = garrison(rules, s, rt, plot, false);
@@ -125,6 +127,7 @@ pub(super) fn defenses(
     Defenses {
         owner: city.owner,
         capacity: city.outer_max_hp,
+        base: militia_base,
         strength: base + bonus * 256 - wound,
         bonus,
         hp,

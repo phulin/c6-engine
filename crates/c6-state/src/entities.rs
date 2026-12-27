@@ -414,6 +414,15 @@ impl ResourceKnowledge {
 }
 
 impl Player {
+    /// The land UNITAI_COMBAT slot excludes reconnaissance and units
+    /// obsolete for this player. Existing assignments are grandfathered.
+    pub fn can_recruit_assault(&self, d: &c6_rules::UnitDef) -> bool {
+        d.domain == c6_rules::Domain::Land
+            && d.is_combat()
+            && d.class != c6_rules::UnitClass::Recon
+            && !d.obsolete_tech.is_some_and(|tech| self.has_tech(tech))
+    }
+
     /// Standalone players have no handicap until configured.
     pub fn difficulty(&self) -> Option<c6_rules::Difficulty> {
         self.human_difficulty.or(self.computer_difficulty)

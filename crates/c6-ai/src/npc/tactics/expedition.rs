@@ -8,9 +8,9 @@ impl RaidPhase {
     fn spacing(self) -> u32 {
         match self {
             Self::Approach => 0,
-            Self::Pillage { .. } => 1,
+            Self::Pillage { .. } | Self::FreeAssault => 1,
             Self::Return => 4,
-            Self::Assemble | Self::Assault | Self::Siege => 2,
+            Self::Assemble | Self::Assault | Self::Siege | Self::FreeApproach => 2,
         }
     }
     fn assault(self) -> bool {
@@ -87,8 +87,35 @@ impl MinorSeat {
         for order in TacticalOrder::groups(v, &self.operations) {
             let (phase, goal, units) = match order {
                 FreeCityAssault {
-                    units, target_plot, ..
-                } => (RaidPhase::Siege, target_plot, units),
+                    units,
+                    home_city,
+                    target_plot,
+                    at_target,
+                    ..
+                } => {
+                    // The Free Cities tree leaves Move To unset in both
+                    // nodes. Update tests the target, but Execute defaults
+                    // to the rally point (the independent city).
+                    if units
+                        .iter()
+                        .filter_map(|&id| v.own_unit(id))
+                        .any(|u| v.distance(u.plot, target_plot) <= 2)
+                    {
+                        continue;
+                    }
+                    let Some(home) = v.own_city(home_city) else {
+                        continue;
+                    };
+                    (
+                        if at_target {
+                            RaidPhase::FreeAssault
+                        } else {
+                            RaidPhase::FreeApproach
+                        },
+                        home.plot,
+                        units,
+                    )
+                }
                 RaidCity {
                     units,
                     tribe,
@@ -135,8 +162,10 @@ impl Activation {
         units.sort_by_key(|u| v.distance(u.plot, goal));
         // Raid City, node 21. Once the closest unit has closed to three
         // hexes, Operation Move yields to attacks and on-site pillage.
-        let in_position = matches!(phase, RaidPhase::Pillage { .. })
-            && units.first().is_some_and(|u| v.distance(u.plot, goal) <= 3);
+        let in_position = units.first().is_some_and(|u| match phase {
+            RaidPhase::Pillage { .. } => v.distance(u.plot, goal) <= 3,
+            _ => false,
+        });
         for u in units {
             if matches!(
                 TacticalOrder::for_unit(v, &[], u.id),
@@ -175,7 +204,8 @@ impl Activation {
                     .unwrap_or(0)
                     .min(phase.spacing())
             };
-            let occupied = !phase.rallying()
+            let occupied = !(phase.rallying()
+                || matches!(phase, RaidPhase::FreeApproach | RaidPhase::FreeAssault))
                 || reserved.contains(&goal)
                 || v.owned_units().any(|(id, other)| {
                     id != u.id

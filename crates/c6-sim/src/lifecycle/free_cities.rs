@@ -242,8 +242,8 @@ pub(crate) fn can_mobilize(
         && units.iter().enumerate().all(|(i, &id)| {
             f.roster.contains(&id)
                 && !units[..i].contains(&id)
-                && s.units()
-                    .get(id)
-                    .is_some_and(|u| u.owner == actor && r.unit(u.kind).is_combat())
+                && s.units().get(id).is_some_and(|u| {
+                    u.owner == actor && !u.embarked && p.can_recruit_assault(r.unit(u.kind))
+                })
         })
 }

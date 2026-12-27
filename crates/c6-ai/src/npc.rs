@@ -44,6 +44,7 @@ pub enum NpcOperation {
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
+        at_target: bool,
         units: Vec<UnitId>,
     },
 }
@@ -83,6 +84,7 @@ pub struct MinorSeat {
     pub operations: Vec<NpcOperation>,
     pub observations: Vec<Sighting>,
     pub research_target: Option<c6_core::TechKind>,
+    defenses: Vec<homeland::KnownCity>,
     pub savings: production::Savings,
     pub captives: Vec<Captive>,
     pub development: Contracts,
@@ -130,9 +132,16 @@ impl NpcDriver {
 
 impl MinorSeat {
     fn plan(&mut self, view: &PlayerView<'_>, scratch: &mut c6_sim::movement::SpatialScratch) {
-        self.operations.clear();
-        if view.player().kind != PlayerKind::Barbarian {
-            homeland::plan(view, &mut self.operations, &mut self.observations, scratch);
+        if view.player().kind == PlayerKind::Barbarian {
+            self.operations.clear();
+        } else {
+            homeland::plan(
+                view,
+                &mut self.operations,
+                &mut self.observations,
+                &mut self.defenses,
+                scratch,
+            );
         }
     }
 }

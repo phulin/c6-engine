@@ -9,6 +9,8 @@ use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
+mod retaliation;
+pub(super) use retaliation::KnownCity;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sighting {
@@ -239,8 +241,15 @@ pub(super) fn plan(
     v: &PlayerView<'_>,
     ops: &mut Vec<NpcOperation>,
     memory: &mut Vec<Sighting>,
+    defenses: &mut Vec<KnownCity>,
     scratch: &mut SpatialScratch,
 ) {
+    let previous = if v.player().kind == PlayerKind::FreeCities {
+        std::mem::take(ops)
+    } else {
+        ops.clear();
+        Vec::new()
+    };
     observe(v, memory, true);
     let mut homes: Vec<_> = v
         .owned_cities()
@@ -259,49 +268,7 @@ pub(super) fn plan(
         })
         .collect();
     if v.player().kind == PlayerKind::FreeCities {
-        // FreeCitiesOperationLimits caps simultaneous CITY_ASSAULT operations.
-        let mut openings = 10usize.saturating_sub(
-            v.owned_cities()
-                .filter_map(|(_, c)| {
-                    c.identity
-                        .independent
-                        .as_ref()?
-                        .retaliation
-                        .as_ref()?
-                        .members
-                        .as_ref()
-                })
-                .count(),
-        );
-        for (_, home) in v.owned_cities() {
-            let Some(f) = home.identity.independent.as_deref() else {
-                continue;
-            };
-            let Some(raid) = &f.retaliation else { continue };
-            let roster = raid.members.as_ref().unwrap_or(&f.roster);
-            let units = troops
-                .iter()
-                .filter(|u| roster.contains(&u.id))
-                .take(6)
-                .map(|u| u.id)
-                .collect::<Vec<_>>();
-            if units.is_empty() || raid.members.is_none() && units.len() < 2 {
-                continue;
-            }
-            if raid.members.is_none() {
-                if openings == 0 {
-                    continue;
-                }
-                openings -= 1;
-            }
-            troops.retain(|u| !units.contains(&u.id));
-            ops.push(FreeCityAssault {
-                home_city: home.id,
-                target_city: raid.city,
-                target_plot: raid.plot,
-                units,
-            });
-        }
+        retaliation::recruit(v, ops, &previous, memory, defenses, &mut troops, &mut q);
     }
     for h in homes
         .iter()

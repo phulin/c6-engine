@@ -9,7 +9,11 @@ pub(super) fn objective(
     v: &PlayerView<'_>,
 ) -> Option<PlotId> {
     match order? {
-        FreeCityAssault { target_plot, .. } => Some(*target_plot),
+        FreeCityAssault {
+            target_plot,
+            at_target: true,
+            ..
+        } => Some(*target_plot),
         RaidCity {
             target_plot, phase, ..
         } if phase.attacks_city(u.tribe.and_then(|i| v.own_tribe(i))) => Some(*target_plot),
@@ -20,7 +24,10 @@ pub(super) fn objective(
 fn siege<'a>(order: &TacticalOrder<'a>) -> Option<(PlotId, &'a [UnitId])> {
     match order {
         FreeCityAssault {
-            target_plot, units, ..
+            target_plot,
+            units,
+            at_target: true,
+            ..
         } => Some((*target_plot, *units)),
         RaidCity {
             phase: RaidPhase::Siege,

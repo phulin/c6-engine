@@ -174,15 +174,13 @@ impl<'a> SpatialQueries<'a> {
 
     /// Planning::CanReach with a nonzero radius and movesRemain=true.
     /// Spending the entire pool on a minimum move never qualifies.
-    pub(crate) fn can_reach_ring_with_moves(
-        &mut self,
-        id: UnitId,
-        goal: PlotId,
-        radius: u32,
-    ) -> bool {
+    pub fn can_reach_ring_with_moves(&mut self, id: UnitId, goal: PlotId, radius: u32) -> bool {
         self.indexed_reach = false;
         let Some(u) = self.own(id) else { return false };
         let g = self.state.board().geometry();
+        if goal.index() >= self.state.board().plot_count() {
+            return false;
+        }
         let gap = g.distance(u.plot, goal).abs_diff(radius);
         if u.movement.is_zero() || gap == 0 {
             return !u.movement.is_zero();

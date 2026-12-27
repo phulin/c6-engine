@@ -23,6 +23,8 @@ pub enum RaidPhase {
     Assemble,
     Assault,
     Siege,
+    FreeApproach,
+    FreeAssault,
 }
 
 impl RaidPhase {

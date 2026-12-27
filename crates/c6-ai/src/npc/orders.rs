@@ -36,6 +36,7 @@ pub enum TacticalOrder<'a> {
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
+        at_target: bool,
         units: &'a [UnitId],
     },
 }
@@ -46,7 +47,7 @@ use TacticalOrder::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) enum Mission {
     Tribe(TribeId, CityId, RaidPhase),
-    FreeCity(CityId, CityId),
+    FreeCity(CityId, CityId, bool),
     Patrol(Option<TribeId>, PlotId),
     Courier(TribeId, CityId),
     Explore(TribeId),
@@ -64,8 +65,9 @@ impl<'a> TacticalOrder<'a> {
             FreeCityAssault {
                 home_city,
                 target_city,
+                at_target,
                 ..
-            } => Some(Mission::FreeCity(home_city, target_city)),
+            } => Some(Mission::FreeCity(home_city, target_city, at_target)),
             DefendHome { tribe, home_plot } => Some(Mission::Patrol(tribe, home_plot)),
             Scout { tribe, report, .. } => {
                 Some(report.map_or(Mission::Explore(tribe), |(city, _)| {
@@ -95,8 +97,9 @@ impl<'a> TacticalOrder<'a> {
                 target_city,
                 target_plot,
                 units,
-                ..
+                at_target,
             } => FreeCityAssault {
+                at_target: *at_target,
                 home_city: *home_city,
                 target_city: *target_city,
                 target_plot: *target_plot,
@@ -166,7 +169,7 @@ impl<'a> TacticalOrder<'a> {
         match mission{
             Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v.turn())
                 .filter(|order|order.key()==Some(mission)),
-            Mission::FreeCity(home,target)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,..} if *home_city==home && *target_city==target)).map(Self::allocated),
+            Mission::FreeCity(home,target,ready)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,at_target,..} if *home_city==home && *target_city==target && *at_target==ready)).map(Self::allocated),
             _=>None,
         }
     }

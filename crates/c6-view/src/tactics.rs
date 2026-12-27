@@ -1,6 +1,35 @@
 use super::*;
 
 impl<'a> PlayerView<'a> {
+    /// Defensive sites seen now. A visible city banner does not expose
+    /// outlying districts still hidden by fog.
+    pub fn visible_city_defenses(
+        &self,
+        city: CityId,
+    ) -> impl Iterator<Item = (PlotId, i32, i32)> + '_ {
+        self.state
+            .cities()
+            .get(city)
+            .filter(|c| self.is_visible(c.plot) && self.is_at_war(c.owner))
+            .into_iter()
+            .flat_map(move |c| {
+                c.districts.iter().filter_map(move |&id| {
+                    let d = self.state.districts().get(id)?;
+                    if !self.is_visible(d.plot) {
+                        return None;
+                    }
+                    let (strength, base) = combat::observed_defense(
+                        self.rules,
+                        self.state,
+                        self.runtime,
+                        self.actor,
+                        d.plot,
+                    )?;
+                    Some((d.plot, strength, base))
+                })
+            })
+    }
+
     pub fn can_release_raider(&self, tribe: c6_core::TribeId, unit: UnitId) -> bool {
         c6_sim::world::can_release_raider(self.rules, self.state, self.actor, tribe, unit)
     }

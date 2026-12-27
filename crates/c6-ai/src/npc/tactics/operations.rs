@@ -78,6 +78,7 @@ impl MinorSeat {
         siege: bool,
     ) -> Option<Command> {
         for op in TacticalOrder::groups(v, &self.operations) {
+            let free = matches!(op, FreeCityAssault { .. });
             let (city, units) = match op {
                 RaidCity {
                     target_city,
@@ -88,8 +89,11 @@ impl MinorSeat {
                     (target_city, units)
                 }
                 FreeCityAssault {
-                    target_city, units, ..
-                } if !siege => (target_city, units),
+                    target_city,
+                    units,
+                    at_target: true,
+                    ..
+                } => (target_city, units),
                 _ => continue,
             };
             // Targets are recorded in ascending plot order. Only team
@@ -108,7 +112,7 @@ impl MinorSeat {
                         Some(Scout { .. })
                     )
                     || v.visible_owning_city(u.plot) != Some(city)
-                    || !pillage_target(v, targets, u)
+                    || !pillage_target(v, targets, u, free.then_some(!siege))
                     || !v.can_pillage(unit)
                 {
                     continue;
@@ -155,10 +159,20 @@ impl MinorSeat {
     }
 }
 
-fn pillage_target(v: &PlayerView<'_>, targets: &Targets, u: &Unit) -> bool {
+fn pillage_target(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    u: &Unit,
+    district_only: Option<bool>,
+) -> bool {
     let Some(m) = v.remembered_plot(u.plot) else {
         return false;
     };
+    // Free Cities Assault nodes 10 and 14 bracket the unit and city
+    // attacks. The earlier pass is exclusively for districts.
+    if district_only.is_some_and(|district| district != m.district_kind.is_some()) {
+        return false;
+    }
     if m.terrain.is_water() && v.rules().unit(u.kind).domain == Domain::Land {
         return false;
     }
