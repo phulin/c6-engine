@@ -141,7 +141,7 @@ impl MinorSeat {
         };
         let before = old.stage;
         let previous = old.units.clone();
-        let protect = !self.alpha_ready(v, q, old);
+        let protect = !self.alpha_ready(v, old);
         self.muster(v, q, slot);
         let Some(op @ CityAssault(f)) = TacticalOrder::groups(v, &self.operations)
             .find(|o| matches!(o,CityAssault(f) if f.slot == slot))
@@ -150,7 +150,7 @@ impl MinorSeat {
             return;
         };
         let attack = f.stage == crate::npc::AssaultStage::Attack;
-        let alpha = attack && self.alpha_ready(v, q, f);
+        let alpha = attack && self.alpha_ready(v, f);
         let pass = &mut self.activation.assaults;
         pass.active = op.key();
         pass.members.clone_from(&f.units);
@@ -211,7 +211,7 @@ impl MinorSeat {
                     // One PlanCombatMoves call per team. A saved volley
                     // resumes its remaining orders, never a fresh scan.
                     self.activation.assaults.nodes.pop();
-                    let shots = self.team_shots(v, targets, q, domain, matches!(node, Units(_)));
+                    let shots = self.team_shots(v, targets, domain, matches!(node, Units(_)));
                     self.activation.volley.plan_raid(v, shots);
                     if let Some(cmd) = self.fire(v, targets, q) {
                         return Some(cmd);
@@ -279,7 +279,6 @@ impl MinorSeat {
         &self,
         v: &PlayerView<'_>,
         targets: &Targets,
-        q: &mut SpatialQueries<'_>,
         domain: Domain,
         units: bool,
     ) -> Vec<Shot> {
@@ -314,7 +313,6 @@ impl MinorSeat {
                 v,
                 &self.activation.battle,
                 targets,
-                q,
                 u,
                 &self.operations,
                 &mut shots,

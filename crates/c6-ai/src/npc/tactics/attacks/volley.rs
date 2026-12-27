@@ -1,6 +1,6 @@
 //! Assign one firing position per attacker and one attacker per position.
-//! The only persistent data are outstanding moves and attacks. Reach,
-//! damage estimates and target priorities belong to one observed batch.
+//! Use the activation forecasts to bid, then execute the assigned orders
+//! with current movement, controller, visibility and combat legality.
 use super::*;
 use std::cmp::Reverse;
 
@@ -94,7 +94,6 @@ pub(super) fn collect(
     v: &PlayerView<'_>,
     battle: &team::BattleLines,
     targets: &Targets,
-    q: &mut SpatialQueries<'_>,
     u: &Unit,
     ops: &[NpcOperation],
     shots: &mut Vec<Shot>,
@@ -115,109 +114,92 @@ pub(super) fn collect(
     if (cities_only || targets.enemies.is_empty()) && objective.is_none() {
         return;
     }
-    let def = v.rules().unit(u.kind);
-    let Some(moves) = v.movement_allowance(u.id) else {
-        return;
-    };
-    for mode in [AttackMode::Bombard, AttackMode::Ranged, AttackMode::Melee] {
-        if !def.supports_attack_mode(mode) {
+    for &attack in battle.plans.attacks(u.id) {
+        let p = attack.target_plot;
+        let origin = attack.origin;
+        let target = attack.target;
+        let unit = matches!(target, CombatTarget::Unit(_));
+        if unit && cities_only
+            || !unit && (units_only || objective.is_none_or(|site| v.distance(site, p) > 3))
+            || attack.priority == Some(Priority::Capture) && !matches!(order, Some(CityAssault(_)))
+            || attack.turn > 1 && origin == u.plot
+            || attack.turn == 1 && origin != u.plot && u.has_moved
+            || !v.rules().unit(u.kind).supports_attack_mode(attack.mode)
+        {
             continue;
         }
-        let Some(range) = v.attack_range(u.id, mode) else {
+        if let Scope::Defense(team) | Scope::Assault(team) = &scope
+            && !super::defense_nearby(v, team, p)
+        {
+            continue;
+        }
+        if v.visible_target(attack.mode, p) != Some(target)
+            || !eligible(v, battle, u, order, target, p)
+        {
+            continue;
+        }
+        let hp = if let CombatTarget::Unit(id) = target {
+            let Some(t) = v.visible_threat(id) else {
+                continue;
+            };
+            if t.unit.plot != p
+                || v.rules().unit(t.unit.kind).is_combat()
+                    && v.visible_field_target(p) != Some(target)
+            {
+                continue;
+            }
+            t.unit.hp
+        } else {
+            let Some(hp) = v.assault_health(p, target) else {
+                continue;
+            };
+            hp
+        };
+        let Some(mut shot) = evaluate(v, targets, u, order, attack, hp, defense) else {
             continue;
         };
-        // Planner target list uses two maximum moves plus weapon range.
-        let radius = 2 * (moves.q8() / 256) + if mode == AttackMode::Melee { 0 } else { range };
-        let sites = objective
-            .into_iter()
-            .flat_map(|p| (0..=3).flat_map(move |r| v.ring(p, r)))
-            .filter(|&p| v.assault_site(p).is_some());
-        // A stack has only one defender. Skip duplicate projections and
-        // reserve ordinary civilian/support entries for their movement pass.
-        let expedition = matches!(
-            order,
-            Some(RaidCity { .. } | FreeCityAssault { .. } | CityAssault(_))
-        );
-        let units = targets
-            .enemies
-            .iter()
-            .filter(|_| !cities_only)
-            .filter(|e| {
-                let d = v.rules().unit(e.kind);
-                d.on_primary_layer()
-                    && v.distance(u.plot, e.plot) <= radius
-                    && if d.is_combat() {
-                        v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id))
-                    } else {
-                        expedition
-                            && !raid
-                            && mode == AttackMode::Melee
-                            && targets.single_primary_target(v, e)
-                    }
-            })
-            .map(|e| (e.plot, Some(CombatTarget::Unit(e.id))));
-        for (p, expect) in units.chain(sites.map(|p| (p, None))) {
-            if let Scope::Defense(team) | Scope::Assault(team) = &scope
-                && !super::defense_nearby(v, team, p)
-            {
-                continue;
-            }
-            if v.distance(u.plot, p) > radius {
-                continue;
-            }
-            let Some(target) = v.visible_target(mode, p) else {
-                continue;
-            };
-            if expect.is_some_and(|e| e != target)
-                || units_only && !matches!(target, CombatTarget::Unit(_))
-                || cities_only && matches!(target, CombatTarget::Unit(_))
-                || !eligible(v, battle, u, order, target, p)
-            {
-                continue;
-            }
-            let origins = q.planned_positions(u.id, mode, p, false);
-            if origins.is_empty() {
-                continue;
-            }
-            let Some(attack) = v.projected_attack(u.id, mode, p) else {
-                continue;
-            };
-            for pos in origins {
-                let origin = pos.plot;
-                let Some(shot) = evaluate(v, targets, u, order, attack, origin, defense) else {
-                    continue;
-                };
-                if !full_team && shot.priority > *tier {
-                    continue;
-                }
-                if pos.turn > 1 && origin == u.plot
-                    || pos.turn == 1 && origin != u.plot && u.has_moved
-                    || shot.guard && origin != u.plot
-                    || pos
-                        .occupant
-                        .is_some_and(|id| !same_controller(v, ops, u.id, id))
-                {
-                    continue;
-                }
-                if !defense
-                    && v.player().kind != PlayerKind::CityState
-                    && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
-                    || matches!(order,Some(Garrison{..}) if origin!=u.plot)
-                {
-                    continue;
-                }
-                if !shot.guard && expedition && !full_team {
-                    *tier = shot.priority;
-                }
-                shots.push(Shot {
-                    origin,
-                    attack_turn: pos.turn,
-                    occupant: pos.occupant,
-                    ..shot
-                });
-            }
+        if !full_team && shot.priority > *tier
+            || shot.guard && origin != u.plot
+            || !defense
+                && v.player().kind != PlayerKind::CityState
+                && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
+            || matches!(order,Some(Garrison{..}) if origin!=u.plot)
+        {
+            continue;
         }
+        let Some(occupant) = occupant(v, targets, u, origin) else {
+            continue;
+        };
+        if occupant.is_some_and(|id| !same_controller(v, ops, u.id, id)) {
+            continue;
+        }
+        shot.occupant = occupant;
+        shots.push(shot);
     }
+}
+
+// Controller ownership and movement points are tested at assignment,
+// after any earlier moves, removals or recruitments on the same plot.
+pub(super) fn occupant(
+    v: &PlayerView<'_>,
+    targets: &Targets,
+    u: &Unit,
+    plot: PlotId,
+) -> Option<Option<UnitId>> {
+    let class = v.rules().unit(u.kind).formation;
+    if targets.foreign_primary.contains(&plot)
+        && v.iter_visible_foreign_units()
+            .any(|m| m.plot == plot && v.rules().unit(m.kind).formation == class)
+    {
+        return None;
+    }
+    if let Some((id, other)) = v
+        .owned_units()
+        .find(|(id, m)| *id != u.id && m.plot == plot && v.rules().unit(m.kind).formation == class)
+    {
+        return (!other.movement.is_zero()).then_some(Some(id));
+    }
+    Some(None)
 }
 
 fn amount(shot: &Shot, selected: &[Shot]) -> i32 {
@@ -314,7 +296,7 @@ impl Recruitment {
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
-        q: &mut SpatialQueries<'_>,
+        plans: &Plans,
         u: &Unit,
         shots: &mut [Shot],
         tier: &mut Priority,
@@ -330,7 +312,6 @@ impl Recruitment {
             return;
         }
         let def = v.rules().unit(u.kind);
-        let range = occupation::weapon_range(v, u);
         let ground = def.domain != Domain::Air;
         let start = self.0.len();
         if ground {
@@ -344,7 +325,7 @@ impl Recruitment {
                 {
                     continue;
                 }
-                if !q.planner_can_reach(u.id, e.plot, 2, range, def.ranged != 0) {
+                if !plans.recruits(u.id, e.id, e.plot) {
                     continue;
                 }
                 self.0.push((u.id, e.plot));
@@ -427,30 +408,47 @@ pub(super) fn assign_positions<T: Copy>(
     target: impl Fn(&T) -> PlotId,
     value: impl Fn(&T, &[T]) -> i32,
 ) -> Vec<T> {
+    // The first maximum is the first member of the submitted team,
+    // which can differ from unit ID order after recruitment.
+    let mut roster = Vec::new();
+    for shot in &shots {
+        if !roster.contains(&unit(shot)) {
+            roster.push(unit(shot));
+        }
+    }
+    shots.sort_by_key(|s| target(s).index());
     let mut positions = Vec::new();
     for shot in &shots {
         if !positions.contains(&origin(shot)) {
             positions.push(origin(shot))
         }
     }
-    shots.sort_by_key(|s| unit(s).index());
+    shots.sort_by_key(|s| roster.iter().position(|id| *id == unit(s)).unwrap());
     let mut selected: Vec<T> = Vec::new();
     for position in positions {
         let mut best = None;
         let mut gain = 0;
         for choices in shots.chunk_by(|a, b| unit(a) == unit(b)) {
-            let Some(option) = choices
-                .iter()
-                .filter(|s| origin(s) == position)
-                .max_by_key(|s| (value(s, &selected), Reverse(target(s).index())))
-            else {
-                continue;
-            };
-            let old = selected
-                .iter()
-                .find(|s| unit(s) == unit(option))
-                .map_or(0, |s| value(s, &selected));
-            let change = value(option, &selected) - old;
+            let previous = selected.iter().find(|s| unit(s) == unit(&choices[0]));
+            let mut option = None;
+            let mut bid = 0;
+            for candidate in choices.iter().filter(|s| origin(s) == position) {
+                let score = value(candidate, &selected);
+                // XP2 returns immediately on the already allocated goal.
+                // A later position cannot win on another target in that case.
+                if previous.is_some_and(|old| target(old) == target(candidate)) {
+                    option.get_or_insert(candidate);
+                    bid = score;
+                    break;
+                }
+                if score > bid {
+                    option = Some(candidate);
+                    bid = score;
+                }
+            }
+            let Some(option) = option else { continue };
+            let old = previous.map_or(0, |s| value(s, &selected));
+            let change = bid - old;
             if change > gain {
                 best = Some(*option);
                 gain = change;
@@ -496,8 +494,7 @@ impl Volley {
 
     // Each operation passes one team's full target list to PlanCombatMoves.
     // The field's priority pass and six-hex cluster do not apply here.
-    pub(super) fn plan_raid(&mut self, v: &PlayerView<'_>, mut shots: Vec<Shot>) {
-        shots.sort_by_key(|s| (s.target_plot, s.unit));
+    pub(super) fn plan_raid(&mut self, v: &PlayerView<'_>, shots: Vec<Shot>) {
         let selected = assign_positions(shots, |s| s.unit, |s| s.origin, |s| s.target_plot, value);
         self.enqueue(v, selected);
     }
@@ -546,18 +543,9 @@ impl Volley {
                 continue;
             }
             let entry = aim.support_entry(targets);
-            let occupant = if entry {
-                q.occupation_positions(aim.unit, aim.target)
-                    .iter()
-                    .find(|p| p.plot == aim.origin && (aim.next_turn || !p.next_turn))
-                    .map(|p| p.occupant)
-            } else {
-                q.planned_positions(aim.unit, aim.mode, aim.target, aim.raid_entry(v, targets))
-                    .iter()
-                    .find(|p| p.plot == aim.origin && (aim.next_turn || p.turn == 1))
-                    .map(|p| p.occupant)
+            let Some(occupant) = occupant(v, targets, u, aim.origin) else {
+                continue;
             };
-            let Some(occupant) = occupant else { continue };
             let cmd = if let Some(other) = occupant {
                 if Some(other) != aim.occupant
                     || !same_controller(v, ops, aim.unit, other)
@@ -617,12 +605,12 @@ impl Volley {
             // ExecuteAttack finishes assigned sources even when another
             // attack already removed their target. A new operation node
             // can recruit only the unassigned remainder.
-            if matches!(
-                aim.mission,
-                Some(Mission::FreeCity(..) | Mission::Assault(..) | Mission::Relief(..))
-            ) && TacticalOrder::for_unit(v, ops, u.id).and_then(|o| o.key()) == aim.mission
-                && !done.contains(&aim.unit)
+            if TacticalOrder::for_unit(v, ops, u.id).and_then(|o| o.key()) != aim.mission
+                || pending::Formation::current(v, u.id) != Some(aim.formation)
             {
+                continue;
+            }
+            if !done.contains(&aim.unit) {
                 done.push(aim.unit);
             }
             if u.plot != aim.origin || !aim.live(v, battle, targets, ops, u) {
@@ -630,9 +618,6 @@ impl Volley {
             }
             if aim.support_entry(targets) || aim.raid_entry(v, targets) {
                 if v.can_step(aim.unit, aim.target) {
-                    if !done.contains(&aim.unit) {
-                        done.push(aim.unit);
-                    }
                     return Some(Command::Movement(MovementOrder::MoveUnit {
                         unit: aim.unit,
                         to: aim.target,
@@ -641,9 +626,6 @@ impl Volley {
                 continue;
             }
             if v.can_attack(aim.unit, aim.mode, aim.target) {
-                if !done.contains(&aim.unit) {
-                    done.push(aim.unit);
-                }
                 return Some(Command::Combat(CombatOrder::Attack {
                     attacker: aim.unit,
                     mode: aim.mode,
@@ -705,29 +687,42 @@ impl Aim {
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };
-        if !eligible(v, battle, u, order, target, self.target)
-            || target != self.defender
+        if target != self.defender
             || v.visible_field_target(self.target)
                 .is_some_and(|current| current != target)
         {
             return false;
         }
-        if v.rules().unit(u.kind).domain == Domain::Air {
-            return true;
-        }
-        v.projected_attack(self.unit, self.mode, self.target)
-            .is_some_and(|a| {
-                evaluate(
-                    v,
-                    targets,
-                    u,
-                    order,
-                    a,
-                    self.origin,
-                    v.player().kind == PlayerKind::CityState
-                        && NpcOperation::defender(ops, self.unit),
-                )
-                .is_some()
-            })
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_bids_follow_team_order_and_a_better_offer_releases_the_original_position() {
+        let a = UnitId::new(8);
+        let b = UnitId::new(2);
+        let bid = |unit, from, to, value| (unit, PlotId::new(from), PlotId::new(to), value);
+        let choose = |offers| {
+            assign_positions(
+                offers,
+                |s: &(UnitId, PlotId, PlotId, i32)| s.0,
+                |s| s.1,
+                |s| s.2,
+                |s, _| s.3,
+            )
+        };
+        let first = bid(a, 5, 8, 20);
+        let second = bid(b, 5, 8, 20);
+        assert_eq!(choose(vec![first, second]), [first]);
+        let better = bid(a, 6, 9, 30);
+        // XP2 makes one pass. The other member does not get a second
+        // bid on plot 5 when the winner changes positions.
+        assert_eq!(choose(vec![first, second, better]), [better]);
+        let same = bid(a, 6, 8, 20);
+        assert_eq!(choose(vec![first, same, better]), [first]);
     }
 }

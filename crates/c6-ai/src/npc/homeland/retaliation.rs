@@ -149,7 +149,7 @@ pub(super) fn recruit(
         }
         troops.retain(|u| !units.contains(&u.id));
         let arrived = raid.members.is_some() && previous.iter().any(|op|
-            matches!(op,FreeCityAssault{home_city,target_city,at_target:true,..} if *home_city==home.id && *target_city==raid.city));
+            matches!(op,FreeCityAssault{incident,home_city,target_city,at_target:true,..} if *incident==raid.sequence && *home_city==home.id && *target_city==raid.city));
         let nearest = units
             .iter()
             .filter_map(|&id| v.own_unit(id))

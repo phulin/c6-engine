@@ -208,10 +208,16 @@ fn field_pillager_does_not_learn_an_unseen_mine_was_destroyed_but_revalidates_on
 #[test]
 fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() {
     let ids = stock_rules().1;
-    for kind in [ids.archer, ids.warrior] {
+    for (kind, spotter) in [(ids.archer, true), (ids.archer, false), (ids.warrior, true)] {
         let (mut sim, (unit, target)) = scenario(BARBS, |w| {
             found(w, A, 2);
             found(w, B, 21);
+            // The entry exposes tile 7. Only an opening sighting gives
+            // the archer an activation forecast from the captured tile.
+            if spotter {
+                let watcher = spawn(w, C, ids.builder, 6);
+                w.edit_unit(watcher, |u| u.movement = MovementPoints::ZERO);
+            }
             let target = spawn(w, A, ids.builder, 9);
             let enemy = spawn(w, A, ids.warrior, 7);
             w.edit_unit(enemy, |u| u.hp = 1);
@@ -245,7 +251,7 @@ fn ranged_capture_preserves_attacks_and_only_melee_finishes_its_tactical_turn() 
         let cmd = replay(&sim, &mut ai);
         assert_eq!(
             matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,mode:AttackMode::Ranged,..}) if attacker==unit),
-            kind == ids.archer,
+            kind == ids.archer && spotter,
             "{cmd:?}"
         );
     }

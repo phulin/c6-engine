@@ -1,5 +1,5 @@
-//! One observed movement batch per activation. Re-evaluate attacks against
-//! the live view between orders, including after a unit changes position.
+//! The activation owns attack forecasts. Controllers assign orders using
+//! current observations and validate them again before execution.
 use c6_sim::{CombatOrder, MovementOrder, UnitOrder};
 mod attacks;
 mod defense;
@@ -48,6 +48,10 @@ pub struct Activation {
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
     tribal_moves: progress::MovementBatch,
+    // A raid phase has at most one Attack Units and one Attack City
+    // node. Keep their cursors separate from interrupted travel.
+    raid_units: Option<Mission>,
+    raid_city: Option<Mission>,
     assaults: attacks::AssaultPass,
     independent: attacks::IndependentPass,
     city_events: attacks::CityPass,
@@ -72,8 +76,7 @@ impl Activation {
     }
 }
 
-/// Recheck every in-range attack so HP,
-/// sight, flanking, support and promotion changes always use the live view.
+/// Current sightings and blockers for the next decision.
 #[derive(Debug, Default)]
 pub(super) struct Targets {
     pub(super) jobs: Vec<super::schedule::Job>,

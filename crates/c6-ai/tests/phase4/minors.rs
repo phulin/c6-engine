@@ -671,7 +671,7 @@ fn occupation_predecessor_survives_wartime_recapture_and_peace_ends_occupation()
 }
 
 #[test]
-fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
+fn stationary_npc_needs_a_new_activation_to_plan_against_a_new_target() {
     let ids = stock_rules().1;
     let mut ai = c6_ai::NpcDriver::new();
     let (sim, guard) = scenario(BARBS, |w| {
@@ -694,10 +694,17 @@ fn stationary_npc_rechecks_an_attack_when_a_target_appears_during_activation() {
     let mut fresh = c6_ai::NpcDriver::from_state(ai.state().clone());
     let cmd = npc_order(&sim, &mut ai);
     assert_eq!(cmd, npc_order(&sim, &mut fresh));
-    assert!(
-        matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,plot:target,..}) if attacker==guard && target==plot(9)),
-        "{cmd:?}"
-    );
+    let fire = Command::Combat(CombatOrder::Attack {
+        attacker: guard,
+        mode: AttackMode::Ranged,
+        plot: plot(9),
+    });
+    sim.validate(C, &fire).unwrap();
+    assert_ne!(cmd, fire);
+    let mut state = sim.snapshot();
+    state.world_mut(&mut log).set_turn(sim.state().turn() + 1);
+    let sim = Simulator::from_snapshot(state);
+    assert_eq!(npc_order(&sim, &mut ai), fire);
 }
 
 #[path = "minors/levies.rs"]

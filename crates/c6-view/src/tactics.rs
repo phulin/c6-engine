@@ -805,6 +805,70 @@ impl PlayerView<'_> {
 }
 
 impl PlayerView<'_> {
+    /// XP2's planner computes outgoing damage once per source and visible
+    /// target. This is a hypothetical exchange. Use attack_origins and
+    /// can_attack to validate the actual positions and orders.
+    pub fn projected_attack(
+        &self,
+        unit: UnitId,
+        mode: AttackMode,
+        plot: PlotId,
+    ) -> Option<AttackOption> {
+        let u = self.own_unit(unit)?;
+        let def = self.rules.unit(u.kind);
+        if !def.supports_attack_mode(mode) || def.domain == c6_rules::Domain::Air {
+            return None;
+        }
+        let target = if mode == AttackMode::Theological {
+            if plot.index() >= self.plot_count() {
+                return None;
+            }
+            combat::projected_target(self.rules, self.state, self.runtime, u, plot)?
+        } else {
+            self.visible_target(mode, plot)?
+        };
+        let target_hp = match target {
+            combat::CombatTarget::Unit(id) => self.state.units().get(id)?.hp,
+            combat::CombatTarget::City(id) => self.state.cities().get(id)?.hp,
+            combat::CombatTarget::District(id) => self.state.districts().get(id)?.hp,
+            _ => return None,
+        };
+        let plan = combat::AttackPlan {
+            priority: false,
+            attacker: unit,
+            mode,
+            target,
+            target_plot: plot,
+            defense: Default::default(),
+        };
+        Some(AttackOption {
+            target,
+            target_hp,
+            mode,
+            target_plot: plot,
+            forecast: if mode == AttackMode::Theological {
+                combat::forecast_counter(self.rules, self.state, self.runtime, plan, self.actor)
+            } else {
+                combat::forecast_attack(self.rules, self.state, self.runtime, plan)
+            },
+        })
+    }
+}
+
+impl PlayerView<'_> {
+    /// Assignment uses remaining garrison HP even when the planner
+    /// simulated the attack before another formation damaged the site.
+    pub fn assault_health(&self, plot: PlotId, target: combat::CombatTarget) -> Option<i16> {
+        if self.assault_site(plot)?.target != target {
+            return None;
+        }
+        match target {
+            combat::CombatTarget::City(id) => Some(self.state.cities().get(id)?.hp),
+            combat::CombatTarget::District(id) => Some(self.state.districts().get(id)?.hp),
+            _ => None,
+        }
+    }
+
     pub fn assault_site(&self, plot: PlotId) -> Option<combat::strikes::AssaultSite> {
         combat::strikes::assault_site(self.rules, self.state, self.actor, plot)
     }

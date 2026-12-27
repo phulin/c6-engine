@@ -38,6 +38,7 @@ pub enum TacticalOrder<'a> {
     },
     CityAssault(&'a super::AssaultForce),
     FreeCityAssault {
+        incident: u64,
         home_city: CityId,
         target_city: CityId,
         target_plot: PlotId,
@@ -53,7 +54,7 @@ use TacticalOrder::*;
 pub(super) enum Mission {
     Tribe(TribeId, CityId, RaidPhase),
     Assault(CityId, c6_core::PlayerId, CityId, super::AssaultStage),
-    FreeCity(CityId, CityId, bool),
+    FreeCity(u64, CityId, CityId, bool),
     Patrol(Option<TribeId>, PlotId),
     Garrison(PlotId),
     Relief(PlotId, PlotId),
@@ -79,11 +80,17 @@ impl<'a> TacticalOrder<'a> {
                 ..
             } => Some(Mission::Tribe(tribe, target_city, phase)),
             FreeCityAssault {
+                incident,
                 home_city,
                 target_city,
                 at_target,
                 ..
-            } => Some(Mission::FreeCity(home_city, target_city, at_target)),
+            } => Some(Mission::FreeCity(
+                incident,
+                home_city,
+                target_city,
+                at_target,
+            )),
             DefendHome { tribe, home_plot } => Some(Mission::Patrol(tribe, home_plot)),
             Scout { tribe, report, .. } => {
                 Some(report.map_or(Mission::Explore(tribe), |(city, _)| {
@@ -111,13 +118,14 @@ impl<'a> TacticalOrder<'a> {
             },
             NpcOperation::Assault(f) => CityAssault(f),
             NpcOperation::FreeCityAssault {
-                incident: _,
+                incident,
                 home_city,
                 target_city,
                 target_plot,
                 units,
                 at_target,
             } => FreeCityAssault {
+                incident: *incident,
                 at_target: *at_target,
                 home_city: *home_city,
                 target_city: *target_city,
@@ -194,12 +202,14 @@ impl<'a> TacticalOrder<'a> {
         ops: &'a [NpcOperation],
         mission: Mission,
     ) -> Option<Self> {
-        match mission{
-            Mission::Assault(..)=>ops.iter().map(Self::allocated).find(|o|o.key()==Some(mission)),
-            Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v)
-                .filter(|order|order.key()==Some(mission)),
-            Mission::FreeCity(home,target,ready)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,at_target,..} if *home_city==home && *target_city==target && *at_target==ready)).map(Self::allocated),
-            _=>None,
+        match mission {
+            Mission::Assault(..) | Mission::FreeCity(..) => ops
+                .iter()
+                .map(Self::allocated)
+                .find(|o| o.key() == Some(mission)),
+            Mission::Tribe(id, ..) => Self::expedition(id, v.own_tribe(id)?, v)
+                .filter(|order| order.key() == Some(mission)),
+            _ => None,
         }
     }
 

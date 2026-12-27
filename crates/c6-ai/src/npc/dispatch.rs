@@ -94,10 +94,15 @@ impl NpcDriver {
         let incidents =
             (v.player().kind == PlayerKind::FreeCities).then(|| self.state.threatened_incidents(v));
         let seat = self.state.seat_mut(v.actor());
+        let scratch = if v.player().kind == PlayerKind::Barbarian {
+            &mut self.barbarian
+        } else {
+            &mut self.spatial
+        };
         let opening = seat.activation.turn != Some(v.turn());
         if opening {
             seat.activation = Activation::new(v.turn());
-            seat.collect_operation_targets(v, &mut self.targets);
+            seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
             seat.savings.observe_opening(v);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
@@ -116,13 +121,8 @@ impl NpcDriver {
             seat.review_retaliation(v);
             seat.update_incidents(v, incidents.unwrap());
         }
-        let scratch = if v.player().kind == PlayerKind::Barbarian {
-            &mut self.barbarian
-        } else {
-            &mut self.spatial
-        };
         if !opening && seat.war_started(v) {
-            seat.collect_operation_targets(v, &mut self.targets);
+            seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
             seat.find_battle_lines(v, &mut self.targets, scratch);
             seat.update_defense_contacts(v, &self.targets);
             seat.activation.review = Review::Field;
@@ -139,6 +139,9 @@ impl NpcDriver {
             // A retreat can end with Skip or Fortify. Review the entire move.
             Decision::FollowThrough(cmd) => (cmd, Review::Field),
         };
+        if command == Command::EndTurn {
+            seat.deactivate_planners();
+        }
         seat.activation.review = review;
         command
     }

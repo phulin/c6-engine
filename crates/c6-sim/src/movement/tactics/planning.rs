@@ -79,6 +79,29 @@ impl SpatialQueries<'_> {
         target: PlotId,
         capture: bool,
     ) -> &[PlannedPosition] {
+        self.plan_attack_positions(unit, mode, target, capture, true)
+    }
+
+    /// Activation-time attack plots precede assignment. A stationary
+    /// friendly blocker can be removed before the team submits its bids.
+    pub fn candidate_positions(
+        &mut self,
+        unit: UnitId,
+        mode: AttackMode,
+        target: PlotId,
+        capture: bool,
+    ) -> &[PlannedPosition] {
+        self.plan_attack_positions(unit, mode, target, capture, false)
+    }
+
+    fn plan_attack_positions(
+        &mut self,
+        unit: UnitId,
+        mode: AttackMode,
+        target: PlotId,
+        capture: bool,
+        check_occupant: bool,
+    ) -> &[PlannedPosition] {
         let Some(u) = self.own(unit) else { return &[] };
         if target.index() >= self.state.board().plot_count()
             || !self
@@ -147,7 +170,9 @@ impl SpatialQueries<'_> {
                     })
                 })
             };
-            if occupant.is_some_and(|id| self.state.units().get(id).unwrap().movement.is_zero()) {
+            if check_occupant
+                && occupant.is_some_and(|id| self.state.units().get(id).unwrap().movement.is_zero())
+            {
                 continue;
             }
             if !capture {

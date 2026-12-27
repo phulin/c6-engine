@@ -14,12 +14,15 @@ mod stages;
 mod support;
 pub(super) use occupation::act;
 pub(super) use pillage::{FieldOrders, Site as PillageSite, site};
+mod plans;
 mod volley;
 use super::*;
 use crate::npc::{NpcOperation, RaidPhase};
 use c6_sim::combat::strikes::Site;
 use c6_state::PlayerKind;
 use c6_view::{AttackOption, VisibleThreat};
+pub(super) use plans::Plans;
+use plans::Prediction;
 pub(super) use volley::Volley;
 
 mod events;
@@ -63,7 +66,7 @@ fn strike_target(
 
 // Relative order of the attack and promotion rows in the tactical lists.
 // Barbarians capture civilians before medium priority, minors afterwards.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 enum Priority {
     Assault,
     High,
@@ -190,8 +193,8 @@ fn evaluate(
     targets: &Targets,
     u: &Unit,
     order: Option<&TacticalOrder<'_>>,
-    attack: AttackOption,
-    origin: PlotId,
+    attack: Prediction,
+    target_hp: i16,
     defense: bool,
 ) -> Option<Shot> {
     let guard = matches!(order, Some(Garrison { .. }))
@@ -199,9 +202,9 @@ fn evaluate(
         || u.tribe
             .and_then(|t| v.own_tribe(t))
             .is_some_and(|t| t.defender == u.id);
-    let f = attack.forecast;
+    let origin = attack.origin;
     let melee = attack.mode == AttackMode::Melee;
-    let mut damage = f.defender_damage.max(f.wall_damage);
+    let mut damage = attack.damage;
     let mut barbarian = false;
     let mut max_hp = Unit::MAX_HP;
     let priority = if let CombatTarget::Unit(id) = attack.target {
@@ -238,7 +241,7 @@ fn evaluate(
                 Priority::Capture
             }
         } else {
-            priority(v, targets, t)
+            attack.priority?
         };
         if matches!(priority, Priority::Capture | Priority::BarbarianCapture) {
             if !matches!(
@@ -257,8 +260,7 @@ fn evaluate(
             if melee && v.in_defensible_district(u.id) {
                 return None;
             }
-            let counter = v.forecast_return_at(u.id, id, origin)?;
-            let loss = f.attacker_damage + counter.defender_damage;
+            let loss = attack.self_damage + attack.reply;
             let equal_required = match order {
                 Some(CityAssault(f)) => f
                     .units
@@ -278,7 +280,7 @@ fn evaluate(
                     .is_none(),
                 _ => true,
             };
-            if !defense && equal_required && loss > damage + counter.attacker_damage
+            if !defense && equal_required && loss > damage + attack.reply_cost
                 || loss > i32::from(u.hp)
             {
                 return None;
@@ -288,10 +290,7 @@ fn evaluate(
     } else {
         let site = v.assault_site(attack.target_plot)?;
         max_hp = site.max_hp;
-        let reply = v
-            .projected_site_return_at(u.id, attack.target_plot, origin)
-            .map_or(0, |r| r.defender_damage);
-        if f.attacker_damage + reply > i32::from(u.hp) {
+        if attack.self_damage + attack.reply > i32::from(u.hp) {
             return None;
         }
         if matches!(
@@ -314,12 +313,12 @@ fn evaluate(
         && *home_plot == u.plot
         && v.player().kind != PlayerKind::CityState
     {
-        if f.attacker_damage >= i32::from(u.hp) {
+        if attack.self_damage >= i32::from(u.hp) {
             return None;
         }
         if melee
             && u.plot == *home_plot
-            && damage >= i32::from(attack.target_hp)
+            && damage >= i32::from(target_hp)
             && targets.enemies.iter().any(|other| {
                 other.plot != attack.target_plot
                     && v.rules().unit(other.kind).is_combat()
@@ -332,7 +331,7 @@ fn evaluate(
     (damage > 0).then_some(Shot {
         can_anchor: true,
         mission: order.and_then(TacticalOrder::key),
-        attack_turn: 1,
+        attack_turn: attack.turn,
         occupant: None,
         guard,
         max_hp,
@@ -342,7 +341,7 @@ fn evaluate(
         hp: u.hp,
         target: attack.target,
         target_plot: attack.target_plot,
-        target_hp: attack.target_hp,
+        target_hp,
         mode: attack.mode,
         damage,
         barbarian,
@@ -445,7 +444,6 @@ impl MinorSeat {
                     v,
                     &self.activation.battle,
                     targets,
-                    q,
                     u,
                     &role,
                     true,
@@ -458,7 +456,6 @@ impl MinorSeat {
                 v,
                 &self.activation.battle,
                 targets,
-                q,
                 u,
                 &self.operations,
                 &mut shots,
@@ -476,12 +473,7 @@ impl MinorSeat {
 impl MinorSeat {
     // CanAlphaStrikeCity considers planner positions before the attack
     // node filters unfavorable exchanges. Each member contributes once.
-    pub(super) fn alpha_ready(
-        &self,
-        v: &PlayerView<'_>,
-        q: &mut SpatialQueries<'_>,
-        f: &crate::npc::AssaultForce,
-    ) -> bool {
+    pub(super) fn alpha_ready(&self, v: &PlayerView<'_>, f: &crate::npc::AssaultForce) -> bool {
         let Some(city) = v
             .iter_visible_foreign_cities()
             .find(|c| c.id == f.proposal.target && c.owner == f.proposal.enemy)
@@ -494,15 +486,14 @@ impl MinorSeat {
             if !self.activation.available(id) || u.movement.is_zero() || u.attacks_remaining == 0 {
                 continue;
             }
-            let def = v.rules().unit(u.kind);
-            let best = [AttackMode::Bombard, AttackMode::Ranged, AttackMode::Melee]
-                .into_iter()
-                .filter(|&mode| {
-                    def.supports_attack_mode(mode)
-                        && !q.planned_positions(id, mode, city.plot, false).is_empty()
-                })
-                .filter_map(|mode| v.projected_attack(id, mode, city.plot))
-                .map(|a| a.forecast.defender_damage.max(a.forecast.wall_damage))
+            let best = self
+                .activation
+                .battle
+                .plans
+                .attacks(id)
+                .iter()
+                .filter(|a| a.target == CombatTarget::City(city.id) && a.target_plot == city.plot)
+                .map(|a| a.damage)
                 .max()
                 .unwrap_or(0);
             total += best;

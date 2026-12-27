@@ -208,6 +208,14 @@ impl MinorSeat {
                         recruits,
                     }));
                 };
+                // An approach may itself satisfy the next movement
+                // objective. Finish this node before advancing the tree.
+                if running {
+                    targets.observe(v);
+                    if let Some(cmd) = self.fire(v, targets, q) {
+                        return Some(cmd);
+                    }
+                }
                 if assault
                     && let Some(cmd) = self.protect_teams(
                         v,
@@ -225,7 +233,6 @@ impl MinorSeat {
                 if !running {
                     return None;
                 }
-                targets.observe(v);
                 if let Some(cmd) = self.team_action(v, targets, q, id, assault) {
                     return Some(cmd);
                 }

@@ -355,3 +355,67 @@ fn ten_unstaffed_incidents_fill_capacity_and_an_eleventh_can_retry_after_release
     w.record_aggressor(plot(22), B);
     assert!(active(&state, homes[10]));
 }
+
+#[test]
+fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
+    let ids = stock_rules().1;
+    let (mut sim, (archer, left, right)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        found(w, A, 3);
+        found(w, B, 22);
+        independent(w, 14);
+        let archer = spawn(w, C, ids.archer, 10);
+        spawn(w, C, ids.warrior, 15);
+        let left = spawn(w, A, ids.warrior, 8);
+        let right = spawn(w, A, ids.warrior, 12);
+        w.edit_unit(right, |u| u.hp = 40);
+        w.record_aggressor(plot(14), A);
+        (archer, left, right)
+    });
+    let mut driver = NpcDriver::new();
+    let mut mobilized = false;
+    for _ in 0..12 {
+        let cmd = choose(&sim, &mut driver);
+        mobilized = matches!(cmd, Command::Raid(RaidOrder::MobilizeFreeCity { .. }));
+        sim.execute(C, cmd).unwrap();
+        if mobilized {
+            break;
+        }
+    }
+    assert!(mobilized);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_unit(left, |u| u.hp = 40);
+    w.edit_unit(right, |u| u.hp = 100);
+    let mut sim = resume(state);
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let damage = |x| {
+        v.projected_attack(archer, AttackMode::Ranged, plot(x))
+            .unwrap()
+            .forecast
+            .defender_damage
+    };
+    assert!(damage(8) > damage(12));
+    let mut restored = reload(&driver);
+    for _ in 0..16 {
+        let cmd = choose(&sim, &mut driver);
+        assert_eq!(cmd, choose(&sim, &mut restored));
+        assert_eq!(driver.state(), restored.state());
+        if matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==archer) {
+            assert_eq!(
+                cmd,
+                Command::Combat(CombatOrder::Attack {
+                    attacker: archer,
+                    mode: AttackMode::Ranged,
+                    plot: plot(12)
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+            return;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    panic!("missing assault shot")
+}

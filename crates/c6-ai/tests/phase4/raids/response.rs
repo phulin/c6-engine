@@ -324,3 +324,61 @@ fn dispersed_force_keeps_its_controller_and_rally_but_cannot_start_the_queued_as
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert_eq!(TacticalOrder::for_unit(&v, &[], unit), None);
 }
+
+#[test]
+fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
+    let ids = stock_rules().1;
+    for (refresh, replace) in [(false, false), (true, false), (true, true)] {
+        let (mut sim, archer) = scenario(
+            &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+            |w| {
+                found(w, A, 2);
+                found(w, B, 22);
+                found(w, C, 15);
+                w.set_active_player(C);
+                w.set_war(A, C, true);
+                spawn(w, C, ids.warrior, 15);
+                spawn(w, C, ids.archer, 9)
+            },
+        );
+        let mut ai = NpcDriver::new();
+        let cmd = ai.choose_from_simulator(&sim, &mut Rng::from_seed(12));
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let target = spawn(&mut w, A, ids.warrior, 7);
+        w.edit_unit(target, |u| u.hp = 1);
+        let unit = if replace {
+            w.remove_unit(archer);
+            spawn(&mut w, C, ids.archer, 9)
+        } else {
+            archer
+        };
+        if refresh {
+            w.set_war(B, C, true);
+        }
+        let mut sim = resume(state);
+        let shot = Command::Combat(CombatOrder::Attack {
+            attacker: unit,
+            mode: AttackMode::Ranged,
+            plot: plot(7),
+        });
+        sim.validate(C, &shot).unwrap();
+        let mut fired = false;
+        for _ in 0..36 {
+            let cmd = replay(&sim, &mut ai);
+            if cmd == Command::EndTurn {
+                break;
+            }
+            fired |= cmd == shot;
+            sim.execute(C, cmd).unwrap();
+        }
+        assert_eq!(
+            fired,
+            refresh && !replace,
+            "refresh {refresh}, replace {replace}"
+        );
+    }
+}

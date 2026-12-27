@@ -15,7 +15,7 @@ impl CampPass {
     }
 }
 
-fn designated(v: &PlayerView<'_>, u: &Unit) -> bool {
+pub(super) fn designated(v: &PlayerView<'_>, u: &Unit) -> bool {
     u.tribe
         .and_then(|tribe| v.own_tribe(tribe))
         .is_some_and(|t| t.alive && t.defender == u.id)
@@ -50,33 +50,8 @@ impl Exchange {
     }
 }
 
-fn exchange(
-    v: &PlayerView<'_>,
-    u: &Unit,
-    a: AttackOption,
-    origin: PlotId,
-    later: bool,
-) -> Option<Exchange> {
-    let CombatTarget::Unit(victim) = a.target else {
-        return None;
-    };
-    let counter = v.forecast_return_at(u.id, victim, origin)?;
-    let damage = a.forecast.defender_damage.max(a.forecast.wall_damage);
-    Some(Exchange {
-        victim,
-        plot: a.target_plot,
-        origin,
-        later,
-        damage,
-        received: a.forecast.attacker_damage,
-        incoming: counter.defender_damage,
-        retaliation: counter.attacker_damage,
-        kills: damage >= i32::from(a.target_hp),
-    })
-}
-
-// Recheck both identity and projected survival after moving. A replacement
-// occupying the same tile cannot inherit a queued strike.
+// The survival gate runs during selection. After an approach only the
+// original controller, target and current legality authorize a strike.
 pub(in crate::npc::tactics) fn camp_strike(
     v: &PlayerView<'_>,
     targets: &Targets,
@@ -87,7 +62,7 @@ pub(in crate::npc::tactics) fn camp_strike(
 ) -> Option<Command> {
     if !designated(v, u)
         || !v.own_camps().any(|p| p == camp)
-        || !high_priority(v, v.visible_threat(target)?)
+        || v.visible_threat(target)?.unit.plot != plot
     {
         return None;
     }
@@ -104,11 +79,9 @@ pub(in crate::npc::tactics) fn camp_strike(
         );
     }
     let mode = weapon(v, u);
-    let a = v.projected_attack(u.id, mode, plot)?;
-    (a.target == CombatTarget::Unit(target)
-        && v.visible_field_target(plot) == Some(a.target)
-        && v.can_attack(u.id, mode, plot)
-        && exchange(v, u, a, u.plot, false)?.safe(u.hp))
+    (v.visible_target(mode, plot) == Some(CombatTarget::Unit(target))
+        && v.visible_field_target(plot) == Some(CombatTarget::Unit(target))
+        && v.can_attack(u.id, mode, plot))
     .then_some(Command::Combat(CombatOrder::Attack {
         attacker: u.id,
         mode,
@@ -117,6 +90,7 @@ pub(in crate::npc::tactics) fn camp_strike(
 }
 
 fn select(
+    plans: &Plans,
     v: &PlayerView<'_>,
     targets: &Targets,
     q: &mut SpatialQueries<'_>,
@@ -154,7 +128,20 @@ fn select(
             }
             continue;
         }
-        let high = v.visible_threat(e.id).is_some_and(|t| high_priority(v, t));
+        let mut projected = plans
+            .attacks(u.id)
+            .iter()
+            .filter(|a| {
+                a.mode == mode && a.target == CombatTarget::Unit(e.id) && a.target_plot == e.plot
+            })
+            .peekable();
+        let high = if entry {
+            v.visible_threat(e.id).is_some_and(|t| high_priority(v, t))
+        } else {
+            projected
+                .peek()
+                .is_some_and(|a| a.priority == Some(Priority::High))
+        };
         if !high && (moving || ranged) {
             continue;
         }
@@ -177,18 +164,21 @@ fn select(
                     kills: true,
                 });
             }
-        } else if let Some(a) = v.projected_attack(u.id, mode, e.plot)
-            && a.target == CombatTarget::Unit(e.id)
-            && v.visible_field_target(e.plot) == Some(a.target)
-        {
-            for p in q
-                .planned_positions(u.id, mode, e.plot, false)
-                .iter()
-                .filter(|p| p.occupant.is_none() && p.turn <= 2)
+        } else if v.visible_field_target(e.plot) == Some(CombatTarget::Unit(e.id)) {
+            for a in projected
+                .filter(|a| a.turn <= 2 && volley::occupant(v, targets, u, a.origin) == Some(None))
             {
-                if let Some(candidate) = exchange(v, u, a, p.plot, p.turn > 1) {
-                    exchanges.push(candidate)
-                }
+                exchanges.push(Exchange {
+                    victim: e.id,
+                    plot: e.plot,
+                    origin: a.origin,
+                    later: a.turn > 1,
+                    damage: a.damage,
+                    received: a.self_damage,
+                    incoming: a.reply,
+                    retaliation: a.reply_cost,
+                    kills: a.kills,
+                });
             }
         }
         if let Some(first) = exchanges.get(before) {
@@ -309,7 +299,7 @@ impl MinorSeat {
                 continue;
             };
             let unit = u.id;
-            if let Some(a) = select(v, targets, q, u, camp) {
+            if let Some(a) = select(&self.activation.battle.plans, v, targets, q, u, camp) {
                 if a.origin == u.plot {
                     if let Some(cmd) = camp_strike(v, targets, u, camp, a.plot, a.victim) {
                         self.activation.done.push(unit);

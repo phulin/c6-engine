@@ -96,9 +96,6 @@ impl MinorSeat {
         assault: bool,
     ) -> Option<Command> {
         use raiders::AttackPass as Pass;
-        if let Some(cmd) = self.fire(v, targets, q) {
-            return Some(cmd);
-        }
         if assault {
             self.raid_attacks(v, targets, q, Pass::AssaultMarch)
                 .or_else(|| {
@@ -197,7 +194,7 @@ impl MinorSeat {
             .or_else(|| self.issue_deferred(v, field.deferred?))
     }
 
-    pub(in crate::npc::tactics) fn fire(
+    pub(in crate::npc) fn fire(
         &mut self,
         v: &PlayerView<'_>,
         targets: &Targets,
@@ -395,25 +392,28 @@ impl MinorSeat {
         }
         // XP2 plans turn-one movement only for sources that have not
         // moved. Scouts, home garrisons and aircraft never reposition here.
-        if self.activation.can_reposition()
-            && u.attacks_remaining > 0
-            && def.domain != Domain::Air
-            && !matches!(order, Some(Garrison { .. }))
-            && (v.player().kind == PlayerKind::CityState
-                || !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot))
-        {
+        if u.attacks_remaining > 0 && def.domain != Domain::Air {
+            let stationary = !self.activation.can_reposition()
+                || matches!(order, Some(Garrison { .. }))
+                || v.player().kind != PlayerKind::CityState
+                    && matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot);
+            let before = shots.len();
             volley::collect(
                 v,
                 &self.activation.battle,
                 targets,
-                q,
                 u,
                 &self.operations,
                 shots,
                 priority,
                 volley::Scope::Field,
             );
-        } else if targets.in_range(v, u) || assault::objective(order, u, v).is_some() {
+            if stationary {
+                shots
+                    .extract_if(before.., |s| s.origin != u.plot)
+                    .for_each(drop);
+            }
+        } else if def.domain == Domain::Air && targets.in_range(v, u) {
             for attack in v.iter_attacks_matching(id, |p| {
                 !(order.and_then(nearby_group).is_some()
                     && matches!(p.target, CombatTarget::Unit(_)))
@@ -426,7 +426,15 @@ impl MinorSeat {
                         p.target_plot,
                     )
             }) {
-                if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot, false)
+                let tier = match attack.target {
+                    CombatTarget::Unit(id) => {
+                        v.visible_threat(id).map(|t| super::priority(v, targets, t))
+                    }
+                    _ => None,
+                };
+                if let Some(prediction) = Prediction::simulate(v, u, attack, u.plot, 1, tier)
+                    && let Some(shot) =
+                        evaluate(v, targets, u, order, prediction, attack.target_hp, false)
                     && shot.priority <= *priority
                 {
                     if !shot.guard
@@ -438,7 +446,14 @@ impl MinorSeat {
                 }
             }
         }
-        recruits.finish_source(v, targets, q, u, &mut shots[start..], priority);
+        recruits.finish_source(
+            v,
+            targets,
+            &self.activation.battle.plans,
+            u,
+            &mut shots[start..],
+            priority,
+        );
     }
 }
 

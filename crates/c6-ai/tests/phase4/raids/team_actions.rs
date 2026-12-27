@@ -294,3 +294,47 @@ fn spread_team_assigns_both_flanks_before_a_higher_field_tier_can_intervene() {
     assert_eq!(next, attack(second, 13));
     sim.execute(C, next).unwrap();
 }
+
+#[test]
+fn a_raid_does_not_reopen_the_same_attack_node_when_the_first_captor_vacates_the_pass() {
+    let ids = stock_rules().1;
+    let (mut sim, (first, second, victims)) = scenario(PLAYERS, |w| {
+        let first = spawn(w, C, ids.warrior, 9);
+        let second = spawn(w, C, ids.horseman, 8);
+        mission(w, false, &[first, second]);
+        for p in [34, 35, 58, 60, 83, 106, 108, 130, 131] {
+            w.set_terrain(PlotId::new(p), Terrain::Mountain, false);
+        }
+        let victims = [59, 107].map(|p| spawn_at(w, A, ids.builder, PlotId::new(p)));
+        (first, second, victims)
+    });
+    let mut ai = NpcDriver::new();
+    let mut issued = Vec::new();
+    for _ in 0..32 {
+        let mut cold = restore(&ai);
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(cmd, choose(&resume(sim.snapshot()), &mut cold));
+        if cmd == Command::EndTurn {
+            break;
+        }
+        sim.execute(C, cmd.clone()).unwrap();
+        issued.push(cmd);
+    }
+    assert_eq!(
+        issued.first(),
+        Some(&Command::Movement(MovementOrder::MoveUnit {
+            unit: first,
+            to: plot(10)
+        })),
+        "{issued:?}"
+    );
+    assert!(sim.state().units().get(second).is_some());
+    assert_eq!(
+        victims
+            .into_iter()
+            .filter(|&id| sim.state().units().get(id).is_none())
+            .count(),
+        1,
+        "{issued:?}"
+    );
+}

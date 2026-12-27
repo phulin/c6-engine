@@ -8,7 +8,7 @@ use c6_core::{CityId, TribeId};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Team {
     Tribe(TribeId, CityId),
-    Independent(CityId, CityId),
+    Independent(u64),
     Assault(CityId, CityId),
 }
 
@@ -19,11 +19,7 @@ impl Team {
                 tribe, target_city, ..
             } => Some(Self::Tribe(tribe, target_city)),
             CityAssault(f) => Some(Self::Assault(f.home, f.proposal.target)),
-            FreeCityAssault {
-                home_city,
-                target_city,
-                ..
-            } => Some(Self::Independent(home_city, target_city)),
+            FreeCityAssault { incident, .. } => Some(Self::Independent(incident)),
             _ => None,
         }
     }
@@ -35,6 +31,7 @@ impl Team {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct BattleLines {
     war_starts: u32,
+    pub(super) plans: attacks::Plans,
     targets: Vec<(UnitId, PlayerId)>,
     districts: Vec<(CombatTarget, PlayerId)>,
     quiet: Vec<Team>,
@@ -63,6 +60,10 @@ impl BattleLines {
     }
 }
 impl MinorSeat {
+    pub(in crate::npc) fn deactivate_planners(&mut self) {
+        self.activation.battle.plans = Default::default();
+    }
+
     pub(in crate::npc) fn war_started(&self, v: &PlayerView<'_>) -> bool {
         self.activation.battle.war_starts != v.war_starts()
     }
@@ -73,6 +74,8 @@ impl MinorSeat {
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
+        scratch: &mut SpatialScratch,
+        opening: bool,
     ) {
         targets.observe(v);
         let lines = &mut self.activation.battle;
@@ -99,6 +102,7 @@ impl MinorSeat {
                 })
             .then_some((e.id, e.owner))
         }));
+        let mut sites = Vec::new();
         if released {
             for index in v.player().visible.iter_ones() {
                 let plot = PlotId::new(index as _);
@@ -109,9 +113,11 @@ impl MinorSeat {
                     && let Some(site) = v.assault_site(plot)
                 {
                     lines.districts.push((site.target, owner));
+                    sites.push(plot);
                 }
             }
         }
+        lines.plans.prepare(v, targets, scratch, opening, &sites);
     }
 }
 impl BattleLines {

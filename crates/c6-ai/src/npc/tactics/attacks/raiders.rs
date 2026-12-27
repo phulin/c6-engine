@@ -43,7 +43,6 @@ pub(super) fn entries(
     v: &PlayerView<'_>,
     battle: &team::BattleLines,
     targets: &Targets,
-    q: &mut SpatialQueries<'_>,
     u: &Unit,
     order: &TacticalOrder<'_>,
     reposition: bool,
@@ -60,10 +59,17 @@ pub(super) fn entries(
         {
             continue;
         }
-        for pos in q.planned_positions(u.id, AttackMode::Melee, e.plot, true) {
-            let origin = pos.plot;
+        for pos in battle.plans.attacks(u.id).iter().filter(|a| {
+            a.target == CombatTarget::Unit(e.id)
+                && a.target_plot == e.plot
+                && a.priority == Some(Priority::Capture)
+        }) {
+            let origin = pos.origin;
+            let Some(occupant) = volley::occupant(v, targets, u, origin) else {
+                continue;
+            };
             let next_turn = pos.turn > 1;
-            if pos.occupant.is_some_and(|id| match order {
+            if occupant.is_some_and(|id| match order {
                 RaidCity { units, .. } | FreeCityAssault { units, .. } => !units.contains(&id),
                 Relief { .. } => defense.is_none_or(|team| !team.contains(&id)),
                 _ => true,
@@ -77,7 +83,7 @@ pub(super) fn entries(
                 can_anchor: true,
                 mission: order.key(),
                 attack_turn: pos.turn,
-                occupant: pos.occupant,
+                occupant,
                 guard,
                 max_hp: Unit::MAX_HP,
                 start: u.plot,
@@ -153,6 +159,17 @@ impl MinorSeat {
                 {
                     continue;
                 }
+                // Attack Units and Attack City each call PlanCombatMoves
+                // once. A vacated approach belongs to a later node only.
+                let cursor = if districts {
+                    &mut self.activation.raid_city
+                } else {
+                    &mut self.activation.raid_units
+                };
+                if *cursor == op.key() {
+                    continue;
+                }
+                *cursor = op.key();
                 let mut shots = Vec::new();
                 for &id in units {
                     let Some(u) = v.own_unit(id) else { continue };
@@ -170,7 +187,6 @@ impl MinorSeat {
                             v,
                             &self.activation.battle,
                             targets,
-                            q,
                             u,
                             &op,
                             reposition,
@@ -178,54 +194,24 @@ impl MinorSeat {
                             None,
                         );
                     }
-                    if reposition {
-                        let scope = if districts {
-                            volley::Scope::Districts
-                        } else {
-                            volley::Scope::Nearby
-                        };
-                        let mut tier = Priority::Low;
-                        volley::collect(
-                            v,
-                            &self.activation.battle,
-                            targets,
-                            q,
-                            u,
-                            &self.operations,
-                            &mut shots,
-                            &mut tier,
-                            scope,
-                        );
+                    let scope = if districts {
+                        volley::Scope::Districts
                     } else {
-                        for attack in v.iter_attacks_matching(id, |p| {
-                            let site = match p.target {
-                                CombatTarget::Unit(other)
-                                    if v.visible_threat(other).is_some_and(|t| {
-                                        v.rules().unit(t.unit.kind).is_combat()
-                                    }) =>
-                                {
-                                    false
-                                }
-                                CombatTarget::City(_) | CombatTarget::District(_) => true,
-                                _ => return false,
-                            };
-                            districts == site
-                                && eligible(
-                                    v,
-                                    &self.activation.battle,
-                                    u,
-                                    Some(&op),
-                                    p.target,
-                                    p.target_plot,
-                                )
-                        }) {
-                            if let Some(shot) =
-                                evaluate(v, targets, u, Some(&op), attack, u.plot, false)
-                            {
-                                shots.push(shot)
-                            }
-                        }
-                    }
+                        volley::Scope::Nearby
+                    };
+                    volley::collect(
+                        v,
+                        &self.activation.battle,
+                        targets,
+                        u,
+                        &self.operations,
+                        &mut shots,
+                        &mut Priority::Low,
+                        scope,
+                    );
+                }
+                if !reposition {
+                    shots.retain(|s| s.start == s.origin);
                 }
                 if shots.is_empty() {
                     continue;

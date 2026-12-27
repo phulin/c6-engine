@@ -171,7 +171,7 @@ fn contested_firing_position_goes_to_the_greater_expected_damage() {
 }
 
 #[test]
-fn new_lethal_return_damage_cancels_a_queued_melee_exchange() {
+fn queued_melee_does_not_rebid_after_a_change_to_the_attackers_health() {
     let ids = stock_rules().1;
     let (mut sim, unit) = scenario(BARBS, |w| {
         found(w, A, 2);
@@ -195,10 +195,13 @@ fn new_lethal_return_damage_cancels_a_queued_melee_exchange() {
     s.world_mut(&mut DeltaLog::new())
         .edit_unit(unit, |u| u.hp = 1);
     let sim = Simulator::from_snapshot(s);
-    assert!(!matches!(
-        npc_order(&sim, &mut ai),
-        Command::Combat(CombatOrder::Attack { .. })
-    ));
+    // Survival is tested by PlanCombatMoves, before either command.
+    // ExecuteAttack still attempts the assigned attack if it is legal.
+    let mut copy = resume(&ai);
+    let cmd = npc_order(&sim, &mut ai);
+    assert_eq!(cmd, npc_order(&sim, &mut copy));
+    assert!(matches!(cmd,Command::Combat(CombatOrder::Attack{attacker,..}) if attacker==unit));
+    sim.validate(C, &cmd).unwrap();
 }
 
 #[test]
