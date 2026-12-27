@@ -2,6 +2,7 @@
 use super::*;
 use crate::npc::RaidPhase;
 use c6_rules::barbarians::RecruitTag;
+use c6_view::DeploymentRegion;
 
 impl RaidPhase {
     /// Operation Move's InterUnitDistance clamps a solo unit's weapon range.
@@ -58,6 +59,7 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
+        influence: &[u16],
     ) {
         for (id, t) in v.own_tribes() {
             if t.report.is_none() || !t.alive {
@@ -132,8 +134,16 @@ impl MinorSeat {
                 }
                 _ => continue,
             };
-            self.activation
-                .plan_expedition(&mut self.routes, v, q, reserved, units, phase, goal);
+            self.activation.plan_expedition(
+                &mut self.routes,
+                v,
+                q,
+                reserved,
+                influence,
+                units,
+                phase,
+                goal,
+            );
         }
     }
 }
@@ -145,6 +155,7 @@ impl Activation {
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         reserved: &mut Vec<PlotId>,
+        influence: &[u16],
         members: &[UnitId],
         phase: RaidPhase,
         goal: PlotId,
@@ -207,64 +218,93 @@ impl Activation {
             let occupied = !(phase.rallying()
                 || matches!(phase, RaidPhase::FreeApproach | RaidPhase::FreeAssault))
                 || reserved.contains(&goal)
-                || v.owned_units().any(|(id, other)| {
-                    id != u.id
-                        && other.plot == goal
-                        && v.rules().unit(other.kind).formation == def.formation
-                })
-                || v.iter_visible_foreign_units()
-                    .any(|other| other.plot == goal)
-                || match def.domain {
-                    Domain::Sea => !q.observed_naval_terrain(goal),
-                    _ => v
-                        .remembered_plot(goal)
-                        .is_some_and(|m| m.terrain.is_water()),
-                };
+                || q.observed_stop(u.id, goal).is_none();
             let range = range.max(u32::from(occupied));
-            if u.plot == goal || v.distance(u.plot, goal) == range {
-                continue;
-            }
-            let to = q
-                .reach(u.id, 2)
-                .iter()
-                .find(|a| {
-                    a.can_stop && !reserved.contains(&a.plot) && v.distance(a.plot, goal) == range
-                })
-                .map(|a| a.plot);
-            if let Some(to) = to {
-                self.queue_path(v, q, u, to, reserved);
-                continue;
-            }
-            // Outside the two-turn planner horizon, choose the closest
-            // valid known approach point. Do not reveal unknown terrain.
-            // IterateNeighbors includes the inner rings during fallback.
-            // Naval units can thus sail to a known coast in the inner
-            // ring even when every hex on the exact ring is inland.
-            let mut options = (0..=range as u16)
-                .flat_map(|radius| v.ring(goal, radius))
-                .filter(|p| v.is_discovered(*p) && !reserved.contains(p))
-                .filter(|&p| p != goal || !occupied)
-                .filter(|&p| def.domain != Domain::Sea || q.observed_naval_terrain(p))
-                .collect::<Vec<_>>();
-            options.sort_by_key(|&p| v.distance(u.plot, p));
-            for to in options {
-                // The fallback's closest-valid-location check includes
-                // the unit itself, even inside the requested ring.
-                if to == u.plot {
-                    break;
-                }
-                if let Some(stop) = routes
-                    .path(q, u, Some(to))
-                    .and_then(|path| {
-                        path.iter()
-                            .rev()
-                            .find(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+            // Planning::CanReach includes the current plot. Our spatial
+            // reach omits it, but it needs the same region check as a move.
+            let to = if v.distance(u.plot, goal) == range {
+                Some(u.plot)
+            } else {
+                q.reach(u.id, 2)
+                    .iter()
+                    .find(|a| {
+                        a.can_stop
+                            && !reserved.contains(&a.plot)
+                            && v.distance(a.plot, goal) == range
                     })
                     .map(|a| a.plot)
-                {
-                    self.queue_path(v, q, u, stop, reserved);
-                    break;
+            };
+            let exact = to.filter(|&p| {
+                q.observed_stop(u.id, p).is_some_and(|stop| {
+                    v.deployment_region(stop) != Some(DeploymentRegion::Distinct)
+                })
+            });
+            if exact == Some(u.plot) {
+                continue;
+            }
+            // The two-turn planner chooses an exact ring stop. Beyond its
+            // horizon, or across a region boundary, select a single station
+            // from all inner rings before attempting a longer route.
+            let (to, path) = if let Some(to) = exact {
+                (to, q.take_path_to(u.id, to))
+            } else {
+                let best = (0..=range as u16)
+                    .flat_map(|radius| v.ring(goal, radius))
+                    .filter(|p| !reserved.contains(p) && (*p != goal || !occupied))
+                    .filter_map(|p| {
+                        let stop = q.observed_stop(u.id, p)?;
+                        let same = if p == goal {
+                            v.has_observed_region(goal)
+                        } else {
+                            v.deployment_region(stop) == Some(DeploymentRegion::Same)
+                        };
+                        Some((p, !same, v.distance(u.plot, p)))
+                    })
+                    .min_by_key(|&(_, outside, distance)| (outside, distance));
+                let Some((to, _, _)) = best else {
+                    continue;
+                };
+                if to == u.plot {
+                    continue;
                 }
+                (to, routes.path(q, u, Some(to)))
+            };
+            let Some(path) = path else {
+                continue;
+            };
+            let solo_support = def.melee == 0 && u.escort.is_none();
+            let exposed_land = def.domain == Domain::Land
+                && !v
+                    .formation_members(u.id)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| v.own_unit(id))
+                    .any(|m| v.rules().unit(m.kind).formation == c6_rules::FormationClass::Naval);
+            // Keep the selected path if every edge out of turn one is
+            // allowed. Only run restricted routing if the path crosses danger.
+            let path = if (solo_support || exposed_land)
+                && path
+                    .iter()
+                    .enumerate()
+                    .take_while(|(i, _)| *i == 0 || path[*i - 1].turn == 0)
+                    .any(|(_, a)| {
+                        influence[a.plot.index()] != 0
+                            && (solo_support
+                                || v.remembered_plot(a.plot)
+                                    .is_some_and(|m| m.terrain.is_water()))
+                    }) {
+                let Some(path) = q.route_avoiding(u.id, to, influence, !solo_support) else {
+                    continue;
+                };
+                path
+            } else {
+                path
+            };
+            if let Some(i) = path
+                .iter()
+                .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+            {
+                self.queue_arrivals(v, u, &path[..=i], reserved);
             }
         }
     }

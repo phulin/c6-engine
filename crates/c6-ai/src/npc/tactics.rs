@@ -392,7 +392,7 @@ impl MinorSeat {
         }
         q.observed_influence_into(&mut targets.influence);
         let mut reserved = Vec::new();
-        self.plan_expeditions(v, &mut q, &mut reserved);
+        self.plan_expeditions(v, &mut q, &mut reserved, &targets.influence);
         for (id, u) in v.owned_units() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -506,26 +506,37 @@ impl Activation {
         to: PlotId,
         reserved: &mut Vec<PlotId>,
     ) {
+        if v.distance(u.plot, to) == 1 && v.can_step(u.id, to) {
+            let assignment = TacticalOrder::for_unit(v, &[], u.id).and_then(|o| o.key());
+            self.steps.push((u.id, u.plot, to, assignment));
+            reserved.push(to);
+        } else if let Some(path) = q.take_path_to(u.id, to) {
+            self.queue_arrivals(v, u, path, reserved);
+        }
+    }
+
+    fn queue_arrivals(
+        &mut self,
+        v: &PlayerView<'_>,
+        u: &Unit,
+        path: &[Arrival],
+        reserved: &mut Vec<PlotId>,
+    ) {
         let id = u.id;
         let assignment = TacticalOrder::for_unit(v, &[], id).and_then(|o| o.key());
         let mut from = u.plot;
-        if v.distance(from, to) == 1 && v.can_step(id, to) {
-            self.steps.push((id, from, to, assignment));
-            from = to;
-        } else if let Some(path) = q.take_path_to(id, to) {
-            let mut via = Vec::new();
-            for a in path.iter().take_while(|a| a.turn == 0) {
-                if !a.can_stop {
-                    via.push(a.plot);
-                    continue;
-                }
-                if !via.is_empty() || a.tunnel {
-                    self.transits
-                        .push((self.steps.len(), std::mem::take(&mut via)));
-                }
-                self.steps.push((id, from, a.plot, assignment));
-                from = a.plot;
+        let mut via = Vec::new();
+        for a in path.iter().take_while(|a| a.turn == 0) {
+            if !a.can_stop {
+                via.push(a.plot);
+                continue;
             }
+            if !via.is_empty() || a.tunnel {
+                self.transits
+                    .push((self.steps.len(), std::mem::take(&mut via)));
+            }
+            self.steps.push((id, from, a.plot, assignment));
+            from = a.plot;
         }
         if from != u.plot {
             reserved.push(from);

@@ -134,7 +134,7 @@ impl CampMap {
         }
         let mut top = 0;
         for (i, &region) in labels.iter().enumerate() {
-            if region == 0 || self.seen.contains(i) {
+            if !b.camp_region_eligible(region) || self.seen.contains(i) {
                 continue;
             }
             let p = PlotId::from_index(i);
@@ -272,6 +272,55 @@ mod tests {
         assert_eq!(score(w.state(), PlotId::new(61), 4), None);
         w.set_terrain(PlotId::new(62), Terrain::Mountain, false);
         assert_eq!(score(w.state(), PlotId::new(62), 4), None);
+    }
+
+    #[test]
+    fn skipped_island_preserves_region_draw_order_and_random_stream() {
+        let draw = |full: bool| {
+            let (r, ids) = stock_rules();
+            let mut s = setup();
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.remove_camp(r, CAMP);
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                PlayerKind::Major,
+                240,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                ids.chiefdom,
+            ));
+            w.update_player_sight(PlayerId::new(1), |p, _, _| p.visible.clear());
+            let mut labels = vec![1; 240];
+            labels[100..110].fill(if full { 2 } else { 0 });
+            labels[110..].fill(if full { 3 } else { 2 });
+            w.set_map_regions(
+                labels,
+                if full {
+                    vec![true, false, true]
+                } else {
+                    vec![true, true]
+                },
+            );
+            let mut map = CampMap::default();
+            assert!(map.evaluate(&s) > 0);
+            let mut rng = StockRng::from_seed(71);
+            let a = map.draw(&mut rng).unwrap();
+            let b = map.draw(&mut rng).unwrap();
+            assert!(map.draw(&mut rng).is_none());
+            assert_eq!(
+                (
+                    a.index().min(b.index()) < 100,
+                    a.index().max(b.index()) >= 110
+                ),
+                (true, true)
+            );
+            (a, b, rng.seed(), rng.call_count())
+        };
+        assert_eq!(draw(false), draw(true));
     }
 
     #[test]

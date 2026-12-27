@@ -750,8 +750,19 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_camp_regions(&mut self, labels: Vec<u16>) {
+        let count = labels.iter().copied().max().unwrap_or_default();
+        self.set_map_regions(labels, vec![true; usize::from(count)]);
+    }
+
+    pub fn set_map_regions(&mut self, labels: Vec<u16>, camp_eligible: Vec<bool>) {
         assert_eq!(labels.len(), self.state.board.plot_count());
+        assert!(
+            labels
+                .iter()
+                .all(|&r| usize::from(r) <= camp_eligible.len())
+        );
         self.state.board.camp_regions = labels;
+        self.state.board.camp_eligible = camp_eligible;
         self.deltas.push(Delta::RegionsChanged);
     }
 

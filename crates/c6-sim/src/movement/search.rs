@@ -227,6 +227,7 @@ pub(super) enum Target<'a> {
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
     Plot(PlotId),
+    Restricted(PlotId, &'a [u16], bool),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate(PlotId, &'a [PlotId]),
     Frontier(&'a mut Frontiers),
@@ -235,6 +236,7 @@ pub(super) enum Target<'a> {
 }
 
 struct Query<'a> {
+    avoid: Option<(&'a [u16], bool)>,
     field: Option<Bound<'a>>,
     nav: &'a Navigation,
     geom: &'a HexGeometry,
@@ -345,6 +347,15 @@ impl Query<'_> {
     ) {
         let a = label.at;
         if label.parent != NONE && self.nav.tile(a.plot).no_transit() {
+            return;
+        }
+        // Formation movement checks the *parent's* turn. This includes
+        // the edge out of a first-turn stop that requires a refill.
+        if a.turn == 0
+            && self.avoid.is_some_and(|(levels, water_only)| {
+                levels[to.index()] != 0 && (!water_only || self.nav.tile(to).water())
+            })
+        {
             return;
         }
         // Every arrival has a fixed surface on this tile. Skip backward
@@ -538,12 +549,20 @@ pub(super) fn run<const SINGLE: bool>(
     target: Target<'_>,
     limit: usize,
 ) -> bool {
+    let mut avoid = None;
     let attack_reach = matches!(target, Target::AttackReach);
     let mut candidate = None;
     let (goal, bound, fields) = match target {
         Target::Candidate(goal, path) => {
             candidate = Some(path);
             (Some(goal), None, None)
+        }
+        Target::Restricted(p, levels, water_only) => {
+            if levels.len() != state.board().plot_count() {
+                return false;
+            }
+            avoid = Some((levels, water_only));
+            (Some(p), None, None)
         }
         Target::Plot(p) => (Some(p), None, None),
         Target::AttackReach => (None, Some(1), None),
@@ -628,6 +647,7 @@ pub(super) fn run<const SINGLE: bool>(
         _ => None,
     };
     let q = Query {
+        avoid,
         landing,
         commanders,
         nav,
@@ -682,7 +702,7 @@ pub(super) fn run<const SINGLE: bool>(
     } else {
         walk::<SINGLE, false>(&q, s, origin, capacity, frontier, limit)
     };
-    if !found && goal.is_some() && limit == usize::MAX {
+    if !found && avoid.is_none() && goal.is_some() && limit == usize::MAX {
         s.exhausted = Some(u.id);
     }
     found

@@ -166,7 +166,7 @@ pub(crate) fn active_spread(
 }
 
 /// AI primary regions accumulate at founding. They survive city transfers.
-/// Region zero represents water or an unassigned small island.
+/// Region zero represents water or an unassigned plot. Small islands count.
 pub(crate) fn founded(w: &mut WorldMut<'_>, actor: PlayerId, plot: c6_core::PlotId, capital: bool) {
     let board = w.state().board();
     let regions = board.camp_regions();

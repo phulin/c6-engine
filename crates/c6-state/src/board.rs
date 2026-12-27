@@ -113,10 +113,11 @@ pub struct Board {
     pub(crate) floodplains: Vec<Floodplain>,
     /// 6-bit edge mask: bit `dir as u8` is 1 iff a cliff lies along that hex edge.
     pub(crate) cliff_mask: Vec<u8>,
-    /// One-based camp region at map creation. Zero excludes small areas
-    /// and obstacles. Scenario boards may defer analysis until activation.
+    /// Regions in map scan order. Zero denotes an unassigned plot.
+    /// A small island still has regions, but cannot host a camp evaluator.
     #[serde(default)]
     pub(crate) camp_regions: Vec<u16>,
+    pub(crate) camp_eligible: Vec<bool>,
     pub(crate) continent: Vec<u8>,
     pub(crate) fresh_water: BitSet,
     pub(crate) camps: BitSet,
@@ -130,6 +131,7 @@ impl Board {
         Self {
             geometry,
             camp_regions: Vec::new(),
+            camp_eligible: Vec::new(),
             terrain: vec![default_terrain; n],
             hills: BitSet::new(n),
             feature: vec![Feature::None; n],
@@ -370,6 +372,15 @@ impl Board {
     }
 
     #[inline]
+    pub fn camp_region_eligible(&self, region: u16) -> bool {
+        region != 0
+            && self
+                .camp_eligible
+                .get(usize::from(region) - 1)
+                .copied()
+                .unwrap_or(false)
+    }
+
     pub fn camp_regions(&self) -> &[u16] {
         &self.camp_regions
     }

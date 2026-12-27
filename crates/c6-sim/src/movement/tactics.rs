@@ -1,6 +1,8 @@
 //! Player-scoped queries. A batch borrows a single immutable snapshot, so
 //! cached observations cannot outlive the state that produced them.
 mod influence;
+mod routing;
+pub use routing::ObservedStop;
 mod occupation;
 use super::{
     Arrival, NavView,

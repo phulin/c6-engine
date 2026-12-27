@@ -64,7 +64,8 @@ fn settling_within_eight_needs_a_primary_region_and_excludes_capitals_war_and_al
             let mut regions = vec![1; 192];
             regions[plot(2 + edge).index()] = 2;
             regions[plot(2 + distance).index()] = 2;
-            w.set_camp_regions(regions);
+            // Even a region too small to spawn camps counts for settlements.
+            w.set_map_regions(regions, vec![true, false]);
             found(w, A, 2);
             if !capital {
                 found(w, B, 21);

@@ -6,6 +6,8 @@
 
 mod congress;
 mod deals;
+mod deployment;
+pub use deployment::DeploymentRegion;
 mod intelligence;
 mod production;
 mod trade;

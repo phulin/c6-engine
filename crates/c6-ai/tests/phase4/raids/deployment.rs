@@ -499,3 +499,165 @@ fn expedition_players_are_already_hostile_even_before_first_contact() {
         }
     }
 }
+
+#[test]
+fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relation() {
+    use c6_view::DeploymentRegion;
+    let (sim, (unit, scout)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (t, scout) = camp(w, 16, 17);
+        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        let unit = spawn(w, C, stock_rules().1.warrior, 9);
+        w.edit_unit(unit, |u| u.tribe = Some(t));
+        w.edit_tribe(t, |t| {
+            t.expedition = Some(Expedition {
+                target: report(city),
+                members: vec![unit],
+                assault: false,
+                progress: ExpeditionProgress::Recruited,
+            })
+        });
+        let mut labels = vec![2; 192];
+        labels[plot(3).index()] = 1;
+        labels[plot(3 + 24).index()] = 1;
+        w.set_map_regions(labels, vec![false, true]);
+        for x in 3..=18 {
+            remember(w, plot(x));
+            remember(w, plot(x + 24));
+        }
+        (unit, scout)
+    });
+    let restored = resume(sim.snapshot());
+    let run = |sim: &Simulator| {
+        let v = PlayerView::from_simulator(sim, C).unwrap();
+        let mut q = v.spatial_queries();
+        assert!(v.has_observed_region(plot(3)));
+        assert!(!v.has_observed_region(plot(2)));
+        assert!(q.observed_stop(unit, plot(2)).is_none());
+        assert_eq!(
+            v.deployment_region(q.observed_stop(unit, plot(4)).unwrap()),
+            Some(DeploymentRegion::Distinct)
+        );
+        assert_eq!(
+            v.deployment_region(q.observed_stop(unit, plot(3 + 24)).unwrap()),
+            Some(DeploymentRegion::Same)
+        );
+        assert_eq!(
+            v.deployment_region(q.observed_stop(unit, plot(5)).unwrap()),
+            None
+        );
+        assert_eq!(
+            v.deployment_region(q.observed_stop(scout, plot(4)).unwrap()),
+            None
+        );
+        let other = PlayerView::from_simulator(sim, A).unwrap();
+        assert_eq!(
+            other.deployment_region(q.observed_stop(unit, plot(4)).unwrap()),
+            None
+        );
+        let mut ai = NpcDriver::new();
+        let cmd = choose(sim, &mut ai);
+        let json = serde_json::to_value(ai.state()).unwrap();
+        assert_eq!(
+            json["seats"][C.index()]["routes"][0]["goal"],
+            serde_json::to_value(plot(3 + 24)).unwrap(),
+            "{cmd:?}"
+        );
+        cmd
+    };
+    assert_eq!(run(&sim), run(&restored));
+}
+
+#[test]
+fn first_turn_exposure_checks_refill_edge_and_leaves_normal_routes_intact() {
+    let (sim, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let unit = spawn(w, C, stock_rules().1.warrior, 7);
+        for x in 1..=7 {
+            remember(w, plot(x));
+        }
+        unit
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = v.spatial_queries();
+    let mut influence = vec![0; v.plot_count()];
+    for x in [4, 5, 6] {
+        influence.fill(0);
+        for p in v.ring(plot(7), (7 - x) as u16) {
+            influence[p.index()] = 1;
+        }
+        assert!(q.route_avoiding(unit, plot(2), &influence, false).is_none());
+        assert!(q.route(unit, plot(2)).is_some());
+        assert!(q.route_avoiding(unit, plot(2), &influence, true).is_some());
+    }
+    influence.fill(0);
+    influence[plot(3).index()] = 1;
+    assert!(q.route_avoiding(unit, plot(2), &influence, false).is_some());
+    influence.fill(0);
+    influence[plot(6).index()] = 1;
+    let detour = q.route_avoiding(unit, plot(2), &influence, false).unwrap();
+    assert_ne!(detour[0].plot, plot(6));
+}
+
+#[test]
+fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
+    use c6_state::entities::{FreeCity, Retaliation};
+    use c6_view::DeploymentRegion;
+    let (sim, unit) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::FreeCities],
+        |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            let home = found(w, C, 15);
+            w.player_mut(C)
+                .unwrap()
+                .insert_tech(stock_rules().1.shipbuilding);
+            let unit = spawn(w, C, stock_rules().1.warrior, 9);
+            w.edit_city(home, |c| {
+                c.identity.independent = Some(Box::new(FreeCity {
+                    roster: vec![unit],
+                    retaliation: Some(Retaliation {
+                        attacker: A,
+                        city,
+                        plot: plot(3),
+                        members: Some(vec![unit]),
+                    }),
+                    ..Default::default()
+                }))
+            });
+            w.set_terrain(plot(10), Terrain::Coast, false);
+            for x in 3..=15 {
+                remember(w, plot(x));
+            }
+            let mut labels = vec![1; 192];
+            labels[plot(10).index()] = 0;
+            w.set_camp_regions(labels);
+            unit
+        },
+    );
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = v.spatial_queries();
+    assert_eq!(
+        v.deployment_region(q.observed_stop(unit, plot(14)).unwrap()),
+        Some(DeploymentRegion::Same)
+    );
+    assert_eq!(
+        v.deployment_region(q.observed_stop(unit, plot(4)).unwrap()),
+        None
+    );
+    let mut danger = vec![0; v.plot_count()];
+    danger[plot(10).index()] = 1;
+    // The direct embark is unsafe. A route around the shore may
+    // eventually return to this hex after the first-turn restriction.
+    assert_eq!(v.remembered_plot(plot(10)).unwrap().terrain, Terrain::Coast);
+    if let Some(detour) = q.route_avoiding(unit, plot(10), &danger, true) {
+        assert!(
+            detour.len() > 1 && detour[detour.len() - 2].turn > 0,
+            "{detour:?}"
+        );
+        assert_eq!(detour.last().unwrap().plot, plot(10));
+    }
+    assert_eq!(q.route(unit, plot(10)).unwrap().len(), 1);
+}

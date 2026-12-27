@@ -112,7 +112,7 @@ impl TileNav {
     pub fn city(self) -> bool {
         self.bits & CITY != 0
     }
-    fn water(self) -> bool {
+    pub(super) fn water(self) -> bool {
         self.bits & WATER != 0
     }
     fn bridge(self) -> bool {

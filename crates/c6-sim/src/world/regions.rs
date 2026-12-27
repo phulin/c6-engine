@@ -1,4 +1,4 @@
-//! Passable land regions used by the barbarian camp lottery. Area size
+//! Land regions used by operations, diplomacy and the camp lottery. Area size
 //! follows map wrapping, while region expansion stops at the map seam.
 mod circles;
 mod cuts;
@@ -236,11 +236,11 @@ fn analyze(b: &Board) -> Analysis {
 /// Both XP2 map scripts analyze the base terrain, then analyze again
 /// after lakes. Lines accumulate, but only the current pass flags plots.
 pub(super) fn assign(world: &mut WorldMut<'_>, earlier: Vec<Cut>) {
-    let labels = partition(world.state().board(), earlier);
-    world.set_camp_regions(labels);
+    let (labels, eligible) = partition(world.state().board(), earlier);
+    world.set_map_regions(labels, eligible);
 }
 
-pub(super) fn partition(b: &Board, mut earlier: Vec<Cut>) -> Vec<u16> {
+fn partition(b: &Board, mut earlier: Vec<Cut>) -> (Vec<u16>, Vec<bool>) {
     let g = b.geometry();
     let Analysis {
         land,
@@ -252,12 +252,15 @@ pub(super) fn partition(b: &Board, mut earlier: Vec<Cut>) -> Vec<u16> {
     earlier.extend(cuts);
     let mut queue = Vec::new();
     let mut labels = vec![0; land.len()];
-    let mut count = 0;
+    let mut eligible = Vec::new();
     for i in 0..land.len() {
-        if !land[i] || labels[i] != 0 || sizes[area[i]] <= 10 {
+        if !land[i] || labels[i] != 0 {
             continue;
         }
-        count += 1;
+        // Region::Builder allocates every passable region. The area
+        // cutoff belongs to Manager::InitializeCampEvaluators alone.
+        eligible.push(sizes[area[i]] > 10);
+        let count = u16::try_from(eligible.len()).expect("map region limit");
         labels[i] = count;
         queue.clear();
         queue.push(PlotId::from_index(i));
@@ -284,7 +287,7 @@ pub(super) fn partition(b: &Board, mut earlier: Vec<Cut>) -> Vec<u16> {
             }
         }
     }
-    labels
+    (labels, eligible)
 }
 
 #[cfg(test)]
@@ -303,9 +306,14 @@ mod tests {
                 w.set_terrain(PlotId::new(p), Terrain::Grassland, false);
             }
         }
-        assert!(partition(w.state().board(), vec![]).iter().all(|&r| r == 0));
+        let (small, eligible) = partition(w.state().board(), vec![]);
+        assert_eq!(small[0], 1);
+        assert_eq!(small[9], 2);
+        assert_eq!(small[1], 0);
+        assert!(eligible.iter().all(|&v| !v));
         w.set_terrain(PlotId::new(50), Terrain::Grassland, false);
-        let regions = partition(w.state().board(), vec![]);
+        let (regions, eligible) = partition(w.state().board(), vec![]);
+        assert!(eligible.iter().all(|&v| v));
         assert_eq!(regions.iter().filter(|&&id| id != 0).count(), 11);
         assert_ne!(regions[0], regions[9]);
     }

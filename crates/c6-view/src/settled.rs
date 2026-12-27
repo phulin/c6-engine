@@ -62,7 +62,7 @@ impl PlayerView<'_> {
 
 impl PlayerView<'_> {
     /// Whether a discovered location belongs to a settlement region.
-    /// Water and unassigned islands have none.
+    /// Water and impassable terrain have none. Small islands qualify.
     pub fn has_observed_region(&self, plot: c6_core::PlotId) -> bool {
         plot.index() < self.plot_count()
             && self.is_discovered(plot)
