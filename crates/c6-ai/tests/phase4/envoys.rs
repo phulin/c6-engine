@@ -324,3 +324,93 @@ fn spy_defense_uses_target_hex_and_chancery_rewards_intercepted_level() {
     assert_eq!(run(14, true, 0, 181..196), (Outcome::Failure, 0));
     assert_eq!(run(14, true, 2, 0..1), (Outcome::Killed, 15000));
 }
+
+#[test]
+fn production_forecasts_match_item_specific_rates_with_another_order_active() {
+    use c6_state::ProductionOrder;
+    let (r, ids) = stock_rules();
+    for kind in [Major, Minor, PlayerKind::FreeCities] {
+        let (sim, city) = scenario(&[kind, Minor, Major], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 13);
+            found(w, C, 21);
+            if kind == Major {
+                minor(w, B, CityState::Brussels);
+                w.add_envoys(A, B, 3);
+                w.complete_wonder(r.suzerainty_wonder.unwrap(), city, plot(3));
+            }
+            w.player_mut(A)
+                .unwrap()
+                .active_policies_mut()
+                .push(ids.agoge);
+            w.edit_city(city, |c| {
+                c.queue = vec![ProductionOrder {
+                    item: Item::Building(ids.monument),
+                    progress: 1001,
+                    fraction: 49,
+                    cost: 6000,
+                }];
+                c.suspended = vec![ProductionOrder {
+                    item: Item::Unit(ids.warrior),
+                    progress: 333,
+                    fraction: 17,
+                    cost: 4000,
+                }];
+                c.production_overflow = 68;
+                c.overflow_fraction = 21;
+            });
+            city
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let (rates, forecasts) = v.research_and_production();
+        assert_eq!(rates, v.research_yields());
+        assert_eq!(forecasts.len(), 1);
+        let forecast = forecasts[0];
+        assert_eq!(forecast.city().id, city);
+        assert_eq!(forecast.yields(), v.city_yields(city));
+        let unit = Item::Unit(ids.warrior);
+        assert_eq!(
+            economy::production_yield(r, sim.state(), city, unit) != forecast.yields().production,
+            kind == Major
+        );
+        for item in [
+            unit,
+            Item::Unit(ids.archer),
+            Item::Formation {
+                kind: ids.warrior,
+                rank: c6_rules::MilitaryFormation::Corps,
+            },
+            Item::Building(ids.monument),
+            Item::RepairBuilding(ids.monument),
+            Item::District {
+                kind: ids.campus,
+                plot: plot(1),
+            },
+            Item::Wonder {
+                kind: r.wonders[0].kind,
+                plot: plot(1),
+            },
+            Item::Project(r.projects[0].kind),
+            Item::District {
+                kind: ids.campus,
+                plot: plot(21),
+            },
+        ] {
+            assert_eq!(
+                forecast.turns(item),
+                v.production_turns(city, item),
+                "{kind:?} {item:?}"
+            );
+        }
+        for percent in [0, 13, 50, 100] {
+            assert_eq!(
+                forecast.unit_turns_with_bonus(ids.warrior, percent),
+                v.unit_turns_with_bonus(city, ids.warrior, percent)
+            );
+        }
+        assert!(
+            forecast.unit_turns_with_bonus(ids.warrior, 100).unwrap()
+                < forecast.turns(unit).unwrap()
+        );
+    }
+}

@@ -22,7 +22,7 @@ fn q8(hundredths: i32) -> i32 {
 
 struct Output<'a> {
     city: &'a City,
-    yields: Yields,
+    forecast: c6_view::ProductionForecast<'a>,
     specialty: u8,
 }
 
@@ -38,11 +38,14 @@ impl<'a> Effects<'a> {
         view: &'a PlayerView<'a>,
         memory: &'a [Sighting],
         contracts: &'a Contracts,
+        forecasts: &[c6_view::ProductionForecast<'a>],
     ) -> Self {
-        let cities = view
-            .owned_cities()
+        let cities = forecasts
+            .iter()
+            .copied()
             .take(51)
-            .map(|(id, city)| {
+            .map(|forecast| {
+                let city = forecast.city();
                 let specialty = city
                     .districts
                     .iter()
@@ -51,7 +54,7 @@ impl<'a> Effects<'a> {
                     .count() as u8;
                 Output {
                     city,
-                    yields: view.city_yields(id),
+                    forecast,
                     specialty,
                 }
             })
@@ -82,7 +85,7 @@ impl<'a> Effects<'a> {
                 let best = self
                     .cities
                     .iter()
-                    .map(|c| q8(c.yields.production))
+                    .map(|c| q8(c.forecast.yields().production))
                     .max()
                     .unwrap_or(0);
                 extra += self.stream((best * fraction * 2) >> 8, horizon);
@@ -96,7 +99,7 @@ impl<'a> Effects<'a> {
                         gold: 10,
                         ..Yields::ZERO
                     },
-                    Some(c.yields),
+                    Some(c.forecast.yields()),
                     horizon,
                 );
             } else if g.kind == ids.communism {
@@ -105,7 +108,7 @@ impl<'a> Effects<'a> {
                         science: 10,
                         ..Yields::ZERO
                     },
-                    Some(c.yields),
+                    Some(c.forecast.yields()),
                     horizon,
                 );
             } else if g.kind == ids.corporate_libertarianism {
@@ -114,7 +117,7 @@ impl<'a> Effects<'a> {
                         science: -10,
                         ..Yields::ZERO
                     },
-                    Some(c.yields),
+                    Some(c.forecast.yields()),
                     horizon,
                 );
                 for district in [ids.commercial_hub, ids.encampment] {
@@ -124,7 +127,7 @@ impl<'a> Effects<'a> {
                                 production: 10,
                                 ..Yields::ZERO
                             },
-                            Some(c.yields),
+                            Some(c.forecast.yields()),
                             horizon,
                         );
                     }
@@ -162,7 +165,7 @@ impl<'a> Effects<'a> {
                                 .active_order()
                                 .is_some_and(|o| o.item.unit().is_some())
                         })
-                        .map(|c| q8(c.yields.production))
+                        .map(|c| q8(c.forecast.yields().production))
                         .sum();
                     output += whole(self.stream((production * n / 100).min(75 * ONE), horizon))
                 }
@@ -170,7 +173,7 @@ impl<'a> Effects<'a> {
                     let factor = n * ONE / 100;
                     let balance = v.player().gold / 100 * ONE as i64 / 2
                         + v.player().gold % 100 * ONE as i64 / 200;
-                    let gross: i32 = self.cities.iter().map(|c| c.yields.gold).sum();
+                    let gross: i32 = self.cities.iter().map(|c| c.forecast.yields().gold).sum();
                     let stock = (balance * i64::from(factor) >> 9) as i32;
                     output += whole(stock + self.stream(((q8(gross) / 2) * factor) >> 9, horizon))
                 }
@@ -248,7 +251,7 @@ impl<'a> Effects<'a> {
                             let deficit = v.free_city_power(c.city.id).unwrap_or(0)
                                 < i32::from(c.city.required_power(v.rules()));
                             let current = if deficit {
-                                self.stream(q8(c.yields.production) / 2, horizon)
+                                self.stream(q8(c.forecast.yields().production) / 2, horizon)
                             } else {
                                 0
                             };
@@ -270,7 +273,7 @@ impl<'a> Effects<'a> {
                             whole(value::income(*n * 128, self.discount, horizon))
                         }
                         (LocalYieldPercent, AddYields(y)) => {
-                            self.city_yields(*y, Some(c.yields), horizon)
+                            self.city_yields(*y, Some(c.forecast.yields()), horizon)
                         }
                         (YieldFlat, AddYields(y)) => self.city_yields(*y, None, horizon),
                         _ => unreachable!(),
@@ -371,7 +374,7 @@ impl<'a> Effects<'a> {
         self.cities
             .iter()
             .map(|c| {
-                let per_turn = q8(c.yields.production) / d.cost.max(1);
+                let per_turn = q8(c.forecast.yields().production) / d.cost.max(1);
                 let rate = ((multiplier * per_turn) >> 8) * pct / 100;
                 whole(self.stream(rate, horizon))
             })
@@ -461,8 +464,9 @@ impl<'a> Effects<'a> {
                     };
                     ONE / 2 + priority * ONE / 5
                 };
-                let turns = self.view.unit_turns_with_bonus(c.id, unit, bonus)?;
-                let rate = ((q8(o.yields.production) * odds >> 8) * (pct * ONE / 100)) >> 8;
+                let turns = o.forecast.unit_turns_with_bonus(unit, bonus)?;
+                let rate =
+                    ((q8(o.forecast.yields().production) * odds >> 8) * (pct * ONE / 100)) >> 8;
                 Some(whole(self.stream(rate, horizon.min(turns))))
             })
             .sum()

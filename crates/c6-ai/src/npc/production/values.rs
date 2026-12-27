@@ -8,7 +8,9 @@ use crate::npc::development::Research;
 pub(in crate::npc) struct Evaluation<'a> {
     v: &'a PlayerView<'a>,
     c: &'a City,
-    military: &'a Military,
+    pub(super) military: Military,
+    forecast: c6_view::ProductionForecast<'a>,
+    research: Research,
     discount: i32,
     horizon: i32,
     production: i32,
@@ -18,19 +20,22 @@ pub(in crate::npc) struct Evaluation<'a> {
 impl<'a> Evaluation<'a> {
     pub fn new(
         v: &'a PlayerView<'a>,
-        c: &'a City,
-        military: &'a Military,
+        forecast: c6_view::ProductionForecast<'a>,
+        research: Research,
+        military: Military,
         best_trade: i32,
     ) -> Self {
         let speed = v.game_speed();
         Self {
             v,
-            c,
+            c: forecast.city(),
+            research,
+            forecast,
             military,
             best_trade,
             discount: speed.inverse_q8(512),
             horizon: speed.adjust(100),
-            production: v.city_yields(c.id).production,
+            production: forecast.yields().production,
         }
     }
 
@@ -42,10 +47,10 @@ impl<'a> Evaluation<'a> {
         } else {
             self.v.production_cost(self.c.id, item)?
         };
-        let mut turns = self.v.production_turns(self.c.id, item)?;
+        let mut turns = self.forecast.turns(item)?;
         if let ProductionItem::District { kind, .. } = item {
             let d = self.v.rules().district(kind);
-            let research = Research::new(self.v);
+            let research = self.research;
             turns += d
                 .prereq_tech
                 .map_or(0, |t| research.tech(self.v, t))
@@ -96,9 +101,9 @@ impl<'a> Evaluation<'a> {
 
     /// CityPlotEvaluation also computes bids for units with pending
     /// prerequisites. QueueNextBuild separately filters legal orders.
-    pub fn potential_unit(&self, k: UnitKind, research: &Research) -> Option<i32> {
+    pub fn potential_unit(&self, k: UnitKind) -> Option<i32> {
         self.v.potential_combat_unit(self.c.id, k).then_some(())?;
-        self.unit_value(k, Some(research))
+        self.unit_value(k, Some(&self.research))
     }
 
     fn unit_value(&self, k: UnitKind, research: Option<&Research>) -> Option<i32> {
@@ -120,8 +125,8 @@ impl<'a> Evaluation<'a> {
             return None;
         }
         let turn = self
-            .v
-            .production_turns(self.c.id, ProductionItem::Unit(k))?
+            .forecast
+            .turns(ProductionItem::Unit(k))?
             .saturating_add(delay);
         if turn >= self.horizon {
             return None;
@@ -489,8 +494,9 @@ impl<'a> Evaluation<'a> {
         // XP2 includes each descendant at a floor of 200, even when
         // its completion lies beyond the current forecast horizon.
         for child in r.projects.iter().filter(|p| p.prerequisite == Some(k)) {
-            let future = v
-                .production_turns(self.c.id, ProductionItem::Project(child.kind))
+            let future = self
+                .forecast
+                .turns(ProductionItem::Project(child.kind))
                 .and_then(|delay| self.project_at(child.kind, turn + delay, end));
             points += future.unwrap_or(0).max(200 * 256);
             if matches!(child.weapon, Some(WeaponProject::Produce(..)))

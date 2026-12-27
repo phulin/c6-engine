@@ -14,37 +14,30 @@ pub(super) enum Goal {
     Tech(TechKind),
     Civic(CivicKind),
 }
-impl Goal {
-    fn unlocks(self, tech: Option<TechKind>, civic: Option<CivicKind>) -> bool {
-        match self {
-            Self::Tech(k) => tech == Some(k),
-            Self::Civic(k) => civic == Some(k),
-        }
-    }
-}
-
 const ONE: i32 = 256;
-pub(super) struct Scores {
-    research: Research,
+pub(super) struct Scores<'a> {
     horizon: i32,
     discount: i32,
-    armies: Vec<Military>,
+    cities: Vec<Evaluation<'a>>,
 }
 
-impl Scores {
+impl<'a> Scores<'a> {
     pub fn new(
-        v: &PlayerView<'_>,
+        v: &'a PlayerView<'a>,
         memory: &[Sighting],
         research: Research,
+        outputs: &[c6_view::ProductionForecast<'a>],
         prior_techs: c6_core::BitMask128,
     ) -> Self {
         Self {
-            research,
             horizon: v.game_speed().adjust(100),
             discount: v.game_speed().inverse_q8(2 * ONE),
-            armies: v
-                .owned_cities()
-                .map(|(_, city)| Military::assess(v, city, memory, prior_techs))
+            cities: outputs
+                .iter()
+                .map(|&forecast| {
+                    let military = Military::assess(v, forecast.city(), memory, prior_techs);
+                    Evaluation::new(v, forecast, research, military, 0)
+                })
                 .collect(),
         }
     }
@@ -58,9 +51,8 @@ impl Scores {
         }
         let mut total = 0;
         let mut count = 0;
-        for ((_, city), military) in v.owned_cities().zip(&self.armies) {
-            if let Some(bid) =
-                Evaluation::new(v, city, military, 0).potential_unit(d.kind, &self.research)
+        for city in &self.cities {
+            if let Some(bid) = city.potential_unit(d.kind)
                 && bid > 0
             {
                 total += if tech { bid.min(50 * ONE) } else { bid };
@@ -81,12 +73,8 @@ impl Scores {
 
     fn projects(&self, v: &PlayerView<'_>, tech: TechKind, turns: i32) -> i32 {
         let mut sum = 0;
-        for project in v
-            .rules()
-            .projects
-            .iter()
-            .filter(|p| p.prereq_tech == Some(tech))
-        {
+        for &k in &v.rules().unlocks.tech(tech).projects {
+            let project = v.rules().project(k);
             let amount = if project.space.is_some() {
                 let mut depth = 1;
                 let mut parent = project.prerequisite;
@@ -108,17 +96,7 @@ impl Scores {
     }
     fn resources(&self, v: &PlayerView<'_>, tech: TechKind, turns: i32) -> i32 {
         let mut score = 0;
-        for resource in &v.rules().resources {
-            let k = resource.kind;
-            let valid = |improvement: c6_core::ImprovementKind| {
-                let Some(d) = v.rules().improvements.get(improvement.index()) else {
-                    return false;
-                };
-                d.prereq_tech == Some(tech) && d.civilization.is_none() && d.city_state.is_none()
-            };
-            if !valid(resource.improvement) && !resource.water_improvement.is_some_and(valid) {
-                continue;
-            }
+        for &k in &v.rules().unlocks.tech(tech).resources {
             if v.owned_cities()
                 .flat_map(|(_, c)| &c.territory)
                 .any(|&plot| {
@@ -165,23 +143,24 @@ impl Scores {
                 base + previews.policies(v, c)
             }
         };
-        for d in &r.units {
-            if goal.unlocks(d.prereq_tech, d.prereq_civic) {
-                score += self.military(v, d, tech)
-            }
+        let unlocks = match goal {
+            Goal::Tech(t) => r.unlocks.tech(t),
+            Goal::Civic(c) => r.unlocks.civic(c),
+        };
+        for &kind in &unlocks.units {
+            score += self.military(v, r.unit(kind), tech)
         }
-        for d in &r.buildings {
-            if !d.unique && !d.worship && goal.unlocks(d.prereq_tech, d.prereq_civic) {
+        for &kind in &unlocks.buildings {
+            let d = r.building(kind);
+            if !d.unique && !d.worship {
                 score += self.stream(128, turns)
             }
         }
-        for d in &r.wonders {
-            if goal.unlocks(d.prereq_tech, d.prereq_civic) {
-                score += self.stream(ONE, turns)
-            }
+        for _ in &unlocks.wonders {
+            score += self.stream(ONE, turns)
         }
-        for d in &r.districts {
-            if !d.unique && goal.unlocks(d.prereq_tech, d.prereq_civic) {
+        for &kind in &unlocks.districts {
+            if !r.district(kind).unique {
                 score += self.stream(2 * ONE, turns)
             }
         }

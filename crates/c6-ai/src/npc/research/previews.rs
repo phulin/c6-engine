@@ -231,7 +231,7 @@ mod tests {
     fn policy_preview_read_before_refresh_and_government_uses_previous_slot_maximum() {
         fixture(false, |v| {
             let contracts = crate::npc::Contracts::default();
-            let effects = Effects::new(v, &[], &contracts);
+            let effects = Effects::new(v, &[], &contracts, &v.research_and_production().1);
             let ids = v.stock_ids();
             let r = v.rules();
             let mut cache = Previews::default();

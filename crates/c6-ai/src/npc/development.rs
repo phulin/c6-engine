@@ -79,6 +79,12 @@ fn estimate(
 }
 
 impl Research {
+    pub(super) fn forecasts<'a>(
+        v: &'a PlayerView<'_>,
+    ) -> (Self, Vec<c6_view::ProductionForecast<'a>>) {
+        let (rates, cities) = v.research_and_production();
+        (Self { rates }, cities)
+    }
     pub(crate) fn new(v: &PlayerView<'_>) -> Self {
         Self {
             rates: v.research_yields(),

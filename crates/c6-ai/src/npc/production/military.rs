@@ -6,6 +6,7 @@ use c6_sim::combat::neutral_efficiency;
 
 type CityRank = ((i32, i32, i32), std::cmp::Reverse<u8>);
 
+#[cfg_attr(test, derive(Clone))]
 #[derive(Default)]
 pub(in crate::npc) struct Military {
     pub threat: Option<i32>,

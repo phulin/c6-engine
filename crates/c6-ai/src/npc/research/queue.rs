@@ -204,8 +204,7 @@ mod tests {
     use c6_sim::{Command, Simulator, lifecycle};
     use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 
-    #[test]
-    fn completion_uses_the_prior_bids_before_setup_and_after_restore() {
+    fn minor() -> (Simulator, PlayerId) {
         let (r, ids) = stock_rules();
         let mut s = GameState::new(
             1,
@@ -238,7 +237,53 @@ mod tests {
         );
         w.set_active_player(me);
         w.player_mut(me).unwrap().insert_tech(ids.pottery);
-        let sim = Simulator::from_snapshot(s);
+        (Simulator::from_snapshot(s), me)
+    }
+
+    #[test]
+    fn military_score_preserves_prior_proposal_and_per_city_turns() {
+        use crate::npc::production::Military;
+        let (r, ids) = stock_rules();
+        let (sim, me) = minor();
+        let v = PlayerView::from_simulator(&sim, me).unwrap();
+        let (research, cities) = Research::forecasts(&v);
+        let archer = r.unit(ids.archer);
+        let tech = archer.prereq_tech.unwrap();
+        let item = c6_state::ProductionItem::Unit(ids.archer);
+        let city = cities[0].city();
+        let switch = city
+            .active_order()
+            .is_some_and(|q| q.item.unit() != Some(ids.archer));
+        let turn = 5
+            + Research::new(&v).tech(&v, tech)
+            + v.production_turns(city.id, item).unwrap()
+            + 10 * i32::from(switch);
+        let discount = v.game_speed().inverse_q8(512);
+        let horizon = v.game_speed().adjust(100);
+        let [(base, first), (renewed, second)] = [false, true].map(|proposed| {
+            let mut prior = BitMask128::EMPTY;
+            if proposed {
+                prior.insert(tech.index());
+            }
+            let scores = Scores::new(&v, &[], research, &cities, prior);
+            let income = Military::assess(&v, city, &[], prior)
+                .unit_income(&v, city, archer)
+                .unwrap();
+            let stream = |t| crate::npc::value::income(income, discount, t);
+            let expected = (stream(horizon) - stream(turn)).clamp(0, 50 * 256) * 10;
+            (
+                scores.solo(&v, Goal::Tech(tech), 2, &Previews::default()),
+                expected,
+            )
+        });
+        assert!(second > first);
+        assert_eq!(renewed - base, second - first);
+    }
+
+    #[test]
+    fn completion_uses_the_prior_bids_before_setup_and_after_restore() {
+        let (r, ids) = stock_rules();
+        let (sim, me) = minor();
         let v = PlayerView::from_simulator(&sim, me).unwrap();
         assert!(v.available_techs().contains(&ids.writing));
         for (priority, expected) in [(1, ids.animal_husbandry), (3, ids.mining)] {

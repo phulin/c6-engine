@@ -108,11 +108,12 @@ impl MinorSeat {
         if technology {
             self.preferences.activate(v);
         }
-        let research = Research::new(v);
+        let (research, outputs) = Research::forecasts(v);
         let scores = Scores::new(
             v,
             &self.observations,
             research,
+            &outputs,
             self.activation.efficiency_techs,
         );
         let mut requests = Vec::new();
@@ -189,7 +190,8 @@ impl MinorSeat {
             if !science {
                 // Policy analysts read the just-computed solo civic values.
                 // Their results do not affect the current civic priority.
-                let effects = effects::Effects::new(v, &self.observations, &self.development);
+                let effects =
+                    effects::Effects::new(v, &self.observations, &self.development, &outputs);
                 self.previews.refresh(
                     v,
                     |c| rows[c.index()].solo,

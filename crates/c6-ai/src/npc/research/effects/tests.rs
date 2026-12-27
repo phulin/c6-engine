@@ -81,7 +81,12 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     crate::npc::homeland::observe(&view, &mut memory, true);
     assert!(memory.iter().any(|s| s.unit == enemy));
     let contracts = Contracts::default();
-    let military = Effects::new(&view, &memory, &contracts);
+    let military = Effects::new(
+        &view,
+        &memory,
+        &contracts,
+        &view.research_and_production().1,
+    );
     let strength = |predicate| ModifierDef {
         target: c6_rules::TargetKind::Combat,
         channel: Channel::CombatStrength,
@@ -131,7 +136,12 @@ fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately()
     for s in &mut memory {
         s.age = 11;
     }
-    let later = Effects::new(&view, &memory, &contracts);
+    let later = Effects::new(
+        &view,
+        &memory,
+        &contracts,
+        &view.research_and_production().1,
+    );
     assert_eq!(later.policy(&[discipline], 50), 0);
     assert_eq!(later.policy(&[strength(Predicate::Always)], 50), 10 * ONE);
 }

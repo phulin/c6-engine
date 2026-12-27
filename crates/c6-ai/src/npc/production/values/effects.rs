@@ -203,19 +203,16 @@ impl Evaluation<'_> {
                     Predicate::DistrictRole(role),
                 ) => self.feature_adjacency(*role, *feature, *y, turn),
                 (CityPower, Add(amount), _) => self.power(*amount, turn),
-                (StockpileCapacity, Add(_), _) => {
-                    let research = Research::new(v);
-                    whole(
-                        v.rules()
-                            .units
-                            .iter()
-                            .filter(|u| u.prereq_resource.is_some())
-                            .filter_map(|u| self.potential_unit(u.kind, &research))
-                            .max()
-                            .unwrap_or(0)
-                            .max(0),
-                    )
-                }
+                (StockpileCapacity, Add(_), _) => whole(
+                    v.rules()
+                        .units
+                        .iter()
+                        .filter(|u| u.prereq_resource.is_some())
+                        .filter_map(|u| self.potential_unit(u.kind))
+                        .max()
+                        .unwrap_or(0)
+                        .max(0),
+                ),
                 (InfluencePerTurn, Add(points), _) => whole(self.stream(128 * points, turn)),
                 (DiplomaticFavor, Add(favor), _) => whole(self.stream(179 * favor, turn)),
                 (SpyCapacity, Add(n), _) => whole(self.stream(20 * 256 * n, turn)),
@@ -346,7 +343,8 @@ mod tests {
             prior.insert(r.unit(k).prereq_tech.unwrap().index());
         }
         let m = Military::assess(&v, c, &[], prior);
-        let eval = Evaluation::new(&v, c, &m, 256);
+        let (research, outputs) = Research::forecasts(&v);
+        let eval = Evaluation::new(&v, outputs[0], research, m, 256);
         test(&eval);
     }
 
@@ -370,7 +368,13 @@ mod tests {
             let lighthouse = building("lighthouse");
             let capacity = whole(eval.trade_route(1, turn, eval.horizon));
             assert!(capacity > 0);
-            let no_quotes = Evaluation::new(eval.v, eval.c, eval.military, 0);
+            let no_quotes = Evaluation::new(
+                eval.v,
+                eval.forecast,
+                eval.research,
+                eval.military.clone(),
+                0,
+            );
             assert_eq!(
                 no_quotes.building_effects(lighthouse, turn) + capacity,
                 eval.building_effects(lighthouse, turn)
@@ -441,16 +445,22 @@ mod tests {
             assert!(eval.v.potential_combat_unit(eval.c.id, k));
             assert!(!eval.v.potential_combat_unit(CityId::NONE, k));
             assert!(!eval.v.potential_combat_unit(eval.c.id, ids.builder));
-            let mut projected = Evaluation::new(eval.v, eval.c, eval.military, 0);
+            let mut projected = Evaluation::new(
+                eval.v,
+                eval.forecast,
+                eval.research,
+                eval.military.clone(),
+                0,
+            );
             projected.horizon = finish;
-            assert_eq!(projected.potential_unit(k, &research), None);
+            assert_eq!(projected.potential_unit(k), None);
             projected.horizon += 1;
             let income = projected
                 .military
                 .unit_income(eval.v, eval.c, eval.v.rules().unit(k))
                 .unwrap();
             assert_eq!(
-                projected.potential_unit(k, &research),
+                projected.potential_unit(k),
                 Some(projected.stream(income, finish))
             );
             assert_eq!(projected.unit(k), None);
@@ -474,9 +484,8 @@ mod tests {
                     }
                 },
                 |eval| {
-                    let research = Research::new(eval.v);
                     assert_eq!(eval.unit(ids.horseman), None);
-                    let horse = eval.potential_unit(ids.horseman, &research).unwrap();
+                    let horse = eval.potential_unit(ids.horseman).unwrap();
                     assert_eq!(horse > 0, supply);
                     let b = eval.v.rules().building(ids.barracks);
                     let bonus = eval.building_effects(b, 2) - eval.training(b, 2);
@@ -652,7 +661,7 @@ mod tests {
                     waited: 0,
                 });
                 assert_eq!(
-                    contracts.district_request(v, city, eval.military, eval),
+                    contracts.district_request(v, city, eval),
                     Some((current, item))
                 );
                 assert_eq!(contracts.districts[0].value, current);
@@ -660,7 +669,7 @@ mod tests {
                 let mut restored: Contracts =
                     bincode::deserialize(&bincode::serialize(&contracts).unwrap()).unwrap();
                 assert_eq!(
-                    restored.district_request(v, city, eval.military, eval),
+                    restored.district_request(v, city, eval),
                     Some((current + 1, item))
                 );
                 assert_eq!(restored, contracts);

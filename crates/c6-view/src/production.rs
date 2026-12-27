@@ -1,5 +1,41 @@
 //! Construction choices, formation orders and Faith costs.
 use super::*;
+
+/// The recurring city output and its immutable source. A forecast cannot
+/// outlive the observation, or be applied to another city.
+#[derive(Clone, Copy)]
+pub struct ProductionForecast<'a> {
+    view: &'a PlayerView<'a>,
+    city: &'a City,
+    yields: Yields,
+}
+impl<'a> ProductionForecast<'a> {
+    pub fn city(self) -> &'a City {
+        self.city
+    }
+    pub fn yields(self) -> Yields {
+        self.yields
+    }
+    pub fn turns(self, item: ProductionItem) -> Option<i32> {
+        self.turns_with_bonus(item, 0)
+    }
+    pub fn unit_turns_with_bonus(self, unit: c6_core::UnitKind, percent: u8) -> Option<i32> {
+        self.turns_with_bonus(ProductionItem::Unit(unit), percent)
+    }
+    fn turns_with_bonus(self, item: ProductionItem, percent: u8) -> Option<i32> {
+        let v = self.view;
+        let c = v.production_city(self.city.id, item)?;
+        // Only major civilizations have an envoy schedule. Their Militaristic
+        // and Industrial flats and Kilwa percentages depend on the candidate.
+        let rate = if v.player.kind == PlayerKind::Major {
+            economy::production_yield(v.rules, v.state, c.id, item)
+        } else {
+            self.yields.production
+        };
+        economy::production_turns_with_bonus(v.rules, v.state, c, item, rate, percent)
+    }
+}
+
 impl<'a> PlayerView<'a> {
     pub fn base_upgrade_price(&self, old: c6_core::UnitKind) -> Option<i64> {
         economy::actions::base_upgrade_price(self.rules, self.state, self.actor, old)
@@ -419,6 +455,28 @@ impl<'a> PlayerView<'a> {
             && self.trainable_unit_type(kind)
             && self.rules.unit(kind).is_combat()
             && (self.rules.unit(kind).domain != c6_rules::Domain::Sea || self.can_train_naval(city))
+    }
+
+    /// Read research rates and recurring outputs in one budget pass,
+    /// preserving the order of owned cities.
+    pub fn research_and_production(&self) -> (Yields, Vec<ProductionForecast<'_>>) {
+        let mut cities = Vec::with_capacity(self.player.cities.len());
+        let rates = economy::treasury::research_with_cities(
+            self.rules,
+            self.stock_ids,
+            self.state,
+            self.actor,
+            |id, yields| {
+                if let Some(city) = self.own_city(id) {
+                    cities.push(ProductionForecast {
+                        view: self,
+                        city,
+                        yields,
+                    });
+                }
+            },
+        );
+        (rates, cities)
     }
 
     /// Estimate at this city's current output even if prerequisites are

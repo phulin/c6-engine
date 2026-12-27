@@ -36,6 +36,8 @@ mod structures;
 pub mod training;
 mod traits;
 mod units;
+mod unlocks;
+pub use unlocks::{ResearchUnlocks, UnlockIndex};
 pub mod villages;
 pub mod weather;
 mod wonders;

@@ -1,8 +1,5 @@
-//! The ONE unified declarative modifier system for c6-engine.
-//!
-//! All recurring effects from policies, buildings, districts, wonders,
-//! governments, promotions, and units compile into flat slices partitioned by
-//! `(TargetKind, Channel)` so hot queries touch only relevant modifiers.
+//! The unified declarative modifier system compiles recurring effects into
+//! flat slices partitioned by target and channel for fast lookups.
 
 use crate::defs::{AttackMode, Domain, Era, Feature, Ruleset, Terrain, UnitClass};
 use c6_core::{
@@ -893,6 +890,7 @@ impl CompiledModifiers {
 /// Immutable compiled ruleset shared via `Arc<CompiledRules>` across simulation instances.
 #[derive(Clone, Debug)]
 pub struct CompiledRules {
+    pub unlocks: crate::UnlockIndex,
     pub rules: Ruleset,
     pub tribe_roster: crate::barbarians::TribeRoster,
     pub barbarian_research: crate::barbarians::ResearchSharing,
@@ -958,6 +956,7 @@ impl CompiledRules {
             )
         });
         Ok(Self {
+            unlocks: crate::UnlockIndex::compile(&rules),
             urban_defenses: rules
                 .techs
                 .iter()

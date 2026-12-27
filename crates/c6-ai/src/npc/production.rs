@@ -3,7 +3,7 @@ mod military;
 mod savings;
 mod trade;
 mod values;
-use super::{Contracts, Sighting, value};
+use super::{Contracts, Sighting, development::Research, value};
 use c6_core::{CityId, PlotId, Rng, UnitKind};
 use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
@@ -40,6 +40,7 @@ pub(super) fn choose(
     step: &mut EconomicActivation,
 ) -> Option<Command> {
     use EconomicActivation::*;
+    let mut inputs = None;
     loop {
         let index = match *step {
             Complete => return None,
@@ -76,14 +77,20 @@ pub(super) fn choose(
             *step = Complete;
             return None;
         };
-        let Some(c) = v.own_city(city) else {
+        let (research, outputs) = inputs.get_or_insert_with(|| Research::forecasts(v));
+        let Some(&forecast) = outputs
+            .get(index)
+            .filter(|f| f.city().id == city)
+            .or_else(|| outputs.iter().find(|f| f.city().id == city))
+        else {
             *step = Focus(index + 1);
             continue;
         };
+        let c = forecast.city();
         if matches!(*step, Focus(_)) {
             // Reassignment can immediately reverse the surplus comparison.
             *step = Review(index);
-            if let Some(focus) = growth(v, c) {
+            if let Some(focus) = growth(v, c, forecast.yields().food) {
                 return Some(Command::City(CityOrder::SetCitizenFocus { city, focus }));
             }
         }
@@ -92,7 +99,9 @@ pub(super) fn choose(
         if c.queue.is_empty() && !matches!(*step, Ordered(_)) {
             *step = Fill(index);
         }
-        if let Some(order) = city_order(v, c, *step, budget, memory, prior_techs, active) {
+        let military = Military::assess(v, c, memory, prior_techs);
+        let eval = Evaluation::new(v, forecast, *research, military, budget.trade.best(v));
+        if let Some(order) = city_order(v, c, *step, budget, eval, active) {
             if matches!(order, CityOrder::SetProduction { .. }) {
                 *step = Ordered(index);
             }
@@ -102,11 +111,10 @@ pub(super) fn choose(
     }
 }
 
-fn growth(v: &PlayerView<'_>, c: &City) -> Option<CitizenFocus> {
+fn growth(v: &PlayerView<'_>, c: &City, food: i32) -> Option<CitizenFocus> {
     let (mut favored, mut disfavored) = c.citizen_focus.masks();
     let population = i32::from(c.population);
-    let want =
-        v.city_yields(c.id).food - 200 * population < 100 && v.city_housing(c.id)? > population;
+    let want = food - 200 * population < 100 && v.city_housing(c.id)? > population;
     if favored.food == want {
         return None;
     }
@@ -137,22 +145,21 @@ fn city_order(
     c: &City,
     step: EconomicActivation,
     budget: &mut Savings,
-    memory: &[Sighting],
-    prior_techs: c6_core::BitMask128,
+    eval: Evaluation<'_>,
     active: &mut Contracts,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
     let review_queue = matches!(step, EconomicActivation::Review(_));
     let idle = c.queue.is_empty() && !matches!(step, EconomicActivation::Ordered(_));
-    let military = Military::assess(v, c, memory, prior_techs);
+    let military = &eval.military;
     let mut worker = None;
     let mut defense = None;
     let mut selected = None;
     let mut unit_value = i32::MIN;
     let mut project_value = if military.defensive { 0 } else { i32::MIN };
     let mut best_building = None;
-    let eval = Evaluation::new(v, c, &military, budget.trade.best(v));
+
     for item in v.iter_city_construction(city) {
         match item {
             Unit(k) if k == v.stock_ids().builder => {
@@ -292,7 +299,7 @@ fn city_order(
     // District and improvement requests compete as managed contracts.
     // They may trail a unit by one point but must match a project.
     let mut contract = worker;
-    if let Some((score, item)) = active.district_request(v, city, &military, &eval)
+    if let Some((score, item)) = active.district_request(v, city, &eval)
         && contract.is_none_or(|(s, _)| score > s)
     {
         contract = Some((score, item));
@@ -477,14 +484,13 @@ impl Contracts {
         &mut self,
         v: &PlayerView<'_>,
         city: CityId,
-        military: &Military,
         eval: &Evaluation<'_>,
     ) -> Option<(i32, ProductionItem)> {
         let goal = self
             .districts
             .iter_mut()
             .find(|g| g.city == city && g.stage == Stage::Build)?;
-        if military.defensive && !v.rules().district(goal.kind).defensible {
+        if eval.military.defensive && !v.rules().district(goal.kind).defensible {
             return None;
         }
         v.production_cost(city, goal.item())?;
@@ -516,11 +522,15 @@ pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
             false
         }
     });
-    for (city, c) in v.owned_cities() {
+    let mut inputs = None;
+    for (i, (city, _)) in v.owned_cities().enumerate() {
         let site = if let Some(g) = active.districts.iter().find(|g| g.city == city) {
             Some(g.plot)
         } else if !expired.contains(&city)
-            && let Some(g) = district(v, c, active.reservation(v, city), rng)
+            && let Some(g) = {
+                let (research, outputs) = inputs.get_or_insert_with(|| Research::forecasts(v));
+                district(v, outputs[i], *research, active.reservation(v, city), rng)
+            }
         {
             active.districts.push(g);
             Some(g.plot)
@@ -533,12 +543,13 @@ pub(super) fn plan(v: &PlayerView<'_>, active: &mut Contracts, rng: &mut Rng) {
 
 fn district(
     v: &PlayerView<'_>,
-    c: &City,
+    forecast: c6_view::ProductionForecast<'_>,
+    research: Research,
     worker: Option<(PlotId, i32)>,
     rng: &mut Rng,
 ) -> Option<DistrictGoal> {
-    let military = Military::default();
-    let eval = Evaluation::new(v, c, &military, 0);
+    let c = forecast.city();
+    let eval = Evaluation::new(v, forecast, research, Military::default(), 0);
     let favored = v.player().city_state.map(|k| specialty(k.category()));
     let mut candidates: Vec<_> = v
         .rules()
