@@ -77,6 +77,41 @@ struct Loot {
     pending: Option<PendingStep>,
 }
 
+/// Each step changes each offset coordinate by at most one. Scan the
+/// local bounding rectangle in contiguous slices, splitting rows at the
+/// wrap seam. The view supplies the exact hex distance for potential sites.
+fn nearby_rows(
+    center: PlotId,
+    radius: u32,
+    width: u16,
+    height: u16,
+    wrap: bool,
+    mut visit: impl FnMut(std::ops::Range<usize>),
+) {
+    let width = usize::from(width);
+    let x = center.index() % width;
+    let y = center.index() / width;
+    let r = radius.min(u32::from(height) + width as u32) as usize;
+    let mut left = x.saturating_sub(r)..(x + r + 1).min(width);
+    let mut right = 0..0;
+    if wrap {
+        if 2 * r + 1 >= width {
+            left = 0..width;
+        } else if x < r {
+            right = width + x - r..width;
+        } else if x + r >= width {
+            right = 0..x + r + 1 - width;
+        }
+    }
+    for row in y.saturating_sub(r)..(y + r + 1).min(height as usize) {
+        let base = row * width;
+        visit(base + left.start..base + left.end);
+        if !right.is_empty() {
+            visit(base + right.start..base + right.end);
+        }
+    }
+}
+
 impl MinorSeat {
     pub(super) fn loot(
         &mut self,
@@ -107,31 +142,53 @@ impl MinorSeat {
             let radius = steps.saturating_add(u32::from(naval));
             let start = v.remembered_plot(u.plot);
             candidates.clear();
-            for (p, distance) in v.plots_within(u.plot, radius) {
-                let Some(kind) = site(v, targets, p) else {
-                    continue;
-                };
-                if naval
-                    && v.remembered_plot(p).is_some_and(|m| !m.terrain.is_water())
-                    && !self.activation.field_orders.coastal.contains(&(unit, p))
-                {
-                    candidates.push(((Objective::Coastal, p), kind));
-                }
-                if distance > steps
-                    || p != u.plot
-                        && start.is_some_and(|m| match kind {
-                            Site::District => m.district_kind.is_some(),
-                            Site::Improvement => m.improvement.is_some(),
-                        })
-                {
-                    continue;
-                }
-                let order = match kind {
-                    Site::District => Objective::District,
-                    Site::Improvement => Objective::Improvement,
-                };
-                candidates.push(((order, p), kind));
-            }
+            let memory = &v.player().remembered;
+            nearby_rows(
+                u.plot,
+                radius,
+                v.map_width(),
+                v.map_height(),
+                v.wraps_x(),
+                |row| {
+                    for (offset, tile) in memory[row.clone()].iter().enumerate() {
+                        if (tile.improvement.is_none() || tile.improvement_pillaged)
+                            && tile.navigation & RememberedPlot::DISTRICT_ACTIVE == 0
+                        {
+                            continue;
+                        }
+                        let p = PlotId::new((row.start + offset) as u32);
+                        // site checks discovery, ownership, district class, combat
+                        // occupants and the trade layer against this observation.
+                        let Some(kind) = site(v, targets, p) else {
+                            continue;
+                        };
+                        let distance = v.distance(u.plot, p);
+                        if distance > radius {
+                            continue;
+                        }
+                        if naval
+                            && !tile.terrain.is_water()
+                            && !self.activation.field_orders.coastal.contains(&(unit, p))
+                        {
+                            candidates.push(((Objective::Coastal, p), kind));
+                        }
+                        if distance > steps
+                            || p != u.plot
+                                && start.is_some_and(|m| match kind {
+                                    Site::District => m.district_kind.is_some(),
+                                    Site::Improvement => m.improvement.is_some(),
+                                })
+                        {
+                            continue;
+                        }
+                        let order = match kind {
+                            Site::District => Objective::District,
+                            Site::Improvement => Objective::Improvement,
+                        };
+                        candidates.push(((order, p), kind));
+                    }
+                },
+            );
             if candidates.is_empty() {
                 continue;
             }
@@ -342,5 +399,40 @@ impl MinorSeat {
             }
         }
         best
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loot_rows_cover_local_hexes_once_even_across_short_wrapped_rows() {
+        for (width, height) in [(2, 4), (5, 4), (12, 9), (19, 5)] {
+            for wrap in [true, false] {
+                let g = c6_core::HexGeometry::new(width, height, wrap);
+                for i in 0..g.plot_count() {
+                    let origin = PlotId::new(i as u32);
+                    for radius in [0, 1, 2, 3, 5, 8, u32::MAX] {
+                        let mut actual = Vec::new();
+                        nearby_rows(origin, radius, width, height, wrap, |row| {
+                            for j in row {
+                                let plot = PlotId::new(j as u32);
+                                if g.distance(origin, plot) <= radius {
+                                    actual.push(plot);
+                                }
+                            }
+                        });
+                        let mut expected = g
+                            .in_radius(origin, radius)
+                            .map(|(p, _)| p)
+                            .collect::<Vec<_>>();
+                        actual.sort_unstable();
+                        expected.sort_unstable();
+                        assert_eq!(actual, expected);
+                    }
+                }
+            }
+        }
     }
 }

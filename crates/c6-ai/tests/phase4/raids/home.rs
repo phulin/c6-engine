@@ -334,3 +334,71 @@ fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
         Command::Raid(RaidOrder::DeliverScoutReport { scout: first })
     );
 }
+
+#[test]
+fn travel_review_finds_a_new_civilian_mine_or_vacated_stop_for_a_different_unit() {
+    let ids = stock_rules().1;
+    for (site_x, civilian) in [(9, true), (9, false), (12, false)] {
+        let (mut sim, (scout, horse)) = scenario(PLAYERS, |w| {
+            let city = found(w, A, 3);
+            found(w, B, 21);
+            w.set_active_player(C);
+            let (tribe, scout) = camp(w, 8, 12);
+            w.edit_tribe(tribe, |t| t.report = Some(target(city)));
+            let horse = spawn(w, C, ids.horseman, 13);
+            w.edit_unit(horse, |u| {
+                u.movement = MovementPoints::from_whole(6);
+                u.movement_start = u.movement;
+            });
+            // The courier knows its route home. The field unit cannot see
+            // the new target until the courier takes its first step.
+            for x in 8..=10 {
+                let p = plot(x);
+                let prior =
+                    c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
+                w.remember_plot(C, p, prior);
+            }
+            if civilian {
+                spawn(w, A, ids.builder, site_x);
+            } else {
+                w.claim_plot_for_city(city, plot(site_x));
+                w.set_improvement(plot(site_x), ids.mine);
+            }
+            (scout, horse)
+        });
+        let mut driver = NpcDriver::new();
+        let mut rng = Rng::from_seed(17);
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert_eq!(view.is_visible(plot(site_x)), site_x == 12);
+        let cmd = driver.choose_command(&view, &mut rng);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: scout,
+                to: plot(11)
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+        let mut cold = restore(&driver);
+        let copy = Simulator::from_snapshot(sim.snapshot());
+        let mut other_rng = rng;
+        let view = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(view.is_visible(plot(site_x)));
+        let reaction = driver.choose_command(&view, &mut rng);
+        assert_eq!(
+            reaction,
+            cold.choose_command(
+                &PlayerView::from_simulator(&copy, C).unwrap(),
+                &mut other_rng
+            )
+        );
+        assert_eq!(rng, other_rng);
+        assert_eq!(driver.state(), cold.state());
+        assert!(
+            matches!(reaction,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==horse),
+            "{site_x} {civilian} {reaction:?}"
+        );
+        sim.execute(C, reaction).unwrap();
+        assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(site_x));
+    }
+}
