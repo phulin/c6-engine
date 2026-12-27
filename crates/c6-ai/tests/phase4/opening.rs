@@ -296,6 +296,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
     let (sim, (city, attacker)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, B, 6);
         w.edit_city(city, |c| {
+            c.strikes_remaining = 1;
             c.outer_hp = 100;
             c.outer_max_hp = 100;
         });
@@ -306,7 +307,7 @@ fn opening_district_combat_applies_each_participants_modifier_once() {
         let rt = sim.runtime();
         let attack =
             combat::prepare_unit_attack(r, s, rt, A, attacker, AttackMode::Melee, plot(6)).unwrap();
-        let strike = strikes::prepare(r, s, B, strikes::Site::City(city), attacker).unwrap();
+        let strike = strikes::prepare(r, s, rt, B, strikes::Site::City(city), attacker).unwrap();
         (
             combat::forecast_attack(r, s, rt, attack),
             strikes::forecast(r, s, rt, strike),

@@ -279,8 +279,21 @@ pub(crate) fn create_building(
         queue::activate_front(rules, world, city);
     }
     let bdef = rules.building(kind);
-    if bdef.outer_defense_hp > 0 {
+    if new
+        && bdef.outer_defense_hp > 0
+        && super::defenses::urban(
+            rules,
+            world.state(),
+            world.state().cities().get(city).unwrap(),
+        ) == 0
+    {
+        // Only the building's own district is restored when gaining
+        // walls during an activation. Upgrading intact walls grants no shot.
+        let count = crate::combat::strikes::allowance(world.state(), city);
         world.edit_city(city, |c| {
+            if c.outer_hp == 0 && bdef.defense > 0 {
+                c.strikes_remaining = count;
+            }
             let add = bdef.outer_defense_hp as i16;
             c.outer_max_hp = c.outer_max_hp.saturating_add(add);
             c.outer_hp = c.outer_hp.saturating_add(add);

@@ -36,7 +36,7 @@ pub(super) fn garrison<'a>(
         .filter(|u| {
             let def = rules.unit(u.kind);
             u.hp > 0
-                && (include_air || def.domain != Domain::Air)
+                && (def.domain != Domain::Air || include_air && air::position(rules, s, u) == plot)
                 && def.on_primary_layer()
                 && def.is_combat()
         })
@@ -71,13 +71,12 @@ pub(super) fn defenses(
     let mut base = 256 * militia_base;
     // Selection compares combat ratings first. Wounds affect only the
     // chosen garrison's contribution. Aircraft cannot supply that rating.
-    let garrison = garrison(rules, s, rt, plot, false);
-    let mut discount = 0;
-    if let Some(u) = garrison {
+    let ground = garrison(rules, s, rt, plot, false);
+
+    if let Some(u) = ground {
         let rating = air::combat_base(rules, s, u) * 256
             - strength::wound_q8(rules, s, u, i32::from(Unit::MAX_HP - u.hp));
         base = base.max(rating);
-        discount = modifiers::unit_bonus(rules, s, u, Channel::WoundPenaltyDiscount);
     }
     let ctx = EvalContext::for_city(city.owner, city.id);
     let mut bonus = strength::terrain_defense_bonus(rules, s, plot);
@@ -111,9 +110,16 @@ pub(super) fn defenses(
     }
     bonus += modifiers::sum_i32(rules, s, TargetKind::City, Channel::CombatStrength, &ctx);
     let percent = i32::from(max_hp - hp) * 100 / i32::from(max_hp);
-    let wound =
-        strength::damage_fraction_q8(percent) * 10 * (256 - strength::damage_fraction_q8(discount))
-            / 256;
+    // The damage modifier uses GetGarrisonedUnit, independently of
+    // the non-air selection for the base rating.
+    let wound = if percent == 0 {
+        0
+    } else {
+        garrison(rules, s, rt, plot, true).map_or_else(
+            || strength::damage_fraction_q8(percent) * 10,
+            |u| strength::wound_q8(rules, s, u, percent),
+        )
+    };
     let mitigation = if city.outer_max_hp > 0 {
         i32::from(outer_hp) * 256 / i32::from(city.outer_max_hp)
     } else {

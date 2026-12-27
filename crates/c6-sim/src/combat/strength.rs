@@ -312,6 +312,18 @@ pub(super) fn unit_strength_q8(
     }
 
     let mut total = base + player_bonus;
+    // City combat bonus in a unit exchange follows the working city
+    // of the defender's hex, including a counterattack into home territory.
+    if opp_unit.is_some()
+        && !air_defense
+        && def.religious_strength == 0
+        && let Some(city) = state.board().city_owner(defender_plot)
+        && state.players().get(unit.owner).is_some_and(|p| {
+            p.has_established_promotion(city, c6_rules::GovernorPromotion::GarrisonCommander)
+        })
+    {
+        total += 5;
+    }
     if attacking && (def.military_ability_class() || def.domain == Domain::Air) {
         let per_luxury = modifiers::unit_bonus(rules, state, unit, Channel::OwnedLuxuryAttack);
         if per_luxury > 0

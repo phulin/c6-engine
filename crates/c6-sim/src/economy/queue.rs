@@ -41,6 +41,7 @@ pub(super) fn reserve_district(
         plot,
     );
     world.set_improvement(plot, ImprovementKind::NONE);
+    let armed = hp > 0 && world.state().cities().get(city).unwrap().outer_max_hp > 0;
     let id = world.insert_district(District {
         construction_cost,
         suspended_progress: 0,
@@ -48,7 +49,11 @@ pub(super) fn reserve_district(
         extra_regional_range: 0,
         extra_regional_production: 0,
         extra_regional_entertainment: 0,
-        last_strike_turn: None,
+        strikes_remaining: if armed {
+            crate::combat::strikes::allowance(world.state(), city)
+        } else {
+            0
+        },
         last_damage_turn: None,
         id: DistrictId::NONE,
         city,

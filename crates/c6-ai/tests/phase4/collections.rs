@@ -25,7 +25,7 @@ pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> Bu
         extra_regional_range: 0,
         extra_regional_production: 0,
         extra_regional_entertainment: 0,
-        last_strike_turn: None,
+        strikes_remaining: 0,
         last_damage_turn: None,
         completed: true,
         pillaged: false,

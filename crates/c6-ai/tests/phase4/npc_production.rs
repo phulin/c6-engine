@@ -347,6 +347,7 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             }
             w.edit_city(capital, |c| {
                 c.hp -= 20;
+                c.strikes_remaining = 1;
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
                 for k in [i.builder, i.warrior] {

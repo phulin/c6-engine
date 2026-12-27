@@ -742,7 +742,8 @@ pub struct City {
     /// Outer wall HP (`0` if unwalled).
     pub outer_hp: i16,
     pub outer_max_hp: i16,
-    pub ranged_attack_used: bool,
+    /// Shots restored for the city center at activation.
+    pub strikes_remaining: u8,
     pub founded_turn: u32,
     pub territory: Vec<PlotId>,
     /// One plot per worker, including locked workers. The center is free
@@ -871,8 +872,8 @@ pub struct District {
     pub suspended_progress: i32,
     #[serde(default)]
     pub suspended_fraction: u8,
-    #[serde(default)]
-    pub last_strike_turn: Option<u32>,
+    /// Non-center sites spend their own shots.
+    pub strikes_remaining: u8,
     pub last_damage_turn: Option<u32>,
     pub id: DistrictId,
     pub city: CityId,

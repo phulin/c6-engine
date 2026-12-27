@@ -216,7 +216,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
         c.culture_border_count = 2;
         c.culture_stored = 200;
         c.project_yields_q8 = [256; 4];
-        c.ranged_attack_used = true;
+        c.strikes_remaining = 2;
     });
     capture(&mut w, id, ROME);
     assert_eq!(capital(w.state(), CHINA), next);
@@ -226,7 +226,7 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     assert_eq!(economy::city_net_amenities(r, w.state(), next), net + 2);
     assert!(economy::city_yields(r, w.state(), next).gold >= before.gold + 500);
     let c = w.state().cities().get(id).unwrap();
-    assert!(c.occupied && !c.ranged_attack_used);
+    assert!(c.occupied && c.strikes_remaining == 0);
     assert_eq!((c.hp, c.loyalty, c.population), (100, 50, 3));
     assert_eq!(
         (
@@ -345,4 +345,68 @@ fn prior_project_income_reaches_empire_but_not_the_next_border_expansion() {
     let c = sim.state().cities().get(id).unwrap();
     assert_eq!((c.culture_border_count, c.culture_stored), (0, culture));
     assert_eq!(c.project_yields_q8, [0; 4]);
+}
+
+#[test]
+fn qin_garrison_and_roman_siege_equipment_share_preview_and_live_damage() {
+    let (r, i) = stock_rules();
+    let start = duel();
+    let city = capital(&start, CHINA);
+    let plot = start.cities().get(city).unwrap().plot;
+    let board = start.board();
+    let from = board
+        .geometry()
+        .neighborhood(plot, 1)
+        .find(|&p| {
+            p != plot
+                && board.is_passable_land(p)
+                && !start.units().iter().any(|(_, u)| u.plot == p)
+        })
+        .unwrap();
+    for (support, bypass, percent) in [(i.battering_ram, false, 100), (i.siege_tower, true, 15)] {
+        let mut s = start.clone();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_war(ROME, CHINA, true);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::Building(i.ancient_walls),
+        );
+        let guard = spawn_unit(r, &mut w, CHINA, i.swordsman, plot, None);
+        w.edit_unit(guard, |u| u.hp = 50);
+        let soldier = spawn_unit(r, &mut w, ROME, i.warrior, from, None);
+        let equipment = spawn_unit(r, &mut w, ROME, support, from, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        visibility::refresh_all(r, &mut w, &mut rt);
+        let (defense, bonus) = combat::city_defense_profile(r, w.state(), &rt, city).unwrap();
+        assert_eq!(defense, 30 + bonus);
+        let shot = combat::strikes::Site::City(city);
+        assert!(combat::strikes::prepare(r, w.state(), &rt, CHINA, shot, equipment).is_err());
+        assert!(combat::strikes::prepare(r, w.state(), &rt, CHINA, shot, soldier).is_ok());
+        let plan =
+            combat::prepare_unit_attack(r, w.state(), &rt, ROME, soldier, AttackMode::Melee, plot)
+                .unwrap();
+        let f = combat::forecast_attack(r, w.state(), &rt, plan);
+        let hit =
+            |roll| combat::compute_damage(f.attacker_strength, f.defender_strength, roll, 200);
+        let inner = |roll| if bypass { hit(roll) } else { 1 };
+        assert_eq!(f.defender_damage, inner(combat::COMBAT_FORECAST_ROLL));
+        assert_eq!(
+            f.wall_damage,
+            hit(combat::COMBAT_FORECAST_ROLL) * percent / 100
+        );
+        let mut rng = w.state().rng().gameplay;
+        rng.below(12);
+        let hp = inner(rng.below(12) as i32);
+        let wall = hit(rng.below(12) as i32) * percent / 100;
+        let outcome = combat::apply_unit_attack(r, &mut w, &rt, plan);
+        assert_eq!((outcome.defender_damage, outcome.wall_damage), (hp, wall));
+        assert_eq!(w.state().units().get(guard).unwrap().hp, 50);
+        assert_eq!(w.state().units().get(soldier).unwrap().plot, from);
+        assert_eq!(w.state().rng().gameplay, rng);
+    }
 }

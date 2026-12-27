@@ -198,7 +198,7 @@ fn transfer_with_identity(
         c.weariness_amenities = 0;
         c.project_yields_q8 = [0; 4];
         c.used_project_charge = false;
-        c.ranged_attack_used = false;
+        c.strikes_remaining = 0;
         c.power_supplied = 0;
         c.queue.clear();
         c.suspended.clear();

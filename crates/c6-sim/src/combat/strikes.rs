@@ -22,6 +22,41 @@ pub struct StrikePlan {
     pub target: UnitId,
 }
 
+/// Each armed site receives its own allowance. Changing governors during
+/// the turn cannot retroactively grant or revoke a restored shot.
+pub(crate) fn allowance(s: &GameState, city: CityId) -> u8 {
+    let c = s.cities().get(city).unwrap();
+    1 + u8::from(
+        s.players()
+            .get(c.owner)
+            .unwrap()
+            .has_established_promotion(city, c6_rules::GovernorPromotion::Embrasure),
+    )
+}
+
+pub(crate) fn restore(w: &mut WorldMut<'_>, city: CityId) {
+    let c = w.state().cities().get(city).unwrap();
+    if c.outer_max_hp <= 0 {
+        return;
+    }
+    let count = allowance(w.state(), city);
+    let capacity = c.outer_max_hp;
+    let center = c.plot;
+    let districts = c.districts.clone();
+    if c.outer_hp > 0 && c.strikes_remaining != count {
+        w.edit_city(city, |c| c.strikes_remaining = count);
+    }
+    for id in districts {
+        if let Some(d) = w.state().districts().get(id)
+            && d.plot != center
+            && d.strikes_remaining != count
+            && district::outer_hp(d, capacity) > 0
+        {
+            w.edit_district(id, |d| d.strikes_remaining = count);
+        }
+    }
+}
+
 pub fn origin(
     rules: &CompiledRules,
     state: &GameState,
@@ -41,7 +76,7 @@ pub(crate) fn origin_for(
     match site {
         Site::City(id) => {
             let c = state.cities().get(id)?;
-            (c.owner == actor && c.outer_hp > 0 && (next || !c.ranged_attack_used))
+            (c.owner == actor && c.outer_hp > 0 && (next || c.strikes_remaining > 0))
                 .then_some((id, c.plot))
         }
         Site::District(id) => {
@@ -55,8 +90,8 @@ pub(crate) fn origin_for(
                 && d.completed
                 && !d.pillaged
                 && d.max_hp > 0
-                && (next || d.last_strike_turn != Some(state.turn())))
-            .then_some((d.city, d.plot))
+                && (next || d.strikes_remaining > 0))
+                .then_some((d.city, d.plot))
         }
     }
 }
@@ -64,6 +99,7 @@ pub(crate) fn origin_for(
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
+    runtime: &SimRuntime,
     actor: PlayerId,
     site: Site,
     target: UnitId,
@@ -83,8 +119,20 @@ pub fn prepare(
     if !state.is_at_war(actor, defender.owner) {
         return Err(CombatError::NotAtWar);
     }
-    if rules.unit(defender.kind).domain == c6_rules::Domain::Air
-        || !rules.unit(defender.kind).is_combat()
+    // RangeAttack is a plot command. A caller supplying a unit ID may
+    // neither shoot through defenses nor single out a weaker passenger.
+    if super::resolve_target_on_plot(
+        rules,
+        state,
+        runtime,
+        actor,
+        AttackMode::Ranged,
+        defender.plot,
+    ) != Some(CombatTarget::Unit(target))
+        || matches!(
+            rules.unit(defender.kind).formation,
+            c6_rules::FormationClass::Civilian | c6_rules::FormationClass::Support
+        )
     {
         return Err(CombatError::NoValidTarget);
     }
@@ -175,10 +223,9 @@ pub(crate) fn apply(
 ) -> CombatOutcome {
     let roll = world.gameplay_rng().below(COMBAT_MAX_EXTRA_DAMAGE) as i32;
     let result = numbers(rules, world.state(), runtime, plan, roll, None);
-    let turn = world.state().turn();
     match plan.site {
-        Site::City(id) => world.edit_city(id, |c| c.ranged_attack_used = true),
-        Site::District(id) => world.edit_district(id, |d| d.last_strike_turn = Some(turn)),
+        Site::City(id) => world.edit_city(id, |c| c.strikes_remaining -= 1),
+        Site::District(id) => world.edit_district(id, |d| d.strikes_remaining -= 1),
     }
     world.edit_unit(plan.target, |u| {
         u.hp = u.hp.saturating_sub(result.defender_damage as i16)
@@ -250,6 +297,7 @@ pub fn apply_city_strike(
     let plan = prepare(
         rules,
         world.state(),
+        runtime,
         actor,
         Site::City(city_id),
         target_unit,

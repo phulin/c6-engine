@@ -296,6 +296,17 @@ fn prepare_at(
     }
     .ok_or(CombatError::NoValidTarget)?;
 
+    if mode == AttackMode::Melee
+        && let CombatTarget::Unit(id) = target
+    {
+        let defender = state.units().get(id).unwrap();
+        if (def.domain == Domain::Land && defender.embarked)
+            || (def.domain != rules.unit(defender.kind).domain && !defender.embarked)
+        {
+            return Err(CombatError::NoValidTarget);
+        }
+    }
+
     if mode == AttackMode::Theological
         && let CombatTarget::Unit(id) = target
         && (unit.religion.is_none()

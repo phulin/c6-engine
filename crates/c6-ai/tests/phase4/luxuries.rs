@@ -243,7 +243,7 @@ fn only_operating_districts_and_valid_improvements_connect_luxuries() {
                 construction_cost: 0,
                 suspended_progress: 0,
                 suspended_fraction: 0,
-                last_strike_turn: None,
+                strikes_remaining: 0,
                 last_damage_turn: None,
                 extra_regional_range: 0,
                 extra_regional_production: 0,

@@ -315,6 +315,7 @@ fn city_and_district_strikes_use_live_outer_damage_and_only_trained_ranged_stren
             });
             w.edit_district(site, |d| {
                 d.outer_max_hp = 100;
+                d.strikes_remaining = 1;
                 d.outer_hp = if ranged == 0 { 100 } else { 50 };
             });
             w.player_mut(A).unwrap().set_highest_melee_strength(75);
@@ -361,6 +362,7 @@ fn bombardment_and_fort_return_fire_record_the_original_opponent_at_the_target()
     let (mut sim, (site, enemy, catapult)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 7);
         let site = fort(w, home);
+        w.edit_district(site, |d| d.strikes_remaining = 1);
         let enemy = found(w, B, 14);
         w.set_war(A, B, true);
         w.edit_city(home, |c| {

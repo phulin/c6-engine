@@ -277,6 +277,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             w.set_war(A, B, true);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
+                c.strikes_remaining = 1;
                 c.outer_hp = 100;
             });
             if blocked {
@@ -289,7 +290,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
                 extra_regional_range: 0,
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,
-                last_strike_turn: Some(w.state().turn()),
+                strikes_remaining: 0,
                 last_damage_turn: None,
                 id: c6_core::DistrictId::NONE,
                 city,
@@ -307,7 +308,7 @@ fn walls_and_encampment_have_separate_firing_lines_and_cooldowns() {
             (city, spawn(w, A, ids.warrior, 6))
         });
         assert_eq!(
-            prepare(r, sim.state(), B, Site::City(city), target).is_ok(),
+            prepare(r, sim.state(), sim.runtime(), B, Site::City(city), target).is_ok(),
             !blocked
         );
         let viewer = PlayerView::from_simulator(&sim, A).unwrap();

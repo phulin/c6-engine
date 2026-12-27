@@ -85,6 +85,7 @@ impl Simulator {
             CombatOrder::CityStrike { city, target } => Ok(Plan::Strike(strikes::prepare(
                 &self.rules,
                 &self.state,
+                &self.runtime,
                 actor,
                 Site::City(*city),
                 *target,
@@ -92,6 +93,7 @@ impl Simulator {
             CombatOrder::DistrictStrike { district, target } => Ok(Plan::Strike(strikes::prepare(
                 &self.rules,
                 &self.state,
+                &self.runtime,
                 actor,
                 Site::District(*district),
                 *target,

@@ -352,7 +352,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 extra_regional_range: 0,
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,
-                last_strike_turn: None,
+                strikes_remaining: 0,
                 last_damage_turn: None,
             });
             (local, rival)

@@ -410,7 +410,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             extra_regional_range: 0,
             extra_regional_production: 0,
             extra_regional_entertainment: 0,
-            last_strike_turn: None,
+            strikes_remaining: 0,
             last_damage_turn: None,
             id: c6_core::DistrictId::NONE,
             city: c0,

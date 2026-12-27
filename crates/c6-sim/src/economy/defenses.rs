@@ -51,6 +51,9 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
     };
     w.edit_city(city, |c| c.identity.inherited_urban_defenses = inherited);
     resize(w, city, capacity);
+    if urban > 0 {
+        crate::combat::strikes::restore(w, city);
+    }
     // A transfer creates new districts, restores damage with SetDamage
     // (clamped to the new maximum), and does not carry a cooldown.
     let c = w.state().cities().get(city).unwrap();

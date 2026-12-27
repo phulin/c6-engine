@@ -86,6 +86,7 @@ fn emplacement_has_no_district_subject_for_either_type_of_strike() {
             found(w, B, 12);
             w.set_war(A, B, true);
             w.edit_city(city, |c| {
+                c.strikes_remaining = 1;
                 c.outer_hp = 100;
                 c.outer_max_hp = 100;
             });

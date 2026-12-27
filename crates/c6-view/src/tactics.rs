@@ -486,7 +486,8 @@ impl<'a> PlayerView<'a> {
             .filter(|&(plot, _)| self.is_visible(plot))
             .flat_map(|(plot, _)| self.runtime.units_at(plot))
             .filter(move |&id| {
-                combat::strikes::prepare(self.rules, self.state, self.actor, site, id).is_ok()
+                combat::strikes::prepare(self.rules, self.state, self.runtime, self.actor, site, id)
+                    .is_ok()
             })
     }
 
@@ -521,8 +522,15 @@ impl<'a> PlayerView<'a> {
         site: combat::strikes::Site,
         target: UnitId,
     ) -> Option<CombatForecast> {
-        let plan =
-            combat::strikes::prepare(self.rules, self.state, self.actor, site, target).ok()?;
+        let plan = combat::strikes::prepare(
+            self.rules,
+            self.state,
+            self.runtime,
+            self.actor,
+            site,
+            target,
+        )
+        .ok()?;
         Some(combat::strikes::forecast(
             self.rules,
             self.state,

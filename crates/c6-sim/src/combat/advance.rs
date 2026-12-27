@@ -52,14 +52,28 @@ impl Advance {
                     && w.state().is_at_war(owner, v.owner)
                     && d.domain != Domain::Air
                     && d.on_primary_layer()
-                    && d.is_combat()
+                    && (if matches!(target, CombatTarget::Unit(_)) {
+                        d.is_combat()
+                    } else {
+                        // District capture already removes its owner's garrison.
+                        // A remaining visible enemy, even a foreign support
+                        // unit, prevents the victorious formation entering.
+                        crate::visibility::sees_unit(
+                            r,
+                            w.state(),
+                            w.state().players().get(owner).unwrap(),
+                            v,
+                        )
+                    })
             });
         let advance = victory
             && self.legal
             && !defending
             && super::district::target(r, w.state(), owner, to).is_none();
         if advance {
-            movement::capture::clear(r, w, rt, attacker, to);
+            if matches!(target, CombatTarget::Unit(_)) {
+                movement::capture::clear(r, w, rt, attacker, to);
+            }
             let u = w.state().units().get(attacker).unwrap();
             let zoc = movement::is_in_enemy_zoc(r, w.state(), rt, attacker, to, false);
             let plan = movement::StepPlan {

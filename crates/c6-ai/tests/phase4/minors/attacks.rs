@@ -33,10 +33,12 @@ fn defense_uses_combined_wounds_then_rechecks_district_after_city_kill() {
             max_hp: 100,
             outer_max_hp: 100,
             outer_hp: 100,
+            strikes_remaining: 1,
             ..template
         });
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
+            c.strikes_remaining = 1;
             c.outer_hp = 100
         });
         w.set_war(C, A, true);
@@ -75,6 +77,7 @@ fn siege_preference_is_locked_only_by_an_improving_strike() {
             let city = found(w, C, 10);
             w.edit_city(city, |c| {
                 c.outer_max_hp = 100;
+                c.strikes_remaining = 1;
                 c.outer_hp = 100
             });
             w.set_war(C, A, true);
@@ -253,6 +256,7 @@ fn defensive_fire_respects_the_visible_naval_defender_over_a_wounded_embarked_pa
         let city = found(w, C, 10);
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
+            c.strikes_remaining = 1;
             c.outer_hp = 100;
         });
         w.set_war(C, A, true);

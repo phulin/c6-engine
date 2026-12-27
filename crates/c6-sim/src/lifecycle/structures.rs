@@ -47,7 +47,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                 d.kind = kind;
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
-                d.last_strike_turn = None;
+                d.strikes_remaining = 0;
             });
         } else {
             w.remove_district(id);

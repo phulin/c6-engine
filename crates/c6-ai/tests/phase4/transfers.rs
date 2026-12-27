@@ -169,7 +169,7 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
             extra_regional_range: 0,
             extra_regional_production: 0,
             extra_regional_entertainment: 0,
-            last_strike_turn: None,
+            strikes_remaining: 0,
             last_damage_turn: None,
         });
         (

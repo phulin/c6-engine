@@ -122,9 +122,7 @@ pub(crate) fn settle_opening(
 
     // (d) The engine reallocates after loyalty, even on turns with no growth.
     // (e) Combat readiness restore.
-    world.edit_city(city_id, |c| {
-        c.ranged_attack_used = false;
-    });
+    crate::combat::strikes::restore(world, city_id);
 
     completed_item
 }

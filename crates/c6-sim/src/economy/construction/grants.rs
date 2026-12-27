@@ -140,8 +140,13 @@ fn grant_at_origin(
     let def = rules.unit(kind);
     let promotion = world
         .state()
-        .ally_at_level(owner, c6_rules::Alliance::Military, 3)
-        .is_some();
+        .players()
+        .get(owner)?
+        .has_established_promotion(city_id, c6_rules::GovernorPromotion::Embrasure)
+        || world
+            .state()
+            .ally_at_level(owner, c6_rules::Alliance::Military, 3)
+            .is_some();
     if def.flags.spy {
         let mut agent = c6_state::espionage::Spy::default();
         agent.citizen = Some(crate::diplomacy::intelligence::citizen(

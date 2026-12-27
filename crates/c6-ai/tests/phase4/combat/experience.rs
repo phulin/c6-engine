@@ -144,6 +144,7 @@ fn district_awards_keep_capture_bonus_and_ignore_defensive_multipliers() {
         let city = found(w, A, 6);
         w.edit_city(city, |c| {
             c.outer_max_hp = 100;
+            c.strikes_remaining = 1;
             c.outer_hp = 100;
         });
         rivals(w);
