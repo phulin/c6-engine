@@ -185,7 +185,7 @@ fn nearby_group<'a>(order: &TacticalOrder<'a>) -> Option<&'a [UnitId]> {
     }
 }
 
-fn assault_fighter(v: &PlayerView<'_>, u: &Unit) -> bool {
+pub(super) fn assault_fighter(v: &PlayerView<'_>, u: &Unit) -> bool {
     !u.movement.is_zero()
         && u.escort.is_none()
         && v.rules().unit(u.kind).bombard == 0
@@ -214,26 +214,15 @@ fn evaluate(
     let mut max_hp = Unit::MAX_HP;
     let priority = if let CombatTarget::Unit(id) = attack.target {
         let t = v.visible_threat(id)?;
-        if let Some(RaidCity { units, .. } | FreeCityAssault { units, .. }) = order {
-            if !assault_fighter(v, u) {
-                return None;
-            }
-            // Only Barbarian City Attack designates an enemy player.
-            // The assignment survives loss of sight on the objective.
-            if v.rules().unit(t.unit.kind).is_combat()
-                && let Some(RaidCity { tribe, .. }) = order
-                && v.own_tribe(*tribe)
-                    .and_then(|t| t.expedition.as_ref())
-                    .is_some_and(|e| e.assault && e.target.owner != t.unit.owner)
-            {
-                return None;
-            }
-            if !units.iter().filter_map(|&id| v.own_unit(id)).any(|member| {
-                assault_fighter(v, member)
-                    && v.distance(member.plot, t.unit.plot) <= (member.movement.q8() / 256).max(2)
-            }) {
-                return None;
-            }
+        // Only Barbarian City Attack designates an enemy. Civilians
+        // are the exception, but support units are low-priority targets.
+        if v.rules().unit(t.unit.kind).formation != c6_rules::FormationClass::Civilian
+            && let Some(RaidCity { tribe, .. }) = order
+            && v.own_tribe(*tribe)
+                .and_then(|t| t.expedition.as_ref())
+                .is_some_and(|e| e.assault && e.target.owner != t.unit.owner)
+        {
+            return None;
         }
         barbarian = t.barbarian;
         let priority = if support::is_support(v, t.unit.kind) {
@@ -344,6 +333,7 @@ fn evaluate(
 
 fn eligible(
     v: &PlayerView<'_>,
+    targets: &Targets,
     u: &Unit,
     order: Option<&TacticalOrder<'_>>,
     target: CombatTarget,
@@ -363,6 +353,9 @@ fn eligible(
         _ if matches!(target, CombatTarget::City(_) | CombatTarget::District(_)) => {
             assault::objective(order, u, v).is_some_and(|p| v.distance(p, plot) <= 3)
                 && v.assault_site(plot).is_some()
+        }
+        Some(group @ (RaidCity { units, .. } | FreeCityAssault { units, .. })) => {
+            assault_fighter(v, u) && team::nearby(v, targets, group, units, plot)
         }
         _ => matches!(target, CombatTarget::Unit(_)),
     }
@@ -420,9 +413,10 @@ impl MinorSeat {
                     );
                 } else if targets.in_range(v, u) {
                     let role = TacticalOrder::for_unit(v, &self.operations, id);
-                    for attack in
-                        v.iter_attacks_matching(id, |p| matches!(p.target, CombatTarget::Unit(_)))
-                    {
+                    for attack in v.iter_attacks_matching(id, |p| {
+                        matches!(p.target, CombatTarget::Unit(_))
+                            && eligible(v, targets, u, role.as_ref(), p.target, p.target_plot)
+                    }) {
                         if let Some(shot) = evaluate(v, targets, u, role.as_ref(), attack, u.plot)
                             && shot.priority <= tier
                         {
@@ -564,7 +558,7 @@ impl MinorSeat {
                 for attack in v.iter_attacks_matching(id, |p| {
                     !(order.and_then(nearby_group).is_some()
                         && matches!(p.target, CombatTarget::Unit(_)))
-                        && eligible(v, u, order, p.target, p.target_plot)
+                        && eligible(v, targets, u, order, p.target, p.target_plot)
                 }) {
                     if let Some(shot) = evaluate(v, targets, u, order, attack, u.plot)
                         && shot.priority <= tier

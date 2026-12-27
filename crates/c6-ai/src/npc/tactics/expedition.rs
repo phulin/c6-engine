@@ -214,8 +214,12 @@ impl Activation {
                 })
                 || v.iter_visible_foreign_units()
                     .any(|other| other.plot == goal)
-                || v.remembered_plot(goal)
-                    .is_some_and(|m| m.terrain.is_water() != (def.domain == Domain::Sea));
+                || match def.domain {
+                    Domain::Sea => !q.observed_naval_terrain(goal),
+                    _ => v
+                        .remembered_plot(goal)
+                        .is_some_and(|m| m.terrain.is_water()),
+                };
             let range = range.max(u32::from(occupied));
             if u.plot == goal || v.distance(u.plot, goal) == range {
                 continue;
@@ -238,11 +242,17 @@ impl Activation {
             // ring even when every hex on the exact ring is inland.
             let mut options = (0..=range as u16)
                 .flat_map(|radius| v.ring(goal, radius))
-                .filter(|p| v.is_discovered(*p) && !reserved.contains(p) && *p != u.plot)
+                .filter(|p| v.is_discovered(*p) && !reserved.contains(p))
                 .filter(|&p| p != goal || !occupied)
+                .filter(|&p| def.domain != Domain::Sea || q.observed_naval_terrain(p))
                 .collect::<Vec<_>>();
             options.sort_by_key(|&p| v.distance(u.plot, p));
             for to in options {
+                // The fallback's closest-valid-location check includes
+                // the unit itself, even inside the requested ring.
+                if to == u.plot {
+                    break;
+                }
                 if let Some(stop) = routes
                     .path(q, u, Some(to))
                     .and_then(|path| {

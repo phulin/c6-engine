@@ -13,6 +13,7 @@ mod pending;
 mod protection;
 mod rampage;
 mod refuge;
+mod team;
 use pending::{PendingActor, PendingStep};
 pub(super) mod routes;
 pub(crate) mod workers;

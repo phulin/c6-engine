@@ -352,6 +352,17 @@ impl<'a> SpatialQueries<'a> {
         Some(&self.scratch.paths.results[..=i])
     }
 
+    /// The domain check for naval staging, including city centers and
+    /// functioning canals. Border, ocean access and stacking still require
+    /// a route from the ship. Unexplored tiles never qualify.
+    pub fn observed_naval_terrain(&self, plot: PlotId) -> bool {
+        self.state.players().get(self.actor).is_some_and(|viewer| {
+            plot.index() < self.state.board().plot_count()
+                && viewer.discovered.contains(plot.index())
+                && super::navigation::observed_tile(self.rules, self.state, viewer, plot).sea()
+        })
+    }
+
     pub fn route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
         self.indexed_reach = false;
         let u = self.own(unit)?;

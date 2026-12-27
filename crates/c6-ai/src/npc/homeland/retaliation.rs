@@ -159,12 +159,13 @@ pub(super) fn recruit(
         let at_target=raid.members.is_some() && previous.iter().any(|op|
             matches!(op,FreeCityAssault{home_city,target_city,at_target:true,..} if *home_city==home.id && *target_city==raid.city))
             || units.iter().filter_map(|&id|v.own_unit(id)).min_by_key(|u|v.distance(u.plot,raid.plot))
-            .is_some_and(|u|v.distance(u.plot,raid.plot)<=2 || q.can_reach_ring_with_moves(u.id,raid.plot,2));
+            .is_some_and(|u|v.distance(u.plot,raid.plot)<=2 || raid.members.is_some() && q.can_reach_ring_with_moves(u.id,raid.plot,2));
         ops.push(FreeCityAssault {
             home_city: home.id,
             target_city: raid.city,
             target_plot: raid.plot,
             at_target,
+            recruited: raid.members.is_none(),
             units,
         });
     }

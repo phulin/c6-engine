@@ -124,7 +124,7 @@ pub(super) fn collect(
             if expect.is_some_and(|e| e != target)
                 || units_only && !matches!(target, CombatTarget::Unit(_))
                 || cities_only && matches!(target, CombatTarget::Unit(_))
-                || !eligible(v, u, order, target, p)
+                || !eligible(v, targets, u, order, target, p)
             {
                 continue;
             }
@@ -496,7 +496,7 @@ impl Aim {
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;
         };
-        if !eligible(v, u, order, target, self.target) || target != self.defender {
+        if !eligible(v, targets, u, order, target, self.target) || target != self.defender {
             return false;
         }
         if v.rules().unit(u.kind).domain == Domain::Air {

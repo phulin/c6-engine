@@ -108,6 +108,16 @@ fn embarked_base(r: &CompiledRules, s: &GameState, owner: PlayerId) -> u32 {
             .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
 }
 
+/// Current domain's base moves before individual bonuses and escort limits.
+pub fn base_moves(rules: &CompiledRules, state: &GameState, u: &c6_state::Unit) -> u32 {
+    let def = rules.unit(u.kind);
+    if u.embarked && !def.flags.fights_embarked {
+        embarked_base(rules, state, u.owner)
+    } else {
+        u32::from(def.base_movement)
+    }
+}
+
 pub(crate) fn allowance(
     rules: &CompiledRules,
     state: &GameState,

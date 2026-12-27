@@ -37,6 +37,7 @@ pub enum TacticalOrder<'a> {
         target_city: CityId,
         target_plot: PlotId,
         at_target: bool,
+        recruited: bool,
         units: &'a [UnitId],
     },
 }
@@ -98,7 +99,9 @@ impl<'a> TacticalOrder<'a> {
                 target_plot,
                 units,
                 at_target,
+                recruited,
             } => FreeCityAssault {
+                recruited: *recruited,
                 at_target: *at_target,
                 home_city: *home_city,
                 target_city: *target_city,

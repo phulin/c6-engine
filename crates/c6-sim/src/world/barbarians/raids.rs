@@ -267,7 +267,13 @@ pub(crate) fn advance(
     let (uid, distance) = nearest?;
     // OperationMoveNode checks current position first. Planning::CanReach
     // with movesRemain=true then requires a legal stop on the exact ring.
-    if distance <= radius || queries?.can_reach_ring_with_moves(uid, goal, radius) {
+    // New recruits do not verify planned arrival. When the entire team
+    // is new, Operation Move promotes only the closest member and tests
+    // its actual position. The rally node explicitly validates recruits.
+    if distance <= radius
+        || (t.last_recruit != Some(s.turn())
+            && queries?.can_reach_ring_with_moves(uid, goal, radius))
+    {
         Some(next)
     } else {
         None

@@ -12,7 +12,7 @@ fn endangered(
     danger: &mut Option<Vec<u16>>,
 ) -> bool {
     let def = v.rules().unit(u.kind);
-    let horizon = 2 * u32::from(def.base_movement);
+    let horizon = team::horizon(v, u);
     let defense = v.observed_weapon(u.id, AttackMode::Melee).unwrap_or(0);
     let average = |power| {
         compute_damage(

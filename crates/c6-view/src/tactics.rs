@@ -691,6 +691,12 @@ impl PlayerView<'_> {
             })
     }
 
+    /// Base moves in the current domain, before individual speed modifiers.
+    pub fn base_moves(&self, id: UnitId) -> Option<u32> {
+        self.own_unit(id)
+            .map(|u| movement::base_moves(self.rules, self.state, u))
+    }
+
     pub fn own_layer_support(&self, id: UnitId) -> bool {
         let Some(u) = self.own_unit(id) else {
             return false;

@@ -278,3 +278,144 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
     );
     sim.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn newly_assigned_galley_must_really_reach_the_second_ring() {
+    let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
+        let (tribe, city) = naval(w);
+        let unit = spawn(w, C, stock_rules().1.galley, 6);
+        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        let turn = w.state().turn();
+        w.edit_tribe(tribe, |t| {
+            t.last_recruit = Some(turn);
+            t.expedition = Some(Expedition {
+                target: report(city),
+                assault: false,
+                members: vec![unit],
+                progress: ExpeditionProgress::Recruited,
+            });
+        });
+        for x in 3..=16 {
+            remember(w, plot(x));
+        }
+        (tribe, unit)
+    });
+    let advance = Command::Raid(RaidOrder::AdvanceExpedition { tribe });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = v.spatial_queries();
+    assert!(q.can_reach_ring_with_moves(unit, plot(3), 2));
+    assert!(q.expedition_advance(tribe).is_none());
+    assert!(sim.validate(C, &advance).is_err());
+    let mut next = sim.snapshot();
+    next.world_mut(&mut DeltaLog::new()).set_turn(2);
+    assert!(resume(next).validate(C, &advance).is_ok());
+    let mut ai = NpcDriver::new();
+    let step = choose(&sim, &mut ai);
+    assert_eq!(
+        step,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(5) })
+    );
+    sim.execute(C, step).unwrap();
+    sim = resume(sim.snapshot());
+    assert_eq!(choose(&sim, &mut ai), advance);
+    sim.execute(C, advance).unwrap();
+}
+
+#[test]
+fn naval_staging_uses_remembered_city_and_water_domains_without_uncovering_land() {
+    let (sim, _) = scenario(PLAYERS, |w| {
+        let (tribe, _) = naval(w);
+        w.set_terrain(plot(17), Terrain::Coast, false);
+        remember(w, plot(3));
+        remember(w, plot(4));
+        remember(w, plot(2));
+        tribe
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    let q = v.spatial_queries();
+    assert!(q.observed_naval_terrain(plot(3)));
+    assert!(q.observed_naval_terrain(plot(4)));
+    assert!(!q.observed_naval_terrain(plot(2)));
+    assert!(!v.is_discovered(plot(17)));
+    assert!(!q.observed_naval_terrain(plot(17)));
+}
+
+#[test]
+fn nearby_overrides_march_direction_but_extra_moves_do_not_expand_contact_radius() {
+    let ids = stock_rules().1;
+    for (fresh, contact, steps) in [
+        (false, false, 5),
+        (true, false, 5),
+        (false, true, 5),
+        (true, false, 4),
+    ] {
+        let (sim, unit) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 2);
+            found(w, B, 22);
+            let (tribe, scout) = camp(w, 18, 16);
+            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            let unit = spawn(w, C, ids.archer, 9);
+            w.edit_unit(unit, |u| {
+                u.tribe = Some(tribe);
+                u.movement = MovementPoints::from_whole(steps);
+                u.movement_start = u.movement;
+            });
+            let turn = w.state().turn();
+            w.edit_tribe(tribe, |t| {
+                t.last_recruit = fresh.then_some(turn);
+                t.expedition = Some(Expedition {
+                    target: ScoutReport {
+                        plot: plot(2),
+                        ..report(city)
+                    },
+                    assault: false,
+                    members: vec![unit],
+                    progress: ExpeditionProgress::Recruited,
+                });
+            });
+            spawn(w, B, ids.warrior, 14);
+            if contact {
+                // A spent team member can spot an opponent even though only the
+                // archer can make an attack from the original team's rear.
+                let other = spawn(w, C, ids.warrior, 13);
+                w.edit_unit(other, |u| {
+                    u.tribe = Some(tribe);
+                    u.movement = MovementPoints::ZERO;
+                    u.attacks_remaining = 0;
+                });
+                w.edit_tribe(tribe, |t| {
+                    t.expedition.as_mut().unwrap().members.push(other)
+                });
+            }
+            for x in 2..=16 {
+                remember(w, plot(x));
+            }
+            unit
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(v.is_visible(plot(14)));
+        assert_eq!(v.base_moves(unit), Some(2));
+        let cmd = choose(&sim, &mut NpcDriver::new());
+        // Ordinary movement emits one step. The attack volley emits a
+        // path to a firing position. Check the direction of the first step.
+        let first = match &cmd {
+            Command::Movement(MovementOrder::MoveUnit { unit: id, to }) if *id == unit => *to,
+            Command::Movement(MovementOrder::MoveVia {
+                unit: id,
+                via,
+                destination,
+            }) if *id == unit => via.first().copied().unwrap_or(*destination),
+            _ => panic!("unexpected {cmd:?}"),
+        };
+        assert_eq!(
+            first,
+            plot(if (fresh || contact) && steps >= 5 {
+                10
+            } else {
+                8
+            }),
+            "fresh={fresh} contact={contact} steps={steps} {cmd:?}"
+        );
+    }
+}

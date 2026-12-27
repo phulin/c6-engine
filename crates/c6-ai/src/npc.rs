@@ -45,6 +45,7 @@ pub enum NpcOperation {
         target_city: CityId,
         target_plot: PlotId,
         at_target: bool,
+        recruited: bool,
         units: Vec<UnitId>,
     },
 }
