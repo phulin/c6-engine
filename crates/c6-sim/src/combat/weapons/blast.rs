@@ -34,7 +34,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         .buildings
         .iter_ones()
         .map(|i| &rules.buildings[i])
-        .filter(|b| here(b.district))
+        .filter(|b| here(b.district) && c.building_plot(b.kind).is_none_or(|p| p == d.plot))
         .map(|b| b.kind)
         .collect();
     let removed = |item| match item {

@@ -360,6 +360,7 @@ pub(super) fn unit_strength_q8(
         unit: Some(unit_id),
         plot: Some(unit_plot),
         target_unit_kind: Some(unit.kind),
+        production: None,
         great_person: None,
         combat: Some(CombatEvalFacts {
             observer,

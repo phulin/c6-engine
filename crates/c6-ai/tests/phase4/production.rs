@@ -316,3 +316,6 @@ fn project_collection_order_and_prerequisites_survive_internal_id_order() {
 
 #[path = "production/minor_stock.rs"]
 mod minor_stock;
+
+#[path = "production/building_sites.rs"]
+mod building_sites;

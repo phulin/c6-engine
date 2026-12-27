@@ -185,6 +185,7 @@ pub struct BuildingDef {
     pub person_points: Vec<(GreatPersonClass, u8)>,
     pub air_slots: u8,
     pub government_tier: u8,
+    pub gold_purchase: bool,
     pub unique: bool,
     pub worship: bool,
     #[serde(default)]

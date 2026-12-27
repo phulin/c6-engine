@@ -233,7 +233,7 @@ pub fn gold_purchase_cost_hundredths(
         ProductionItem::District { kind, plot } => {
             super::super::purchases::gold_district_cost(rules, state, city_id, kind, plot)
         }
-        ProductionItem::Building(b) if rules.buildings.get(b.index())?.worship => None,
+        ProductionItem::Building(b) if !rules.buildings.get(b.index())?.gold_purchase => None,
         ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. }
             if rules.units.get(k.index()).is_none_or(|d| {
                 d.flags.spy
@@ -241,12 +241,6 @@ pub fn gold_purchase_cost_hundredths(
                     || (d.domain == Domain::Air
                         && !crate::combat::air::can_train_aircraft(rules, state, city_id))
             }) =>
-        {
-            None
-        }
-        ProductionItem::Building(k)
-            if rules.buildings.get(k.index())?.blocks_coastal_flooding
-                || rules.building(k).outer_defense_hp > 0 =>
         {
             None
         }

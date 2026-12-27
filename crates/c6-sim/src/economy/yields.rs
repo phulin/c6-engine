@@ -488,13 +488,32 @@ pub(crate) fn opening_yields(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
 ) -> OpeningYields {
-    opening_for_workers(batch, city_id, None)
+    opening_for_workers(batch, city_id, None, None)
+}
+
+/// GetProductionYield selects the requested item's production kind, even
+/// when that item is not at the front of the live queue.
+pub fn production_yield(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    item: c6_state::ProductionItem,
+) -> i32 {
+    opening_for_workers(
+        &mut modifiers::YieldBatch::new(rules, state),
+        city,
+        None,
+        Some(item),
+    )
+    .yields
+    .production
 }
 
 pub(super) fn opening_for_workers(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
     workers: Option<&[PlotId]>,
+    item: Option<c6_state::ProductionItem>,
 ) -> OpeningYields {
     let (rules, state) = batch.snapshot();
     let Some(city) = state.cities().get(city_id) else {
@@ -716,7 +735,8 @@ pub(super) fn opening_for_workers(
             );
     }
 
-    let (envoys, kilwa) = batch.envoy_yields(city);
+    let (envoys, kilwa) =
+        batch.envoy_yields(city, item.or_else(|| city.active_order().map(|o| o.item)));
     let production = y.production;
     y += envoys;
     let extra = modifiers::sum_yields(

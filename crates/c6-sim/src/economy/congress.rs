@@ -37,12 +37,15 @@ pub(super) fn banned(r: &CompiledRules, s: &GameState, id: PlayerId, b: Building
                 == Some(false))
 }
 
+pub(super) fn plant_percent(s: &GameState, b: BuildingKind) -> i64 {
+    100 * i64::from(s.congress().outcome(Target::PowerPlant(b)) == Some(false))
+}
+
 pub(super) fn production_percent(r: &CompiledRules, s: &GameState, item: ProductionItem) -> i64 {
     let c = s.congress();
     match item {
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
-            100 * i64::from(c.outcome(Target::PowerPlant(b)) == Some(false))
-                + 100 * i64::from(c.outcome(Target::District(r.building(b).district)) == Some(true))
+            100 * i64::from(c.outcome(Target::District(r.building(b).district)) == Some(true))
         }
         ProductionItem::Project(k) => match c.outcome(Target::Project(k)) {
             Some(true) => 100,

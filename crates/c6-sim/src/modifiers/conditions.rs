@@ -501,14 +501,19 @@ pub fn predicate_matches(
         Predicate::ProducingBuildingIn(_)
         | Predicate::ProducingWeaponProject
         | Predicate::ProducingWalls
+        | Predicate::ProducingFloodBarrier
         | Predicate::WonderEraAtMost(_)
         | Predicate::ProducingDistrict(_)
         | Predicate::ProducingNearRiver
         | Predicate::WonderEraBetween(_, _) => ctx
-            .city
-            .and_then(|id| state.cities().get(id))
-            .and_then(|c| c.active_order())
-            .and_then(|order| match order.item {
+            .production
+            .or_else(|| {
+                ctx.city
+                    .and_then(|id| state.cities().get(id))
+                    .and_then(|c| c.active_order())
+                    .map(|o| o.item)
+            })
+            .and_then(|order| match order {
                 // Repairs use the same building and zoning multipliers.
                 c6_state::ProductionItem::RepairDistrict(id) => {
                     state
@@ -543,6 +548,9 @@ pub fn predicate_matches(
                 }
                 (Predicate::ProducingWeaponProject, c6_state::ProductionItem::Project(k)) => {
                     rules.project(k).weapon.is_some()
+                }
+                (Predicate::ProducingFloodBarrier, c6_state::ProductionItem::Building(k)) => {
+                    rules.building(k).blocks_coastal_flooding
                 }
                 (Predicate::ProducingWalls, c6_state::ProductionItem::Building(k)) => {
                     rules.building(k).outer_defense_hp > 0

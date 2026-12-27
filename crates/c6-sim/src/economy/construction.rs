@@ -13,6 +13,7 @@ mod cost;
 use c6_state::{GameState, ProductionItem, ProductionOrder, StandingOrder, Unit, WorldMut};
 pub use cost::*;
 
+pub(super) mod buildings;
 mod training;
 pub use training::trainable_unit_type;
 
@@ -43,43 +44,16 @@ pub(super) fn check_item(
     let city = state.cities().get(city_id).ok_or("unknown city")?;
     let player = state.players().get(city.owner).ok_or("unknown owner")?;
 
-    if let ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) = item
-        && b.index() < rules.buildings.len()
-        && super::congress::banned(rules, state, player.id, b)
-    {
-        return Err("building banned by Congress");
-    }
     let leader = rules.leader(player.leader);
     let has_building = |b| {
         city.has_operating_building(b)
             || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
-    };
-    let district_available = |def: &c6_rules::BuildingDef| {
-        city.districts.iter().any(|&id| {
-            state.districts().get(id).is_some_and(|d| {
-                (d.kind == def.district
-                    || leader.is_some_and(|l| l.district(def.district) == d.kind))
-                    && d.completed
-                    && !d.pillaged
-                    && state.fallout(d.plot) == 0
-                    && !state.board().is_flooded(d.plot)
-                    && !super::wonder_sites::occupied(rules, state, city.owner, d.plot)
-            })
-        })
-    };
-    let prerequisites_met = |def: &c6_rules::BuildingDef| {
-        def.prereq_building.is_none_or(|b| {
-            has_building(b) || def.alternative_prereqs.iter().any(|&k| has_building(k))
-        })
     };
     match item {
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. }
             if kind.index() >= rules.units.len() =>
         {
             Err("unknown unit")
-        }
-        ProductionItem::Building(kind) if kind.index() >= rules.buildings.len() => {
-            Err("unknown building")
         }
         ProductionItem::District { kind, .. } if kind.index() >= rules.districts.len() => {
             Err("unknown district")
@@ -107,115 +81,17 @@ pub(super) fn check_item(
             }
             Ok(())
         }
-        ProductionItem::RepairBuilding(kind) => {
-            let def = rules
-                .buildings
-                .get(kind.index())
-                .ok_or("unknown building")?;
-            if !city.pillaged_buildings.contains(kind.index()) {
-                return Err("building is not pillaged");
-            }
-            if !district_available(def) {
-                return Err("repair district first");
-            }
-            if !prerequisites_met(def) {
-                return Err("repair prerequisite first");
-            }
-            Ok(())
-        }
+        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => buildings::check(
+            rules,
+            state,
+            city,
+            player,
+            kind,
+            matches!(item, ProductionItem::RepairBuilding(_)),
+            has_building,
+        ),
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
             training::check(rules, state, city, player, item, check, has_building)
-        }
-        ProductionItem::Building(kind) => {
-            let def = rules.building(kind);
-            if def.requires_adjacent_river && !state.board().has_any_river(city.plot) {
-                return Err("city must be adjacent to a river");
-            }
-            if def.defense > 0 && super::defenses::urban(rules, state, city) > 0 {
-                return Err("urban defenses replace walls");
-            }
-            if def
-                .prereq_building
-                .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
-                && super::defenses::damage(state, city) > 0
-            {
-                return Err("damaged outer defenses");
-            }
-            if def.blocks_coastal_flooding
-                && !city.territory.iter().any(|&p| {
-                    state.board().lowland(p).is_some()
-                        && !state.board().is_submerged(p)
-                        && state.board().city_owner(p) == Some(city_id)
-                })
-            {
-                return Err("no remaining coastal lowland");
-            }
-            if def.government_tier
-                > rules
-                    .governments
-                    .get(player.government.index())
-                    .map_or(0, |g| g.tier)
-            {
-                return Err("higher government tier required");
-            }
-            if leader.is_some_and(|l| l.building(kind) != kind) {
-                return Err("replaced by civilization unique");
-            }
-            if def.unique && !player.unique_buildings.contains(kind.index()) {
-                return Err("unique building unavailable");
-            }
-            if def.excludes.iter().any(|&other| {
-                city.has_building(other)
-                    || leader.is_some_and(|l| city.has_building(l.building(other)))
-            }) {
-                return Err("mutually exclusive building");
-            }
-            if def.worship {
-                let worship = city
-                    .majority_religion()
-                    .and_then(|id| state.religions().get(id))
-                    .and_then(|rel| rel.worship)
-                    .and_then(|id| rules.belief(id).worship_building);
-                if worship != Some(kind)
-                    || city
-                        .buildings
-                        .iter_ones()
-                        .any(|i| rules.buildings[i].worship)
-                {
-                    return Err("worship building unavailable for this religion");
-                }
-            }
-            if def.palace || def.cost <= 0 {
-                return Err("building cannot be constructed");
-            }
-            if def.plant.is_some()
-                && city
-                    .buildings
-                    .iter_ones()
-                    .any(|i| rules.buildings[i].plant.is_some())
-            {
-                return Err("city already has a power plant");
-            }
-            if city.has_building(kind) {
-                return Err("building already constructed");
-            }
-            if let Some(t) = def.prereq_tech
-                && !player.has_tech(t)
-            {
-                return Err("missing prerequisite technology");
-            }
-            if let Some(c) = def.prereq_civic
-                && !player.has_civic(c)
-            {
-                return Err("missing prerequisite civic");
-            }
-            if !prerequisites_met(def) {
-                return Err("missing prerequisite building");
-            }
-            if !district_available(def) {
-                return Err("missing required district");
-            }
-            Ok(())
         }
         ProductionItem::District { kind, plot } => {
             if plot.index() >= state.board().plot_count() {
@@ -348,6 +224,7 @@ pub(crate) fn create_building(
     city: CityId,
     kind: c6_core::BuildingKind,
 ) {
+    let changed = buildings::place(rules, world, city, kind);
     let c = world.state().cities().get(city).unwrap();
     let owner = c.owner;
     let d = rules.building(kind);
@@ -369,6 +246,9 @@ pub(crate) fn create_building(
         crate::progression::credit_culture(rules, world, owner, cost * 10);
     }
     world.add_city_building(city, kind);
+    if changed {
+        queue::activate_front(rules, world, city);
+    }
     let bdef = rules.building(kind);
     if bdef.outer_defense_hp > 0 {
         world.edit_city(city, |c| {

@@ -23,6 +23,8 @@ pub struct EvalContext {
     pub work: Option<c6_rules::WorkKind>,
     /// Optional target unit class/era when evaluating production or combat.
     pub target_unit_kind: Option<c6_core::UnitKind>,
+    /// Forecasts may evaluate a different item from the one in the queue.
+    pub production: Option<c6_state::ProductionItem>,
     pub combat: Option<CombatEvalFacts>,
     pub great_person: Option<c6_rules::GreatPersonClass>,
 }
@@ -60,6 +62,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            production: None,
             combat: None,
             great_person: None,
         }
@@ -77,6 +80,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            production: None,
             combat: None,
             great_person: None,
         }
@@ -94,6 +98,7 @@ impl EvalContext {
             adjacency: 0,
             work: None,
             target_unit_kind: None,
+            production: None,
             combat: None,
             great_person: None,
         }
@@ -563,6 +568,7 @@ impl<'a> YieldBatch<'a> {
     pub(crate) fn envoy_yields(
         &mut self,
         c: &c6_state::City,
+        order: Option<c6_state::ProductionItem>,
     ) -> (c6_core::Yields, c6_core::Yields) {
         if self
             .envoys
@@ -574,7 +580,7 @@ impl<'a> YieldBatch<'a> {
                 crate::economy::envoys::Schedule::new(self.rules, self.state, c.owner),
             ));
         }
-        self.envoys.as_ref().unwrap().1.yields(self.rules, c)
+        self.envoys.as_ref().unwrap().1.yields(self.rules, c, order)
     }
 
     pub fn snapshot(&self) -> (&'a CompiledRules, &'a GameState) {

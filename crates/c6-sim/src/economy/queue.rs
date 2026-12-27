@@ -222,7 +222,11 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
         resume_front(w, city, order);
         if matches!(
             order.item,
-            ProductionItem::Unit(_) | ProductionItem::Formation { .. } | ProductionItem::Project(_)
+            ProductionItem::Unit(_)
+                | ProductionItem::Formation { .. }
+                | ProductionItem::Project(_)
+                | ProductionItem::Building(_)
+                | ProductionItem::RepairBuilding(_)
         ) {
             if super::construction::check_item(
                 rules,
@@ -234,6 +238,10 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
             .is_ok()
                 && super::stockpile::reserve_unit_front(rules, w, city)
             {
+                if let ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) = order.item
+                {
+                    super::construction::buildings::place(rules, w, city, k);
+                }
                 return;
             }
             if let Some(front) = w

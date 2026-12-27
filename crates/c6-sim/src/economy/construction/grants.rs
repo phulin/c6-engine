@@ -177,6 +177,17 @@ fn grant_at_origin(
             &ctx,
         )
         .max(0) as u8
+    } else if def.flags.engineer {
+        let mut ctx = EvalContext::for_city(owner, city_id);
+        ctx.target_unit_kind = Some(kind);
+        modifiers::sum_i32(
+            rules,
+            world.state(),
+            TargetKind::City,
+            Channel::BuilderCharges,
+            &ctx,
+        )
+        .max(0) as u8
     } else if def.flags.can_spread_religion || def.flags.requires_inquisition {
         let mut ctx = EvalContext::for_city(owner, city_id);
         ctx.target_unit_kind = Some(kind);

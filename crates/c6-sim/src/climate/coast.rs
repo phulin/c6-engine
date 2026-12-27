@@ -169,7 +169,18 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     let linked = |kind| d.kind == kind || def.replaces == Some(kind);
     let owner = w.state().cities().get(d.city).unwrap().owner;
     abort_missions(r, w, d.city, id);
-    for building in r.buildings.iter().filter(|b| linked(b.district)) {
+    let city = w.state().cities().get(d.city).unwrap();
+    let mut affected = c6_core::BitMask128::default();
+    for b in &r.buildings {
+        if linked(b.district) && city.building_plot(b.kind).is_none_or(|p| p == d.plot) {
+            affected.insert(b.kind.index());
+        }
+    }
+    for building in r
+        .buildings
+        .iter()
+        .filter(|b| affected.contains(b.kind.index()))
+    {
         if w.state()
             .cities()
             .get(d.city)
@@ -188,7 +199,7 @@ fn destroy_district(r: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         ProductionItem::District { plot, .. } => plot != d.plot,
         ProductionItem::RepairDistrict(site) => site != id,
         ProductionItem::Building(b) | ProductionItem::RepairBuilding(b) => {
-            !linked(r.building(b).district)
+            !affected.contains(b.index())
         }
         _ => true,
     };

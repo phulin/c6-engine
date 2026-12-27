@@ -53,11 +53,16 @@ impl Schedule {
     }
 
     /// Return base yield (hundredths) and additive yield percentage points.
-    pub(crate) fn yields(&self, r: &CompiledRules, c: &City) -> (Yields, Yields) {
+    pub(crate) fn yields(
+        &self,
+        r: &CompiledRules,
+        c: &City,
+        order: Option<ProductionItem>,
+    ) -> (Yields, Yields) {
         let Some(capital) = self.capital else {
             return (Yields::ZERO, Yields::ZERO);
         };
-        let production = match c.active_order().map(|o| o.item) {
+        let production = match order {
             Some(ProductionItem::Unit(_) | ProductionItem::Formation { .. }) => Some(Militaristic),
             Some(
                 ProductionItem::District { .. }

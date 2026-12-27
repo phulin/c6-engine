@@ -389,6 +389,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 replaces: None,
                 work_slots, collection, person_points: building_points($key),
                 air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
+                gold_purchase: !$worship && $walls == 0 && $district!="government" && !matches!($key,"palace"|"flood_barrier"),
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,
                     "gov_citystates" | "gov_spies" | "gov_faith" | "queens_bibliotheque" => 2,

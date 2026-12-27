@@ -173,6 +173,8 @@ fn transfer_with_identity(
         c.power_supplied = 0;
         c.queue.clear();
         c.suspended.clear();
+        c.building_plots
+            .retain(|(k, _)| c.buildings.contains(k.index()));
         c.overflow_fraction = 0;
         c.production_overflow = 0;
         c.production_salvage = 0;

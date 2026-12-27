@@ -331,7 +331,7 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
     if worked.len() < pop && !slots.is_empty() {
         let available = pop - worked.len();
         let food =
-            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), id, Some(&worked))
+            super::yields::opening_for_workers(&mut YieldBatch::new(r, s), id, Some(&worked), None)
                 .yields
                 .food;
         let needed = ((i32::from(c.population) * 200 - food) / 100).max(0);

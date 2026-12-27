@@ -196,7 +196,18 @@ pub(crate) fn populate(
                 PerReligion(crate::ReligionMetric::ForeignCities, science),
             ),
         ],
+        C::Hungary => vec![
+            city(RiverCrossingBuildingProductionPercent, Always, 50),
+            city(RiverCrossingDistrictProductionPercent, Always, 50),
+        ],
         C::England => vec![
+            city(
+                BuildingProductionPercent,
+                ProducingBuildingIn(D::IndustrialZone),
+                20,
+            ),
+            city(UnitProductionPercent, UnitType(ids.military_engineer), 100),
+            city(BuilderCharges, UnitType(ids.military_engineer), 2),
             effect(City, YieldFlat, CityPowered, PoweredBuildingBonus(4)),
             city(PoweredRegionalProduction, Always, 4),
             effect(
@@ -254,6 +265,12 @@ pub(crate) fn populate(
         )],
         C::Sumeria => vec![player(LevyDiscount, 50)],
         C::Netherlands => vec![
+            city(DistrictProductionPercent, ProducingDistrict(D::Dam), 50),
+            city(BuildingProductionPercent, ProducingFloodBarrier, 50),
+            ModifierDef::flag(
+                crate::RuleFlag::DistrictCultureBombOwned,
+                DistrictRole(D::Harbor),
+            ),
             river(D::Campus, science + science),
             river(D::IndustrialZone, production + production),
             river(D::TheaterSquare, culture + culture),
@@ -322,7 +339,7 @@ pub(crate) fn populate(
             ),
             plot(Improvement(ids.mine), Y::whole(0, -1, 4, 0, 0, 0)),
             city(UnitProductionPercent, Always, -30),
-            city(BuildingProductionPercent, Always, -30),
+            city(NonWonderProductionPercent, Always, -30),
         ],
         C::Ottomans => vec![
             player(ConquestPopulationPercent, 100),

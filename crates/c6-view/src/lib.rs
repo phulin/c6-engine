@@ -843,7 +843,7 @@ impl<'a> PlayerView<'a> {
             .cities()
             .get(city)
             .filter(|c| c.owner == self.actor)?;
-        if item.unit().is_some() {
+        if item.unit().is_some() || matches!(item, ProductionItem::Building(_)) {
             economy::can_produce(self.rules, self.state, city, item).ok()?;
         }
         economy::gold_purchase_cost_hundredths(self.rules, self.state, city, item)

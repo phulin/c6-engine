@@ -1,0 +1,174 @@
+//! Ordinary buildings acquire a host plot on first activation, separately
+//! from their progress account. Completion, suspension and repairs keep it.
+use super::{CityId, CompiledRules, GameState, PlotId, ProductionItem, WorldMut};
+use c6_core::BuildingKind;
+use c6_state::{City, Player};
+
+fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<PlotId> {
+    let site = c.building_plot(k);
+    let required = r.building(k).district;
+    c.districts
+        .iter()
+        .filter_map(|&id| s.districts().get(id))
+        .find(|d| {
+            d.completed
+                && site.is_none_or(|p| p == d.plot)
+                && (d.kind == required || r.district(d.kind).replaces == Some(required))
+        })
+        .map(|d| d.plot)
+}
+
+pub(super) fn check(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    kind: BuildingKind,
+    repair: bool,
+    has_building: impl Fn(c6_core::BuildingKind) -> bool,
+) -> Result<(), &'static str> {
+    let def = rules
+        .buildings
+        .get(kind.index())
+        .ok_or("unknown building")?;
+    let leader = rules.leader(player.leader);
+    if super::super::congress::banned(rules, state, player.id, kind) {
+        return Err("building banned by Congress");
+    }
+    if def.palace || def.cost <= 0 {
+        return Err("building cannot be constructed");
+    }
+    if leader.is_some_and(|l| l.building(kind) != kind) {
+        return Err("replaced by civilization unique");
+    }
+    if def.unique && !player.unique_buildings.contains(kind.index()) {
+        return Err("unique building unavailable");
+    }
+    if def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
+        return Err("missing prerequisite technology");
+    }
+    if def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
+        return Err("missing prerequisite civic");
+    }
+    if def
+        .prereq_building
+        .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
+        && super::super::defenses::damage(state, city) > 0
+    {
+        return Err("damaged outer defenses");
+    }
+    let plot = host(rules, state, city, kind).ok_or("missing required district")?;
+    if state
+        .board()
+        .district(plot)
+        .and_then(|id| state.districts().get(id))
+        .is_none_or(|d| d.pillaged)
+        || state.fallout(plot) > 0
+        || state.board().is_flooded(plot)
+        || super::super::wonder_sites::occupied(rules, state, city.owner, plot)
+    {
+        return Err("required district unavailable");
+    }
+    if def.prereq_building.is_some_and(|b| {
+        !has_building(b) && !def.alternative_prereqs.iter().copied().any(has_building)
+    }) {
+        return Err("missing prerequisite building");
+    }
+    // CanConstruct exits here on an existing, repairable building. A
+    // changed religion or lower government tier cannot prevent repair.
+    if repair {
+        return city
+            .pillaged_buildings
+            .contains(kind.index())
+            .then_some(())
+            .ok_or("building is not pillaged");
+    }
+    if city.has_building(kind) {
+        return Err("building already constructed");
+    }
+    let city_id = city.id;
+    if def.requires_adjacent_river && !state.board().has_any_river(city.plot) {
+        return Err("city must be adjacent to a river");
+    }
+    if def.defense > 0 && super::super::defenses::urban(rules, state, city) > 0 {
+        return Err("urban defenses replace walls");
+    }
+    if def.blocks_coastal_flooding
+        && !city.territory.iter().any(|&p| {
+            state.board().lowland(p).is_some()
+                && !state.board().is_submerged(p)
+                && state.board().city_owner(p) == Some(city_id)
+        })
+    {
+        return Err("no remaining coastal lowland");
+    }
+    if def.government_tier
+        > rules
+            .governments
+            .get(player.government.index())
+            .map_or(0, |g| g.tier)
+    {
+        return Err("higher government tier required");
+    }
+    if def.excludes.iter().any(|&other| {
+        city.has_building(other) || leader.is_some_and(|l| city.has_building(l.building(other)))
+    }) {
+        return Err("mutually exclusive building");
+    }
+    if def.worship {
+        let worship = city
+            .majority_religion()
+            .and_then(|id| state.religions().get(id))
+            .and_then(|rel| rel.worship)
+            .and_then(|id| rules.belief(id).worship_building);
+        if worship != Some(kind)
+            || city
+                .buildings
+                .iter_ones()
+                .any(|i| rules.buildings[i].worship)
+        {
+            return Err("worship building unavailable for this religion");
+        }
+    }
+
+    Ok(())
+}
+
+/// PreCreateBuilding removes any mutually exclusive construction already
+/// started at the same location. An unplaced future order is not a site.
+pub(in crate::economy) fn place(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    kind: BuildingKind,
+) -> bool {
+    let s = w.state();
+    let Some(c) = s.cities().get(id) else {
+        return false;
+    };
+    if c.building_plot(kind).is_some() {
+        return false;
+    }
+    let Some(plot) = host(r, s, c, kind) else {
+        return false;
+    };
+    let def = r.building(kind);
+    let old = c.building_plots.iter().find_map(|&(other, site)| {
+        let b = r.building(other);
+        (site == plot
+            && !c.has_building(other)
+            && (def.excludes.contains(&b.replaces.unwrap_or(other))
+                || def.excludes.contains(&other)
+                || (def.worship && b.worship)))
+            .then_some(other)
+    });
+    w.edit_city(id, |c| {
+        if let Some(other) = old {
+            c.building_plots.retain(|&(k, _)| k != other);
+        }
+        c.building_plots.push((kind, plot));
+    });
+    old.is_some_and(|other| {
+        super::queue::retain_orders(w, id, |o| o.item != ProductionItem::Building(other))
+    })
+}

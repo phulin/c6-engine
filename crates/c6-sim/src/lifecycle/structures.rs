@@ -176,8 +176,16 @@ pub(super) fn transfer(
         if replacement == Some(kind) {
             continue;
         }
+        let plot = w
+            .state()
+            .cities()
+            .get(city)
+            .and_then(|c| c.building_plot(kind));
         w.remove_city_building(city, kind);
         if let Some(replacement) = replacement {
+            if let Some(plot) = plot {
+                w.edit_city(city, |c| c.building_plots.push((replacement, plot)));
+            }
             w.add_city_building(city, replacement);
         }
         if w.state()

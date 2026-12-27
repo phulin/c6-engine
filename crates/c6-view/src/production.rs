@@ -429,7 +429,7 @@ impl<'a> PlayerView<'a> {
             self.state,
             c,
             item,
-            self.city_yields(city).production,
+            economy::production_yield(self.rules, self.state, city, item),
         )
     }
 
@@ -447,7 +447,7 @@ impl<'a> PlayerView<'a> {
             self.state,
             c,
             item,
-            self.city_yields(city).production,
+            economy::production_yield(self.rules, self.state, city, item),
             percent,
         )
     }

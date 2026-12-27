@@ -91,6 +91,7 @@ impl WorldMut<'_> {
             return;
         };
         if city.buildings.remove(kind.index()) {
+            city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {
@@ -160,6 +161,7 @@ impl WorldMut<'_> {
         }
         if let Some(c) = self.state.cities.get_mut(d.city) {
             c.districts.retain(|&did| did != id);
+            c.building_plots.retain(|&(_, plot)| plot != d.plot);
             self.deltas.push(Delta::DistrictChanged {
                 id,
                 city: d.city,

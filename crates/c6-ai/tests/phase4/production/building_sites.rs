@@ -1,0 +1,281 @@
+use super::*;
+use c6_core::{BuildingKind, Direction, DistrictKind};
+use c6_rules::{CityState, CityStateCategory, Leader};
+use c6_state::ProductionItem::{RepairBuilding, RepairDistrict};
+
+fn building(key: &str) -> BuildingKind {
+    stock_rules()
+        .0
+        .buildings
+        .iter()
+        .find(|b| b.key == key)
+        .unwrap()
+        .kind
+}
+
+fn district(w: &mut WorldMut<'_>, city: CityId, kind: DistrictKind, x: u32) {
+    let (r, _) = stock_rules();
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        w,
+        &rt,
+        city,
+        District {
+            kind,
+            plot: plot(x),
+        },
+    );
+}
+
+fn trained(w: &mut WorldMut<'_>, buildings: &[BuildingKind]) {
+    let mut p = w.player_mut(A).unwrap();
+    for &k in buildings {
+        let b = stock_rules().0.building(k);
+        if let Some(t) = b.prereq_tech {
+            p.insert_tech(t);
+        }
+        if let Some(c) = b.prereq_civic {
+            p.insert_civic(c);
+        }
+    }
+}
+
+#[test]
+fn pearl_of_the_danube_uses_the_shared_river_edge_and_remembers_an_unfunded_site() {
+    let (r, i) = stock_rules();
+    for (edge, expected) in [(Direction::East, 150), (Direction::West, 100)] {
+        let (mut sim, city) = setup(|w, city| {
+            w.set_river(plot(2), edge);
+            w.player_mut(A).unwrap().set_leader(Some(Leader::Matthias));
+            trained(w, &[i.library]);
+            district(w, city, i.campus, 3);
+        });
+        let item = Building(i.library);
+        let turns = |s: &Simulator| {
+            economy::production_turns(
+                r,
+                s.state(),
+                s.state().cities().get(city).unwrap(),
+                item,
+                1000,
+            )
+        };
+        assert_eq!(turns(&sim), Some(9));
+        set(&mut sim, city, item);
+        assert_eq!(
+            sim.state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .building_plot(i.library),
+            Some(plot(3))
+        );
+        set(&mut sim, city, Train(i.scout));
+        credit(&mut sim, city, 100);
+        assert_eq!(
+            turns(&sim),
+            Some(if edge == Direction::East { 6 } else { 9 })
+        );
+        set(&mut sim, city, item);
+        credit(&mut sim, city, 100);
+        assert_eq!(work(&sim, city), (expected, 0));
+        // Complete with no unmodified overflow so the next repair starts from zero.
+        assert_eq!(credit(&mut sim, city, 9000 - expected), Some(item));
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .pillage_building(city, i.library);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        set(&mut sim, city, RepairBuilding(i.library));
+        credit(&mut sim, city, 100);
+        assert_eq!(work(&sim, city), (expected, 0));
+    }
+}
+
+#[test]
+fn river_district_and_dutch_dam_repairs_use_their_own_zoning_plot() {
+    let r = stock_rules().0;
+    for (leader, role, expected) in [
+        (Leader::Matthias, c6_rules::DistrictRole::Campus, 150),
+        (Leader::Wilhelmina, c6_rules::DistrictRole::Dam, 150),
+        (Leader::Wilhelmina, c6_rules::DistrictRole::Campus, 100),
+    ] {
+        let kind = r
+            .districts
+            .iter()
+            .find(|d| d.role == role && !d.unique)
+            .unwrap()
+            .kind;
+        let (mut sim, city) = setup(|w, city| {
+            w.set_river(plot(2), Direction::East);
+            w.player_mut(A).unwrap().set_leader(Some(leader));
+            district(w, city, kind, 3);
+            let id = w.state().board().district(plot(3)).unwrap();
+            w.edit_district(id, |d| d.pillaged = true);
+        });
+        let id = sim.state().board().district(plot(3)).unwrap();
+        set(&mut sim, city, RepairDistrict(id));
+        credit(&mut sim, city, 100);
+        assert_eq!(work(&sim, city), (expected, 0));
+    }
+}
+
+#[test]
+fn dutch_harbor_claims_neighboring_land_and_the_barrier_is_faster_but_never_buyable() {
+    let (_, i) = stock_rules();
+    let barrier = building("flood_barrier");
+    let (mut sim, city) = setup(|w, city| {
+        w.player_mut(A)
+            .unwrap()
+            .set_leader(Some(Leader::Wilhelmina));
+        w.set_terrain(plot(3), Terrain::Coast, false);
+        w.set_lowland(plot(1), c6_state::climate::Lowland::OneMeter);
+        trained(w, &[barrier]);
+        assert_eq!(w.state().board().owner(plot(4)), None);
+        district(w, city, i.harbor, 3);
+        assert_eq!(w.state().board().owner(plot(4)), Some(A));
+    });
+    let item = Building(barrier);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .gold_purchase_cost(city, item),
+        None
+    );
+    set(&mut sim, city, item);
+    credit(&mut sim, city, 100);
+    assert_eq!(work(&sim, city), (150, 0));
+}
+
+#[test]
+fn english_industrial_building_and_military_engineer_bonuses_apply_to_both_leaders() {
+    let (_, i) = stock_rules();
+    let workshop = building("workshop");
+    let armory = building("armory");
+    for leader in [Leader::Victoria, Leader::EleanorEngland] {
+        let (mut sim, city) = setup(|w, city| {
+            w.player_mut(A).unwrap().set_leader(Some(leader));
+            trained(w, &[workshop, armory]);
+            district(w, city, i.industrial_zone, 3);
+            district(w, city, i.encampment, 1);
+            w.add_city_building(city, armory);
+        });
+        set(&mut sim, city, Building(workshop));
+        credit(&mut sim, city, 100);
+        assert_eq!(work(&sim, city), (119, 59));
+        let item = Train(i.military_engineer);
+        set(&mut sim, city, item);
+        assert_eq!(credit(&mut sim, city, 8500), Some(item));
+        let engineer = sim
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == i.military_engineer)
+            .unwrap()
+            .1;
+        assert_eq!(engineer.charges, 4);
+    }
+}
+
+#[test]
+fn government_plaza_buildings_are_production_only() {
+    let (r, _) = stock_rules();
+    let hall = building("gov_wide");
+    let (sim, city) = setup(|w, city| {
+        district(w, city, r.building(hall).district, 3);
+        let mut p = w.player_mut(A).unwrap();
+        p.set_government(r.governments.iter().find(|g| g.tier == 1).unwrap().kind);
+        p.set_gold(100000);
+    });
+    let item = Building(hall);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(v.production_cost(city, item).is_some());
+    assert_eq!(v.gold_purchase_cost(city, item), None);
+    assert!(
+        sim.validate(A, &Command::City(CityOrder::PurchaseGold { city, item }))
+            .is_err()
+    );
+}
+
+#[test]
+fn exclusive_building_replaces_placed_work_but_unplaced_tail_waits_for_validation() {
+    let (_, i) = stock_rules();
+    let stable = building("stable");
+    for purchase in [false, true] {
+        let (mut sim, city) = setup(|w, city| {
+            district(w, city, i.encampment, 3);
+            trained(w, &[i.barracks, stable]);
+            w.player_mut(A).unwrap().set_gold(100000);
+        });
+        set(&mut sim, city, Building(i.barracks));
+        credit(&mut sim, city, 100);
+        let item = Building(stable);
+        if purchase {
+            sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
+                .unwrap();
+        } else {
+            set(&mut sim, city, item);
+            for next in [Building(i.barracks), Train(i.scout)] {
+                sim.execute(
+                    A,
+                    Command::City(CityOrder::QueueProduction { city, item: next }),
+                )
+                .unwrap();
+            }
+            assert_eq!(sim.state().cities().get(city).unwrap().queue.len(), 3);
+            assert_eq!(credit(&mut sim, city, 12000), Some(item));
+        }
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(c.building_plot(i.barracks), None);
+        assert!(c.suspended.is_empty());
+        assert!(c.has_building(stable));
+        assert_eq!(
+            c.active_order().map(|o| o.item),
+            (!purchase).then_some(Train(i.scout))
+        );
+    }
+}
+
+#[test]
+fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_training() {
+    let (r, i) = stock_rules();
+    let (mut sim, city) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            let city = found(w, A, 2);
+            found(w, B, 10);
+            found(w, C, 18);
+            w.player_mut(C).unwrap().set_city_state(
+                CityState::ALL
+                    .into_iter()
+                    .find(|s| s.category() == CityStateCategory::Industrial),
+            );
+            w.add_envoys(A, C, 1);
+            district(w, city, i.encampment, 3);
+            trained(w, &[i.barracks]);
+            w.player_mut(A).unwrap().active_policies_mut().push(
+                r.policies
+                    .iter()
+                    .find(|p| p.key == "veterancy")
+                    .unwrap()
+                    .kind,
+            );
+            city
+        },
+    );
+    set(&mut sim, city, Train(i.scout));
+    let item = Building(i.barracks);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    let forecast = v.production_turns(city, item);
+    let yield_at_start = economy::production_yield(r, sim.state(), city, item);
+    assert!(yield_at_start > v.city_yields(city).production);
+    assert_eq!(
+        economy::production_turns(r, sim.state(), v.own_city(city).unwrap(), item, 1000),
+        Some(7)
+    );
+    set(&mut sim, city, item);
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(yield_at_start, v.city_yields(city).production);
+    assert_eq!(forecast, v.production_turns(city, item));
+}

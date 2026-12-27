@@ -41,17 +41,51 @@ pub(super) fn award_points(
     }
 }
 
+/// The production bonus for a specific building also applies to a
+/// conversion project that creates it. District-wide bonuses do not.
+fn building_factor(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    kind: c6_core::BuildingKind,
+) -> i64 {
+    let mut ctx = EvalContext::for_city(city.owner, city.id);
+    ctx.production = Some(ProductionItem::Building(kind));
+    ONE + i64::from(modifiers::production_bonus_q8(
+        rules,
+        state,
+        Channel::BuildingProductionPercent,
+        &ctx,
+    )) + ONE * super::congress::plant_percent(state, kind) / 100
+}
+
 fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: ProductionItem) -> i64 {
     let mut ctx = EvalContext::for_city(city.owner, city.id);
+    ctx.production = Some(item);
+    ctx.target_unit_kind = item.unit();
+    let factor =
+        |channel| ONE + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx));
     let mut scale = ONE;
     let channel = match item {
-        ProductionItem::Unit(k) | ProductionItem::Formation { kind: k, .. } => {
-            ctx.target_unit_kind = Some(k);
+        ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
             Channel::UnitProductionPercent
         }
-        ProductionItem::Building(_) | ProductionItem::RepairBuilding(_) => {
-            Channel::BuildingProductionPercent
+        // Across-river, non-wonder, individual building, and district-wide
+        // bonuses each multiply (and truncate) in sequence.
+        ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
+            let river = city
+                .building_plot(k)
+                .filter(|&p| state.board().crosses_river(city.plot, p))
+                .map_or(ONE, |_| {
+                    factor(Channel::RiverCrossingBuildingProductionPercent).max(ONE)
+                });
+            let scale = river * factor(Channel::NonWonderProductionPercent) / ONE
+                * building_factor(rules, state, city, k)
+                / ONE;
+            return (scale * (100 + super::congress::production_percent(rules, state, item)) / 100)
+                .max(0);
         }
+
         ProductionItem::District { .. } | ProductionItem::RepairDistrict(_) => {
             Channel::DistrictProductionPercent
         }
@@ -71,9 +105,17 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
             Channel::ProjectProductionPercent
         }
     };
-    scale = (scale + i64::from(modifiers::production_bonus_q8(rules, state, channel, &ctx))).max(0);
+    scale = (scale + factor(channel) - ONE).max(0);
     scale = scale * (100 + super::congress::production_percent(rules, state, item)) / 100;
-    if let ProductionItem::Wonder { plot, .. } | ProductionItem::District { plot, .. } = item {
+    let district_plot = match item {
+        ProductionItem::District { plot, .. } => Some(plot),
+        ProductionItem::RepairDistrict(id) => state.districts().get(id).map(|d| d.plot),
+        _ => None,
+    };
+    if let Some(plot) = match item {
+        ProductionItem::Wonder { plot, .. } => Some(plot),
+        _ => district_plot,
+    } {
         let b = state.board();
         for site in b
             .geometry()
@@ -85,12 +127,15 @@ fn multiplier(rules: &CompiledRules, state: &GameState, city: &City, item: Produ
             scale = scale * (ONE + i64::from(site.construction_percent) * ONE / 100) / ONE;
         }
     }
+    if district_plot.is_some_and(|p| state.board().crosses_river(city.plot, p)) {
+        scale = scale * factor(Channel::RiverCrossingDistrictProductionPercent).max(ONE) / ONE;
+    }
     // BuildQueue::GetProjectProductionMultiplier multiplies a conversion
     // project's own Q8 bonus by the resulting building's multiplier.
     if let ProductionItem::Project(k) = item
         && let Some(c6_rules::PlantProject::Convert { create, .. }) = rules.project(k).plant
     {
-        scale = scale * multiplier(rules, state, city, ProductionItem::Building(create)) / ONE;
+        scale = scale * building_factor(rules, state, city, create) / ONE;
     }
     scale
 }

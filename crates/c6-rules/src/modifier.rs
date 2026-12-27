@@ -242,6 +242,9 @@ pub enum Channel {
     InternationalTradeYieldPercent,
     TradeWaterRange,
     TradeCapacityOnMeeting,
+    RiverCrossingBuildingProductionPercent,
+    RiverCrossingDistrictProductionPercent,
+    NonWonderProductionPercent,
 }
 }
 
@@ -253,6 +256,9 @@ impl Channel {
             YieldPercent
             | UnitProductionPercent
             | BuildingProductionPercent
+            | RiverCrossingBuildingProductionPercent
+            | RiverCrossingDistrictProductionPercent
+            | NonWonderProductionPercent
             | DistrictProductionPercent
             | WonderProductionPercent
             | FormationDiscount

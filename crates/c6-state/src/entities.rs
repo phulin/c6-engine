@@ -743,6 +743,9 @@ pub struct City {
     pub pillaged_buildings: BitMask128,
     /// Current world era at construction or repair. Ancient is implicit.
     pub building_eras: Vec<(BuildingKind, Era)>,
+    /// A construction site exists as soon as a building reaches the front,
+    /// even before investment, and remains its location after completion.
+    pub building_plots: Vec<(BuildingKind, PlotId)>,
     pub queue: Vec<ProductionOrder>,
     /// Off-queue work for items without a physical construction site.
     #[serde(default)]
@@ -788,6 +791,12 @@ impl City {
     }
 
     #[inline]
+    pub fn building_plot(&self, kind: BuildingKind) -> Option<PlotId> {
+        self.building_plots
+            .iter()
+            .find_map(|&(k, p)| (kind == k).then_some(p))
+    }
+
     pub fn has_building(&self, kind: BuildingKind) -> bool {
         self.buildings.contains(kind.index())
     }
