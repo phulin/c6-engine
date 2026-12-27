@@ -89,6 +89,12 @@ impl PlayerView<'_> {
     pub fn observed_trading_post(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())
+        }) || self.player.trading_post_reports.iter().any(|&(id, plot)| {
+            city == id
+                && !self.is_visible(plot)
+                && self
+                    .remembered_plot(plot)
+                    .is_some_and(|m| m.district_city == Some(id))
         })
     }
 
@@ -143,8 +149,8 @@ impl PlayerView<'_> {
 }
 
 impl PlayerView<'_> {
-    /// Market Economy can only value improved resources observed at the
-    /// destination of a route from this city. Never inspect a hidden deposit.
+    /// Market Economy counts plots, including duplicate and unimproved
+    /// deposits. Only count those currently visible to the observer.
     pub fn visible_route_resources(
         &self,
         origin: CityId,
@@ -158,7 +164,7 @@ impl PlayerView<'_> {
                     return None;
                 }
                 let city = self.state.cities().get(route.destination)?;
-                let mut types = c6_core::BitMask64::EMPTY;
+                let mut deposits = 0;
                 for &plot in &city.territory {
                     if !self.is_visible(plot)
                         || self.distance(plot, city.plot) > economy::CITY_WORK_RADIUS
@@ -166,15 +172,14 @@ impl PlayerView<'_> {
                         continue;
                     }
                     if let Some(m) = self.remembered_plot(plot)
-                        && m.improvement.is_some()
-                        && !m.improvement_pillaged
+                        && self.state.board().city_owner(plot) == Some(route.destination)
                         && m.resource.is_some()
                         && self.rules.resource(m.resource).class == class
                     {
-                        types.insert(m.resource.index());
+                        deposits += 1;
                     }
                 }
-                Some(types.count() as i32)
+                Some(deposits)
             })
     }
 

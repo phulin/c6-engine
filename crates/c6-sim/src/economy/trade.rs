@@ -26,6 +26,10 @@ pub(crate) fn establish_post(
         return;
     }
     let owner = c.owner;
+    let plot = c.plot;
+    if let Some(mut p) = w.player_mut(actor) {
+        p.trading_post_reports_mut().push((city, plot));
+    }
     w.edit_city(city, |c| {
         c.trading_posts.insert(actor.index());
     });
@@ -93,7 +97,7 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
 }
 
 pub(crate) use income::city_income;
-pub use income::{city_trade_route_yields, route_yields};
+pub use income::{RouteYieldsQ8, city_trade_route_yields, route_yields};
 
 fn active_post(state: &GameState, city: &c6_state::City, actor: PlayerId) -> bool {
     city.trading_posts.contains(actor.index()) && !state.is_at_war(actor, city.owner)
@@ -287,10 +291,7 @@ pub(crate) fn plunder_gold(
     {
         let sent = income::origin_yields(rules, state, origin, destination, &route.path);
         let received = income::destination_yields(rules, state, origin, destination, true);
-        let yields = sent.units + received.units;
-        let other =
-            yields.food + yields.production + yields.science + yields.culture + yields.faith;
-        let value_q8 = sent.gold_q8 + received.gold_q8 + 2 * other * 256 / 100;
+        let value_q8 = sent.plunder_value() + received.plunder_value();
         // Halve the adjusted base duration with integer division.
         let turns = state.game_speed().adjust(20) / 2;
         gold = gold.max(value_q8 * turns / 256);

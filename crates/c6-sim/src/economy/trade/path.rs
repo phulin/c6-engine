@@ -291,9 +291,18 @@ impl<'a> Search<'a> {
         if let Some(posts) = self.posts
             && !city.is_some_and(|c| self.player.visible.contains(c.plot.index()))
         {
-            return posts.iter().any(|&plot| {
-                super::remembered_post(self.rules, self.state, self.player, plot) == Some(id)
-            });
+            return self
+                .player
+                .trading_post_reports
+                .iter()
+                .any(|&(city, plot)| {
+                    city == id
+                        && super::remembered_post(self.rules, self.state, self.player, plot)
+                            == Some(id)
+                })
+                || posts.iter().any(|&plot| {
+                    super::remembered_post(self.rules, self.state, self.player, plot) == Some(id)
+                });
         }
         city.is_some_and(|c| super::active_post(self.state, c, self.player.id))
     }

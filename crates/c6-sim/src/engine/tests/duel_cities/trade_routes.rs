@@ -390,3 +390,244 @@ fn flooded_road_keeps_damage_at_equal_tier_but_an_upgrade_replaces_it() {
         assert_eq!(sim.state().board().route(low), expected);
     }
 }
+
+fn policy(w: &mut WorldMut<'_>, owner: PlayerId, key: &str) {
+    let k = stock_rules()
+        .0
+        .policies
+        .iter()
+        .find(|p| p.key == key)
+        .unwrap()
+        .kind;
+    w.player_mut(owner).unwrap().active_policies_mut().push(k);
+}
+
+#[test]
+fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
+    use crate::{CityOrder, ProgressionOrder};
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let minor = PlayerId::new(2);
+    let origin = capital(&s, ROME);
+    let dest = capital(&s, minor);
+    let target = s.cities().get(dest).unwrap().plot;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(ROME, minor);
+    visibility::survey_world(r, &mut w, ROME);
+    w.player_mut(ROME).unwrap().set_trade_capacity(1);
+    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(37), None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, dest);
+    let initial = sim.state().turn();
+    let path = sim.state().trade_itinerary(origin, dest).unwrap().to_vec();
+    let duration = sim
+        .state()
+        .trade_routes()
+        .iter()
+        .next()
+        .unwrap()
+        .1
+        .turns_remaining
+        + 1;
+    assert!(duration > 20);
+    for owner in [ROME, CHINA] {
+        let city = capital(sim.state(), owner);
+        sim.execute(
+            owner,
+            Command::City(CityOrder::SetProduction {
+                city,
+                item: ProductionItem::Unit(ids.scout),
+            }),
+        )
+        .unwrap();
+        sim.execute(
+            owner,
+            Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery }),
+        )
+        .unwrap();
+        sim.execute(owner, Command::EndTurn).unwrap();
+    }
+    let mut restored = checkpoint(sim.state());
+    for _ in 0..8 {
+        let actor = sim.state().active_player();
+        assert_eq!(
+            sim.execute(actor, Command::EndTurn).unwrap().events,
+            restored.execute(actor, Command::EndTurn).unwrap().events
+        );
+        assert_eq!(sim.state(), restored.state());
+    }
+    assert_eq!(sim.state().units().get(trader).unwrap().plot, path[3]);
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), origin).gold,
+        300
+    );
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    for step in 4..=duration {
+        w.set_turn(initial + u32::from(step) - 1);
+        trade::settle_routes(r, &mut w, ROME);
+        let player = w.state().players().get(ROME).unwrap();
+        assert!(!player.visible.contains(target.index()));
+        assert_eq!(
+            player.trading_post_reports.contains(&(dest, target)),
+            step == duration
+        );
+    }
+    let restored = checkpoint(w.state());
+    let s = restored.state();
+    assert!(s.trade_routes().is_empty());
+    assert_eq!(trade::city_trade_route_yields(r, s, origin), Yields::ZERO);
+    let offer = trade::offer(r, s, origin, dest, &[]).unwrap();
+    assert_eq!(offer.dispatched.gold, 400);
+    assert_eq!(offer.dispatched, trade::route_yields(r, s, origin, dest));
+}
+
+#[test]
+fn roman_post_and_half_domestic_yields_survive_growth_and_training() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    survey(&mut w, (32..=37).map(row));
+    let origin = found(&mut w, ROME, 32);
+    let dest = capital(w.state(), ROME);
+    let trader = spawn_unit(r, &mut w, ROME, ids.trader, row(32), None);
+    w.player_mut(ROME).unwrap().set_trade_capacity(1);
+    policy(&mut w, ROME, "letters_of_marque");
+    policy(&mut w, ROME, "collectivization");
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = checkpoint(w.state());
+    let offer = trade::offer(r, sim.state(), origin, dest, &[]).unwrap();
+    assert_eq!(offer.dispatched_q8.food, 640);
+    assert_eq!(offer.dispatched_q8.production, 384);
+    assert_eq!(offer.dispatched_q8.gold, 128);
+    assert_eq!(offer.received, Yields::ZERO);
+    send(&mut sim, trader, dest);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    economy::queue::place_order(
+        r,
+        &mut w,
+        origin,
+        ProductionOrder {
+            item: ProductionItem::Unit(ids.scout),
+            cost: r.unit(ids.scout).cost * 100,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    let growth = economy::growth_forecast(r, w.state(), origin).unwrap();
+    let opening =
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), origin);
+    assert_eq!(opening.food_q8 % 256, 128);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::settle_city_activation(r, &mut w, &rt, origin);
+    let city = w.state().cities().get(origin).unwrap();
+    let order = city.active_order().unwrap();
+    assert_eq!(
+        i64::from(order.progress) * 64 + i64::from(order.fraction),
+        opening.production_q8 * 25
+    );
+    assert_eq!(
+        i64::from(city.food_stored) * 64 + i64::from(city.food_fraction),
+        growth.change_q8 * 25
+    );
+}
+
+#[test]
+fn hidden_port_reprices_sender_cards_and_alliance_without_refreshing_the_receiver() {
+    let (mut s, origin, port, _, trader) = crossing();
+    let r = stock_rules().0;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    unlock(&mut w);
+    policy(&mut w, CHINA, "letters_of_marque");
+    w.update_player_sight(ROME, |p, _, _| {
+        p.visible.insert(row(10).index());
+    });
+    let market = trade::ForeignMarket::observe(r, w.state(), origin, port).unwrap();
+    w.update_player_sight(ROME, |p, _, _| {
+        p.visible.remove(row(10).index());
+    });
+    policy(&mut w, ROME, "wisselbanken");
+    policy(&mut w, ROME, "letters_of_marque");
+    policy(&mut w, ROME, "trade_confederation");
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        terms: Terms {
+            alliance: Some(Alliance::Research),
+            ..Default::default()
+        },
+        active: true,
+        expires: 30,
+    });
+    let offer = market.offer(r, w.state(), ROME, &[]).unwrap();
+    assert_eq!(offer.forecast.science, 50);
+    assert_eq!(offer.dispatched_q8.science, 384);
+    assert_eq!(offer.dispatched_q8.culture, 128);
+    assert_eq!(offer.received, Yields::whole(1, 1, 0, 1, 0, 0));
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, port);
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), origin),
+        offer.dispatched
+    );
+    assert_eq!(
+        trade::city_trade_route_yields(r, sim.state(), port),
+        offer.received
+    );
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(CHINA).unwrap().active_policies_mut().clear();
+    assert_eq!(
+        market.offer(r, w.state(), ROME, &[]).unwrap().received,
+        offer.received
+    );
+    assert_eq!(
+        trade::city_trade_route_yields(r, w.state(), port),
+        offer.received + offer.received
+    );
+    w.remove_deal(0);
+    let revised = market.offer(r, w.state(), ROME, &[]).unwrap();
+    assert_eq!(revised.received, Yields::ZERO);
+    assert_eq!(revised.dispatched_q8.science, 128);
+    assert_eq!(
+        revised.dispatched,
+        trade::city_trade_route_yields(r, w.state(), origin)
+    );
+}
+
+#[test]
+fn incoming_connection_and_visiting_rights_stack_once_for_online_communities() {
+    use crate::progression::culture::trade_tourism_q8;
+    let (mut s, _, port, _, trader) = crossing();
+    let r = stock_rules().0;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    unlock(&mut w);
+    let city = capital(w.state(), CHINA);
+    super::tourism::writer(&mut w, city);
+    let mut sim = checkpoint(w.state());
+    send(&mut sim, trader, port);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    // Qin receives the route, and the Great Work supplies two tourism.
+    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [640]);
+    w.set_open_borders(CHINA, ROME, true);
+    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [640]);
+    w.set_open_borders(ROME, CHINA, true);
+    assert_eq!(trade_tourism_q8(r, w.state(), CHINA), [768]);
+    policy(&mut w, CHINA, "online_communities");
+    assert_eq!(
+        trade_tourism_q8(r, checkpoint(w.state()).state(), CHINA),
+        [1024]
+    );
+    trade::cancel_routes_between(&mut w, ROME, CHINA);
+    assert!(trade_tourism_q8(r, w.state(), CHINA).is_empty());
+}

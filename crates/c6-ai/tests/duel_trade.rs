@@ -1,0 +1,138 @@
+//! No staged unlocks, exploration or economic grants. Qin's starting
+//! Warrior heads east, toward Bologna. Both majors pursue Foreign Trade.
+use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
+use c6_core::{PlayerId, Rng};
+use c6_rules::{CityState, Leader};
+use c6_sim::{
+    CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder,
+    economy::trade,
+};
+use c6_state::{PlayerKind, ProductionItem};
+use c6_view::PlayerView;
+
+const QIN: PlayerId = PlayerId::new(1);
+
+fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+    let i = v.stock_ids();
+    if let Some((settler, _)) = v
+        .owned_units()
+        .find(|(id, u)| u.kind == i.settler && v.can_found_city(*id))
+    {
+        return Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        });
+    }
+    if v.actor() == QIN {
+        if let Some((trader, destination)) = v.owned_units().find_map(|(id, u)| {
+            if u.kind != i.trader {
+                return None;
+            }
+            v.legal_trade_destinations(id)
+                .first()
+                .map(|&dest| (id, dest))
+        }) {
+            return Command::Unit(UnitOrder::EstablishTradeRoute {
+                trader,
+                destination,
+            });
+        }
+        if !v
+            .iter_known_players()
+            .any(|(id, _, _)| v.city_state(id) == Some(CityState::Bologna))
+            && let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
+            && let Some(to) = v
+                .iter_legal_step_moves(unit)
+                .find(|p| p.index() == u.plot.index() + 1)
+        {
+            return Command::Movement(MovementOrder::MoveUnit { unit, to });
+        }
+    }
+    match v.iter_obligations().next() {
+        Some(Obligation::ChooseCivic) if v.available_civics().contains(&i.c_foreign_trade) => {
+            Command::Progression(ProgressionOrder::ChooseCivic {
+                civic: i.c_foreign_trade,
+            })
+        }
+        Some(Obligation::ChooseProduction(city)) => {
+            let item = [
+                ProductionItem::Unit(i.trader),
+                ProductionItem::Building(i.monument),
+                ProductionItem::Unit(i.warrior),
+            ]
+            .into_iter()
+            .find(|&item| v.production_cost(city, item).is_some())
+            .unwrap();
+            Command::City(CityOrder::SetProduction { city, item })
+        }
+        Some(_) => HeuristicPolicy::new().choose_command(v, rng),
+        None => Command::EndTurn,
+    }
+}
+
+#[test]
+fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut rng = sim.state().rng().policy;
+    let mut npc = NpcDriver::new();
+    let mut start = None;
+    for _ in 0..5000 {
+        let actor = sim.state().active_player();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        assert!(v.turn() < 95, "Qin route stalled at {start:?}");
+        if actor == QIN
+            && let Some((turn, destination, duration)) = start
+        {
+            let elapsed = v.turn() - turn;
+            if elapsed == duration {
+                assert!(v.observed_trading_post(destination));
+                assert!(
+                    sim.state()
+                        .trade_routes()
+                        .iter()
+                        .all(|(_, route)| route.owner != QIN)
+                );
+                return;
+            }
+            assert!(!v.observed_trading_post(destination));
+            let income = trade::city_trade_route_yields(v.rules(), sim.state(), v.player().capital);
+            assert!(income.gold >= 300);
+        }
+        let cmd = if v.player().kind == PlayerKind::Major {
+            orders(&v, &mut rng)
+        } else {
+            npc.choose_command(&v, &mut rng)
+        };
+        let dispatch =
+            matches!(cmd, Command::Unit(UnitOrder::EstablishTradeRoute { .. })) && actor == QIN;
+        sim.execute(actor, cmd).unwrap();
+        if dispatch {
+            let s = sim.state();
+            let route = s
+                .trade_routes()
+                .iter()
+                .find(|(_, r)| r.owner == QIN)
+                .unwrap()
+                .1;
+            let target = s.cities().get(route.destination).unwrap();
+            assert_eq!(
+                s.players().get(target.owner).unwrap().city_state,
+                Some(CityState::Bologna)
+            );
+            assert!(route.turns_remaining >= 20);
+            start = Some((
+                s.turn(),
+                route.destination,
+                u32::from(route.turns_remaining),
+            ));
+            let saved = bincode::serialize(s).unwrap();
+            let restored = bincode::deserialize(&saved).unwrap();
+            assert_eq!(s, &restored);
+            sim = Simulator::from_snapshot(restored);
+        }
+    }
+    panic!("trade route did not complete");
+}

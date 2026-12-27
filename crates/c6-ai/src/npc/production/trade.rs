@@ -88,8 +88,11 @@ impl Connections {
                 continue;
             };
             let domestic = dest.owner == v.actor();
+            let normalized = |q: c6_sim::economy::trade::RouteYieldsQ8| {
+                q.food + q.production + q.gold / 2 + q.science + q.culture + q.faith
+            };
             let incoming = if domestic {
-                value::normalize(offer.received)
+                normalized(offer.received_q8)
             } else {
                 0
             };
@@ -100,13 +103,8 @@ impl Connections {
             };
             let q = Quote {
                 destination: dest,
-                base: value::normalize(offer.forecast) + incoming,
-                rank: (value::normalize(c6_core::Yields {
-                    gold: 0,
-                    ..offer.dispatched
-                }) + offer.dispatched_gold_q8 / 2
-                    + incoming)
-                    * factor,
+                base: normalized(offer.forecast_q8) + incoming,
+                rank: (normalized(offer.dispatched_q8) + incoming) * factor,
                 corridor: offer.corridor,
             };
             if let Some(old) = existing {
@@ -152,7 +150,10 @@ impl Trade {
         self.posts
             .retain(|p| self.known.contains(p) && !v.is_visible(p.plot));
         for center in &self.known {
-            if center.owner != v.actor() && v.observed_trading_post(center.city) {
+            if center.owner != v.actor()
+                && !self.posts.contains(center)
+                && v.observed_trading_post(center.city)
+            {
                 self.posts.push(*center);
             }
         }

@@ -5,6 +5,11 @@ pub fn predicate_matches(
     ctx: &EvalContext,
     pred: &Predicate,
 ) -> bool {
+    // Remembered trade quotes have a known partner but no live plot.
+    let partner = || {
+        ctx.plot
+            .map_or(ctx.foreign_player, |p| state.board().owner(p))
+    };
     match pred {
         Predicate::Retired(k) => state
             .players()
@@ -276,9 +281,7 @@ pub fn predicate_matches(
                     }),
             )
             .is_some_and(|(c, p)| state.board().continent(p) == state.board().continent(c.plot)),
-        Predicate::AlliedRoute | Predicate::SuzerainRoute | Predicate::CityStateRoute => ctx
-            .plot
-            .and_then(|p| state.board().owner(p))
+        Predicate::AlliedRoute | Predicate::SuzerainRoute | Predicate::CityStateRoute => partner()
             .is_some_and(|other| {
                 other != ctx.player
                     && match pred {
@@ -297,9 +300,7 @@ pub fn predicate_matches(
                             .is_some_and(|p| p.kind == PlayerKind::CityState),
                     }
             }),
-        Predicate::DominantOverPlotOwner => ctx
-            .plot
-            .and_then(|plot| state.board().owner(plot))
+        Predicate::DominantOverPlotOwner => partner()
             .zip(state.players().get(ctx.player))
             .is_some_and(|(target, p)| {
                 target != ctx.player && p.tourism.dominant_over.contains(target.index())
@@ -308,10 +309,7 @@ pub fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| c.incoming_trade_bonuses >= *level),
-        Predicate::InternationalRoute => ctx
-            .plot
-            .and_then(|p| state.board().owner(p))
-            .is_some_and(|other| other != ctx.player),
+        Predicate::InternationalRoute => partner().is_some_and(|other| other != ctx.player),
         Predicate::CityOnCoast => ctx
             .city
             .and_then(|c| state.cities().get(c))
@@ -386,12 +384,9 @@ pub fn predicate_matches(
                 && matches!(r.target,c6_state::congress::Target::GreatPeople(class)
                 if ctx.great_person == Some(class))
         }),
-        Predicate::Alliance(kind) => ctx
-            .plot
-            .and_then(|plot| state.board().owner(plot))
-            .is_some_and(|other| {
-                state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)
-            }),
+        Predicate::Alliance(kind) => partner().is_some_and(|other| {
+            state.diplomacy().get(ctx.player, other).alliance_kind == Some(*kind)
+        }),
         Predicate::MilitaryAllianceProduction => ctx.target_unit_kind.is_some_and(|kind| {
             rules.unit(kind).formation != c6_rules::FormationClass::Civilian
                 && state

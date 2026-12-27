@@ -29,6 +29,9 @@ pub struct Offer {
     pub forecast: c6_core::Yields,
     pub dispatched: c6_core::Yields,
     pub dispatched_gold_q8: i32,
+    pub forecast_q8: RouteYieldsQ8,
+    pub dispatched_q8: RouteYieldsQ8,
+    pub received_q8: RouteYieldsQ8,
     pub received: c6_core::Yields,
     pub connected_by_road: bool,
 }
@@ -42,7 +45,7 @@ pub struct ForeignMarket {
     destination: CityId,
     plot: PlotId,
     terms: income::Potential,
-    received: c6_core::Yields,
+    received: income::Receipt,
 }
 
 impl ForeignMarket {
@@ -64,8 +67,12 @@ impl ForeignMarket {
             origin,
             destination,
             plot: dest.plot,
-            terms: income::potential(rules, state, orig, dest),
-            received: income::destination_yields(rules, state, orig, dest, false).units,
+            terms: {
+                let mut terms = income::potential(rules, state, orig, dest);
+                terms.split_sender(rules, state, orig, dest.owner);
+                terms
+            },
+            received: income::Receipt::observe(rules, state, orig, dest, false),
         })
     }
 
@@ -96,7 +103,10 @@ impl ForeignMarket {
         {
             return None;
         }
-        self.price(rules, state, posts, prior, true)
+        let mut quote = *self;
+        let orig = state.cities().get(self.origin)?;
+        quote.terms.reprice(rules, state, orig, self.received.owner);
+        quote.price(rules, state, posts, prior, true)
     }
 
     fn price(
@@ -150,11 +160,18 @@ impl ForeignMarket {
         let sent = self
             .terms
             .origin(rules, state, orig, international, &path, Some(posts));
+        let forecast = self.terms.forecast(rules, state, orig, international);
+        let received = self
+            .received
+            .price(rules, state, orig, self.terms.route_bonus);
         Some(Offer {
-            forecast: self.terms.forecast(rules, state, orig, international),
-            dispatched: sent.units,
-            dispatched_gold_q8: sent.gold_q8,
-            received: self.received,
+            forecast: forecast.hundredths(),
+            forecast_q8: forecast,
+            dispatched: sent.hundredths(),
+            dispatched_q8: sent,
+            dispatched_gold_q8: sent.gold,
+            received: received.hundredths(),
+            received_q8: received,
             connected_by_road,
             corridor: established.then_some(ObservedItinerary {
                 actor: orig.owner,
@@ -229,7 +246,7 @@ pub fn offer_with_history(
         destination,
         plot: dest.plot,
         terms: income::potential(rules, state, orig, dest),
-        received: income::destination_yields(rules, state, orig, dest, false).units,
+        received: income::Receipt::observe(rules, state, orig, dest, false),
     };
     market.price(rules, state, posts, prior, international)
 }

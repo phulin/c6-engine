@@ -49,7 +49,7 @@ fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -> Work {
     work
 }
 
-fn writer(w: &mut WorldMut<'_>, city: CityId) -> Work {
+pub(super) fn writer(w: &mut WorldMut<'_>, city: CityId) -> Work {
     let plot = w.state().cities().get(city).unwrap().plot;
     let person = individuals()
         .find(|(_, p)| p.class == GreatPersonClass::Writer)
