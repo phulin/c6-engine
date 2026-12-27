@@ -340,12 +340,7 @@ impl Simulator {
                 for city in reopened {
                     economy::reassign_citizens(&self.rules, &mut world, city);
                 }
-                diplomacy::deals::settle_with_rules(
-                    &self.rules,
-                    self.stock_ids,
-                    &mut world,
-                    events,
-                );
+                diplomacy::deals::start_round(&self.rules, self.stock_ids, &mut world, events);
             }
             crate::climate::advance(
                 &self.rules,
@@ -628,9 +623,6 @@ impl Simulator {
                 diplomacy::levy::settle_with_rules(&self.rules, &mut world);
                 diplomacy::statements::settle(&mut world, actor, events);
                 diplomacy::weariness::settle(&mut world, actor);
-                crate::climate::reset_consumption(&mut world, actor);
-                economy::collect_strategic_resources(&self.rules, &mut world, actor);
-                economy::power::settle(&self.rules, &mut world, actor);
             }
             let mut cities = std::mem::take(&mut self.runtime.scratch.opening);
             self.opening_income(actor, &mut cities, events);
@@ -646,7 +638,10 @@ impl Simulator {
                     &mut world,
                     actor,
                 );
+                crate::climate::reset_consumption(&mut world, actor);
+                economy::collect_strategic_resources(&self.rules, &mut world, actor);
                 economy::allocate_luxuries(&self.rules, &mut world, actor);
+                economy::power::military_upkeep(&self.rules, &mut world, actor);
             }
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
@@ -711,6 +706,12 @@ impl Simulator {
                     self.runtime.sync_spatial(&self.state, &mut self.deltas);
                 }
             }
+            // XP2 dispatches plants after production and ownership transfers.
+            economy::power::dispatch(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
             self.runtime.scratch.opening = cities;
             if player_kind == PlayerKind::FreeCities {
                 lifecycle::free_cities::activate(

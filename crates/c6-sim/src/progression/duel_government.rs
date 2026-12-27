@@ -115,10 +115,7 @@ fn theology_retires_god_king_after_tax_before_faith_and_keeps_swap_history() {
     let opening = economy::treasury::budget(r, i, w.state(), QIN, |_, _| {});
     let (sim, _) = activate_qin(s);
     let p = sim.state().players().get(QIN).unwrap();
-    assert_eq!(
-        p.gold,
-        gold + i64::from(opening.total.gold) - opening.maintenance
-    );
+    assert_eq!(p.gold, gold + opening.gold.net());
     assert_eq!(p.active_policies, [i.discipline]);
     let after = economy::treasury::budget(r, i, sim.state(), QIN, |_, _| {});
     assert!(after.total.faith < opening.total.faith);
@@ -301,4 +298,26 @@ fn leaving_a_dark_age_keeps_monasticism_through_culture_only() {
     assert!(!p.has_policy(card) && !p.policy_unlocked_this_turn);
     assert_eq!(p.last_policy_change, Some(60));
     assert!(economy::treasury::research_yields(r, i, sim.state(), QIN).culture > rate);
+}
+
+#[test]
+fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = settle_qin(&mut w);
+    let center = w.state().cities().get(city).unwrap().plot;
+    w.set_resource(center, i.iron);
+    let mut p = w.player_mut(QIN).unwrap();
+    p.set_current_tech(r.resource(i.iron).reveal_tech);
+    p.set_science_overflow(100_000);
+    let p = w.state().players().get(QIN).unwrap();
+    assert_eq!(
+        economy::stockpile::accumulation(r, w.state(), p)[i.iron.index()],
+        0
+    );
+    let (sim, _) = activate_qin(s);
+    let p = sim.state().players().get(QIN).unwrap();
+    assert_eq!(p.strategic_amount(i.iron), r.resource(i.iron).extraction);
 }

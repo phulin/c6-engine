@@ -13,15 +13,14 @@ fn reduction(deficit: i32, demand: i32) -> u8 {
     ((percent * 256 / 100) * 20 / 256) as u8
 }
 
-fn military_upkeep(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    actor: PlayerId,
-    held: &[i32; 64],
-) {
+pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
+    if player.kind != c6_state::PlayerKind::Major {
+        return;
+    }
+    let held = super::stockpile::reserved(player);
     let count = player.units.len();
     let mut needs_update = false;
     let mut demand = [0i32; 64];
@@ -188,6 +187,11 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
 }
 
 pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    military_upkeep(rules, world, actor);
+    dispatch(rules, world, actor);
+}
+
+pub(crate) fn dispatch(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
@@ -196,7 +200,6 @@ pub fn settle(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) 
     }
     let held = super::stockpile::reserved(player);
     let clear_demand = !player.power_fuel.is_empty();
-    military_upkeep(rules, world, actor, &held);
     if clear_demand && let Some(mut p) = world.player_mut(actor) {
         p.power_fuel_mut().clear();
     }

@@ -1,0 +1,280 @@
+//! Exercise the treasury through player activation, including the date sweep.
+use super::*;
+use c6_core::GovernmentKind;
+use c6_rules::{Leader, MilitaryFormation};
+use c6_state::{Anarchy, ProductionItem, ProductionOrder};
+
+fn view(sim: &Simulator, id: PlayerId) -> PlayerView<'_> {
+    PlayerView::from_simulator(sim, id).unwrap()
+}
+
+fn setup(give: Payment, request: Payment) -> Simulator {
+    let (r, i) = stock_rules();
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 16, Leader::QinShiHuang)] {
+            w.player_mut(id).unwrap().set_leader(Some(leader));
+            let city = found(w, id, x);
+            w.edit_city(city, |c| {
+                c.queue.push(ProductionOrder {
+                    item: ProductionItem::Unit(i.warrior),
+                    cost: 100_000,
+                    progress: 0,
+                    fraction: 0,
+                })
+            });
+            let mut p = w.player_mut(id).unwrap();
+            p.set_current_tech(Some(i.rocketry));
+            p.set_current_civic(Some(r.civics.last().unwrap().kind));
+            p.set_gold(10000);
+        }
+        w.set_met(A, B);
+        w.player_mut(B)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((i.silk, 1));
+        w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 10;
+    });
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                give,
+                request,
+                ..Default::default()
+            },
+        }),
+    )
+    .unwrap();
+    let mut sim = switch(&sim, B);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    sim
+}
+
+fn recurring(amount: u16) -> Payment {
+    Payment {
+        gold_per_turn: amount,
+        ..Default::default()
+    }
+}
+
+fn edit(sim: &Simulator, change: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+    let mut state: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    change(&mut state.world_mut(&mut DeltaLog::new()));
+    Simulator::from_snapshot(state).with_runtime_verification(true)
+}
+
+#[test]
+fn taxes_are_independent_and_the_first_tax_on_the_end_date_precedes_expiry() {
+    let i = stock_rules().1;
+    let sim = setup(
+        Payment {
+            gold: 12,
+            ..Default::default()
+        },
+        Payment {
+            resources: vec![(i.silk, 1), (i.iron, 4)],
+            ..recurring(2)
+        },
+    );
+    assert_eq!(view(&sim, A).player().gold, 8800);
+    assert_eq!(view(&sim, B).player().gold, 11200);
+    assert_eq!(view(&sim, A).player().strategic_amount(i.iron), 4);
+    let capital = view(&sim, A).player().capital;
+    assert_eq!(
+        sim.state().cities().get(capital).unwrap().luxury_amenities,
+        1
+    );
+    let mut sim = edit(&sim, |w| w.set_turn(29));
+    for actor in [B, A, B, A] {
+        let next = if actor == B { A } else { B };
+        let player = view(&sim, next);
+        let expected = player.player().gold + player.gold_budget().net();
+        let unchanged = view(&sim, actor).player().gold;
+        let mut restored = switch(&sim, actor);
+        let report = sim.execute(actor, Command::EndTurn).unwrap();
+        restored.execute(actor, Command::EndTurn).unwrap();
+        assert!(sim.state() == restored.state());
+        assert_eq!(view(&sim, next).player().gold, expected);
+        assert_eq!(view(&sim, actor).player().gold, unchanged);
+        let expired = sim.state().turn() == 31;
+        assert_eq!(
+            report
+                .events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    GameEvent::DealChanged {
+                        status: deals::Status::Expired,
+                        ..
+                    }
+                ))
+                .count(),
+            usize::from(expired && next == A)
+        );
+        assert_eq!(
+            view(&sim, A).luxury_supply(i.silk).unwrap().imported,
+            i32::from(!expired)
+        );
+        assert_eq!(
+            sim.state().cities().get(capital).unwrap().luxury_amenities,
+            i16::from(!expired)
+        );
+        assert_eq!(view(&sim, B).player().strategic_amount(i.iron), 6);
+    }
+}
+
+#[test]
+fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
+    let sim = setup(recurring(2), recurring(2));
+    assert_eq!(view(&sim, A).iter_deals().count(), 1);
+    let mut sim = edit(&sim, |w| {
+        let mut p = w.player_mut(A).unwrap();
+        p.set_gold(0);
+        p.change_government(
+            GovernmentKind::NONE,
+            1,
+            Some(Anarchy {
+                government: stock_rules().1.chiefdom,
+                ends: 5,
+                previous: vec![],
+            }),
+        );
+    });
+    let budget = view(&sim, A).gold_budget();
+    assert_eq!(
+        (budget.income, budget.maintenance, budget.tradable()),
+        (0, 200, 0)
+    );
+    let report = sim.execute(B, Command::EndTurn).unwrap();
+    assert!(report.events.contains(&GameEvent::Bankruptcy {
+        player: A,
+        deficit: 200,
+        amenity_loss: 1
+    }));
+    assert_eq!(view(&sim, A).player().gold, 0);
+    assert_eq!(view(&sim, A).iter_deals().count(), 1);
+}
+
+#[test]
+fn insolvent_payer_does_not_cap_the_other_treasury_and_war_ends_only_recurring_items() {
+    let i = stock_rules().1;
+    let sim = setup(
+        recurring(2),
+        Payment {
+            resources: vec![(i.silk, 1), (i.iron, 4)],
+            ..Default::default()
+        },
+    );
+    let mut sim = edit(&sim, |w| {
+        w.player_mut(A).unwrap().set_gold(0);
+        for x in [4, 5] {
+            spawn(w, A, i.knight, x);
+        }
+    });
+    let due = -view(&sim, A).gold_budget().net();
+    assert!(due > 0);
+    let report = sim.execute(B, Command::EndTurn).unwrap();
+    assert!(report.events.contains(&GameEvent::Bankruptcy {
+        player: A,
+        deficit: due,
+        amenity_loss: 1
+    }));
+    let mut war = switch(&sim, A);
+    war.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
+    assert_eq!(view(&war, B).iter_deals().count(), 0);
+    assert_eq!(view(&war, B).luxury_supply(i.silk).unwrap().available(), 1);
+    assert_eq!(view(&war, A).player().strategic_amount(i.iron), 4);
+    let expected = view(&sim, B).player().gold + view(&sim, B).gold_budget().net();
+    assert_eq!(
+        view(&sim, B).gold_budget().income,
+        view(&war, B).gold_budget().income + 200
+    );
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert_eq!(view(&sim, B).player().gold, expected);
+}
+
+#[test]
+fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
+    let i = stock_rules().1;
+    let sim = setup(recurring(1), Payment::default());
+    let mut sim = edit(&sim, |w| {
+        let unit = spawn(w, A, i.archer, 4);
+        w.edit_unit(unit, |u| u.formation = MilitaryFormation::Corps);
+        let city = w.state().players().get(A).unwrap().capital;
+        w.edit_city(city, |c| c.siphoned_gold = 1);
+    });
+    let v = view(&sim, A);
+    let budget = v.gold_budget();
+    assert_eq!((budget.maintenance, budget.siphoned), (300, 100));
+    assert_eq!(v.tradable_gold_per_turn(), (budget.income / 100 - 3) as u32);
+    sim.execute(B, Command::EndTurn).unwrap();
+    assert_eq!(view(&sim, A).player().gold, 10000 + budget.net());
+}
+
+#[test]
+fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
+    let (r, i) = stock_rules();
+    let sim = setup(recurring(1), Payment::default());
+    let mut sim = edit(&sim, |w| {
+        w.player_mut(B).unwrap().strategic_stock_mut()[i.oil.index()] = 3;
+        let city = w.state().players().get(A).unwrap().capital;
+        for (kind, x) in [(i.industrial_zone, 4), (i.campus, 2)] {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind,
+                    plot: plot(x),
+                },
+            );
+        }
+        for k in [
+            i.factory,
+            i.oil_plant,
+            i.library,
+            i.university,
+            i.research_lab,
+        ] {
+            w.add_city_building(city, k);
+        }
+        spawn(w, A, i.infantry, 4);
+        let free = spawn(w, A, i.infantry, 2);
+        w.edit_unit_grants(free, |g| g.ignore_resource_maintenance = true);
+        w.set_active_player(A);
+    });
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                request: Payment {
+                    resources: vec![(i.oil, 3)],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        }),
+    )
+    .unwrap();
+    let mut sim = switch(&sim, B);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    let before = view(&sim, A);
+    assert_eq!(before.net_military_supply(i.oil), Some(-1));
+    assert_eq!(before.player().strategic_amount(i.oil), 3);
+    let rate = before.research_yields().science;
+    sim.execute(B, Command::EndTurn).unwrap();
+    let after = view(&sim, A);
+    assert_eq!(after.player().tech_progress[i.rocketry.index()], rate);
+    assert_eq!(after.player().power_fuel, [(i.oil, 2)]);
+    assert_eq!(after.player().strategic_amount(i.oil), 0);
+    assert!(after.research_yields().science > rate);
+}

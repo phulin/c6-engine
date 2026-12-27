@@ -253,6 +253,7 @@ impl<'a> PlayerView<'a> {
         let gross = *self.strategic_accumulation().get(resource.index())?;
         let demand = self
             .owned_units()
+            .filter(|(id, _)| !self.state.unit_grants(*id).ignore_resource_maintenance)
             .map(|(_, u)| self.rules.unit(u.kind))
             .filter(|d| d.prereq_resource == Some(resource))
             .map(|d| i32::from(d.resource_upkeep))

@@ -47,6 +47,10 @@ impl<'a> PlayerView<'a> {
     pub fn can_demand(&self, target: PlayerId) -> bool {
         diplomacy::deals::can_demand(self.state, self.actor, target)
     }
+    /// Current empire rates, including active deals, before any further orders.
+    pub fn gold_budget(&self) -> economy::treasury::GoldBudget {
+        economy::treasury::gold_budget(self.rules, self.stock_ids, self.state, self.actor)
+    }
     pub fn tradable_gold_per_turn(&self) -> u32 {
         economy::treasury::tradable_income(self.rules, self.stock_ids, self.state, self.actor)
     }

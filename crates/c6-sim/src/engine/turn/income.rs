@@ -37,27 +37,21 @@ impl Simulator {
             opening = budget(world.state(), cities);
         }
 
-        let losses = if opening.has_siphon {
-            economy::treasury::apply_siphon_losses(&mut world, cities)
-        } else {
-            0
-        };
+        if opening.gold.siphoned > 0 {
+            economy::treasury::apply_siphon_losses(&mut world, cities);
+        }
         let p = world.state().players().get(actor).unwrap();
         let amenities = p.bankruptcy_amenities;
-        let income = if p.anarchy.is_some() {
-            0
-        } else {
-            i64::from(opening.total.gold)
-                + diplomacy::congress::emergency::hostile::envoy_gold(world.state(), actor)
-        };
         economy::treasury::settle(
             &self.rules,
             &mut world,
             actor,
-            income - losses - opening.maintenance,
+            opening.gold.net(),
             opening.unit_disc,
             events,
         );
+
+        let expired_deals = diplomacy::deals::after_tax(&self.rules, &mut world, events);
 
         // DoCulture resets the review target, but keeps the free change flag
         // from any earlier inspiration. Anarchy ends after taxation.
@@ -66,7 +60,8 @@ impl Simulator {
             .unwrap()
             .set_government_review(GovernmentReview::None);
         let restored = progression::government::restore(&self.rules, &mut world, actor);
-        if restored
+        if expired_deals
+            || restored
             || world
                 .state()
                 .players()

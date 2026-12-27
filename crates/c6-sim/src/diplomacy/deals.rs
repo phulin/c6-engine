@@ -375,7 +375,8 @@ pub(crate) fn apply(
         let access = t.give.open_borders || t.request.open_borders;
         let payment = !t.give.resources.is_empty()
             || !t.request.resources.is_empty()
-            || t.give.gold_per_turn != t.request.gold_per_turn;
+            || t.give.gold_per_turn != 0
+            || t.request.gold_per_turn != 0;
         if t.alliance.is_some() || t.friendship {
             notify(
                 world,
@@ -434,20 +435,41 @@ pub(crate) fn apply(
     });
 }
 
-// Pay at round end, including the final round. Net opposite payments and cap at
-// available treasury so an insolvent partner cannot create money.
+/// Advance dates without activating a player. Gold is collected only by the
+/// treasury. The engine separates the boundary from the first post-tax sweep.
 pub fn settle(world: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let (rules, ids) = c6_rules::stock_rules();
-    settle_with_rules(rules, ids, world, events);
+    start_round(rules, ids, world, events);
+    after_tax(rules, world, events);
 }
 
-pub(crate) fn settle_with_rules(
+pub(crate) fn start_round(
     rules: &CompiledRules,
     ids: StockIds,
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
     super::alliances::advance(rules, ids, world);
+    expire(rules, world, events, false);
+}
+
+/// XP2's manager sweeps expired deals globally after taxation, before culture.
+/// Only the first activation on the end date sees those items in its treasury.
+pub(crate) fn after_tax(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+) -> bool {
+    expire(rules, world, events, true)
+}
+
+fn expire(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+    after_tax: bool,
+) -> bool {
+    let mut changed = false;
     for i in (0..world.state().diplomacy().deals().len()).rev() {
         let d = &world.state().diplomacy().deals()[i];
         let (from, to, expires) = (d.from, d.to, d.expires);
@@ -468,28 +490,18 @@ pub(crate) fn settle_with_rules(
             && [d.from, d.to]
                 .into_iter()
                 .all(|id| world.state().players().get(id).is_some_and(|p| p.alive));
-        if valid && d.active {
-            let net =
-                i64::from(d.terms.give.gold_per_turn) - i64::from(d.terms.request.gold_per_turn);
-            let (payer, recipient) = if net >= 0 {
-                (d.from, d.to)
-            } else {
-                (d.to, d.from)
-            };
-            let payment =
-                (net.abs() * 100).min(world.state().players().get(payer).unwrap().gold.max(0));
-            if payment > 0 {
-                *world.player_mut(payer).unwrap().gold_mut() -= payment;
-                if let Some(mut p) = world.player_mut(recipient)
-                    && p.anarchy.is_none()
-                {
-                    *p.gold_mut() += payment;
+        let due = world.state().turn() == expires && !treaty && (!d.active || after_tax);
+        if !valid || world.state().turn() > expires || due {
+            let luxury = d.active
+                && (!d.terms.give.resources.is_empty() || !d.terms.request.resources.is_empty());
+            changed |= d.active;
+            world.remove_deal(i);
+            if luxury {
+                // Resource changes reallocate amenities immediately, in time for culture.
+                for id in [from, to] {
+                    crate::economy::allocate_luxuries(rules, world, id);
                 }
             }
-        }
-        if !valid || world.state().turn() > expires || (!treaty && world.state().turn() == expires)
-        {
-            world.remove_deal(i);
             if valid {
                 for (host, guest, was_granted) in access {
                     if was_granted {
@@ -504,4 +516,5 @@ pub(crate) fn settle_with_rules(
             });
         }
     }
+    changed
 }

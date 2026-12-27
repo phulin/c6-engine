@@ -8,7 +8,7 @@ use c6_state::GameState;
 use c6_state::{Unit, WorldMut};
 
 pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
-    (rules.unit(u.kind).maintenance * u.formation.cost_percent() / 100 - discount).max(0)
+    ((rules.unit(u.kind).maintenance * u.formation.cost_percent() + 50) / 100 - discount).max(0)
 }
 
 /// Losses are charged only against whole gold produced by the affected city.
@@ -16,8 +16,7 @@ pub fn upkeep(rules: &CompiledRules, u: &Unit, discount: i32) -> i32 {
 pub(crate) fn apply_siphon_losses(
     world: &mut WorldMut<'_>,
     cities: &[(c6_core::CityId, super::OpeningYields)],
-) -> i64 {
-    let mut losses = 0i64;
+) {
     for &(id, opening) in cities {
         let Some(city) = world.state().cities().get(id) else {
             continue;
@@ -26,11 +25,9 @@ pub(crate) fn apply_siphon_losses(
             let amount = city.siphoned_gold.min(opening.yields.gold / 100);
             if amount != 0 {
                 world.edit_city(id, |c| c.siphoned_gold -= amount);
-                losses += i64::from(amount) * 100;
             }
         }
     }
-    losses
 }
 
 pub fn settle(
@@ -44,8 +41,10 @@ pub fn settle(
     let p = world.state().players().get(actor).unwrap();
     let balance = p.gold.saturating_add(net_gold);
     let deficit = balance.saturating_neg().max(0);
-    let disbands = deficit / 1000;
-    let penalty = if deficit >= 100 {
+    // AsInt floors the negative balance before comparing it with the
+    // bankruptcy lines. A debt of 9.01 gold therefore reaches the -10 line.
+    let disbands = (deficit.saturating_add(99) / 100) / 10;
+    let penalty = if deficit > 0 {
         (1 + disbands).min(i64::from(u16::MAX)) as u16
     } else {
         0
@@ -68,7 +67,7 @@ pub fn settle(
             .units
             .iter()
             .filter_map(|&id| state.units().get(id))
-            .filter(|u| upkeep(rules, u, discount) > 0)
+            .filter(|u| rules.unit(u.kind).maintenance > discount)
             .min_by_key(|u| u.promotions.count())
             .map(|u| u.id)
         else {
@@ -82,11 +81,29 @@ pub fn settle(
     }
 }
 
+/// Current rates in hundredths of gold. Siphoned gold reduces the deposit
+/// but does not reduce the negotiating table's recurring offer limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GoldBudget {
+    pub income: i64,
+    pub maintenance: i64,
+    pub siphoned: i64,
+}
+
+impl GoldBudget {
+    pub fn net(self) -> i64 {
+        self.income - self.maintenance - self.siphoned
+    }
+
+    pub fn tradable(self) -> u32 {
+        ((self.income - self.maintenance) / 100).clamp(0, i64::from(u32::MAX)) as u32
+    }
+}
+
 pub(crate) struct OpeningBudget {
     pub total: c6_core::Yields,
-    pub maintenance: i64,
+    pub gold: GoldBudget,
     pub unit_disc: i32,
-    pub has_siphon: bool,
 }
 
 /// Trade quotes and turn settlement share the same city, empire and upkeep inputs.
@@ -106,13 +123,15 @@ pub(crate) fn budget(
         &EvalContext::for_player(actor),
     );
     let mut bldg_maint = 0i32;
-    let mut has_siphon = false;
+    let mut siphoned = 0;
     for &cid in &player.cities {
         let opening = economy::opening_yields(&mut batch, cid);
         record(cid, opening);
         total += opening.yields;
         if let Some(c) = state.cities().get(cid) {
-            has_siphon |= c.siphoned_gold > 0;
+            if c.siphoned_gold > 0 {
+                siphoned += i64::from(c.siphoned_gold.min(opening.yields.gold / 100)) * 100;
+            }
             for bi in c.buildings.iter_ones() {
                 if !c.pillaged_buildings.contains(bi) {
                     let building = &rules.buildings[bi];
@@ -166,18 +185,48 @@ pub(crate) fn budget(
     );
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
+    // Each side registers its own item. Anarchy suppresses incoming yield,
+    // but leaves every outgoing obligation in maintenance.
+    let mut outgoing = 0i64;
+    let mut incoming = 0i64;
+    for d in state.diplomacy().deals().iter().filter(|d| d.active) {
+        let (pay, receive) = if d.from == actor {
+            (&d.terms.give, &d.terms.request)
+        } else if d.to == actor {
+            (&d.terms.request, &d.terms.give)
+        } else {
+            continue;
+        };
+        outgoing += i64::from(pay.gold_per_turn) * 100;
+        incoming += i64::from(receive.gold_per_turn) * 100;
+    }
     if player.anarchy.is_some() {
+        incoming = 0;
         total.gold = 0;
         total.science = 0;
         total.faith = 0;
         total.culture = 0;
+    } else {
+        incoming += diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
     }
     OpeningBudget {
         total,
         unit_disc,
-        has_siphon,
-        maintenance: i64::from(bldg_maint + unit_maint) * 100 + i64::from(weapons),
+        gold: GoldBudget {
+            income: i64::from(total.gold) + incoming,
+            maintenance: i64::from(bldg_maint + unit_maint) * 100 + i64::from(weapons) + outgoing,
+            siphoned,
+        },
     }
+}
+
+pub fn gold_budget(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &GameState,
+    actor: PlayerId,
+) -> GoldBudget {
+    budget(rules, ids, state, actor, |_, _| {}).gold
 }
 
 /// Maximum whole gold a player can offer each turn. The stock treasury counts
@@ -195,18 +244,7 @@ pub fn tradable_income(
     {
         return 0;
     }
-    let opening = budget(rules, ids, state, actor, |_, _| {});
-    let mut net = i64::from(opening.total.gold) - opening.maintenance
-        + diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
-    for d in state.diplomacy().deals().iter().filter(|d| d.active) {
-        let diff = i64::from(d.terms.give.gold_per_turn) - i64::from(d.terms.request.gold_per_turn);
-        if d.from == actor {
-            net -= 100 * diff;
-        } else if d.to == actor {
-            net += 100 * diff;
-        }
-    }
-    (net / 100).clamp(0, i64::from(u32::MAX)) as u32
+    gold_budget(rules, ids, state, actor).tradable()
 }
 
 /// The two progression rates that would be credited on activation.

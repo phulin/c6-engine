@@ -1,5 +1,7 @@
 #[path = "demands.rs"]
 mod demands;
+#[path = "duel_payments.rs"]
+mod duel_payments;
 use super::*;
 use c6_sim::DiplomacyOrder;
 use c6_sim::diplomacy::deals::{self, Order::*};
@@ -33,7 +35,7 @@ fn switch(sim: &Simulator, actor: PlayerId) -> Simulator {
 }
 
 #[test]
-fn agreements_recheck_balances_and_expire_after_thirty_payments() {
+fn agreements_recheck_balances_and_expire_without_a_second_lump_sum() {
     let (mut sim, _) = partners();
     let iron = sim.stock_ids().iron;
     let terms = Terms {
@@ -97,8 +99,8 @@ fn agreements_recheck_balances_and_expire_after_thirty_payments() {
         deals::settle(&mut w, &mut Vec::new());
         assert_eq!(w.state().diplomacy().has_open_borders(A, B), turn < 31);
     }
-    assert_eq!(s.players().get(A).unwrap().gold, 1500);
-    assert_eq!(s.players().get(B).unwrap().gold, 8500);
+    assert_eq!(s.players().get(A).unwrap().gold, 7500);
+    assert_eq!(s.players().get(B).unwrap().gold, 2500);
     assert!(s.diplomacy().deals().is_empty());
 }
 

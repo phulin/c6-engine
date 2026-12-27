@@ -20,14 +20,14 @@ fn deficits_apply_amenity_loss_and_disband_unpromoted_paid_units_first() {
     let mut w = s.world_mut(&mut log);
     let base = economy::city_net_amenities(rules, w.state(), city);
     let mut events = vec![];
-    for (net, loss) in [(-999, 1), (-1000, 2), (100, 0)] {
+    for (net, loss) in [(-900, 1), (-901, 2), (100, 0)] {
         economy::treasury::settle(rules, &mut w, A, net, 0, &mut events);
         assert_eq!(
             economy::city_net_amenities(rules, w.state(), city),
             base - loss
         );
         assert!(w.state().units().get(free).is_some() && w.state().units().get(veteran).is_some());
-        assert_eq!(w.state().units().get(rookie).is_none(), net != -999);
+        assert_eq!(w.state().units().get(rookie).is_none(), net != -900);
     }
     assert_eq!(s.players().get(A).unwrap().gold, 100);
     let mut runtime = SimRuntime::rebuild(sim.state());

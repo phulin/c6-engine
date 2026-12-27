@@ -74,9 +74,13 @@ fn mixed_terms_keep_gold_and_luxury_deadlines_separate_from_access() {
             .unwrap();
             assert_eq!(supply.imported, i32::from(t < 31));
             assert_eq!(
-                s.players().get(B).unwrap().gold,
-                i64::from((t - 1).min(30)) * 100
+                s.diplomacy()
+                    .deals()
+                    .iter()
+                    .any(|d| d.terms.give.gold_per_turn > 0),
+                t < 31
             );
+            assert_eq!(s.players().get(B).unwrap().gold, 0);
         }
         assert!(s.diplomacy().deals().is_empty());
     }
