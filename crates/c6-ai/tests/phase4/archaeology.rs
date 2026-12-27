@@ -84,7 +84,11 @@ fn purchase_dig_resume_choose_and_theme() {
             .is_none()
     );
     sim.execute(A, purchase(city)).unwrap();
-    let unit = sim.state().archaeology().assignments[0].unit;
+    let assignment = sim.state().archaeology().assignments[0];
+    let unit = assignment.unit;
+    let owner = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(owner.archaeologist_citizen(unit), Some(assignment.citizen));
+    assert!(!owner.can_name_unit(unit));
     assert_eq!(
         PlayerView::from_simulator(&sim, A)
             .unwrap()

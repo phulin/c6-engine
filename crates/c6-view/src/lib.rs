@@ -10,6 +10,7 @@ mod deals;
 mod deployment;
 pub use deployment::DeploymentRegion;
 mod intelligence;
+mod names;
 mod production;
 pub use production::ProductionForecast;
 mod trade;

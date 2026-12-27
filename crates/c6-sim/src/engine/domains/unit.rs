@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UnitOrder {
+    NameUnit {
+        unit: UnitId,
+        name: String,
+    },
     MergeUnits {
         primary: UnitId,
         reinforcement: UnitId,
@@ -69,6 +73,7 @@ pub enum UnitOrder {
 }
 
 pub(in crate::engine) enum Plan {
+    NameUnit(UnitId, String),
     Delete(UnitId),
     ActivateGreatPerson(crate::progression::great_people::actions::Activation),
     Merge(combat::formations::Merge),
@@ -101,6 +106,14 @@ impl Simulator {
         command: &UnitOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            UnitOrder::NameUnit { unit, name } => {
+                if name.is_empty()
+                    || !progression::can_name_unit(&self.rules, &self.state, actor, *unit)
+                {
+                    return Err(CommandError::Rule("cannot name this unit".into()));
+                }
+                Ok(Plan::NameUnit(*unit, name.clone()))
+            }
             UnitOrder::BuildingProduction { unit } => {
                 economy::district_charge::prepare_building(&self.rules, &self.state, actor, *unit)
                     .map(Plan::Contribution)
@@ -290,6 +303,7 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::NameUnit(unit, name) => self.name_unit(actor, unit, name),
             Plan::Delete(unit) => {
                 // A voluntary deletion grants neither salvage nor kill credit.
                 crate::lifecycle::destroy_unit(

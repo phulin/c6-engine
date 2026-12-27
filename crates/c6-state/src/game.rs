@@ -32,7 +32,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 127;
+pub const SNAPSHOT_VERSION: u32 = 128;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -200,6 +200,8 @@ pub struct GameState {
     pub(crate) units: EntityStore<UnitId, Unit>,
     pub(crate) placements: Placements,
     pub(crate) escorts: Vec<crate::world_mut::escorts::EscortGroup>,
+    /// Custom veterans only. Bands and agents carry names in their own records.
+    pub(crate) veteran_names: Vec<(UnitId, String)>,
     pub(crate) unit_grants: Vec<crate::UnitGrants>,
     pub(crate) trade_routes: EntityStore<TradeRouteId, TradeRoute>,
     /// Directed trade paths persist after expiry and failed itinerary
@@ -317,6 +319,7 @@ impl GameState {
             units: EntityStore::new(),
             placements: Placements::default(),
             escorts: Vec::new(),
+            veteran_names: Vec::new(),
             unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),
             inactive_itineraries: Vec::new(),

@@ -22,6 +22,26 @@ pub(in crate::engine) enum Plan {
 }
 
 impl Simulator {
+    pub(super) fn name_unit(&mut self, actor: PlayerId, unit: UnitId, name: String) {
+        let kind = self.state.units().get(unit).unwrap().kind;
+        let mut w = self.state.world_mut(&mut self.deltas);
+        if self.rules.unit(kind).promotion_class == c6_rules::UnitClass::RockBand {
+            w.player_mut(actor)
+                .unwrap()
+                .tourism_mut()
+                .bands
+                .push(c6_state::works::Band {
+                    unit,
+                    name,
+                    level: 1,
+                    sales: 0,
+                    played: Vec::new(),
+                });
+        } else {
+            w.name_veteran(unit, name);
+        }
+    }
+
     pub(in crate::engine) fn prepare_culture(
         &self,
         actor: PlayerId,
@@ -67,18 +87,7 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
-            Plan::NameBand(unit, name) => {
-                let mut w = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = w.player_mut(actor) {
-                    p.tourism_mut().bands.push(c6_state::works::Band {
-                        unit,
-                        name,
-                        level: 1,
-                        sales: 0,
-                        played: Vec::new(),
-                    });
-                }
-            }
+            Plan::NameBand(unit, name) => self.name_unit(actor, unit, name),
             Plan::PerformConcert(plan) => {
                 let mut w = self.state.world_mut(&mut self.deltas);
                 events.push(progression::concerts::apply(&self.rules, &mut w, plan));

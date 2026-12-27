@@ -430,6 +430,7 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
         w.edit_city(target, |c| c.hp = 1);
         let patrol = plane(w, B, i.fighter, Base::Center(qin));
         w.patrol(patrol, Some(site));
+        w.name_veteran(patrol, "Guard".into());
         let infantry = spawn_at(w, A, i.infantry, from);
         let start = strip_site(w.state(), site, 4, 12);
         let base = strip(w, A, start);
@@ -441,10 +442,13 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
         unit,
         base: Base::Center(target),
     };
+    assert_eq!(view(&sim).unit_name(patrol), Some("Guard"));
+    assert_eq!(view(&sim).city_name(target), Some("Frontier"));
     assert!(!view(&sim).can_order_aircraft(rebase(reinforcement)));
     sim.execute(A, strike(infantry, site, AttackMode::Melee))
         .unwrap();
     assert!(sim.state().units().get(patrol).is_none());
+    assert_eq!(view(&sim).unit_name(patrol), None);
     let mut replay = checkpoint(&sim);
     for game in [&mut sim, &mut replay] {
         game.execute(
@@ -455,6 +459,16 @@ fn city_capture_removes_the_actual_patrol_and_opens_the_seized_center_for_rebasi
             }),
         )
         .unwrap();
+        assert_eq!(view(game).city_name(target), Some("Frontier"));
+        game.execute(
+            A,
+            Command::City(CityOrder::NameCity {
+                city: target,
+                name: "Limes".into(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(view(game).city_name(target), Some("Limes"));
         assert!(view(game).can_order_aircraft(rebase(reinforcement)));
         game.execute(A, Command::Air(rebase(reinforcement)))
             .unwrap();
@@ -591,3 +605,6 @@ mod nuclear;
 
 #[path = "duel/fleet.rs"]
 mod fleet;
+
+#[path = "duel/veterans.rs"]
+mod veterans;

@@ -139,7 +139,19 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
             );
             (id, to)
         });
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::NameUnit {
+                unit: id,
+                name: "Vigil".into(),
+            }),
+        )
+        .unwrap();
         check_visible(&sim, id, false);
+        assert_eq!(
+            PlayerView::from_simulator(&sim, B).unwrap().unit_name(id),
+            None
+        );
         let command = fire(id, target);
         let mut replay = restore(sim.state());
         assert_eq!(
@@ -148,6 +160,10 @@ fn ranged_fire_exposes_only_the_shooter_until_its_own_activation() {
         );
         assert_eq!(sim.state(), replay.state());
         check_visible(&sim, id, true);
+        assert_eq!(
+            PlayerView::from_simulator(&sim, B).unwrap().unit_name(id),
+            Some("Vigil")
+        );
         assert!(!sim.state().units().get(id).unwrap().movement.is_zero());
         if sea {
             assert_eq!(sim.state().units().get(id).unwrap().attacks_remaining, 1);

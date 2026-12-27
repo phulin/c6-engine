@@ -66,9 +66,7 @@ pub(crate) fn can_name(r: &CompiledRules, s: &GameState, actor: PlayerId, id: Un
     s.units()
         .get(id)
         .is_some_and(|u| u.owner == actor && r.unit(u.kind).promotion_class == UnitClass::RockBand)
-        && s.players()
-            .get(actor)
-            .is_some_and(|p| !p.tourism.bands.iter().any(|band| band.unit == id))
+        && s.unit_name(id).is_none()
 }
 
 pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> Option<Concert> {

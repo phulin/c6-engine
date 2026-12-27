@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CityOrder {
+    NameCity {
+        city: CityId,
+        name: String,
+    },
     QueueProduction {
         city: CityId,
         item: ProductionItem,
@@ -68,6 +72,7 @@ pub enum CityOrder {
 }
 
 pub(in crate::engine) enum Plan {
+    NameCity(CityId, String),
     EditQueue {
         city: CityId,
         from: usize,
@@ -114,6 +119,25 @@ impl Simulator {
         player: &c6_state::Player,
     ) -> Result<Plan, CommandError> {
         match command {
+            CityOrder::NameCity { city, name } => {
+                if !player.cities.contains(city) {
+                    return Err(CommandError::Rule("cannot name this city".into()));
+                }
+                // NameCity checks the entire owner's list, including the
+                // selected city, restarting from the base name on each hit.
+                let mut candidate = name.clone();
+                let mut suffix = 0;
+                while player
+                    .cities
+                    .iter()
+                    .filter_map(|&id| self.state.cities().get(id))
+                    .any(|c| c.name == candidate)
+                {
+                    suffix += 1;
+                    candidate = format!("{name} {suffix}");
+                }
+                Ok(Plan::NameCity(*city, candidate))
+            }
             CityOrder::ResolveCapture { city, disposition } => {
                 lifecycle::ownership::validate_disposition(&self.state, actor, *city, *disposition)
                     .map_err(|m| CommandError::Rule(m.into()))?;
@@ -338,6 +362,10 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::NameCity(city, name) => self
+                .state
+                .world_mut(&mut self.deltas)
+                .edit_city(city, |c| c.name = name),
             Plan::ResolveCapture(city, disposition) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 lifecycle::ownership::resolve(&self.rules, &mut world, city, disposition);

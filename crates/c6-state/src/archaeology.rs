@@ -39,6 +39,7 @@ pub struct Artifact {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Assignment {
+    pub citizen: crate::intelligence::CitizenId,
     pub unit: UnitId,
     pub city: CityId,
     pub museum: BuildingKind,

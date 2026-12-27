@@ -211,12 +211,16 @@ pub fn apply_upgrade(
     let source = world.state().units().get(plan.unit).unwrap();
     let experience_percent =
         crate::progression::experience::multiplier_q8(rules, world.state(), source, false) / 256;
+    let name = world.state().unit_name(plan.unit).map(str::to_owned);
     let flight = world.state().flight(plan.unit).copied();
     let original = world.state().captured_from(plan.unit);
     let old = world
         .remove_for_replacement(plan.unit)
         .expect("validated upgrade");
     let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
+    if let Some(name) = name {
+        world.name_veteran(id, name);
+    }
     world.edit_unit(id, |u| {
         u.embarked = old.embarked;
         u.hp = old.hp;

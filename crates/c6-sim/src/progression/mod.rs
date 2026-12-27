@@ -54,6 +54,25 @@ pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Play
     }
 }
 
+/// XP2 NameUnit compares the one-based level against
+/// UNIT_EXPERIENCE_LEVEL_FOR_CUSTOM_NAME (2). Direct grants do not
+/// increase it. No immediately named unit types occur in stock Duel.
+pub fn can_name_unit(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: c6_core::UnitId,
+) -> bool {
+    let Some(u) = s.units().get(id).filter(|u| u.owner == actor) else {
+        return false;
+    };
+    let def = r.unit(u.kind);
+    s.unit_name(id).is_none()
+        && (def.promotion_class == c6_rules::UnitClass::RockBand
+            || (def.is_combat() || def.promotion_class == c6_rules::UnitClass::Monk)
+                && u.level >= 2)
+}
+
 /// Creation effects shared by trained, granted and upgraded units.
 pub(crate) fn unit_created(r: &CompiledRules, w: &mut WorldMut<'_>, id: c6_core::UnitId) {
     let s = w.state();

@@ -78,7 +78,13 @@ pub(crate) fn change(
         }
         u.hp = old.hp;
         u.formation = old.formation;
-        u.promotions = old.promotions;
+    });
+    // ChangeOwner restores promotions before the saved level and XP.
+    // SetPromotion emits the earned signal on the fresh unit.
+    for i in old.promotions.iter_ones() {
+        crate::progression::choices::set(r, w, new, c6_core::PromotionKind::new(i as u16));
+    }
+    w.edit_unit(new, |u| {
         u.level = old.level;
         u.xp = old.xp;
         u.movement = MovementPoints::ZERO;

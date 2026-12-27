@@ -58,7 +58,12 @@ pub fn prepare(
         return Err("formation requires a mobile issuer and an adjacent reinforcement");
     }
     let def = rules.unit(a.kind);
-    if !def.can_form_military_formation() {
+    // Rules::Units checks the live issuer's air slots, even with no
+    // children. This restriction does not apply to city training.
+    if !def.can_form_military_formation()
+        || super::air::carrier_capacity(rules, state, actor, primary)
+            .is_some_and(|(_, slots)| slots > 0)
+    {
         return Err("unit cannot form a corps or fleet");
     }
     let formation = match (a.formation, b.formation) {
@@ -78,6 +83,11 @@ pub fn prepare(
 }
 
 pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge) {
+    if world.state().unit_name(plan.primary).is_none()
+        && let Some(name) = world.state().unit_name(plan.reinforcement)
+    {
+        world.name_veteran(plan.primary, name.to_owned());
+    }
     let other = world.state().unit_grants(plan.reinforcement);
     world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
     let b = world

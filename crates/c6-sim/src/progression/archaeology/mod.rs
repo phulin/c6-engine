@@ -40,9 +40,10 @@ pub(crate) fn assign(
 ) {
     if let Some(def) = r.archaeology.filter(|a| a.archaeologist == kind) {
         let owner = w.state().cities().get(city).unwrap().owner;
-        crate::diplomacy::intelligence::citizen(r, w, owner, false);
+        let citizen = crate::diplomacy::intelligence::citizen(r, w, owner, false);
         w.edit_archaeology(|a| {
             a.assignments.push(Assignment {
+                citizen,
                 city,
                 unit,
                 museum: def.museum,

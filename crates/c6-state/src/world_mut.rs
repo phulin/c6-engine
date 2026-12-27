@@ -384,6 +384,7 @@ impl<'a> WorldMut<'a> {
             self.destroy_base(Base::Carrier(id));
             if let Some(old_p) = self.state.players.get_mut(old_owner) {
                 old_p.detach_unit(id);
+                old_p.tourism.bands.retain(|b| b.unit != id);
             }
             if let Some(new_p) = self.state.players.get_mut(new_owner) {
                 new_p.attach_unit(id);
