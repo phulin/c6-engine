@@ -184,20 +184,26 @@ pub(crate) fn carrier_moved(
     carrier: UnitId,
     destination: PlotId,
 ) {
-    let patrols: Vec<_> = w
+    // A recalled patrol can arrive before a resting sibling. Take the
+    // snapshot before a docked return can change the parent.
+    let children: Vec<_> = w
         .state()
         .flights()
         .iter()
         .copied()
-        .filter(|f| f.base == Base::Carrier(carrier) && f.patrol.is_some())
+        .filter(|f| f.base == Base::Carrier(carrier))
         .collect();
-    for f in patrols {
+    for f in children {
+        let Some(plot) = f.patrol else {
+            w.move_one(f.unit, destination);
+            continue;
+        };
         let s = w.state();
-        let plot = f.patrol.unwrap();
         let u = s.units().get(f.unit).unwrap();
         let range = crate::movement::allowance(r, s, u, plot, false).q8() / 256;
         if s.board().geometry().distance(plot, destination) > range {
             apply(
+                r,
                 w,
                 Plan {
                     order: Order::Return { unit: f.unit },
@@ -264,10 +270,13 @@ pub fn prepare(
         return Err("aircraft has no base");
     }
     let rebase = |base| {
-        let destination =
-            base_slot(rules, state, actor, base, Some(id)).ok_or("no available slot")?;
-        if fields::blocked_destination(rules, state, actor, base, destination) {
-            return Err("occupied base");
+        // Orders ultimately target a location. Keep the requested identity
+        // private to its owner, then consider every receiver at that plot.
+        let (destination, _) =
+            base_capacity(rules, state, actor, base, Some(id)).ok_or("invalid base")?;
+        let patrolling = flight.is_some_and(|f| f.patrol.is_some());
+        if receiver(rules, state, u, destination, true, patrolling).is_none() {
+            return Err("no available slot");
         }
         if destination == current && flight.is_none_or(|f| f.patrol.is_none()) {
             return Err("already at base");
@@ -319,33 +328,65 @@ pub fn prepare(
     Ok(Plan { order, destination })
 }
 
-pub(crate) fn apply(world: &mut WorldMut<'_>, plan: Plan) {
-    let (unit, receiving) = match plan.order {
-        Order::Rebase { unit, base } => (unit, Some(base)),
-        Order::Return { unit } => (unit, Some(world.state().flight(unit).unwrap().base)),
+// ReBaseUnit tries the district, then carriers in plot arrival order,
+// then the improvement. Only explicit operation checks test occupation.
+fn receiver(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &Unit,
+    plot: PlotId,
+    explicit: bool,
+    allow_return: bool,
+) -> Option<Base> {
+    let can_receive = |base| {
+        if !allow_return && state.flight(u.id).is_some_and(|f| f.base == base) {
+            return false;
+        }
+        base_slot(rules, state, u.owner, base, Some(u.id)).is_some()
+            && (!explicit || !fields::blocked_destination(rules, state, u.owner, base, plot))
+    };
+    if let Some(d) = state
+        .board()
+        .district(plot)
+        .and_then(|id| state.districts().get(id))
+        && let Some(base) = fields::district_base(rules, d)
+        && can_receive(base)
+    {
+        return Some(base);
+    }
+    if let Some((id, _)) = state
+        .units()
+        .iter()
+        .filter(|(id, ship)| {
+            ship.plot == plot
+                && ship.owner == u.owner
+                && rules.unit(ship.kind).air_slots > 0
+                && can_receive(Base::Carrier(*id))
+        })
+        .min_by_key(|(id, _)| state.arrival_order(*id))
+    {
+        return Some(Base::Carrier(id));
+    }
+    let strip = Base::Airstrip(plot);
+    can_receive(strip).then_some(strip)
+}
+
+pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan) {
+    let unit = match plan.order {
+        Order::Rebase { unit, .. } | Order::Return { unit } => {
+            let s = world.state();
+            let u = s.units().get(unit).unwrap();
+            let base = receiver(rules, s, u, plan.destination, false, true)
+                .expect("validated rebase destination");
+            world.move_unit(unit, plan.destination);
+            world.base_aircraft(unit, base);
+            unit
+        }
         Order::Patrol { unit, plot } => {
             world.patrol(unit, Some(plot));
-            (unit, None)
+            unit
         }
     };
-    if let Some(mut base) = receiving {
-        // XP2 ReBaseUnit resolves the destination by location. A docked
-        // carrier receives the aircraft only after the city slot is filled.
-        let s = world.state();
-        if matches!(base, Base::Carrier(_))
-            && let Some((id, city)) = s.city_at_plot(plan.destination)
-            && !disabled_center(s, id)
-            && city.owner == s.units().get(unit).unwrap().owner
-            && !s
-                .flights()
-                .iter()
-                .any(|f| f.unit != unit && f.base == Base::Center(id))
-        {
-            base = Base::Center(id);
-        }
-        world.move_unit(unit, plan.destination);
-        world.base_aircraft(unit, base);
-    }
     world.edit_unit(unit, |u| {
         u.acted_this_turn = true;
         u.movement = MovementPoints::ZERO;
@@ -375,4 +416,6 @@ pub(super) fn required_hp(rules: &CompiledRules, state: &GameState, unit: &Unit)
 
 mod fields;
 pub use fields::rebase_targets;
-pub(crate) use fields::{annexed, blocked_destination, evacuate_city, expel, opening};
+pub(crate) use fields::{
+    annexed, blocked_destination, evacuate_city, evacuate_razed_city, expel, opening,
+};

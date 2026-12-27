@@ -57,7 +57,7 @@ impl Simulator {
             }
             Plan::Air(plan) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                combat::air::apply(&mut world, plan);
+                combat::air::apply(&self.rules, &mut world, plan);
             }
             Plan::Espionage(order) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

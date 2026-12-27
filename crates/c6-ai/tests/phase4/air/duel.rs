@@ -169,6 +169,7 @@ fn patrol_tracks_the_deployed_hex_until_the_carrier_exceeds_range() {
         game.execute(A, step(ship, last)).unwrap();
         assert_eq!(view(game).flight(jet).unwrap().patrol, None);
         assert_eq!(view(game).own_unit(jet).unwrap().plot, last);
+        assert!(game.state().arrival_order(jet) < game.state().arrival_order(bomber));
         assert!(view(game).own_unit(jet).unwrap().movement.is_zero());
         assert!(!view(game).own_unit(bomber).unwrap().movement.is_zero());
     }
@@ -611,6 +612,9 @@ mod veterans;
 
 #[path = "duel/batteries.rs"]
 mod batteries;
+
+#[path = "duel/pairing.rs"]
+mod pairing;
 
 #[test]
 fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint() {

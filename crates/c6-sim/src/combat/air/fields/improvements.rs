@@ -3,23 +3,6 @@
 use super::*;
 use c6_core::ImprovementKind;
 
-fn overrun(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, p: PlotId) {
-    let s = w.state();
-    // Each base takes its own copy of its children at the time of the
-    // visit. An earlier evacuation may have just brought a plane here.
-    let children: Vec<_> = s
-        .flights()
-        .iter()
-        .filter(|f| {
-            f.base == Base::Airstrip(p) && s.units().get(f.unit).is_some_and(|u| u.owner == actor)
-        })
-        .map(|f| f.unit)
-        .collect();
-    for unit in children {
-        evacuate(r, w, unit, None);
-    }
-}
-
 pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     let b = w.state().board();
     let mut sites: Vec<_> = b
@@ -34,7 +17,7 @@ pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             if is_strip(r, s, actor, p)
                 && (s.board().is_improvement_pillaged(p) || occupied(r, s, actor, p))
             {
-                overrun(r, w, actor, p);
+                evacuate_base(r, w, actor, Base::Airstrip(p), None);
             }
         }
     }
@@ -57,7 +40,7 @@ pub(super) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         }
         // Capture checks air children again before the owning-city veto.
         if def.air_slots > 0 {
-            overrun(r, w, actor, p);
+            evacuate_base(r, w, actor, Base::Airstrip(p), None);
         }
         let s = w.state();
         if s.board().city_owner(p).is_some() {

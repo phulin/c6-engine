@@ -97,7 +97,7 @@ pub(super) fn take_city(
     } else {
         economy::wonder_construction::abandon(rules, w, city);
         crate::lifecycle::losing_city(rules, w, city);
-        crate::combat::air::evacuate_city(rules, w, city);
+        crate::combat::air::evacuate_razed_city(rules, w, city);
         crate::progression::great_people::transfer_wonders(rules, w, city, None);
         crate::lifecycle::free_cities::disband(w, city);
         economy::stockpile::remove_front(rules, w, city);

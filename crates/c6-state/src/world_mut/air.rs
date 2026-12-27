@@ -50,20 +50,4 @@ impl WorldMut<'_> {
             self.delay_unit_death(flight.unit);
         }
     }
-
-    pub(super) fn move_aircraft(&mut self, carrier: UnitId, to: PlotId) {
-        for flight in &self.state.flights {
-            if flight.base == Base::Carrier(carrier) && flight.patrol.is_none() {
-                let u = self.state.units.get_mut(flight.unit).unwrap();
-                let from = std::mem::replace(&mut u.plot, to);
-                self.state.placements.arrive(u.id);
-                self.deltas.push(Delta::UnitMoved {
-                    id: u.id,
-                    owner: u.owner,
-                    from,
-                    to,
-                });
-            }
-        }
-    }
 }

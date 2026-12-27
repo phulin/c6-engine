@@ -131,10 +131,13 @@ fn received_city_enters_the_recipients_local_district_list() {
 fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
     let i = stock_rules().1;
     for carriers in [true, false] {
-        let (mut sim, (fighter, target)) = scenario(&[MAJOR; 2], |w| {
+        let (mut sim, (fighter, target, parked)) = scenario(&[MAJOR; 2], |w| {
             let a = found(w, A, 1);
             open_turn(w, a);
             let b = found(w, B, 18);
+            // Pay for both aircraft and ships so opening bankruptcy cannot
+            // disband the fighter holding the only district slot.
+            w.player_mut(B).unwrap().set_gold(50_000);
             let parked = spawn(w, B, i.fighter, 18);
             w.base_aircraft(parked, Base::Center(b));
             let fighter = disabled(w, 11);
@@ -151,9 +154,10 @@ fn disabled_base_considers_carrier_slots_then_airstrips_in_ring_order() {
             } else {
                 Base::Airstrip(plot(12))
             };
-            (fighter, target)
+            (fighter, target, parked)
         });
         sim.execute(A, Command::EndTurn).unwrap();
+        assert!(sim.state().flight(parked).is_some());
         assert_eq!(sim.state().flight(fighter).unwrap().base, target);
     }
 }

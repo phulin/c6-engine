@@ -402,3 +402,77 @@ fn first_built_strip_gets_the_last_center_slot_before_a_neutral_strip() {
     assert!(sim.state().units().get(second).is_none());
     assert_eq!(controls(sim.state(), CHINA), [inside, outside]);
 }
+
+#[test]
+fn city_transfer_gives_the_last_slot_to_the_center_patrol_before_its_strips() {
+    let (r, i) = stock_rules();
+    let (mut s, city, ring) = settlement();
+    let home = capital(&s, CHINA);
+    let center = s.cities().get(city).unwrap().plot;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    war(&mut w);
+    install(&mut w, ring[0], i.airstrip, CHINA);
+    let bomber = spawn_unit(r, &mut w, CHINA, i.bomber, ring[0], None);
+    w.base_aircraft(bomber, Base::Airstrip(ring[0]));
+    let patrol = spawn_unit(r, &mut w, CHINA, i.fighter, center, None);
+    w.base_aircraft(patrol, Base::Center(city));
+    w.patrol(patrol, Some(ring[2]));
+    let mut sim = assault(s, city, ring[5], ROME);
+    assert_eq!(sim.state().flight(patrol).unwrap().base, Base::Center(home));
+    assert_eq!(sim.state().flight(patrol).unwrap().patrol, None);
+    assert!(sim.state().units().get(bomber).is_none());
+    assert!(!sim.runtime().units_at(ring[2]).any(|u| u == patrol));
+    replay(&mut sim, decide(city, CaptureDisposition::Keep));
+    assert_eq!(sim.state().board().improvement_owner(ring[0]), Some(ROME));
+}
+
+#[test]
+fn razing_can_relay_a_fighter_via_an_intact_city_strip_to_a_remote_strip() {
+    let (r, i) = stock_rules();
+    let (mut s, city, ring) = settlement();
+    let center = s.cities().get(city).unwrap().plot;
+    let home = capital(&s, ROME);
+    let b = s.board();
+    let g = b.geometry();
+    let (local, remote) = g
+        .neighborhood(center, 17)
+        .find_map(|p| {
+            if g.distance(center, p) != 17
+                || !b.is_passable_land(p)
+                || b.owner(p).is_some()
+                || b.has_camp(p)
+                || b.has_goody(p)
+                || b.natural_wonder(p).is_some()
+            {
+                return None;
+            }
+            ring.iter()
+                .copied()
+                .find(|&q| g.distance(q, p) == 16)
+                .map(|q| (q, p))
+        })
+        .unwrap();
+    let from = *ring.iter().find(|&&p| p != local).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    war(&mut w);
+    install(&mut w, local, i.airstrip, CHINA);
+    let mut s = assault(s, city, from, ROME).snapshot();
+    let mut w = s.world_mut(&mut log);
+    install(&mut w, remote, i.airstrip, ROME);
+    let capital_plot = w.state().cities().get(home).unwrap().plot;
+    let guard = spawn_unit(r, &mut w, ROME, i.bomber, capital_plot, None);
+    w.base_aircraft(guard, Base::Center(home));
+    let fighter = spawn_unit(r, &mut w, ROME, i.fighter, center, None);
+    w.base_aircraft(fighter, Base::Center(city));
+    let mut sim = ready(s);
+    replay(&mut sim, decide(city, CaptureDisposition::Raze));
+    assert!(sim.state().board().improvement(local).is_none());
+    assert_eq!(
+        sim.state().flight(fighter).unwrap().base,
+        Base::Airstrip(remote)
+    );
+    assert!(sim.runtime().units_at(remote).any(|u| u == fighter));
+    assert!(sim.state().units().get(fighter).unwrap().movement.is_zero());
+}

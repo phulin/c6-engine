@@ -311,7 +311,7 @@ pub(crate) fn resolve(
             gossip::notify(world, Gossip::Razed, actor, Some(previous));
             conquest::capture(rules, world, city, previous, true);
             super::losing_city(rules, world, city);
-            crate::combat::air::evacuate_city(rules, world, city);
+            crate::combat::air::evacuate_razed_city(rules, world, city);
             crate::progression::great_people::transfer_wonders(rules, world, city, None);
             let layout = city_slots(rules, world.state(), city)
                 .then(|| Layout::before(rules, world.state(), actor));

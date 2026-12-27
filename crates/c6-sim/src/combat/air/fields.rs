@@ -51,12 +51,31 @@ pub(crate) fn blocked_destination(
     }
 }
 
+#[derive(Clone, Copy)]
+enum Loss {
+    Transfer(CityId),
+    Raze(CityId),
+}
+
+impl Loss {
+    fn allows(self, state: &GameState, base: Base, plot: PlotId) -> bool {
+        // Transfer removes improvements before destroying the city.
+        // Razing leaves them available until the purchased plots are cleared.
+        let city = match self {
+            Self::Transfer(city) => city,
+            Self::Raze(_) if matches!(base, Base::Airstrip(_)) => return true,
+            Self::Raze(city) => city,
+        };
+        matches!(base, Base::Carrier(_)) || state.board().city_owner(plot) != Some(city)
+    }
+}
+
 fn destination(
     r: &CompiledRules,
     s: &GameState,
     u: &Unit,
     origin: PlotId,
-    exclude: Option<CityId>,
+    exclude: Option<Loss>,
 ) -> Option<(Base, PlotId)> {
     let player = s.players().get(u.owner)?;
 
@@ -90,7 +109,7 @@ fn destinations<'a>(
     u: &'a Unit,
     player: &'a c6_state::Player,
     origin: PlotId,
-    exclude: Option<CityId>,
+    exclude: Option<Loss>,
 ) -> impl Iterator<Item = (Base, PlotId)> + 'a {
     let current = position(r, s, u);
     let map = s.board().geometry();
@@ -102,9 +121,7 @@ fn destinations<'a>(
         }
         ((p != current || s.flight(u.id).is_some_and(|f| f.patrol.is_some()))
             && map.distance(origin, p) <= range
-            && exclude.is_none_or(|c| {
-                s.board().city_owner(p) != Some(c) || matches!(base, Base::Carrier(_))
-            }))
+            && exclude.is_none_or(|loss| loss.allows(s, base, p)))
         .then_some((base, p))
     };
     // The forced relocation path checks the *current* base for an
@@ -114,11 +131,7 @@ fn destinations<'a>(
         .into_iter()
         .flat_map(move |_| player.districts_in_slot_order())
         .filter_map(move |id| s.districts().get(id))
-        .filter_map(move |d| match r.district(d.kind).role {
-            DistrictRole::Center => Some(Base::Center(d.city)),
-            DistrictRole::Aerodrome => Some(Base::Aerodrome(d.id)),
-            _ => None,
-        });
+        .filter_map(move |d| district_base(r, d));
     let carriers = player.units_in_slot_order().map(Base::Carrier);
     let strips = map.neighborhood(origin, range as u16).filter_map(move |p| {
         let base = Base::Airstrip(p);
@@ -130,7 +143,7 @@ fn destinations<'a>(
     districts.chain(carriers).chain(strips).filter_map(attempt)
 }
 
-fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<CityId>) {
+fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Option<Loss>) {
     let Some(u) = w.state().units().get(unit) else {
         return;
     };
@@ -141,6 +154,7 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
         .unwrap_or(u.plot);
     if let Some((base, destination)) = destination(r, w.state(), u, origin, exclude) {
         super::apply(
+            r,
             w,
             Plan {
                 order: Order::Rebase { unit, base },
@@ -152,7 +166,44 @@ fn evacuate(r: &CompiledRules, w: &mut WorldMut<'_>, unit: UnitId, exclude: Opti
     }
 }
 
+// Snapshot one parent at a time. Arrivals from an earlier base are
+// appended after existing children and participate when this base is visited.
+fn evacuate_base(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    base: Base,
+    exclude: Option<Loss>,
+) {
+    let s = w.state();
+    let children: Vec<_> = s
+        .flights()
+        .iter()
+        .filter(|f| f.base == base && s.units().get(f.unit).is_some_and(|u| u.owner == actor))
+        .map(|f| f.unit)
+        .collect();
+    for id in children {
+        evacuate(r, w, id, exclude)
+    }
+}
+
+pub(super) fn district_base(r: &CompiledRules, d: &c6_state::District) -> Option<Base> {
+    match r.district(d.kind).role {
+        DistrictRole::Center => Some(Base::Center(d.city)),
+        DistrictRole::Aerodrome => Some(Base::Aerodrome(d.id)),
+        _ => None,
+    }
+}
+
 pub(crate) fn evacuate_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    evacuate_sites(r, w, city, Loss::Transfer(city))
+}
+
+pub(crate) fn evacuate_razed_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    evacuate_sites(r, w, city, Loss::Raze(city))
+}
+
+fn evacuate_sites(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, loss: Loss) {
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -160,41 +211,26 @@ pub(crate) fn evacuate_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityI
     let Some(c) = s.cities().get(city) else {
         return;
     };
-    let mut children = Vec::new();
-    for &id in &c.districts {
-        let Some(d) = s.districts().get(id) else {
-            continue;
-        };
-        let base = if d.plot == c.plot {
-            Base::Center(city)
-        } else {
-            Base::Aerodrome(id)
-        };
-        children.extend(
-            s.flights()
-                .iter()
-                .filter(|f| f.base == base)
-                .map(|f| f.unit),
-        );
-    }
-    // Cities::Destroy visits purchased plots in descending map order.
+    let actor = c.owner;
+    let districts: Vec<_> = c
+        .districts
+        .iter()
+        .filter_map(|&id| district_base(r, s.districts().get(id)?))
+        .collect();
+    // Cities::Destroy walks the city's own districts, then purchased
+    // improvements in descending map order.
     let mut strips: Vec<_> = c
         .territory
         .iter()
         .copied()
-        .filter(|&p| is_strip(r, s, c.owner, p))
+        .filter(|&p| is_strip(r, s, actor, p))
         .collect();
     strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
-    for p in strips {
-        children.extend(
-            s.flights()
-                .iter()
-                .filter(|f| f.base == Base::Airstrip(p))
-                .map(|f| f.unit),
-        );
-    }
-    for id in children {
-        evacuate(r, w, id, Some(city))
+    for base in districts
+        .into_iter()
+        .chain(strips.into_iter().map(Base::Airstrip))
+    {
+        evacuate_base(r, w, actor, base, Some(loss))
     }
 }
 
@@ -225,44 +261,39 @@ pub(crate) fn opening(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     if s.board().outside_improvements().is_empty() && s.flights().is_empty() {
         return;
     }
-    let mut disabled = Vec::new();
-    for f in s.flights() {
-        let Some(u) = s.units().get(f.unit).filter(|u| u.owner == actor) else {
-            continue;
+    if !s.flights().is_empty() {
+        let Some(player) = s.players().get(actor) else {
+            return;
         };
-        let lost = match f.base {
-            Base::Carrier(_) => continue,
-            Base::Aerodrome(id) => s.districts().get(id).is_none_or(|d| d.pillaged),
-            // Detached aircraft still need relocation when the site
-            // disappeared. Live strips are processed in acquisition order.
-            Base::Airstrip(p) if is_strip(r, s, actor, p) => continue,
-            Base::Airstrip(_) => true,
-            Base::Center(id) => disabled_center(s, id),
-        };
-        if lost || occupied(r, s, actor, f.base.plot(s).unwrap_or(u.plot)) {
-            disabled.push((f.base, f.unit))
+        let disabled: Vec<_> = player
+            .districts_in_slot_order()
+            .filter_map(|id| s.districts().get(id))
+            .filter_map(|d| {
+                let base = district_base(r, d)?;
+                (d.completed && (d.pillaged || occupied(r, s, actor, d.plot))).then_some(base)
+            })
+            .collect();
+        // Lost improvement sites are absent from the live acquisition list.
+        let mut detached: Vec<_> = s
+            .flights()
+            .iter()
+            .filter_map(|f| match f.base {
+                Base::Airstrip(p)
+                    if !is_strip(r, s, actor, p) && s.units().get(f.unit)?.owner == actor =>
+                {
+                    Some(p)
+                }
+                _ => None,
+            })
+            .collect();
+        detached.sort_unstable();
+        detached.dedup();
+        for base in disabled
+            .into_iter()
+            .chain(detached.into_iter().map(Base::Airstrip))
+        {
+            evacuate_base(r, w, actor, base, None)
         }
-    }
-    let slot = |id| {
-        s.players()
-            .get(actor)
-            .and_then(|p| p.district_slot(id))
-            .unwrap_or(usize::MAX)
-    };
-    disabled.sort_by_key(|&(base, _)| match base {
-        Base::Center(id) => (
-            0,
-            s.cities()
-                .get(id)
-                .and_then(|c| s.board().district(c.plot))
-                .map_or(0, slot),
-        ),
-        Base::Aerodrome(id) => (0, slot(id)),
-        Base::Airstrip(p) => (1, p.index()),
-        Base::Carrier(_) => unreachable!(),
-    });
-    for (_, id) in disabled {
-        evacuate(r, w, id, None)
     }
     improvements::opening(r, w, actor);
 }
@@ -289,6 +320,7 @@ pub(crate) fn expel(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, kill: b
         crate::movement::orders::clear(w, id, true);
     } else if let Some((base, destination)) = destination(r, s, u, position(r, s, u), None) {
         super::apply(
+            r,
             w,
             Plan {
                 order: Order::Rebase { unit: id, base },

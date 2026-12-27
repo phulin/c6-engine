@@ -122,15 +122,9 @@ impl WorldMut<'_> {
         }
     }
     pub fn move_formation(&mut self, id: UnitId, to: c6_core::PlotId) {
-        let group = self.state.escort_group(id);
+        // Paired aircraft are separate formations. The simulator visits them
+        // in pairing order after the formation reaches its destination.
         self.place_formation_prefix(id, to, CAPACITY);
-        // Formation movement carries resting aircraft. Direct placements
-        // (including border expulsions) process each aircraft separately.
-        if !self.state.flights.is_empty() {
-            for member in group.members() {
-                self.move_aircraft(member, to);
-            }
-        }
     }
 
     /// Apply the ordered placements accepted before the first rejection.
