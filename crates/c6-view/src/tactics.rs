@@ -720,8 +720,7 @@ impl PlayerView<'_> {
 
     pub fn visible_allied_district_plots(&self) -> impl Iterator<Item = PlotId> + '_ {
         self.state
-            .diplomacy()
-            .allies(self.actor)
+            .living_allies(self.actor)
             .filter_map(|(id, _)| self.state.players().get(id))
             .flat_map(|p| p.cities.iter())
             .filter_map(|&id| self.state.cities().get(id))

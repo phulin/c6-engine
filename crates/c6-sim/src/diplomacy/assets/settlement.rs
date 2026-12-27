@@ -1,0 +1,122 @@
+//! Publish items in enactment order. A later transfer can change capacity,
+//! amenities, legal destinations for a unit, or the map an ally will see.
+use super::*;
+use crate::diplomacy::{
+    alliances, deals,
+    intelligence::gossip::{Gossip, notify},
+};
+use c6_core::ResourceKind;
+
+#[derive(Clone, Copy)]
+pub(super) enum Item {
+    Gold(u32),
+    Favor(u16),
+    Resource(ResourceKind, u16),
+    Income(u16),
+    Access,
+    Alliance,
+}
+
+#[derive(Default)]
+pub(super) struct Ledger {
+    payments: Option<usize>,
+    access: Option<usize>,
+}
+
+impl Ledger {
+    pub(super) fn enact(
+        &mut self,
+        r: &CompiledRules,
+        ids: StockIds,
+        w: &mut WorldMut<'_>,
+        d: &Deal,
+        from: PlayerId,
+        item: Item,
+    ) {
+        let to = d.partner(from).unwrap();
+        match item {
+            Item::Gold(n) => {
+                let cents = i64::from(n) * 100;
+                w.player_mut(from).unwrap().change_gold(-cents);
+                w.player_mut(to).unwrap().change_gold(cents);
+            }
+            Item::Favor(n) => {
+                *w.player_mut(from).unwrap().diplomatic_favor_mut() -= i32::from(n);
+                *w.player_mut(to).unwrap().diplomatic_favor_mut() += i32::from(n);
+            }
+            Item::Resource(kind, n)
+                if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
+            {
+                ship(w, from, to, kind, i32::from(n));
+            }
+            Item::Alliance => {
+                let shared = crate::visibility::allied_sight(r, w.state(), from, to);
+                w.add_deal(Deal {
+                    terms: Terms {
+                        alliance: d.terms.alliance,
+                        ..Default::default()
+                    },
+                    ..*d
+                });
+                notify(w, Gossip::Alliance, from, Some(to));
+                // Agreements::Enact calls SetHasAllied on the recipient.
+                crate::visibility::grant_pair(r, w, to, from, shared);
+                for owner in [to, from] {
+                    crate::progression::boost_civic(r, w, owner, ids.c_diplomatic_service);
+                }
+                alliances::check_chemistry(r, ids, w, from, to);
+            }
+            Item::Income(_) | Item::Access | Item::Resource(..) => {
+                let fixed = w.state().turn() + deals::DURATION;
+                let (index, expires) = if matches!(item, Item::Access) && d.expires != fixed {
+                    (&mut self.access, d.expires)
+                } else {
+                    (&mut self.payments, fixed)
+                };
+                let append = |p: &mut Payment| match item {
+                    Item::Income(n) => p.gold_per_turn = n,
+                    Item::Access => p.open_borders = true,
+                    Item::Resource(k, n) => p.resources.push((k, n)),
+                    _ => unreachable!(),
+                };
+                if let Some(index) = *index {
+                    w.edit_deal_payment(index, from, append);
+                } else {
+                    let mut terms = Terms {
+                        demand: d.terms.demand,
+                        ..Default::default()
+                    };
+                    append(if from == d.from {
+                        &mut terms.give
+                    } else {
+                        &mut terms.request
+                    });
+                    *index = Some(w.state().diplomacy().deals().len());
+                    w.add_deal(Deal {
+                        terms,
+                        expires,
+                        ..*d
+                    });
+                }
+                if matches!(item, Item::Resource(..)) {
+                    for id in [from, to] {
+                        crate::economy::allocate_luxuries(r, w, id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn ship(
+    w: &mut WorldMut<'_>,
+    from: PlayerId,
+    to: PlayerId,
+    kind: ResourceKind,
+    amount: i32,
+) {
+    let mut payer = w.player_mut(from).unwrap();
+    let stock = &mut payer.strategic_stock_mut()[kind.index()];
+    *stock = (*stock - amount).max(0);
+    w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
+}

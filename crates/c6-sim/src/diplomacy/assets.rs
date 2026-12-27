@@ -1,5 +1,6 @@
 //! One-shot exchanges are checked as a group so outgoing works can make
 //! room for incoming ones without applying any part of a rejected deal.
+mod settlement;
 use crate::{GameEvent, espionage, progression::works};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CompiledRules, StockIds};
@@ -8,6 +9,7 @@ use c6_state::{
     diplomacy::{Attachment, CitySettlement, CityTerm, Deal, Exchange, Payment, Terms},
     works::{Slot, Work},
 };
+use settlement::{Item, Ledger};
 
 #[derive(Default)]
 pub(super) struct Plan {
@@ -52,6 +54,7 @@ pub(super) fn attached(t: &Terms, id: CityId) -> bool {
 }
 
 enum Step {
+    Item(PlayerId, Item),
     Work(Work, Option<Slot>),
     City(CityId, PlayerId, PlayerId),
     Captive(PlayerId, PlayerId, u16),
@@ -296,6 +299,14 @@ impl Plan {
         check_slots(r, s, d.from, &take, &give)?;
         let mut plan = Self::default();
         let mut lists = [
+            (GiveGold, usize::from(t.give.gold > 0)),
+            (GiveFavor, usize::from(t.give.favor > 0)),
+            (GiveResource, t.give.resources.len()),
+            (GiveGoldPerTurn, usize::from(t.give.gold_per_turn > 0)),
+            (RequestGold, usize::from(t.request.gold > 0)),
+            (RequestFavor, usize::from(t.request.favor > 0)),
+            (RequestResource, t.request.resources.len()),
+            (RequestGoldPerTurn, usize::from(t.request.gold_per_turn > 0)),
             (GiveWork, give.works.len()),
             (RequestWork, take.works.len()),
             (GiveCity, t.give.cities.len()),
@@ -303,9 +314,30 @@ impl Plan {
             (RequestCity, t.request.cities.len()),
             (RequestCaptive, take.prisoners.len()),
             (PeaceCity, t.peace.as_ref().map_or(0, Vec::len)),
+            (GiveOpenBorders, usize::from(t.give.open_borders)),
+            (RequestOpenBorders, usize::from(t.request.open_borders)),
+            (Alliance, usize::from(t.alliance.is_some())),
         ];
         let count: usize = lists.iter().map(|&(_, n)| n).sum();
-        if !t.exchange_order.is_empty() && count != t.exchange_order.len() {
+        let physical = |kind: Exchange| {
+            matches!(
+                kind,
+                GiveWork
+                    | RequestWork
+                    | GiveCity
+                    | RequestCity
+                    | GiveCaptive
+                    | RequestCaptive
+                    | PeaceCity
+            )
+        };
+        let full_order = t.exchange_order.iter().any(|&kind| !physical(kind));
+        let ordered: usize = lists
+            .iter()
+            .filter(|(kind, _)| full_order || physical(*kind))
+            .map(|(_, n)| *n)
+            .sum();
+        if !t.exchange_order.is_empty() && ordered != t.exchange_order.len() {
             return Err("incomplete exchange order");
         }
         if count == 0 {
@@ -338,16 +370,35 @@ impl Plan {
             *occupied = true;
             Some(*slot)
         };
-        for i in 0..count {
+        let mut order = t.exchange_order.iter();
+        for _ in 0..count {
+            let &(next, _) = lists.iter().find(|(_, n)| *n > 0).unwrap();
+            let selected = if full_order || physical(next) {
+                order.next().copied().unwrap_or(next)
+            } else {
+                next
+            };
             let (kind, n) = lists
                 .iter_mut()
-                .find(|(k, n)| *n > 0 && t.exchange_order.get(i).is_none_or(|x| x == k))
+                .find(|(k, n)| *n > 0 && *k == selected)
                 .ok_or("invalid exchange order")?;
             let (from, to, p, out) = match kind {
-                GiveCity | GiveWork | GiveCaptive => (d.from, d.to, &t.give, &give),
+                GiveCity | GiveWork | GiveCaptive | GiveGold | GiveFavor | GiveResource
+                | GiveGoldPerTurn | GiveOpenBorders | Alliance => (d.from, d.to, &t.give, &give),
                 _ => (d.to, d.from, &t.request, &take),
             };
             let step = match kind {
+                GiveGold | RequestGold => Step::Item(from, Item::Gold(p.gold)),
+                GiveFavor | RequestFavor => Step::Item(from, Item::Favor(p.favor)),
+                GiveGoldPerTurn | RequestGoldPerTurn => {
+                    Step::Item(from, Item::Income(p.gold_per_turn))
+                }
+                GiveOpenBorders | RequestOpenBorders => Step::Item(from, Item::Access),
+                Alliance => Step::Item(from, Item::Alliance),
+                GiveResource | RequestResource => {
+                    let (kind, n) = p.resources[p.resources.len() - *n];
+                    Step::Item(from, Item::Resource(kind, n))
+                }
                 GiveWork | RequestWork => {
                     let work = out.works[out.works.len() - *n];
                     let src = slots
@@ -407,15 +458,17 @@ impl Plan {
         r: &CompiledRules,
         ids: StockIds,
         w: &mut WorldMut<'_>,
-        d: &mut Deal,
+        d: &Deal,
         events: &mut Vec<GameEvent>,
     ) {
         let place = |w: &mut WorldMut<'_>, work: Work, slot: Slot| {
             w.edit_works(slot.city, |v| v.push(Work { slot, ..work }));
             works::inspire_if_themed(r, w, slot);
         };
+        let mut ledger = Ledger::default();
         for step in self.steps {
             match step {
+                Step::Item(from, item) => ledger.enact(r, ids, w, d, from, item),
                 Step::Work(work, slot) => {
                     w.edit_works(work.slot.city, |v| v.retain(|x| x.slot != work.slot));
                     if let Some(slot) = slot {
@@ -435,27 +488,29 @@ impl Plan {
         // Associated items are appended by Validate. Luxury children are
         // zero-duration and have no transfer. Accumulating children debit
         // the old stock (clamped to zero) and credit the full stated rate.
-        for a in d.terms.attachments.drain(..) {
+        for &a in &d.terms.attachments {
             if let Attachment::Resource { city, kind, amount } = a
                 && r.resource(kind).class == c6_rules::ResourceClass::Strategic
             {
                 let to = w.state().cities().get(city).unwrap().owner;
                 let from = if d.from == to { d.to } else { d.from };
-                let mut payer = w.player_mut(from).unwrap();
-                let stock = &mut payer.strategic_stock_mut()[kind.index()];
-                *stock = (*stock - amount).max(0);
-                w.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += amount;
+                settlement::ship(w, from, to, kind, amount);
             }
         }
         for (work, slot) in self.held {
             place(w, work, slot)
         }
-        d.terms.peace = None;
-        d.terms.exchange_order.clear();
-        for payment in [&mut d.terms.give, &mut d.terms.request] {
-            payment.works.clear();
-            payment.cities.clear();
-            payment.captives.clear();
+        // Friendship persists under an alliance until their common end.
+        // Retire its standalone clock after all payment indices are consumed.
+        if d.terms.alliance.is_some()
+            && let Some(index) = w
+                .state()
+                .diplomacy()
+                .deals()
+                .iter()
+                .position(|old| old.active && old.between(d.from, d.to) && old.terms.friendship)
+        {
+            w.remove_deal(index);
         }
     }
 }

@@ -750,6 +750,39 @@ impl<'a> WorldMut<'a> {
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
 
+    /// Renewal resets only the alliance clock. Keep both the existing sight
+    /// link and the original participants' order.
+    pub fn renew_alliance(&mut self, a: PlayerId, b: PlayerId, expires: u32) {
+        let deal = self
+            .state
+            .diplomacy
+            .deals
+            .iter_mut()
+            .find(|d| d.active && d.between(a, b) && d.terms.alliance.is_some())
+            .expect("renewal requires an active alliance");
+        deal.expires = expires;
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
+    /// Publish one additional item on an already enacted payment schedule.
+    pub fn edit_deal_payment(
+        &mut self,
+        index: usize,
+        payer: PlayerId,
+        edit: impl FnOnce(&mut crate::diplomacy::Payment),
+    ) {
+        let d = &mut self.state.diplomacy.deals[index];
+        let (a, b) = (d.from, d.to);
+        assert!(d.active && (payer == a || payer == b));
+        edit(if payer == a {
+            &mut d.terms.give
+        } else {
+            &mut d.terms.request
+        });
+        self.state.diplomacy.refresh_agreements(a, b);
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
     pub fn remove_deal(&mut self, index: usize) {
         let deal = self.state.diplomacy.deals.remove(index);
         let (a, b) = (deal.from, deal.to);

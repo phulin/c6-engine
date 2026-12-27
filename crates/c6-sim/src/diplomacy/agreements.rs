@@ -109,16 +109,12 @@ pub(super) fn apply(
     r: &CompiledRules,
     ids: StockIds,
     w: &mut WorldMut<'_>,
-    d: &mut Deal,
+    d: &Deal,
     events: &mut Vec<GameEvent>,
 ) {
     // Keep war terms independent. Peace with a target ends only that
     // commitment, without canceling payments or renewing border access.
-    let commitments = items(d);
-    d.terms.joint_war = None;
-    d.terms.give.third_party_war = None;
-    d.terms.request.third_party_war = None;
-    for (from, to, kind, item) in commitments {
+    for (from, to, kind, item) in items(d) {
         let Some(agreement) = item else { continue };
         let WarAgreement { target, cause } = agreement;
         let mut terms = Terms::default();

@@ -75,6 +75,21 @@ pub fn can_demand(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
             .any(|d| !d.active && d.between(actor, target))
 }
 
+/// NoCurrentOpenBorders includes alliance, team and emergency grants.
+/// XP2 has no open-border action in the war or denounced states.
+pub fn can_trade_borders(ids: StockIds, state: &GameState, from: PlayerId, to: PlayerId) -> bool {
+    let relations = state.diplomacy();
+    super::statements::partners(state, from, to)
+        && state
+            .players()
+            .get(from)
+            .unwrap()
+            .has_civic(ids.c_early_empire)
+        && !relations.has_open_borders(from, to)
+        && relations.get(from, to).history.denounced_on.is_none()
+        && relations.get(to, from).history.denounced_on.is_none()
+}
+
 fn check_payment(
     rules: &CompiledRules,
     ids: StockIds,
@@ -89,22 +104,8 @@ fn check_payment(
     let payer = state.players().get(from).ok_or("unknown player")?;
     let payee = state.players().get(to).ok_or("unknown player")?;
     let check_balance = accepting || actor == from;
-    if payment.open_borders {
-        if !payer.has_civic(ids.c_early_empire) {
-            return Err("border treaty requires Early Empire");
-        }
-        if state.diplomacy().deals().iter().any(|d| {
-            d.active
-                && d.between(from, to)
-                && d.expires > state.turn()
-                && if d.from == from {
-                    d.terms.give.open_borders
-                } else {
-                    d.terms.request.open_borders
-                }
-        }) {
-            return Err("border treaty already active");
-        }
+    if payment.open_borders && !can_trade_borders(ids, state, from, to) {
+        return Err("border treaty unavailable");
     }
     if check_balance
         && ((payment.gold > 0 && payer.gold < i64::from(payment.gold) * 100)
@@ -372,7 +373,7 @@ pub(crate) fn prepare(
                 .get(id)
                 .unwrap()
                 .has_civic(ids.c_civil_service)
-                || state.diplomacy().allies(id).any(|(_, k)| kind == k)
+                || state.living_allies(id).any(|(_, k)| kind == k)
             {
                 return Err("alliance requires Civil Service and an unused alliance type");
             }
@@ -409,31 +410,6 @@ pub(crate) fn prepare(
     Ok(plan)
 }
 
-fn transfer(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    from: PlayerId,
-    to: PlayerId,
-    payment: &mut Payment,
-) {
-    for (id, sign) in [(from, -1i32), (to, 1)] {
-        let mut p = world.player_mut(id).unwrap();
-        *p.gold_mut() += i64::from(sign) * i64::from(payment.gold) * 100;
-        *p.diplomatic_favor_mut() += sign * i32::from(payment.favor);
-    }
-    // Remove immediate items before a recurring agreement enters the ledger.
-    payment.gold = 0;
-    payment.favor = 0;
-    payment.resources.retain(|&(kind, n)| {
-        if rules.resource(kind).class == ResourceClass::Luxury {
-            return true;
-        }
-        world.player_mut(from).unwrap().strategic_stock_mut()[kind.index()] -= i32::from(n);
-        world.player_mut(to).unwrap().strategic_stock_mut()[kind.index()] += i32::from(n);
-        false
-    });
-}
-
 pub(crate) fn apply(
     rules: &CompiledRules,
     ids: StockIds,
@@ -450,87 +426,35 @@ pub(crate) fn apply(
         world.add_deal(d);
     } else if plan.status == Status::Accepted {
         use super::intelligence::gossip::{Gossip, notify};
-        super::congress::emergency::gift(world, &d);
-        if d.terms.peace.is_some() {
-            super::war::peace(rules, world, from, to, events);
-        }
-        transfer(rules, world, d.from, d.to, &mut d.terms.give);
-        transfer(rules, world, d.to, d.from, &mut d.terms.request);
-        plan.assets.apply(rules, ids, world, &mut d, events);
         d.active = true;
         d.expires = world.state().turn() + treaty_duration(world.state());
-        super::agreements::apply(rules, ids, world, &mut d, events);
-        let t = &d.terms;
-        if t.demand {
-            let mut h = world.state().diplomacy().get(to, from).history;
-            h.demands.value = h.demands.value.saturating_sub(5);
-            h.demands.turns_since_change = 0;
-            world.set_diplomatic_history(to, from, h);
-        }
-        // Treaty dates are inclusive in XP2. Keep any payments separate so
-        // renewal cannot extend their term or add a thirty-first payment.
-        let access = t.give.open_borders || t.request.open_borders;
-        let payment = !t.give.resources.is_empty()
-            || !t.request.resources.is_empty()
-            || t.give.gold_per_turn != 0
-            || t.request.gold_per_turn != 0;
-        if t.alliance.is_some() || t.friendship {
-            let shared = crate::visibility::allied_sight(rules, world.state(), from, to);
-            notify(
-                world,
-                if t.alliance.is_some() {
-                    Gossip::Alliance
-                } else {
-                    Gossip::Friendship
-                },
-                from,
-                Some(to),
-            );
-            if t.alliance.is_some() {
-                // XP2 skips friendship expiry while allied and ends both rights
-                // together. Replace the standalone treaty, leaving payments alone.
-                for i in (0..world.state().diplomacy().deals().len()).rev() {
-                    let old = &world.state().diplomacy().deals()[i];
-                    if old.active
-                        && old.between(from, to)
-                        && (old.terms.friendship || old.terms.alliance.is_some())
-                    {
-                        world.remove_deal(i);
-                    }
-                }
+        if d.terms.alliance.is_some() && world.state().diplomacy().get(from, to).alliance {
+            world.renew_alliance(from, to, d.expires);
+        } else {
+            if d.terms.peace.is_some() {
+                super::war::peace(rules, world, from, to, events);
             }
-            world.add_deal(Deal {
-                terms: Terms {
-                    friendship: t.friendship,
-                    alliance: t.alliance,
-                    ..Default::default()
-                },
-                ..d
-            });
-            if t.alliance.is_some() {
-                crate::visibility::grant_pair(rules, world, from, to, shared);
-                for owner in [d.from, d.to] {
-                    crate::progression::boost_civic(rules, world, owner, ids.c_diplomatic_service);
-                }
-                super::alliances::check_chemistry(rules, ids, world, d.from, d.to);
+            plan.assets.apply(rules, ids, world, &d, events);
+            super::agreements::apply(rules, ids, world, &d, events);
+            if d.terms.friendship {
+                notify(world, Gossip::Friendship, from, Some(to));
+                world.add_deal(Deal {
+                    terms: Terms {
+                        friendship: true,
+                        ..Default::default()
+                    },
+                    ..d
+                });
             }
-            d.terms.friendship = false;
-            d.terms.alliance = None;
-        }
-        notify(world, Gossip::Deal, from, Some(to));
-        let fixed_expiry = world.state().turn() + DURATION;
-        if access && payment && d.expires != fixed_expiry {
-            // XP2 expires each item independently. Group only coincident deadlines.
-            let mut terms = Terms::default();
-            terms.give.open_borders = std::mem::take(&mut d.terms.give.open_borders);
-            terms.request.open_borders = std::mem::take(&mut d.terms.request.open_borders);
-            world.add_deal(Deal { terms, ..d });
-        }
-        if payment {
-            d.expires = fixed_expiry;
-        }
-        if access || payment {
-            world.add_deal(d);
+            // OnDealEnacted follows the last item's PostEnact.
+            super::congress::emergency::gift(world, &d);
+            notify(world, Gossip::Deal, from, Some(to));
+            if d.terms.demand {
+                let mut h = world.state().diplomacy().get(to, from).history;
+                h.demands.value = h.demands.value.saturating_sub(5);
+                h.demands.turns_since_change = 0;
+                world.set_diplomatic_history(to, from, h);
+            }
         }
     }
     events.push(GameEvent::DealChanged {
@@ -575,33 +499,50 @@ fn expire(
     after_tax: bool,
 ) -> bool {
     let mut changed = false;
-    for i in (0..world.state().diplomacy().deals().len()).rev() {
-        let d = &world.state().diplomacy().deals()[i];
+    // The manager walks deals in insertion order. Removing one shifts
+    // the next deal into the same slot.
+    let mut i = 0;
+    while let Some(d) = world.state().diplomacy().deals().get(i) {
         let (from, to, expires) = (d.from, d.to, d.expires);
-        let access = [
-            (
-                from,
-                to,
-                d.active && (d.terms.alliance.is_some() || d.terms.give.open_borders),
-            ),
-            (
-                to,
-                from,
-                d.active && (d.terms.alliance.is_some() || d.terms.request.open_borders),
-            ),
-        ];
-        let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
-        let valid = super::agreements::valid_at_settlement(world.state(), d)
-            // Item::IsExpired only considers the date and war. Recurring
-            // gold, resource and border items survive a peaceful elimination.
-            && ((d.active && !treaty) || [d.from, d.to]
+        let alliance = d.active && d.terms.alliance.is_some();
+        let treaty = alliance || d.active && d.terms.friendship;
+        let living = || {
+            [from, to]
                 .into_iter()
-                .all(|id| world.state().players().get(id).is_some_and(|p| p.alive)));
+                .all(|id| world.state().players().get(id).is_some_and(|p| p.alive))
+        };
+        // DiplomaticRelations only checks friendship and alliance clocks
+        // for living majors, before activation. The item manager continues
+        // to service dated payments and access even after a peaceful defeat.
+        if treaty && (after_tax || !living()) {
+            i += 1;
+            continue;
+        }
+        let valid =
+            super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
         let due = world.state().turn() == expires && !treaty && (!d.active || after_tax);
         if !valid || world.state().turn() > expires || due {
             let luxury = d.active
                 && (!d.terms.give.resources.is_empty() || !d.terms.request.resources.is_empty());
+            let give = d.active && d.terms.give.open_borders;
+            let request = d.active && d.terms.request.open_borders;
             changed |= d.active;
+            let mut access = [
+                (from, to, give || alliance),
+                (to, from, request || alliance),
+            ];
+            // SetHasAllied ends the lower seat's incoming access first.
+            // Deal::DoTurn instead revokes the activating player's outgoing
+            // items before removing the remaining expired items.
+            if (alliance && from < to) || (!alliance && world.state().active_player() == to) {
+                access.swap(0, 1);
+            }
+            if give && request {
+                let (host, guest, _) = access[0];
+                world.edit_deal_payment(i, host, |p| p.open_borders = false);
+                crate::movement::borders::closed(rules, world, host, guest);
+                access[0].2 = false;
+            }
             world.remove_deal(i);
             if luxury {
                 // Resource changes reallocate amenities immediately, in time for culture.
@@ -621,6 +562,8 @@ fn expire(
                 to,
                 status: Status::Expired,
             });
+        } else {
+            i += 1;
         }
     }
     changed

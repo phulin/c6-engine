@@ -44,6 +44,12 @@ impl<'a> PlayerView<'a> {
             .filter(|d| d.partner(self.actor).is_some())
     }
 
+    /// Whether this direction of access can be added to an exchange.
+    pub fn can_trade_borders(&self, from: PlayerId, to: PlayerId) -> bool {
+        [from, to].contains(&self.actor)
+            && diplomacy::deals::can_trade_borders(self.stock_ids, self.state, from, to)
+    }
+
     pub fn can_offer_friendship(&self, other: PlayerId) -> bool {
         diplomacy::deals::can_offer_treaty(
             self.rules,

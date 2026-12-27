@@ -97,8 +97,7 @@ pub fn predicate_matches(
                         && state.board().geometry().distance(p, u.plot) <= 1
                         && (u.owner == ctx.player
                             || state
-                                .diplomacy()
-                                .allies(ctx.player)
+                                .living_allies(ctx.player)
                                 .any(|(ally, _)| ally == u.owner)
                             || (state.players().get(u.owner).is_some_and(|other| {
                                 other.kind == c6_state::PlayerKind::CityState
@@ -427,7 +426,7 @@ pub fn predicate_matches(
                 .and_then(|c| c.opponent_owner)
                 .is_some_and(|enemy| {
                     state.is_at_war(ctx.player, enemy)
-                        && state.diplomacy().allies(ctx.player).any(|(other, kind)| {
+                        && state.living_allies(ctx.player).any(|(other, kind)| {
                             kind == c6_rules::Alliance::Military && state.is_at_war(other, enemy)
                         })
                 })

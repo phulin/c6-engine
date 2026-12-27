@@ -57,7 +57,7 @@ pub(super) fn check_chemistry(
     b: PlayerId,
 ) {
     for id in [a, b] {
-        if w.state().diplomacy().allies(id).any(|(other, _)| {
+        if w.state().living_allies(id).any(|(other, _)| {
             w.state()
                 .diplomacy()
                 .get(id, other)

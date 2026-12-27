@@ -639,6 +639,17 @@ pub enum Exchange {
     GiveCaptive,
     RequestCaptive,
     PeaceCity,
+    GiveGold,
+    RequestGold,
+    GiveFavor,
+    RequestFavor,
+    GiveResource,
+    RequestResource,
+    GiveGoldPerTurn,
+    RequestGoldPerTurn,
+    GiveOpenBorders,
+    RequestOpenBorders,
+    Alliance,
 }
 
 /// Locked details of an offer as sent. A city's extraction may change before
@@ -663,8 +674,10 @@ pub enum Attachment {
 
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Terms {
-    /// Empty selects give then request for works, then cities and prisoners,
-    /// followed by occupation terms. Explicit sequences must cover every asset.
+    /// Peace is settled first. By default payments precede works, cities,
+    /// prisoners and occupation terms, followed by borders and alliance.
+    /// An explicit order covers all physical assets alone or every item
+    /// including payments, borders and alliance. Resource entries use list order.
     #[serde(default)]
     pub exchange_order: Vec<Exchange>,
     /// Filled by the simulator when proposing. Rebuilt when countering.
@@ -710,13 +723,26 @@ impl Deal {
 }
 
 impl crate::GameState {
+    /// The relationship survives defeat but XP2 enumerates living majors
+    /// for alliance benefits and type availability.
+    pub fn living_allies(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = (PlayerId, c6_rules::Alliance)> + '_ {
+        self.diplomacy().allies(owner).filter(move |&(id, _)| {
+            self.players()
+                .get(id)
+                .is_some_and(|p| p.alive && p.kind == crate::PlayerKind::Major)
+        })
+    }
+
     pub fn ally_at_level(
         &self,
         owner: PlayerId,
         kind: c6_rules::Alliance,
         level: u8,
     ) -> Option<PlayerId> {
-        self.diplomacy().allies(owner).find_map(|(other, k)| {
+        self.living_allies(owner).find_map(|(other, k)| {
             (k == kind
                 && self
                     .diplomacy()

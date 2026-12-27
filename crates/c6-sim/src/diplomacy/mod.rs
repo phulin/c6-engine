@@ -381,8 +381,7 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
         .count() as i32;
     let pollution = state.climate().favor_change(actor);
     let allies = state
-        .diplomacy()
-        .allies(actor)
+        .living_allies(actor)
         .map(|(id, _)| {
             i32::from(
                 state

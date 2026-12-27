@@ -334,3 +334,6 @@ fn peace_counter_returns_a_city_and_releases_its_prisoner_only_on_acceptance() {
         }
     );
 }
+
+#[path = "treaty_timing.rs"]
+mod treaty_timing;

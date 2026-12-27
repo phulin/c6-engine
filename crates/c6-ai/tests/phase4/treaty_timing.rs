@@ -1,0 +1,398 @@
+use super::*;
+use c6_rules::{Alliance::Military, Leader};
+use c6_state::diplomacy::Exchange;
+
+fn partners<T>(setup: impl FnOnce(&mut WorldMut<'_>) -> T) -> (Simulator, T) {
+    let i = stock_rules().1;
+    scenario(&[PlayerKind::Major; 2], |w| {
+        for (id, x, leader) in [(A, 3, Leader::Trajan), (B, 18, Leader::QinShiHuang)] {
+            w.player_mut(id).unwrap().set_leader(Some(leader));
+            found(w, id, x);
+            let mut p = w.player_mut(id).unwrap();
+            p.insert_civic(i.c_early_empire);
+            p.insert_civic(i.c_civil_service);
+            p.set_gold(10000);
+            p.set_diplomatic_favor(10);
+        }
+        w.set_met(A, B);
+        setup(w)
+    })
+}
+
+fn offer_order(terms: Terms) -> Command {
+    Command::Deal(Offer { to: B, terms })
+}
+
+fn negotiate(sim: &mut Simulator, terms: Terms) {
+    let turn = sim.state().turn();
+    replay(sim, A, offer_order(terms));
+    *sim = reload(sim, B, turn);
+    let proposal = incoming(sim, B);
+    replay(sim, B, Command::Deal(AcceptOffer { proposal }));
+}
+
+#[test]
+fn reciprocal_gold_clamps_each_credit_in_the_selected_order() {
+    let cap = i64::from(i32::MAX) * c6_state::income::TICK;
+    for (order, loss) in [
+        (vec![GiveGold, RequestGold], 6400),
+        (vec![RequestGold, GiveGold], 0),
+    ] {
+        let (mut sim, ()) = partners(|w| w.player_mut(B).unwrap().set_gold_precise(cap));
+        let payment = Payment {
+            gold: 1,
+            ..Default::default()
+        };
+        let terms = Terms {
+            give: payment.clone(),
+            request: payment,
+            exchange_order: order,
+            ..Default::default()
+        };
+        for bad in [
+            vec![GiveGold],
+            vec![RequestGold, RequestGold],
+            vec![GiveGold, GiveOpenBorders],
+        ] {
+            reject(
+                &mut sim,
+                A,
+                offer_order(Terms {
+                    exchange_order: bad,
+                    ..terms.clone()
+                }),
+            );
+        }
+        negotiate(&mut sim, terms);
+        assert_eq!(
+            sim.state().players().get(B).unwrap().gold_precise(),
+            cap - loss
+        );
+        assert_eq!(sim.state().players().get(A).unwrap().gold, 10000);
+        assert!(sim.state().diplomacy().deals().is_empty());
+    }
+}
+
+fn friends(w: &mut WorldMut<'_>) {
+    w.add_deal(Deal {
+        from: A,
+        to: B,
+        active: true,
+        expires: 31,
+        terms: Terms {
+            friendship: true,
+            ..Default::default()
+        },
+    });
+}
+
+#[test]
+fn access_is_checked_when_the_city_changes_hands_and_closes_after_tax() {
+    let i = stock_rules().1;
+    for early in [true, false] {
+        let (mut sim, (city, unit)) = partners(|w| {
+            friends(w);
+            let city = found(w, A, 10);
+            w.player_mut(A)
+                .unwrap()
+                .free_luxuries_mut()
+                .push((i.silk, 1));
+            w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 6;
+            (city, spawn(w, A, i.warrior, 11))
+        });
+        let mut order = vec![
+            GiveGoldPerTurn,
+            RequestOpenBorders,
+            GiveCity,
+            RequestResource,
+            GiveResource,
+            RequestFavor,
+        ];
+        if !early {
+            order.swap(1, 2);
+        }
+        negotiate(
+            &mut sim,
+            Terms {
+                give: Payment {
+                    gold_per_turn: 1,
+                    cities: vec![city],
+                    resources: vec![(i.silk, 1)],
+                    ..Default::default()
+                },
+                request: Payment {
+                    favor: 5,
+                    open_borders: true,
+                    resources: vec![(i.iron, 6)],
+                    ..Default::default()
+                },
+                exchange_order: order,
+                ..Default::default()
+            },
+        );
+        let s = sim.state();
+        assert_eq!(s.cities().get(city).unwrap().owner, B);
+        assert_eq!(s.units().get(unit).unwrap().plot == plot(11), early);
+        assert_eq!(s.players().get(A).unwrap().diplomatic_favor, 15);
+        assert_eq!(s.players().get(A).unwrap().strategic_amount(i.iron), 6);
+        assert!(s.diplomacy().has_open_borders(B, A));
+        assert_eq!(s.diplomacy().deals().len(), 2);
+        let view = PlayerView::from_simulator(&sim, B).unwrap();
+        assert_eq!(view.luxury_supply(i.silk).unwrap().imported, 1);
+        let mut sim = reload(&sim, B, 30);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let expected = v.player().gold + v.gold_budget().net();
+        replay(&mut sim, B, Command::ForceEndTurn);
+        let s = sim.state();
+        assert_eq!(s.turn(), 31);
+        assert_eq!(s.players().get(A).unwrap().gold, expected);
+        assert!(s.diplomacy().get(A, B).friendship);
+        assert!(!s.diplomacy().has_open_borders(B, A));
+        assert_ne!(s.board().owner(s.units().get(unit).unwrap().plot), Some(B));
+        assert_eq!(
+            PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .luxury_supply(i.silk)
+                .unwrap()
+                .imported,
+            0
+        );
+    }
+}
+
+#[test]
+fn alliance_grants_access_and_sight_at_its_item_and_renewal_only_moves_the_clock() {
+    let i = stock_rules().1;
+    for early in [true, false] {
+        let (mut sim, (city, unit)) = partners(|w| {
+            friends(w);
+            w.set_alliance_points(A, B, 320);
+            let city = found(w, A, 10);
+            (city, spawn(w, A, i.warrior, 11))
+        });
+        let mut order = vec![GiveGoldPerTurn, Alliance, GiveCity, RequestGoldPerTurn];
+        if !early {
+            order.swap(1, 2);
+        }
+        negotiate(
+            &mut sim,
+            Terms {
+                alliance: Some(Military),
+                give: Payment {
+                    gold_per_turn: 1,
+                    cities: vec![city],
+                    ..Default::default()
+                },
+                request: Payment {
+                    gold_per_turn: 1,
+                    ..Default::default()
+                },
+                exchange_order: order,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            sim.state().units().get(unit).unwrap().plot == plot(11),
+            early
+        );
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert!(v.is_visible(plot(18)));
+        assert!(!v.can_trade_borders(B, A));
+        reject(
+            &mut sim,
+            B,
+            propose(
+                A,
+                Payment {
+                    open_borders: true,
+                    ..Default::default()
+                },
+            ),
+        );
+        let mut sim = reload(&sim, B, 26);
+        replay(
+            &mut sim,
+            B,
+            Command::Deal(Offer {
+                to: A,
+                terms: Terms {
+                    alliance: Some(Military),
+                    ..Default::default()
+                },
+            }),
+        );
+        let mut sim = reload(&sim, A, 26);
+        replay(&mut sim, A, accept(B));
+        let dates: Vec<_> = sim
+            .state()
+            .diplomacy()
+            .deals()
+            .iter()
+            .map(|d| (d.from, d.expires))
+            .collect();
+        assert_eq!(dates, [(A, 31), (A, 56)]);
+        let mut sim = reload(&sim, B, 30);
+        replay(&mut sim, B, Command::ForceEndTurn);
+        assert_eq!(sim.state().diplomacy().deals().len(), 1);
+        assert!(sim.state().diplomacy().has_open_borders(B, A));
+        let mut sim = reload(&sim, B, 56);
+        replay(&mut sim, B, Command::ForceEndTurn);
+        assert!(sim.state().diplomacy().deals().is_empty());
+        assert!(
+            !PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .is_visible(plot(18))
+        );
+        assert_ne!(
+            sim.state()
+                .board()
+                .owner(sim.state().units().get(unit).unwrap().plot),
+            Some(B)
+        );
+    }
+}
+
+#[test]
+fn denouncement_invalidates_pending_access_before_any_item_moves() {
+    let (mut sim, ()) = partners(|_| {});
+    replay(
+        &mut sim,
+        A,
+        propose(
+            B,
+            Payment {
+                open_borders: true,
+                gold: 1,
+                ..Default::default()
+            },
+        ),
+    );
+    let mut sim = reload(&sim, B, 1);
+    replay(
+        &mut sim,
+        B,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::Denounce { target: A }),
+    );
+    assert!(
+        !PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .can_trade_borders(A, B)
+    );
+    reject(&mut sim, B, accept(A));
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 10000);
+}
+
+#[test]
+fn elimination_defers_only_the_relationship_sweep_until_both_are_alive() {
+    let (mut sim, ()) = partners(friends);
+    negotiate(
+        &mut sim,
+        Terms {
+            alliance: Some(Military),
+            give: Payment {
+                gold_per_turn: 1,
+                ..Default::default()
+            },
+            exchange_order: vec![Exchange::Alliance, GiveGoldPerTurn],
+            ..Default::default()
+        },
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.mark_defeated(A);
+    w.mark_defeated(B);
+    w.set_turn(32);
+    deals::settle(&mut w, &mut vec![]);
+    w.revive(B);
+    assert_eq!(w.state().ally_at_level(B, Military, 1), None);
+    assert_eq!(w.state().diplomacy().deals().len(), 1);
+    assert_eq!(w.state().diplomacy().get(A, B).alliance_points, 0);
+    w.revive(A);
+    assert_eq!(w.state().ally_at_level(B, Military, 1), Some(A));
+    w.set_turn(33);
+    deals::settle(&mut w, &mut vec![]);
+    assert!(w.state().diplomacy().deals().is_empty());
+    assert_eq!(w.state().diplomacy().get(A, B).alliance_points, 4);
+}
+
+#[test]
+fn peace_settles_suzerains_before_payments_and_both_treasuries_replay_to_expiry() {
+    let i = stock_rules().1;
+    let minor = PlayerId::new(3);
+    let major = PlayerKind::Major;
+    let city_state = PlayerKind::CityState;
+    let (mut sim, ()) = scenario(&[major, major, city_state, city_state], |w| {
+        for (id, x) in [(A, 2), (B, 9), (C, 15), (minor, 21)] {
+            found(w, id, x);
+            w.player_mut(id).unwrap().set_gold(20000);
+        }
+        w.set_met(A, B);
+        w.set_met(A, C);
+        w.set_met(B, minor);
+        w.add_envoys(A, C, 3);
+        w.add_envoys(B, minor, 3);
+        w.player_mut(A).unwrap().insert_civic(i.c_early_empire);
+        w.player_mut(A)
+            .unwrap()
+            .free_luxuries_mut()
+            .push((i.silk, 1));
+        w.player_mut(B).unwrap().strategic_stock_mut()[i.iron.index()] = 6;
+    });
+    replay(
+        &mut sim,
+        A,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::DeclareWar { target: B }),
+    );
+    let mut sim = reload(&sim, A, 11);
+    let mut terms = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .peace_terms(B)
+        .unwrap();
+    terms.give = Payment {
+        open_borders: true,
+        gold_per_turn: 1,
+        resources: vec![(i.silk, 1)],
+        ..Default::default()
+    };
+    terms.request = Payment {
+        gold: 5,
+        resources: vec![(i.iron, 4)],
+        ..Default::default()
+    };
+    reject(&mut sim, A, offer_order(terms.clone()));
+    terms.give.open_borders = false;
+    terms.exchange_order = vec![RequestGold, GiveResource, RequestResource, GiveGoldPerTurn];
+    negotiate(&mut sim, terms);
+    for id in [A, B, C, minor] {
+        assert!(sim.state().diplomacy().war_mask(id).is_empty());
+    }
+    assert_eq!(sim.state().players().get(B).unwrap().gold, 19500);
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .strategic_amount(i.iron),
+        4
+    );
+    assert_eq!(sim.state().diplomacy().get(A, B).peace_until, 21);
+    for turn in 11..41 {
+        for actor in [B, C, minor, A] {
+            assert_eq!(sim.state().active_player(), actor);
+            let payer = PlayerView::from_simulator(&sim, A).unwrap();
+            let expected = payer.player().gold + payer.gold_budget().net();
+            replay(&mut sim, actor, Command::ForceEndTurn);
+            if actor == minor {
+                assert_eq!(sim.state().turn(), turn + 1);
+                assert_eq!(sim.state().players().get(A).unwrap().gold, expected);
+                let recipient = PlayerView::from_simulator(&sim, B).unwrap();
+                assert_eq!(
+                    recipient.luxury_supply(i.silk).unwrap().imported,
+                    i32::from(turn < 40)
+                );
+            }
+        }
+    }
+    assert!(sim.state().diplomacy().deals().is_empty());
+}

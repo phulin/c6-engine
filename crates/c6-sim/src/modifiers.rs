@@ -511,8 +511,7 @@ pub fn sum_i32(
             }
             ModifierOp::PerHighestAllianceLevel(pct) => {
                 let strongest = state
-                    .diplomacy()
-                    .allies(ctx.player)
+                    .living_allies(ctx.player)
                     .map(|(id, _)| {
                         state
                             .diplomacy()

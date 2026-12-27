@@ -70,9 +70,7 @@ pub(crate) fn sources<'a>(
         .filter_map(move |(_, other)| {
             if !healer(other)
                 || !(owner == other.owner
-                    || s.diplomacy()
-                        .allies(owner)
-                        .any(|(ally, _)| ally == other.owner)
+                    || s.living_allies(owner).any(|(ally, _)| ally == other.owner)
                     || s.suzerain(other.owner) == Some(owner))
             {
                 return None;
