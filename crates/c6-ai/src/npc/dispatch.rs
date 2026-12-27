@@ -49,6 +49,9 @@ impl Review {
     fn issued(cmd: &Command) -> Self {
         match cmd {
             Command::EndTurn => Review::Field,
+            // The controller has finished. Alternate placement at deactivation
+            // cannot restart the tactical pass even if it reveals an enemy.
+            Command::Movement(MovementOrder::DisperseStacks) => Review::None,
             Command::Movement(MovementOrder::FortifyUnit { unit }) => Review::Fortified(*unit),
             // Changing an assignment or an escort can alter the next
             // legal action without changing which foreign units are visible.
@@ -83,6 +86,7 @@ impl NpcDriver {
         let seat = self.state.seat_mut(v.actor());
         if seat.activation.turn != Some(v.turn()) {
             seat.activation = Activation::new(v.turn());
+            seat.savings.observe_opening(v);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
             }
@@ -230,14 +234,15 @@ impl MinorSeat {
                     }
                     FreeProduction(0)
                 }
-                Economy(step) => {
+                Economy(_) => {
                     if let Some(cmd) = production::choose(
                         v,
                         &mut self.development,
                         &mut self.savings,
                         &self.observations,
-                        self.activation.efficiency_techs,
-                        step,
+                        &mut self.activation,
+                        scratch,
+                        targets,
                     ) {
                         return cmd;
                     }
@@ -317,7 +322,11 @@ impl MinorSeat {
                     if kind != PlayerKind::Barbarian {
                         homeland::observe(v, &mut self.observations, false);
                     }
-                    End { reposition }
+                    self.activation.progress = End { reposition };
+                    if v.needs_dispersion() {
+                        return Command::Movement(MovementOrder::DisperseStacks);
+                    }
+                    return Command::EndTurn;
                 }
                 End { .. } => return Command::EndTurn,
             }

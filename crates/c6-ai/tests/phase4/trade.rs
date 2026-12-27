@@ -633,3 +633,17 @@ mod portals;
 
 #[path = "trade/lifecycle.rs"]
 mod trade_lifecycle;
+
+#[test]
+fn disband_respects_an_uninterruptible_trade_operation() {
+    let (mut sim, (_, dest, trader)) = scenario(&[PlayerKind::Major; 2], |w| setup(w, 8));
+    let cmd = Command::Unit(UnitOrder::Delete { unit: trader });
+    assert!(sim.validate(A, &cmd).is_ok());
+    send(&mut sim, trader, dest);
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_delete(trader)
+    );
+    assert!(sim.execute(A, cmd).is_err());
+}

@@ -64,9 +64,13 @@ pub enum UnitOrder {
     WonderProduction {
         unit: UnitId,
     },
+    Delete {
+        unit: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
+    Delete(UnitId),
     ActivateGreatPerson(crate::progression::great_people::actions::Activation),
     Merge(combat::formations::Merge),
     RepairRoute(UnitId, PlotId),
@@ -113,6 +117,11 @@ impl Simulator {
                     .ok_or_else(|| {
                         CommandError::Rule("cannot contribute a build charge to this wonder".into())
                     })
+            }
+            UnitOrder::Delete { unit } => {
+                movement::orders::can_delete(&self.rules, &self.state, actor, *unit)
+                    .then_some(Plan::Delete(*unit))
+                    .ok_or_else(|| CommandError::Rule("unit cannot be disbanded".into()))
             }
             UnitOrder::ProjectProduction { unit } => {
                 economy::district_charge::prepare_project(&self.rules, &self.state, actor, *unit)
@@ -282,6 +291,14 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::Delete(unit) => {
+                // A voluntary deletion grants neither salvage nor kill credit.
+                self.state.world_mut(&mut self.deltas).remove_unit(unit);
+                events.push(GameEvent::UnitDisbanded {
+                    player: actor,
+                    unit,
+                });
+            }
             Plan::Merge(merge) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::formations::apply(&self.rules, &mut world, merge);

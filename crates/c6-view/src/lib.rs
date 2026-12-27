@@ -259,11 +259,11 @@ impl<'a> PlayerView<'a> {
     }
 
     pub fn expedition_at_objective(&self, id: c6_core::TribeId) -> bool {
-        c6_sim::world::expedition_at_objective(self.state, self.actor, id)
+        c6_sim::world::expedition_at_objective(self.rules, self.state, self.actor, id)
     }
 
     pub fn tribe_rallied(&self, id: c6_core::TribeId) -> bool {
-        c6_sim::world::tribe_rallied(self.state, self.actor, id)
+        c6_sim::world::tribe_rallied(self.rules, self.state, self.actor, id)
     }
 
     pub fn own_unit(&self, id: UnitId) -> Option<&'a Unit> {

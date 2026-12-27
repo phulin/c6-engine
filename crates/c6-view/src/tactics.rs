@@ -210,6 +210,14 @@ impl<'a> PlayerView<'a> {
         movement::orders::can_move_to(self.rules, self.state, self.actor, unit, destination)
     }
 
+    pub fn can_delete(&self, unit: UnitId) -> bool {
+        movement::orders::can_delete(self.rules, self.state, self.actor, unit)
+    }
+
+    pub fn needs_dispersion(&self) -> bool {
+        movement::orders::needs_dispersion(self.rules, self.state, self.runtime, self.actor)
+    }
+
     pub fn can_cancel(&self, unit: UnitId) -> bool {
         movement::orders::can_cancel(self.state, self.actor, unit)
     }

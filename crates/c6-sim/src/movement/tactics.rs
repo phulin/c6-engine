@@ -230,7 +230,7 @@ impl<'a> SpatialQueries<'a> {
         &mut self,
         id: c6_core::TribeId,
     ) -> Option<c6_state::ExpeditionProgress> {
-        crate::world::barbarians::raids::advance(self.state, self.actor, id, Some(self))
+        crate::world::barbarians::raids::advance(self.rules, self.state, self.actor, id, Some(self))
     }
 
     /// Current position only, using the same observed control layer as reach.

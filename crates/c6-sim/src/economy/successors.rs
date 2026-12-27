@@ -13,7 +13,7 @@ fn next(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
         .then_some(unit)
 }
 
-pub(super) fn available_upgrade(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
+pub fn available_upgrade(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
     let first = next(r, p, kind)?;
     let mut target = first;
     // CheckForUnitUpgradeCycle stops at the first successor on a cycle.

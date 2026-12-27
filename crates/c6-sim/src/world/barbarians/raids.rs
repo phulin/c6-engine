@@ -218,14 +218,20 @@ pub fn can_release_raider(
 }
 
 /// Check position alone before the driver plans any movement.
-pub fn at_objective(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
-    advance(s, actor, id, None).is_some()
+pub fn at_objective(
+    r: &c6_rules::CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: TribeId,
+) -> bool {
+    advance(r, s, actor, id, None).is_some()
 }
 
 /// Raid City (11) and Barbarian City Attack (13, 17). A target move
 /// accepts the closest member's one-turn reach. A rally needs the actual
 /// formation. In both cases the command supplies no location or timestamp.
 pub(crate) fn advance(
+    r: &c6_rules::CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: TribeId,
@@ -242,7 +248,7 @@ pub(crate) fn advance(
             return None;
         }
         ExpeditionProgress::Recruited if e.assault => {
-            return rallied(s, actor, id).then_some(ExpeditionProgress::Assembled);
+            return rallied(r, s, actor, id).then_some(ExpeditionProgress::Assembled);
         }
         _ => {}
     }
@@ -258,6 +264,11 @@ pub(crate) fn advance(
         let u = s.units().get(uid)?;
         if u.owner != actor || u.tribe != Some(id) {
             return None;
+        }
+        // Operation Move omits paratroopers from position verification.
+        // When every member is new it promotes the nearest recruit instead.
+        if t.last_recruit != Some(s.turn()) && r.unit(u.kind).flags.paradrop {
+            continue;
         }
         let d = g.distance(u.plot, goal);
         if nearest.is_none_or(|(_, best)| d < best) {
@@ -282,7 +293,7 @@ pub(crate) fn advance(
 
 /// Operation Move at a rally point requires a unit within the goal radius
 /// and a strict majority connected to the rally by short hops.
-pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
+pub fn rallied(r: &c6_rules::CompiledRules, s: &GameState, actor: PlayerId, id: TribeId) -> bool {
     let Some(t) = s.tribes().get(id.index()) else {
         return false;
     };
@@ -305,7 +316,8 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
     }
     let mut close = false;
     let mut connected = 0;
-    for (i, &uid) in e.members.iter().enumerate() {
+    let mut n = 0;
+    for &uid in &e.members {
         let Some(u) = s
             .units()
             .get(uid)
@@ -313,6 +325,11 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
         else {
             return false;
         };
+        if r.unit(u.kind).flags.paradrop {
+            continue;
+        }
+        let i = n;
+        n += 1;
         plots[i] = u.plot;
         let distance = g.distance(u.plot, t.camp);
         close |= distance <= radius;
@@ -324,7 +341,6 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
     if !close {
         return false;
     }
-    let n = e.members.len();
     let mut i = 0;
     while i < connected && 2 * connected <= n {
         for j in connected..n {

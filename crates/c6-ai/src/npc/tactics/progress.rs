@@ -57,8 +57,16 @@ pub(super) struct QueuedStep {
     pub(super) from: PlotId,
     pub(super) to: PlotId,
     pub(super) assignment: Option<Mission>,
+    pub(super) travel: Travel,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Travel {
+    Step,
     // A tunnel may be a Via command with no intervening hexes.
-    pub(super) via: Option<Vec<PlotId>>,
+    Via(Vec<PlotId>),
+    // The landing list is generated at execution, after earlier moves.
+    Paradrop,
 }
 
 impl Activation {

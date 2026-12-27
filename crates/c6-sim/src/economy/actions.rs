@@ -84,12 +84,23 @@ pub fn prepare_upgrade(
     actor: PlayerId,
     unit_id: UnitId,
 ) -> Result<UpgradePlan, &'static str> {
+    let plan = upgrade_terms(rules, state, actor, unit_id)?;
+    if state.units().get(unit_id).unwrap().movement.is_zero() {
+        return Err("unit has no movement to upgrade");
+    }
+    Ok(plan)
+}
+
+/// Upgrade manager before the command adds its remaining movement test.
+pub fn upgrade_terms(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Result<UpgradePlan, &'static str> {
     let unit = state.units().get(unit_id).ok_or("unknown unit")?;
     if unit.owner != actor {
         return Err("unit not owned");
-    }
-    if unit.movement.is_zero() {
-        return Err("unit has no movement to upgrade");
     }
     if !state.board().owner(unit.plot).is_some_and(|host| {
         host == actor

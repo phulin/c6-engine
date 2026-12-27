@@ -91,7 +91,12 @@ impl Simulator {
                     .tribes()
                     .get(tribe.index())
                     .is_some_and(|t| t.raid_return_due(self.state.turn(), self.state.game_speed()))
-                    && crate::world::barbarians::raids::rallied(&self.state, actor, *tribe)
+                    && crate::world::barbarians::raids::rallied(
+                        &self.rules,
+                        &self.state,
+                        actor,
+                        *tribe,
+                    )
                 {
                     Ok(Plan::ReturnRaid(*tribe))
                 } else {

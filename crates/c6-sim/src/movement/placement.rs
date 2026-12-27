@@ -41,6 +41,41 @@ pub(super) fn relocate_prefix(
     }
 }
 
+/// Rank for a single member. The rest of the formation only enters
+/// consideration once the destination has been chosen.
+pub(crate) fn alternate_for_member(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    plot: PlotId,
+    exclude: impl Fn(PlotId) -> bool,
+) -> Option<PlotId> {
+    let mut single = *u;
+    single.plot = plot;
+    single.escort = None;
+    let ocean = Member::resolve(r, s, u).is_ok_and(|m| m.ocean);
+    alternate(r, s, &single, |p| {
+        p == plot
+            || exclude(p)
+            || !ocean && s.board().terrain(p) == c6_rules::Terrain::Ocean
+            || super::zoc::Site::live(r, s, p)
+                .guarded(u.owner, |host| s.is_at_war(u.owner, host))
+                .is_some()
+    })
+}
+
+/// Set checks each member without the alternate search callback. A later
+/// rejection leaves the accepted prefix at its new location.
+pub(crate) fn place_valid_prefix(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
+    let s = w.state();
+    let accepted = s
+        .escort_group(id)
+        .members()
+        .take_while(|&m| valid_at(r, s, s.units().get(m).unwrap(), to))
+        .count();
+    relocate_prefix(r, w, id, to, Some(accepted));
+}
+
 /// Trade::Manager::OnCityDestroyed, after route cancellation. A Trader
 /// passing through on a route between other cities is left in transit.
 pub(crate) fn lost_trade_center(

@@ -85,9 +85,12 @@ pub enum MovementOrder {
         unit: UnitId,
         to: PlotId,
     },
+    /// Resolve non-major stacking conflicts as one placement pass.
+    DisperseStacks,
 }
 
 pub(in crate::engine) enum Plan {
+    DisperseStacks,
     Jump(crate::movement::StepPlan),
     Escort(UnitId, Option<UnitId>),
     Swap([movement::StepPlan; 2]),
@@ -151,6 +154,11 @@ impl Simulator {
                 .ok_or_else(|| CommandError::Rule("unit cannot take this order".into()))
         };
         match command {
+            MovementOrder::DisperseStacks => {
+                movement::orders::needs_dispersion(&self.rules, &self.state, &self.runtime, actor)
+                    .then_some(Plan::DisperseStacks)
+                    .ok_or_else(|| CommandError::Rule("no non-major stacking conflict".into()))
+            }
             MovementOrder::Escort { guard, charge } => {
                 if !movement::can_escort(&self.rules, &self.state, actor, *guard, *charge) {
                     return Err(movement::MoveError::InvalidEscort.into());
@@ -324,6 +332,7 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::DisperseStacks => self.disperse_stacks(actor, events),
             Plan::Escort(id, other) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 if let Some(other) = other {
@@ -469,6 +478,52 @@ impl Simulator {
                 world.edit_unit(unit, |u| {
                     u.standing_order = StandingOrder::Skip;
                     // Waiting preserves whether this unit already acted.
+                });
+            }
+        }
+    }
+}
+
+impl Simulator {
+    // Placement is immediate, so a later unit sees earlier departures.
+    // A failed placement instead occupies its slot until the end of the pass.
+    fn disperse_stacks(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        let mut stranded = Vec::new();
+        for i in 0..self.state.players().get(actor).unwrap().units.len() {
+            let s = &self.state;
+            let unit = s.players().get(actor).unwrap().units[i];
+            let Some(u) = s.units().get(unit) else {
+                continue;
+            };
+            if !movement::orders::must_disperse(&self.rules, s, &self.runtime, u) {
+                continue;
+            }
+            let from = u.plot;
+            let Some(to) =
+                movement::placement::alternate_for_member(&self.rules, s, u, from, |_| false)
+            else {
+                stranded.push(unit);
+                continue;
+            };
+            movement::placement::place_valid_prefix(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                unit,
+                to,
+            );
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+            if self.state.units().get(unit).is_some_and(|u| u.plot == to) {
+                events.push(GameEvent::UnitMoved { unit, from, to });
+            }
+        }
+        let mut w = self.state.world_mut(&mut self.deltas);
+        for unit in stranded {
+            if w.state().units().get(unit).is_some() {
+                w.remove_unit(unit);
+                events.push(GameEvent::UnitDisbanded {
+                    player: actor,
+                    unit,
                 });
             }
         }

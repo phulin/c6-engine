@@ -3,6 +3,7 @@ mod military;
 mod orders;
 pub(super) use orders::OrderGoal;
 use values::BuildingBids;
+mod refit;
 mod savings;
 mod trade;
 mod values;
@@ -19,12 +20,14 @@ pub(super) use values::Evaluation;
 /// A seat resumes at its pending city after every returned command. The city
 /// list is stable through production, including purchases and queue changes.
 /// Keep balances in Savings and retire this cursor at activation reset.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum EconomicActivation {
     #[default]
     Allocate,
+    Maintenance(i64),
     Trade(usize),
     Upgrade,
+    Refit(refit::Pass),
     Focus(usize),
     Review(usize),
     Fill(usize),
@@ -39,10 +42,15 @@ pub(super) fn choose(
     active: &mut Contracts,
     budget: &mut Savings,
     memory: &[Sighting],
-    prior_techs: c6_core::BitMask128,
-    step: &mut EconomicActivation,
+    activation: &mut super::Activation,
+    scratch: &mut c6_sim::movement::SpatialScratch,
+    targets: &mut super::tactics::Targets,
 ) -> Option<Command> {
     use EconomicActivation::*;
+    let super::tactics::Progress::Economy(step) = &mut activation.progress else {
+        unreachable!()
+    };
+    let prior_techs = activation.efficiency_techs;
     let mut inputs = None;
     loop {
         let index = match *step {
@@ -54,7 +62,17 @@ pub(super) fn choose(
                 }
                 // Control::Manager activates Economic before Military. An
                 // upgrade consumes that single opportunity even on restore.
-                budget.allocate(v.player().gold, v.has_great_people_available());
+                *step =
+                    Maintenance(budget.allocate(v.player().gold, v.has_great_people_available()));
+                continue;
+            }
+            Maintenance(need) => {
+                if need > 0
+                    && let Some((order, saved)) = military::reduce_maintenance(v)
+                {
+                    *step = Maintenance(need - saved);
+                    return Some(Command::Unit(order));
+                }
                 budget.trade.observe(v);
                 *step = Trade(0);
                 continue;
@@ -68,10 +86,21 @@ pub(super) fn choose(
                 continue;
             }
             Upgrade => {
-                *step = Focus(0);
+                *step = if budget.refits.triggered(v) {
+                    Refit(Default::default())
+                } else {
+                    Focus(0)
+                };
                 if let Some(order) = military::upgrade(v, budget, memory, prior_techs) {
                     return Some(Command::Unit(order));
                 }
+                continue;
+            }
+            Refit(ref mut pass) => {
+                if let Some(cmd) = pass.choose(v, budget, &mut activation.done, scratch, targets) {
+                    return Some(cmd);
+                }
+                *step = Focus(0);
                 continue;
             }
             Focus(i) | Review(i) | Fill(i) | Ordered(i) => i,
@@ -111,7 +140,7 @@ pub(super) fn choose(
             military,
             budget.trade.best(v),
         );
-        if let Some(order) = city_order(v, c, *step, budget, eval, active) {
+        if let Some(order) = city_order(v, c, step, budget, eval, active) {
             if matches!(order, CityOrder::SetProduction { .. }) {
                 *step = Ordered(index);
             }
@@ -153,7 +182,7 @@ fn buy(
 fn city_order(
     v: &PlayerView<'_>,
     c: &City,
-    step: EconomicActivation,
+    step: &EconomicActivation,
     budget: &mut Savings,
     eval: Evaluation<'_>,
     active: &mut Contracts,

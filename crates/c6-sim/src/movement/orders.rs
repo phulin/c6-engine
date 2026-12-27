@@ -31,6 +31,18 @@ pub fn can_move_to(
         && d.domain != Domain::Air
 }
 
+/// Unlike a movement order, deletion needs no remaining movement. The
+/// trade operation refuses interruptions even when its owner wants to disband.
+pub fn can_delete(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
+    s.units().get(id).is_some_and(|u| {
+        u.owner == actor
+            && u.hp >= Unit::MAX_HP
+            && !r.unit(u.kind).flags.can_found_religion
+            && !s.diplomacy().is_levied(id)
+            && !crate::economy::trade::is_active_trader(s, id)
+    })
+}
+
 pub fn can_cancel(s: &GameState, actor: PlayerId, id: UnitId) -> bool {
     interruptible(s, actor, id).is_some_and(Unit::has_pending_operation)
 }
@@ -51,31 +63,76 @@ pub(crate) fn crowded(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, 
     let layer = r.unit(u.kind).layer_mask();
     s.escort_group(u.id).members().any(|id| {
         let member = s.units().get(id).unwrap();
-        let d = r.unit(member.kind);
-        rt.units_at(u.plot)
-            .filter_map(|id| s.units().get(id))
-            .filter(|other| {
-                let b = r.unit(other.kind);
-                if b.layer_mask() != layer
-                    || b.flags.is_trader
-                    || b.flags.spy
-                    || b.domain == Domain::Air
-                {
-                    return false;
-                }
-                if other.owner == u.owner {
-                    return d.domain != Domain::Air
-                        && d.domain == b.domain
-                        && d.formation == b.formation;
-                }
-                !s.is_at_war(u.owner, other.owner)
-                    && !(d.religious_strength > 0
-                        && b.religious_strength > 0
-                        && member.religion != other.religion
-                        && !s.same_team(u.owner, other.owner))
-            })
-            .nth(1)
-            .is_some()
+        crowded_member(r, s, rt, member, layer, false)
+    })
+}
+
+fn crowded_member(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    u: &Unit,
+    layer: u8,
+    observed: bool,
+) -> bool {
+    let d = r.unit(u.kind);
+    rt.units_at(u.plot)
+        .filter_map(|id| s.units().get(id))
+        .filter(|other| {
+            let b = r.unit(other.kind);
+            if b.layer_mask() != layer
+                || observed
+                    && other.owner != u.owner
+                    && !s
+                        .players()
+                        .get(u.owner)
+                        .is_some_and(|viewer| crate::visibility::sees_unit(r, s, viewer, other))
+                || b.flags.is_trader
+                || b.flags.spy
+                || b.domain == Domain::Air
+            {
+                return false;
+            }
+            if other.owner == u.owner {
+                return d.domain != Domain::Air
+                    && d.domain == b.domain
+                    && d.formation == b.formation;
+            }
+            !s.is_at_war(u.owner, other.owner)
+                && !(d.religious_strength > 0
+                    && b.religious_strength > 0
+                    && u.religion != other.religion
+                    && !s.same_team(u.owner, other.owner))
+        })
+        .nth(1)
+        .is_some()
+}
+
+pub(crate) fn must_disperse(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    u: &Unit,
+) -> bool {
+    let d = r.unit(u.kind);
+    !d.flags.spy
+        && !d.flags.is_trader
+        && d.domain != Domain::Air
+        && crowded_member(r, s, rt, u, d.layer_mask(), true)
+}
+
+pub fn needs_dispersion(
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &crate::SimRuntime,
+    actor: PlayerId,
+) -> bool {
+    s.players().get(actor).is_some_and(|p| {
+        p.kind != c6_state::PlayerKind::Major
+            && p.units
+                .iter()
+                .filter_map(|&id| s.units().get(id))
+                .any(|u| must_disperse(r, s, rt, u))
     })
 }
 

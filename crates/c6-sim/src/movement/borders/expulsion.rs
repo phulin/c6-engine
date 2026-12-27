@@ -1,13 +1,9 @@
 //! Territory, tile and city expulsions use different callbacks and failure
 //! rules. They agree on how a formation chooses and applies its alternative.
 use super::{exempt, placement};
-use crate::{
-    combat::air,
-    diplomacy::war,
-    movement::{orders, profile::Member, zoc::Site},
-};
+use crate::{combat::air, diplomacy::war, movement::orders};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::{CompiledRules, Domain, Terrain};
+use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, PlayerKind, Unit, WorldMut};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,18 +60,9 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     }
     // Rank for the first invalid member alone. An unplaceable member
     // prevents checking the rest, even if the group has a different captain.
-    let mut single = *first;
-    single.plot = plot;
-    single.escort = None;
-    let ocean = Member::resolve(r, s, first).is_ok_and(|m| m.ocean);
-    let Some(to) = placement::alternate(r, s, &single, |p| {
-        p == plot
-            || cause.excludes(r, s, first, p)
-            || !ocean && s.board().terrain(p) == Terrain::Ocean
-            || Site::live(r, s, p)
-                .guarded(first.owner, |host| s.is_at_war(first.owner, host))
-                .is_some()
-    }) else {
+    let Some(to) =
+        placement::alternate_for_member(r, s, first, plot, |p| cause.excludes(r, s, first, p))
+    else {
         if cause.lethal() {
             w.remove_unit(id);
         }
@@ -85,13 +72,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         let patrol = (u.plot != to).then_some(to);
         w.patrol(id, patrol);
     } else {
-        // Set revalidates each member without the expulsion callback.
-        // A later rejection leaves the accepted prefix at its new location.
-        let accepted = group
-            .members()
-            .take_while(|&m| placement::valid_at(r, s, s.units().get(m).unwrap(), to))
-            .count();
-        placement::relocate_prefix(r, w, id, to, Some(accepted));
+        placement::place_valid_prefix(r, w, id, to);
     }
     if cause != Cause::Tile {
         orders::clear(w, id, true);

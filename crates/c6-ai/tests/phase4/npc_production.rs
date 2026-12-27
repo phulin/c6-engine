@@ -648,3 +648,132 @@ fn pillaged_district_repair_is_a_site_contract_and_resumes_after_a_checkpoint() 
         assert_eq!(cold.state(), driver.state());
     }
 }
+
+#[test]
+fn disband_checks_ownership_damage_prophet_levy_and_only_removes_the_issuer() {
+    let i = stock_rules().1;
+    let (mut sim, (guard, partner, prohibited)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            found(w, A, 3);
+            found(w, B, 20);
+            found(w, C, 13);
+            let guard = spawn(w, A, i.archer, 4);
+            let partner = spawn(w, A, i.builder, 4);
+            w.link_escort(guard, partner);
+            w.edit_unit(guard, |u| u.movement = MovementPoints::ZERO);
+            let wounded = spawn(w, A, i.warrior, 6);
+            w.edit_unit(wounded, |u| u.hp = 99);
+            let prophet = spawn(w, A, i.great_prophet, 7);
+            let foreign = spawn(w, B, i.scout, 19);
+            let levy = spawn(w, A, i.scout, 12);
+            w.add_levy(c6_state::diplomacy::Levy {
+                commander: A,
+                city_state: C,
+                units: vec![levy],
+                expires: 20,
+            });
+            (guard, partner, [wounded, prophet, foreign, levy])
+        },
+    );
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    for unit in prohibited {
+        assert!(!v.can_delete(unit));
+        assert!(
+            sim.validate(A, &Command::Unit(UnitOrder::Delete { unit }))
+                .is_err()
+        );
+    }
+    assert!(v.can_delete(guard));
+    let report = sim
+        .execute(A, Command::Unit(UnitOrder::Delete { unit: guard }))
+        .unwrap();
+    assert!(
+        report.events.iter().any(
+            |e| matches!(e,GameEvent::UnitDisbanded{unit,player} if *unit==guard && *player==A)
+        )
+    );
+    assert!(sim.state().units().get(guard).is_none());
+    assert!(sim.state().units().get(partner).unwrap().escort.is_none());
+}
+
+#[test]
+fn disband_maintenance_uses_roster_ties_and_stops_on_a_damaged_winner() {
+    let i = stock_rules().1;
+    for wounded in [false, true] {
+        let mut guards = Vec::new();
+        let (sim, _) = minor(|w, _| {
+            w.player_mut(C).unwrap().set_gold(300);
+            for x in [14, 11, 12] {
+                guards.push(spawn(w, C, i.archer, x));
+            }
+            if wounded {
+                w.edit_unit(guards[1], |u| u.hp = 99);
+            }
+        });
+        let mut driver = NpcDriver::new();
+        let _ = next(&sim, &mut driver);
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(2);
+        w.player_mut(C).unwrap().set_gold(100);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let cmd = next(&sim, &mut driver);
+        if wounded {
+            assert!(!matches!(cmd, Command::Unit(UnitOrder::Delete { .. })));
+            continue;
+        }
+        assert_eq!(cmd, Command::Unit(UnitOrder::Delete { unit: guards[1] }));
+        sim.execute(C, cmd).unwrap();
+        let mut resumed = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+        );
+        let second = next(&sim, &mut resumed);
+        assert_eq!(second, Command::Unit(UnitOrder::Delete { unit: guards[2] }));
+        sim.execute(C, second).unwrap();
+        assert!(!matches!(
+            next(&sim, &mut resumed),
+            Command::Unit(UnitOrder::Delete { .. })
+        ));
+    }
+}
+
+#[test]
+fn new_research_triggers_upgrade_tree_after_normal_military_opportunity() {
+    let i = stock_rules().1;
+    for gold in [0, 50_000] {
+        let mut ids = Vec::new();
+        let (sim, _) = minor(|w, _| {
+            for x in [11, 12] {
+                ids.push(spawn(w, C, i.slinger, x));
+            }
+        });
+        let mut driver = NpcDriver::new();
+        let _ = next(&sim, &mut driver);
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(2);
+        let mut p = w.player_mut(C).unwrap();
+        p.insert_tech(i.archery);
+        p.set_gold(gold);
+        drop(p);
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        for unit in ids {
+            let cmd = next(&sim, &mut driver);
+            assert_eq!(
+                cmd,
+                Command::Unit(if gold == 0 {
+                    UnitOrder::Delete { unit }
+                } else {
+                    UnitOrder::UpgradeUnit { unit }
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+            driver = NpcDriver::from_state(
+                serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+            );
+        }
+    }
+}

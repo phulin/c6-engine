@@ -16,7 +16,7 @@ mod operations;
 mod pending;
 mod progress;
 pub(super) use progress::Progress;
-use progress::QueuedStep;
+use progress::{QueuedStep, Travel};
 mod protection;
 mod rampage;
 mod refuge;
@@ -267,7 +267,7 @@ impl MinorSeat {
             from,
             to,
             assignment,
-            via,
+            travel,
         }) = self.activation.movement().orders.as_mut()?.pop()
         {
             if v.player().kind == c6_state::PlayerKind::Barbarian
@@ -283,7 +283,17 @@ impl MinorSeat {
             {
                 continue;
             }
-            if let Some(via) = via {
+            if travel == Travel::Paradrop {
+                self.activation.done.push(unit);
+                if let Some(to) = v
+                    .iter_paradrop_targets(unit)
+                    .min_by_key(|&landing| v.distance(landing, to))
+                {
+                    return Some(Command::Movement(MovementOrder::Paradrop { unit, to }));
+                }
+                continue;
+            }
+            if let Travel::Via(via) = travel {
                 return Some(Command::Movement(MovementOrder::MoveVia {
                     unit,
                     via,
@@ -445,7 +455,7 @@ impl Activation {
                 from: u.plot,
                 to,
                 assignment,
-                via: None,
+                travel: Travel::Step,
             });
             reserved.push(to);
         } else if let Some(path) = q.take_path_to(u.id, to) {
@@ -474,7 +484,11 @@ impl Activation {
                 from,
                 to: a.plot,
                 assignment,
-                via: (!via.is_empty() || a.tunnel).then(|| std::mem::take(&mut via)),
+                travel: if !via.is_empty() || a.tunnel {
+                    Travel::Via(std::mem::take(&mut via))
+                } else {
+                    Travel::Step
+                },
             });
             from = a.plot;
         }
@@ -516,7 +530,7 @@ fn approach(
                 .map(|a| a.plot)
         })
 }
-fn movement(v: &PlayerView<'_>, u: &Unit, path: &[Arrival]) -> Option<Command> {
+pub(super) fn movement(v: &PlayerView<'_>, u: &Unit, path: &[Arrival]) -> Option<Command> {
     let last = path.iter().rposition(|a| a.turn == 0 && a.can_stop)?;
     let to = path[last].plot;
     let unit = u.id;

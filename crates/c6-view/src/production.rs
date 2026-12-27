@@ -223,6 +223,23 @@ impl<'a> PlayerView<'a> {
 }
 
 impl<'a> PlayerView<'a> {
+    /// Unlocked successor before the treasury, location and movement checks.
+    pub fn upgrade_target(&self, unit: UnitId) -> Option<c6_core::UnitKind> {
+        let u = self.own_unit(unit)?;
+        if self.player().kind == c6_state::PlayerKind::Barbarian {
+            return None;
+        }
+        economy::available_upgrade(self.rules, self.player(), u.kind)
+    }
+
+    /// The economic controller evaluates affordability before the command
+    /// manager rejects a spent unit. Only return terms for the acting seat.
+    pub fn upgrade_terms(&self, unit: UnitId) -> Option<i64> {
+        economy::actions::upgrade_terms(self.rules, self.state, self.actor, unit)
+            .ok()
+            .map(|plan| plan.gold_cost_hundredths)
+    }
+
     /// Legal replacement and its current treasury debit in hundredths of gold.
     pub fn upgrade_quote(&self, unit: UnitId) -> Option<(c6_core::UnitKind, i64)> {
         let plan =

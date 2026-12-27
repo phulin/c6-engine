@@ -19,6 +19,26 @@ pub(in crate::npc) struct Military {
     opponents: Vec<(UnitKind, bool)>,
 }
 
+/// The economic controller precedes tactical recruitment. Choose among
+/// paying units in roster order, then test the winner's Delete command.
+/// A veto (for example, damage) stops the pass rather than skipping ahead.
+pub(super) fn reduce_maintenance(v: &PlayerView<'_>) -> Option<(c6_sim::UnitOrder, i64)> {
+    let discount = v.unit_maintenance_discount();
+    let (unit, u) = v
+        .owned_units()
+        .filter(|(_, u)| v.rules().unit(u.kind).maintenance > discount)
+        .min_by_key(|&(id, u)| {
+            (
+                u.promotions.count(),
+                v.remembered_plot(u.plot).and_then(|p| p.owner()) != Some(v.actor()),
+                v.observed_weapon(id, c6_rules::AttackMode::Melee).unwrap(),
+            )
+        })?;
+    let saved = v.rules().unit(u.kind).maintenance - discount;
+    v.can_delete(unit)
+        .then_some((c6_sim::UnitOrder::Delete { unit }, i64::from(saved) * 256))
+}
+
 fn strength(u: &UnitDef) -> i32 {
     i32::from(u.melee.max(u.ranged))
 }

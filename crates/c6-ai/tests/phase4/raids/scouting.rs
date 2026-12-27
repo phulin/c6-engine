@@ -148,3 +148,101 @@ fn assault_pairs_the_ram_then_moves_the_nearest_member_first() {
     );
     sim.execute(C, cmd).unwrap();
 }
+
+#[test]
+fn operation_paradrop_chooses_first_closest_visible_landing_and_does_not_walk_on_failure() {
+    let (rules, ids) = stock_rules();
+    let spec = rules.units.iter().find(|d| d.flags.paradrop).unwrap().kind;
+    for field in [false, true] {
+        let (mut sim, unit) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            let city = found(w, A, 3);
+            found(w, B, 22);
+            let (t, scout) = camp(w, 18, 17);
+            w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+            if field {
+                w.set_improvement_by(plot(14), ids.airstrip, Some(C));
+            }
+            let unit = spawn(w, C, spec, 15);
+            w.edit_unit(unit, |u| u.tribe = Some(t));
+            w.edit_tribe(t, |t| {
+                t.expedition = Some(c6_state::Expedition {
+                    target: target(city),
+                    assault: false,
+                    members: vec![unit],
+                    progress: c6_state::ExpeditionProgress::Recruited,
+                })
+            });
+            for i in 0..192 {
+                let p = PlotId::new(i);
+                let m = c6_sim::visibility::snapshot_plot_for_player(rules, w.state(), C, p);
+                w.remember_plot(C, p, m);
+            }
+            unit
+        });
+        let cmd = choose(&sim, &mut NpcDriver::new());
+        if field {
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            let landing = v
+                .iter_paradrop_targets(unit)
+                .min_by_key(|&p| v.distance(plot(4), p))
+                .unwrap();
+            assert_eq!(
+                cmd,
+                Command::Movement(MovementOrder::Paradrop { unit, to: landing })
+            );
+            sim.execute(C, cmd).unwrap();
+            assert_eq!(sim.state().units().get(unit).unwrap().plot, landing);
+        } else {
+            assert_eq!(cmd, Command::EndTurn);
+        }
+    }
+}
+
+#[test]
+fn npc_deactivation_moves_a_stack_with_escort_or_removes_stranded_members_together() {
+    let i = stock_rules().1;
+    for stranded in [false, true] {
+        let (mut sim, (a, b, partner)) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            found(w, A, 2);
+            found(w, B, 22);
+            if stranded {
+                for x in 0..192 {
+                    let p = PlotId::new(x);
+                    if p != plot(11) && w.state().board().geometry().distance(plot(11), p) <= 4 {
+                        w.set_terrain(p, Terrain::Ocean, false);
+                    }
+                }
+            }
+            let a = spawn(w, C, i.warrior, 11);
+            let b = spawn(w, C, i.warrior, 11);
+            let partner = spawn(w, C, i.builder, 11);
+            w.link_escort(a, partner);
+            for unit in [a, b, partner] {
+                w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+            }
+            w.edit_unit(a, |u| u.hp = 80);
+            (a, b, partner)
+        });
+        let mut driver = NpcDriver::new();
+        let cmd = choose(&sim, &mut driver);
+        assert_eq!(cmd, Command::Movement(MovementOrder::DisperseStacks));
+        sim.execute(C, cmd).unwrap();
+        let us = sim.state().units();
+        if stranded {
+            assert!(us.get(a).is_none() && us.get(b).is_none());
+            assert!(us.get(partner).unwrap().escort.is_none());
+        } else {
+            let moved = us.get(a).unwrap();
+            assert_eq!(moved.plot, us.get(partner).unwrap().plot);
+            assert_ne!(moved.plot, plot(11));
+            assert_eq!(us.get(b).unwrap().plot, plot(11));
+            assert!(moved.movement.is_zero());
+        }
+        let mut driver = NpcDriver::from_state(
+            serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
+        );
+        assert_eq!(choose(&sim, &mut driver), Command::EndTurn);
+    }
+}

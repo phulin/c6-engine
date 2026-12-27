@@ -98,11 +98,10 @@ impl MinorSeat {
                     // The Free Cities tree leaves Move To unset in both
                     // nodes. Update tests the target, but Execute defaults
                     // to the rally point (the independent city).
-                    if units
-                        .iter()
-                        .filter_map(|&id| v.own_unit(id))
-                        .any(|u| v.distance(u.plot, target_plot) <= 2)
-                    {
+                    if units.iter().filter_map(|&id| v.own_unit(id)).any(|u| {
+                        (!v.rules().unit(u.kind).flags.paradrop || at_target)
+                            && v.distance(u.plot, target_plot) <= 2
+                    }) {
                         continue;
                     }
                     let Some(home) = v.own_city(home_city) else {
@@ -173,10 +172,13 @@ impl Activation {
         units.sort_by_key(|u| v.distance(u.plot, goal));
         // Raid City, node 21. Once the closest unit has closed to three
         // hexes, Operation Move yields to attacks and on-site pillage.
-        let in_position = units.first().is_some_and(|u| match phase {
-            RaidPhase::Pillage { .. } => v.distance(u.plot, goal) <= 3,
-            _ => false,
-        });
+        let in_position = units
+            .iter()
+            .find(|u| !v.rules().unit(u.kind).flags.paradrop)
+            .is_some_and(|u| match phase {
+                RaidPhase::Pillage { .. } => v.distance(u.plot, goal) <= 3,
+                _ => false,
+            });
         for u in units {
             if matches!(
                 TacticalOrder::for_unit(v, &[], u.id),
@@ -222,15 +224,20 @@ impl Activation {
             let range = range.max(u32::from(occupied));
             // Planning::CanReach includes the current plot. Our spatial
             // reach omits it, but it needs the same region check as a move.
+            let can_drop = def.flags.paradrop && u.escort.is_none();
+            let mut reachable = false;
             let to = if v.distance(u.plot, goal) == range {
+                reachable = true;
                 Some(u.plot)
             } else {
                 q.reach(u.id, 2)
                     .iter()
                     .find(|a| {
-                        a.can_stop
-                            && !reserved.contains(&a.plot)
-                            && v.distance(a.plot, goal) == range
+                        if !a.can_stop || v.distance(a.plot, goal) != range {
+                            return false;
+                        }
+                        reachable = true;
+                        !reserved.contains(&a.plot)
                     })
                     .map(|a| a.plot)
             };
@@ -261,6 +268,18 @@ impl Activation {
                         Some((p, !same, v.distance(u.plot, p)))
                     })
                     .min_by_key(|&(_, outside, distance)| (outside, distance));
+                // Operation Move tests two-turn reach before the region
+                // correction. A failed drop never falls back to walking.
+                if can_drop && !reachable {
+                    self.steps().push(QueuedStep {
+                        unit: u.id,
+                        from: u.plot,
+                        to: best.map_or(goal, |x| x.0),
+                        assignment: TacticalOrder::for_unit(v, &[], u.id).and_then(|o| o.key()),
+                        travel: Travel::Paradrop,
+                    });
+                    continue;
+                }
                 let Some((to, _, _)) = best else {
                     continue;
                 };

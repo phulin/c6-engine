@@ -10,6 +10,7 @@ const RESERVE: usize = 0;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Savings {
     pub(super) trade: super::trade::Trade,
+    pub(super) refits: super::refit::Triggers,
     balance: i64,
     accounts: [i64; 4],
 }
@@ -19,7 +20,7 @@ fn q8(gold: i64) -> i64 {
 }
 
 impl Savings {
-    pub(super) fn allocate(&mut self, gold: i64, people: bool) {
+    pub(super) fn allocate(&mut self, gold: i64, people: bool) -> i64 {
         let balance = q8(gold);
         let income = balance - self.balance;
         self.balance = balance;
@@ -42,6 +43,13 @@ impl Savings {
         if self.accounts[RESERVE] < 0 {
             let deficit = -std::mem::take(&mut self.accounts[RESERVE]);
             self.debit_all(deficit);
+        }
+        // Economic asks for the full shortfall, and only when the current
+        // balance would not cover three further turns at this rate.
+        if income < 0 && balance < -3 * income {
+            -income
+        } else {
+            0
         }
     }
 
@@ -71,6 +79,21 @@ impl Savings {
         let amount = q8(price);
         self.debit_with_reserve(UNITS, amount);
         self.balance -= amount;
+    }
+
+    /// The triggered order bypasses the ordinary Military half-price gate.
+    /// Drawing from unrelated accounts requires strictly more than the price.
+    pub(super) fn try_upgrade(&mut self, price: i64) -> bool {
+        let amount = q8(price);
+        if self.accounts[UNITS] + self.accounts[RESERVE] >= amount {
+            self.debit_with_reserve(UNITS, amount);
+        } else if self.balance > amount {
+            self.debit_all(amount);
+        } else {
+            return false;
+        }
+        self.balance -= amount;
+        true
     }
 
     /// Prices have already passed the simulation's legality and balance checks.

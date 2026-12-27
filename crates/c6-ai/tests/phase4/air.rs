@@ -290,3 +290,29 @@ fn protected_garrisons_use_the_same_floor_for_air_strikes_as_ground_combat() {
 
 #[path = "air/transport.rs"]
 mod transport;
+
+#[test]
+fn disband_carrier_removes_its_wing_and_does_not_pay_salvage() {
+    let ids = stock_rules().1;
+    let (mut sim, (carrier, plane)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 18);
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        let carrier = spawn(w, A, ids.aircraft_carrier, 5);
+        let plane = train(w, home, ids.fighter);
+        (carrier, plane)
+    });
+    sim.execute(
+        A,
+        Command::Air(Order::Rebase {
+            unit: plane,
+            base: Base::Carrier(carrier),
+        }),
+    )
+    .unwrap();
+    let gold = sim.state().players().get(A).unwrap().gold;
+    sim.execute(A, Command::Unit(UnitOrder::Delete { unit: carrier }))
+        .unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().gold, gold);
+    assert!(sim.state().flights().is_empty() && sim.state().units().get(plane).is_none());
+}
