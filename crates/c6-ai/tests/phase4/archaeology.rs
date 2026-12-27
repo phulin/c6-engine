@@ -96,6 +96,12 @@ fn purchase_dig_resume_choose_and_theme() {
         sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
             .is_err()
     );
+    assert!(sim.state().units().get(unit).unwrap().movement.is_zero());
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_unit(unit, |u| u.movement = u.movement_start);
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     sim.execute(
         A,
         Command::Movement(MovementOrder::MoveUnit { unit, to: plot(3) }),

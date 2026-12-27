@@ -490,6 +490,16 @@ fn phase3_trade_routes_religion_and_religious_victory() {
         .copied()
         .find(|&uid| sim.state().units().get(uid).unwrap().kind == ids.missionary)
         .unwrap();
+    assert!(sim.state().units().get(miss_id).unwrap().movement.is_zero());
+    let mut rng = sim.state().rng().policy;
+    for actor in [p0, p1] {
+        while !sim.obligations(actor).is_empty() {
+            let view = PlayerView::from_simulator(&sim, actor).unwrap();
+            let cmd = HeuristicPolicy::new().choose_command(&view, &mut rng);
+            sim.execute(actor, cmd).unwrap();
+        }
+        sim.execute(actor, Command::EndTurn).unwrap();
+    }
     // Move Missionary 3 steps along Ancient Road to adjacent to Paris (1 MP left) and Spread Religion!
     let adjacent_to_paris = sim.state().board().geometry().plot_at(5, 3).unwrap();
     sim.execute(

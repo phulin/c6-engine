@@ -110,6 +110,7 @@ fn evangelization_controls_worship_and_faith_purchases() {
             }),
         )
         .unwrap();
+        pilgrimage::next(&mut sim, A);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         let apostle = view
             .owned_units()

@@ -297,6 +297,7 @@ fn warrior_monk_inherits_faith_and_patron_saint_waits_for_earned_promotion() {
         (Some(faith), plot(3), false)
     );
     assert_eq!(sim.state().unit_grants(id).stored_promotions, 1);
+    super::pilgrimage::next(&mut sim, A);
     let mut s = sim.snapshot();
     s.world_mut(&mut DeltaLog::new())
         .edit_unit(id, |u| u.xp = u.xp_for_next_level());

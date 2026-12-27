@@ -26,7 +26,7 @@ pub(crate) fn grant_formation(
     city_id: CityId,
     kind: UnitKind,
     rank: c6_rules::MilitaryFormation,
-) {
+) -> Option<UnitId> {
     grant_at_origin(
         rules,
         world,
@@ -35,7 +35,7 @@ pub(crate) fn grant_formation(
         kind,
         Deployment::Normal,
         rank,
-    );
+    )
 }
 
 /// GrantFreeUnitInCity uses the player replacement and a freshly evaluated

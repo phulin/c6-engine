@@ -231,21 +231,33 @@ pub fn complete_item(
     city_id: CityId,
     item: ProductionItem,
 ) {
+    complete_immediate(rules, world, runtime, city_id, item);
+}
+
+/// Only a unit order returns an ID. Units granted by buildings, projects
+/// and wonders are independent of the purchased item.
+pub(super) fn complete_immediate(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    item: ProductionItem,
+) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
-        return;
+        return None;
     };
     let owner = city.owner;
     let Some(player) = world.state().players().get(owner) else {
-        return;
+        return None;
     };
     if !stockpile::can_purchase(rules, world.state(), player, city_id, item) {
-        return;
+        return None;
     }
     if let ProductionItem::Project(k) = item
         && let Some(mission) = rules.project(k).space
         && crate::progression::space::can_launch(player, mission).is_err()
     {
-        return;
+        return None;
     }
     stockpile::spend(
         rules,
@@ -255,7 +267,7 @@ pub fn complete_item(
         item,
         stockpile::Funding::Immediate,
     );
-    finish_funded(rules, world, runtime, city_id, item);
+    finish_funded(rules, world, runtime, city_id, item)
 }
 
 /// GrantFreeBuildingIgnore requests a refund when CreateBuilding
@@ -361,9 +373,9 @@ pub(super) fn finish_funded(
     runtime: &SimRuntime,
     city_id: CityId,
     item: ProductionItem,
-) {
+) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
-        return;
+        return None;
     };
     let owner = city.owner;
 
@@ -386,8 +398,9 @@ pub(super) fn finish_funded(
                         .max(1);
                 });
             }
-            grant_formation(rules, world, Some(runtime), city_id, kind, item.rank());
+            let unit = grant_formation(rules, world, Some(runtime), city_id, kind, item.rank());
             record_training(rules, world, owner, kind);
+            return unit;
         }
         ProductionItem::Building(kind) => {
             let bdef = rules.building(kind);
@@ -490,7 +503,7 @@ pub(super) fn finish_funded(
             // Only the first construction can annex tiles, consume draws or
             // run rewards. A stale immediate completion may outlive a transfer.
             if world.state().wonder_city(kind).is_some() {
-                return;
+                return None;
             }
             super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot);
             let def = rules.wonder(kind);
@@ -521,6 +534,7 @@ pub(super) fn finish_funded(
             projects::finish(rules, world, runtime, city_id, owner, kind);
         }
     }
+    None
 }
 
 /// PlayerTrainedUnits also sees free units initialized with a city.

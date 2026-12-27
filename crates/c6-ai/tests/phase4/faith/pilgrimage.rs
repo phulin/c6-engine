@@ -84,7 +84,7 @@ fn issue(sim: &mut Simulator, command: Command) {
     sim.execute(actor, command.clone())
         .unwrap_or_else(|e| panic!("turn {} {actor:?} {command:?} {e:?}", sim.state().turn()));
 }
-fn next(sim: &mut Simulator, player: PlayerId) {
+pub(super) fn next(sim: &mut Simulator, player: PlayerId) {
     let mut rng = Rng::from_seed(1);
     let mut policy = HeuristicPolicy::new();
     for _ in 0..=sim.state().players().len() {
@@ -177,16 +177,11 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
             Some(roman)
         );
     }
-    for belief in [belief("scripture"), belief("mosque")] {
-        let apostle = buy(&mut sim, rome, i.apostle);
-        issue(
-            &mut sim,
-            Command::Religion(ReligionOrder::EvangelizeBelief { apostle, belief }),
-        );
-        assert!(sim.state().units().get(apostle).is_none());
-    }
+    let apostles = [
+        buy(&mut sim, rome, i.apostle),
+        buy(&mut sim, rome, i.apostle),
+    ];
     let missionary = buy(&mut sim, frontier, i.missionary);
-    step(&mut sim, missionary, 496);
     next(&mut sim, B);
     let offer = sim.state().great_people().offer(Prophet).unwrap();
     issue(
@@ -195,11 +190,23 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     );
     assert!(sim.state().great_people().offer(Prophet).is_none());
     next(&mut sim, A);
-    step(&mut sim, missionary, 495);
+    for (apostle, belief) in apostles
+        .into_iter()
+        .zip([belief("scripture"), belief("mosque")])
+    {
+        issue(
+            &mut sim,
+            Command::Religion(ReligionOrder::EvangelizeBelief { apostle, belief }),
+        );
+        assert!(sim.state().units().get(apostle).is_none());
+    }
+    // The first opening preceded evangelization, so Ostia sent only
+    // the two base points from its Holy Site.
+    step(&mut sim, missionary, 496);
     next(&mut sim, B);
     assert_eq!(
         sim.state().cities().get(china).unwrap().pressure_q8(roman),
-        640
+        2 * 256
     );
     let qin = establish(
         &mut sim,
@@ -226,6 +233,15 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
         .is_err()
     );
     let apostle = buy(&mut sim, china, i.apostle);
+    next(&mut sim, A);
+    // Founding displaced Roman pressure. Scripture now boosts the next wave.
+    assert_eq!(
+        sim.state().cities().get(china).unwrap().pressure_q8(roman),
+        640
+    );
+    let attacker = buy(&mut sim, frontier, i.apostle);
+    step(&mut sim, missionary, 495);
+    next(&mut sim, B);
     issue(
         &mut sim,
         Command::Religion(ReligionOrder::LaunchInquisition { apostle }),
@@ -234,7 +250,7 @@ fn seeded_duel_from_both_prophets_to_the_winning_spread() {
     let inquisitor = buy(&mut sim, china, inquisitor_kind);
     assert!(sim.validate(B, &spread(inquisitor)).is_err());
     next(&mut sim, A);
-    let apostle = buy(&mut sim, frontier, i.apostle);
+    let apostle = attacker;
     let choices = PlayerView::from_simulator(&sim, A)
         .unwrap()
         .legal_promotions(apostle);
@@ -601,6 +617,8 @@ fn founding_and_inquisition_choices_refresh_on_movement_and_consumption() {
             .unwrap()
             .can_launch_inquisition(u)
     };
+    assert!(!can_launch(&sim, first) && !can_launch(&sim, second));
+    next(&mut sim, A);
     assert!(can_launch(&sim, first) && can_launch(&sim, second));
     issue(
         &mut sim,

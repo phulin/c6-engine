@@ -1,6 +1,6 @@
 //! Immediate purchases use the live construction gates, including resumed
 //! district sites, but never credit previously invested production as money.
-use super::{can_produce, complete_item, district_cost, queue};
+use super::{can_produce, construction::complete_immediate, district_cost, queue};
 use crate::{
     SimRuntime,
     modifiers::{self, EvalContext},
@@ -96,7 +96,12 @@ pub(crate) fn purchase(
     item: ProductionItem,
 ) {
     super::stockpile::spend_minor_purchase(r, w, city, item);
-    complete_item(r, w, rt, city, item);
+    // XP2 delegates both currencies to the XP1 unit directive. FinishMoves
+    // only clears remaining movement. CAN_MOVE_AFTER_PURCHASE is exclusive
+    // to Heroes & Legends, outside the stock Gathering Storm roster.
+    if let Some(unit) = complete_immediate(r, w, rt, city, item) {
+        w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
+    }
     if !matches!(
         item,
         ProductionItem::Building(_) | ProductionItem::District { .. }

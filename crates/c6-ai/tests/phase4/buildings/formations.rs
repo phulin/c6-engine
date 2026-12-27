@@ -105,6 +105,14 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
     let purchase = Command::City(CityOrder::PurchaseGold { city, item });
     sim.execute(A, purchase.clone()).unwrap();
     assert_eq!(deployed(sim.state(), i.slinger, Corps), plot(4));
+    let corps = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == i.slinger)
+        .unwrap()
+        .1;
+    assert!(corps.movement.is_zero() && !corps.movement_start.is_zero());
     sim.execute(A, purchase.clone()).unwrap();
     assert!(sim.execute(A, purchase).is_err());
     assert_eq!(

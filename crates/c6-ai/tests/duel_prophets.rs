@@ -479,3 +479,223 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
     }
     panic!("opening did not finish");
 }
+
+// The two capitals are the scripted scenario objectives. As in the conquest
+// campaign, the destination can be in fog. MoveTo discovers the actual path.
+fn mission(
+    v: &PlayerView<'_>,
+    target: &c6_state::City,
+    tried: &mut Vec<c6_core::PlotId>,
+) -> Option<Command> {
+    let p = v.player();
+    let kind = v.stock_ids().missionary;
+    if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == kind) {
+        if u.movement.is_zero() {
+            return None;
+        }
+        if v.forecast_spread(unit).is_some_and(|f| f.city == target.id) {
+            return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
+        }
+        let destination = v
+            .neighbors(target.plot)
+            .into_iter()
+            .filter(|q| !tried.contains(q))
+            .min_by_key(|&q| v.distance(q, u.plot))?;
+        tried.push(destination);
+        return Some(Command::Movement(MovementOrder::MoveTo {
+            unit,
+            destination,
+        }));
+    }
+    let price = v.faith_unit_cost(p.capital, kind)?;
+    assert_eq!(
+        price,
+        (150 + 12 * i64::from(p.unit_built_count(kind))) / 5 * 500
+    );
+    (p.faith >= price).then_some(Command::City(CityOrder::PurchaseFaith {
+        city: p.capital,
+        unit: kind,
+    }))
+}
+
+fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool {
+    use c6_state::{MomentKey, Phase, VictoryKind};
+    let s = sim.state();
+    let v = PlayerView::from_simulator(sim, QIN).unwrap();
+    let forecast = v.forecast_spread(unit).unwrap();
+    let u = v.own_unit(unit).unwrap();
+    let charges = u.charges;
+    let rome = s.players().get(ROME).unwrap();
+    let roman = rome.religion.unwrap();
+    let faith = v.player().religion.unwrap();
+    let target = s.cities().get(rome.capital).unwrap();
+    let plot = target.plot;
+    assert_eq!(forecast.city, rome.capital);
+    assert_eq!(forecast.religion, faith);
+    assert_eq!(v.distance(u.plot, plot), 1);
+    assert_eq!(s.board().owner(u.plot), Some(ROME));
+    assert_eq!(s.is_at_war(ROME, QIN), war);
+    assert!(!s.diplomacy().has_open_borders(ROME, QIN));
+    let turn = v.turn();
+    let pressure =
+        target.pressure_q8(faith) + (200 - i32::from(c6_state::Unit::MAX_HP - u.hp)) * 256;
+    let retained = target.pressure_q8(roman) * 90 / 100;
+    let atheist = target.pressure_q8(c6_core::ReligionId::NONE);
+    let won = forecast.majority == Some(faith);
+    let order = Command::Religion(ReligionOrder::SpreadReligion { unit });
+    let report = sim.execute(QIN, order.clone()).unwrap();
+    let s = sim.state();
+    let city = s.cities().get(forecast.city).unwrap();
+    assert_eq!(city.owner, ROME);
+    assert_eq!(city.pressure_q8(faith), pressure);
+    assert_eq!(city.pressure_q8(roman), retained);
+    assert_eq!(city.pressure_q8(c6_core::ReligionId::NONE), atheist);
+    assert_eq!(city.followers(faith), forecast.followers);
+    assert_eq!(city.majority_religion(), forecast.majority);
+    assert_eq!(s.players().get(ROME).unwrap().religion, Some(roman));
+    assert_eq!(s.religions().get(roman).unwrap().holy_city, city.id);
+    assert_eq!(
+        s.units()
+            .get(unit)
+            .map(|u| (u.charges, u.movement.is_zero())),
+        (charges > 1).then_some((charges - 1, true))
+    );
+    assert!(sim.validate(QIN, &order).is_err());
+    assert!(s.pending_victory().is_none());
+    assert_eq!(
+        s.victory().map(|v| (v.winner, v.kind, v.turn)),
+        won.then_some((QIN, VictoryKind::Religion, turn))
+    );
+    assert_eq!(
+        report
+            .events
+            .iter()
+            .filter(|e| matches!(e, c6_sim::GameEvent::VictoryAchieved { .. }))
+            .count(),
+        usize::from(won)
+    );
+    if won {
+        assert_eq!(s.phase(), Phase::Finished);
+        assert_eq!(
+            s.diplomacy().get(ROME, QIN).history.converted_on,
+            Some(turn)
+        );
+        assert!(s.diplomacy().get(QIN, ROME).history.converted_on.is_none());
+        assert!(
+            s.history()
+                .contains(&(QIN, MomentKey::HolyCityConversion(roman)))
+        );
+        assert_eq!(
+            s.history()
+                .contains(&(QIN, MomentKey::WartimeConversion(plot))),
+            war
+        );
+        assert!(sim.validate(QIN, &Command::EndTurn).is_err());
+    }
+    won
+}
+
+#[test]
+fn qin_converts_rome() {
+    let mut sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut rng = sim.state().rng().policy;
+    let mut npc = NpcDriver::new();
+    let mut tried = Vec::new();
+    let mut passive = false;
+    let mut bought = false;
+    let mut spreads = 0;
+    for _ in 0..8000 {
+        let s = sim.state();
+        let actor = s.active_player();
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        let p = v.player();
+        if p.kind != PlayerKind::Major {
+            let cmd = npc.choose_command(&v, &mut rng);
+            sim.execute(actor, cmd).unwrap();
+            continue;
+        }
+        let rome = s.players().get(ROME).unwrap();
+        let qin = s.players().get(QIN).unwrap();
+        let cmd = if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
+            mission(&v, s.cities().get(rome.capital).unwrap(), &mut tried)
+        } else {
+            None
+        }
+        .unwrap_or_else(|| direct(&v, &mut rng));
+        match cmd {
+            Command::City(CityOrder::PurchaseFaith { city, unit }) => {
+                let balance = p.faith_precise();
+                let cost = v.faith_unit_cost(city, unit).unwrap();
+                let site = v
+                    .own_city(city)
+                    .unwrap()
+                    .districts
+                    .iter()
+                    .filter_map(|&id| v.own_district(id))
+                    .find(|d| d.kind == v.stock_ids().holy_site)
+                    .unwrap()
+                    .plot;
+                sim.execute(QIN, cmd).unwrap();
+                reload(&mut sim, &mut npc, &mut rng);
+                let v = PlayerView::from_simulator(&sim, QIN).unwrap();
+                let (id, u) = v.owned_units().find(|(_, u)| u.kind == unit).unwrap();
+                assert_eq!(v.player().faith_precise(), balance - cost * CENT);
+                assert_eq!(
+                    (u.plot, u.charges, u.religion),
+                    (site, 3, v.player().religion)
+                );
+                assert!(u.movement.is_zero());
+                assert_eq!(u.movement_start, c6_core::MovementPoints::from_whole(4));
+                assert!(v.iter_legal_step_moves(id).next().is_none());
+                bought = true;
+            }
+            Command::Religion(ReligionOrder::SpreadReligion { unit }) => {
+                spreads += 1;
+                if v.forecast_spread(unit).unwrap().majority == p.religion {
+                    reload(&mut sim, &mut npc, &mut rng);
+                    let mut branch =
+                        Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+                    branch
+                        .execute(
+                            QIN,
+                            Command::Diplomacy(DiplomacyOrder::DeclareWar { target: ROME }),
+                        )
+                        .unwrap();
+                    assert_eq!(branch.state().diplomacy().get(QIN, ROME).grievances, 150);
+                    assert!(spread_at_rome(&mut branch, unit, true));
+                }
+                if spread_at_rome(&mut sim, unit, false) {
+                    assert!(passive && bought && spreads > 1);
+                    reload(&mut sim, &mut npc, &mut rng);
+                    assert_eq!(sim.state().victory().unwrap().winner, QIN);
+                    return;
+                }
+            }
+            Command::EndTurn if actor == ROME && !passive && qin.religion.is_some() => {
+                // First turn of Scripture. Xi'an is holy and sends 4 * 125%
+                // to Bologna during Qin's opening, even without a Holy Site.
+                let q = PlayerView::from_simulator(&sim, QIN).unwrap();
+                let city = s.players().get(bologna(&q).unwrap()).unwrap().capital;
+                let faith = qin.religion.unwrap();
+                let before = s.cities().get(city).unwrap().pressure_q8(faith);
+                sim.execute(ROME, cmd).unwrap();
+                assert_eq!(
+                    sim.state().cities().get(city).unwrap().pressure_q8(faith),
+                    before + 5 * 256
+                );
+                passive = true;
+            }
+            _ => {
+                if matches!(cmd, Command::EndTurn) {
+                    tried.clear();
+                }
+                sim.execute(actor, cmd.clone())
+                    .unwrap_or_else(|e| panic!("{actor:?} {cmd:?} {e:?}"));
+            }
+        }
+    }
+    panic!("conversion campaign stalled");
+}
