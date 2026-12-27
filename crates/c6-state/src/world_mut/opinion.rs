@@ -22,6 +22,18 @@ impl crate::WorldMut<'_> {
         self.deltas
             .push(crate::Delta::DiplomaticOpinionChanged { a, b });
     }
+    pub fn set_joint_emergency_opinion(&mut self, a: PlayerId, b: PlayerId, met: bool) {
+        let kind = Opinion::SharedEmergency;
+        for (owner, other) in [(a, b), (b, a)] {
+            let old = self.state.diplomacy.opinion(owner, other, kind);
+            self.state.diplomacy.requirement(owner, other, kind, met);
+            if old != self.state.diplomacy.opinion(owner, other, kind) {
+                self.deltas
+                    .push(crate::Delta::DiplomaticOpinionChanged { a: owner, b: other });
+            }
+        }
+    }
+
     pub fn set_border_requirement(&mut self, a: PlayerId, b: PlayerId, met: bool) {
         self.state
             .diplomacy

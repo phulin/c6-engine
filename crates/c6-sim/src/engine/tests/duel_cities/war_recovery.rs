@@ -447,3 +447,62 @@ fn unchanged_luxuries_and_one_recovered_amenity_restore_happy_growth() {
 mod history;
 
 mod age_transfers;
+
+#[test]
+fn repeated_duel_recapture_replaces_the_ledger_before_negotiated_cession() {
+    use c6_state::diplomacy::GrievanceReason::*;
+    use diplomacy::deals::Order;
+    let (mut sim, city) = declare();
+    assault(&mut sim, CHINA, city, 1);
+    keep(&mut sim, CHINA, city);
+    let name = sim.state().cities().get(city).unwrap().name.clone();
+    for seat in [CHINA, ROME] {
+        assert_eq!(
+            sim.state().players().get(seat).unwrap().city_captured_turn,
+            Some(1)
+        );
+    }
+    sim = resume(sim.state(), ROME, 2);
+    assault(&mut sim, ROME, city, 1);
+    assert!(sim.state().pending_capture().is_none());
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(!c.occupied && c.occupation_grievances.is_empty());
+    assert_eq!(
+        sim.state().players().get(ROME).unwrap().city_captured_turn,
+        Some(1)
+    );
+    sim = resume(sim.state(), CHINA, 3);
+    assault(&mut sim, CHINA, city, 1);
+    keep(&mut sim, CHINA, city);
+    assert!(sim.state().congress().emergencies.is_empty());
+    let c = sim.state().cities().get(city).unwrap();
+    assert_eq!(c.occupation_grievances, [(ROME, 75)]);
+    sim = resume(sim.state(), CHINA, 11);
+    let terms = diplomacy::conquest::peace_terms(sim.state(), CHINA, ROME).unwrap();
+    assert_eq!(terms.peace.as_ref().unwrap().len(), 1);
+    sim.execute(CHINA, Command::Deal(Order::Offer { to: ROME, terms }))
+        .unwrap();
+    sim = resume(sim.state(), ROME, 11);
+    let mut replay = resume(sim.state(), ROME, 11);
+    let accept = Command::Deal(Order::Accept { from: CHINA });
+    assert_eq!(
+        sim.execute(ROME, accept.clone()).unwrap(),
+        replay.execute(ROME, accept).unwrap()
+    );
+    assert_eq!(sim.state(), replay.state());
+    let ledger = sim
+        .state()
+        .diplomacy()
+        .grievance_log(CHINA, ROME)
+        .map(|e| (e.turn, e.reason.clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ledger,
+        [
+            (1, WarDeclared),
+            (1, CityOccupied(name.clone())),
+            (3, CityOccupied(name.clone())),
+            (11, CityCeded(name))
+        ]
+    );
+}

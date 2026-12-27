@@ -287,6 +287,8 @@ pub struct Player {
     pub diplomatic_favor: i32,
     pub favor_at_activation: i32,
     pub new_favor: i32,
+    /// Includes targetless scored competitions, counted on activation.
+    pub emergencies_joined: u32,
     pub competition_rewards: crate::congress::CompetitionRewards,
     pub active_policies: Vec<PolicyKind>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
@@ -525,6 +527,7 @@ impl Player {
             diplomatic_favor: 0,
             favor_at_activation: 0,
             new_favor: 0,
+            emergencies_joined: 0,
             competition_rewards: Default::default(),
             active_policies: Vec::new(),
             policy_positions: Vec::new(),

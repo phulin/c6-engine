@@ -49,17 +49,27 @@ pub(crate) fn can_raze(s: &GameState, city: &c6_state::City, conqueror: PlayerId
 }
 
 pub(crate) fn reset_occupation(w: &mut WorldMut<'_>, former: PlayerId, occupier: Option<PlayerId>) {
-    for i in 0..w.state().cities().slot_count() {
-        let id = CityId::new(i as u32);
-        if let Some(c) = w.state().cities().get(id)
-            && c.occupied
-            && c.owner_before_occupation == Some(former)
-            && occupier.is_none_or(|p| p == c.owner)
-        {
-            if occupier.is_none() {
-                conquest::cede(w, id);
-            }
-            w.edit_city(id, |c| c.occupied = false);
+    // Defeat cedes cities by surviving major, then that player's
+    // local city slots. The grievance log preserves this dispatch order.
+    let s = w.state();
+    let cities = s
+        .players()
+        .iter()
+        .filter(|(id, p)| match occupier {
+            Some(owner) => *id == owner,
+            None => p.alive && p.kind == PlayerKind::Major,
+        })
+        .flat_map(|(_, p)| p.cities_in_slot_order())
+        .filter(|&id| {
+            s.cities()
+                .get(id)
+                .is_some_and(|c| c.occupied && c.owner_before_occupation == Some(former))
+        })
+        .collect::<Vec<_>>();
+    for id in cities {
+        w.edit_city(id, |c| c.occupied = false);
+        if occupier.is_none() {
+            conquest::cede(w, id);
         }
     }
 }

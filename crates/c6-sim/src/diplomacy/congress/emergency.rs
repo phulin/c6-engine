@@ -3,8 +3,8 @@
 pub(crate) mod hostile;
 use super::major;
 use crate::GameEvent;
-use c6_core::PlayerId;
 use c6_core::PlotId;
+use c6_core::{EntityId, PlayerId};
 use c6_rules::CompiledRules;
 use c6_rules::Era;
 use c6_state::diplomacy::WarCause;
@@ -13,19 +13,14 @@ use c6_state::{
     congress::{Emergency, EmergencyKey, EmergencyKind as Kind, Entrant, Issue, Stage, Vote},
 };
 
-fn invitees(
-    s: &GameState,
-    key: EmergencyKey,
-    objective: Option<PlotId>,
-    victim: Option<PlayerId>,
-) -> Vec<Entrant> {
+fn invitees(s: &GameState, key: EmergencyKey, objective: Option<PlotId>) -> Vec<Entrant> {
     s.players()
         .iter()
         .filter_map(|(id, _)| {
             (id != key.target
                 && major(s, id)
                 && s.diplomacy().has_met(id, key.target)
-                && hostile::invited(s, key, id, objective, victim))
+                && hostile::invited(s, key, id, objective))
             .then_some(Entrant {
                 player: id,
                 score: 0,
@@ -44,7 +39,7 @@ fn qualify(
     if !major(s, key.target) || s.congress().emergency(key).is_some() {
         return;
     }
-    let entrants = invitees(s, key, objective, victim);
+    let entrants = invitees(s, key, objective);
     // XP2 StartEmergency requires more than one member. HasMet(self)
     // is false even for aid, so the target's vote never qualifies a Duel.
     if entrants.len() < 2 {
@@ -140,6 +135,7 @@ pub fn proposals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = Emergen
                 && !c
                     .proposals
                     .iter()
+                    .chain(&c.decided_proposals)
                     .any(|(p, k)| *p == actor && k.target == e.key.target)
         })
         .map(|e| e.key)
@@ -170,6 +166,13 @@ pub(crate) fn review(w: &mut WorldMut<'_>, actor: PlayerId) {
                 let event = &mut c.emergencies[i];
                 event.stage = Stage::Rejected;
                 event.end = event.start;
+                c.proposals.retain(|&proposal| {
+                    if proposal.1 == event.key {
+                        c.decided_proposals.push(proposal);
+                        return false;
+                    }
+                    true
+                });
             }
         });
     }
@@ -223,7 +226,7 @@ pub(super) fn open(w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) -> bool {
             continue;
         }
         let e = s.congress().emergency(key).unwrap();
-        let entrants = invitees(s, key, e.objective, e.victim);
+        let entrants = invitees(s, key, e.objective);
         w.edit_congress(|c| {
             c.emergencies
                 .iter_mut()
@@ -261,6 +264,9 @@ pub(super) fn decide(
     let passed = entrants.is_some();
     let duration = w.state().game_speed().half(key.kind.duration() as i32) as u32;
     w.edit_congress(|c| {
+        if let Some(i) = c.proposals.iter().position(|&(_, k)| k == key) {
+            c.decided_proposals.push(c.proposals.remove(i));
+        }
         let e = c.emergencies.iter_mut().find(|e| e.key == key).unwrap();
         if let Some(entrants) = entrants {
             e.stage = Stage::Approved;
@@ -281,8 +287,9 @@ pub(crate) fn destroyed(rules: &CompiledRules, w: &mut WorldMut<'_>, player: Pla
         return;
     }
     w.edit_congress(|c| {
-        c.proposals
-            .retain(|&(id, key)| id != player && key.target != player);
+        // A submitted discussion survives the sender's defeat. The
+        // remaining electorate is rebuilt when Congress opens the vote.
+        c.proposals.retain(|&(_, key)| key.target != player);
         for e in &mut c.emergencies {
             e.entrants.retain(|p| p.player != player);
             if e.stage == Stage::Proposed && e.key.target == player {
@@ -362,11 +369,13 @@ pub(crate) fn settle(
                 e.objective = plot;
                 e.success = false;
             });
-            events.push(GameEvent::EmergencyStarted(key));
             if key.kind.armed() {
                 hostile::activate(rules, ids, w, index, events);
                 hostile::access(rules, w);
             }
+            let members = w.state().congress().emergencies[index].entrants.clone();
+            signal(w, Some(key), &members, true);
+            events.push(GameEvent::EmergencyStarted(key));
             continue;
         }
         let (success, forced) = hostile::goal(s, e);
@@ -394,8 +403,9 @@ pub(crate) fn settle(
                 super::rewards::aid(w, &entrants)
             }
         } else {
-            hostile::reward(rules, w, key, entrants, success);
+            hostile::reward(rules, w, key, entrants.clone(), success);
         }
+        signal(w, Some(key), &entrants, false);
         events.push(GameEvent::EmergencyCompleted(key));
     }
     let s = w.state();
@@ -457,6 +467,44 @@ pub(crate) fn settle(
                 p.score = p.score.saturating_add(n);
             }
         });
+    }
+}
+
+/// PlayerInJointEmergency evaluates the incident that emitted the
+/// start/end signal, including its members on the settlement round.
+/// A later unrelated signal can release the opinion for recovery.
+/// Shared sight and borders have their own, strictly armed lifetime.
+pub(super) fn signal(
+    w: &mut WorldMut<'_>,
+    key: Option<EmergencyKey>,
+    members: &[Entrant],
+    start: bool,
+) {
+    let mut roster = c6_core::BitMask64::EMPTY;
+    for m in members {
+        roster.insert(m.player.index());
+        if start {
+            let mut player = w.player_mut(m.player).unwrap();
+            player.set_emergencies_joined(player.emergencies_joined + 1);
+        }
+    }
+    let hostile = key.is_some_and(|k| !k.kind.aid());
+    let eligible = |s: &GameState, id| major(s, id) && key.is_none_or(|k| k.target != id);
+    for i in 0..w.state().players().slot_count() {
+        let a = PlayerId::from_index(i);
+        if !eligible(w.state(), a) {
+            continue;
+        }
+        for j in 0..i {
+            let b = PlayerId::from_index(j);
+            if eligible(w.state(), b) {
+                w.set_joint_emergency_opinion(
+                    a,
+                    b,
+                    hostile && roster.contains(i) && roster.contains(j),
+                );
+            }
+        }
     }
 }
 

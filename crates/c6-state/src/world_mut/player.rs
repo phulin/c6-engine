@@ -524,6 +524,7 @@ player_fields! {
         set_barbarians_killed: barbarians_killed: u16,
         set_city_liberated_turn: city_liberated_turn: Option<u32>,
         set_city_captured_turn: city_captured_turn: Option<u32>,
+        set_emergencies_joined: emergencies_joined: u32,
         set_city_state: city_state: Option<c6_rules::CityState>,
         set_current_civic: current_civic: Option<CivicKind>,
         set_current_tech: current_tech: Option<TechKind>,

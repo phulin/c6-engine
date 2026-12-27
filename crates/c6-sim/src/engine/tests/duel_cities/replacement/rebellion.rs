@@ -228,3 +228,57 @@ fn recapture(mut s: GameState, city: CityId, free: PlayerId, defenders: &[UnitId
     assert!(c.identity.accumulated.is_empty() && c.identity.independent.is_none());
     assert!(!s.diplomacy().get(ROME, free).occupies_original_city);
 }
+
+#[test]
+fn independence_drops_the_conquest_charge_and_invalidates_the_disputed_plot() {
+    use c6_state::congress::{Emergency, EmergencyKey, EmergencyKind, Entrant, Stage};
+    let (sim, city, _, _) = occupation();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_city(city, |c| c.occupation_grievances = vec![(ROME, 75)]);
+    let mut sim = ready(s);
+    end(&mut sim);
+    while sim.state().active_player() != ROME {
+        end(&mut sim);
+    }
+    end(&mut sim);
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(
+        w.state().players().get(c.owner).unwrap().kind,
+        PlayerKind::FreeCities
+    );
+    assert!(c.occupation_grievances.is_empty());
+    let plot = c.plot;
+    let key = EmergencyKey {
+        kind: EmergencyKind::Military,
+        target: CHINA,
+    };
+    // Duel never qualifies on its own. Inject an outstanding discussion
+    // to exercise the same activation review after a loyalty transfer.
+    w.edit_congress(|g| {
+        g.emergencies.push(Emergency {
+            key,
+            stage: Stage::Proposed,
+            objective: Some(plot),
+            victim: Some(ROME),
+            progress: 0,
+            forced_failure: false,
+            success: false,
+            start: 1,
+            end: 0,
+            entrants: vec![Entrant {
+                player: ROME,
+                score: 0,
+            }],
+        });
+        g.proposals.push((ROME, key));
+    });
+    crate::diplomacy::congress::emergency::review(&mut w, ROME);
+    let g = w.state().congress();
+    assert_eq!(g.emergency(key).unwrap().stage, Stage::Rejected);
+    assert!(g.proposals.is_empty());
+    assert_eq!(g.decided_proposals, [(ROME, key)]);
+}

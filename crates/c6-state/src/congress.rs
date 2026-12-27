@@ -140,7 +140,11 @@ pub struct Congress {
     pub last_holy_majorities: Vec<(c6_core::PlotId, c6_core::ReligionId)>,
     pub emergencies: Vec<Emergency>,
     pub emergency_rewards: Vec<EmergencyReward>,
+    /// Submitted discussions still awaiting a vote.
     pub proposals: Vec<(PlayerId, EmergencyKey)>,
+    /// Adjudicated discussions reserve a sender/target until ordinary
+    /// Congress pruning, but cannot call a session for a later incident.
+    pub decided_proposals: Vec<(PlayerId, EmergencyKey)>,
     pub last_special_session: Option<u32>,
 }
 

@@ -82,14 +82,26 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
 }
 
 pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, kind: Opinion) {
-    if owner == other
-        || ![owner, other].into_iter().all(|id| {
-            w.state()
-                .players()
-                .get(id)
-                .is_some_and(|p| p.kind == PlayerKind::Major)
-        })
-    {
+    if owner == other {
+        return;
+    }
+    // Disposition counters belong to the actor and the actual recipient
+    // or pre-occupation owner, including minor and Free City seats.
+    if matches!(kind, RazedCity | LiberatedCity) {
+        let mut history = w.state().diplomacy().get(other, owner).history;
+        if kind == RazedCity {
+            history.cities_razed += 1;
+        } else {
+            history.cities_liberated += 1;
+        }
+        w.set_diplomatic_history(other, owner, history);
+    }
+    if ![owner, other].into_iter().all(|id| {
+        w.state()
+            .players()
+            .get(id)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+    }) {
         return;
     }
     if kind == LiberatedCity {
@@ -100,10 +112,7 @@ pub(crate) fn incident(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, k
     if kind == RazedCity {
         // CityRazed returns AlwaysMet. A second raze never changes that
         // requirement, even if the original opinion has fully recovered.
-        let mut history = w.state().diplomacy().get(other, owner).history;
-        history.cities_razed += 1;
-        w.set_diplomatic_history(other, owner, history);
-        if history.cities_razed > 1 {
+        if w.state().diplomacy().get(other, owner).history.cities_razed > 1 {
             return;
         }
     }

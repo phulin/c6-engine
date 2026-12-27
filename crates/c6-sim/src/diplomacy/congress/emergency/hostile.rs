@@ -10,7 +10,6 @@ pub(super) fn invited(
     key: EmergencyKey,
     id: PlayerId,
     plot: Option<PlotId>,
-    victim: Option<PlayerId>,
 ) -> bool {
     if !key.kind.aid() && s.same_team(id, key.target) {
         return false;
@@ -31,7 +30,16 @@ pub(super) fn invited(
                 .any(|c| s.board().continent(c.plot) == s.board().continent(t))
         }),
         Kind::CityState => {
-            victim.is_some_and(|minor| s.diplomacy().get(id, minor).max_envoys_sent > 0)
+            // Re-evaluate the city on the recorded plot, including
+            // replacement settlements since the initial occupation.
+            plot.and_then(|plot| s.city_at_plot(plot))
+                .is_some_and(|(_, city)| {
+                    let minor = city.original_owner;
+                    s.players()
+                        .get(minor)
+                        .is_some_and(|p| p.kind == PlayerKind::CityState)
+                        && s.diplomacy().get(id, minor).max_envoys_sent > 0
+                })
         }
         Kind::Religious => p.religion.is_some(),
         _ => true,
@@ -46,7 +54,9 @@ pub(super) fn valid(s: &GameState, e: &Emergency) -> bool {
     e.key.kind == Kind::Religious
         || ((e.key.kind != Kind::CityState || city.owner == e.key.target)
             && city.owner != city.original_owner
-            && Some(city.owner) != city.owner_before_occupation)
+            // New city instances initialize the predecessor to the
+            // current owner. This includes a loyalty flip to Free Cities.
+            && city.owner != city.owner_before_occupation.unwrap_or(city.owner))
 }
 
 pub(crate) fn captured(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, previous: PlayerId) {

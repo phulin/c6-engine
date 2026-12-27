@@ -265,11 +265,13 @@ fn capture_moves_palace_and_recapture_rebuilds_the_city_without_duplicating_it()
     }
     assert_eq!(sim.state().cities().get(id).unwrap().hp, 120);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    let occupied_on = w.state().turn();
+    w.set_turn(occupied_on + 1);
     capture(&mut w, id, CHINA);
     assert!(w.state().pending_capture().is_none());
     assert_eq!(
         w.state().players().get(CHINA).unwrap().city_captured_turn,
-        None
+        Some(occupied_on)
     );
     let c = w.state().cities().get(id).unwrap();
     assert!(!c.occupied && !c.has_building(ids.palace));

@@ -193,7 +193,8 @@ pub(crate) fn advance_with_rules(
     world.edit_congress(|session| {
         // Regular stage one removes old, failed and completed discussions.
         // A still-running proposal continues to reserve the sender/target pair.
-        session.proposals.retain(|(_, key)| {
+        session.proposals.clear();
+        session.decided_proposals.retain(|(_, key)| {
             session
                 .emergencies
                 .iter()

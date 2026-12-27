@@ -35,9 +35,8 @@ fn base_charge(s: &GameState, c: &City, cause: WarCause, raze: bool) -> i32 {
                 && c.owner_before_occupation.is_some_and(|target| {
                     s.congress().emergencies.iter().any(|e| {
                         e.key.target == target
-                            && e.key.kind.armed()
                             && e.score(c.owner).is_some()
-                            && (e.accepting_scores() || e.end + 1 == s.turn())
+                            && e.stage.current(e.start, e.end, s.turn())
                     })
                 }) =>
         {
@@ -77,13 +76,23 @@ pub(crate) fn capture(
     previous: PlayerId,
     raze: bool,
 ) {
-    // Occupation and razing start the diplomatic yield window, even if
-    // the Warlord's Throne is built or repaired after this capture.
     let city_owner = w.state().cities().get(id).unwrap().owner;
     let turn = w.state().turn();
-    w.player_mut(city_owner)
-        .unwrap()
-        .set_city_captured_turn(Some(turn));
+    let old = w.state().players().get(previous).unwrap();
+    let last = !lifecycle::survives(rules, w.state(), old);
+    // OnCityOccupied stamps every diplomacy listener before checking
+    // contact. OnLastCityOccupied and OnCityRazed stamp only the captor.
+    if raze || last || old.kind == PlayerKind::FreeCities {
+        w.player_mut(city_owner)
+            .unwrap()
+            .set_city_captured_turn(Some(turn));
+    } else {
+        for i in 0..w.state().players().slot_count() {
+            if let Some(mut p) = w.player_mut(PlayerId::from_index(i)) {
+                p.set_city_captured_turn(Some(turn));
+            }
+        }
+    }
     let s = w.state();
     let city = s.cities().get(id).unwrap();
     let actor = city.owner;
@@ -92,7 +101,6 @@ pub(crate) fn capture(
         return;
     }
     let minor = old.kind == PlayerKind::CityState;
-    let last = !lifecycle::survives(rules, s, old);
     let d = s.diplomacy();
     let cause = d.war_cause(actor, previous);
     let base = if minor && (raze || last || cause.is_none()) {
@@ -118,15 +126,21 @@ pub(crate) fn capture(
     } else {
         None
     };
-    let defensive = share(s, actor, previous) > 0;
     let mut ledger = Vec::new();
-    for (observer, p) in s.players().iter() {
-        if p.kind != PlayerKind::Major
-            || !p.alive
+    // Elimination leaves the diplomacy listener and contacts intact.
+    // Charging the victim can exhaust a defensive surplus before a
+    // later ally reads the balance.
+    for i in 0..w.state().players().slot_count() {
+        let observer = PlayerId::from_index(i);
+        let s = w.state();
+        let Some(p) = s.players().get(observer) else {
+            continue;
+        };
+        let d = s.diplomacy();
+        if (p.kind != PlayerKind::Major && !(minor && raze))
             || actor == observer
             || !d.has_met(observer, actor)
             || Some(observer) == partner
-            || (last && observer == previous)
         {
             continue;
         }
@@ -150,7 +164,11 @@ pub(crate) fn capture(
         } else if observer == previous || last {
             base
         } else {
-            let portion = if defensive { base * 25 / 100 } else { base };
+            let portion = if share(s, actor, previous) > 0 {
+                base * 25 / 100
+            } else {
+                base
+            };
             if rel.alliance {
                 portion * 50 / 100
             } else if rel.friendship {
@@ -159,11 +177,12 @@ pub(crate) fn capture(
                 0
             }
         };
-        if amount > 0 {
+        if amount <= 0 {
+            continue;
+        }
+        if !raze && !(minor && last) {
             ledger.push((observer, amount));
         }
-    }
-    for &(observer, amount) in &ledger {
         use GrievanceReason::*;
         let name = w.state().cities().get(id).unwrap().name.clone();
         let reason = match (raze, minor, last) {
@@ -175,7 +194,7 @@ pub(crate) fn capture(
         };
         w.record_grievances(actor, observer, amount, reason);
     }
-    if !raze && !ledger.is_empty() && !(minor && last) {
+    if !ledger.is_empty() {
         w.edit_city(id, |c| c.occupation_grievances = ledger);
     }
 }
@@ -190,7 +209,7 @@ pub(crate) fn cede(w: &mut WorldMut<'_>, city: CityId) {
         if w.state()
             .players()
             .get(observer)
-            .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
             && w.state().diplomacy().has_met(owner, observer)
         {
             let name = w.state().cities().get(city).unwrap().name.clone();
@@ -226,10 +245,7 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
             w.remove_envoys(observer, recipient, u16::MAX);
             before.resolve(rules, w, observer);
         }
-        if observer != actor
-            && w.state().diplomacy().has_met(observer, actor)
-            && w.state().players().get(observer).is_some_and(|p| p.alive)
-        {
+        if observer != actor && w.state().diplomacy().has_met(observer, actor) {
             let name = w.state().cities().get(city).unwrap().name.clone();
             w.record_grievances(actor, observer, 32, GrievanceReason::CityLiberated(name));
         }

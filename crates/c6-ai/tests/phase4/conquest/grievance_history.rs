@@ -110,3 +110,136 @@ fn city_state_conquest_and_raze_preserve_the_incident_name_after_removal() {
         assert_eq!(observer.grievance_log(B).unwrap().count(), 0);
     }
 }
+
+#[test]
+fn occupation_uses_each_listeners_current_defensive_balance() {
+    for (decision, base) in [(Choice::Keep, 50), (Choice::Raze, 150)] {
+        let (mut sim, city) = pending(WarCause::Formal, |w, _, _| w.add_grievances(B, A, 25));
+        resolve(&mut sim, city, decision);
+        assert_eq!(points(&sim, C), base / 4);
+        assert_eq!(
+            sim.state().players().get(C).unwrap().city_captured_turn,
+            (decision == Choice::Keep).then_some(1)
+        );
+    }
+}
+
+#[test]
+fn conquest_reports_the_defender_but_disposition_charges_the_preoccupation_owner() {
+    let d = PlayerId::new(3);
+    let (mut sim, (city, unit)) = scenario(&[MAJOR; 4], |w| {
+        for (id, x) in [(A, 2), (B, 14), (C, 19), (d, 23)] {
+            found(w, id, x);
+        }
+        let city = found(w, C, 8);
+        w.transfer_city(city, B);
+        w.edit_city(city, |c| {
+            c.hp = 1;
+            c.occupied = true;
+            c.owner_before_occupation = Some(d);
+            c.occupation_grievances = vec![(C, 42)];
+        });
+        w.begin_war(A, B, WarCause::Formal);
+        w.begin_war(A, d, WarCause::Holy);
+        w.set_met(A, C);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    assert_eq!(sim.state().pending_capture().unwrap().previous_owner, B);
+    let mut raze = reload(&sim, A, 1);
+    resolve(&mut raze, city, Choice::Raze);
+    let mut keep = reload(&sim, A, 1);
+    resolve(&mut keep, city, Choice::Keep);
+    assert_eq!(
+        keep.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .occupation_grievances,
+        [(d, 25)]
+    );
+    for (branch, reason, n) in [
+        (&raze, CityRazed("City 8".into()), 1),
+        (&keep, CityOccupied("City 8".into()), 0),
+    ] {
+        let view = PlayerView::from_simulator(branch, A).unwrap();
+        assert_eq!(view.relation(d).unwrap().history.cities_razed, n);
+        assert_eq!(
+            view.grievance_log(d).unwrap().last().unwrap().reason,
+            reason
+        );
+        assert_eq!(points(branch, d), 25);
+        for other in [B, C] {
+            assert_eq!(view.relation(other).unwrap().history.cities_razed, 0);
+            assert_eq!(points(branch, other), 0);
+        }
+    }
+}
+
+#[test]
+fn defeated_major_retains_automatic_cessions_in_owner_slot_order_before_last_city() {
+    let (mut sim, (capital, unit)) = scenario(&[MAJOR; 3], |w| {
+        found(w, A, 2);
+        let capital = found(w, B, 8);
+        found(w, C, 22);
+        let earlier = found(w, B, 13);
+        let later = found(w, B, 17);
+        for (city, charge) in [(later, 34), (earlier, 11)] {
+            w.transfer_city(city, A);
+            w.edit_city(city, |c| {
+                c.owner_before_occupation = Some(B);
+                c.occupied = true;
+                c.occupation_grievances = vec![(B, charge)];
+            });
+        }
+        w.edit_city(capital, |c| c.hp = 1);
+        w.begin_war(A, B, WarCause::Formal);
+        (capital, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    assert!(!sim.state().players().get(B).unwrap().alive);
+    assert_eq!(points(&sim, B), 45);
+    resolve(&mut sim, capital, Choice::Keep);
+    let sim = reload(&sim, A, 2);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(
+        view.grievance_log(B)
+            .unwrap()
+            .map(|e| (e.amount, e.reason.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (34, CityCeded("City 17".into())),
+            (11, CityCeded("City 13".into())),
+            (150, LastCityOccupied("City 8".into()))
+        ]
+    );
+    assert_eq!(view.grievances_against(B), Some(-195));
+    assert_eq!(view.tension(B).unwrap().score, 195);
+}
+
+#[test]
+fn minor_raze_signals_all_contacts_and_liberation_counts_the_recipient() {
+    let d = PlayerId::new(3);
+    let (mut sim, (city, unit)) = scenario(&[MAJOR, MINOR, MAJOR, MINOR], |w| {
+        found(w, A, 2);
+        let city = found(w, B, 8);
+        found(w, C, 15);
+        found(w, d, 21);
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_met(A, d);
+        w.set_war(A, B, true);
+        (city, spawn(w, A, stock_rules().1.warrior, 7))
+    });
+    attack(&mut sim, unit, 8);
+    resolve(&mut sim, city, Choice::Raze);
+    let sim = reload(&sim, A, 2);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.relation(B).unwrap().history.cities_razed, 1);
+    assert_eq!(view.grievances_against(d), Some(-100));
+    for kind in [MAJOR, MINOR] {
+        let (sim, _) = revival(kind, Era::Medieval, false);
+        let d = sim.state().diplomacy();
+        assert_eq!(d.get(A, C).history.cities_liberated, 1);
+        assert_eq!(d.get(A, B).history.cities_liberated, 0);
+    }
+}

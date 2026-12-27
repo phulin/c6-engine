@@ -488,3 +488,177 @@ fn alliance_threshold_and_empty_capital_goal_use_the_actual_target_at_activation
         }
     }
 }
+
+#[test]
+fn rejected_vote_does_not_call_another_session_for_a_fresh_incident() {
+    let kind = Kind::Betrayal;
+    let mut sim = branch(&betrayal(320), B, |_| {});
+    replay(&mut sim, B, proposal(kind));
+    let mut sim = step(&sim, 31);
+    replay(&mut sim, A, ballot(kind, false));
+    replay(&mut sim, B, ballot(kind, false));
+    replay(&mut sim, C, ballot(kind, true));
+    assert_eq!(sim.state().congress().decided_proposals, [(B, key(kind))]);
+    let sim = step(&sim, 32);
+    assert!(sim.state().congress().emergency(key(kind)).is_none());
+    let sim = branch(&sim, D, |w| {
+        let mut renewed = incident(kind, None);
+        renewed.start = 47;
+        renewed.stage = Stage::Proposed;
+        renewed.end = 0;
+        w.edit_congress(|g| g.emergencies.push(renewed));
+    });
+    let sim = step(&sim, 48);
+    assert!(sim.state().congress().agenda.is_empty());
+    assert_eq!(sim.state().congress().last_special_session, Some(31));
+    for (actor, allowed) in [(B, false), (C, true)] {
+        let v = PlayerView::from_simulator(&sim, actor).unwrap();
+        assert_eq!(v.emergency_proposals().any(|k| k == key(kind)), allowed);
+    }
+    let mut sim = branch(&sim, C, |_| {});
+    replay(&mut sim, C, proposal(kind));
+    let sim = step(&sim, 49);
+    assert_eq!(sim.state().congress().agenda, [Issue::Emergency(key(kind))]);
+}
+
+#[test]
+fn religious_participation_updates_joint_opinion_without_armed_access() {
+    use c6_rules::modifier::opinion::Opinion::SharedEmergency;
+    let sim = branch(&betrayal(320), D, |w| {
+        let mut e = incident(Kind::Religious, Some(plot(9)));
+        e.stage = Stage::Approved;
+        e.start = 30;
+        e.end = 61;
+        w.edit_congress(|g| g.emergencies = vec![e]);
+    });
+    let sim = step(&sim, 31);
+    let s = sim.state();
+    for (id, count) in [(A, 0), (B, 1), (C, 1), (D, 0)] {
+        assert_eq!(s.players().get(id).unwrap().emergencies_joined, count);
+    }
+    assert!(!s.diplomacy().get(B, C).shared_emergency);
+    assert!(s.is_at_war(B, C));
+    assert_eq!(s.diplomacy().opinion(B, C, SharedEmergency).value, 4);
+    let sim = branch(&sim, D, |w| {
+        let mut aid = incident(Kind::DisasterAid, None);
+        aid.stage = Stage::Approved;
+        aid.start = 31;
+        aid.end = 62;
+        aid.entrants.truncate(1);
+        w.edit_congress(|g| g.emergencies.push(aid));
+    });
+    let sim = step(&sim, 32);
+    let s = sim.state();
+    assert!(!s.diplomacy().opinion(B, C, SharedEmergency).active);
+    assert_eq!(s.players().get(B).unwrap().emergencies_joined, 2);
+    assert_eq!(s.players().get(C).unwrap().emergencies_joined, 1);
+}
+
+#[test]
+fn simultaneous_proposals_rebuild_contacts_and_record_each_membership_once() {
+    let k = Kind::Betrayal;
+    let n = Kind::Nuclear;
+    let mut sim = branch(&betrayal(320), B, |w| {
+        let mut nuclear = incident(n, None);
+        nuclear.stage = Stage::Proposed;
+        nuclear.start = 30;
+        nuclear.end = 0;
+        w.edit_congress(|g| g.emergencies.push(nuclear));
+    });
+    replay(&mut sim, B, proposal(k));
+    assert!(sim.execute(B, proposal(n)).is_err());
+    let mut sim = branch(&sim, C, |_| {});
+    replay(&mut sim, C, proposal(n));
+    let sim = branch(&sim, D, |w| w.set_met(A, D));
+    let mut sim = step(&sim, 31);
+    assert_eq!(
+        sim.state().congress().agenda,
+        [Issue::Emergency(key(k)), Issue::Emergency(key(n))]
+    );
+    for actor in [A, B, C, D] {
+        replay(&mut sim, actor, ballot(k, actor != A));
+        replay(&mut sim, actor, ballot(n, actor != A && actor != D));
+    }
+    assert_eq!(
+        sim.state().congress().emergency(key(n)).unwrap().stage,
+        Stage::Rejected
+    );
+    let sim = step(&sim, 32);
+    let s = sim.state();
+    assert!(s.congress().emergency(key(n)).is_none());
+    assert_eq!(s.congress().emergency(key(k)).unwrap().score(D), Some(0));
+    for actor in [B, C, D] {
+        assert_eq!(s.players().get(actor).unwrap().emergencies_joined, 1);
+    }
+}
+
+#[test]
+fn defeated_sender_leaves_the_vote_to_remaining_invitees() {
+    let kind = Kind::Betrayal;
+    let mut sim = branch(&betrayal(320), B, |_| {});
+    replay(&mut sim, B, proposal(kind));
+    let sim = branch(&sim, D, |w| {
+        let city = w.state().players().get(B).unwrap().capital;
+        w.remove_city(city);
+        assert_eq!(lifecycle::reconcile_defeats(stock_rules().0, w), [B]);
+        w.set_met(A, D);
+    });
+    let mut sim = step(&sim, 31);
+    assert_eq!(sim.state().congress().agenda, [Issue::Emergency(key(kind))]);
+    assert!(sim.state().congress().pending(B).next().is_none());
+    for actor in [A, C, D] {
+        replay(&mut sim, actor, ballot(kind, actor != A));
+    }
+    let sim = step(&sim, 32);
+    let s = sim.state();
+    assert_eq!(s.players().get(B).unwrap().emergencies_joined, 0);
+    assert_eq!(s.congress().emergency(key(kind)).unwrap().score(B), None);
+    assert!(s.diplomacy().get(C, D).shared_emergency);
+    assert!(!s.diplomacy().get(B, C).shared_emergency);
+}
+
+#[test]
+fn special_vote_uses_the_current_city_state_on_the_objective_plot() {
+    let other = PlayerId::new(4);
+    let (mut sim, ()) = scenario(
+        &[
+            MAJOR,
+            MAJOR,
+            MAJOR,
+            PlayerKind::CityState,
+            PlayerKind::CityState,
+        ],
+        |w| {
+            for (actor, x) in [(A, 2), (B, 13), (C, 20), (D, 23)] {
+                found(w, actor, x);
+            }
+            let city = found(w, other, 8);
+            setup(w);
+            w.transfer_city(city, A);
+            w.edit_city(city, |c| c.owner_before_occupation = Some(other));
+            w.mark_defeated(other);
+            w.set_active_player(B);
+            w.add_envoys(B, D, 1);
+            w.add_envoys(C, D, 1);
+            w.add_envoys(C, other, 1);
+            let mut e = incident(Kind::CityState, Some(plot(8)));
+            e.victim = Some(D);
+            e.stage = Stage::Proposed;
+            e.start = 30;
+            e.end = 0;
+            w.edit_congress(|g| g.emergencies.push(e));
+        },
+    );
+    replay(&mut sim, B, proposal(Kind::CityState));
+    let mut sim = branch(&sim, D, |_| {});
+    replay(&mut sim, D, Command::EndTurn);
+    let g = sim.state().congress();
+    assert_eq!(g.agenda, [Issue::Emergency(key(Kind::CityState))]);
+    assert_eq!(
+        g.emergency(key(Kind::CityState)).unwrap().entrants,
+        [Entrant {
+            player: C,
+            score: 0
+        }]
+    );
+}

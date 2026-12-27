@@ -138,6 +138,7 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
                 crate::economy::congress::revoke_projects(r, w, member.player, Some(kind));
             }
             super::rewards::grant(r, w, &completed);
+            super::emergency::signal(w, None, &completed.entrants, false);
             events.push(GameEvent::CompetitionCompleted(kind));
         } else if c.stage == Stage::Approved && turn == c.start + 1 {
             w.edit_congress(|c| {
@@ -147,6 +148,14 @@ pub(crate) fn settle(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
                     .unwrap()
                     .stage = Stage::Active
             });
+            let members = w
+                .state()
+                .congress()
+                .competition(kind)
+                .unwrap()
+                .entrants
+                .clone();
+            super::emergency::signal(w, None, &members, true);
             events.push(GameEvent::CompetitionStarted(kind));
         }
     }

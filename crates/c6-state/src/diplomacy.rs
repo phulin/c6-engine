@@ -80,6 +80,7 @@ pub struct DiplomaticHistory {
     pub demands: DemandOpinion,
     pub tiles_culture_bombed: u32,
     pub cities_razed: u32,
+    pub cities_liberated: u32,
     pub denounced_on: Option<u32>,
     /// Last attributed incursion, kept for Holy War even after the warning window closes.
     pub converted_on: Option<u32>,
@@ -365,8 +366,6 @@ impl DiplomacyMatrix {
         for i in [self.idx(a, b), self.idx(b, a)] {
             self.cells[i].shared_emergency = open;
         }
-        self.requirement(a, b, Opinion::SharedEmergency, open);
-        self.requirement(b, a, Opinion::SharedEmergency, open);
     }
     pub(crate) fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         for idx in [self.idx(a, b), self.idx(b, a)] {

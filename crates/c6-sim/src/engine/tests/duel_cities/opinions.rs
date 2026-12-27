@@ -235,9 +235,11 @@ fn hostile_emergency_and_city_losses_have_distinct_clocks() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     w.set_emergency_access(ROME, CHINA, true);
+    w.set_joint_emergency_opinion(ROME, CHINA, true);
     assert_eq!(score(&w, SharedEmergency).value, 4);
     assert_eq!(score(&w, OpenBorders).value, 3);
     w.set_emergency_access(ROME, CHINA, false);
+    w.set_joint_emergency_opinion(ROME, CHINA, false);
     assert_eq!(score(&w, OpenBorders).value, 0);
     opinion::incident(&mut w, CHINA, ROME, RazedCity);
     opinion::incident(&mut w, CHINA, ROME, CultureBomb);
