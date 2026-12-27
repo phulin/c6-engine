@@ -50,7 +50,7 @@ pub(crate) fn convert(
 ) {
     let id = replace_as(r, w, captor, captive, Some(kind), |_, _| {});
     let u = w.state().units().get(id).unwrap();
-    if !super::placement::legal_here(r, w.state(), u) {
+    if !super::placement::valid_at(r, w.state(), u, u.plot) {
         w.remove_unit(id);
     }
 }

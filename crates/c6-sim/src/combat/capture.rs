@@ -10,25 +10,53 @@ fn chance(difference: i32) -> i32 {
     (50 + ((50 * ratio) >> 8)).clamp(0, 100)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CapturePreview {
+    pub kind: UnitKind,
+    /// XP2 displays the threshold before formation and placement checks.
+    pub chance: u8,
+}
+
+pub(super) fn preview(
+    r: &CompiledRules,
+    s: &GameState,
+    a: &Unit,
+    b: &Unit,
+) -> Option<CapturePreview> {
+    let kind = match r.unit(a.kind).combat_capture? {
+        c6_rules::CombatCapture::Original => b.kind,
+        c6_rules::CombatCapture::Replace(kind) => kind,
+    };
+    if r.unit(a.kind).domain != r.unit(b.kind).domain
+        || !r.unit(b.kind).is_combat()
+        || modifiers::is_barbarian_player(s, b.owner)
+    {
+        return None;
+    }
+    let attack = [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
+        .map(|mode| weapon_strength(r, s, a, mode))
+        .into_iter()
+        .max()
+        .unwrap();
+    let defense = weapon_strength(r, s, b, AttackMode::Melee);
+    Some(CapturePreview {
+        kind,
+        chance: chance(attack - defense) as u8,
+    })
+}
+
 pub(super) fn roll(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     attacker: UnitId,
     defender: UnitId,
+    preview: Option<CapturePreview>,
 ) -> Option<UnitKind> {
-    let s = w.state();
-    let a = s.units().get(attacker)?;
-    let kind = r.unit(a.kind).capture_combat_as?;
-    let b = s.units().get(defender)?;
-    if r.unit(a.kind).domain != r.unit(b.kind).domain
-        || !r.unit(b.kind).is_combat()
-        || modifiers::is_barbarian_player(s, b.owner)
-        || !crate::movement::capture::compatible(r, s, attacker, defender)
-    {
+    let prize = preview?;
+    if !crate::movement::capture::compatible(r, w.state(), attacker, defender) {
         return None;
     }
-    let diff = air::combat_base(r, s, a) - air::combat_base(r, s, b);
-    (w.gameplay_rng().below(100) <= chance(diff) as u32).then_some(kind)
+    (w.gameplay_rng().below(100) <= u32::from(prize.chance)).then_some(prize.kind)
 }
 
 #[cfg(test)]

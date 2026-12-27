@@ -143,6 +143,7 @@ pub(in crate::combat) fn simulate(
         let remaining = i32::from(plane.hp) - incoming;
         return (
             CombatForecast {
+                capture: None,
                 pillaged: remaining >= required_hp(rules, state, plane)
                     && defense::pillage_target(rules, state, plot).is_some(),
                 attacker_damage: incoming,
@@ -240,6 +241,7 @@ pub(in crate::combat) fn simulate(
     };
     (
         CombatForecast {
+            capture: None,
             pillaged: false,
             attacker_strength: (a + 128) >> 8,
             defender_strength: (b + 128) >> 8,

@@ -148,6 +148,7 @@ fn numbers(
         }),
     );
     CombatForecast {
+        capture: None,
         pillaged: false,
         attacker_strength: (atk + 128) >> 8,
         defender_strength: (def + 128) >> 8,

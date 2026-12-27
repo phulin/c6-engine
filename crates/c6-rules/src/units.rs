@@ -106,7 +106,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
-                capture_combat_as: None,
+                combat_capture: None,
                 reinforcement: crate::great_people::actions::Reinforcement::stock($key),
                 great_person: $key.starts_with("great_"),
                 collection_index: $index,
@@ -312,8 +312,14 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Not(Box::new(crate::Predicate::UnitOnHomeContinent)),op:crate::ModifierOp::Add(10),
             });
         }
-        if unit.key=="aztec_eagle_warrior" {
-            unit.capture_combat_as=Some(builder);
+        unit.combat_capture = match unit.key.as_str() {
+            "aztec_eagle_warrior" => Some(crate::CombatCapture::Replace(builder)),
+            "english_seadog" => Some(crate::CombatCapture::Original),
+            _ => None,
+        };
+        // ABILITY_IGNORE_ZOC covers CLASS_NAVAL_RAIDER and CLASS_LONGSHIP.
+        if unit.promotion_class == UnitClass::NavalRaider || unit.key == "norwegian_longship" {
+            unit.flags.ignores_zoc = true;
         }
         if unit.key=="macedonian_hypaspist" {
             use crate::Predicate::*;

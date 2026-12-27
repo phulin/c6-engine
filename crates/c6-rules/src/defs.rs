@@ -373,11 +373,17 @@ pub struct UnitFlags {
     pub ignores_closed_borders: bool,
 }
 
+/// Prize Ships retains the defeated unit type. Eagle Warriors specify a replacement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CombatCapture {
+    Original,
+    Replace(UnitKind),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
-    /// Convert defeated same-domain combat units to this type on a successful capture roll.
     #[serde(default)]
-    pub capture_combat_as: Option<UnitKind>,
+    pub combat_capture: Option<CombatCapture>,
     #[serde(default)]
     pub great_person: bool,
     #[serde(default)]

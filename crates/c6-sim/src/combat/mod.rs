@@ -7,6 +7,7 @@
 mod advance;
 pub mod air;
 mod capture;
+pub use capture::CapturePreview;
 mod conquest;
 mod experience;
 pub use experience::{influence_strength, weapon_strength};
@@ -41,6 +42,7 @@ pub enum CombatTarget {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CombatForecast {
+    pub capture: Option<CapturePreview>,
     /// Whether the attack disables an improvement, building or district.
     pub pillaged: bool,
     pub attacker_strength: i32,
@@ -412,6 +414,7 @@ fn simulate_units(
     let def_def = rules.unit(defender.kind);
     if !def_def.is_combat() && def_def.anti_air == 0 && plan.mode != AttackMode::Theological {
         return CombatForecast {
+            capture: None,
             pillaged: false,
             attacker_strength: atk_str,
             defender_strength: 0,
@@ -440,10 +443,17 @@ fn simulate_units(
         } else {
             0
         };
+    // XP2 previews lethal damage before breaking a simultaneous knockout.
+    let capture = if def_dmg >= i32::from(defender.hp) {
+        capture::preview(rules, state, attacker, defender)
+    } else {
+        None
+    };
     if matches!(plan.mode, AttackMode::Melee | AttackMode::Theological) {
         conquest::resolve_lethal(attacker.hp, defender.hp, &mut atk_dmg, &mut def_dmg);
     }
     CombatForecast {
+        capture,
         pillaged: false,
         attacker_strength: atk_str,
         defender_strength: def_str,
@@ -681,7 +691,8 @@ pub fn apply_unit_attack(
                     Some(plan.attacker),
                     def_id,
                 );
-                if let Some(kind) = capture::roll(rules, world, plan.attacker, def_id) {
+                if let Some(kind) = capture::roll(rules, world, plan.attacker, def_id, nums.capture)
+                {
                     crate::movement::capture::convert(rules, world, plan.attacker, def_id, kind);
                 } else {
                     world.remove_unit(def_id);

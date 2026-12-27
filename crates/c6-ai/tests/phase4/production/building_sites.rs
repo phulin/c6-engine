@@ -279,3 +279,53 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
     assert_eq!(yield_at_start, v.city_yields(city).production);
     assert_eq!(forecast, v.production_turns(city, item));
 }
+
+#[test]
+fn workshop_of_the_world_requires_power_at_the_source_and_does_not_duplicate_regional_yields() {
+    use c6_core::Yields;
+    let (r, i) = stock_rules();
+    let (sim, host) = setup(|w, city| {
+        district(w, city, i.industrial_zone, 3);
+        for key in [
+            "factory",
+            "airport",
+            "food_market",
+            "stock_exchange",
+            "research_lab",
+            "broadcast_center",
+        ] {
+            w.add_city_building(city, building(key));
+        }
+        // Match the capital's neutral happiness bracket so a regional
+        // production delta is measured before any percentage penalties.
+        let neighbor = found(w, A, 9);
+        w.edit_city(neighbor, |c| c.luxury_amenities = 1);
+        assert_eq!(economy::city_net_amenities(r, w.state(), neighbor), 0);
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let neighbor = w.state().players().get(A).unwrap().cities[1];
+    let yields = |s: &GameState| [host, neighbor].map(|id| economy::city_yields(r, s, id));
+    let compare = |w: &mut WorldMut<'_>, expected: [Yields; 2]| {
+        w.player_mut(A).unwrap().set_leader(None);
+        let base = yields(w.state());
+        for leader in [Leader::Victoria, Leader::EleanorEngland] {
+            w.player_mut(A).unwrap().set_leader(Some(leader));
+            let y = yields(w.state());
+            assert_eq!([y[0] - base[0], y[1] - base[1]], expected);
+        }
+    };
+    compare(&mut w, [Yields::ZERO; 2]);
+    w.edit_city(host, |c| c.power_supplied = 100);
+    compare(
+        &mut w,
+        [
+            Yields::whole(4, 8, 4, 4, 4, 0),
+            Yields::whole(0, 4, 0, 0, 0, 0),
+        ],
+    );
+    w.pillage_building(host, i.factory);
+    w.pillage_building(host, building("research_lab"));
+    compare(&mut w, [Yields::whole(4, 4, 4, 0, 4, 0), Yields::ZERO]);
+}

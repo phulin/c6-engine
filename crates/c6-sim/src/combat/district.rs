@@ -276,6 +276,7 @@ pub(super) fn simulate(
     };
     (
         CombatForecast {
+            capture: None,
             pillaged: captured && !center,
             attacker_strength: (attack + 128) >> 8,
             defender_strength: (defense + 128) >> 8,
