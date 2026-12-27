@@ -565,7 +565,6 @@ impl DiplomacyMatrix {
             // Only the declarer's pledge to the receiver is broken.
             for (owner, target) in [(a, b), (b, a)] {
                 let mut status = self.promise(owner, target, PromiseKind::Troops);
-                status.requested = false;
                 if owner == b
                     && let Some(p) = &mut status.promise
                     && !p.expired

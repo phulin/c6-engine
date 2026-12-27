@@ -176,15 +176,17 @@ impl<'a> PlayerView<'a> {
         diplomacy::missions::available(self.stock_ids, self.state, self.actor, host)
     }
 
+    fn can_reply(&self) -> bool {
+        self.state.phase() != c6_state::Phase::Finished
+            && self.state.pending_capture().is_none()
+            && self.state.congress().pending(self.actor).next().is_none()
+    }
+
     /// Only the human can see the current selections. No hidden city
     /// coordinates are published, even when a visit is on offer.
     pub fn first_meeting_choices(&self) -> impl Iterator<Item = c6_sim::DiplomacyOrder> + '_ {
         diplomacy::meetings::pending(self.state, self.actor)
-            .filter(|_| {
-                self.state.phase() != c6_state::Phase::Finished
-                    && self.state.pending_capture().is_none()
-                    && self.state.congress().pending(self.actor).next().is_none()
-            })
+            .filter(|_| self.can_reply())
             .into_iter()
             .flat_map(|(sender, stage)| {
                 [true, false]
@@ -317,13 +319,14 @@ impl<'a> PlayerView<'a> {
         requester: PlayerId,
         kind: c6_state::diplomacy::PromiseKind,
     ) -> bool {
-        diplomacy::statements::can_answer_kind(self.state, self.actor, requester, kind)
+        self.can_reply()
+            && diplomacy::statements::can_answer_kind(self.state, self.actor, requester, kind)
     }
     pub fn can_request_conversion_promise(&self, target: PlayerId) -> bool {
         diplomacy::statements::can_request(self.state, self.actor, target)
     }
     pub fn can_answer_conversion_promise(&self, requester: PlayerId) -> bool {
-        diplomacy::statements::can_answer(self.state, self.actor, requester)
+        self.can_reply() && diplomacy::statements::can_answer(self.state, self.actor, requester)
     }
 }
 

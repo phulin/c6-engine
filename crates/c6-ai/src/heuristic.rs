@@ -37,7 +37,9 @@ impl Policy for HeuristicPolicy {
         for ob in view.iter_obligations() {
             match ob {
                 // Only the human participant receives first-meeting selections.
-                Obligation::AnswerFirstMeeting(_) => continue,
+                Obligation::AnswerFirstMeeting(_) | Obligation::DiplomaticSession { .. } => {
+                    continue;
+                }
                 Obligation::ChooseArtifactPlayer(_) => {
                     if let Some(player) = view.artifact_player_choices().next() {
                         return Command::Culture(CultureOrder::ChooseArtifactPlayer { player });

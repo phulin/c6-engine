@@ -13,13 +13,10 @@ impl Simulator {
             }
             return Err(CommandError::GameFinished);
         }
-        // First contact can interrupt the other leader's movement. The
-        // human replies to that session without taking over the active seat.
+        // A statement can interrupt the other seat. Only a reply to an
+        // outstanding request may be sent without the active turn.
         if self.state.active_player() != actor
-            && !matches!(
-                command,
-                Command::Diplomacy(super::DiplomacyOrder::AnswerFirstMeeting { .. })
-            )
+            && !diplomacy::sessions::reply(&self.state, actor, command)
         {
             return Err(CommandError::NotActivePlayer);
         }

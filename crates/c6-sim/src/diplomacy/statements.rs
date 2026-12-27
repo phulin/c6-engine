@@ -17,7 +17,7 @@ pub(super) fn partners(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 }
 
 pub fn can_denounce(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    if !partners(s, a, b) || super::meetings::busy(s, a, b) {
+    if !partners(s, a, b) || super::sessions::busy(s, a, b) {
         return false;
     }
     let rel = s.diplomacy().get(a, b);
@@ -54,7 +54,7 @@ pub fn can_answer(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
 pub fn can_request_kind(s: &GameState, a: PlayerId, b: PlayerId, kind: PromiseKind) -> bool {
     if kind == PromiseKind::Troops
         || !partners(s, a, b)
-        || super::meetings::busy(s, a, b)
+        || super::sessions::busy(s, a, b)
         || s.players().get(a).unwrap().diplomatic_favor < FAVOR
     {
         return false;
@@ -382,7 +382,6 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
 }
 
 pub(crate) fn destroyed(w: &mut WorldMut<'_>, target: PlayerId) {
-    super::borders::close(w, Some(target));
     for i in (0..w.state().diplomacy().warnings().len()).rev() {
         let (owner, other, kind, _) = w.state().diplomacy().warnings()[i];
         if other == target {

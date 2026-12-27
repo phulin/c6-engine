@@ -365,3 +365,6 @@ fn standalone_friendship_and_denouncement_end_after_the_inclusive_deadline() {
     assert!(view(&sim, B).can_offer_friendship(A));
     assert!(!view(&sim, A).can_declare_war_with_cause(B, Formal));
 }
+
+#[path = "duel_diplomacy/bilateral.rs"]
+mod bilateral;

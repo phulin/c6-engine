@@ -61,6 +61,41 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
     }
 
+    /// Close unanswered statements in both directions. Closing does not
+    /// enact a refusal, return spent favor or terminate signed agreements.
+    pub fn close_diplomatic_sessions(&mut self, id: PlayerId) {
+        use crate::diplomacy::Representation;
+        self.close_first_meetings(|m| m.human == id || m.computer == id);
+        for i in (0..self.state.diplomacy.deals().len()).rev() {
+            let d = &self.state.diplomacy.deals()[i];
+            if !d.active && d.partner(id).is_some() {
+                self.remove_deal(i);
+            }
+        }
+        self.cancel_requests(|a, b| a == id || b == id);
+        for i in 0..self.state.players.slot_count() {
+            let other = PlayerId::new(i as u32);
+            for (a, b) in [(id, other), (other, id)] {
+                if matches!(
+                    self.state.diplomacy.get(a, b).representation,
+                    Representation::Proposed(_)
+                ) {
+                    self.set_representation(a, b, Representation::None);
+                }
+            }
+        }
+    }
+
+    fn cancel_requests(&mut self, matches_pair: impl Fn(PlayerId, PlayerId) -> bool) {
+        for i in (0..self.state.diplomacy.warnings().len()).rev() {
+            let (a, b, kind, mut status) = self.state.diplomacy.warnings()[i];
+            if status.requested && matches_pair(a, b) {
+                status.requested = false;
+                self.set_promise(a, b, kind, status);
+            }
+        }
+    }
+
     pub fn close_first_meetings(
         &mut self,
         mut close: impl FnMut(&crate::diplomacy::FirstMeeting) -> bool,
@@ -180,6 +215,7 @@ impl WorldMut<'_> {
             return;
         }
 
+        self.cancel_requests(|x, y| (x, y) == (a, b) || (x, y) == (b, a));
         for (sender, host) in [(a, b), (b, a)] {
             if let Some(objective) = self.state.quest(sender, host) {
                 let assignment = crate::quests::Assignment {

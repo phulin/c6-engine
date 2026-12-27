@@ -265,7 +265,7 @@ fn busy_pair_drops_message_and_still_throttles_for_twenty_turns() {
         }
         w.observe_armies(CHINA, &ids, true);
         assert_eq!(start(&mut w, t).len(), usize::from(t == 31));
-        borders::close(&mut w, None);
+        w.close_diplomatic_sessions(ROME);
         assert!(!statements::can_answer_kind(w.state(), ROME, CHINA, Troops));
     }
 }
@@ -379,4 +379,45 @@ fn different_governments_do_not_reapply_until_the_equality_requirement_changes()
     assert!(progression::government::restore(r, &mut w, CHINA));
     assert_eq!(score(&w, SameGovernment), 0);
     assert_eq!(score(&w, DifferentGovernment), -20);
+}
+
+#[test]
+fn border_signal_follows_first_contact_and_respects_an_open_offer() {
+    use c6_state::diplomacy::{DiplomaticMission::Delegation, Representation};
+    for meeting in [true, false] {
+        let mut state = duel();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.player_mut(ROME)
+            .unwrap()
+            .set_human_difficulty(Some(Difficulty::Prince));
+        reported(&mut w, 3);
+        if meeting {
+            assert!(start(&mut w, 10).is_empty());
+            let at = w
+                .state()
+                .cities()
+                .get(capital(w.state(), CHINA))
+                .unwrap()
+                .plot;
+            diplomacy::meetings::contact(stock_rules().0, &mut w, ROME, CHINA, at);
+            assert!(diplomacy::meetings::pending(w.state(), ROME).is_some());
+        } else {
+            w.set_met(ROME, CHINA);
+            w.set_representation(ROME, CHINA, Representation::Proposed(Delegation));
+            assert!(start(&mut w, 10).is_empty());
+        }
+        let mut events = vec![];
+        borders::treaties(&mut w, &mut events);
+        assert_eq!(
+            w.state().diplomacy().requirements(CHINA, ROME).warned_on,
+            10
+        );
+        assert!(events.is_empty());
+        assert!(diplomacy::sessions::busy(w.state(), CHINA, ROME));
+        w.close_diplomatic_sessions(ROME);
+        borders::treaties(&mut w, &mut events);
+        assert!(events.is_empty());
+        assert!(!diplomacy::sessions::busy(w.state(), CHINA, ROME));
+    }
 }

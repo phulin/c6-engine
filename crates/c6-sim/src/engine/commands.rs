@@ -52,6 +52,11 @@ pub enum Obligation {
     ChoosePolicies,
     ChooseProduction(CityId),
     ChooseArtifactPlayer(UnitId),
+    /// This pair must finish its session before either participant ends
+    /// the turn. The responder may be off turn.
+    DiplomaticSession {
+        responder: PlayerId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

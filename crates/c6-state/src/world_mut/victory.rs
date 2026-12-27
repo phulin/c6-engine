@@ -19,7 +19,7 @@ impl WorldMut<'_> {
             return;
         }
         self.player_mut(id).unwrap().set_alive(false);
-        self.close_first_meetings(|m| m.human == id || m.computer == id);
+        self.close_diplomatic_sessions(id);
         let mut teams = self
             .state
             .players

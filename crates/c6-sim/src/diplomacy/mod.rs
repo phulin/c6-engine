@@ -18,6 +18,7 @@ pub mod meetings;
 pub mod missions;
 pub(crate) mod opinion;
 pub(crate) mod quests;
+pub(crate) mod sessions;
 pub mod statements;
 pub mod weariness;
 

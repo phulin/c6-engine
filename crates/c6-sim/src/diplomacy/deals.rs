@@ -44,6 +44,18 @@ pub enum Order {
     },
 }
 
+impl Order {
+    pub(crate) fn is_reply(&self) -> bool {
+        matches!(
+            self,
+            Self::Accept { .. }
+                | Self::AcceptOffer { .. }
+                | Self::Decline { .. }
+                | Self::Counter { .. }
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Status {
     Proposed,
@@ -70,7 +82,7 @@ fn eligible(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
 
 pub fn can_demand(s: &GameState, actor: PlayerId, target: PlayerId) -> bool {
     eligible(s, actor, target)
-        && !super::meetings::busy(s, actor, target)
+        && !super::sessions::busy(s, actor, target)
         && !s
             .diplomacy()
             .deals()
@@ -142,7 +154,7 @@ pub fn can_order(
     actor: PlayerId,
     order: Order,
 ) -> bool {
-    s.active_player() == actor
+    (s.active_player() == actor || order.is_reply())
         && s.phase() != c6_state::Phase::Finished
         && s.players().get(actor).is_some_and(|p| p.alive)
         && s.pending_capture().is_none()
@@ -193,7 +205,7 @@ pub(crate) fn prepare(
         other => other,
     };
     let propose = |to, mut terms: Terms, index: Option<usize>| {
-        if super::meetings::busy(state, actor, to) {
+        if index.is_none() && super::sessions::busy(state, actor, to) {
             return Err("diplomatic session in progress");
         }
         terms.attachments.clear();

@@ -5,8 +5,7 @@ impl Simulator {
     /// One world turn, before Congress ballots or any player activation.
     pub(super) fn begin_world_turn(&mut self, events: &mut Vec<GameEvent>) {
         let mut world = self.state.world_mut(&mut self.deltas);
-        world.close_first_meetings(|_| true);
-        diplomacy::borders::close(&mut world, None);
+        diplomacy::sessions::close_all(&mut world);
         world.begin_world_turn();
         crate::climate::warming(&self.rules, &mut world);
 

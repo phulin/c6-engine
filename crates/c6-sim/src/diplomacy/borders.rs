@@ -1,14 +1,11 @@
 //! The near-border requirement belongs to the observer, but the subject's
 //! activation invalidates it. Use the observer's army reports as they stood
 //! at that signal, including units that have since moved out of sight.
-use super::{meetings, statements};
+use super::{sessions, statements};
 use crate::GameEvent;
 use c6_core::{EntityId, PlayerId};
 use c6_rules::{CompiledRules, FormationClass, modifier::opinion::Opinion};
-use c6_state::{
-    GameState, PlayerKind, WorldMut,
-    diplomacy::{PromiseKind::Troops, Representation},
-};
+use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::PromiseKind::Troops};
 
 fn nearby(r: &CompiledRules, s: &GameState, owner: PlayerId, other: PlayerId) -> bool {
     let board = s.board();
@@ -118,34 +115,14 @@ fn refresh(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, events: &mut 
     }
     w.set_requirements(owner, other, req);
     w.set_border_requirement(owner, other, met);
-    if send && !session_open(w.state(), owner, other) {
+    if send
+        && !sessions::busy(w.state(), owner, other)
+        && !w
+            .state()
+            .diplomacy()
+            .promise(owner, other, Troops)
+            .requested
+    {
         statements::request(Troops, w, owner, other, events);
-    }
-}
-
-fn session_open(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
-    let d = s.diplomacy();
-    meetings::busy(s, a, b)
-        || d.deals()
-            .iter()
-            .any(|deal| !deal.active && deal.between(a, b))
-        || [(a, b), (b, a)].into_iter().any(|(owner, other)| {
-            matches!(
-                d.get(owner, other).representation,
-                Representation::Proposed(_)
-            ) || d
-                .warnings()
-                .iter()
-                .any(|&(x, y, _, status)| (x, y) == (owner, other) && status.requested)
-        })
-}
-
-pub(crate) fn close(w: &mut WorldMut<'_>, defeated: Option<PlayerId>) {
-    for i in (0..w.state().diplomacy().warnings().len()).rev() {
-        let (a, b, kind, mut status) = w.state().diplomacy().warnings()[i];
-        if kind == Troops && status.requested && defeated.is_none_or(|id| id == a || id == b) {
-            status.requested = false;
-            w.set_promise(a, b, kind, status);
-        }
     }
 }
