@@ -10,11 +10,7 @@ fn home_bonus(rules: &CompiledRules, player: &Player, offensive: bool) -> i32 {
         .spies
         .iter()
         .flatten()
-        .filter(|spy| {
-            spy.station.is_some_and(|s| {
-                s.owner == player.id && !s.assignment.is_some_and(|a| a.mission == Mission::Travel)
-            })
-        })
+        .filter(|spy| spy.on_map() && spy.station.is_none_or(|s| s.owner == player.id))
         .flat_map(|&spy| effects(rules, spy))
         .map(|e| match e {
             Effect::GlobalOffense(n) if offensive => i32::from(n),
@@ -65,11 +61,7 @@ pub(super) fn result(
             let agent = (*entry)?;
             let at = agent.station?;
             let assignment = at.assignment?;
-            let post = match assignment.mission {
-                Mission::GuardDistrict(id) => state.districts().get(id)?.plot,
-                Mission::Counterspy => state.cities().get(at.city)?.plot,
-                _ => return None,
-            };
+            let post = super::placement::guard_plot(state, at.city, assignment.mission)?;
             let adjacent = state.board().geometry().distance(post, target) < 2;
             let entire_city = at.city == s.city
                 && effects(rules, agent).any(|e| matches!(e, Effect::Surveillance(_)));
@@ -107,12 +99,13 @@ pub(super) fn result(
         .filter_map(|&id| state.cities().get(id))
         .flat_map(|c| &c.districts)
         .filter_map(|&id| state.districts().get(id))
-        .any(|d| {
+        .filter(|d| {
             d.completed
                 && !d.pillaged
                 && rules.district(d.kind).role == c6_rules::DistrictRole::DiplomaticQuarter
                 && state.board().geometry().distance(d.plot, target) < 2
-        });
+        })
+        .count() as i32;
     let consulate = bonus(rules, state, s.owner, Channel::EncampmentSpyDefense);
     let protected = consulate != 0
         && (city.buildings.iter_ones().any(|i| {
@@ -129,7 +122,7 @@ pub(super) fn result(
                     && def.replaces.map_or(def, |k| rules.district(k)).role
                         == c6_rules::DistrictRole::Encampment
             }));
-    let needed = base + 2 * i32::from(quarter) + consulate * i32::from(protected)
+    let needed = base + 2 * quarter + consulate * i32::from(protected)
         - i32::from(spy.rank)
         - offense
         - if state

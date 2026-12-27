@@ -422,7 +422,10 @@ pub(crate) fn settle(
             }
         });
     }
-    if next != 0 || delta == 0 {
+    // ChangeLoyalty(0) leaves an existing transfer intact. A major city
+    // reduced to zero by Foment Unrest still revolts on a flat turn. Free
+    // Cities with tied identities can remain at zero without a claimant.
+    if next != 0 || (free && delta == 0) {
         return None;
     }
     let state = world.state();

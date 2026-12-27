@@ -215,7 +215,13 @@ pub(crate) fn budget(
         .filter_map(|&uid| state.units().get(uid))
         .map(|u| economy::treasury::upkeep(rules, u, unit_disc))
         .sum();
-    let agents = player.espionage.spies.iter().flatten().count() as i32;
+    let agents = player
+        .espionage
+        .spies
+        .iter()
+        .flatten()
+        .filter(|spy| spy.on_map())
+        .count() as i32;
     let unit_maint = unit_maint + agents * (rules.unit(ids.spy).maintenance - unit_disc).max(0);
 
     let weapon_discount = modifiers::sum_i32(

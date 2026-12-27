@@ -161,7 +161,14 @@ fn grant_at_origin(
             .ally_at_level(owner, c6_rules::Alliance::Military, 3)
             .is_some();
     if def.flags.spy {
-        let mut agent = c6_state::espionage::Spy::default();
+        let mut agent = c6_state::espionage::Spy {
+            station: Some(c6_state::espionage::Station {
+                city: city_id,
+                owner,
+                assignment: None,
+            }),
+            ..Default::default()
+        };
         agent.citizen = Some(crate::diplomacy::intelligence::citizen(
             rules, world, owner, false,
         ));

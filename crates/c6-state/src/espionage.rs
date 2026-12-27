@@ -43,6 +43,18 @@ pub struct Spy {
     pub captured_by: Option<PlayerId>,
 }
 
+impl Spy {
+    /// Off-map spies still occupy capacity but provide no sight, maintenance
+    /// cost or home-territory promotion effects.
+    pub fn on_map(&self) -> bool {
+        self.captured_by.is_none()
+            && !self
+                .station
+                .and_then(|s| s.assignment)
+                .is_some_and(|job| job.mission == Mission::Travel)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 /// Snapshot of the attacker passed to the defender by the combat signal.
 pub struct CombatContact {

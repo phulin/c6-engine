@@ -88,20 +88,15 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     }
 }
 
-fn spies(w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
+fn spies(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, plots: &[PlotId]) {
     let s = w.state();
     let mut changes = Vec::new();
     for (id, p) in s.players().iter() {
         for (i, entry) in p.espionage.spies.iter().enumerate() {
             let Some(mut spy) = *entry else { continue };
             let Some(post) = spy.station else { continue };
-            if post
-                .assignment
-                .is_some_and(|a| a.mission == Mission::Travel)
-                || !s
-                    .cities()
-                    .get(post.city)
-                    .is_some_and(|c| plots.contains(&c.plot))
+            if !crate::espionage::post_plot(rules, s, post)
+                .is_some_and(|plot| plots.contains(&plot))
             {
                 continue;
             }
@@ -206,7 +201,7 @@ pub(super) fn detonate(
         }
         damage(w, id, 100, def.blast_resistance);
     }
-    spies(w, actor, &plots);
+    spies(rules, w, actor, &plots);
     diplomacy::congress::emergency::hostile::nuclear(w, actor);
     for i in victims.iter_ones() {
         let owner = PlayerId::new(i as u32);

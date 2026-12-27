@@ -64,11 +64,26 @@ pub(super) fn check(
     {
         return Err("no available trade route slot");
     }
-    if def.flags.spy
-        && player.espionage.spies.iter().flatten().count()
+    if def.flags.spy {
+        // The front order in another city reserves a slot. Rechecking our
+        // own order must not count it twice. Captives and travelers still count.
+        let training = player
+            .cities
+            .iter()
+            .filter(|&&id| {
+                id != city_id
+                    && state
+                        .cities()
+                        .get(id)
+                        .and_then(|c| c.active_order())
+                        .is_some_and(|order| order.item.unit() == Some(kind))
+            })
+            .count();
+        if training + player.espionage.spies.iter().flatten().count()
             >= crate::espionage::capacity(rules, state, player)
-    {
-        return Err("no available spy slot");
+        {
+            return Err("no available spy slot");
+        }
     }
     if player.unit_obsolete(def)
         || crate::economy::successors::superseded(rules, state, city, player, item)

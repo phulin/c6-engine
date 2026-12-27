@@ -576,29 +576,23 @@ fn add_sources(
         }
     }
     let mut add = |i, detect| add(i, detect, None);
-    for station in player
-        .espionage
-        .spies
-        .iter()
-        .flatten()
-        .filter_map(|spy| spy.station)
+    if !player.espionage.spies.is_empty()
+        && let Some(def) = rules.units.iter().find(|d| d.flags.spy)
     {
-        if station
-            .assignment
-            .is_some_and(|job| job.mission == c6_state::espionage::Mission::Travel)
+        for plot in player
+            .espionage
+            .spies
+            .iter()
+            .flatten()
+            .filter_map(|spy| crate::espionage::post_plot(rules, state, spy.station?))
         {
-            continue;
-        }
-        if let Some(city) = state
-            .cities()
-            .get(station.city)
-            .filter(|c| c.owner == station.owner)
-        {
-            visit_sight(
+            unit_sight(
                 state.board(),
-                city.plot,
-                2,
-                elevated(rules, state.board(), state.districts(), city.plot),
+                plot,
+                def.sight as u32,
+                elevated(rules, state.board(), state.districts(), plot),
+                false,
+                def,
                 &mut add,
             );
         }

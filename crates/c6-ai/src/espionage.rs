@@ -9,10 +9,29 @@ pub fn choose(view: &PlayerView<'_>) -> Option<Command> {
             continue;
         };
         let spy = i as u16;
+        if agent.station.is_some_and(|s| s.assignment.is_some()) {
+            continue;
+        }
+        // A recruit now starts in the training city. Keep the driver's
+        // existing preference for sending one spy to each visible target.
+        if agent.station.is_none_or(|s| s.owner == view.actor())
+            && let Some(order) = view
+                .iter_visible_foreign_cities()
+                .filter(|c| {
+                    !view
+                        .player()
+                        .espionage
+                        .spies
+                        .iter()
+                        .flatten()
+                        .any(|a| a.station.is_some_and(|s| s.city == c.id))
+                })
+                .map(|c| Order::Dispatch { spy, city: c.id })
+                .find(|&order| view.can_order_spy(order))
+        {
+            return Some(Command::Espionage(order));
+        }
         if let Some(s) = agent.station {
-            if s.assignment.is_some() {
-                continue;
-            }
             let missions: &[_] = if s.owner == view.actor() {
                 &[Counterspy]
             } else if view.player().espionage.sources_until(s.owner, s.city) <= view.turn() {
@@ -34,9 +53,8 @@ pub fn choose(view: &PlayerView<'_>) -> Option<Command> {
                 return Some(Command::Espionage(order));
             }
         } else if let Some(order) = view
-            .iter_visible_foreign_cities()
-            .map(|c| c.id)
-            .chain(view.owned_cities().map(|(id, _)| id))
+            .owned_cities()
+            .map(|(id, _)| id)
             .map(|city| Order::Dispatch { spy, city })
             .find(|&order| view.can_order_spy(order))
         {
