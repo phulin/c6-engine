@@ -541,3 +541,33 @@ fn puppeteer_alone_can_become_the_first_suzerain() {
         score + 2
     );
 }
+
+#[test]
+fn self_play_governors_fill_vacancies_without_displacing_each_other() {
+    use c6_ai::{HeuristicPolicy, Policy};
+    let (mut sim, (first, second)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let first = found(w, A, 2);
+        let second = found(w, A, 10);
+        found(w, B, 18);
+        w.player_mut(A).unwrap().set_governor_titles(3);
+        (first, second)
+    });
+    let mut policy = HeuristicPolicy::new();
+    let mut rng = c6_core::Rng::from_seed(17);
+    let mut postings = Vec::new();
+    for _ in 0..16 {
+        let view = PlayerView::from_simulator(&sim, A).unwrap();
+        let cmd = policy.choose_command(&view, &mut rng);
+        if cmd == Command::EndTurn {
+            assert_eq!(postings, [first, second]);
+            assert_eq!(view.player().governor_titles, 1);
+            return;
+        }
+        if let Command::Progression(ProgressionOrder::AssignGovernor { city, .. }) = &cmd {
+            assert!(view.player().governor_at(*city).is_none());
+            postings.push(*city);
+        }
+        sim.execute(A, cmd).unwrap();
+    }
+    panic!("governor assignment prevented the activation from finishing");
+}

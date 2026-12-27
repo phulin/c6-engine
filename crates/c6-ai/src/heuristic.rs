@@ -178,7 +178,9 @@ impl Policy for HeuristicPolicy {
 
         // 3b. Assign available Governor title to capital/frontier city.
         if view.player().governor_titles > 0
-            && let Some((cid, _)) = view.owned_cities().next()
+            && let Some((cid, _)) = view
+                .owned_cities()
+                .find(|(city, _)| view.player().governor_at(*city).is_none())
         {
             for gov in c6_rules::GovernorKind::ALL {
                 if view.player().governor_assignments[gov as usize].is_none()
