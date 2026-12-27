@@ -126,6 +126,12 @@ fn guard(v: &PlayerView<'_>, u: &Unit) -> bool {
         .is_some_and(|t| t.defender == u.id)
 }
 
+pub(super) fn weapon_range(v: &PlayerView<'_>, u: &Unit) -> u32 {
+    v.attack_range(u.id, AttackMode::Ranged)
+        .or_else(|| v.attack_range(u.id, AttackMode::Bombard))
+        .unwrap_or(0)
+}
+
 // FindUnitsInStrikingDistance first filters responders against a single
 // target. Ranged responders need a reachable plot at their weapon range
 // with movement left, even though condemnation requires entering the tile.
@@ -137,13 +143,7 @@ pub(super) fn in_range(
     plunder: bool,
 ) -> bool {
     let def = v.rules().unit(u.kind);
-    let range = if plunder {
-        0
-    } else {
-        v.attack_range(u.id, AttackMode::Ranged)
-            .or_else(|| v.attack_range(u.id, AttackMode::Bombard))
-            .unwrap_or(0)
-    };
+    let range = if plunder { 0 } else { weapon_range(v, u) };
     let gap = v.distance(u.plot, plot).abs_diff(range);
     let turns = if plunder { 1 } else { 2 };
     gap == 0

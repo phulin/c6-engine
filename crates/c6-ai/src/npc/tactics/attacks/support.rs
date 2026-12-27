@@ -24,6 +24,28 @@ pub(super) fn allowed(
         && !matches!(order,Some(DefendHome{home_plot,..}|Relief{home_plot,..}) if *home_plot==u.plot || v.distance(*home_plot,target)>4)
 }
 
+// The source's own plot is omitted from the index. A ranged unit
+// already at weapon range qualifies without moving. Other positions
+// require the same movement remainder as FindUnitsInStrikingDistance.
+fn reachable(
+    v: &PlayerView<'_>,
+    q: &SpatialQueries<'_>,
+    plot: PlotId,
+    range: u32,
+    needs_moves: bool,
+) -> bool {
+    let can_stop = |p| {
+        q.arrival(p)
+            .is_some_and(|a| a.can_stop && (!needs_moves || !a.remaining.is_zero()))
+    };
+    if range == 0 {
+        can_stop(plot)
+    } else {
+        v.plots_within(plot, range)
+            .any(|(p, d)| d == range && can_stop(p))
+    }
+}
+
 pub(super) fn collect(
     v: &PlayerView<'_>,
     targets: &Targets,
@@ -39,23 +61,44 @@ pub(super) fn collect(
         .tribe
         .and_then(|id| v.own_tribe(id))
         .is_some_and(|t| t.defender == u.id);
-    for e in &targets.support {
-        if !allowed(v, u, role.as_ref(), e.plot)
-            || v.distance(u.plot, e.plot) > q.step_bound(u.id, 2)
-        {
+    let mut eligible = targets
+        .support
+        .iter()
+        .filter(|e| allowed(v, u, role.as_ref(), e.plot))
+        .peekable();
+    if *tier < Priority::High || eligible.peek().is_none() {
+        return;
+    }
+    let bound = q.step_bound(u.id, 2);
+    let range = occupation::weapon_range(v, u);
+    let garrison = def.range == 0 && def.bombard == 0 && v.in_defensible_district(u.id);
+
+    // Probe all targets before requesting positions. The latter keep
+    // this source's two-turn labels but close public arrival indexing.
+    let mut candidates = Vec::new();
+    let mut searched = false;
+    for e in eligible {
+        let distance = v.distance(u.plot, e.plot);
+        if distance > bound || distance.abs_diff(range) > bound {
             continue;
         }
         let Some(t) = v.visible_threat(e.id) else {
             continue;
         };
         let priority = priority(v, targets, t);
-        if priority > *tier
-            || priority != Priority::High
-                && def.range == 0
-                && def.bombard == 0
-                && v.in_defensible_district(u.id)
-            || !occupation::in_range(v, q, u, e.plot, false)
-        {
+        if priority > *tier || garrison && priority != Priority::High {
+            continue;
+        }
+        if !searched {
+            q.reach(u.id, 2);
+            searched = true;
+        }
+        if distance == range || reachable(v, q, e.plot, range, def.ranged != 0) {
+            candidates.push((e, priority, t.barbarian));
+        }
+    }
+    for (e, priority, barbarian) in candidates {
+        if priority > *tier {
             continue;
         }
         for pos in q.occupation_positions(u.id, e.plot) {
@@ -91,9 +134,44 @@ pub(super) fn collect(
                     AttackMode::Melee
                 },
                 damage: i32::from(e.hp),
-                barbarian: t.barbarian,
+                barbarian,
                 priority,
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_two_turn_index_matches_every_support_ring_and_the_spent_movement_gate() {
+        let sim = c6_sim::Simulator::new_stock(Default::default());
+        let v = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
+        let (unit, _) = v
+            .owned_units()
+            .find(|(_, u)| v.rules().unit(u.kind).is_combat())
+            .unwrap();
+        let mut q = v.spatial_queries();
+        let arrivals = q.reach(unit, 2).to_vec();
+        assert!(arrivals.iter().any(|a| a.remaining.is_zero()));
+        for i in 0..v.plot_count() {
+            let plot = PlotId::new(i as u32);
+            for range in 0..=3 {
+                for needs_moves in [false, true] {
+                    let old = arrivals.iter().any(|a| {
+                        a.can_stop
+                            && v.distance(a.plot, plot) == range
+                            && (!needs_moves || !a.remaining.is_zero())
+                    });
+                    assert_eq!(
+                        reachable(&v, &q, plot, range, needs_moves),
+                        old,
+                        "{plot:?} {range} {needs_moves}"
+                    );
+                }
+            }
         }
     }
 }
