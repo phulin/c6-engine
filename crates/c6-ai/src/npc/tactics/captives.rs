@@ -57,7 +57,7 @@ impl MinorSeat {
     pub(in crate::npc) fn escort_captives(
         &mut self,
         v: &PlayerView<'_>,
-        scratch: &mut SpatialScratch,
+        q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         self.captives
             .retain(|c| v.own_barbarian_captures().any(|event| event == c.event));
@@ -128,21 +128,21 @@ impl MinorSeat {
             if !available || mover.movement.is_zero() || linked && c.movement.is_zero() {
                 continue;
             }
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+
             let cmd = if linked {
                 let to = q
                     .reach(guard, 2)
                     .iter()
                     .find(|a| a.can_stop && v.distance(a.plot, goal) == 1)
                     .map(|a| a.plot)
-                    .or_else(|| approach(&mut self.routes, v, &mut q, g, goal, &[]));
+                    .or_else(|| approach(&mut self.routes, v, q, g, goal, &[]));
                 to.and_then(|to| movement(v, g, q.take_path_to(guard, to)?))
             } else {
                 self.routes
-                    .path(&mut q, mover, Some(goal))
+                    .path(q, mover, Some(goal))
                     .and_then(|path| movement(v, mover, path))
             };
-            *scratch = q.into_scratch(None);
+
             if cmd.is_some() {
                 return cmd;
             }

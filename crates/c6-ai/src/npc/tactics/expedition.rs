@@ -237,32 +237,26 @@ impl MinorSeat {
     pub(in crate::npc) fn protect_report(
         &mut self,
         v: &PlayerView<'_>,
-        scratch: &mut SpatialScratch,
+        reporters: &[UnitId],
+        q: &mut SpatialQueries<'_>,
+        danger: &mut Option<Vec<u16>>,
     ) -> Option<Command> {
-        let mut reporters = v
-            .own_tribes()
-            .filter_map(|(id, t)| {
-                t.report?;
-                v.own_unit(t.scout).filter(|u| {
-                    u.tribe == Some(id)
-                        && u.hp <= Unit::MAX_HP * 3 / 4
-                        && !u.movement.is_zero()
-                        && self.activation.available(u.id)
-                })
-            })
-            .peekable();
-        reporters.peek()?;
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        let danger = q.take_observed_influence();
-        let result = reporters.find_map(|u| {
-            if danger[u.plot.index()] == 0 {
-                return None;
-            }
-            let to = workers::safest_plot(v, u, &mut q, &danger, &[])?;
-            let cmd = movement(v, u, q.take_path_to(u.id, to)?)?;
-            Some((u.id, to, cmd))
-        });
-        *scratch = q.into_scratch(Some(danger));
+        if reporters.is_empty() {
+            return None;
+        }
+        let danger = danger.get_or_insert_with(|| q.take_observed_influence());
+        let result = reporters
+            .iter()
+            .filter_map(|&id| v.own_unit(id))
+            .find_map(|u| {
+                if danger[u.plot.index()] == 0 {
+                    return None;
+                }
+                let to = workers::safest_plot(v, u, q, danger, &[])?;
+                let cmd = movement(v, u, q.take_path_to(u.id, to)?)?;
+                Some((u.id, to, cmd))
+            });
+
         let (unit, to, cmd) = result?;
         self.activation.replan();
         self.activation.done.push(unit);

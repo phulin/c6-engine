@@ -2,33 +2,42 @@
 //! Only pillage is city-scoped. Protection checks threats before wounds.
 use super::*;
 use crate::npc::RaidPhase;
-use c6_core::MovementPoints;
+use c6_core::{MovementPoints, TribeId};
 use c6_sim::RaidOrder;
 use c6_state::RememberedPlot;
+use c6_state::{Expedition, Tribe};
 
 impl MinorSeat {
     // Assault defense is concurrent with the entire operation. Raid
     // defense follows the attack and pillage nodes at the objective.
-    pub(in crate::npc) fn protect_expedition(
+    pub(super) fn protect_raiders(
         &mut self,
         v: &PlayerView<'_>,
-        assault: bool,
+        targets: &Targets,
         q: &mut SpatialQueries<'_>,
     ) -> Option<Command> {
         if v.player().kind != c6_state::PlayerKind::Barbarian {
             return None;
         }
-        let mut danger = None;
-        for (tribe, t) in v.own_tribes() {
-            let Some(e) = t.expedition.as_ref().filter(|e| e.assault == assault) else {
-                continue;
-            };
-            if let Some(cmd) = self.evacuate(v, t, e, q, &mut danger) {
-                return Some(cmd);
-            }
+        let teams = v
+            .own_tribes()
+            .filter_map(|(id, t)| Some((id, t, t.expedition.as_ref().filter(|e| !e.assault)?)));
+        self.protect_teams(v, targets, teams, q, &mut None)
+    }
+
+    pub(in crate::npc) fn protect_teams<'a>(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &Targets,
+        teams: impl Iterator<Item = (TribeId, &'a Tribe, &'a Expedition)>,
+        q: &mut SpatialQueries<'_>,
+        danger: &mut Option<Vec<u16>>,
+    ) -> Option<Command> {
+        for (tribe, t, e) in teams {
+            let mut recovery = None;
             for &unit in &e.members {
                 let Some(u) = v.own_unit(unit) else { continue };
-                if !self.activation.available(unit) || !t.protects_raider(v.turn(), u) {
+                if !self.activation.available(unit) || !t.defending_member(v.turn(), u) {
                     continue;
                 }
                 let def = v.rules().unit(u.kind);
@@ -36,15 +45,26 @@ impl MinorSeat {
                 if def.bombard > 0 {
                     continue;
                 }
-                if def.domain == Domain::Sea && v.can_release_raider(tribe, unit) {
-                    self.activation.replan();
-                    return Some(Command::Raid(RaidOrder::ReleaseRaider { tribe, unit }));
+                // A later endangered unit outranks an earlier recovery.
+                if let Some(cmd) = self.evacuate(v, targets, u, e, q, danger) {
+                    return Some(cmd);
                 }
-                if v.pillage_amount(unit).is_some_and(|amount| amount > 0) {
+                if recovery.is_some() || !t.protects_raider(v.turn(), u) {
+                    continue;
+                }
+                if def.domain == Domain::Sea && v.can_release_raider(tribe, unit) {
+                    recovery = Some(Command::Raid(RaidOrder::ReleaseRaider { tribe, unit }));
+                } else if v.pillage_amount(unit).is_some_and(|amount| amount > 0) {
                     // The protection node doesn't finish a barbarian's
                     // moves after plunder. A subsequent order may still fit.
-                    return Some(Command::Combat(CombatOrder::Pillage { unit }));
+                    recovery = Some(Command::Combat(CombatOrder::Pillage { unit }));
                 }
+            }
+            if let Some(cmd) = recovery {
+                if matches!(cmd, Command::Raid(_)) {
+                    self.activation.replan();
+                }
+                return Some(cmd);
             }
         }
         None

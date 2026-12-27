@@ -350,3 +350,32 @@ fn saved_retreat_only_finishes_for_the_same_expedition_and_phase() {
         );
     }
 }
+
+#[test]
+fn lethal_contact_later_in_the_team_preempts_an_earlier_healing_pillage() {
+    let (sim, (exposed, _)) = exposed(29, false, false);
+    let mut state = sim.snapshot();
+    let tribe = state.units().get(exposed).unwrap().tribe.unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let ids = stock_rules().1;
+    w.set_improvement(plot(8), ids.farm);
+    let wounded = spawn(&mut w, C, ids.warrior, 8);
+    w.edit_unit(wounded, |u| {
+        u.hp = 34;
+        u.tribe = Some(tribe)
+    });
+    w.edit_tribe(tribe, |t| {
+        t.expedition.as_mut().unwrap().members.insert(0, wounded)
+    });
+    let sim = resume(state);
+    assert!(
+        sim.validate(C, &Command::Combat(CombatOrder::Pillage { unit: wounded }))
+            .is_ok()
+    );
+    let cmd = choose(&sim, &mut NpcDriver::new());
+    assert!(
+        matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit==exposed),
+        "{cmd:?}"
+    );
+}

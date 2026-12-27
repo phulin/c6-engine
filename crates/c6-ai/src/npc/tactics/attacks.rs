@@ -491,7 +491,7 @@ impl MinorSeat {
         }
         if let Some(cmd) = self
             .operation_pillage(v, targets, q, true)
-            .or_else(|| self.protect_expedition(v, false, q))
+            .or_else(|| self.protect_raiders(v, targets, q))
         {
             return Some(cmd);
         }

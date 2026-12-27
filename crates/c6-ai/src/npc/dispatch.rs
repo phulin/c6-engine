@@ -117,7 +117,7 @@ impl MinorSeat {
         if review {
             if self.activation.phase > Tribe
                 && kind == PlayerKind::Barbarian
-                && let Some(cmd) = self.tribe_command(v, scratch)
+                && let Some(cmd) = self.tribe_command(v, scratch, targets)
             {
                 return cmd;
             }
@@ -154,7 +154,7 @@ impl MinorSeat {
                     }
                 }
                 Tribe => {
-                    if let Some(cmd) = self.tribe_command(v, scratch) {
+                    if let Some(cmd) = self.tribe_command(v, scratch, targets) {
                         return cmd;
                     }
                     Rampage

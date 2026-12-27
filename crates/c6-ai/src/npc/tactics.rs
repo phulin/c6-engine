@@ -81,6 +81,7 @@ impl Activation {
 /// sight, flanking, support and promotion changes always use the live view.
 #[derive(Debug, Default)]
 pub(super) struct Targets {
+    pub(super) interrupts: super::raids::Interrupts,
     observed: Option<(PlayerId, u32)>,
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
@@ -92,6 +93,12 @@ pub(super) struct Targets {
 impl Targets {
     pub(super) fn invalidate(&mut self) {
         self.observed = None;
+    }
+
+    pub(super) fn observe(&mut self, v: &PlayerView<'_>) {
+        if self.observed != Some((v.actor(), v.turn())) {
+            self.refresh(v);
+        }
     }
 
     fn refresh(&mut self, v: &PlayerView<'_>) {
@@ -162,8 +169,8 @@ impl MinorSeat {
         let phase = self.activation.phase;
         // A restored driver starts without observation caches. The cache
         // determines only what to rebuild, never which phases to run.
-        if (phase < Fortify || review) && targets.observed != Some((v.actor(), v.turn())) {
-            targets.refresh(v);
+        if phase < Fortify || review {
+            targets.observe(v);
         }
         // Workers and movement can expose a target or bring it in range.
         // Finish the reaction without restarting the interrupted phase.

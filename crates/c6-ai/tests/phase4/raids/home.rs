@@ -280,3 +280,57 @@ fn capture_pair_marches_then_breaks_formation_at_camp_ring_after_restore() {
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().units().get(charge).unwrap().plot, plot(12));
 }
+
+#[test]
+fn field_step_interrupt_uses_new_threats_before_delivering_an_earlier_report() {
+    let (mut sim, (first, first_id, second, second_id, city)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (first_id, first) = camp(w, 7, 8);
+        let (second_id, second) = camp(w, 14, 13);
+        // The first step is by a third actor, independent of either
+        // report. Both reports arrive at the same suspension point.
+        let (mover_id, _) = camp(w, 18, 16);
+        w.edit_tribe(mover_id, |t| t.report = Some(target(city)));
+        w.edit_unit(first, |u| u.movement = c6_core::MovementPoints::ZERO);
+        w.edit_unit(second, |u| u.movement = c6_core::MovementPoints::ZERO);
+        (first, first_id, second, second_id, city)
+    });
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    assert!(
+        matches!(cmd, Command::Movement(MovementOrder::MoveUnit { .. })),
+        "{cmd:?}"
+    );
+    sim.execute(C, cmd).unwrap();
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    // Keep the ordinary movement batch suspended, with two new reports
+    // and one newly observed attacker.
+    w.edit_tribe(first_id, |t| t.report = Some(target(city)));
+    w.edit_tribe(second_id, |t| t.report = Some(target(city)));
+    w.edit_unit(second, |u| {
+        u.hp = 75;
+        u.movement = c6_core::MovementPoints::from_whole(3)
+    });
+    spawn(&mut w, A, stock_rules().1.warrior, 12);
+    let mut restored = restore(&ai);
+    let sim = resume(s);
+    let next = choose(&sim, &mut ai);
+    assert!(
+        matches!(next,Command::Movement(MovementOrder::MoveVia{unit,..}|MovementOrder::MoveUnit{unit,..}) if unit==second),
+        "{next:?}"
+    );
+    assert_eq!(choose(&sim, &mut restored), next);
+    assert_eq!(ai.state(), restored.state());
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new())
+        .edit_unit(second, |u| u.hp = 76);
+    let mut fresh = NpcDriver::new();
+    assert_eq!(
+        choose(&resume(s), &mut fresh),
+        Command::Raid(RaidOrder::DeliverScoutReport { scout: first })
+    );
+}

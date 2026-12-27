@@ -8,7 +8,7 @@ use c6_sim::{
     movement::{SpatialQueries, SpatialScratch},
 };
 use c6_sim::{MovementOrder, RaidOrder};
-use c6_state::{Expedition, ExpeditionProgress, Tribe};
+use c6_state::{Expedition, ExpeditionProgress, Tribe, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -57,89 +57,107 @@ impl RaidPhase {
     }
 }
 
+/// Reuse storage across decisions, but never retain an answer between views.
+/// Only the priority tiers above immediate orders need a work list.
+#[derive(Debug, Default)]
+pub(super) struct Interrupts {
+    couriers: Vec<UnitId>,
+    assaults: Vec<TribeId>,
+}
+
+enum Event {
+    Issue(Command),
+    Muster(TribeId, AttackForce),
+}
+
 impl MinorSeat {
+    /// The initial tribal phase and in-flight reactions share one selector.
+    /// A step can uncover an enemy or remove support for another team, so
+    /// testing only the mover would miss legitimate interruptions.
     pub(super) fn tribe_command(
         &mut self,
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
+        targets: &mut super::tactics::Targets,
     ) -> Option<Command> {
-        if let Some(cmd) = self.protect_report(v, scratch) {
-            return Some(cmd);
-        }
-        if let Some(cmd) = self.escort_captives(v, scratch) {
-            return Some(cmd);
-        }
-        if v.own_tribes()
-            .any(|(_, t)| t.expedition.as_ref().is_some_and(|e| e.assault))
-        {
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            let cmd = self.protect_expedition(v, true, &mut q);
-            *scratch = q.into_scratch(None);
-            if let Some(cmd) = cmd {
-                return Some(cmd);
-            }
-        }
+        let work = &mut targets.interrupts;
+        work.couriers.clear();
+        work.assaults.clear();
+        let mut order = None;
         for (id, t) in v.own_tribes() {
-            if let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id)) {
-                if t.report.is_some() && v.distance(u.plot, t.camp) <= 1 {
-                    self.activation.replan();
-                    return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout: u.id }));
+            if t.report.is_some()
+                && let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id))
+            {
+                if u.hp <= Unit::MAX_HP * 3 / 4
+                    && !u.movement.is_zero()
+                    && self.activation.available(u.id)
+                {
+                    work.couriers.push(u.id);
+                }
+                if order.is_none() && v.distance(u.plot, t.camp) <= 1 {
+                    order = Some(Event::Issue(Command::Raid(RaidOrder::DeliverScoutReport {
+                        scout: u.id,
+                    })));
                 }
             }
             if let Some(e) = &t.expedition {
-                let phase = RaidPhase::current(t, e, v.turn());
-                if phase == RaidPhase::Return && v.tribe_rallied(id) {
-                    self.activation.replan();
-                    return Some(Command::Raid(RaidOrder::ReturnRaid { tribe: id }));
-                }
-                // Make Formation runs at the rally, on the march and
-                // under siege. Its stock melee partner joins the ram.
                 if e.assault {
-                    use c6_rules::barbarians::RecruitTag;
-                    let candidates = |tag| {
-                        e.members
-                            .iter()
-                            .filter_map(|&uid| v.own_unit(uid))
-                            .filter(move |u| {
-                                u.escort.is_none()
-                                    && v.rules().unit(u.kind).recruit_tags.contains(tag)
-                            })
-                    };
-                    if let Some(charge) = candidates(RecruitTag::BatteringRam).next()
-                        && let Some(guard) =
-                            candidates(RecruitTag::Melee).find(|g| v.can_escort(g.id, charge.id))
-                    {
-                        self.activation.replan();
-                        return Some(Command::Movement(MovementOrder::Escort {
-                            guard: guard.id,
-                            charge: charge.id,
-                        }));
-                    }
+                    work.assaults.push(id);
                 }
-                if v.expedition_at_objective(id) {
-                    self.activation.replan();
-                    return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
+                if order.is_none() {
+                    order = expedition_event(v, id, t, e).map(Event::Issue);
                 }
-                continue;
+            } else if order.is_none()
+                && let Some(target) = t.raid_target(v.turn())
+            {
+                let p = v.player();
+                let force = t
+                    .name
+                    .kind
+                    .force(target.difficulty, !t.assembling_assault())
+                    .available(v.rules(), p.techs, p.civics);
+                order = Some(Event::Muster(id, force));
             }
-            let Some(target) = t.raid_target(v.turn()) else {
-                continue;
-            };
-            let assault = t.assembling_assault();
-            let p = v.player();
-            let force = t.name.kind.force(target.difficulty, !assault).available(
-                v.rules(),
-                p.techs,
-                p.civics,
-            );
-            let recruits = self.recruits(v, id, force);
-            self.activation.replan();
-            return Some(Command::Raid(RaidOrder::MusterRaid {
-                tribe: id,
-                recruits,
-            }));
         }
-        None
+        let captives = !self.captives.is_empty() || v.own_barbarian_captures().next().is_some();
+        if captives || !work.couriers.is_empty() || !work.assaults.is_empty() {
+            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+            let mut danger = None;
+            let response = self
+                .protect_report(v, &work.couriers, &mut q, &mut danger)
+                .or_else(|| {
+                    if captives {
+                        self.escort_captives(v, &mut q)
+                    } else {
+                        None
+                    }
+                })
+                .or_else(|| {
+                    if targets.interrupts.assaults.is_empty() {
+                        return None;
+                    }
+                    targets.observe(v);
+                    let teams = targets.interrupts.assaults.iter().filter_map(|&id| {
+                        let t = v.own_tribe(id)?;
+                        Some((id, t, t.expedition.as_ref()?))
+                    });
+                    self.protect_teams(v, targets, teams, &mut q, &mut danger)
+                });
+            *scratch = q.into_scratch(danger);
+            if response.is_some() {
+                return response;
+            }
+        }
+        // Escorted captives can consume a recruit before muster.
+        let cmd = match order? {
+            Event::Issue(cmd) => cmd,
+            Event::Muster(tribe, force) => Command::Raid(RaidOrder::MusterRaid {
+                tribe,
+                recruits: self.recruits(v, tribe, force),
+            }),
+        };
+        self.activation.replan();
+        Some(cmd)
     }
 
     /// Only probe one-turn reach when a new movement batch is needed.
@@ -189,4 +207,39 @@ impl MinorSeat {
         }
         slots.into_iter().flatten().map(|(uid, _)| uid).collect()
     }
+}
+
+/// First eligible formation, rally or objective order for this expedition.
+fn expedition_event(v: &PlayerView<'_>, id: TribeId, t: &Tribe, e: &Expedition) -> Option<Command> {
+    let phase = RaidPhase::current(t, e, v.turn());
+    if phase == RaidPhase::Return && v.tribe_rallied(id) {
+        return Some(Command::Raid(RaidOrder::ReturnRaid { tribe: id }));
+    }
+    // Make Formation runs at the rally, on the march and
+    // under siege. Its stock melee partner joins the ram.
+    if e.assault {
+        use c6_rules::barbarians::RecruitTag;
+        let candidates = |tag| {
+            e.members
+                .iter()
+                .filter_map(|&uid| v.own_unit(uid))
+                .filter(move |u| {
+                    u.escort.is_none() && v.rules().unit(u.kind).recruit_tags.contains(tag)
+                })
+        };
+        if let Some(charge) = candidates(RecruitTag::BatteringRam).next()
+            && let Some(guard) =
+                candidates(RecruitTag::Melee).find(|g| v.can_escort(g.id, charge.id))
+        {
+            return Some(Command::Movement(MovementOrder::Escort {
+                guard: guard.id,
+                charge: charge.id,
+            }));
+        }
+    }
+    if v.expedition_at_objective(id) {
+        return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
+    }
+
+    None
 }
