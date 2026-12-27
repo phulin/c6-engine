@@ -8,10 +8,14 @@ pub struct ProductionForecast<'a> {
     view: &'a PlayerView<'a>,
     city: &'a City,
     yields: Yields,
+    net_amenities: i32,
 }
 impl<'a> ProductionForecast<'a> {
     pub fn city(self) -> &'a City {
         self.city
+    }
+    pub fn net_amenities(self) -> i32 {
+        self.net_amenities
     }
     pub fn yields(self) -> Yields {
         self.yields
@@ -466,12 +470,13 @@ impl<'a> PlayerView<'a> {
             self.stock_ids,
             self.state,
             self.actor,
-            |id, yields| {
+            |id, yields, net_amenities| {
                 if let Some(city) = self.own_city(id) {
                     cities.push(ProductionForecast {
                         view: self,
                         city,
                         yields,
+                        net_amenities,
                     });
                 }
             },

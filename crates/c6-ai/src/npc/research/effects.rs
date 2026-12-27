@@ -137,7 +137,11 @@ impl<'a> Effects<'a> {
             } else if g.kind == ids.monarchy {
                 for building in [ids.ancient_walls, ids.medieval_walls, ids.renaissance_walls] {
                     if c.city.has_operating_building(building) {
-                        output += whole(value::housing(v, c.city.id, 1, self.discount, horizon));
+                        output += whole(value::Housing::forecast(v, c.forecast).value(
+                            1,
+                            self.discount,
+                            horizon,
+                        ));
                         if building == ids.renaissance_walls {
                             output += whole(self.stream(2 * 179, horizon))
                         }
@@ -262,9 +266,7 @@ impl<'a> Effects<'a> {
                             whole(value::amenity(v, c.city.id, *n, self.discount, horizon))
                         }
                         // Policy housing uses the result of Amount > 0.
-                        (Housing, Add(n)) => whole(value::housing(
-                            v,
-                            c.city.id,
+                        (Housing, Add(n)) => whole(value::Housing::forecast(v, c.forecast).value(
                             i32::from(*n > 0),
                             self.discount,
                             horizon,

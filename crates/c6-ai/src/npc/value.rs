@@ -70,62 +70,79 @@ pub(crate) fn amenity(
     income(value, discount, turns) - value
 }
 
-/// CityBuild projects food loss only when the housing growth band changes.
-/// Later population increases consume two additional food each.
-pub(crate) fn housing(
-    v: &PlayerView<'_>,
-    city: CityId,
-    delta: i32,
-    discount: i32,
-    turns: i32,
-) -> i32 {
-    let Some(h) = v.city_housing(city) else {
-        return 0;
-    };
-    let Some((_, c)) = v.owned_cities().find(|(id, _)| *id == city) else {
-        return 0;
-    };
-    let mut pop = c.population;
-    let base = (v.city_yields(city).food - 200 * i32::from(pop)) * ONE / 100;
-    if base <= 0 {
-        return 0;
+/// CityBuild's growth inputs come from one observation. Reuse them across
+/// both endpoints without rounding an interval as a single income stream.
+#[derive(Clone, Copy)]
+pub(super) struct Housing {
+    speed: c6_rules::GameSpeed,
+    population: u16,
+    stored: i32,
+    housing: i32,
+    surplus: i32,
+    growth: i32,
+}
+impl Housing {
+    pub(super) fn forecast(v: &PlayerView<'_>, f: c6_view::ProductionForecast<'_>) -> Self {
+        Self::new(v, f.city(), f.yields().food, f.net_amenities())
     }
-    let factor = |extra, pop| economy::housing_growth_percent(h + extra, pop) * ONE / 100;
-    let mut current = factor(0, pop);
-    let threshold = |pop| economy::food_threshold_at_speed(pop, v.game_speed());
-    let growth = 100 + economy::amenity_modifiers(v.city_net_amenities(city).unwrap_or_default()).0;
-    let rate = mul(current, base) * growth / ONE;
-    let mut boundary = if rate > 0 {
-        (threshold(pop) - c.food_stored + rate - 1).max(0) / rate
-    } else {
-        i32::MAX
-    };
-    let mut projected = base;
-    let mut lost = mul(base, ONE - current);
-    let mut bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
-    let mut start = 0;
-    let mut total = 0;
-    while boundary < 100 && boundary < turns {
-        pop += 1;
-        let next = factor(0, pop);
-        if current != next {
-            total += income(bonus, discount, boundary) - income(bonus, discount, start);
-            current = next;
-            start = boundary;
-            lost = mul(projected, ONE - current);
-            bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
+    pub(super) fn new(v: &PlayerView<'_>, c: &c6_state::City, food: i32, amenities: i32) -> Self {
+        Self {
+            speed: v.game_speed(),
+            population: c.population,
+            stored: c.food_stored,
+            housing: v.city_housing(c.id).unwrap_or_default(),
+            surplus: (food - 200 * i32::from(c.population)) * ONE / 100,
+            growth: 100 + economy::amenity_modifiers(amenities).0,
         }
-        let growth = mul(projected, current);
-        if growth <= 0 {
-            break;
+    }
+    pub(super) fn interval(self, delta: i32, discount: i32, start: i32, end: i32) -> i32 {
+        self.value(delta, discount, end) - self.value(delta, discount, start)
+    }
+    /// Later population increases consume two additional food each.
+    pub(super) fn value(self, delta: i32, discount: i32, turns: i32) -> i32 {
+        let mut pop = self.population;
+        let base = self.surplus;
+        if base <= 0 {
+            return 0;
         }
-        boundary += threshold(pop) * ONE / 100 / growth;
-        projected = (projected - 2 * ONE).max(0);
+        let factor =
+            |extra, pop| economy::housing_growth_percent(self.housing + extra, pop) * ONE / 100;
+        let mut current = factor(0, pop);
+        let threshold = |pop| economy::food_threshold_at_speed(pop, self.speed);
+        let growth = self.growth;
+        let rate = mul(current, base) * growth / ONE;
+        let mut boundary = if rate > 0 {
+            (threshold(pop) - self.stored + rate - 1).max(0) / rate
+        } else {
+            i32::MAX
+        };
+        let mut projected = base;
+        let mut lost = mul(base, ONE - current);
+        let mut bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
+        let mut start = 0;
+        let mut total = 0;
+        while boundary < 100 && boundary < turns {
+            pop += 1;
+            let next = factor(0, pop);
+            if current != next {
+                total += income(bonus, discount, boundary) - income(bonus, discount, start);
+                current = next;
+                start = boundary;
+                lost = mul(projected, ONE - current);
+                bonus = 2 * (lost - mul(base, ONE - factor(delta, pop)));
+            }
+            let growth = mul(projected, current);
+            if growth <= 0 {
+                break;
+            }
+            boundary += threshold(pop) * ONE / 100 / growth;
+            projected = (projected - 2 * ONE).max(0);
+        }
+        if lost > 0 {
+            total += income(bonus, discount, turns) - income(bonus, discount, start)
+        }
+        total
     }
-    if lost > 0 {
-        total += income(bonus, discount, turns) - income(bonus, discount, start)
-    }
-    total
 }
 
 pub(crate) fn harvest(
@@ -191,9 +208,9 @@ pub(crate) fn fixed(initial: i32, discount: i32, turns: i32) -> i32 {
 
 /// Existing production lost on district placement. Only harvestable bonus
 /// resources reach this branch and have zero GainResourceValue.
-pub(crate) fn intact(
+pub(super) fn intact(
     v: &PlayerView<'_>,
-    city: CityId,
+    housing: impl FnOnce() -> Housing,
     plot: PlotId,
     discount: i32,
     start: i32,
@@ -207,7 +224,7 @@ pub(crate) fn intact(
     if horizon <= start {
         return Some(0);
     }
-    let food = housing(v, city, 1, discount, horizon) - housing(v, city, 1, discount, start);
+    let food = housing().interval(1, discount, start, horizon);
     improvement(v, plot, m.improvement, discount, start, horizon, food)
 }
 
@@ -239,5 +256,28 @@ mod tests {
         assert_eq!(income(ONE, discount, 0), ONE);
         assert_eq!(income(ONE, discount, 100), 10_834);
         assert_eq!(income(ONE, 0, 100), 100 * ONE);
+    }
+
+    #[test]
+    fn housing_uses_separately_rounded_endpoints_including_turn_zero() {
+        let h = Housing {
+            speed: c6_rules::GameSpeed::Standard,
+            population: 8,
+            stored: 0,
+            housing: 9,
+            surplus: 257,
+            growth: 100,
+        };
+        // One free housing slot halves growth. Q8 truncates 257 / 2 before doubling.
+        let discount = 2 * ONE;
+        assert_eq!(
+            h.interval(1, discount, 0, 10),
+            income(256, discount, 10) - 256
+        );
+        assert_eq!(
+            h.interval(1, discount, 3, 10),
+            income(256, discount, 10) - income(256, discount, 3)
+        );
+        assert_eq!(Housing { surplus: 0, ..h }.interval(1, discount, 3, 10), 0);
     }
 }

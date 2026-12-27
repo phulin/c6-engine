@@ -216,19 +216,19 @@ pub fn research_yields(
     state: &GameState,
     actor: PlayerId,
 ) -> c6_core::Yields {
-    research_with_cities(rules, ids, state, actor, |_, _| {})
+    research_with_cities(rules, ids, state, actor, |_, _, _| {})
 }
 
-/// Report the same opening outputs used for the empire's research rates.
+/// Report the opening city yields and net amenities used for the empire's research rates.
 pub fn research_with_cities(
     rules: &CompiledRules,
     ids: StockIds,
     state: &GameState,
     actor: PlayerId,
-    mut record: impl FnMut(c6_core::CityId, c6_core::Yields),
+    mut record: impl FnMut(c6_core::CityId, c6_core::Yields, i32),
 ) -> c6_core::Yields {
     let y = budget(rules, ids, state, actor, |id, opening| {
-        record(id, opening.yields)
+        record(id, opening.yields, opening.amenities)
     })
     .total;
     c6_core::Yields {

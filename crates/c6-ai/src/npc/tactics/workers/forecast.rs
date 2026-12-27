@@ -14,7 +14,8 @@ struct Budget {
     discount: i32,
     turns: i32,
     charge: i32,
-    housing: i32,
+    housing: value::Housing,
+    full_housing: i32,
 }
 
 pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, add: i32) -> i32 {
@@ -92,22 +93,25 @@ pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, 
     }
 }
 impl Budget {
-    fn new(v: &PlayerView<'_>, city: CityId) -> Self {
+    fn new(v: &PlayerView<'_>, city: CityId) -> Option<Self> {
+        let (research, cities) = Research::forecasts(v);
+        let housing =
+            value::Housing::forecast(v, cities.into_iter().find(|c| c.city().id == city)?);
         let discount = v.game_speed().inverse_q8(2 * 256);
         let turns = v.game_speed().adjust(100);
-        Self {
-            research: Research::new(v),
+        Some(Self {
+            research,
             discount,
             turns,
             charge: v.builder_charge_cost() * 256,
-            housing: housing(v, city, 1, discount, turns),
-        }
+            housing,
+            full_housing: housing.value(1, discount, turns),
+        })
     }
 
     fn task(
         &self,
         v: &PlayerView<'_>,
-        city: CityId,
         plot: PlotId,
         kind: ImprovementKind,
         action: Option<BuilderAction>,
@@ -126,10 +130,10 @@ impl Budget {
             0
         } else {
             let food = if end == self.turns {
-                self.housing
+                self.full_housing
             } else {
-                housing(v, city, 1, self.discount, end)
-            } - housing(v, city, 1, self.discount, start);
+                self.housing.value(1, self.discount, end)
+            } - self.housing.value(1, self.discount, start);
             value::improvement(v, plot, kind, self.discount, start, end, food)?
         };
         let repair = action == Some(BuilderAction::RepairImprovement);
@@ -142,7 +146,14 @@ impl Budget {
                         return None;
                     }
                     if !m.improvement_pillaged {
-                        value -= value::intact(v, city, plot, self.discount, start, self.turns)?;
+                        value -= value::intact(
+                            v,
+                            || self.housing,
+                            plot,
+                            self.discount,
+                            start,
+                            self.turns,
+                        )?;
                         if m.resource.is_some() {
                             value -= resource(v, m.resource, start, -1)
                         }
@@ -168,19 +179,19 @@ impl Budget {
             value,
         })
     }
-    fn sites(&self, v: &PlayerView<'_>, city: CityId, plot: PlotId) -> Vec<Task> {
+    fn sites(&self, v: &PlayerView<'_>, plot: PlotId) -> Vec<Task> {
         let mut jobs = Vec::new();
         let (direct, clear) = v.worker_prospects(plot);
         if let Some(k) = v.repairable_improvement(plot) {
-            jobs.extend(self.task(v, city, plot, k, Some(BuilderAction::RepairImprovement)))
+            jobs.extend(self.task(v, plot, k, Some(BuilderAction::RepairImprovement)))
         }
         for &k in &direct {
-            jobs.extend(self.task(v, city, plot, k, None))
+            jobs.extend(self.task(v, plot, k, None))
         }
         if let Some((a, kinds)) = clear {
             for k in kinds {
                 if !direct.contains(&k) {
-                    jobs.extend(self.task(v, city, plot, k, Some(a)))
+                    jobs.extend(self.task(v, plot, k, Some(a)))
                 }
             }
         }
@@ -191,14 +202,14 @@ impl Budget {
 /// AnalyzeTerrain chooses a type before GetBestLocationFor selects the
 /// actual work site. An unlocked winner excludes all later locked types.
 pub(super) fn plan(v: &PlayerView<'_>, city: CityId, exclude: Option<PlotId>) -> Option<Task> {
-    let budget = Budget::new(v, city);
+    let budget = Budget::new(v, city)?;
     let mut best = None;
     let mut jobs = vec![];
     for p in v.worker_plots(city) {
         if Some(p) == exclude || queued(v, p) {
             continue;
         }
-        let sites = budget.sites(v, city, p);
+        let sites = budget.sites(v, p);
         if let Some(job) = sites
             .iter()
             .filter(|j| j.value >= 0)

@@ -231,11 +231,18 @@ impl Evaluation<'_> {
                     let delta = i32::from(*n > 0);
                     v.owned_cities()
                         .filter(|(id, _)| v.player().governor_assignments.contains(id))
-                        .map(|(id, _)| {
-                            whole(
-                                value::housing(v, id, delta, self.discount, self.horizon)
-                                    - value::housing(v, id, delta, self.discount, turn),
-                            )
+                        .map(|(id, c)| {
+                            let h = if id == self.c.id {
+                                value::Housing::forecast(v, self.forecast)
+                            } else {
+                                value::Housing::new(
+                                    v,
+                                    c,
+                                    v.city_yields(id).food,
+                                    v.city_net_amenities(id).unwrap_or_default(),
+                                )
+                            };
+                            whole(h.interval(delta, self.discount, turn, self.horizon))
                         })
                         .sum()
                 }

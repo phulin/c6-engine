@@ -281,8 +281,12 @@ impl<'a> Evaluation<'a> {
             }
         }
         if b.housing > 0 {
-            pv += value::housing(v, self.c.id, b.housing, self.discount, self.horizon)
-                - value::housing(v, self.c.id, b.housing, self.discount, turn);
+            pv += value::Housing::forecast(v, self.forecast).interval(
+                b.housing,
+                self.discount,
+                turn,
+                self.horizon,
+            );
         }
         pv += self.building_effects(b, turn);
         if repair {
@@ -393,7 +397,14 @@ impl<'a> Evaluation<'a> {
                 self.horizon,
             )?;
         }
-        pv -= value::intact(v, self.c.id, plot, self.discount, turn, self.horizon)?;
+        pv -= value::intact(
+            v,
+            || value::Housing::forecast(v, self.forecast),
+            plot,
+            self.discount,
+            turn,
+            self.horizon,
+        )?;
         let end = if def.role == DistrictRole::Dam {
             self.horizon
         } else {
@@ -456,8 +467,12 @@ impl<'a> Evaluation<'a> {
             value::income(change, self.discount, end) - value::income(change, self.discount, turn);
         let housing = v.district_site_housing(kind, plot)?;
         if housing > 0 {
-            pv += value::housing(v, self.c.id, housing, self.discount, end)
-                - value::housing(v, self.c.id, housing, self.discount, turn);
+            pv += value::Housing::forecast(v, self.forecast).interval(
+                housing,
+                self.discount,
+                turn,
+                end,
+            );
         }
         pv += self.formation_value(&def.modifiers);
         if matches!(item, ProductionItem::RepairDistrict(_)) {

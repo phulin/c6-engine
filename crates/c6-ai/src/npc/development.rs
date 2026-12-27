@@ -85,6 +85,7 @@ impl Research {
         let (rates, cities) = v.research_and_production();
         (Self { rates }, cities)
     }
+    #[cfg(test)]
     pub(crate) fn new(v: &PlayerView<'_>) -> Self {
         Self {
             rates: v.research_yields(),

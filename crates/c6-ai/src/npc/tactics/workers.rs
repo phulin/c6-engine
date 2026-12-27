@@ -1,6 +1,6 @@
 //! City-State builder operations. Work in the city hexspace is valued by
 //! CityBuild. Homeland handles unassigned builders and resources beyond it.
-use super::super::value::{amenity, housing, income};
+use super::super::value::{amenity, income};
 use super::*;
 use c6_core::{CityId, ImprovementKind, ResourceKind};
 use c6_rules::ResourceClass;
