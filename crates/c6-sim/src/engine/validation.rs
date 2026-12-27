@@ -13,7 +13,14 @@ impl Simulator {
             }
             return Err(CommandError::GameFinished);
         }
-        if self.state.active_player() != actor {
+        // First contact can interrupt the other leader's movement. The
+        // human replies to that session without taking over the active seat.
+        if self.state.active_player() != actor
+            && !matches!(
+                command,
+                Command::Diplomacy(super::DiplomacyOrder::AnswerFirstMeeting { .. })
+            )
+        {
             return Err(CommandError::NotActivePlayer);
         }
         let player = self

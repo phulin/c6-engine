@@ -36,6 +36,8 @@ impl Policy for HeuristicPolicy {
         // 1. Resolve mandatory obligations first (Tech, Civic, City Production).
         for ob in view.iter_obligations() {
             match ob {
+                // Only the human participant receives first-meeting selections.
+                Obligation::AnswerFirstMeeting(_) => continue,
                 Obligation::ChooseArtifactPlayer(_) => {
                     if let Some(player) = view.artifact_player_choices().next() {
                         return Command::Culture(CultureOrder::ChooseArtifactPlayer { player });

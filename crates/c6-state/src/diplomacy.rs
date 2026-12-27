@@ -66,6 +66,11 @@ pub struct DemandOpinion {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomaticHistory {
+    /// This player received hospitality or exchanged capital locations.
+    pub had_friendly_meeting: bool,
+    /// Standard diplomatic modifier loses one point per ten activations
+    /// only while the peace requirement is inactive.
+    pub meeting_cooldown: u8,
     #[serde(default)]
     pub demands: DemandOpinion,
     pub tiles_culture_bombed: u32,
@@ -173,8 +178,29 @@ pub struct Relation {
     pub permanent_alliance: bool,
 }
 
+/// Human-facing selections. Only exit is available on the final thanks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FirstMeetingStage {
+    NearInitiator,
+    HospitalityThanks,
+    NearRecipient,
+    VisitRecipient,
+    NeutralGround,
+    ExchangeCapitals,
+}
+
+/// Hospitality is a saved location, never exposed by PlayerView::relation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMeeting {
+    pub human: PlayerId,
+    pub computer: PlayerId,
+    pub stage: FirstMeetingStage,
+    pub hospitality: Option<c6_core::PlotId>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    pub(crate) introductions: Vec<FirstMeeting>,
     pub(crate) city_reports: Vec<CityReport>,
     /// Keep warning history sparse, separate from the hot relation matrix.
     #[serde(default)]
@@ -209,6 +235,14 @@ pub(crate) struct CityReport {
 }
 
 impl Relation {
+    pub fn friendly_meeting_opinion(self) -> u8 {
+        if self.history.had_friendly_meeting {
+            2_u8.saturating_sub(self.history.meeting_cooldown / 10)
+        } else {
+            0
+        }
+    }
+
     /// XP2 stores the level thresholds in quarter points, just like the balance.
     pub fn alliance_level(self, speed: c6_rules::GameSpeed) -> u8 {
         if !self.alliance {
@@ -220,6 +254,10 @@ impl Relation {
 }
 
 impl DiplomacyMatrix {
+    pub fn first_meetings(&self) -> &[FirstMeeting] {
+        &self.introductions
+    }
+
     pub fn promise(
         &self,
         requester: PlayerId,
@@ -358,6 +396,7 @@ impl DiplomacyMatrix {
             deals: Vec::new(),
             city_reports: Vec::new(),
             warnings: Vec::new(),
+            introductions: Vec::new(),
             levies: Vec::new(),
             stride: player_count,
             cells: vec![Relation::default(); player_count * player_count],
@@ -491,6 +530,10 @@ impl DiplomacyMatrix {
         let at_war = cause.is_some();
         self.cells[ab].initiated_war = cause;
         self.cells[ba].initiated_war = None;
+        if !at_war {
+            self.cells[ab].history.meeting_cooldown = 0;
+            self.cells[ba].history.meeting_cooldown = 0;
+        }
         self.cells[ab].at_war = at_war;
         self.cells[ba].at_war = at_war;
         if at_war {
@@ -502,6 +545,9 @@ impl DiplomacyMatrix {
             }
             self.cells[ab].peace_until = 0;
             self.cells[ba].peace_until = 0;
+            self.introductions.retain(|m| {
+                !((m.human == a && m.computer == b) || (m.human == b && m.computer == a))
+            });
             self.cells[ab].representation = Representation::None;
             self.cells[ba].representation = Representation::None;
             self.cells[ab].history.denounced_on = None;

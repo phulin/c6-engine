@@ -54,9 +54,9 @@ fn survey(
             let mut meet = |owner: PlayerId| {
                 if known.insert(owner.index()) {
                     observations.push(if humans.contains(owner.index()) {
-                        Observation::Meet(owner, observer)
+                        Observation::Meet(owner, observer, plot)
                     } else {
-                        Observation::Meet(observer, owner)
+                        Observation::Meet(observer, owner, plot)
                     });
                 }
             };

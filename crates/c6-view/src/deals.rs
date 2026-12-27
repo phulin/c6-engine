@@ -112,6 +112,15 @@ impl<'a> PlayerView<'a> {
     pub fn tradable_gold_per_turn(&self) -> u32 {
         economy::treasury::tradable_income(self.rules, self.stock_ids, self.state, self.actor)
     }
+    pub fn friendly_meeting_opinion_of_me(&self, other: PlayerId) -> Option<u8> {
+        self.has_met(other).then(|| {
+            self.state
+                .diplomacy()
+                .get(other, self.actor)
+                .friendly_meeting_opinion()
+        })
+    }
+
     /// The participant's opinion of the observer after receiving tribute demands.
     pub fn demand_opinion_of_me(
         &self,
@@ -131,6 +140,31 @@ impl<'a> PlayerView<'a> {
         host: PlayerId,
     ) -> Option<c6_state::diplomacy::DiplomaticMission> {
         diplomacy::missions::available(self.stock_ids, self.state, self.actor, host)
+    }
+
+    /// Only the human can see the current selections. No hidden city
+    /// coordinates are published, even when a visit is on offer.
+    pub fn first_meeting_choices(&self) -> impl Iterator<Item = c6_sim::DiplomacyOrder> + '_ {
+        diplomacy::meetings::pending(self.state, self.actor)
+            .filter(|_| {
+                self.state.phase() != c6_state::Phase::Finished
+                    && self.state.pending_capture().is_none()
+                    && self.state.congress().pending(self.actor).next().is_none()
+            })
+            .into_iter()
+            .flat_map(|(sender, stage)| {
+                [true, false]
+                    .into_iter()
+                    .filter(move |&positive| {
+                        !positive
+                            || stage != c6_state::diplomacy::FirstMeetingStage::HospitalityThanks
+                    })
+                    .map(move |positive| c6_sim::DiplomacyOrder::AnswerFirstMeeting {
+                        sender,
+                        stage,
+                        positive,
+                    })
+            })
     }
 
     pub fn incoming_mission(

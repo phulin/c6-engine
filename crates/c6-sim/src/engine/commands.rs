@@ -40,6 +40,7 @@ pub enum Command {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Obligation {
+    AnswerFirstMeeting(PlayerId),
     EscapeSpy(u16),
     Vote(c6_state::congress::Issue),
     ClaimGreatPerson(c6_rules::great_people::IndividualId),

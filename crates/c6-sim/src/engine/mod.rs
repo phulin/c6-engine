@@ -325,8 +325,12 @@ pub fn iter_obligations<'a>(
     let votes = voter
         .into_iter()
         .flat_map(move |_| state.congress().pending(actor).map(Obligation::Vote));
+    let meeting = major
+        .and_then(|_| crate::diplomacy::meetings::pending(state, actor))
+        .map(|(sender, _)| Obligation::AnswerFirstMeeting(sender));
     capture
         .into_iter()
+        .chain(meeting)
         .chain(
             major
                 .and_then(|_| progression::archaeology::pending(state, actor))

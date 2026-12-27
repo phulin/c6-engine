@@ -404,4 +404,5 @@ fn peaceful_introduction_does_not_cancel_the_second_step() {
     writing(&sim.state);
 }
 
+mod meetings;
 mod ordered;

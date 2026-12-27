@@ -14,14 +14,14 @@ struct View {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Observation {
-    Meet(PlayerId, PlayerId),
+    Meet(PlayerId, PlayerId, PlotId),
     Discover(PlayerId, Discovery),
 }
 
 impl Observation {
     pub(super) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
         match self {
-            Self::Meet(a, b) => crate::progression::boosts::met(r, w, a, b),
+            Self::Meet(a, b, plot) => crate::diplomacy::meetings::contact(r, w, a, b, plot),
             Self::Discover(actor, discovery) => discovery.apply(r, w, actor),
         }
     }
@@ -69,7 +69,7 @@ impl Batch {
         for view in self.views.drain(..) {
             let order = (view.donor.index(), view.order, view.donor != viewer);
             let needs_contact = (known.count() as usize) < s.players().slot_count();
-            let mut meet = |id: PlayerId| {
+            let mut meet = |id: PlayerId, unit: bool| {
                 if known.contains(id.index()) {
                     return;
                 }
@@ -84,15 +84,25 @@ impl Batch {
                 let (first, second) = if human { (id, viewer) } else { (viewer, id) };
                 self.events.push(Ordered {
                     order,
-                    event: Observation::Meet(first, second),
+                    // ViewUnit uses the revealing source for a human owner.
+                    // ViewPlot always uses the actual territory plot.
+                    event: Observation::Meet(
+                        first,
+                        second,
+                        if human && unit {
+                            view.source
+                        } else {
+                            view.plot
+                        },
+                    ),
                 });
             };
             // Territory precedes every unit, including concealed units.
             if needs_contact {
                 if let Some(owner) = s.board().owner(view.plot) {
-                    meet(owner);
+                    meet(owner, false);
                 }
-                units::occupants(s, view.plot, future, meet);
+                units::occupants(s, view.plot, future, |owner| meet(owner, true));
             }
             if let Some(found) = view.discovery {
                 self.events.push(Ordered {
@@ -114,15 +124,14 @@ impl Batch {
                 if owner != viewer
                     && other.alive
                     && !s.diplomacy().has_met(owner, viewer)
-                    && p.units.iter().any(|&id| {
-                        s.units()
-                            .get(id)
-                            .is_some_and(|u| other.visible.contains(u.plot.index()))
+                    && let Some(plot) = p.units_in_slot_order().find_map(|id| {
+                        let u = s.units().get(id)?;
+                        other.visible.contains(u.plot.index()).then_some(u.plot)
                     })
                 {
                     self.events.push(Ordered {
                         order: (owner.index(), usize::MAX, false),
-                        event: Observation::Meet(viewer, owner),
+                        event: Observation::Meet(viewer, owner, plot),
                     });
                 }
             }
@@ -154,7 +163,7 @@ impl Batch {
                             && other.visible.contains(plot.index())
                     })
                 {
-                    crate::progression::boosts::met(r, w, viewer, owner);
+                    Observation::Meet(viewer, owner, plot).apply(r, w);
                 }
             }
         }

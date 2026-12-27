@@ -47,6 +47,36 @@ impl WorldMut<'_> {
         Ok(())
     }
 
+    pub fn set_first_meeting(&mut self, meeting: crate::diplomacy::FirstMeeting) {
+        let (a, b) = (meeting.human, meeting.computer);
+        let sessions = &mut self.state.diplomacy.introductions;
+        if let Some(active) = sessions
+            .iter_mut()
+            .find(|m| m.human == a && m.computer == b)
+        {
+            *active = meeting;
+        } else {
+            sessions.push(meeting);
+        }
+        self.deltas.push(Delta::DiplomaticOpinionChanged { a, b });
+    }
+
+    pub fn close_first_meetings(
+        &mut self,
+        mut close: impl FnMut(&crate::diplomacy::FirstMeeting) -> bool,
+    ) {
+        self.state.diplomacy.introductions.retain(|m| {
+            if !close(m) {
+                return true;
+            }
+            self.deltas.push(Delta::DiplomaticOpinionChanged {
+                a: m.human,
+                b: m.computer,
+            });
+            false
+        });
+    }
+
     pub fn set_representation(
         &mut self,
         a: PlayerId,

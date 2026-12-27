@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DiplomacyOrder {
+    AnswerFirstMeeting {
+        sender: PlayerId,
+        stage: c6_state::diplomacy::FirstMeetingStage,
+        positive: bool,
+    },
     OfferMission {
         target: PlayerId,
         mission: DiplomaticMission,
@@ -55,6 +60,7 @@ pub enum DiplomacyOrder {
 }
 
 pub(in crate::engine) enum Plan {
+    AnswerFirstMeeting(c6_state::diplomacy::FirstMeeting, bool),
     OfferMission(PlayerId, DiplomaticMission),
     AnswerMission(PlayerId, DiplomaticMission, bool),
     ProposeEmergency(c6_state::congress::EmergencyKey),
@@ -76,6 +82,13 @@ impl Simulator {
         player: &c6_state::Player,
     ) -> Result<Plan, CommandError> {
         match command {
+            DiplomacyOrder::AnswerFirstMeeting {
+                sender,
+                stage,
+                positive,
+            } => diplomacy::meetings::prepare(&self.state, actor, *sender, *stage, *positive)
+                .map(|meeting| Plan::AnswerFirstMeeting(meeting, *positive))
+                .ok_or_else(|| CommandError::Rule("first meeting response unavailable".into())),
             DiplomacyOrder::OfferMission { target, mission } => {
                 diplomacy::missions::available(self.stock_ids, &self.state, actor, *target)
                     .filter(|kind| kind == mission)
@@ -186,6 +199,12 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::AnswerFirstMeeting(meeting, positive) => diplomacy::meetings::answer(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                meeting,
+                positive,
+            ),
             Plan::OfferMission(host, mission) => {
                 self.state.world_mut(&mut self.deltas).set_representation(
                     actor,

@@ -307,6 +307,12 @@ pub(crate) fn settle(w: &mut WorldMut<'_>, requester: PlayerId, events: &mut Vec
         let previous = w.state().diplomacy().get(requester, target).history;
         let mut h = previous;
         // The blackboard ticks once on the recipient's activation.
+        if h.had_friendly_meeting
+            && h.meeting_cooldown < 20
+            && w.state().is_at_war(requester, target)
+        {
+            h.meeting_cooldown += 1;
+        }
         if h.demands.value < 0 {
             h.demands.turns_since_change += 1;
             if h.demands.turns_since_change >= 5 {

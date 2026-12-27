@@ -13,6 +13,7 @@ pub(crate) mod influence;
 pub mod intelligence;
 pub mod levy;
 pub mod loyalty;
+pub mod meetings;
 pub mod missions;
 pub(crate) mod quests;
 pub mod statements;

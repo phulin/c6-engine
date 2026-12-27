@@ -32,6 +32,10 @@ impl Simulator {
             visibility::refresh_all(&self.rules, &mut world, &mut self.runtime);
         }
         self.publish_sight();
+        // Generation records contacts but does not open diplomacy sessions.
+        self.state
+            .world_mut(&mut self.deltas)
+            .close_first_meetings(|_| true);
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         self.deltas.clear();
 
