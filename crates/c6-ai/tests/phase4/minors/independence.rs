@@ -1,0 +1,318 @@
+use crate::*;
+use PlayerKind::*;
+use c6_ai::{HeuristicPolicy, MatchRunner, NpcDriver, Policy};
+use c6_rules::Leader;
+use c6_sim::{
+    BuilderAction, MatchConfig,
+    progression::{credit_culture, credit_science},
+};
+
+fn restore(sim: &Simulator) -> Simulator {
+    Simulator::from_snapshot(
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true)
+}
+
+#[test]
+fn free_city_receives_old_prices_after_a_saved_era_change_and_snapshots_unbuilt_walls() {
+    let (r, ids) = stock_rules();
+    let (sim, city) = scenario(&[CityState, Major, Major], |w| {
+        found(w, A, 21);
+        let city = found(w, B, 10);
+        found(w, B, 2);
+        let rival = found(w, C, 14);
+        w.edit_city(city, |c| c.loyalty = 1);
+        w.edit_city(rival, |c| c.population = 18);
+        w.set_met(B, C);
+        let mut p = w.player_mut(B).unwrap();
+        p.set_current_tech(Some(ids.mining));
+        p.set_current_civic(Some(ids.c_code_of_laws));
+        p.insert_tech(ids.iron_working);
+        p.insert_tech(ids.masonry);
+        p.insert_tech(ids.castles);
+        assert_eq!(credit_science(r, w, B, 2500), Some(ids.mining));
+        assert_eq!(credit_culture(r, w, B, 2000), Some(ids.c_code_of_laws));
+        w.set_world_era(c6_rules::Era::Classical);
+        city
+    });
+    let mut sim = restore(&sim);
+    assert_eq!(sim.state().players().slot_count(), 3);
+    sim.execute(A, Command::EndTurn).unwrap();
+    let s = sim.state();
+    let c = s.cities().get(city).unwrap();
+    let p = s.players().get(c.owner).unwrap();
+    assert_eq!(p.kind, FreeCities);
+    assert_eq!(p.tech_progress[ids.mining.index()], 2400);
+    assert_eq!(p.civic_progress[ids.c_code_of_laws.index()], 1900);
+    assert_eq!(p.lifetime_culture, 1900);
+    let f = c.identity.independent.as_ref().unwrap();
+    assert_eq!(f.recruits[0], Some(ids.swordsman));
+    assert_eq!(f.walls.len(), 2);
+    assert!(f.walls.contains(&ids.ancient_walls));
+    assert!(
+        f.roster
+            .iter()
+            .all(|&id| s.units().get(id).unwrap().kind == ids.swordsman)
+    );
+}
+
+#[test]
+fn free_city_repairs_the_pillaged_improvement_without_spending_a_charge_on_a_new_farm() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, builder)) = scenario(&[Major, Major, FreeCities], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let city = found(w, C, 10);
+        let builder = spawn(w, C, ids.builder, 10);
+        w.edit_city(city, |c| {
+            c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+                roster: vec![builder],
+                ..Default::default()
+            }))
+        });
+        w.set_improvement(plot(11), ids.farm);
+        w.set_improvement_pillaged(plot(11), true);
+        w.set_active_player(C);
+        (city, builder)
+    });
+    let mut npc = NpcDriver::new();
+    let mut moved = false;
+    for _ in 0..24 {
+        let cmd = super::npc_order(&sim, &mut npc);
+        let repaired = matches!(cmd,Command::Unit(UnitOrder::BuilderAction{builder:id,action:BuilderAction::RepairImprovement}) if builder==id);
+        assert_ne!(cmd, Command::EndTurn, "repair missing (moved {moved})");
+        sim.execute(C, cmd).unwrap();
+        if repaired {
+            assert!(moved);
+            assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
+            assert!(!sim.state().board().is_improvement_pillaged(plot(11)));
+            assert_eq!(sim.state().cities().get(city).unwrap().owner, C);
+            return;
+        }
+        if sim.state().units().get(builder).unwrap().plot == plot(11) {
+            moved = true;
+            sim = restore(&sim);
+            npc = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+            );
+        }
+    }
+    panic!("Free City did not complete its repair");
+}
+
+// Leave combat to the NPCs and answer only mandatory major choices.
+struct Orders;
+impl Policy for Orders {
+    fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut c6_core::Rng) -> Command {
+        if v.iter_obligations().next().is_some() {
+            HeuristicPolicy::new().choose_command(v, rng)
+        } else {
+            Command::EndTurn
+        }
+    }
+}
+fn policies() -> Vec<Box<dyn Policy>> {
+    vec![Box::new(Orders), Box::new(Orders)]
+}
+
+#[test]
+fn seeded_duel_free_city_garrisons_reinforces_and_rejoins_across_npc_restore() {
+    let (r, ids) = stock_rules();
+    let sim = Simulator::new_stock_with_leaders(
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
+    let start = runner.sim.state().turn();
+    runner.run_until(start).unwrap();
+    let mut state = runner.sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let cap = w.state().players().get(B).unwrap().capital;
+    let center = w.state().cities().get(cap).unwrap().plot;
+    let b = w.state().board();
+    let site = b
+        .geometry()
+        .neighborhood(center, 6)
+        .find(|&p| {
+            b.geometry().distance(center, p) >= 5
+                && b.is_passable_land(p)
+                && b.owner(p).is_none()
+                && b.improvement(p).is_none()
+                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+                && w.state()
+                    .cities()
+                    .iter()
+                    .all(|(_, c)| b.geometry().distance(c.plot, p) >= 4)
+        })
+        .unwrap();
+    let settler = spawn_at(&mut w, A, ids.settler, site);
+    let city = lifecycle::apply_found_city(r, ids, &mut w, A, settler, site, "Frontier".into());
+    w.set_met(A, B);
+    w.player_mut(A).unwrap().insert_tech(ids.iron_working);
+    w.edit_city(city, |c| c.loyalty = 1);
+    w.edit_city(cap, |c| c.population = 30);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut run = MatchRunner::new(
+        Simulator::from_snapshot(state).with_runtime_verification(true),
+        policies(),
+    );
+    let mut garrison = false;
+    run.run_until_observed(start + 6, |_, kind, cmd, forced| {
+        assert!(!forced);
+        if kind == FreeCities
+            && matches!(cmd,Command::Movement(MovementOrder::MoveUnit{to,..}) if *to==site)
+        {
+            garrison = true;
+        }
+    })
+    .unwrap();
+    let s = run.sim.state();
+    let c = s.cities().get(city).unwrap();
+    let free = c.owner;
+    assert_eq!(s.players().get(free).unwrap().kind, FreeCities);
+    assert!(garrison);
+    let f = c.identity.independent.as_ref().unwrap();
+    assert_eq!(f.turns_since_unit, 0);
+    assert_eq!(f.recruits[0], Some(ids.swordsman));
+    assert!(c.identity.accumulated.iter().any(|&(p, n)| p == B && n > 0));
+    let guards = f.roster.clone();
+    let saved = bincode::serialize(&run.snapshot()).unwrap();
+    let mut cold =
+        MatchRunner::from_snapshot(bincode::deserialize(&saved).unwrap(), policies(), true);
+    for runner in [&mut run, &mut cold] {
+        runner.run_until(start + 16).unwrap();
+        let s = runner.sim.state();
+        let c = s.cities().get(city).unwrap();
+        assert_eq!(c.owner, B);
+        assert!(c.identity.independent.is_none() && c.identity.accumulated.is_empty());
+        assert!(guards.iter().all(|&id| s.units().get(id).is_none()));
+        assert!(
+            s.players().get(free).unwrap().alive
+                && s.players().get(free).unwrap().cities.is_empty()
+        );
+        runner.sim.runtime().verify_matches_rebuild(s).unwrap();
+    }
+    assert!(run.snapshot() == cold.snapshot());
+}
+
+#[test]
+fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
+        let target = found(w, A, 3);
+        found(w, B, 21);
+        let home = found(w, C, 8);
+        spawn(w, A, ids.builder, 7);
+        let force = c6_state::entities::FreeCity {
+            roster: vec![spawn(w, C, ids.swordsman, 4), spawn(w, C, ids.swordsman, 5)],
+            walls: vec![ids.ancient_walls],
+            ..Default::default()
+        };
+        w.edit_city(home, |c| {
+            c.identity.independent = Some(Box::new(force));
+            c.identity.accumulated = vec![(A, 100), (B, 200)];
+        });
+        w.player_mut(C).unwrap().insert_tech(ids.masonry);
+        w.record_aggressor(plot(8), A);
+        w.set_active_player(C);
+        (home, target)
+    });
+    for (actor, share) in [(A, Some(8500)), (B, None), (C, None)] {
+        assert_eq!(
+            PlayerView::from_simulator(&sim, actor)
+                .unwrap()
+                .free_city_influence_percent_q8(home),
+            share
+        );
+    }
+    let mut ai = NpcDriver::new();
+    let mut mobilized = false;
+    let mut walls = false;
+    for _ in 0..24 {
+        let cmd = super::npc_order(&sim, &mut ai);
+        if matches!(
+            cmd,
+            Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
+        ) {
+            mobilized = true;
+        }
+        if matches!(cmd,Command::City(CityOrder::SetProduction{item:c6_state::ProductionItem::Building(k),..}) if k==ids.ancient_walls)
+        {
+            walls = true;
+        }
+        if cmd == Command::EndTurn {
+            break;
+        }
+        if matches!(cmd,Command::Combat(CombatOrder::Attack{plot:p,..}) if p==plot(3)) {
+            assert!(mobilized && walls);
+            sim.execute(C, cmd).unwrap();
+            let c = sim.state().cities().get(target).unwrap();
+            assert!(c.hp < c.max_hp);
+            return;
+        }
+        sim.execute(C, cmd).unwrap();
+    }
+    panic!("no attack, mobilized {mobilized}, walls {walls}");
+}
+
+#[test]
+fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, guard, other)) = scenario(&[CityState, FreeCities, Major, Major], |w| {
+        let rival = PlayerId::new(3);
+        found(w, A, 22);
+        let home = found(w, B, 10);
+        let neighbor = found(w, B, 18);
+        let pressure = found(w, C, 6);
+        w.edit_city(pressure, |c| c.population = 20);
+        found(w, rival, 14);
+        w.set_met(B, C);
+        w.set_met(B, rival);
+        let guard = spawn(w, B, ids.warrior, 10);
+        let other = spawn(w, B, ids.warrior, 18);
+        for (city, unit) in [(home, guard), (neighbor, other)] {
+            w.edit_city(city, |c| {
+                c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+                    roster: vec![unit],
+                    ..Default::default()
+                }))
+            });
+        }
+        w.record_aggressor(plot(10), C);
+        w.edit_city(home, |c| c.loyalty = 1);
+        (home, guard, other)
+    });
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert!(sim.state().units().get(guard).is_none());
+    assert!(sim.state().units().get(other).is_some());
+    // A second independent city keeps this seat active until its own turn ends.
+    assert_eq!(sim.state().active_player(), B);
+    sim.execute(B, Command::EndTurn).unwrap();
+    let mut sim = restore(&sim);
+    sim.execute(
+        C,
+        Command::City(CityOrder::ResolveCapture {
+            city: home,
+            disposition: Choice::Reject,
+        }),
+    )
+    .unwrap();
+    let c = sim.state().cities().get(home).unwrap();
+    assert_eq!(c.owner, B);
+    assert!(c.identity.rejected.contains(C.index()));
+    assert!(c.identity.accumulated.iter().all(|&(p, _)| p != C));
+    assert!(
+        c.identity
+            .accumulated
+            .iter()
+            .any(|&(p, n)| p == PlayerId::new(3) && n > 0)
+    );
+    let f = c.identity.independent.as_ref().unwrap();
+    assert!(f.retaliation.is_none());
+    assert_eq!((f.roster.len(), f.turns_since_unit), (2, 0));
+    assert!(!f.roster.contains(&other));
+    assert!(sim.state().units().get(other).is_some());
+}

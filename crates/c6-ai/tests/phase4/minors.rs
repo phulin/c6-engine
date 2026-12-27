@@ -721,3 +721,6 @@ mod research;
 mod homeland_recruitment;
 #[path = "minors/promotions.rs"]
 mod promotions;
+
+#[path = "minors/independence.rs"]
+mod independence;

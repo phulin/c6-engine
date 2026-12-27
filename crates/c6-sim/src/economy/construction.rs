@@ -33,6 +33,18 @@ pub(super) enum OrderCheck {
     New,
     Front,
     Continuing,
+    // FreeCities::Initialize tests training without strategic costs and
+    // snapshots every unlocked wall tier without its building prerequisite.
+    Independence,
+}
+
+pub(crate) fn inherited_option(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    item: ProductionItem,
+) -> bool {
+    check_item(rules, state, city, item, OrderCheck::Independence).is_ok()
 }
 
 pub(super) fn check_item(
@@ -92,6 +104,7 @@ pub(super) fn check_item(
                 player,
                 kind,
                 matches!(item, ProductionItem::RepairBuilding(_)),
+                check == OrderCheck::Independence,
             )
         }
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {

@@ -95,6 +95,7 @@ pub(super) fn recruit(
                     .as_ref()?
                     .members
                     .as_ref()
+                    .filter(|members| !members.is_empty())
             })
             .count(),
     );

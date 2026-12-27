@@ -29,7 +29,7 @@ pub fn forecast_building(
     let player = state.players().get(city.owner)?;
     rules.buildings.get(kind.index())?;
     let repair = city.has_building(kind);
-    check::<true>(rules, state, city, player, kind, repair).ok()?;
+    check::<true>(rules, state, city, player, kind, repair, false).ok()?;
     Some(if repair {
         ProductionItem::RepairBuilding(kind)
     } else {
@@ -44,6 +44,7 @@ pub(super) fn check<const FORECAST: bool>(
     player: &Player,
     kind: BuildingKind,
     repair: bool,
+    ignore_building_prereq: bool,
 ) -> Result<(), &'static str> {
     let def = rules
         .buildings
@@ -88,9 +89,10 @@ pub(super) fn check<const FORECAST: bool>(
         if def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
             return Err("missing prerequisite civic");
         }
-        if def
-            .prereq_building
-            .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
+        if !ignore_building_prereq
+            && def
+                .prereq_building
+                .is_some_and(|b| rules.building(b).outer_defense_hp > 0)
             && super::super::defenses::damage(state, city) > 0
         {
             return Err("damaged outer defenses");
@@ -107,9 +109,11 @@ pub(super) fn check<const FORECAST: bool>(
         {
             return Err("required district unavailable");
         }
-        if def.prereq_building.is_some_and(|b| {
-            !has_building(b) && !def.alternative_prereqs.iter().copied().any(has_building)
-        }) {
+        if !ignore_building_prereq
+            && def.prereq_building.is_some_and(|b| {
+                !has_building(b) && !def.alternative_prereqs.iter().copied().any(has_building)
+            })
+        {
             return Err("missing prerequisite building");
         }
     }

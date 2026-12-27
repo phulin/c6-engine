@@ -10,6 +10,34 @@ mod forecast;
 use forecast::Task;
 pub(in crate::npc) use forecast::resource;
 
+/// Independent cities recruit a builder for pillaged improvements within
+/// their own hexspace. Check the site again after every move, since another
+/// builder can finish it before this one arrives.
+pub(super) fn repair_route(
+    v: &PlayerView<'_>,
+    u: &Unit,
+    q: &mut SpatialQueries<'_>,
+    targets: &mut Targets,
+    reserved: &[PlotId],
+) -> Option<PlotId> {
+    let (home, _) = v.owned_cities().find(|(_, c)| {
+        c.identity
+            .independent
+            .as_ref()
+            .is_some_and(|f| f.roster.contains(&u.id))
+    })?;
+    let risk = targets.influence.get(q);
+    v.city_radius(home)
+        .filter(|&p| p != u.plot && v.repairable_improvement(p).is_some() && !reserved.contains(&p))
+        .find_map(|p| {
+            let stop = q
+                .route(u.id, p)?
+                .iter()
+                .rfind(|a| a.turn == 0 && a.can_stop)?;
+            (risk[stop.plot.index()] == 0 && !reserved.contains(&stop.plot)).then_some(stop.plot)
+        })
+}
+
 fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
     (0..=10)
         .flat_map(|radius| v.ring(u.plot, radius))

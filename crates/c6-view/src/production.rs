@@ -316,6 +316,31 @@ impl<'a> PlayerView<'a> {
             .get(city)
             .is_some_and(|c| c.owner == self.actor && self.state.board().is_coastal_land(c.plot))
     }
+    /// The observer's share of a visible independent city's accumulated
+    /// pressure. XP2 rounds the ratio to Q8 before multiplying by 100.
+    pub fn free_city_influence_percent_q8(&self, city: CityId) -> Option<i32> {
+        let c = self.state.cities().get(city)?;
+        if self.player.kind != PlayerKind::Major
+            || !self.is_visible(c.plot)
+            || self.state.players().get(c.owner)?.kind != PlayerKind::FreeCities
+        {
+            return None;
+        }
+        let mut ours = 0;
+        let mut total = 0;
+        for &(player, amount) in &c.identity.accumulated {
+            total += amount;
+            if player == self.actor {
+                ours = amount;
+            }
+        }
+        Some(if total > 0 {
+            (ours * 256 / total) as i32 * 100
+        } else {
+            0
+        })
+    }
+
     pub fn current_loyalty_rate_q8(&self, city: CityId) -> Option<i32> {
         self.state
             .cities()

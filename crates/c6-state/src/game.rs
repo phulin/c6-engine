@@ -32,7 +32,16 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 116;
+pub const SNAPSHOT_VERSION: u32 = 117;
+
+/// XP2 shares progress before the first rebellion. Era prices can change
+/// before the Free Cities seat enters the simulator's active roster.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FreeCityResearch {
+    pub technologies: Vec<(c6_core::TechKind, i64)>,
+    pub civics: Vec<(c6_core::CivicKind, i64)>,
+    pub lifetime_culture: i64,
+}
 
 fn read_version<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let version = u32::deserialize(input)?;
@@ -153,6 +162,7 @@ pub struct GameState {
     pub(crate) created_relics: BitMask64,
     pub(crate) archaeology: crate::archaeology::Archaeology,
     pub(crate) exploration: Vec<ExplorationRegions>,
+    pub(crate) free_city_research: FreeCityResearch,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
     pub(crate) phase: Phase,
@@ -274,6 +284,7 @@ impl GameState {
             era_transition_turn: None,
             archaeology: Default::default(),
             exploration: Vec::new(),
+            free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
             created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),

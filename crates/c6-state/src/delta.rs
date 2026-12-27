@@ -59,6 +59,7 @@ pub enum Delta {
     },
     GreatPeopleChanged,
     ResearchTreeChanged,
+    FreeCityResearchChanged,
     ResearchCompleted(ResearchCompletion),
     EraScoreAwarded {
         player: PlayerId,
@@ -264,6 +265,7 @@ impl DeltaLog {
             | Delta::PlayerEliminated { .. }
             | Delta::PlayerAdded { .. }
             | Delta::TradeRoutesChanged
+            | Delta::FreeCityResearchChanged
             | Delta::ResearchTreeChanged
             | Delta::GreatPeopleChanged
             | Delta::FreshWaterChanged

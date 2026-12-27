@@ -636,11 +636,27 @@ pub fn can_promote_when_clear(
         && choices::eligible(rules, class, &unit.promotions, promotion)
 }
 
+fn assign_progress<K: Copy + Eq>(entries: &mut Vec<(K, i64)>, kind: K, amount: i64) -> i64 {
+    if let Some((_, previous)) = entries.iter_mut().find(|(k, _)| *k == kind) {
+        (amount - std::mem::replace(previous, amount)).max(0)
+    } else {
+        entries.push((kind, amount));
+        amount
+    }
+}
+
 fn share_tech(world: &mut WorldMut<'_>, actor: PlayerId, tech: TechKind, cost: i32) {
     catch_up(
         world,
         actor,
         |p| p.has_tech(tech),
+        |pending| {
+            assign_progress(
+                &mut pending.technologies,
+                tech,
+                i64::from(cost - 100) * CENT,
+            );
+        },
         |p| {
             // The stock setter assigns directly, including a fractional last point.
             p.set_tech_progress_precise(tech.index(), i64::from(cost - 100) * CENT);
@@ -653,6 +669,10 @@ fn share_civic(world: &mut WorldMut<'_>, actor: PlayerId, civic: CivicKind, cost
         world,
         actor,
         |p| p.has_civic(civic),
+        |pending| {
+            pending.lifetime_culture +=
+                assign_progress(&mut pending.civics, civic, i64::from(cost - 100) * CENT);
+        },
         |p| {
             let target = i64::from(cost - 100) * CENT;
             let delta = (target - p.civic_progress_precise(civic.index())).max(0);
@@ -668,6 +688,7 @@ fn catch_up(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     knows: impl Fn(&c6_state::Player) -> bool,
+    dormant: impl FnOnce(&mut c6_state::game::FreeCityResearch),
     apply: impl Fn(&mut c6_state::world_mut::PlayerEdit<'_>),
 ) {
     use c6_state::PlayerKind::*;
@@ -684,7 +705,11 @@ fn catch_up(
     if completed < living.div_ceil(2).max(1) {
         return;
     }
-    for i in 0..players.slot_count() {
+    let slots = players.slot_count();
+    if !players.iter().any(|(_, p)| p.kind == FreeCities) {
+        w.edit_free_city_research(dormant);
+    }
+    for i in 0..slots {
         let id = PlayerId::new(i as u32);
         if w.state()
             .players()

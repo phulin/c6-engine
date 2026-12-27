@@ -34,7 +34,7 @@ pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, own
         };
         let kind = leader.map_or(d.kind, |l| l.unit(d.kind));
         if r.unit(kind).flags.major_civ_only
-            || economy::can_produce(r, s, id, ProductionItem::Unit(kind)).is_err()
+            || !economy::inherited_option(r, s, id, ProductionItem::Unit(kind))
         {
             continue;
         }
@@ -47,7 +47,7 @@ pub(super) fn establish(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, own
     }
     for d in &r.buildings {
         if d.outer_defense_hp > 0
-            && economy::can_produce(r, s, id, ProductionItem::Building(d.kind)).is_ok()
+            && economy::inherited_option(r, s, id, ProductionItem::Building(d.kind))
         {
             f.walls.push(d.kind);
         }
@@ -106,7 +106,7 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
     let b = s.board();
     let g = b.geometry();
     if !g
-        .neighborhood(c.plot, 3)
+        .city_plots(c.plot)
         .any(|p| b.improvement(p).is_some() && b.is_improvement_pillaged(p))
     {
         return false;
@@ -123,8 +123,11 @@ fn needs_repair(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, city: 
             .cities
             .iter()
             .filter_map(|&id| s.cities().get(id))
-            .any(|city| {
-                let distance = g.distance(city.plot, plot);
+            // Targets marks every owned district as TARGET_MY_CITY.
+            .flat_map(|city| &city.districts)
+            .filter_map(|&id| s.districts().get(id))
+            .any(|district| {
+                let distance = g.distance(district.plot, plot);
                 if d.ranged > 0 || d.bombard > 0 {
                     distance <= combat::attack_range(r, s, u, c6_rules::AttackMode::Ranged)
                 } else {
@@ -230,6 +233,7 @@ pub(crate) fn can_mobilize(
                     .as_ref()?
                     .members
                     .as_ref()
+                    .filter(|members| !members.is_empty())
             })
             .count()
             < 10

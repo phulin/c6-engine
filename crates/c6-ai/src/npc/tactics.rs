@@ -357,62 +357,65 @@ impl MinorSeat {
             if def.is_combat() && home == Some(u.plot) {
                 continue;
             }
-            let goal =
-                if def.flags.can_improve && v.player().kind != c6_state::PlayerKind::CityState {
-                    let risk = targets.influence.get(&mut q);
-                    q.reach(id, 1)
-                        .iter()
-                        .map(|a| a.plot)
-                        .filter(|p| !reserved.contains(p))
-                        .filter(|&p| {
-                            risk[p.index()] == 0
-                                && v.remembered_plot(p).is_some_and(|m| {
-                                    m.owner() == Some(v.actor())
-                                        && m.improvement.is_none()
-                                        && m.district_kind.is_none()
-                                        && !m.terrain.is_water()
-                                })
-                        })
-                        .max_by_key(|&p| {
-                            (
-                                v.remembered_plot(p).unwrap().resource.is_some(),
-                                rng.below(256),
-                            )
-                        })
-                } else if v.player().kind == c6_state::PlayerKind::CityState
-                    && u.hp < Unit::MAX_HP
-                    && !u.embarked
-                    && targets.influence.get(&mut q)[u.plot.index()] == 0
+            let goal = if def.flags.can_improve
+                && v.player().kind == c6_state::PlayerKind::FreeCities
+            {
+                workers::repair_route(v, u, &mut q, targets, &reserved)
+            } else if def.flags.can_improve && v.player().kind != c6_state::PlayerKind::CityState {
+                let risk = targets.influence.get(&mut q);
+                q.reach(id, 1)
+                    .iter()
+                    .map(|a| a.plot)
+                    .filter(|p| !reserved.contains(p))
+                    .filter(|&p| {
+                        risk[p.index()] == 0
+                            && v.remembered_plot(p).is_some_and(|m| {
+                                m.owner() == Some(v.actor())
+                                    && m.improvement.is_none()
+                                    && m.district_kind.is_none()
+                                    && !m.terrain.is_water()
+                            })
+                    })
+                    .max_by_key(|&p| {
+                        (
+                            v.remembered_plot(p).unwrap().resource.is_some(),
+                            rng.below(256),
+                        )
+                    })
+            } else if v.player().kind == c6_state::PlayerKind::CityState
+                && u.hp < Unit::MAX_HP
+                && !u.embarked
+                && targets.influence.get(&mut q)[u.plot.index()] == 0
+            {
+                if def.domain != Domain::Sea
+                    || v.remembered_plot(u.plot)
+                        .is_some_and(|m| m.owner() == Some(v.actor()))
                 {
-                    if def.domain != Domain::Sea
-                        || v.remembered_plot(u.plot)
-                            .is_some_and(|m| m.owner() == Some(v.actor()))
-                    {
-                        continue;
-                    }
-                    // ExecuteHealMoves only issues a return order for INVALID_LOCATION.
-                    // Both a usable port and a valid alternate process the ship in place.
-                    let goal = v
-                        .owned_cities()
-                        .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
-                        .filter(|(city, _)| q.alternate_by_city(id, *city, 10).is_none())
-                        .and_then(|(_, nearest)| q.route(id, nearest.plot))
-                        .and_then(|path| {
-                            path.iter()
-                                .rfind(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
-                        })
-                        .map(|a| a.plot);
-                    if goal.is_none() {
-                        self.activation.done.push(id);
-                    }
-                    goal
-                } else if let Some(Relief { threat, .. }) = order {
-                    approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
-                } else if let Some(Garrison { home_plot, .. }) = order {
-                    approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
-                } else {
-                    field::wander(v, &mut q, u, targets, &reserved, rng).filter(|&to| to != u.plot)
-                };
+                    continue;
+                }
+                // ExecuteHealMoves only issues a return order for INVALID_LOCATION.
+                // Both a usable port and a valid alternate process the ship in place.
+                let goal = v
+                    .owned_cities()
+                    .min_by_key(|(_, c)| v.distance(c.plot, u.plot))
+                    .filter(|(city, _)| q.alternate_by_city(id, *city, 10).is_none())
+                    .and_then(|(_, nearest)| q.route(id, nearest.plot))
+                    .and_then(|path| {
+                        path.iter()
+                            .rfind(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
+                    })
+                    .map(|a| a.plot);
+                if goal.is_none() {
+                    self.activation.done.push(id);
+                }
+                goal
+            } else if let Some(Relief { threat, .. }) = order {
+                approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
+            } else if let Some(Garrison { home_plot, .. }) = order {
+                approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
+            } else {
+                field::wander(v, &mut q, u, targets, &reserved, rng).filter(|&to| to != u.plot)
+            };
             if let Some(to) = goal {
                 self.activation.queue_path(v, &mut q, u, to, &mut reserved);
             }

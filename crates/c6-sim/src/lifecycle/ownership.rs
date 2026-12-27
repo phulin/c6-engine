@@ -381,6 +381,7 @@ fn free_player(rules: &CompiledRules, world: &mut WorldMut<'_>) -> Option<Player
                 c6_core::GovernmentKind::NONE,
             ));
             crate::world::previous_research(rules, world, free);
+            world.activate_free_city_research(free);
             free
         }
     };

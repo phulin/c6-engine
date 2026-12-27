@@ -524,21 +524,27 @@ pub(super) fn mobilize(
 /// only then builds the last eligible wall inherited from the prior owner.
 pub(super) fn production(v: &PlayerView<'_>, city: &City) -> Option<c6_state::ProductionItem> {
     use c6_state::ProductionItem::*;
-    let mut wall = None;
-    for item in v.iter_city_construction(city.id) {
-        match item {
-            RepairDistrict(_) | RepairBuilding(_) => return Some(item),
-            Building(b)
-                if city
-                    .identity
-                    .independent
-                    .as_ref()
-                    .is_some_and(|f| f.walls.contains(&b)) =>
-            {
-                wall = Some(item)
-            }
-            _ => {}
-        }
-    }
-    wall
+    // The queue and entity IDs are in creation order. The XP2 checks
+    // walk definition collections, independent of placement order.
+    v.iter_city_construction(city.id)
+        .filter_map(|item| {
+            let key = match item {
+                RepairDistrict(id) => (
+                    0,
+                    u16::from(
+                        v.rules()
+                            .district(v.own_district(id)?.kind)
+                            .collection_index,
+                    ),
+                ),
+                RepairBuilding(b) => (1, v.rules().building(b).collection_index),
+                Building(b) if city.identity.independent.as_ref()?.walls.contains(&b) => {
+                    (2, u16::MAX - v.rules().building(b).collection_index)
+                }
+                _ => return None,
+            };
+            Some((key, item))
+        })
+        .min_by_key(|&(key, _)| key)
+        .map(|(_, item)| item)
 }

@@ -3,6 +3,32 @@ use super::*;
 use crate::entities::Retaliation;
 
 impl WorldMut<'_> {
+    pub fn edit_free_city_research<T>(
+        &mut self,
+        edit: impl FnOnce(&mut crate::game::FreeCityResearch) -> T,
+    ) -> T {
+        let result = edit(&mut self.state.free_city_research);
+        self.deltas.push(Delta::FreeCityResearchChanged);
+        result
+    }
+
+    pub fn activate_free_city_research(&mut self, owner: PlayerId) {
+        assert_eq!(
+            self.state.players.get(owner).unwrap().kind,
+            crate::PlayerKind::FreeCities
+        );
+        let progress = self.edit_free_city_research(std::mem::take);
+        let mut p = self.player_mut(owner).unwrap();
+        for (tech, amount) in progress.technologies {
+            p.set_tech_progress_precise(tech.index(), amount);
+        }
+        for (civic, amount) in progress.civics {
+            p.set_civic_progress_precise(civic.index(), amount);
+        }
+        let culture = p.lifetime_culture_precise() + progress.lifetime_culture;
+        p.set_lifetime_culture_precise(culture);
+    }
+
     /// XP2 considers the occupant on the improvement or district when
     /// pillaged. For a building the event carries the city center.
     pub(super) fn pillage_incident(&mut self, plot: PlotId) {
