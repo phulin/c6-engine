@@ -241,7 +241,7 @@ fn huey_requires_a_lake_shore_and_counts_the_wonder_plot_and_foreign_lakes_once(
 }
 
 #[test]
-fn huey_yields_apply_empire_wide_and_move_on_capture_while_the_city_keeps_amenities() {
+fn huey_lake_yields_move_on_capture_but_the_construction_grant_expires() {
     let (r, i) = stock_rules();
     let (mut sim, (city, u)) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 2);
@@ -261,12 +261,13 @@ fn huey_yields_apply_empire_wide_and_move_on_capture_while_the_city_keeps_amenit
     let first = yields(sim.state(), 1, A);
     let second = yields(sim.state(), 16, B);
     let sea = yields(sim.state(), 3, A);
+    assert_eq!(sim.state().cities().get(city).unwrap().wonder_amenities, 1);
     attack(&mut sim, u, 8);
     let bonus = c6_core::Yields::whole(1, 1, 0, 0, 0, 0);
     assert_eq!(yields(sim.state(), 1, A), first + bonus);
     assert_eq!(yields(sim.state(), 16, B), second - bonus);
     assert_eq!(yields(sim.state(), 3, A), sea);
-    assert_eq!(sim.state().cities().get(city).unwrap().wonder_amenities, 1);
+    assert_eq!(sim.state().cities().get(city).unwrap().wonder_amenities, 0);
 }
 
 fn local_percent(s: &GameState, city: CityId) -> c6_core::Yields {

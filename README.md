@@ -150,7 +150,7 @@ For a rule change, check the Linux XP2 gameplay routine and the effective stock 
 | Mausoleum at Halicarnassus | Harbor placement, local Coast yields and Great Engineer charges | [Construction, recruitment and changing ownership](crates/c6-ai/tests/phase4/great_people/mausoleum.rs) |
 | Jebel Barkal | Desert hill placement, regional Faith and six Iron per turn | [Regional range and stockpile](crates/c6-ai/tests/phase4/wonders.rs) |
 | New Frontier wonders | Etemenanki wetlands, Statue of Zeus military grants, Torre de Belém overseas buildings and trade, Biosphère power and tourism | [Placement, effects and transfer](crates/c6-ai/tests/phase4/wonder_sites/frontier.rs) |
-| Huey Teocalli | Lake shore placement, permanent host amenities and empire lake yields | [Lake counting and ownership](crates/c6-ai/tests/phase4/wonders.rs) |
+| Huey Teocalli | Lake shore placement, construction-only host amenities and empire lake yields | [Lake counting and ownership](crates/c6-ai/tests/phase4/wonders.rs) |
 | Persia | XP2 surprise war, occupied city loyalty, internal trade and road tiers | [Cyrus, Immortal and Pairidaeza](crates/c6-ai/tests/phase4/persia.rs) |
 | Production | Build queue progress by type, Q8 multipliers, overflow and current unit prices | [Switches, repeat orders, bonus production and fractional progress](crates/c6-ai/tests/phase4/production.rs) |
 | Corps, armies, fleets and armadas | Production, purchases, strategic reservations, Academy, Seaport and Ikanda discounts, formation unlocks and military deployment | [Formation orders](crates/c6-ai/tests/phase4/buildings/formations.rs) |

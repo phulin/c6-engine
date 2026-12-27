@@ -52,6 +52,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
             kept.insert(kind.index());
+            w.forget_district_grants(id);
             if !d.pillaged && rules.district(kind).role == DistrictRole::Canal {
                 w.mark_adjacent_cities_navigable(d.plot);
             }
@@ -61,6 +62,11 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             }
             w.edit_district(id, |d| {
                 d.kind = kind;
+                // Transfer copies cost, damage and pillage state. Tesla
+                // and Paxton adjusted the original district instance.
+                d.extra_regional_range = 0;
+                d.extra_regional_production = 0;
+                d.extra_regional_entertainment = 0;
                 d.suspended_progress = 0;
                 d.suspended_fraction = 0;
                 d.strikes_remaining = 0;
@@ -244,22 +250,29 @@ pub(super) fn transfer(
         if replacement == Some(kind) {
             continue;
         }
-        let plot = w
-            .state()
-            .cities()
-            .get(city)
-            .and_then(|c| c.building_plot(kind));
+        let c = w.state().cities().get(city).unwrap();
+        let plot = c.building_plot(kind);
+        let era = c
+            .building_eras
+            .iter()
+            .find_map(|&(k, era)| (k == kind).then_some(era));
         w.remove_city_building(city, kind);
         if let Some(replacement) = replacement {
-            if let Some(plot) = plot {
-                w.edit_city(city, |c| c.building_plots.push((replacement, plot)));
-            }
             w.add_city_building(city, replacement);
-            if rules.building(replacement).work_slots > 0 {
-                w.edit_city(city, |c| {
-                    c.venues.push(c6_state::works::Venue::Building(replacement))
-                });
-            }
+            w.edit_city(city, |c| {
+                if let Some(plot) = plot {
+                    c.building_plots.push((replacement, plot));
+                }
+                // SetEraCreated uses the old building's era, even when
+                // the replacement is newer. Ancient is stored implicitly.
+                c.building_eras.retain(|&(k, _)| k != replacement);
+                if let Some(era) = era {
+                    c.building_eras.push((replacement, era));
+                }
+                if rules.building(replacement).work_slots > 0 {
+                    c.venues.push(c6_state::works::Venue::Building(replacement));
+                }
+            });
         }
         if w.state()
             .cities()

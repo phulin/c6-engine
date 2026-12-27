@@ -218,11 +218,28 @@ impl WorldMut<'_> {
         id
     }
 
+    /// A transfer replaces even completed districts in place. Grants to
+    /// specific district instances end with the old site, as on removal.
+    pub fn forget_district_grants(&mut self, id: DistrictId) {
+        let gp = &self.state.great_people;
+        if gp.holy_science == Some(id) || gp.extra_air_slot == Some(id) {
+            self.edit_great_people(|gp| {
+                if gp.holy_science == Some(id) {
+                    gp.holy_science = None;
+                }
+                if gp.extra_air_slot == Some(id) {
+                    gp.extra_air_slot = None;
+                }
+            });
+        }
+    }
+
     /// Remove an old site from all three ownership indexes on transfer.
     pub fn remove_district(&mut self, id: DistrictId) {
         let Some(d) = self.state.districts.remove(id) else {
             return;
         };
+        self.forget_district_grants(id);
         self.remove_reactors(|r| r.plot == d.plot);
         for site in &mut self.state.board.wonder_sites {
             for link in &mut site.connections {

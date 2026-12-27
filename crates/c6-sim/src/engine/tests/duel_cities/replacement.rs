@@ -18,7 +18,13 @@ fn ready(mut state: GameState) -> Simulator {
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
+mod grants;
+
 fn replay(sim: &mut Simulator, cmd: Command) {
+    replay_events(sim, cmd);
+}
+
+fn replay_events(sim: &mut Simulator, cmd: Command) -> Vec<crate::GameEvent> {
     let actor = sim.state().active_player();
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     assert_eq!(sim.state(), &state);
@@ -28,6 +34,7 @@ fn replay(sim: &mut Simulator, cmd: Command) {
         .unwrap_or_else(|e| panic!("{actor:?} {cmd:?}: {e:?}"));
     assert_eq!(saved.execute(actor, cmd).unwrap(), report);
     assert_eq!(sim.state(), saved.state());
+    report.events
 }
 
 fn end(sim: &mut Simulator) {

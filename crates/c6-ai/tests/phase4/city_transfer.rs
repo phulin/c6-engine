@@ -274,9 +274,14 @@ fn captured_palgums_and_navigation_schools_convert_both_ways_including_other_uni
             insert(w, id, i.campus, plot(9), true);
             w.add_city_building(id, i.library);
             w.add_city_building(id, old);
+            w.edit_city(id, |c| {
+                c.building_eras.push((old, c6_rules::Era::Classical))
+            });
         });
         let c = sim.state().cities().get(city).unwrap();
         assert!(c.has_building(new), "{from:?} -> {to:?}");
         assert!(!c.has_building(old));
+        assert!(c.building_eras.contains(&(new, c6_rules::Era::Classical)));
+        assert!(!c.building_eras.iter().any(|&(k, _)| k == old));
     }
 }

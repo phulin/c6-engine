@@ -186,8 +186,13 @@ fn transfer_with_identity(
 
     world.edit_city(city, |c| {
         c.loyalty = loyalty;
-        // Retired generals and admirals apply a one-shot adjustment to
-        // the old CulturalIdentity. Transfer only restores its claimants.
+        // Growth, Trade and CulturalIdentity are new components. Permanent
+        // Great Person grants affected the old instances. The construction
+        // signal also skips RunOnce modifiers, including Huey's lake count.
+        // Medici's extra slots instead belong to the copied Buildings data.
+        c.engineers = Default::default();
+        c.incoming_trade_bonuses = 0;
+        c.wonder_amenities = 0;
         c.military_loyalty = 0;
         // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
         // transfer. The territory and surviving buildings are restored
@@ -208,7 +213,7 @@ fn transfer_with_identity(
         // project modifiers disappear, including terrestrial power demand.
         c.orbital_speed = 0;
         c.terrestrial_lasers = 0;
-        c.power_demand = c.required_power(rules);
+        c.ever_generated_power = false;
         c.project_yields_q8 = [0; 4];
         c.used_project_charge = false;
         c.strikes_remaining = 0;
@@ -225,6 +230,10 @@ fn transfer_with_identity(
     });
     economy::borders::transferred(rules, world, city);
     super::structures::transfer(rules, world, city, old, lost_capital);
+    // Power is rebuilt from surviving consumers and live sources. The new
+    // city can signal first power even before the next fuel dispatch.
+    world.edit_city(city, |c| c.power_demand = c.required_power(rules));
+    economy::power::free_source_changed(rules, world, city);
     economy::defenses::acquired(rules, world, city, old);
     if first_acquisition {
         crate::progression::religion::grant_pantheon_unit(rules, world, recipient);

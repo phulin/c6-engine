@@ -795,7 +795,7 @@ pub struct City {
     #[serde(default)]
     pub weariness_amenities: u16,
     pub luxury_amenities: i16,
-    /// One-time entertainment grants retained when a city changes hands.
+    /// One-time entertainment grants for this instance of the city.
     pub wonder_amenities: u8,
     pub incoming_trade_bonuses: u8,
     pub medici_bank: Option<BuildingKind>,

@@ -18,7 +18,7 @@ fn checkpoint(s: &GameState) -> Simulator {
     Simulator::from_snapshot(state).with_runtime_verification(true)
 }
 
-fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -> Work {
+pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -> Work {
     let (r, _) = stock_rules();
     let kind = r.great_people_units[person.definition().unwrap().class as usize].unwrap();
     let creator = spawn_unit(r, w, CHINA, kind, plot, None);
