@@ -17,13 +17,14 @@ fn local_pressure(rules: &CompiledRules, s: &GameState, city: &City, holy: CityI
         1
     };
     let player = player_bonus(rules, s, city.owner, Channel::PressurePercent);
-    let local = modifiers::sum_i32(
-        rules,
-        s,
-        TargetKind::City,
-        Channel::PressurePercent,
-        &EvalContext::for_city(city.owner, city.id),
-    );
+    let local = city.inherited_religion.pressure_percent
+        + modifiers::sum_i32(
+            rules,
+            s,
+            TargetKind::City,
+            Channel::PressurePercent,
+            &EvalContext::for_city(city.owner, city.id),
+        );
     let project = city
         .district_activity(rules)
         .map_or(0, |a| i32::from(a.religious_pressure_percent));

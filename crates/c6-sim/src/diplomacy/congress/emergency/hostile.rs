@@ -158,9 +158,9 @@ pub(crate) fn nuclear(w: &mut WorldMut<'_>, target: PlayerId) {
 
 pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<ReligionId>) {
     let s = w.state();
-    let Some((holy, _)) = s.religions().iter().find(|(_, r)| r.holy_city == id) else {
+    if !s.religions().iter().any(|(_, r)| r.holy_city == id) {
         return;
-    };
+    }
     let c = s.cities().get(id).unwrap();
     let plot = c.plot;
     let owner = c.owner;
@@ -180,9 +180,12 @@ pub(crate) fn conversion(w: &mut WorldMut<'_>, id: CityId, before: Option<Religi
         }
         return;
     };
-    if prior == Some(holy)
+    // Two founders can use the same city. Check the current owner's
+    // own holy city, even if an earlier founder also used this location.
+    if let Some(holy) = s.players().get(owner).and_then(|p| p.religion)
+        && prior == Some(holy)
         && new != holy
-        && s.players().get(owner).unwrap().religion == Some(holy)
+        && s.religions().get(holy).is_some_and(|r| r.holy_city == id)
         && let Some(r) = s.religions().get(new)
         && r.founder != owner
     {

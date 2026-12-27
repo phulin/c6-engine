@@ -145,9 +145,26 @@ impl WorldMut<'_> {
                 (city, multiplier, imports)
             })
         };
+        let citadel = |p: &Player| {
+            let city = p.governor_assignments[c6_rules::GovernorKind::Moksha as usize];
+            p.has_established_promotion(city, c6_rules::GovernorPromotion::CitadelOfGod)
+                .then_some(city)
+        };
+        let protected = citadel(p);
         let before = posting(p);
         change(p);
         let after = posting(p);
+        // Detaching Citadel explicitly sets both ignore flags to false,
+        // including any value copied by an earlier conquest.
+        if let Some(city) = protected.filter(|_| protected != citadel(p))
+            && self
+                .state
+                .cities
+                .get(city)
+                .is_some_and(|c| c.inherited_religion.protected)
+        {
+            self.edit_city(city, |c| c.inherited_religion.protected = false);
+        }
         self.deltas.push(Delta::PlayerChanged { player });
         if before == after {
             return false;

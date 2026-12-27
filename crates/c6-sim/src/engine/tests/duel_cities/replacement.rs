@@ -21,6 +21,7 @@ fn ready(mut state: GameState) -> Simulator {
 mod collections;
 mod grants;
 mod handover;
+mod holy_sites;
 mod improvement_control;
 
 fn replay(sim: &mut Simulator, cmd: Command) {

@@ -23,7 +23,41 @@ impl CityFaith {
     }
 }
 
+/// Transfer copies City::Religion before the old governor leaves. The
+/// new governor contributes separately. Citadel uses setters, while the
+/// pressure, combat and promotion counters accumulate on each transfer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct InheritedReligion {
+    pub pressure_percent: i32,
+    pub combat_strength: i32,
+    pub promotions: u8,
+    pub protected: bool,
+    pub full_heal: bool,
+}
+
 impl City {
+    pub(crate) fn inherit_religion(&mut self, owner: &crate::Player) {
+        use c6_rules::{GovernorKind as G, GovernorPromotion::*};
+        if owner.governor_assignments[G::Moksha as usize] != self.id
+            || !owner.is_established(G::Moksha)
+        {
+            return;
+        }
+        let active = |promotion| owner.has_established_promotion(self.id, promotion);
+        let inherited = &mut self.inherited_religion;
+        inherited.pressure_percent += G::BISHOP_PRESSURE_PERCENT;
+        if active(GrandInquisitor) {
+            inherited.combat_strength += G::GRAND_INQUISITOR_STRENGTH;
+        }
+        inherited.promotions = inherited
+            .promotions
+            .saturating_add(u8::from(active(PatronSaint)));
+        inherited.protected |= active(CitadelOfGod);
+        // Laying On of Hands contributes 100 HP per application. Only
+        // the religious heal belongs to the copied component.
+        inherited.full_heal |= active(LayingOnOfHands);
+    }
+
     pub fn initiated(&self, religion: ReligionId) -> bool {
         self.faiths
             .iter()

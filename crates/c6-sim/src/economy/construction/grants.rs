@@ -250,8 +250,13 @@ fn grant_at_origin(
     if def.melee > 0 {
         world.observe_armies(owner, &[unit], false);
     }
-    if def.tracks_religion() && patron_saint(world.state(), owner, city_id) {
-        world.edit_unit_grants(unit, |g| g.stored_promotions += 1);
+    if def.tracks_religion()
+        && let extra = religious_promotions(world.state(), owner, city_id)
+        && extra > 0
+    {
+        world.edit_unit_grants(unit, |g| {
+            g.stored_promotions = g.stored_promotions.saturating_add(extra)
+        });
     }
     if matches!(
         def.promotion_class,
@@ -377,10 +382,16 @@ fn spread_bonus(
         .max(0) as u8
 }
 
-fn patron_saint(s: &GameState, owner: PlayerId, city: CityId) -> bool {
-    s.players().get(owner).is_some_and(|p| {
+fn religious_promotions(s: &GameState, owner: PlayerId, city: CityId) -> u8 {
+    let active = s.players().get(owner).is_some_and(|p| {
         p.has_established_promotion(city, c6_rules::GovernorPromotion::PatronSaint)
-    })
+    });
+    s.cities()
+        .get(city)
+        .unwrap()
+        .inherited_religion
+        .promotions
+        .saturating_add(u8::from(active))
 }
 
 /// Deterministic results of a religious unit purchase. A random proposal
@@ -432,7 +443,7 @@ pub fn religious_purchase(
         charges: def.charges.saturating_add(spread_bonus(r, s, c, def)),
         granted,
         promotions: if apostle {
-            1 + u8::from(patron_saint(s, actor, city))
+            religious_promotions(s, actor, city).saturating_add(1)
         } else {
             0
         },

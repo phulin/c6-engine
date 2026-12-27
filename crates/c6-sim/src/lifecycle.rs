@@ -187,6 +187,7 @@ pub fn apply_found_city(
         trading_posts: Default::default(),
         foreign_routes_passing_through: 0,
         faiths: Vec::new(),
+        inherited_religion: Default::default(),
     });
 
     if let Some(old) = previous {

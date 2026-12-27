@@ -82,6 +82,12 @@ pub(super) fn check<const FORECAST: bool>(
             return Err("mutually exclusive building");
         }
     }
+    let invested = city.building_plot(kind).is_some()
+        && city
+            .queue
+            .iter()
+            .chain(&city.suspended)
+            .any(|o| o.item == ProductionItem::Building(kind) && o.has_progress());
     if FORECAST {
         // CanConstruct treats a flooded existing building as AlreadyExists,
         // even when ignoring prerequisites to preview future construction.
@@ -119,12 +125,6 @@ pub(super) fn check<const FORECAST: bool>(
         // Before investment XP2 tests the first district, all instances
         // for pillage and any instance for fallout. With progress, or when
         // repairing, it checks the actual host instead.
-        let invested = city.building_plot(kind).is_some()
-            && city
-                .queue
-                .iter()
-                .chain(&city.suspended)
-                .any(|o| o.item == ProductionItem::Building(kind) && o.has_progress());
         let districts = || {
             city.districts
                 .iter()
@@ -213,7 +213,9 @@ pub(super) fn check<const FORECAST: bool>(
     {
         return Err("higher government tier required");
     }
-    if def.worship {
+    // The invested-site shortcut also precedes IsEnabledByReligion
+    // when previewing construction. Conversion cannot revoke that work.
+    if def.worship && !invested {
         let worship = city
             .majority_religion()
             .and_then(|id| state.religions().get(id))

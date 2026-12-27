@@ -163,13 +163,14 @@ pub(super) fn strength(
         .and_then(|id| {
             let city = state.cities().get(id)?;
             (city.majority_religion()? == unit.religion?).then(|| {
-                modifiers::sum_i32(
-                    rules,
-                    state,
-                    c6_rules::TargetKind::City,
-                    Channel::TheologicalStrength,
-                    &modifiers::EvalContext::for_city(city.owner, id),
-                )
+                city.inherited_religion.combat_strength
+                    + modifiers::sum_i32(
+                        rules,
+                        state,
+                        c6_rules::TargetKind::City,
+                        Channel::TheologicalStrength,
+                        &modifiers::EvalContext::for_city(city.owner, id),
+                    )
             })
         })
         .unwrap_or_default();

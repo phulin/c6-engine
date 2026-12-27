@@ -28,6 +28,8 @@ trees! {
 }
 
 impl GovernorKind {
+    pub const BISHOP_PRESSURE_PERCENT: i32 = 100;
+    pub const GRAND_INQUISITOR_STRENGTH: i32 = 10;
     pub const fn turns_to_establish(self) -> u8 {
         match self {
             Self::Victor => 3,
@@ -75,13 +77,13 @@ pub(crate) fn install(rules: &mut crate::Ruleset) {
         City,
         PressurePercent,
         EstablishedGovernor(Moksha),
-        AddPercent(100),
+        AddPercent(GovernorKind::BISHOP_PRESSURE_PERCENT),
     );
     add(
         City,
         TheologicalStrength,
         EstablishedPromotion(GrandInquisitor),
-        Add(10),
+        Add(GovernorKind::GRAND_INQUISITOR_STRENGTH),
     );
     add(City, FaithPerDistrict, EstablishedGovernor(Moksha), Add(2));
     add(

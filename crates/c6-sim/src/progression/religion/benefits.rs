@@ -8,7 +8,10 @@ use c6_state::ProductionItem;
 pub(crate) fn protected_religion(s: &GameState, city: &c6_state::City) -> Option<ReligionId> {
     s.players()
         .get(city.owner)
-        .filter(|p| p.has_established_promotion(city.id, c6_rules::GovernorPromotion::CitadelOfGod))
+        .filter(|p| {
+            city.inherited_religion.protected
+                || p.has_established_promotion(city.id, c6_rules::GovernorPromotion::CitadelOfGod)
+        })
         .and_then(|p| p.religion)
 }
 
@@ -300,14 +303,18 @@ pub fn building_cost(
         &ctx,
     );
     if b.worship {
-        // CanConstruct has already matched this building to the majority.
-        // Its founder supplies the discount, even in someone else's city.
-        let founder = c
+        // An invested worship building can outlive its enabling majority.
+        // Gold::GetBuildingPurchaseCost checks that majority independently.
+        if let Some(religion) = c
             .majority_religion()
             .and_then(|id| state.religions().get(id))
-            .ok_or("missing majority")?
-            .founder;
-        discount += player_bonus(rules, state, founder, Channel::WorshipDiscount);
+            && religion
+                .worship
+                .and_then(|id| rules.belief(id).worship_building)
+                == Some(building)
+        {
+            discount += player_bonus(rules, state, religion.founder, Channel::WorshipDiscount);
+        }
     } else if matches!(role, DistrictRole::Center | DistrictRole::Encampment)
         && state.has_city_state_bonus(actor, c6_rules::CityState::Valletta)
     {

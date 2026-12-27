@@ -461,6 +461,7 @@ impl<'a> WorldMut<'a> {
             let city = self.state.cities.get_mut(city_id).expect("live city");
             let old = city.owner;
             if old != new_owner {
+                city.inherit_religion(self.state.players.get(old).unwrap());
                 // Transfer destroys the old trade component. The new
                 // owner may receive a post via acquisition effects.
                 city.ownership_generation += 1;
@@ -602,6 +603,17 @@ impl<'a> WorldMut<'a> {
         }
         self.detach_city(city_id, city.owner, false);
         self.clear_holy_city(city_id);
+        // The previous majority belongs to the destroyed city. A new
+        // settlement inherits the holy coordinates alone.
+        if self
+            .state
+            .congress
+            .last_holy_majorities
+            .iter()
+            .any(|e| e.0 == city.plot)
+        {
+            self.edit_congress(|c| c.last_holy_majorities.retain(|e| e.0 != city.plot));
+        }
         self.deltas.push(Delta::CityRemoved {
             id: city_id,
             owner: city.owner,

@@ -118,9 +118,14 @@ pub(crate) fn rate(r: &CompiledRules, s: &GameState, rt: &SimRuntime, u: &Unit) 
     if def.domain != Domain::Sea
         && b.owner(u.plot) == Some(u.owner)
         && let Some(city) = b.city_owner(u.plot)
-        && s.players()
+        && (s
+            .players()
             .get(u.owner)
             .is_some_and(|p| p.has_established_promotion(city, GovernorPromotion::LayingOnOfHands))
+            || (def.religious_strength > 0
+                && s.cities()
+                    .get(city)
+                    .is_some_and(|c| c.inherited_religion.full_heal)))
     {
         return Unit::MAX_HP;
     }
