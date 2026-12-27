@@ -214,7 +214,7 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "statue_of_zeus" => vec![effect(
                 City,
                 UnitProductionPercent,
-                UnitClass(crate::UnitClass::AntiCavalry),
+                PromotionClass(crate::UnitClass::AntiCavalry),
                 AddPercent(50),
             )],
             "torre_de_belem" => vec![

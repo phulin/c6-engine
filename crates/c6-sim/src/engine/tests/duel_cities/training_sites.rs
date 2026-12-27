@@ -408,3 +408,114 @@ fn prince_training_tracks_each_experience_adjustment_and_waits_for_activation() 
         0
     );
 }
+
+#[test]
+fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
+    let (r, i) = stock_rules();
+    let hangar = r
+        .buildings
+        .iter()
+        .find(|b| b.training == Some(Training::Hangar))
+        .unwrap();
+    let airport = r
+        .buildings
+        .iter()
+        .find(|b| b.training == Some(Training::Airport))
+        .unwrap();
+    let (mut s, city, _, _, field) = stage(hangar.district);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.insert_tech(hangar.prereq_tech.unwrap());
+    p.insert_tech(airport.prereq_tech.unwrap());
+    p.strategic_stock_mut()[i.aluminum.index()] = 12;
+    let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
+    let mut sim = checkpoint(s);
+    for used in 0..2 {
+        assert_eq!(capacity(sim.state()), (used, 2));
+        sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    }
+    assert!(sim.validate(ROME, &train(city, i.fighter)).is_err());
+    assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    assert!(economy::construction::grant_in_city(
+        r, &mut w, city, i.fighter
+    ));
+    let free = last(w.state(), ROME);
+    assert_eq!(w.state().flight(free).unwrap().base, Base::Aerodrome(field));
+    assert_eq!(capacity(w.state()), (3, 2));
+    w.add_city_building(city, hangar.kind);
+    assert_eq!(capacity(w.state()), (3, 3));
+    w.add_city_building(city, airport.kind);
+    let mut sim = checkpoint(s);
+    assert_eq!(capacity(sim.state()), (3, 4));
+    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    let trained = last(sim.state(), ROME);
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.pillage_building(city, airport.kind);
+    w.edit_great_people(|gp| gp.extra_air_slot = Some(field));
+    let mut sim = checkpoint(s);
+    assert_eq!(capacity(sim.state()), (4, 4));
+    assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
+    let item = ProductionItem::RepairBuilding(airport.kind);
+    sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
+        .unwrap();
+    assert_eq!(credit(&mut sim, city, 100000), Some(item));
+    assert_eq!(capacity(sim.state()), (4, 5));
+    assert_eq!(sim.state().unit_grants(trained).training.xp_bonus(), 75);
+    assert_eq!(sim.state().unit_grants(free).training.xp_bonus(), 0);
+    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    assert_eq!(capacity(sim.state()), (5, 5));
+}
+
+#[test]
+fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
+    let (r, i) = stock_rules();
+    let (mut s, city, center, _, _) = stage(i.encampment);
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "statue_of_zeus")
+        .unwrap()
+        .kind;
+    let plot = PlotId::new(center.index() as u32 + 1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.claim_plot_for_city(city, plot);
+    w.set_terrain(plot, Terrain::Grassland, false);
+    w.set_feature(plot, Feature::None);
+    w.add_city_building(city, i.barracks);
+    w.player_mut(ROME)
+        .unwrap()
+        .insert_tech(r.unit(i.spearman).prereq_tech.unwrap());
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, &mut w, &rt, city, ProductionItem::Wonder { kind, plot });
+    let mut sim = checkpoint(s);
+    sim.execute(ROME, train(city, i.spearman)).unwrap();
+    for (damaged, expected) in [(false, 1500), (true, 2500), (false, 4000)] {
+        let mut s = sim.snapshot();
+        economy::wonders::set_damage(r, &mut s.world_mut(&mut log), plot, damaged);
+        sim = checkpoint(s);
+        assert_eq!(credit(&mut sim, city, 1000), None);
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().queue[0].progress,
+            expected
+        );
+        for (unit, count, bonus) in [
+            (i.archer, 3, 25),
+            (i.battering_ram, 1, 0),
+            (i.spearman, 3, 25),
+        ] {
+            let mut seen = 0;
+            for (id, u) in sim.state().units().iter() {
+                if u.owner == ROME && u.kind == unit {
+                    seen += 1;
+                    assert_eq!(sim.state().unit_grants(id).training.xp_bonus(), bonus);
+                }
+            }
+            assert_eq!(seen, count);
+        }
+    }
+}

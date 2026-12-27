@@ -196,8 +196,8 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
     for (district, pillaged, used, allowed) in [
         (false, false, 0, false),
         (true, true, 0, false),
-        (true, false, 4, false),
-        (true, false, 3, true),
+        (true, false, 2, false),
+        (true, false, 1, true),
     ] {
         let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
             let city = found(w, A, 3);
@@ -232,7 +232,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
         assert!(available_base(rules, sim.state(), A, Base::Center(city)).is_some());
         assert_eq!(
             v.aerodrome_capacity(city),
-            (district && !pillaged).then_some((used, 4))
+            (district && !pillaged).then_some((used, 2))
         );
         assert_eq!(v.production_cost(city, item).is_some(), allowed);
         assert_eq!(v.gold_purchase_cost(city, item).is_some(), allowed);
@@ -246,7 +246,7 @@ fn center_is_a_base_but_training_and_gold_need_a_free_operational_aerodrome_slot
                 PlayerView::from_simulator(&sim, A)
                     .unwrap()
                     .aerodrome_capacity(city),
-                Some((4, 4))
+                Some((2, 2))
             );
         }
     }

@@ -125,14 +125,26 @@ fn base_slot(
     (slots > 0 && (reserved || used_slots(state, actor, base) < slots)).then_some(plot)
 }
 
-// The center's air slot belongs to the district. A nuclear strike can
-// pillage it without destroying the city or its deployed patrol.
-fn disabled_center(s: &GameState, city: CityId) -> bool {
-    s.cities()
-        .get(city)
-        .and_then(|c| s.board().district(c.plot))
-        .and_then(|id| s.districts().get(id))
-        .is_none_or(|d| d.pillaged)
+// AdjustDistrictAirSlots applies on the building's own district. The
+// retirement grant is attached independently of the buildings.
+pub(crate) fn district_slots(
+    r: &CompiledRules,
+    s: &GameState,
+    d: &c6_state::District,
+    c: &c6_state::City,
+) -> i32 {
+    let def = r.district(d.kind);
+    let mut slots = i32::from(def.air_slots);
+    if def.role == DistrictRole::Aerodrome {
+        slots += i32::from(s.great_people().extra_air_slot == Some(d.id));
+        for i in c.buildings.iter_ones() {
+            let b = &r.buildings[i];
+            if b.air_slots > 0 && b.district == d.kind && !c.pillaged_buildings.contains(i) {
+                slots += i32::from(b.air_slots);
+            }
+        }
+    }
+    slots
 }
 
 fn base_capacity(
@@ -145,26 +157,18 @@ fn base_capacity(
     let (plot, slots) = match base {
         Base::Center(id) => {
             let c = state.cities().get(id).filter(|c| c.owner == actor)?;
-            if disabled_center(state, id) {
+            let d = state.districts().get(state.board().district(c.plot)?)?;
+            if d.pillaged {
                 return None;
             }
-            (c.plot, 1)
+            (c.plot, district_slots(rules, state, d, c))
         }
         Base::Aerodrome(id) => {
             let d = state.districts().get(id).filter(|d| {
                 d.completed && !d.pillaged && rules.district(d.kind).role == DistrictRole::Aerodrome
             })?;
             let c = state.cities().get(d.city).filter(|c| c.owner == actor)?;
-            let extra: i32 = c
-                .buildings
-                .iter_ones()
-                .filter(|&i| !c.pillaged_buildings.contains(i))
-                .map(|i| i32::from(rules.buildings[i].air_slots))
-                .sum();
-            (
-                d.plot,
-                4 + extra + i32::from(state.great_people().extra_air_slot == Some(id)),
-            )
+            (d.plot, district_slots(rules, state, d, c))
         }
         Base::Airstrip(plot) => {
             let b = state.board();
@@ -203,18 +207,21 @@ pub fn production_base(
     city: CityId,
 ) -> Option<(Base, PlotId)> {
     let c = state.cities().get(city)?;
-    c.districts
-        .iter()
-        .copied()
-        .filter(|&id| {
-            state
-                .districts()
-                .get(id)
-                .is_some_and(|d| state.fallout(d.plot) == 0)
-        })
-        .map(Base::Aerodrome)
-        .chain([Base::Center(city)])
-        .find_map(|b| available_base(rules, state, c.owner, b).map(|p| (b, p)))
+    // CanTrain checks available slots. CreateUnit itself uses a positive
+    // slot count, even for a grant when every slot already has a child.
+    // Stackable aircraft never spill to the center due to occupancy.
+    for &id in &c.districts {
+        let base = Base::Aerodrome(id);
+        if let Some((plot, slots)) = base_capacity(rules, state, c.owner, base, None)
+            && slots > 0
+            && state.fallout(plot) == 0
+            && !fields::occupied(rules, state, c.owner, plot)
+        {
+            return Some((base, plot));
+        }
+    }
+    let d = state.districts().get(state.board().district(c.plot)?)?;
+    (d.completed && district_slots(rules, state, d, c) > 0).then_some((Base::Center(city), c.plot))
 }
 
 /// The spatial index and unit location include deployed patrols.

@@ -28,21 +28,22 @@ impl Flight {
                 && let Some(c) = s.cities().get(d.city).filter(|c| c.owner == actor)
             {
                 let role = r.district(d.kind).role;
+                if crate::combat::air::district_slots(r, s, d, c) <= 0 {
+                    return false;
+                }
                 // Explicit airlift requests accept positive slots at the
                 // center too. The target picker enumerates only aerodromes.
                 return match self {
-                    Self::Paradrop => role == DistrictRole::Aerodrome,
+                    Self::Paradrop => role != DistrictRole::Center,
                     Self::Airlift => {
-                        matches!(role, DistrictRole::Center | DistrictRole::Aerodrome)
-                            && listed_from.is_none_or(|from| {
-                                role != DistrictRole::Center
-                                    && d.completed
-                                    && b.geometry().distance(from, p) >= 2
-                            })
-                            && c.buildings.iter_ones().any(|i| {
-                                r.buildings[i].training == Some(Training::Airport)
-                                    && !c.pillaged_buildings.contains(i)
-                            })
+                        listed_from.is_none_or(|from| {
+                            role != DistrictRole::Center
+                                && d.completed
+                                && b.geometry().distance(from, p) >= 2
+                        }) && c.buildings.iter_ones().any(|i| {
+                            r.buildings[i].training == Some(Training::Airport)
+                                && !c.pillaged_buildings.contains(i)
+                        })
                     }
                 };
             }

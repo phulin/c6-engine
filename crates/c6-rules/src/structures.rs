@@ -264,6 +264,12 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => crate::DistrictCost::Fixed,
         };
         r.districts.push(DistrictDef {
+            // Expansion2_Districts reduces the Aerodrome from four to two.
+            air_slots: match role {
+                DistrictRole::Center => 1,
+                DistrictRole::Aerodrome => 2,
+                _ => 0,
+            },
             training:(key=="royal_navy_dockyard").then_some(crate::training::Training::Dockyard),
             appeal: match key{
                 "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
@@ -460,7 +466,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 },
                 replaces: None,
                 work_slots, collection, person_points: building_points($key),
-                air_slots: if matches!($key, "hangar" | "airport") {2} else {0},
+                air_slots: u8::from(matches!($key, "hangar" | "airport")),
                 gold_purchase: !$worship && $walls == 0 && $district!="government" && !matches!($key,"palace"|"flood_barrier"),
                 government_tier: match $key {
                     "gov_tall" | "gov_wide" | "gov_conquest" => 1,

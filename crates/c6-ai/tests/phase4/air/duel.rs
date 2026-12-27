@@ -579,7 +579,7 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
         w.add_city_building(rome, hangar);
         let base = Base::Aerodrome(w.state().board().district(plot).unwrap());
         let fighter = plane(w, A, i.fighter, base);
-        for _ in 0..4 {
+        for _ in 0..2 {
             plane(w, A, i.bomber, base);
         }
         let center = w.state().cities().get(rome).unwrap().plot;
@@ -590,7 +590,7 @@ fn a_damaged_hangar_does_not_evict_the_patrol_or_allow_new_planes() {
         w.pillage_building(rome, hangar);
         (rome, fighter, other, base)
     });
-    assert_eq!(view(&sim).aerodrome_capacity(rome), Some((5, 4)));
+    assert_eq!(view(&sim).aerodrome_capacity(rome), Some((3, 2)));
     assert!(!view(&sim).can_order_aircraft(Order::Rebase { unit: other, base }));
     let order = Order::Return { unit: fighter };
     assert!(view(&sim).can_order_aircraft(order));

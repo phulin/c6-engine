@@ -45,6 +45,8 @@ pub struct AdjacentAppealYield {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DistrictDef {
+    /// Intrinsic aircraft capacity before district modifiers.
+    pub air_slots: u8,
     pub training: Option<crate::training::Training>,
     /// Appeal contributed to each neighboring plot by a completed district.
     #[serde(default)]
