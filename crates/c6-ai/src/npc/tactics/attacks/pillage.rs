@@ -342,6 +342,9 @@ impl MinorSeat {
         unguarded.sort_unstable_by_key(|e| e.plot);
         let mut best = None;
         for (id, u) in v.owned_units() {
+            if v.player().kind == c6_state::PlayerKind::CityState && !refuge::tactical(v, u) {
+                continue;
+            }
             if u.movement.is_zero() || !self.activation.available(id) {
                 continue;
             }

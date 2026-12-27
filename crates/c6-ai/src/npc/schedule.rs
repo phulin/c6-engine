@@ -1,0 +1,99 @@
+//! Equal-priority behavior trees run in physical slot order. Removing a
+//! tree returns its slot to the head of the free list. The roster and phase
+//! stay in the player view, so a saved slot never grants control of a unit.
+use c6_core::{CityId, TribeId, UnitId};
+use c6_state::game::BarbarianCapture;
+use c6_view::PlayerView;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) enum Job {
+    Report(TribeId, UnitId, CityId),
+    Expedition(TribeId, CityId, bool),
+    Escort(BarbarianCapture),
+}
+
+impl Job {
+    pub(super) fn assault(self) -> bool {
+        matches!(self, Self::Expedition(_, _, true))
+    }
+
+    pub(super) fn army(self) -> Option<TribeId> {
+        match self {
+            Self::Expedition(id, ..) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Schedule {
+    slots: Vec<Option<Job>>,
+    free: Vec<usize>,
+}
+
+impl Schedule {
+    fn assign(&mut self, job: Job) {
+        if self.slots.contains(&Some(job)) {
+            return;
+        }
+        match self.free.pop() {
+            Some(i) => self.slots[i] = Some(job),
+            None => self.slots.push(Some(job)),
+        }
+    }
+
+    pub(super) fn sync(&mut self, v: &PlayerView<'_>, live: &mut Vec<Job>) {
+        live.clear();
+        // Triggered trees already exist before OnTurnActivate visits
+        // tribes. Recover them first when attaching to a running game.
+        for (id, t) in v.own_tribes() {
+            if let Some(report) = t.report
+                && v.own_unit(t.scout).is_some_and(|u| u.tribe == Some(id))
+            {
+                live.push(Job::Report(id, t.scout, report.city));
+            }
+            if let Some((city, assault)) = t
+                .expedition
+                .as_ref()
+                .map(|e| (e.target.city, e.assault))
+                .or_else(|| t.muster.map(|m| (m.target.city, m.assault)))
+            {
+                live.push(Job::Expedition(id, city, assault));
+            }
+        }
+        live.extend(v.own_barbarian_captures().map(Job::Escort));
+        let before = live.len();
+        for (id, t) in v.own_tribes() {
+            if t.muster.is_none()
+                && let Some(target) = t.raid_target(v.turn())
+            {
+                live.push(Job::Expedition(id, target.city, t.assembling_assault()));
+            }
+        }
+        live[before..].sort_by_key(|job| job.army());
+        // Notify Owner can start a raid during a report. Allocate it
+        // before CheckForDestroy releases the reporting tree.
+        for &job in live.iter() {
+            self.assign(job);
+        }
+        live.sort_by_key(|job| {
+            (
+                !job.assault(),
+                self.slots.iter().position(|slot| *slot == Some(*job)),
+            )
+        });
+    }
+
+    // Manager::DoTurn checks for destruction after visiting every tree
+    // at this priority. An earlier completion cannot free its index for
+    // a later Notify Owner during the same pass.
+    pub(super) fn finish(&mut self, live: &[Job], assault: bool) {
+        for (i, slot) in self.slots.iter_mut().enumerate() {
+            if slot.is_some_and(|job| job.assault() == assault && !live.contains(&job)) {
+                *slot = None;
+                self.free.push(i);
+            }
+        }
+    }
+}

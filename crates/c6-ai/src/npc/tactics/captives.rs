@@ -5,9 +5,18 @@ use c6_state::game::BarbarianCapture;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Captive {
-    event: BarbarianCapture,
+    pub(in crate::npc) event: BarbarianCapture,
     camp: Option<PlotId>,
     detached: bool,
+}
+
+impl Captive {
+    pub(in crate::npc) fn destination(&self, v: &PlayerView<'_>) -> Option<PlotId> {
+        self.camp.filter(|&p| {
+            v.own_unit(self.event.civilian).is_some_and(|u| u.plot != p)
+                && v.own_camps().any(|site| site == p)
+        })
+    }
 }
 
 /// Backup target evaluator. Stock requires a common land area, irrespective
@@ -60,18 +69,14 @@ fn camp_target(v: &PlayerView<'_>, event: BarbarianCapture) -> Option<PlotId> {
 }
 
 impl MinorSeat {
-    pub(in crate::npc) fn escort_captives(
+    pub(in crate::npc) fn escort_captive(
         &mut self,
+        event: BarbarianCapture,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
         danger: &mut Influence,
     ) -> Option<Command> {
-        self.captives
-            .retain(|c| v.own_barbarian_captures().any(|event| event == c.event));
-        for event in v.own_barbarian_captures() {
-            if self.captives.iter().any(|c| c.event == event) {
-                continue;
-            }
+        if !self.captives.iter().any(|c| c.event == event) {
             let guard = v.own_unit(event.captor)?;
             let def = v.rules().unit(guard.kind);
             // The capture team excludes naval units, including a ship
@@ -86,16 +91,13 @@ impl MinorSeat {
             });
             self.activation.replan();
         }
-        for task in &mut self.captives {
+        for task in self.captives.iter_mut().filter(|c| c.event == event) {
             let guard = task.event.captor;
             let charge = task.event.civilian;
             let g = v.own_unit(guard)?;
             let c = v.own_unit(charge)?;
             let linked = v.formation_members(guard)?.any(|id| id == charge);
-            let Some(camp) = task
-                .camp
-                .filter(|&p| p != c.plot && v.own_camps().any(|site| site == p))
-            else {
+            let Some(camp) = task.destination(v) else {
                 self.activation.replan();
                 if linked {
                     return Some(Command::Movement(MovementOrder::BreakEscort {

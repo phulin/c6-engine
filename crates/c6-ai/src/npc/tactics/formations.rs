@@ -44,6 +44,18 @@ impl Assignments {
 }
 
 impl MinorSeat {
+    // Tactical::PlotSupportFormationMoves cannot borrow a guard from
+    // another controller. A routine stationary guard can still assist.
+    fn defense_reserved(&self, v: &PlayerView<'_>, id: UnitId) -> bool {
+        match TacticalOrder::for_unit(v, &self.operations, id) {
+            Some(Relief { .. }) => true,
+            Some(Garrison { home_plot }) => self.operations.iter().any(|op| {
+                matches!(op, crate::npc::NpcOperation::Relief { home_plot: p, .. } if *p == home_plot)
+            }),
+            _ => false,
+        }
+    }
+
     pub(super) fn support(
         &mut self,
         v: &PlayerView<'_>,
@@ -106,10 +118,7 @@ impl MinorSeat {
                 if support {
                     for (other_id, other) in v.owned_units() {
                         if v.rules().unit(other.kind).domain != d.domain
-                            || matches!(
-                                TacticalOrder::for_unit(v, &self.operations, other_id),
-                                Some(Relief { .. })
-                            )
+                            || self.defense_reserved(v, other_id)
                         {
                             continue;
                         }
@@ -150,7 +159,8 @@ impl MinorSeat {
             let Some(unit) = v.own_unit(mover) else {
                 continue;
             };
-            if !self.activation.available(mover)
+            if self.defense_reserved(v, target)
+                || !self.activation.available(mover)
                 || v.own_unit(target)
                     .is_none_or(|other| other.plot != destination)
             {

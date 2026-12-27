@@ -45,14 +45,14 @@ impl Default for Progress {
 pub(in crate::npc) struct MovementBatch {
     // None requests a fresh movement plan. An exhausted queue instead
     // advances to the next scouting pass, including after a checkpoint.
-    pub(super) orders: Option<Vec<QueuedStep>>,
+    pub(in crate::npc) orders: Option<Vec<QueuedStep>>,
     // Once scouting starts, a reassignment can invalidate the queued
     // orders but never resets the scout pass or its reserved destinations.
     pub(super) exploration: Option<exploration::Exploration>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct QueuedStep {
+pub(in crate::npc) struct QueuedStep {
     pub(super) unit: UnitId,
     pub(super) from: PlotId,
     pub(super) to: PlotId,
@@ -103,6 +103,7 @@ impl Activation {
         use Progress::*;
         match &mut self.progress {
             Movement(batch) => batch.orders = None,
+            Tribe => self.tribal_moves.orders = None,
             Fortify { reposition, .. } | Workers { reposition, .. } | End { reposition } => {
                 *reposition = true
             }
@@ -115,6 +116,7 @@ impl Activation {
         use Progress::*;
         match &self.progress {
             Movement(batch) => batch.orders.is_none(),
+            Tribe => self.tribal_moves.orders.is_none(),
             Fortify { reposition, .. } | Workers { reposition, .. } | End { reposition } => {
                 *reposition
             }

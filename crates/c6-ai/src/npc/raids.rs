@@ -58,168 +58,206 @@ impl RaidPhase {
     }
 }
 
-/// Reuse storage across decisions, but never retain an answer between views.
-/// Only the priority tiers above immediate orders need a work list.
-#[derive(Debug, Default)]
-pub(super) struct Interrupts {
-    couriers: Vec<UnitId>,
-    assaults: Vec<TribeId>,
-}
-
-enum Event {
-    Issue(Command),
-    Muster(TribeId, AttackForce),
-}
+use super::{
+    schedule::Job,
+    tactics::{Progress, Targets},
+};
 
 impl MinorSeat {
-    /// The initial tribal phase and in-flight reactions share one selector.
-    /// A step can uncover an enemy or remove support for another team, so
-    /// testing only the mover would miss legitimate interruptions.
     pub(super) fn tribe_command(
         &mut self,
         v: &PlayerView<'_>,
         scratch: &mut SpatialScratch,
-        targets: &mut super::tactics::Targets,
+        targets: &mut Targets,
     ) -> Option<Command> {
-        let work = &mut targets.interrupts;
-        work.couriers.clear();
-        work.assaults.clear();
-        let mut order = None;
-        let mut assault = None;
-        let mut queries = None;
-        let danger = &mut targets.influence;
-        for (id, t) in v.own_tribes() {
-            if t.report.is_some()
-                && let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id))
-            {
-                // Decode Trigger releases a reporting unit from a formation
-                // before Protect Unit and Move Unit see it.
-                if u.escort.is_some() {
-                    order.get_or_insert(Event::Issue(Command::Movement(
-                        MovementOrder::BreakEscort { unit: u.id },
-                    )));
-                } else if Tribe::vulnerable_scout(u)
-                    && !u.movement.is_zero()
-                    && self.activation.available(u.id)
-                {
-                    work.couriers.push(u.id);
-                }
-                if order.is_none()
-                    && t.last_delivery != Some(v.turn())
-                    && v.distance(u.plot, t.camp) <= 1
-                    && (!Tribe::vulnerable_scout(u)
-                        || danger.get(queries.get_or_insert_with(|| {
-                            v.spatial_queries_with_scratch(std::mem::take(scratch))
-                        }))[u.plot.index()]
-                            == 0)
-                {
-                    order = Some(Event::Issue(Command::Raid(RaidOrder::DeliverScoutReport {
-                        scout: u.id,
-                    })));
-                }
-            }
-            if let Some(e) = &t.expedition {
-                if e.assault {
-                    work.assaults.push(id);
-                    if assault.is_none() {
-                        assault = expedition_event(v, id, t, e).map(Event::Issue);
-                    }
-                } else if order.is_none() {
-                    order = expedition_event(v, id, t, e).map(Event::Issue);
-                    if order.is_none()
-                        && t.can_finish_pillage(v.turn(), v.game_speed())
-                        && queries
-                            .get_or_insert_with(|| {
-                                v.spatial_queries_with_scratch(std::mem::take(scratch))
-                            })
-                            .expedition_advance(id)
-                            .is_some()
-                    {
-                        order = Some(Event::Issue(Command::Raid(RaidOrder::AdvanceExpedition {
-                            tribe: id,
-                        })));
-                    }
-                }
-            } else if let Some(target) = t.raid_target(v.turn()) {
-                let slot = if t.assembling_assault() {
-                    &mut assault
-                } else {
-                    &mut order
-                };
-                if slot.is_some() {
-                    continue;
-                }
-                let p = v.player();
-                let force = t
-                    .name
-                    .kind
-                    .force(target.difficulty, !t.assembling_assault())
-                    .available(v.rules(), p.techs, p.civics);
-                *slot = Some(Event::Muster(id, force));
-            }
-        }
-        let captives = !self.captives.is_empty() || v.own_barbarian_captures().next().is_some();
-        if queries.is_some() || captives || !work.couriers.is_empty() || !work.assaults.is_empty() {
-            let mut q =
-                queries.unwrap_or_else(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
-            // Operation definitions give city assaults priority 4. Scout
-            // reports, raids and capture teams all execute at priority 3.
-            let teams = work.assaults.iter().filter_map(|&id| {
-                let t = v.own_tribe(id)?;
-                Some((id, t, t.expedition.as_ref()?))
-            });
-            let response = self.protect_teams(v, teams, &mut q, danger).or_else(|| {
-                if assault.is_some() {
-                    return None;
-                }
-                self.protect_report(v, &work.couriers, &mut q, danger)
-                    .or_else(|| {
-                        captives
-                            .then(|| self.escort_captives(v, &mut q, danger))
-                            .flatten()
-                    })
-            });
-            *scratch = q.into_scratch(None);
-            if response.is_some() {
-                return response;
-            }
-        }
-        // Escorted captives can consume a recruit before muster.
-        let cmd = match assault.or(order)? {
-            Event::Issue(cmd) => cmd,
-            Event::Muster(tribe, force) => Command::Raid(RaidOrder::MusterRaid {
-                tribe,
-                recruits: self.recruits(v, tribe, force),
-            }),
-        };
-        self.activation.replan();
-        Some(cmd)
+        self.schedule.sync(v, &mut targets.jobs);
+        self.captives
+            .retain(|c| targets.jobs.contains(&Job::Escort(c.event)));
+        // A destination can disappear after the pair has marched. Its
+        // release is still needed even when both actors are processed.
+        self.activation.completed.retain(|job| match job {
+            Job::Escort(event) => self
+                .captives
+                .iter()
+                .any(|c| c.event == *event && c.destination(v).is_some()),
+            _ => targets.jobs.contains(job),
+        });
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let cmd = self.run_jobs(v, &mut q, targets);
+        *scratch = q.into_scratch(None);
+        cmd
     }
 
-    /// Only probe one-turn reach when a new movement batch is needed.
-    pub(super) fn arrival_command(
-        &self,
+    fn run_jobs(
+        &mut self,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
+        targets: &mut Targets,
     ) -> Option<Command> {
-        for (tribe, t) in v.own_tribes() {
-            if let Some(e) = t.expedition.as_ref()
-                && matches!(
-                    RaidPhase::current(t, e, v),
-                    RaidPhase::Approach | RaidPhase::Assault
-                )
-                && q.expedition_advance(tribe).is_some()
-            {
-                return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe }));
+        let running = matches!(self.activation.progress, Progress::Tribe);
+        if let Some(active) = self.activation.active
+            && !targets.jobs.contains(&active)
+        {
+            self.activation.active = None;
+            self.activation.replan();
+        }
+        // On a field change check exposed couriers before notification.
+        // A locked assault retains its priority over those reports.
+        if matches!(self.activation.active, Some(Job::Report(..))) {
+            for &job in &targets.jobs {
+                if let Job::Report(_, uid, _) = job
+                    && v.own_unit(uid).is_some_and(|u| {
+                        u.escort.is_none() && Tribe::vulnerable_scout(u) && !u.movement.is_zero()
+                    })
+                    && self.activation.available(uid)
+                    && let Some(cmd) = self.protect_report(v, &[uid], q, &mut targets.influence)
+                {
+                    return Some(cmd);
+                }
             }
         }
-        None
+        loop {
+            let job = self.activation.active.or_else(|| {
+                targets
+                    .jobs
+                    .iter()
+                    .copied()
+                    .find(|job| !self.activation.completed.contains(job))
+            });
+            if job.is_none_or(|job| !job.assault()) {
+                self.schedule.finish(&targets.jobs, true);
+            }
+            let Some(job) = job else {
+                self.schedule.finish(&targets.jobs, false);
+                return None;
+            };
+            self.activation.active = Some(job);
+            if let Some(cmd) = self.job_command(v, q, targets, job, running) {
+                return Some(cmd);
+            }
+            self.activation.completed.push(job);
+            self.activation.active = None;
+            if running {
+                self.activation.replan();
+            }
+        }
+    }
+
+    fn job_command(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        targets: &mut Targets,
+        job: Job,
+        running: bool,
+    ) -> Option<Command> {
+        match job {
+            Job::Escort(event) => return self.escort_captive(event, v, q, &mut targets.influence),
+            Job::Report(id, scout, _) => {
+                let t = v.own_tribe(id)?;
+                let u = v.own_unit(scout)?;
+                if u.escort.is_some() {
+                    return Some(Command::Movement(MovementOrder::BreakEscort {
+                        unit: scout,
+                    }));
+                }
+                let vulnerable = Tribe::vulnerable_scout(u);
+                if vulnerable
+                    && !u.movement.is_zero()
+                    && self.activation.available(scout)
+                    && let Some(cmd) = self.protect_report(v, &[scout], q, &mut targets.influence)
+                {
+                    return Some(cmd);
+                }
+                if t.last_delivery != Some(v.turn())
+                    && v.distance(u.plot, t.camp) <= 1
+                    && (!vulnerable || targets.influence.get(q)[u.plot.index()] == 0)
+                {
+                    self.activation.replan();
+                    return Some(Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+                }
+                // During a courier's journey new sightings can enable a
+                // field action. Only check it after higher teams have run.
+                if running
+                    && self.activation.movement().orders.is_some()
+                    && !targets
+                        .jobs
+                        .iter()
+                        .any(|job| job.army().is_some() && !self.activation.completed.contains(job))
+                {
+                    targets.observe(v);
+                    if let Some(cmd) = self.next_shot(v, targets, q) {
+                        return Some(cmd);
+                    }
+                }
+            }
+            Job::Expedition(id, _, assault) => {
+                let t = v.own_tribe(id)?;
+                let Some(e) = t.expedition.as_ref() else {
+                    let target = t.raid_target(v.turn())?;
+                    let p = v.player();
+                    let force = t.name.kind.force(target.difficulty, !assault).available(
+                        v.rules(),
+                        p.techs,
+                        p.civics,
+                    );
+                    let recruits = self.recruits(v, id, force);
+                    self.activation.replan();
+                    return Some(Command::Raid(RaidOrder::MusterRaid {
+                        tribe: id,
+                        recruits,
+                    }));
+                };
+                if assault
+                    && let Some(cmd) = self.protect_teams(
+                        v,
+                        std::iter::once((id, t, e)),
+                        q,
+                        &mut targets.influence,
+                    )
+                {
+                    return Some(cmd);
+                }
+                if let Some(cmd) = expedition_event(v, id, t, e) {
+                    self.activation.replan();
+                    return Some(cmd);
+                }
+                if !running {
+                    return None;
+                }
+                targets.observe(v);
+                if let Some(cmd) = self.team_action(v, targets, q, id, assault) {
+                    return Some(cmd);
+                }
+                let phase = RaidPhase::current(t, e, v);
+                if self.activation.movement().orders.is_none()
+                    && (matches!(phase, RaidPhase::Approach | RaidPhase::Assault)
+                        || t.can_finish_pillage(v.turn(), v.game_speed()))
+                    && q.expedition_advance(id).is_some()
+                {
+                    self.activation.replan();
+                    return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
+                }
+            }
+        }
+        if !running {
+            return None;
+        }
+        if self.activation.movement().orders.is_none() {
+            self.activation.movement().orders = Some(Vec::new());
+            self.plan_expeditions(v, q, &mut Vec::new(), &mut targets.influence);
+            self.finish_batch();
+        }
+        self.next_move(v)
     }
 
     fn recruits(&self, v: &PlayerView<'_>, id: TribeId, force: AttackForce) -> Vec<UnitId> {
         let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
         // A reporting scout is reserved even when it also matches a naval slot.
-        let messenger = v.own_tribe(id).and_then(|t| t.report.map(|_| t.scout));
+        let messenger = v
+            .own_tribe(id)
+            .filter(|t| t.report.is_some() || t.last_delivery == Some(v.turn()))
+            .map(|t| t.scout);
         for (uid, u) in v.owned_units() {
             if Some(uid) == messenger
                 || u.tribe != Some(id)

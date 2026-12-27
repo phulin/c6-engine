@@ -54,7 +54,7 @@ fn rendezvous(
 }
 
 impl MinorSeat {
-    pub(super) fn plan_expeditions(
+    pub(in crate::npc) fn plan_expeditions(
         &mut self,
         v: &PlayerView<'_>,
         q: &mut SpatialQueries<'_>,
@@ -62,6 +62,10 @@ impl MinorSeat {
         influence: &mut Influence,
     ) {
         for (id, t) in v.own_tribes() {
+            if !matches!(self.activation.active, Some(crate::npc::schedule::Job::Report(tribe,..)) if tribe==id)
+            {
+                continue;
+            }
             if t.report.is_none() || !t.alive {
                 continue;
             }
@@ -155,6 +159,9 @@ impl MinorSeat {
                     phase,
                     ..
                 } => {
+                    if self.activation.active.and_then(|job| job.army()) != Some(tribe) {
+                        continue;
+                    }
                     let goal = if phase.rallying() {
                         v.own_tribe(tribe).unwrap().camp
                     } else {

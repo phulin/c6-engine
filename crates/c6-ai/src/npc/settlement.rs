@@ -11,7 +11,7 @@ use c6_sim::{
 /// purchase must not join the pass already underway.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Plan {
-    pub(super) opening: Option<Vec<UnitId>>,
+    pub(super) roster: Vec<UnitId>,
     orders: Vec<Order>,
 }
 
@@ -65,15 +65,22 @@ impl Activation {
                 *scratch = q.into_scratch(None);
             }
             orders.reverse();
-            let opening = (self.phase() == ActivationPhase::Setup).then(|| {
-                v.owned_units()
-                    .filter_map(|(id, u)| {
-                        let flags = &v.rules().unit(u.kind).flags;
-                        (self.available(id) && !flags.spy && !flags.is_trader).then_some(id)
-                    })
-                    .collect()
-            });
-            self.homeland_pass().settlers = Some(Plan { opening, orders });
+            // Both passes recruit once. Later rewards, captures and
+            // purchases wait for the next controller recruitment.
+            let opening = self.phase() == ActivationPhase::Setup;
+            let roster = v
+                .owned_units()
+                .filter_map(|(id, u)| {
+                    let flags = &v.rules().unit(u.kind).flags;
+                    let eligible = if opening {
+                        self.available(id) && !flags.spy && !flags.is_trader
+                    } else {
+                        self.homeland_recruit(v, u)
+                    };
+                    eligible.then_some(id)
+                })
+                .collect();
+            self.homeland_pass().settlers = Some(Plan { roster, orders });
         }
         while let Some(order) = self.homeland_pass().settlers.as_mut()?.orders.pop() {
             match order {

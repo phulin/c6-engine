@@ -1,5 +1,7 @@
 #[path = "raids/controllers.rs"]
 mod controllers;
+#[path = "raids/scheduler.rs"]
+mod scheduler;
 #[path = "raids/team_actions.rs"]
 mod team_actions;
 use c6_sim::{CombatOrder, MovementOrder, RaidOrder};

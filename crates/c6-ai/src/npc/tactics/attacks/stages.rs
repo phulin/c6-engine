@@ -77,7 +77,39 @@ impl Stages {
 }
 
 impl MinorSeat {
-    pub(super) fn next_shot(
+    // Run one operation's ordered children to completion before the
+    // next tree gets a turn. A prepared volley survives command boundaries.
+    pub(in crate::npc) fn team_action(
+        &mut self,
+        v: &PlayerView<'_>,
+        targets: &mut Targets,
+        q: &mut SpatialQueries<'_>,
+        tribe: c6_core::TribeId,
+        assault: bool,
+    ) -> Option<Command> {
+        use raiders::AttackPass as Pass;
+        if let Some(cmd) = self.fire(v, targets, q) {
+            return Some(cmd);
+        }
+        if assault {
+            self.raid_attacks(v, targets, q, Pass::AssaultMarch)
+                .or_else(|| {
+                    self.activation
+                        .volley
+                        .siege
+                        .next(v, &self.operations, q, Some(tribe))
+                })
+                .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
+                .or_else(|| self.operation_pillage(v, targets, q, true))
+        } else {
+            self.raid_attacks(v, targets, q, Pass::RaidUnits)
+                .or_else(|| self.operation_pillage(v, targets, q, false))
+                .or_else(|| self.raid_attacks(v, targets, q, Pass::RaidCity))
+                .or_else(|| self.protect_raiders(v, q, &mut targets.influence))
+        }
+    }
+
+    pub(in crate::npc) fn next_shot(
         &mut self,
         v: &PlayerView<'_>,
         targets: &mut Targets,
@@ -95,29 +127,15 @@ impl MinorSeat {
             let cmd = match stage {
                 Opening::Nearby => self.assault_units(v, targets, q),
                 Opening::Pillage => self.operation_pillage(v, targets, q, false),
-                Opening::Siege => self.activation.volley.siege.next(v, &self.operations, q),
+                Opening::Siege => self
+                    .activation
+                    .volley
+                    .siege
+                    .next(v, &self.operations, q, None),
                 Opening::Support => self.support(v, q),
             };
             if cmd.is_some() {
                 return cmd;
-            }
-        }
-
-        // Higher-priority Barbarian City Attack finishes its own node
-        // sequence before Raid City, then tactical camp and field orders.
-        if v.player().kind == PlayerKind::Barbarian {
-            use raiders::AttackPass as Pass;
-            if let Some(cmd) = self
-                .raid_attacks(v, targets, q, Pass::AssaultMarch)
-                .or_else(|| self.activation.volley.siege.next(v, &self.operations, q))
-                .or_else(|| self.raid_attacks(v, targets, q, Pass::Siege))
-                .or_else(|| self.operation_pillage(v, targets, q, true))
-                .or_else(|| self.raid_attacks(v, targets, q, Pass::RaidUnits))
-                .or_else(|| self.operation_pillage(v, targets, q, false))
-                .or_else(|| self.raid_attacks(v, targets, q, Pass::RaidCity))
-                .or_else(|| self.protect_raiders(v, q, &mut targets.influence))
-            {
-                return Some(cmd);
             }
         }
 

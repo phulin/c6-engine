@@ -53,6 +53,8 @@ pub(super) enum Mission {
     Tribe(TribeId, CityId, RaidPhase),
     FreeCity(CityId, CityId, bool),
     Patrol(Option<TribeId>, PlotId),
+    Garrison(PlotId),
+    Relief(PlotId, PlotId),
     Courier(TribeId, CityId),
     Explore(TribeId),
     Escort(UnitId, UnitId),
@@ -80,7 +82,8 @@ impl<'a> TacticalOrder<'a> {
                     Mission::Courier(tribe, city)
                 }))
             }
-            _ => None,
+            Garrison { home_plot } => Some(Mission::Garrison(home_plot)),
+            Relief { home_plot, threat } => Some(Mission::Relief(home_plot, threat)),
         }
     }
     fn allocated(op: &'a NpcOperation) -> Self {

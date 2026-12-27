@@ -19,8 +19,10 @@ impl MinorSeat {
         if v.player().kind != c6_state::PlayerKind::Barbarian {
             return None;
         }
+        let id = self.activation.active?.army()?;
         let teams = v
             .own_tribes()
+            .filter(|(tribe, _)| *tribe == id)
             .filter_map(|(id, t)| Some((id, t, t.expedition.as_ref().filter(|e| !e.assault)?)));
         self.protect_teams(v, teams, q, danger)
     }
@@ -83,6 +85,10 @@ impl MinorSeat {
         siege: bool,
     ) -> Option<Command> {
         for op in TacticalOrder::groups(v, &self.operations) {
+            if matches!(op, RaidCity { tribe, .. } if self.activation.active.and_then(|job| job.army()) != Some(tribe))
+            {
+                continue;
+            }
             let free = matches!(op, FreeCityAssault { .. });
             let (city, units) = match op {
                 RaidCity {

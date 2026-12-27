@@ -62,12 +62,17 @@ pub(super) fn same_controller(
     {
         return false;
     }
-    let expedition = |id| {
+    let controller = |id| {
         TacticalOrder::for_unit(v, ops, id)
-            .filter(|o| matches!(o, RaidCity { .. } | FreeCityAssault { .. }))
+            .filter(|o| {
+                matches!(
+                    o,
+                    RaidCity { .. } | FreeCityAssault { .. } | Relief { .. } | Garrison { .. }
+                )
+            })
             .and_then(|o| o.key())
     };
-    expedition(unit) == expedition(other)
+    controller(unit) == controller(other)
 }
 
 pub(super) enum Scope<'a> {
@@ -600,11 +605,13 @@ impl Aim {
             })
     }
     fn support_entry(self, targets: &Targets) -> bool {
-        matches!(self.mission, None | Some(Mission::Patrol(..)))
-            && targets
-                .support
-                .iter()
-                .any(|e| self.defender == CombatTarget::Unit(e.id) && self.target == e.plot)
+        matches!(
+            self.mission,
+            None | Some(Mission::Patrol(..) | Mission::Relief(..) | Mission::Garrison(..))
+        ) && targets
+            .support
+            .iter()
+            .any(|e| self.defender == CombatTarget::Unit(e.id) && self.target == e.plot)
     }
     fn live(
         self,

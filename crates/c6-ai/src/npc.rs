@@ -13,6 +13,7 @@ mod orders;
 pub use orders::TacticalOrder;
 mod raids;
 mod research;
+mod schedule;
 pub use raids::RaidPhase;
 mod tactics;
 pub(crate) mod value;
@@ -90,6 +91,7 @@ pub struct MinorSeat {
     defenses: Vec<homeland::KnownCity>,
     pub savings: production::Savings,
     pub captives: Vec<Captive>,
+    schedule: schedule::Schedule,
     pub development: Contracts,
     routes: tactics::routes::Routes,
     pub activation: Activation,

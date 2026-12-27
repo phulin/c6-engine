@@ -147,6 +147,10 @@ impl MinorSeat {
             !u.movement.is_zero()
                 && u.hp >= Unit::MAX_HP / 2
                 && state.activation.available(u.id)
+                && !u
+                    .tribe
+                    .and_then(|id| v.own_tribe(id))
+                    .is_some_and(|t| t.last_delivery == Some(v.turn()))
                 && matches!(
                     TacticalOrder::for_unit(v, &state.operations, u.id),
                     Some(Scout { report: None, .. })

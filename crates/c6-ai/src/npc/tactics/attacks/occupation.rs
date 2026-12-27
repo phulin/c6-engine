@@ -228,6 +228,7 @@ impl MinorSeat {
             if u.movement.is_zero()
                 || !self.activation.available(id)
                 || !def.is_combat()
+                || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
                 || def.domain == Domain::Air
             {
                 continue;

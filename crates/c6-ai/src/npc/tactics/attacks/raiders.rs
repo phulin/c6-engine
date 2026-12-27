@@ -121,6 +121,9 @@ impl MinorSeat {
             else {
                 continue;
             };
+            if self.activation.active.and_then(|job| job.army()) != Some(tribe) {
+                continue;
+            }
             match phase {
                 RaidPhase::Assemble => continue,
                 RaidPhase::Assault if pass != AttackPass::AssaultMarch => continue,

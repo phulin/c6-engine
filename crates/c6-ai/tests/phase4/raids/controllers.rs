@@ -75,7 +75,27 @@ fn capture_transfers_guard_and_home_loss_ends_the_pair_without_recruiting_it_twi
         );
     }
     let mut ai = NpcDriver::new();
-    let link = choose(&sim, &mut ai);
+    // The surviving archer still belongs to the priority-four assault.
+    // The priority-three escort may act only after the march.
+    let step = choose(&sim, &mut ai);
+    assert_eq!(
+        step,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: ally,
+            to: plot(6)
+        })
+    );
+    sim.execute(C, step).unwrap();
+    let mut link = choose(&sim, &mut ai);
+    for _ in 0..2 {
+        if !matches!(link, Command::Movement(MovementOrder::MoveUnit {unit,..}) if unit==ally)
+            && link != Command::Raid(RaidOrder::AdvanceExpedition { tribe })
+        {
+            break;
+        }
+        sim.execute(C, link).unwrap();
+        link = choose(&sim, &mut ai);
+    }
     assert_eq!(
         link,
         Command::Movement(MovementOrder::Escort {

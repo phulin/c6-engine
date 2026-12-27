@@ -5,7 +5,7 @@ use super::*;
 pub(super) fn tactical(v: &PlayerView<'_>, u: &Unit) -> bool {
     let d = v.rules().unit(u.kind);
     d.great_person
-        || d.is_combat() && !d.flags.explorer
+        || d.is_combat() && !d.flags.explorer && !(d.build_charges && u.charges > 0)
         || d.flags.can_create_park && v.iter_park_sites(u.id).next().is_none()
 }
 
@@ -14,13 +14,10 @@ impl Activation {
         if !self.available(u.id) || u.movement.is_zero() || self.formations.linked(u.id) {
             return false;
         }
-        if let Progress::Setup(pass) = &self.progress
-            && let Some(opening) = pass
-                .settlers
-                .as_ref()
-                .and_then(|plan| plan.opening.as_ref())
+        if let Progress::Setup(pass) | Progress::Workers { pass, .. } = &self.progress
+            && let Some(plan) = &pass.settlers
         {
-            return opening.contains(&u.id);
+            return plan.roster.contains(&u.id);
         }
         let d = v.rules().unit(u.kind);
         !d.flags.spy && !d.flags.is_trader && !tactical(v, u)

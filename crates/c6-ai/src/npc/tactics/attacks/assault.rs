@@ -59,10 +59,14 @@ impl Deployment {
         v: &PlayerView<'_>,
         ops: &[NpcOperation],
         q: &mut SpatialQueries<'_>,
+        tribe: Option<c6_core::TribeId>,
     ) -> Option<Command> {
         if !self.initialized {
             self.initialized = true;
             for op in TacticalOrder::groups(v, ops).rev() {
+                if matches!(op, RaidCity { tribe: id, .. } if Some(id) != tribe) {
+                    continue;
+                }
                 let Some(idx) = op.key() else { continue };
                 let Some((goal, members)) = siege(&op) else {
                     continue;

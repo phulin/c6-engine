@@ -349,11 +349,10 @@ impl Contracts {
         self.workers.retain_mut(|contract| contract.refresh(v));
         let builders: Vec<_> = v
             .owned_units()
-            .filter_map(|(id, u)| {
+            .filter_map(|(_, u)| {
                 (u.kind == v.stock_ids().builder
                     && u.charges > 0
-                    && !u.movement.is_zero()
-                    && activation.available(id))
+                    && activation.homeland_recruit(v, u))
                 .then_some(u)
             })
             .collect();
@@ -404,7 +403,7 @@ impl Contracts {
                 self.workers.push(contract);
                 continue;
             };
-            if !activation.available(u.id) || u.movement.is_zero() {
+            if !activation.homeland_recruit(v, u) {
                 self.workers.push(contract);
                 continue;
             }

@@ -45,6 +45,9 @@ pub struct Activation {
     pub(super) efficiency_techs: c6_core::BitMask128,
     pub(super) turn: Option<u32>,
     pub(super) done: Vec<UnitId>,
+    pub(super) active: Option<super::schedule::Job>,
+    pub(super) completed: Vec<super::schedule::Job>,
+    tribal_moves: progress::MovementBatch,
     sheltered: Vec<PlotId>,
     battle: team::BattleLines,
     volley: attacks::Volley,
@@ -69,7 +72,7 @@ impl Activation {
 /// sight, flanking, support and promotion changes always use the live view.
 #[derive(Debug, Default)]
 pub(super) struct Targets {
-    pub(super) interrupts: super::raids::Interrupts,
+    pub(super) jobs: Vec<super::schedule::Job>,
     observed: Option<(PlayerId, u32)>,
     shape: (u16, u16, bool),
     plots: Vec<PlotId>,
@@ -218,6 +221,17 @@ impl MinorSeat {
                 && !u.has_moved
                 && self.activation.available(unit)
                 && u.standing_order != StandingOrder::Fortify
+                && !matches!(
+                    TacticalOrder::for_unit(v, &self.operations, unit),
+                    Some(
+                        RaidCity { .. }
+                            | EscortCaptive { .. }
+                            | Scout {
+                                report: Some(_),
+                                ..
+                            }
+                    )
+                )
                 && v.rules().unit(u.kind).is_combat()
                 && (v.player().kind != c6_state::PlayerKind::CityState
                     || refuge::tactical(v, u)
@@ -261,7 +275,7 @@ impl MinorSeat {
         }
     }
 
-    fn next_move(&mut self, v: &PlayerView<'_>) -> Option<Command> {
+    pub(super) fn next_move(&mut self, v: &PlayerView<'_>) -> Option<Command> {
         while let Some(QueuedStep {
             unit,
             from,
@@ -316,18 +330,15 @@ impl MinorSeat {
     ) -> Option<Command> {
         self.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-        if let Some(cmd) = self.arrival_command(v, &mut q) {
-            self.activation.replan();
-            *scratch = q.into_scratch(None);
-            return Some(cmd);
-        }
         if let Some(cmd) = self.chase(v, &mut q, targets) {
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }
         self.activation.movement().orders = Some(Vec::new());
         let mut reserved = Vec::new();
-        self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
+        if v.player().kind == c6_state::PlayerKind::FreeCities {
+            self.plan_expeditions(v, &mut q, &mut reserved, &mut targets.influence);
+        }
         for (id, u) in v.owned_units() {
             let def = v.rules().unit(u.kind);
             if u.movement.is_zero()
@@ -426,12 +437,15 @@ impl MinorSeat {
         self.finish_batch();
         None
     }
-    fn finish_batch(&mut self) {
+    pub(super) fn finish_batch(&mut self) {
         self.activation.steps().reverse();
     }
 }
 impl Activation {
-    fn movement(&mut self) -> &mut progress::MovementBatch {
+    pub(super) fn movement(&mut self) -> &mut progress::MovementBatch {
+        if matches!(self.progress, Progress::Tribe) {
+            return &mut self.tribal_moves;
+        }
         let Progress::Movement(batch) = &mut self.progress else {
             unreachable!("movement phase")
         };
