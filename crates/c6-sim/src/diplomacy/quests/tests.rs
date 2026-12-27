@@ -231,7 +231,7 @@ fn trading_and_converting_the_capital_reward_only_the_qualifying_pair() {
     let dest = home(&w, M);
     crate::visibility::survey_world(r, &mut w, A);
     let route = economy::trade::prepare_route(r, w.state(), A, trader, dest).unwrap();
-    economy::trade::apply_establish_route(r, &mut w, route);
+    economy::trade::apply_establish_route(r, ids, &mut w, route);
     assert_eq!(w.state().effective_envoys(A, M), 1);
     assert_eq!(w.state().quest(B, M), Some(Quest::SendTradeRoute));
     let religion = w.register_religion(Religion {
@@ -300,4 +300,59 @@ fn finishing_unboosted_or_unlocking_an_upgrade_cancels_until_world_era_change() 
     let rng = w.state().rng().gameplay;
     progression::ages::advance(&mut w, Era::Medieval);
     assert_eq!(w.state().rng().gameplay, rng);
+}
+
+#[test]
+fn inbound_trade_does_not_fulfil_or_block_a_send_quest_and_cancellation_restores_eligibility() {
+    let (r, ids) = stock_rules();
+    let mut s = setup(1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    assign(&mut w, A, Quest::SendTradeRoute);
+    let eligible = |w: &WorldMut<'_>| {
+        selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M)[1]
+            .contains(&Quest::SendTradeRoute)
+    };
+    for (actor, start, recipient) in [(M, CAPITAL, A), (A, HOME, M)] {
+        w.player_mut(actor).unwrap().set_trade_capacity(1);
+        crate::visibility::survey_world(r, &mut w, actor);
+        let trader = spawn_unit(r, &mut w, actor, ids.trader, start, None);
+        let route = economy::trade::prepare_route(r, w.state(), actor, trader, home(&w, recipient))
+            .unwrap();
+        economy::trade::apply_establish_route(r, ids, &mut w, route);
+        assert_eq!(eligible(&w), actor == M);
+        assert_eq!(
+            w.state().effective_envoys(A, M),
+            if actor == M { 0 } else { 1 }
+        );
+    }
+    economy::trade::cancel_routes_between(&mut w, A, M);
+    assert!(eligible(&w));
+    assert_eq!(w.state().effective_envoys(A, M), 1);
+    assert_eq!(w.state().quest(A, M), None);
+}
+
+#[test]
+fn transferring_a_trade_center_rehomes_idle_traders_in_city_order() {
+    let (r, ids) = stock_rules();
+    let mut s = setup(1);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let old = home(&w, A);
+    // Both candidates are five hexes away. The earlier city wins.
+    let first = PlotId::new(203);
+    for plot in [first, PlotId::new(108)] {
+        let settler = spawn_unit(r, &mut w, A, ids.settler, plot, None);
+        crate::lifecycle::apply_found_city(r, ids, &mut w, A, settler, plot, String::new());
+    }
+    let idle = spawn_unit(r, &mut w, A, ids.trader, HOME, None);
+    w.edit_unit(idle, |u| u.standing_order = c6_state::StandingOrder::Sleep);
+    let other = spawn_unit(r, &mut w, A, ids.trader, PlotId::new(108), None);
+    crate::lifecycle::ownership::transfer(r, &mut w, old, B, 100);
+    let relocated = w.state().units().get(idle).unwrap();
+    assert_eq!(relocated.plot, first);
+    assert!(relocated.movement.is_zero());
+    assert!(relocated.acted_this_turn);
+    assert_eq!(relocated.standing_order, c6_state::StandingOrder::None);
+    assert_eq!(w.state().units().get(other).unwrap().plot, PlotId::new(108));
 }

@@ -52,6 +52,39 @@ pub(super) fn projected_origin(
     path: &[PlotId],
     posts: Option<&[PlotId]>,
 ) -> Yields {
+    let terms = potential(rules, state, orig, dest);
+    terms.origin(rules, state, orig, orig.owner != dest.owner, path, posts)
+}
+
+/// Non-path parts of the public potential-route quote. Destination
+/// districts' gold alone is multiplied by the transport percentage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Potential {
+    fixed: Yields,
+    district_gold: i32,
+}
+
+impl Potential {
+    pub(super) fn origin(
+        self,
+        rules: &CompiledRules,
+        state: &GameState,
+        orig: &City,
+        international: bool,
+        path: &[PlotId],
+        posts: Option<&[PlotId]>,
+    ) -> Yields {
+        let (bonus, q8) = transport(rules, state, orig, path, self.district_gold, posts);
+        scale(rules, state, orig, international, self.fixed + bonus, q8)
+    }
+}
+
+pub(super) fn potential(
+    rules: &CompiledRules,
+    state: &GameState,
+    orig: &City,
+    dest: &City,
+) -> Potential {
     // GetNumDistrictsOfType requires completion, independent of pillage state.
     let domestic = orig.owner == dest.owner;
     let mut total = Yields::ZERO;
@@ -67,7 +100,7 @@ pub(super) fn projected_origin(
             };
         }
     }
-    let (path_income, transport_gold_q8) = transport(rules, state, orig, path, total.gold, posts);
+    let district_gold = total.gold;
     // The origin city modifier is paid once, after path efficiency.
     if !domestic {
         let gold = orig
@@ -124,9 +157,10 @@ pub(super) fn projected_origin(
     {
         total.gold += 100 * state.congress().minor_trade(orig.owner);
     }
-    let sum =
-        total + path_income + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer;
-    scale(rules, state, orig, !domestic, sum, transport_gold_q8)
+    Potential {
+        fixed: total + route_modifiers(rules, state, orig, dest, Channel::TradeSent) + offer,
+        district_gold,
+    }
 }
 
 pub(super) fn destination_yields(

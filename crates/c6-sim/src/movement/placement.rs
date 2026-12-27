@@ -41,6 +41,33 @@ pub(super) fn relocate_prefix(
     }
 }
 
+/// Trade::Manager::OnCityDestroyed, after route cancellation. A Trader
+/// passing through on a route between other cities is left in transit.
+pub(crate) fn lost_trade_center(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: c6_core::PlayerId,
+    plot: PlotId,
+) {
+    let Some(player) = w.state().players().get(owner) else {
+        return;
+    };
+    if player.cities.is_empty() {
+        return;
+    }
+    for i in 0..player.units.len() {
+        let s = w.state();
+        let id = s.players().get(owner).unwrap().units[i];
+        if s.units()
+            .get(id)
+            .is_some_and(|u| u.plot == plot && r.unit(u.kind).flags.is_trader)
+            && !crate::economy::trade::is_active_trader(s, id)
+        {
+            trader(w, id);
+        }
+    }
+}
+
 pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
     let s = w.state();
     let active = s

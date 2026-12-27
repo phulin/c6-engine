@@ -347,6 +347,71 @@ pub struct Offer {
     pub connected_by_road: bool,
 }
 
+/// The parts of a foreign offer the origin can observe without a path.
+/// Keep the observed location with the terms so pricing a later itinerary
+/// never consults a city's live location, survival or ownership in fog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ForeignMarket {
+    origin: CityId,
+    destination: CityId,
+    plot: PlotId,
+    terms: income::Potential,
+}
+
+impl ForeignMarket {
+    pub fn observe(
+        rules: &CompiledRules,
+        state: &GameState,
+        origin: CityId,
+        destination: CityId,
+    ) -> Option<Self> {
+        let orig = state.cities().get(origin)?;
+        let dest = state.cities().get(destination)?;
+        (orig.owner != dest.owner
+            && state
+                .players()
+                .get(orig.owner)?
+                .visible
+                .contains(dest.plot.index()))
+        .then(|| Self {
+            origin,
+            destination,
+            plot: dest.plot,
+            terms: income::potential(rules, state, orig, dest),
+        })
+    }
+
+    pub fn offer(
+        &self,
+        rules: &CompiledRules,
+        state: &GameState,
+        actor: PlayerId,
+        posts: &[PlotId],
+    ) -> Option<Offer> {
+        let orig = state.cities().get(self.origin)?;
+        let player = state.players().get(actor)?;
+        if orig.owner != actor
+            || !player.discovered.contains(self.plot.index())
+            || player.cities.contains(&self.destination)
+        {
+            return None;
+        }
+        let mut search = path::Search::new(rules, state, actor, self.origin).observed(posts);
+        search.trace(self.destination, orig.plot, self.plot).ok()?;
+        Some(Offer {
+            forecast: self
+                .terms
+                .origin(rules, state, orig, true, &[], Some(posts)),
+            dispatched: self
+                .terms
+                .origin(rules, state, orig, true, &search.path(), Some(posts)),
+            // The recruiter only values yields received by its own cities.
+            received: c6_core::Yields::ZERO,
+            connected_by_road: false,
+        })
+    }
+}
+
 pub fn offer(
     rules: &CompiledRules,
     state: &GameState,

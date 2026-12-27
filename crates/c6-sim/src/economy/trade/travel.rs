@@ -82,17 +82,22 @@ pub(crate) fn annex(
 
 pub(crate) fn apply_establish_route(
     rules: &CompiledRules,
+    ids: c6_rules::StockIds,
     world: &mut WorldMut<'_>,
     route: TradeRoute,
 ) {
-    crate::traits::route_started(rules, world, route.owner, route.origin, route.destination);
+    let (origin, destination) = (route.origin, route.destination);
     let actor = route.owner;
     let recipient = world
         .state()
         .cities()
         .get(route.destination)
         .map(|c| c.owner);
+    // StartRoute registers both endpoints before immediate trading posts
+    // and the quest/boost signal. MakeTradeRoute advances only afterwards.
     let id = world.add_trade_route(route);
+    crate::traits::route_started(rules, world, actor, origin, destination);
+    crate::progression::boosts::on_route_started(rules, ids, world, actor);
     if let Some(minor) = recipient {
         crate::diplomacy::quests::for_minor(
             rules,

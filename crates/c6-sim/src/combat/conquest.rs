@@ -94,6 +94,7 @@ pub(super) fn take_city(
         crate::lifecycle::free_cities::disband(w, city);
         economy::stockpile::remove_front(rules, w, city);
         w.remove_city(city);
+        crate::movement::placement::lost_trade_center(rules, w, previous_owner, plot);
     }
     major.then_some(city)
 }

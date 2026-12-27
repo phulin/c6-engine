@@ -167,6 +167,7 @@ fn transfer_with_identity(
     economy::stockpile::remove_front(rules, world, city);
     world.transfer_city(city, recipient);
     let center = world.state().cities().get(city).unwrap().plot;
+    movement::placement::lost_trade_center(rules, world, old, center);
     movement::borders::center(rules, world, center);
     if let Some(layouts) = layouts {
         for layout in layouts {
@@ -257,7 +258,9 @@ pub(crate) fn resolve(
             let layout = city_slots(rules, world.state(), city)
                 .then(|| Layout::before(rules, world.state(), actor));
             economy::stockpile::remove_front(rules, world, city);
-            world.remove_city(city);
+            if let Some(lost) = world.remove_city(city) {
+                movement::placement::lost_trade_center(rules, world, lost.owner, lost.plot);
+            }
             if let Some(layout) = layout {
                 layout.rebuild(rules, world);
             }

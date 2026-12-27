@@ -342,12 +342,7 @@ impl<'a> Search<'a> {
         let g = self.state.board().geometry();
         // XP2 keeps a short land refuel at embark districts, then caps
         // remaining range on entry to each strictly land tile.
-        let restricted = self.restrict_land
-            && self
-                .state
-                .cities()
-                .get(destination)
-                .is_some_and(|d| d.owner != self.player.id);
+        let restricted = self.restrict_land && !self.player.cities.contains(&destination);
         let land = if restricted { 3 } else { LAND_TRADE_RANGE };
         self.labels.clear();
         self.labels.resize(g.plot_count(), UNSEEN);

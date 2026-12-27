@@ -389,3 +389,79 @@ fn fog_retains_the_installed_rail_tier_for_path_cost_only() {
         assert_eq!(offer.dispatched.gold - offer.forecast.gold, 75);
     }
 }
+
+#[test]
+fn equal_foreign_offers_follow_observation_order_not_city_creation() {
+    let ids = stock_rules().1;
+    let (sim, (first, trader)) = scenario(MINOR, |w| {
+        found(w, A, 21);
+        let first = found(w, B, 3);
+        found(w, C, 12);
+        activate(w, 1);
+        spawn(w, C, ids.warrior, 20);
+        spawn(w, C, ids.warrior, 4);
+        (first, spawn(w, C, ids.trader, 12))
+    });
+    assert_eq!(
+        choose(&sim, &mut NpcDriver::new()),
+        Command::Unit(UnitOrder::EstablishTradeRoute {
+            trader,
+            destination: first
+        })
+    );
+}
+
+#[test]
+fn deferred_foreign_path_uses_saved_visible_terms_after_scout_leaves() {
+    let ids = stock_rules().1;
+    let (sim, (target, origin, trader)) = scenario(MINOR, |w| {
+        // The rightmost city has the earliest ID, but is the third new
+        // destination when all three are revealed together.
+        let target = found(w, B, 21);
+        let old = found(w, A, 7);
+        found(w, A, 2);
+        found(w, A, 17);
+        let origin = found(w, C, 12);
+        w.edit_city(old, |c| {
+            c.trading_posts.insert(C.index());
+        });
+        activate(w, 0);
+        spawn(w, C, ids.warrior, 6);
+        (target, origin, spawn(w, C, ids.trader, 12))
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    assert_eq!(counts(&ai), (1, 0));
+    let mut scout = UnitId::NONE;
+    let visible = edit(&sim, 1, |w| {
+        spawn(w, C, ids.warrior, 3);
+        spawn(w, C, ids.warrior, 16);
+        scout = spawn(w, C, ids.warrior, 22);
+    });
+    let _ = choose(&visible, &mut ai);
+    assert_eq!(counts(&ai), (3, 0));
+    let mut restored = NpcDriver::from_state(
+        serde_json::from_slice(&serde_json::to_vec(ai.state()).unwrap()).unwrap(),
+    );
+    let hidden = edit(&visible, 1, |w| {
+        w.remove_unit(scout);
+        w.player_mut(C).unwrap().set_trade_capacity(1);
+    });
+    let v = PlayerView::from_simulator(&hidden, C).unwrap();
+    assert!(v.foreign_market(origin, target).is_none());
+    assert!(v.trade_offer(origin, target, &[]).is_none());
+    let expected = Command::Unit(UnitOrder::EstablishTradeRoute {
+        trader,
+        destination: target,
+    });
+    // A concealed post changes the live market, but not the last quote.
+    let changed = edit(&hidden, 0, |w| {
+        w.edit_city(target, |c| {
+            c.trading_posts.insert(C.index());
+        })
+    });
+    assert_eq!(choose(&hidden, &mut ai), expected);
+    assert_eq!(choose(&changed, &mut restored), expected);
+    assert_eq!(counts(&ai), (4, 0));
+    assert_eq!(counts(&restored), (4, 0));
+}

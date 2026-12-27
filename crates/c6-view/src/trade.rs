@@ -24,6 +24,48 @@ impl PlayerView<'_> {
         trade::offer(self.rules, self.state, origin, destination, posts)
     }
 
+    /// Targets::Update observes districts and wonders in plot order.
+    /// Do not infer a foreign city's center from an outlying district.
+    pub fn first_visible_city_site(&self, city: CityId) -> Option<PlotId> {
+        let c = self.state.cities().get(city)?;
+        if c.owner != self.actor && !self.is_visible(c.plot) {
+            return None;
+        }
+        let b = self.state.board();
+        Some(
+            c.territory
+                .iter()
+                .copied()
+                .filter(|&p| {
+                    p < c.plot
+                        && self.is_visible(p)
+                        && (b.district(p).is_some() || b.wonder(p).is_some())
+                        && b.city_owner(p) == Some(city)
+                })
+                .min()
+                .unwrap_or(c.plot),
+        )
+    }
+
+    pub fn foreign_market(
+        &self,
+        origin: CityId,
+        destination: CityId,
+    ) -> Option<trade::ForeignMarket> {
+        if !self.player.cities.contains(&origin) {
+            return None;
+        }
+        trade::ForeignMarket::observe(self.rules, self.state, origin, destination)
+    }
+
+    pub fn foreign_offer(
+        &self,
+        market: &trade::ForeignMarket,
+        posts: &[PlotId],
+    ) -> Option<trade::Offer> {
+        market.offer(self.rules, self.state, self.actor, posts)
+    }
+
     pub fn observed_trading_post(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             self.is_visible(c.plot) && c.trading_posts.contains(self.actor.index())

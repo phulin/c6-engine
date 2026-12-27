@@ -31,6 +31,9 @@ struct Connections {
     city: CityId,
     paths: Vec<Quote>,
     failed: Vec<Center>,
+    /// A visible city may go back into fog before it gets a path check.
+    #[serde(default)]
+    markets: Vec<(Center, c6_sim::economy::trade::ForeignMarket)>,
 }
 
 impl Connections {
@@ -38,12 +41,32 @@ impl Connections {
         self.paths
             .retain(|offer| known.contains(&offer.destination));
         self.failed.retain(|center| known.contains(center));
+        // Potential yields are a public endpoint quote. Record those even
+        // for cities outside this turn's path-check budget, and only
+        // refresh them while the endpoint is visible.
+        self.markets
+            .retain(|(c, _)| known.contains(c) && !v.is_visible(c.plot));
+        self.markets.extend(known.iter().filter_map(|&c| {
+            (c.owner != v.actor() && v.is_visible(c.plot)).then(|| {
+                v.foreign_market(self.city, c.city)
+                    .map(|market| (c, market))
+            })?
+        }));
         let initial = self.paths.is_empty();
         let mut checked = 0;
         for &dest in known {
-            if dest.city == self.city || !v.is_visible(dest.plot) || self.failed.contains(&dest) {
+            if dest.city == self.city || !v.is_discovered(dest.plot) || self.failed.contains(&dest)
+            {
                 continue;
             }
+            let market = if dest.owner == v.actor() {
+                None
+            } else {
+                let Some((_, market)) = self.markets.iter().find(|(c, _)| *c == dest) else {
+                    continue;
+                };
+                Some(market)
+            };
             let existing = self.paths.iter_mut().find(|q| q.destination == dest);
             // AI/Trade/City::Update tests every destination if the city has
             // no known path. Only new candidates spend the two checks.
@@ -53,7 +76,11 @@ impl Connections {
                     continue;
                 }
             }
-            let Some(offer) = v.trade_offer(self.city, dest.city, posts) else {
+            let offer = match market {
+                Some(market) => v.foreign_offer(market, posts),
+                None => v.trade_offer(self.city, dest.city, posts),
+            };
+            let Some(offer) = offer else {
                 if existing.is_none() {
                     self.failed.push(dest)
                 }
@@ -99,11 +126,14 @@ impl Trade {
             owner: c.owner,
             plot: c.plot,
         });
-        let now: Vec<_> = own.chain(others).collect();
+        let mut now: Vec<_> = own.chain(others).collect();
+        now.sort_by_key(|c| v.first_visible_city_site(c.city).unwrap_or(c.plot));
         self.known.retain(|c| {
             now.contains(c)
                 || (c.owner != v.actor()
                     && !v.is_visible(c.plot)
+                    && v.remembered_plot(c.plot)
+                        .is_some_and(|m| m.owner() == Some(c.owner))
                     && !now.iter().any(|n| n.city == c.city))
         });
         for center in now {
@@ -133,6 +163,7 @@ impl Trade {
                     city,
                     paths: vec![],
                     failed: vec![],
+                    markets: vec![],
                 });
                 self.origins.len() - 1
             };
@@ -182,6 +213,7 @@ impl Trade {
             let mut offers: Vec<_> = self
                 .known
                 .iter()
+                .filter(|dest| dest.owner == v.actor() || !v.is_at_war(dest.owner))
                 .filter_map(|dest| city.paths.iter().find(|q| q.destination == *dest))
                 .collect();
             offers.sort_by_key(|q| std::cmp::Reverse(self.rank(v, q)));

@@ -437,13 +437,11 @@ impl Simulator {
             }
             Plan::EstablishTradeRoute(route) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                let actor = route.owner;
-                economy::trade::apply_establish_route(&self.rules, &mut world, route);
-                progression::boosts::on_route_started(
+                economy::trade::apply_establish_route(
                     &self.rules,
                     self.stock_ids,
                     &mut world,
-                    actor,
+                    route,
                 );
             }
         }
