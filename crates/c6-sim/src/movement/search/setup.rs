@@ -5,6 +5,7 @@ use super::*;
 pub(in crate::movement) struct Start {
     pub cursor: Unit,
     pub land_remaining: Option<Mp>,
+    pub landing_start: (bool, Mp),
     refill: Option<Refill>,
 }
 pub(super) struct Refill {
@@ -21,21 +22,30 @@ impl Start {
         mut cursor: Unit,
     ) -> Self {
         cursor.exit_cost = Mp::ZERO;
+        if cursor.escort.is_some() {
+            cursor.movement =
+                crate::movement::formation_allowance(r, state, &cursor, cursor.embarked);
+            cursor.movement_start = cursor.movement;
+        }
         let land_remaining = crate::movement::escorts::landing(r, state, &cursor)
             .map(|land| crate::movement::formation_moves(r, state, &land, land.embarked, true));
         Self {
             cursor,
             land_remaining,
+            landing_start: (true, Mp::ZERO),
             refill: None,
         }
     }
 
     pub(in crate::movement) fn new(r: &CompiledRules, state: &GameState, u: &Unit) -> Option<Self> {
         let cursor = crate::movement::formation_cursor(r, state, *u).ok()?;
-        let land_remaining = crate::movement::escorts::landing(r, state, u).map(|m| m.movement);
+        let land = crate::movement::escorts::landing(r, state, u);
         Some(Self {
             cursor,
-            land_remaining,
+            land_remaining: land.map(|m| m.movement),
+            landing_start: land.map_or((false, Mp::ZERO), |m| {
+                (!m.has_moved && m.movement == m.movement_start, m.exit_cost)
+            }),
             refill: None,
         })
     }
@@ -98,4 +108,49 @@ pub(in crate::movement) fn run<const SINGLE: bool>(
     limit: usize,
 ) -> bool {
     run_prepared::<SINGLE>(r, state, nav, s, u, view, target, limit, None)
+}
+
+impl Query<'_> {
+    #[inline]
+    pub(super) fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {
+        embarked || !SOLO && self.profile.naval_lead() && self.nav.embarked(p)
+    }
+    pub(super) fn refill<const SOLO: bool>(&self, a: Arrival) -> Mp {
+        self.allowance::<SOLO>(
+            a.plot,
+            self.water::<SOLO>(a.plot, a.embarked),
+            a.land_remaining.is_none(),
+        )
+    }
+    #[inline]
+    pub(super) fn allowance<const SOLO: bool>(
+        &self,
+        plot: PlotId,
+        water: bool,
+        detached: bool,
+    ) -> Mp {
+        if SOLO {
+            return self.profile.lead_allowance(self.nav.territory(plot), water);
+        }
+        let mut led = [false; crate::movement::profile::CAPACITY];
+        for &(index, source, radius) in &self.commanders {
+            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= radius);
+        }
+        if detached && let Some((land, i)) = self.landing.as_deref() {
+            let led = i.map(|k| led[k]);
+            return land.commanded(self.nav.territory(plot), water, led);
+        }
+        self.profile.commanded(self.nav.territory(plot), water, led)
+    }
+
+    // The attacker's own movement can outlast a slower escort or
+    // run out while another member is sharing movement.
+    pub(super) fn lead_refill(&self, at: Arrival) -> Mp {
+        let led = self.commanders.iter().any(|&(index, source, radius)| {
+            index == 0 && source.is_none_or(|p| self.geom.distance(p, at.plot) <= radius)
+        });
+        self.profile
+            .lead_allowance(self.nav.territory(at.plot), at.embarked)
+            .add_signed_whole(i32::from(led))
+    }
 }

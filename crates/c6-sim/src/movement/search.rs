@@ -23,6 +23,8 @@ pub struct Arrival {
     /// Zero is the current activation, one is the next activation.
     pub turn: u32,
     pub remaining: Mp,
+    /// Individual action budget of the queried unit, absent if it stayed behind.
+    pub unit_remaining: Option<Mp>,
     pub exit_cost: Mp,
     pub embarked: bool,
     pub tunnel: bool,
@@ -267,6 +269,7 @@ struct Query<'a> {
     max_mp: u32,
     min_edge: u32,
     fresh: bool,
+    landing_start: (bool, Mp),
     pack_tie: bool,
     attack_reach: bool,
 }
@@ -285,33 +288,6 @@ impl Query<'_> {
                         to.x != target.x && to.y != target.y
                     })
             })
-    }
-
-    #[inline]
-    fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {
-        embarked || !SOLO && self.profile.naval_lead() && self.nav.embarked(p)
-    }
-    fn refill<const SOLO: bool>(&self, a: Arrival) -> Mp {
-        self.allowance::<SOLO>(
-            a.plot,
-            self.water::<SOLO>(a.plot, a.embarked),
-            a.land_remaining.is_none(),
-        )
-    }
-    #[inline]
-    fn allowance<const SOLO: bool>(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
-        if SOLO {
-            return self.profile.lead_allowance(self.nav.territory(plot), water);
-        }
-        let mut led = [false; super::profile::CAPACITY];
-        for &(index, source, radius) in &self.commanders {
-            led[index] |= source.is_none_or(|p| self.geom.distance(p, plot) <= radius);
-        }
-        if detached && let Some((land, i)) = self.landing.as_deref() {
-            let led = i.map(|k| led[k]);
-            return land.commanded(self.nav.territory(plot), water, led);
-        }
-        self.profile.commanded(self.nav.territory(plot), water, led)
     }
 
     #[inline]
@@ -472,8 +448,15 @@ impl Query<'_> {
         }) else {
             return;
         };
-        let full = initial && self.fresh;
-        let cost = step.cost + a.exit_cost;
+        // The first landing detaches ships before charging the edge.
+        // A newly joined ship may already have moved or owe an exit cost.
+        let (fresh, exit) = if split && initial {
+            self.landing_start
+        } else {
+            (self.fresh, a.exit_cost)
+        };
+        let full = initial && fresh;
+        let cost = step.cost + exit;
         let available = if split {
             a.land_remaining.unwrap()
         } else {
@@ -508,6 +491,23 @@ impl Query<'_> {
                 plot: to,
                 turn,
                 remaining,
+                unit_remaining: if SOLO {
+                    Some(remaining)
+                } else if split && self.profile.naval_lead() {
+                    None
+                } else {
+                    a.unit_remaining.map(|balance| {
+                        if step.triggers_zoc {
+                            return Mp::ZERO;
+                        }
+                        let pool = if turn == a.turn {
+                            balance
+                        } else {
+                            self.lead_refill(a)
+                        };
+                        pool - cost
+                    })
+                },
                 exit_cost,
                 embarked: step.next_embarked,
                 tunnel,
@@ -530,8 +530,8 @@ impl Query<'_> {
         };
         if now {
             let next = arrive(a.turn, available, cost);
-            // A forced stop or a last-MP arrival cannot fire or continue.
-            if SINGLE && self.attack_reach && next.remaining.is_zero() {
+            // A last formation MP can still leave the attacker ready.
+            if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {
                 return;
             }
             if can_stop || next.remaining > next.exit_cost {
@@ -790,11 +790,13 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         attack_reach,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
+        landing_start: prepared.landing_start,
     };
     let origin = Arrival {
         plot: start,
         turn: 0,
         remaining,
+        unit_remaining: Some(u.movement),
         exit_cost: cursor.exit_cost,
         embarked: u.embarked,
         tunnel: false,
@@ -932,7 +934,8 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
         if q.avoid_hostile && nav.territory(a.plot) == 2 {
             continue;
         }
-        if SINGLE && q.attack_reach && a.remaining <= Mp::from_q8(q.min_edge) + a.exit_cost {
+        if SINGLE && q.attack_reach && SOLO && a.remaining <= Mp::from_q8(q.min_edge) + a.exit_cost
+        {
             continue;
         }
         if expanded >= limit {

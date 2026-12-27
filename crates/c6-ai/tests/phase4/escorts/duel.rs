@@ -1,0 +1,343 @@
+//! Directed landings on an open shore of the README Duel.
+use super::*;
+use c6_core::{Direction, MovementPoints as Mp};
+use c6_rules::{Domain, Feature, Leader};
+
+#[derive(Clone, Copy)]
+struct Shore {
+    sea: PlotId,
+    beach: PlotId,
+    inland: PlotId,
+    bay: PlotId,
+}
+
+fn shore(s: &GameState) -> Shore {
+    let b = s.board();
+    let g = b.geometry();
+    let free = |p: PlotId| {
+        b.landmark(p).is_none()
+            && b.improvement(p).is_none()
+            && !s.units().iter().any(|(_, u)| g.distance(p, u.plot) < 3)
+    };
+    let water = |p| b.terrain(p) == Terrain::Coast && b.is_navigable_water(p) && free(p);
+    for i in 0..b.plot_count() {
+        let beach = PlotId::new(i as u32);
+        if !b.is_passable_land(beach)
+            || b.is_hills(beach)
+            || b.feature(beach) != Feature::None
+            || !free(beach)
+        {
+            continue;
+        }
+        for d in Direction::ALL {
+            let Some(sea) = g.neighbor(beach, d).filter(|&p| water(p)) else {
+                continue;
+            };
+            if b.has_cliff_edge(beach, d) {
+                continue;
+            }
+            let Some(inland) = g
+                .neighbor(beach, d.opposite())
+                .filter(|&p| b.is_passable_land(p) && free(p))
+            else {
+                continue;
+            };
+            if let Some(bay) = g
+                .in_radius(beach, 1)
+                .skip(1)
+                .map(|(p, _)| p)
+                .find(|&p| p != sea && water(p))
+            {
+                return Shore {
+                    beach,
+                    sea,
+                    inland,
+                    bay,
+                };
+            }
+        }
+    }
+    panic!("open coast")
+}
+
+fn duel<T>(setup: impl FnOnce(&mut WorldMut<'_>, Shore) -> T) -> (Simulator, Shore, T) {
+    let (r, i) = stock_rules();
+    let mut s = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let shore = shore(&s);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(A, B);
+    w.set_war(A, B, true);
+    w.player_mut(A).unwrap().insert_tech(i.shipbuilding);
+    let data = setup(&mut w, shore);
+    let mut rt = SimRuntime::rebuild(w.state());
+    c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
+    (
+        Simulator::from_snapshot(s).with_runtime_verification(true),
+        shore,
+        data,
+    )
+}
+fn view(sim: &Simulator) -> PlayerView<'_> {
+    PlayerView::from_simulator(sim, A).unwrap()
+}
+fn step(sim: &mut Simulator, unit: UnitId, to: PlotId) {
+    let cmd = Command::Movement(MovementOrder::MoveUnit { unit, to });
+    assert!(view(sim).can_step(unit, to));
+    sim.validate(A, &cmd).unwrap();
+    sim.execute(A, cmd).unwrap();
+    let bytes = bincode::serialize(sim.state()).unwrap();
+    *sim = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
+        .with_runtime_verification(true);
+    sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+}
+
+#[test]
+fn reverse_forecasts_use_arrival_defense_and_retaliation_in_both_directions() {
+    let (r, i) = stock_rules();
+    for landing in [false, true] {
+        let (mut sim, p, (warrior, enemy)) = duel(|w, p| {
+            let settler = spawn_at(w, B, i.settler, p.inland);
+            let city =
+                lifecycle::apply_found_city(r, i, w, B, settler, p.inland, "Chang'an".into());
+            w.edit_city(city, |c| {
+                c.outer_hp = 100;
+                c.outer_max_hp = 100;
+            });
+            w.player_mut(B).unwrap().set_highest_ranged_strength(35);
+            let warrior = spawn_at(w, A, i.warrior, if landing { p.sea } else { p.beach });
+            w.edit_unit(warrior, |u| u.embarked = landing);
+            let enemy = spawn_at(w, B, i.galley, p.bay);
+            (warrior, enemy)
+        });
+        let to = if landing { p.beach } else { p.sea };
+        let v = view(&sim);
+        let counter = v.forecast_return_at(warrior, enemy, to).unwrap();
+        let strike = v.projected_site_return_at(warrior, p.inland, to).unwrap();
+        assert_eq!(counter.attacker_damage > 0, landing);
+        assert_ne!(
+            counter.defender_strength,
+            v.forecast_return(warrior, enemy).unwrap().defender_strength
+        );
+        assert_ne!(
+            strike.defender_strength,
+            v.projected_site_return(warrior, p.inland)
+                .unwrap()
+                .defender_strength
+        );
+        step(&mut sim, warrior, to);
+        let v = view(&sim);
+        assert_eq!(v.own_unit(warrior).unwrap().embarked, !landing);
+        assert_eq!(v.forecast_return(warrior, enemy), Some(counter));
+        assert_eq!(v.projected_site_return(warrior, p.inland), Some(strike));
+    }
+}
+
+#[test]
+fn land_members_keep_their_minimum_step_when_a_partly_spent_ship_detaches() {
+    let i = stock_rules().1;
+    let (mut sim, p, (ship, guard)) = duel(|w, p| {
+        let ship = spawn_at(w, A, i.galley, p.sea);
+        let guard = spawn_at(w, A, i.warrior, p.sea);
+        w.edit_unit(ship, |u| {
+            u.movement = Mp::ONE;
+            u.has_moved = true;
+        });
+        w.edit_unit(guard, |u| u.embarked = true);
+        w.link_escort(ship, guard);
+        (ship, guard)
+    });
+    for id in [ship, guard] {
+        let mut q = view(&sim).spatial_queries();
+        let at = q.route(id, p.beach).unwrap()[0];
+        assert_eq!(
+            (at.plot, at.turn, at.remaining, at.unit_remaining),
+            (p.beach, 0, Mp::ZERO, (id == guard).then_some(Mp::ZERO))
+        );
+        assert!(q.reach(id, 1).contains(&at));
+    }
+    step(&mut sim, ship, p.beach);
+    assert_group(&sim, &[guard]);
+    assert_group(&sim, &[ship]);
+    assert_eq!(view(&sim).own_unit(ship).unwrap().plot, p.sea);
+    assert_eq!(view(&sim).own_unit(guard).unwrap().plot, p.beach);
+}
+
+#[test]
+fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
+    let (r, i) = stock_rules();
+    for canal in [false, true] {
+        let (mut sim, p, units) = duel(|w, p| {
+            let site = if canal { p.inland } else { p.beach };
+            let settler = spawn_at(w, A, i.settler, site);
+            let city = lifecycle::apply_found_city(r, i, w, A, settler, site, "Rome".into());
+            if canal {
+                let kind = r
+                    .districts
+                    .iter()
+                    .find(|d| d.role == c6_rules::DistrictRole::Canal)
+                    .unwrap()
+                    .kind;
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    w,
+                    &rt,
+                    city,
+                    c6_state::ProductionItem::District {
+                        kind,
+                        plot: p.beach,
+                    },
+                );
+            }
+            let ship = spawn_at(w, A, i.galley, p.sea);
+            let guard = spawn_at(w, A, i.warrior, p.sea);
+            w.edit_unit(guard, |u| u.embarked = true);
+            w.link_escort(ship, guard);
+            spawn_at(w, B, i.galley, p.bay);
+            [ship, guard]
+        });
+        for id in units {
+            let plan =
+                c6_sim::movement::prepare_step(r, sim.state(), sim.runtime(), A, id, p.beach)
+                    .unwrap();
+            assert!(plan.triggers_zoc);
+            let mut q = view(&sim).spatial_queries();
+            let at = q.route(id, p.beach).unwrap()[0];
+            assert!(at.remaining.is_zero() && !at.embarked);
+            assert!(q.reach(id, 1).contains(&at));
+        }
+        step(&mut sim, units[1], p.beach);
+        assert_group(&sim, &units);
+        for id in units {
+            let u = view(&sim).own_unit(id).unwrap();
+            assert_eq!((u.plot, u.embarked, u.movement), (p.beach, false, Mp::ZERO));
+            assert!(view(&sim).spatial_queries().in_enemy_zone_of_control(id));
+        }
+    }
+}
+
+#[test]
+fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from_land() {
+    let (r, i) = stock_rules();
+    let naval = r
+        .units
+        .iter()
+        .find(|d| {
+            d.domain == Domain::Sea && d.supports_attack_mode(AttackMode::Ranged) && d.range >= 2
+        })
+        .unwrap()
+        .kind;
+    let (mut sim, p, (archer, ship)) = duel(|w, p| {
+        let ship = spawn_at(w, A, naval, p.sea);
+        let archer = spawn_at(w, A, i.archer, p.sea);
+        let builder = spawn_at(w, A, i.builder, p.sea);
+        for (id, moves) in [(archer, 4), (builder, 3)] {
+            w.edit_unit(id, |u| {
+                u.embarked = true;
+                u.movement = Mp::from_whole(moves);
+                u.movement_start = u.movement;
+            });
+            w.link_escort(ship, id);
+        }
+        spawn_at(w, B, i.archer, p.inland);
+        (archer, ship)
+    });
+    let mode = AttackMode::Ranged;
+    let mut q = view(&sim).spatial_queries();
+    assert!(!q.attack_origins(ship, mode, p.inland, 2).contains(&p.beach));
+    let at = q.route(archer, p.beach).unwrap()[0];
+    assert_eq!((at.remaining, at.unit_remaining), (Mp::ZERO, Some(Mp::ONE)));
+    assert!(
+        q.attack_origins(archer, mode, p.inland, 1)
+            .contains(&p.beach)
+    );
+    let cmd = Command::Combat(CombatOrder::Attack {
+        attacker: archer,
+        mode,
+        plot: p.inland,
+    });
+    assert!(sim.validate(A, &cmd).is_err());
+    step(&mut sim, archer, p.beach);
+    assert!(view(&sim).can_attack(archer, mode, p.inland));
+    assert_eq!(view(&sim).own_unit(archer).unwrap().movement, Mp::ONE);
+    sim.validate(A, &cmd).unwrap();
+    sim.execute(A, cmd).unwrap();
+}
+
+#[test]
+fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
+    let i = stock_rules().1;
+    for balance in [3, 4] {
+        let (mut sim, p, archer) = duel(|w, p| {
+            let archer = spawn_at(w, A, i.archer, p.sea);
+            let builder = spawn_at(w, A, i.builder, p.sea);
+            for (id, moves) in [(archer, balance), (builder, 3)] {
+                w.edit_unit(id, |u| {
+                    u.embarked = true;
+                    u.movement = Mp::from_whole(moves);
+                    u.movement_start = u.movement;
+                });
+            }
+            w.link_escort(archer, builder);
+            spawn_at(w, B, i.archer, p.inland);
+            archer
+        });
+        let qin = PlayerView::from_simulator(&sim, B).unwrap();
+        let mut q = qin.spatial_queries();
+        assert_eq!(q.danger()[p.inland.index()], u16::from(balance > 3));
+        assert_eq!(q.next_turn_danger()[p.inland.index()], 0);
+        step(&mut sim, archer, p.beach);
+        assert_eq!(
+            view(&sim).can_attack(archer, AttackMode::Ranged, p.inland),
+            balance > 3
+        );
+    }
+}
+
+#[test]
+fn admiral_leaves_a_mixed_escort_at_the_center_and_cannot_transfer_back_from_a_harbor() {
+    let (r, i) = stock_rules();
+    let (mut sim, p, (admiral, guard, ship)) = duel(|w, p| {
+        let settler = spawn_at(w, A, i.settler, p.beach);
+        let city = lifecycle::apply_found_city(r, i, w, A, settler, p.beach, "Rome".into());
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            w,
+            &rt,
+            city,
+            c6_state::ProductionItem::District {
+                kind: i.harbor,
+                plot: p.sea,
+            },
+        );
+        let ship = spawn_at(w, A, i.galley, p.beach);
+        let guard = spawn_at(w, A, i.warrior, p.beach);
+        let admiral = spawn_at(w, A, i.great_admiral, p.beach);
+        w.link_escort(ship, guard);
+        w.link_escort(ship, admiral);
+        w.edit_unit(guard, |u| u.movement = Mp::ZERO);
+        (admiral, guard, ship)
+    });
+    let transfer = |to| Command::Movement(MovementOrder::TransferToCity { unit: admiral, to });
+    assert!(
+        view(&sim)
+            .iter_transfer_destinations(admiral)
+            .any(|p2| p2 == p.sea)
+    );
+    assert!(sim.validate(A, &transfer(p.bay)).is_err());
+    sim.execute(A, transfer(p.sea)).unwrap();
+    assert_group(&sim, &[ship, guard]);
+    assert_group(&sim, &[admiral]);
+    let mut s = sim.snapshot();
+    s.world_mut(&mut DeltaLog::new())
+        .edit_unit(admiral, |u| u.movement = u.movement_start);
+    let sim = Simulator::from_snapshot(s);
+    assert!(sim.validate(A, &transfer(p.beach)).is_err());
+    assert_eq!(view(&sim).iter_transfer_destinations(admiral).count(), 0);
+}

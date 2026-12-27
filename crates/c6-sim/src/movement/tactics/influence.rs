@@ -44,7 +44,7 @@ impl SpatialQueries<'_> {
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
-            u.movement = super::super::formation_allowance(r, s, unit, u.embarked);
+            u.movement = super::super::allowance(r, s, unit, u.plot, u.embarked);
             u.movement_start = u.movement;
             let mobile = d.domain != Domain::Air && self.threat_origins(&u, true);
             let raid =
@@ -95,8 +95,11 @@ impl SpatialQueries<'_> {
             project(plot, u.embarked, true);
             if mobile {
                 for a in &self.scratch.paths.results {
-                    if a.can_stop && (range == 0 || !a.remaining.is_zero()) {
-                        project(a.plot, a.embarked, !a.remaining.is_zero())
+                    if a.can_stop
+                        && let Some(mp) = a.unit_remaining
+                        && (range == 0 || !mp.is_zero())
+                    {
+                        project(a.plot, a.embarked, !mp.is_zero())
                     }
                 }
             }

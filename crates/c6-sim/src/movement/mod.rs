@@ -271,7 +271,16 @@ fn group_zoc(
     {
         return false;
     }
-    let domain = if next_embarked {
+    // A mixed formation retains its naval domain in a coastal city
+    // or canal, regardless of which member received the order.
+    let domain = if next_embarked
+        || (!parked
+            && u.escort.is_some()
+            && state
+                .escort_group(unit_id)
+                .others(unit_id)
+                .any(|id| rules.unit(state.units().get(id).unwrap().kind).domain == Domain::Sea))
+    {
         Domain::Sea
     } else {
         def.domain
@@ -713,6 +722,24 @@ pub fn has_friendly_formation_conflict(
                 u.owner == owner && rules.unit(u.kind).stack_bit() == def.stack_bit()
             })
     })
+}
+
+/// Use the observer's remembered bridge and terrain for proposed placements.
+pub(crate) fn projected_embarked(
+    r: &CompiledRules,
+    s: &GameState,
+    viewer: PlayerId,
+    u: &c6_state::Unit,
+    to: PlotId,
+) -> bool {
+    if u.plot == to {
+        return u.embarked;
+    }
+    r.unit(u.kind).domain == Domain::Land
+        && s.players().get(viewer).is_some_and(|p| {
+            let tile = navigation::observed_tile(r, s, p, to);
+            tile.water() && !tile.land()
+        })
 }
 
 /// Test the attack edge independently of occupancy. The defender itself

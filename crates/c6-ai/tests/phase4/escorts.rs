@@ -701,3 +701,6 @@ fn promotion_requires_no_queued_movement_operation() {
         .is_err()
     );
 }
+
+#[path = "escorts/duel.rs"]
+mod duel;

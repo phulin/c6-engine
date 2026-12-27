@@ -178,6 +178,21 @@ pub(super) enum StrengthRole {
     MissileDefense,
 }
 
+impl StrengthRole {
+    pub(super) fn defender_embarked(
+        self,
+        r: &CompiledRules,
+        s: &GameState,
+        u: &Unit,
+        plot: PlotId,
+    ) -> bool {
+        match self {
+            Self::Projected(viewer) => crate::movement::projected_embarked(r, s, viewer, u, plot),
+            _ => u.embarked,
+        }
+    }
+}
+
 // Player effects enter the proposed combat exactly once per side.
 // They do not affect the underlying district or garrison rating.
 pub(super) fn player_strength(r: &CompiledRules, s: &GameState, owner: c6_core::PlayerId) -> i32 {
@@ -209,6 +224,11 @@ pub(super) fn unit_strength_q8(
     };
     let def = rules.unit(unit.kind);
 
+    let embarked = if attacking {
+        unit.embarked
+    } else {
+        role.defender_embarked(rules, state, unit, defender_plot)
+    };
     let (role, observer) = match role {
         StrengthRole::Projected(id) => (StrengthRole::Primary, Some(id)),
         other => (other, None),
@@ -293,7 +313,7 @@ pub(super) fn unit_strength_q8(
         }
     } else if anti_air {
         air::anti_air_strength(rules, state, unit)
-    } else if unit.embarked
+    } else if embarked
         && !def.flags.fights_embarked
         && def.formation != c6_rules::FormationClass::Support
     {
@@ -498,7 +518,7 @@ pub(super) fn unit_strength_q8(
             return (total * 256 + fractional).max(256);
         }
         // Defending terrain, feature, fort, fortification, and river crossing.
-        if !unit.embarked && def.domain == Domain::Land {
+        if !embarked && def.domain == Domain::Land {
             total += defense_at(rules, state, defender_plot, observer);
             total += i32::from(turns.min(Unit::MAX_FORTIFY_TURNS)) * 3;
         }

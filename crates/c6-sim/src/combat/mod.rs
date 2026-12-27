@@ -393,7 +393,7 @@ fn simulate(
 }
 
 /// Reverse tactical exchange at an observed prospective firing position.
-/// Only the combat location changes. Neither member actually moves.
+/// Use arrival fortification and embarkation without changing either unit.
 pub fn forecast_counter(
     rules: &CompiledRules,
     state: &GameState,
@@ -441,7 +441,8 @@ fn simulate_units(
     let def_def = rules.unit(defender.kind);
     // A civilian capture has no damage exchange. A support target has
     // zero base strength, so only its retaliation draws a combat roll.
-    let retaliates = !defender.embarked || def_def.flags.fights_embarked;
+    let retaliates = !role.defender_embarked(rules, state, defender, plan.target_plot)
+        || def_def.flags.fights_embarked;
     if plan.priority || !def_def.is_combat() && plan.mode != AttackMode::Theological {
         if !plan.priority && def_def.formation == c6_rules::FormationClass::Support && retaliates {
             roll();

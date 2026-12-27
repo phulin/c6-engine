@@ -759,7 +759,9 @@ impl Navigation {
         embarked: bool,
     ) -> bool {
         let i = to.index();
-        let sea = embarked || profile.lead.domain == Domain::Sea;
+        let sea = embarked
+            || profile.lead.domain == Domain::Sea
+            || profile.partners().any(|m| m.domain == Domain::Sea);
         profile.zoc
             && if profile.lead.stack & c6_rules::UnitDef::PRIMARY == 0 {
                 self.site_zoc.contains(i)

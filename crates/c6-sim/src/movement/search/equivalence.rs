@@ -68,11 +68,13 @@ fn solo_and_group_loops_agree_on_every_label() {
                     fresh: mp == profile.maximum().q8(),
                     pack_tie: mp <= u16::MAX as u32,
                     attack_reach: false,
+                    landing_start: (false, Mp::ZERO),
                 };
                 let origin = Arrival {
                     plot: u.plot,
                     turn: 0,
                     remaining,
+                    unit_remaining: Some(remaining),
                     exit_cost: Mp::from_q8(if mp == 512 { 32 } else { 0 }),
                     embarked: u.embarked,
                     tunnel: false,

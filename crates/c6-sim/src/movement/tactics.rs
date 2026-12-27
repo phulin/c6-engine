@@ -217,12 +217,11 @@ impl<'a> SpatialQueries<'a> {
             return false;
         }
         self.search(u, None, Some(1))
-            && self
-                .scratch
-                .paths
-                .results
-                .iter()
-                .any(|a| a.can_stop && !a.remaining.is_zero() && g.distance(a.plot, goal) == radius)
+            && self.scratch.paths.results.iter().any(|a| {
+                a.can_stop
+                    && a.unit_remaining.is_some_and(|mp| !mp.is_zero())
+                    && g.distance(a.plot, goal) == radius
+            })
     }
 
     /// Query the verified milestone using this observer's own movement batch.
@@ -515,7 +514,7 @@ impl<'a> SpatialQueries<'a> {
             preview.has_moved = true;
             if let Some(a) = self.scratch.paths.arrival(plot) {
                 preview.embarked = a.embarked;
-                preview.movement = a.remaining;
+                preview.movement = a.unit_remaining?;
                 turn = a.turn;
             } else if swaps {
                 let Some(other) = self.runtime.units_at(plot).find(|&other| {
@@ -544,7 +543,7 @@ impl<'a> SpatialQueries<'a> {
                     };
                 } else if let Some(a) = self.scratch.paths.transit(plot) {
                     preview.embarked = a.embarked;
-                    preview.movement = a.remaining;
+                    preview.movement = a.unit_remaining?;
                     turn = a.turn;
                 } else {
                     return None;
@@ -617,8 +616,13 @@ impl<'a> SpatialQueries<'a> {
                 self.scratch.origins.push(plot);
             } else if turns == 2 && turn == 0 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
-                preview.movement =
-                    super::formation_allowance(self.rules, self.state, &preview, preview.embarked);
+                preview.movement = super::allowance(
+                    self.rules,
+                    self.state,
+                    &preview,
+                    preview.plot,
+                    preview.embarked,
+                );
                 preview.has_moved = false;
                 if ready(&preview) {
                     self.scratch.positions.push(AttackPosition {
@@ -765,81 +769,91 @@ impl<'a> SpatialQueries<'a> {
                 preview.movement_start = preview.movement;
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
             }
+            let formation_mp = preview.movement;
+            if next && preview.escort.is_some() {
+                preview.movement = super::allowance(self.rules, self.state, u, u.plot, u.embarked);
+            }
             let u = &preview;
-            let Some(mode) = [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
+            source += 1;
+            // Dual-weapon units contribute once to the union of their arcs.
+            for mode in [AttackMode::Melee, AttackMode::Ranged, AttackMode::Bombard]
                 .into_iter()
-                .find(|&mode| {
+                .filter(|&mode| {
                     combat::check_attack_readiness(self.rules, self.state, u, mode).is_ok()
                 })
-            else {
-                continue;
-            };
-            let range = combat::attack_range(self.rules, self.state, u, mode);
-            let mut moved = *u;
-            moved.has_moved = true;
-            let can_move = self.rules.unit(u.kind).domain != Domain::Air
-                && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok();
-            if !relevant(
-                &self.scratch,
-                u.plot,
-                range,
-                if can_move { u.movement.q8() } else { 0 },
-            ) {
-                continue;
-            }
-            let mobile = can_move && self.threat_origins(u, next);
-            source += 1;
-            let through = crate::visibility::through_features(self.rules, self.state, u);
-            let melee = if mode == AttackMode::Melee {
-                let Ok(member) = super::profile::Member::resolve(self.rules, self.state, u) else {
+            {
+                let range = combat::attack_range(self.rules, self.state, u, mode);
+                let mut moved = *u;
+                moved.has_moved = true;
+                let can_move = self.rules.unit(u.kind).domain != Domain::Air
+                    && combat::check_attack_readiness(self.rules, self.state, &moved, mode).is_ok();
+                if !relevant(
+                    &self.scratch,
+                    u.plot,
+                    range,
+                    if can_move {
+                        u.movement.max(formation_mp).q8()
+                    } else {
+                        0
+                    },
+                ) {
                     continue;
+                }
+                let mobile = can_move && self.threat_origins(u, next);
+                let through = crate::visibility::through_features(self.rules, self.state, u);
+                let melee = if mode == AttackMode::Melee {
+                    let Ok(member) = super::profile::Member::resolve(self.rules, self.state, u)
+                    else {
+                        continue;
+                    };
+                    Some(member)
+                } else {
+                    None
                 };
-                Some(member)
-            } else {
-                None
-            };
-            let mut scatter = |origin: PlotId, embarked: bool| {
-                let mut hit = |i: usize| {
-                    if self.scratch.attackers[i] != source {
-                        self.scratch.attackers[i] = source;
-                        self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
-                    }
-                };
-                if let Some(member) = melee {
-                    let tile = |p| {
-                        if mobile {
-                            self.scratch.nav.tile(p)
-                        } else {
-                            super::navigation::observed_tile(self.rules, self.state, player, p)
+                let mut scatter = |origin: PlotId, embarked: bool| {
+                    let mut hit = |i: usize| {
+                        if self.scratch.attackers[i] != source {
+                            self.scratch.attackers[i] = source;
+                            self.scratch.danger[i] = self.scratch.danger[i].saturating_add(1);
                         }
                     };
-                    let from = tile(origin);
-                    for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
-                        if p.is_some()
-                            && player.discovered.contains(p.index())
-                            && member.can_attack(from, tile(p), dir, embarked)
-                        {
-                            hit(p.index());
+                    if let Some(member) = melee {
+                        let tile = |p| {
+                            if mobile {
+                                self.scratch.nav.tile(p)
+                            } else {
+                                super::navigation::observed_tile(self.rules, self.state, player, p)
+                            }
+                        };
+                        let from = tile(origin);
+                        for (dir, p) in g.neighbors_raw(origin).into_iter().enumerate() {
+                            if p.is_some()
+                                && player.discovered.contains(p.index())
+                                && member.can_attack(from, tile(p), dir, embarked)
+                            {
+                                hit(p.index());
+                            }
                         }
-                    }
-                } else if self.rules.unit(u.kind).domain == Domain::Air || (!embarked && range > 2)
-                {
-                    for (p, _) in g.in_radius(origin, range).skip(1) {
-                        if player.discovered.contains(p.index()) {
-                            hit(p.index());
+                    } else if embarked && !self.rules.unit(u.kind).flags.fights_embarked {
+                        return;
+                    } else if self.rules.unit(u.kind).domain == Domain::Air || range > 2 {
+                        for (p, _) in g.in_radius(origin, range).skip(1) {
+                            if player.discovered.contains(p.index()) {
+                                hit(p.index());
+                            }
                         }
+                    } else {
+                        crate::visibility::fire_arc(
+                            self.rules, self.state, player, origin, range, through, hit,
+                        );
                     }
-                } else if !embarked {
-                    crate::visibility::fire_arc(
-                        self.rules, self.state, player, origin, range, through, hit,
-                    );
-                }
-            };
-            scatter(u.plot, u.embarked);
-            if mobile {
-                for a in &self.scratch.paths.results {
-                    if a.can_stop && a.remaining > MovementPoints::ZERO {
-                        scatter(a.plot, a.embarked);
+                };
+                scatter(u.plot, u.embarked);
+                if mobile {
+                    for a in &self.scratch.paths.results {
+                        if a.can_stop && a.unit_remaining.is_some_and(|m| !m.is_zero()) {
+                            scatter(a.plot, a.embarked);
+                        }
                     }
                 }
             }
