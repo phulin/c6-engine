@@ -66,14 +66,17 @@ fn petra_bonuses_stay_within_host_territory_and_exclude_floodplains() {
         let city = found(w, A, 3);
         found(w, A, 9);
         found(w, B, 15);
-        for x in [2, 3, 4, 10] {
+        for x in [2, 3, 4, 9, 10] {
             w.set_terrain(plot(x), Terrain::Desert, false);
         }
         w.set_feature(plot(4), c6_rules::Feature::Floodplains);
         build(w, city, "petra", 2);
     });
     let y = |x| economy::plot_yields(sim.rules(), sim.state(), plot(x), Some(A));
-    assert_eq!(y(3) - y(10), c6_core::Yields::whole(2, 1, 2, 0, 0, 0));
+    // Compare desert centers so the minimum yield cancels before Petra's bonus.
+    assert_eq!(y(9), c6_core::Yields::whole(2, 1, 0, 0, 0, 0));
+    assert_eq!(y(3) - y(9), c6_core::Yields::whole(2, 1, 2, 0, 0, 0));
+    assert_eq!(y(10), c6_core::Yields::ZERO);
     assert_eq!(y(4).gold, y(10).gold);
 }
 
