@@ -42,7 +42,7 @@ pub(crate) struct Navigation {
     sea_zoc: BitSet,
     site_zoc: BitSet,
     // A religious source controls units of another faith even at peace.
-    religious_zoc: Vec<(PlotId, Option<c6_core::ReligionId>)>,
+    religious_zoc: Vec<(PlotId, PlotId, Option<c6_core::ReligionId>)>,
     land: Components,
     sea: Components,
     pending: Vec<PlotId>,
@@ -363,6 +363,10 @@ impl Navigation {
             {
                 return;
             }
+            if !religious {
+                self.occupants[i].land_controller |= def.domain == Domain::Land;
+                self.occupants[i].sea_controller |= def.domain == Domain::Sea;
+            }
             let z = match def.domain {
                 Domain::Sea => &mut self.sea_zoc,
                 Domain::Land => &mut self.land_zoc,
@@ -376,7 +380,7 @@ impl Navigation {
                     )
                 {
                     if religious {
-                        self.religious_zoc.push((n, u.religion));
+                        self.religious_zoc.push((n, u.plot, u.religion));
                     } else {
                         z.insert(n.index());
                     }
@@ -749,6 +753,66 @@ impl Navigation {
         Some(step)
     }
 
+    pub(super) fn owner(&self, p: PlotId) -> Option<PlayerId> {
+        self.sites[p.index()].owner
+    }
+
+    /// IsInEnemyZOC checks damaging improvements first. After that,
+    /// a controller on the requested destination cancels the entire
+    /// slowdown even when another enemy also controls this approach.
+    pub(super) fn destination_exempts(
+        &self,
+        geom: &HexGeometry,
+        profile: &UnitMoveProfile,
+        to: PlotId,
+        embarked: bool,
+        goal: PlotId,
+    ) -> bool {
+        if self.conflict(profile, to) {
+            return false;
+        }
+        let Some(dir) = geom.direction_between(to, goal) else {
+            return false;
+        };
+        let hostile = |site: Site| site.owner.is_some_and(|id| self.war.contains(id.index()));
+        let here = self.sites[to.index()];
+        if self.site_zoc.contains(to.index())
+            && (here.tile && hostile(here)
+                || geom
+                    .neighbors_raw(to)
+                    .into_iter()
+                    .filter(|p| p.is_some())
+                    .any(|p| {
+                        let site = self.sites[p.index()];
+                        site.adjacent_damage && hostile(site)
+                    }))
+        {
+            return false;
+        }
+        if self.guarded(goal.index()) == Some(true) {
+            return true;
+        }
+        if !zoc::crosses(self.tile(goal).city(), self.tile(to).river(dir as usize)) {
+            return false;
+        }
+        let sea = embarked
+            || profile.lead.domain == Domain::Sea
+            || profile.partners().any(|m| m.domain == Domain::Sea);
+        let source = self.occupants[goal.index()];
+        if profile.lead.stack & c6_rules::UnitDef::PRIMARY != 0 {
+            if sea {
+                source.sea_controller
+            } else {
+                source.land_controller
+            }
+        } else {
+            !sea && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+                && self.religious_zoc.iter().any(|&(p, src, faith)| {
+                    p == to && src == goal && faith != profile.lead.religion
+                })
+        }
+    }
+
     #[inline]
     pub(super) fn in_control_zone(
         &self,
@@ -768,7 +832,7 @@ impl Navigation {
                         && self
                             .religious_zoc
                             .iter()
-                            .any(|&(p, faith)| p == to && faith != profile.lead.religion))
+                            .any(|&(p, _, faith)| p == to && faith != profile.lead.religion))
             } else if sea {
                 self.sea_zoc.contains(i)
             } else {

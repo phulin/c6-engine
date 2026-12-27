@@ -294,5 +294,7 @@ mod attack_move;
 
 #[path = "orders/conquest.rs"]
 mod conquest;
+#[path = "orders/destination.rs"]
+mod destination;
 #[path = "orders/turn_review.rs"]
 mod turn_review;

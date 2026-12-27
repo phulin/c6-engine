@@ -626,7 +626,7 @@ impl<'a> SpatialQueries<'a> {
                     if parked {
                         combat::Approach::Landed
                     } else {
-                        combat::Approach::Formation
+                        combat::Approach::Projected
                     },
                 )
                 .is_ok()
@@ -640,12 +640,13 @@ impl<'a> SpatialQueries<'a> {
                 self.scratch.origins.push(plot);
             } else if turns == 2 && turn == 0 {
                 preview.attacks_remaining = combat::attacks_per_turn(self.rules, self.state, u);
-                preview.movement = super::allowance(
+                preview.movement = super::allowance_in(
                     self.rules,
                     self.state,
                     &preview,
                     preview.plot,
                     preview.embarked,
+                    NavView::Observed(self.actor),
                 );
                 preview.has_moved = false;
                 if ready(&preview) {

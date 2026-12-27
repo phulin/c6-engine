@@ -178,7 +178,24 @@ impl<'a> SpatialQueries<'a> {
         {
             return None;
         }
-        self.route_with_policy(unit, Target::Attack(goal))
+        self.route_with_policy(unit, Target::Attack(goal, Some(self.runtime)))
+    }
+
+    /// Planning::CanReach includes visible occupied targets under
+    /// ALLOW_ATTACK placement, before deciding which weapon to use.
+    pub fn can_reach_defender(&mut self, unit: UnitId, goal: PlotId, turns: u32) -> bool {
+        if goal.index() >= self.state.board().plot_count()
+            || !self
+                .state
+                .players()
+                .get(self.actor)
+                .is_some_and(|p| p.visible.contains(goal.index()))
+        {
+            return false;
+        }
+        self.route_with_policy(unit, Target::Attack(goal, None))
+            .and_then(|path| path.last())
+            .is_some_and(|a| a.plot == goal && a.turn < turns)
     }
 
     /// Formation exploration (0x40). Unknown terrain uses the actor's

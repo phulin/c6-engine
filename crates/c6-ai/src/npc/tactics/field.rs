@@ -228,9 +228,7 @@ fn chase_destination(
             return Some(u.plot);
         }
         if distance <= *bound.get_or_insert_with(|| q.step_bound(u.id, 2))
-            && q.attack_route(u.id, plot)
-                .and_then(|path| path.last())
-                .is_some_and(|a| a.plot == plot && a.turn < 2)
+            && q.can_reach_defender(u.id, plot, 2)
         {
             best = Some(plot);
         }

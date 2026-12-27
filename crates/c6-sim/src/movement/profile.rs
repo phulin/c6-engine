@@ -167,6 +167,8 @@ pub(super) struct Occupants {
     hostile: u8,
     pub capturable: bool,
     pub embarked_defender: bool,
+    pub land_controller: bool,
+    pub sea_controller: bool,
 }
 impl Occupants {
     pub fn add(&mut self, def: &UnitDef, friendly: bool, war: bool, intercepting: bool) {
@@ -183,6 +185,12 @@ impl Occupants {
         } else {
             self.hostile |= def.layer_mask();
         }
+    }
+    pub fn foreign_religious(self) -> bool {
+        (self.neutral | self.hostile) & UnitDef::RELIGIOUS != 0
+    }
+    pub fn clear_religious(&mut self) {
+        self.neutral &= !UnitDef::RELIGIOUS;
     }
     pub fn defender(self, mask: u8) -> bool {
         self.hostile & mask != 0

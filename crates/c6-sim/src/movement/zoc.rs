@@ -8,6 +8,7 @@ use c6_state::{GameState, Unit};
 pub(super) struct Site {
     pub owner: Option<PlayerId>,
     pub adjacent: bool,
+    pub adjacent_damage: bool,
     pub fortified: bool,
     pub defensible: bool,
     pub tile: bool,
@@ -29,6 +30,7 @@ impl Site {
             owner,
             fortified,
             defensible,
+            adjacent_damage: improvement.is_some_and(|d| d.adjacent_movement_damage > 0),
             adjacent: improvement.is_some_and(|d| d.adjacent_movement_damage > 0) || defensible,
             tile: improvement.is_some_and(|d| d.movement_damage > 0),
             tunnel: improvement.is_some_and(|d| d.tunnel),

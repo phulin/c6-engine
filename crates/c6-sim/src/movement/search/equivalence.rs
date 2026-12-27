@@ -58,6 +58,7 @@ fn solo_and_group_loops_agree_on_every_label() {
                     nav: &nav,
                     geom,
                     commanders: vec![],
+                    emergencies: vec![],
                     profile,
                     landing: None,
                     goal,

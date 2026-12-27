@@ -122,6 +122,9 @@ fn queued_reinforcement_follows_a_ranged_kill_but_never_repeats_the_attack() {
         spawn(w, B, i.settler, 20);
         w.set_war(A, B, true);
         let unit = spawn(w, A, i.warrior, 5);
+        // Spend the last action on approach. A movement lock alone
+        // would still let the warrior attack before the archer fires.
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
         let archer = spawn(w, A, i.archer, 8);
         let enemy = spawn(w, B, i.warrior, 7);
         w.edit_unit(enemy, |u| u.hp = 1);

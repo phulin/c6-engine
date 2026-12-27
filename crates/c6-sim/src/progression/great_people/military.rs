@@ -9,7 +9,7 @@ use c6_state::{GameState, Unit, WorldMut};
 /// A commander in the escort pair travels with the projected position.
 /// A stationary source contributes only within its two-tile radius.
 pub(crate) fn commanders<'a>(
-    r: &CompiledRules,
+    r: &'a CompiledRules,
     s: &'a GameState,
     u: &Unit,
     observer: Option<PlayerId>,
@@ -43,7 +43,7 @@ pub(crate) fn commanders<'a>(
             .filter(|_| {
                 observer
                     .and_then(|id| s.players().get(id))
-                    .is_none_or(|p| p.id == owner || p.visible.contains(source.plot.index()))
+                    .is_none_or(|p| p.id == owner || crate::visibility::sees_unit(r, s, p, source))
             })
     })
 }

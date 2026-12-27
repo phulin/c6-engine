@@ -12,6 +12,7 @@ pub(super) struct Refill {
     pub profile: UnitMoveProfile,
     pub landing: Option<Box<(UnitMoveProfile, [usize; crate::movement::profile::CAPACITY])>>,
     pub commanders: Vec<(usize, Option<PlotId>, u32)>,
+    pub(super) emergencies: Vec<(c6_core::PlayerId, i32)>,
     pub maximum: Mp,
 }
 
@@ -70,14 +71,31 @@ impl Start {
             let profile = UnitMoveProfile::in_view(r, state, u, view)?;
             let landing = profile.without_ships().map(Box::new);
             let commanders: Vec<_> = commanders(r, state, u, view).collect();
+            // Emergency movement applies to every member in the target's
+            // territory. Keep the owner distinct from the diplomacy class.
+            let mut emergencies = Vec::new();
+            if !state.congress().emergencies.is_empty() {
+                for (id, _) in state.players().iter() {
+                    let bonus = state.congress().emergency_movement(u.owner, Some(id));
+                    if bonus > 0 {
+                        emergencies.push((id, bonus));
+                    }
+                }
+            }
+            let extra = emergencies
+                .iter()
+                .map(|&(_, n)| n)
+                .max()
+                .unwrap_or_default();
             let maximum = profile
                 .maximum()
                 .max(landing.as_deref().map_or(Mp::ZERO, |v| v.0.maximum()))
-                .add_signed_whole(i32::from(!commanders.is_empty()));
+                .add_signed_whole(extra + i32::from(!commanders.is_empty()));
             self.refill = Some(Refill {
                 profile,
                 landing,
                 commanders,
+                emergencies,
                 maximum,
             });
         }
@@ -124,6 +142,12 @@ impl Query<'_> {
     pub(super) fn water<const SOLO: bool>(&self, p: PlotId, embarked: bool) -> bool {
         embarked || !SOLO && self.profile.naval_lead() && self.nav.embarked(p)
     }
+    fn emergency(&self, plot: PlotId) -> i32 {
+        self.emergencies
+            .iter()
+            .find_map(|&(owner, amount)| (self.nav.owner(plot) == Some(owner)).then_some(amount))
+            .unwrap_or_default()
+    }
     pub(super) fn refill<const SOLO: bool>(&self, a: Arrival) -> Mp {
         self.allowance::<SOLO>(
             a.plot,
@@ -138,6 +162,11 @@ impl Query<'_> {
         water: bool,
         detached: bool,
     ) -> Mp {
+        self.base_allowance::<SOLO>(plot, water, detached)
+            .add_signed_whole(self.emergency(plot))
+    }
+    #[inline]
+    fn base_allowance<const SOLO: bool>(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
         if SOLO {
             return self.profile.lead_allowance(self.nav.territory(plot), water);
         }
@@ -160,6 +189,6 @@ impl Query<'_> {
         });
         self.profile
             .lead_allowance(self.nav.territory(at.plot), at.embarked)
-            .add_signed_whole(i32::from(led))
+            .add_signed_whole(i32::from(led) + self.emergency(at.plot))
     }
 }

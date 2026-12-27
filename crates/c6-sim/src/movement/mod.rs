@@ -203,13 +203,14 @@ pub(crate) fn allowance_in(
         Channel::MovementAllowance,
         &ctx,
     );
-    let commander = crate::progression::great_people::military::commanded_from(
-        rules,
-        state,
-        u,
-        plot,
-        view.observer(),
-    ) || crate::progression::religion::guru::guided(rules, state, u, plot);
+    let commander =
+        crate::progression::great_people::military::commanded_from(
+            rules,
+            state,
+            u,
+            plot,
+            view.observer(),
+        ) || crate::progression::religion::guru::guided_in(rules, state, u, plot, view.observer());
     MovementPoints::from_whole(base).add_signed_whole(
         bonus
             + state.congress().emergency_movement(u.owner, owner)

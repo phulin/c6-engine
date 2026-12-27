@@ -226,6 +226,7 @@ pub fn prepare_unit_attack(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Approach {
     Formation,
+    Projected,
     /// A previous projected move has already detached the naval escorts.
     Landed,
     Priority,
@@ -246,7 +247,21 @@ pub(crate) fn prepare_attack_from(
     if unit.owner != actor {
         return Err(CombatError::NotOwned);
     }
-    check_attack_readiness(rules, state, unit, mode)?;
+    let projected = matches!(approach, Approach::Projected | Approach::Landed);
+    if projected {
+        check_action(rules, unit, mode)?;
+        if !ready_at(
+            rules,
+            state,
+            unit,
+            mode,
+            crate::movement::NavView::Observed(actor),
+        ) {
+            return Err(CombatError::CannotAttack);
+        }
+    } else {
+        check_attack_readiness(rules, state, unit, mode)?;
+    }
     let def = rules.unit(unit.kind);
     let player = state.players().get(actor).ok_or(CombatError::UnknownUnit)?;
     if target_plot.index() >= state.board().plot_count()
@@ -258,7 +273,14 @@ pub(crate) fn prepare_attack_from(
         .board()
         .geometry()
         .distance(air::position(rules, state, unit), target_plot);
-    let max_range = attack_range(rules, state, runtime, unit, mode);
+    let max_range = Reach::new(rules, state, unit, mode).at(
+        rules,
+        state,
+        runtime,
+        unit,
+        unit.plot,
+        projected.then_some(actor),
+    );
     if (dist == 0 && def.domain != Domain::Air) || dist > max_range {
         return Err(CombatError::OutOfRange);
     }

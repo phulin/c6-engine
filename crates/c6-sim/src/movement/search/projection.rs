@@ -7,8 +7,59 @@ use crate::movement::StepCost;
 pub(super) struct Projection<'a> {
     pub origin: PlotId,
     pub future: bool,
-    pub attack: bool,
+    pub attack: Option<Attack<'a>>,
     pub visible: &'a c6_core::BitSet,
+}
+#[derive(Clone, Copy)]
+pub(super) struct Attack<'a> {
+    pub r: &'a CompiledRules,
+    pub state: &'a GameState,
+    pub runtime: Option<&'a SimRuntime>,
+    pub u: &'a Unit,
+}
+
+impl Attack<'_> {
+    /// TestAttackInto uses the ordered unit, even if a different member
+    /// supplied the formation's ability to attack. A spent attacker can
+    /// approach for next turn, but cannot strike with a partner's points.
+    pub fn valid(self, from: Arrival, to: PlotId, refill: Option<Mp>) -> bool {
+        // Planning::AddReachablePosition checks ALLOW_ATTACK placement
+        // only. A ranged pursuer can reach a defender for planning purposes.
+        let Some(runtime) = self.runtime else {
+            return true;
+        };
+        let Some(pool) = from.unit_remaining else {
+            return false;
+        };
+        let mut preview = *self.u;
+        preview.plot = from.plot;
+        preview.embarked = from.embarked;
+        preview.movement = refill.unwrap_or(pool);
+        if refill.is_some() || from.turn > 0 {
+            preview.attacks_remaining = crate::combat::attacks_per_turn(self.r, self.state, self.u);
+        }
+        let mode = if self.r.unit(preview.kind).religious_strength > 0 {
+            c6_rules::AttackMode::Theological
+        } else {
+            c6_rules::AttackMode::Melee
+        };
+        let approach = if from.land_remaining.is_none() && preview.escort.is_some() {
+            crate::combat::Approach::Landed
+        } else {
+            crate::combat::Approach::Projected
+        };
+        crate::combat::prepare_attack_from(
+            self.r,
+            self.state,
+            runtime,
+            preview.owner,
+            &preview,
+            mode,
+            to,
+            approach,
+        )
+        .is_ok()
+    }
 }
 impl Projection<'_> {
     pub fn step<const SOLO: bool>(
@@ -32,12 +83,16 @@ impl Projection<'_> {
             return ordinary();
         }
         let district = edge.guarded == Some(true);
-        if !district && !edge.occupants.enemy(profile.formations) {
+        let theology = self.attack.is_some()
+            && q.goal == Some(to)
+            && profile.lead.stack == c6_rules::UnitDef::RELIGIOUS
+            && edge.occupants.foreign_religious();
+        if !district && !theology && !edge.occupants.enemy(profile.formations) {
             return ordinary();
         }
         // IsValidLocation with ALLOW_ATTACK still rejects a ranged-
         // dominant member at a defensible site and embarked duels.
-        if !(self.future || self.attack && q.goal == Some(to) && edge.dir != 6)
+        if !(self.future || self.attack.is_some() && q.goal == Some(to) && edge.dir != 6)
             || !profile.moving_members().any(|m| m.projects_attack)
             || profile.moving_members().any(|m| {
                 district && m.ranged_dominant
@@ -46,18 +101,21 @@ impl Projection<'_> {
         {
             return None;
         }
-        // The origin's formation is excluded from its own stack count.
+        // PathValid walks back from a visible enemy city or defender
+        // and validates the preceding node as a stop even on this turn.
         if from != self.origin
-            && edge.occupants.defender(profile.formations)
-            && q.geom.distance(self.origin, to) == 1
+            && (district || edge.occupants.defender(profile.formations) || theology)
             && q.nav.conflict(profile, from)
         {
             return None;
         }
         edge.guarded = None;
+        if theology {
+            edge.occupants.clear_religious();
+        }
         edge.occupants.without_enemy();
         let mut step = profile.step(edge, embarked)?;
         step.triggers_zoc = q.nav.in_control_zone(profile, to, step.next_embarked);
-        Some((step, !self.attack))
+        Some((step, self.attack.is_none()))
     }
 }

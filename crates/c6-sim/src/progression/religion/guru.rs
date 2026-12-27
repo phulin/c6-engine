@@ -80,5 +80,31 @@ pub(crate) fn sources<'a>(
         })
 }
 pub(crate) fn guided(r: &CompiledRules, s: &GameState, u: &Unit, plot: PlotId) -> bool {
-    sources(r, s, u).any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
+    guided_in(r, s, u, plot, None)
+}
+pub(crate) fn observed_sources<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    u: &Unit,
+    observer: Option<PlayerId>,
+) -> impl Iterator<Item = Option<PlotId>> + 'a {
+    sources(r, s, u).filter(move |source| {
+        source.is_none_or(|p| {
+            observer.is_none_or(|id| {
+                s.players()
+                    .get(id)
+                    .is_some_and(|player| player.visible.contains(p.index()))
+            })
+        })
+    })
+}
+pub(crate) fn guided_in(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    plot: PlotId,
+    observer: Option<PlayerId>,
+) -> bool {
+    observed_sources(r, s, u, observer)
+        .any(|p| p.is_none_or(|p| s.board().geometry().distance(p, plot) <= 1))
 }

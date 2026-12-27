@@ -577,3 +577,5 @@ fn active_duel_lines_unlock_their_last_tier_and_keep_prior_effects() {
 }
 #[path = "duel_promotions/contact.rs"]
 mod contact;
+#[path = "duel_promotions/destination.rs"]
+mod destination;
