@@ -318,6 +318,28 @@ fn rivals(s: &GameState, actor: PlayerId) -> impl Iterator<Item = &Player> {
     })
 }
 
+/// ComputeTourismOn for each connected major, prior to alliance sharing.
+pub fn trade_tourism_q8(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Vec<i64> {
+    let Some(p) = s.players().get(actor) else {
+        return Vec::new();
+    };
+    if s.trade_routes().is_empty() {
+        return Vec::new();
+    }
+    let out = output(r, s, p);
+    let protected = out.religious
+        && modifiers::has_flag(
+            r,
+            s,
+            RuleFlag::ProtectReligiousTourism,
+            &EvalContext::for_player(actor),
+        );
+    rivals(s, actor)
+        .filter(|other| crate::economy::trade::connected(s, actor, other.id))
+        .map(|other| gain_q8(r, s, p, other, &out, protected))
+        .collect()
+}
+
 // XP2 uses the same thresholds on every speed. Domestic citizens use
 // lifetime culture in hundredths. Visitors use whole tourism per starting
 // major, even after one of the other civilizations has been eliminated.

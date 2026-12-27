@@ -1,6 +1,8 @@
 //! Policy and government previews are marginal valuations. Each collection
 //! subject contributes whole points before the next subject is visited.
-use crate::npc::value;
+use crate::npc::{Contracts, Sighting, value};
+mod military;
+mod routes;
 use c6_core::Yields;
 use c6_rules::{
     Channel, DistrictRole, Domain, Era, GovernmentDef, ModifierDef, ModifierOp, Predicate,
@@ -28,9 +30,15 @@ pub(super) struct Effects<'a> {
     view: &'a PlayerView<'a>,
     cities: Vec<Output<'a>>,
     discount: i32,
+    memory: &'a [Sighting],
+    contracts: &'a Contracts,
 }
 impl<'a> Effects<'a> {
-    pub(super) fn new(view: &'a PlayerView<'a>) -> Self {
+    pub(super) fn new(
+        view: &'a PlayerView<'a>,
+        memory: &'a [Sighting],
+        contracts: &'a Contracts,
+    ) -> Self {
         let cities = view
             .owned_cities()
             .take(51)
@@ -50,6 +58,8 @@ impl<'a> Effects<'a> {
             .collect();
         Self {
             view,
+            memory,
+            contracts,
             cities,
             discount: view.game_speed().inverse_q8(2 * ONE),
         }
@@ -132,6 +142,11 @@ impl<'a> Effects<'a> {
                 }
             }
         }
+        // The negative strength ability belongs to the government,
+        // not to a selectable legacy policy.
+        if g.kind == ids.digital_democracy {
+            output += self.granted_strength(-3)
+        }
         for m in &g.modifiers {
             match (&m.channel, &m.op) {
                 // EFFECT_ADJUST_CITY_ALL_YIELDS_CHANGE has no analyzer.
@@ -174,6 +189,37 @@ impl<'a> Effects<'a> {
         use ModifierOp::*;
         let v = self.view;
         match (&m.channel, &m.op) {
+            (CombatStrength, Add(n)) if m.predicate == Predicate::CombatVsBarbarian => {
+                self.discipline(*n, horizon)
+            }
+            (CombatStrength, Add(n)) if matches!(&m.predicate,Predicate::All(ps) if ps.contains(&Predicate::DifferentReligion)) => {
+                self.combat_strength(*n, true)
+            }
+            (CombatStrength | TheologicalStrength, Add(n))
+                if military::analyzed_grant(&m.predicate) =>
+            {
+                self.granted_strength(*n)
+            }
+            (WoundPenaltyDiscount, AddPercent(n)) => self.wounds(*n),
+            (TradeSent, AddYields(y))
+                if matches!(
+                    m.predicate,
+                    Predicate::Always
+                        | Predicate::FriendlyTerritory
+                        | Predicate::InternationalRoute
+                ) =>
+            {
+                self.route_stream(*y, v.trade_capacity() as i32, horizon)
+            }
+            (TradeSent, PerDestinationResource(class, y)) => self
+                .cities
+                .iter()
+                .flat_map(|o| v.visible_route_resources(o.city.id, *class))
+                .map(|n| self.route_stream(*y, n, horizon))
+                .sum(),
+            (TradeTourismPercent, AddPercent(n)) => self.connected_tourism(*n),
+            (TourismPercent, AddPercent(n)) => self.tourism(*n, horizon),
+            (WorkTourismPercent, AddPercent(n)) => self.work_tourism(&m.predicate, *n, horizon),
             (MaintenanceDiscount, Add(delta)) => {
                 let saving: i32 = v
                     .owned_units()
@@ -404,7 +450,16 @@ impl<'a> Effects<'a> {
                     ONE
                 } else {
                     self.view.production_cost(c.id, item)?;
-                    ONE / 2
+                    // The Build City Improvement tree inherits CityBuild's
+                    // priority 2. Its Build Unit node has no priority override.
+                    let priority = if unit == self.view.stock_ids().builder
+                        && self.contracts.builder_request(self.view, c.id).is_some()
+                    {
+                        2
+                    } else {
+                        0
+                    };
+                    ONE / 2 + priority * ONE / 5
                 };
                 let turns = self.view.unit_turns_with_bonus(c.id, unit, bonus)?;
                 let rate = ((q8(o.yields.production) * odds >> 8) * (pct * ONE / 100)) >> 8;
@@ -413,3 +468,6 @@ impl<'a> Effects<'a> {
             .sum()
     }
 }
+
+#[cfg(test)]
+mod tests;

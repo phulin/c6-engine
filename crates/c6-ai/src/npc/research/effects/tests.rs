@@ -1,0 +1,137 @@
+use super::*;
+use c6_core::{MovementPoints, PlayerId, PlotId, UnitId, UnitKind};
+use c6_rules::{Terrain, stock_rules};
+use c6_sim::{SimRuntime, lifecycle, visibility};
+use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind, StandingOrder, Unit, WorldMut};
+fn plot(x: u32) -> PlotId {
+    PlotId::new(3 * 24 + x)
+}
+
+fn spawn(w: &mut WorldMut<'_>, owner: PlayerId, kind: UnitKind, x: u32) -> UnitId {
+    let def = stock_rules().0.unit(kind);
+    let mp = MovementPoints::from_whole(def.base_movement as u32);
+    w.spawn_unit(Unit {
+        id: UnitId::NONE,
+        tribe: None,
+        owner,
+        kind,
+        plot: plot(x),
+        hp: 100,
+        movement: mp,
+        movement_start: mp,
+        has_moved: false,
+        attacks_remaining: 1,
+        charges: def.charges,
+        xp: 0,
+        level: 0,
+        promotions: Default::default(),
+        promotion_choices: None,
+        formation: Default::default(),
+        exit_cost: Default::default(),
+        escort: None,
+        fortified_turns: 0,
+        embarked: false,
+        fuel_penalty: 0,
+        standing_order: StandingOrder::None,
+        acted_this_turn: false,
+        religion: None,
+    })
+}
+
+#[test]
+fn previews_count_recent_barbarian_pressure_and_known_hostile_types_separately() {
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new(
+        7,
+        7,
+        200,
+        Board::new(24, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [me, rival, barb] = [
+        PlayerKind::CityState,
+        PlayerKind::Major,
+        PlayerKind::Barbarian,
+    ]
+    .map(|kind| {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            format!("{kind:?}"),
+            kind,
+            192,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ))
+    });
+    lifecycle::apply_found_city(r, ids, &mut w, me, UnitId::NONE, plot(6), "Home".into());
+    w.player_mut(me).unwrap().set_trade_capacity(2);
+    w.set_war(me, rival, true);
+    spawn(&mut w, me, ids.warrior, 7);
+    let enemy = spawn(&mut w, rival, ids.scout, 8);
+    spawn(&mut w, barb, ids.swordsman, 5);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let view = PlayerView::new(r, ids, &s, &rt, me).unwrap();
+    let mut memory = Vec::new();
+    crate::npc::homeland::observe(&view, &mut memory, true);
+    assert!(memory.iter().any(|s| s.unit == enemy));
+    let contracts = Contracts::default();
+    let military = Effects::new(&view, &memory, &contracts);
+    let strength = |predicate| ModifierDef {
+        target: c6_rules::TargetKind::Combat,
+        channel: Channel::CombatStrength,
+        op: ModifierOp::Add(5),
+        predicate,
+    };
+    let discipline = strength(Predicate::CombatVsBarbarian);
+    assert!(military.policy(std::slice::from_ref(&discipline), 50) > 0);
+    assert_eq!(
+        military.policy(&[strength(Predicate::Always)], 50),
+        10 * ONE
+    );
+    assert_eq!(
+        military.policy(
+            &[strength(Predicate::All(vec![Predicate::CombatNearOwned(
+                1
+            )]))],
+            50
+        ),
+        0
+    );
+    assert_eq!(
+        military.policy(
+            &[strength(Predicate::All(vec![Predicate::CombatNearOwned(
+                0
+            )]))],
+            50
+        ),
+        10 * ONE
+    );
+    let rate = view.trade_capacity() as i32 * ONE;
+    let y = Yields::whole(0, 0, 2, 0, 0, 0);
+    assert_ne!(rate, 0);
+    for predicate in [
+        Predicate::Always,
+        Predicate::FriendlyTerritory,
+        Predicate::InternationalRoute,
+    ] {
+        let m = ModifierDef {
+            target: c6_rules::TargetKind::City,
+            channel: Channel::TradeSent,
+            predicate,
+            op: ModifierOp::AddYields(y),
+        };
+        assert_eq!(military.policy(&[m], 50), whole(military.stream(rate, 50)));
+    }
+    for s in &mut memory {
+        s.age = 11;
+    }
+    let later = Effects::new(&view, &memory, &contracts);
+    assert_eq!(later.policy(&[discipline], 50), 0);
+    assert_eq!(later.policy(&[strength(Predicate::Always)], 50), 10 * ONE);
+}

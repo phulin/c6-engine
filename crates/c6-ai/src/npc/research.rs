@@ -6,6 +6,8 @@ use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;
 mod effects;
 mod preferences;
+mod queue;
+pub(super) use queue::Pending;
 mod previews;
 mod scores;
 pub(super) use preferences::Preferences;
@@ -182,16 +184,13 @@ impl MinorSeat {
             if !science {
                 // Policy analysts read the just-computed solo civic values.
                 // Their results do not affect the current civic priority.
-                let effects = effects::Effects::new(v);
+                let effects = effects::Effects::new(v, &self.observations, &self.development);
                 self.previews.refresh(
                     v,
                     |c| rows[c.index()].solo,
                     |g, horizon| effects.government(g, horizon),
                     |p, horizon| effects.policy(&p.modifiers, horizon),
                 );
-                if p.current_civic.is_some() {
-                    return None;
-                }
             }
             aggregate(&mut rows, if science { p.techs } else { p.civics }, science);
             if science {
@@ -215,6 +214,10 @@ impl MinorSeat {
                     rows[i].full += bid / 256 * 256;
                 }
             }
+            self.pending_research.record(v, &rows, science);
+            if !science && p.current_civic.is_some() {
+                return None;
+            }
             let candidate = best(&rows, science);
             if science {
                 let target = &mut self.research_target;
@@ -237,36 +240,11 @@ impl MinorSeat {
                         continue;
                     }
                 }
-                if let Some(e) =
-                    candidate.filter(|e| e.turns > 0 && legal.contains(&r.techs[e.next].kind))
-                {
-                    *target = Some(TechKind::new(e.id as u16));
-                    let tech = r.techs[e.next].kind;
-                    if p.current_tech != Some(tech) {
-                        return Some(ProgressionOrder::ChooseTech { tech });
-                    }
-                } else if target.is_none_or(|t| p.has_tech(t)) {
-                    legal.retain(|&t| !p.has_tech(t));
-                    if !legal.is_empty() {
-                        let tech = legal[rng.draw_index(legal.len())];
-                        *target = None;
-                        return Some(ProgressionOrder::ChooseTech { tech });
-                    }
+                if let Some(order) = self.queue_tech(v, rng, candidate, legal) {
+                    return Some(order);
                 }
             } else {
-                let mut legal = v.available_civics();
-                legal.sort_by_key(|&c| r.civic(c).collection_index);
-                if let Some(e) = candidate.filter(|e| legal.contains(&r.civics[e.next].kind)) {
-                    return Some(ProgressionOrder::ChooseCivic {
-                        civic: CivicKind::new(e.next as u16),
-                    });
-                }
-                legal.retain(|&c| !p.has_civic(c));
-                if !legal.is_empty() {
-                    return Some(ProgressionOrder::ChooseCivic {
-                        civic: legal[rng.draw_index(legal.len())],
-                    });
-                }
+                return self.queue_civic(v, rng, candidate);
             }
         }
         None

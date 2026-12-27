@@ -84,6 +84,11 @@ impl NpcDriver {
                 disposition: c6_sim::CaptureDisposition::Keep,
             })
         } else {
+            // Completion can occur at opening yields or during a field
+            // order. Do not consume the interrupted order's combat review.
+            if let Some(order) = seat.after_completion(v, rng) {
+                return Command::Progression(order);
+            }
             let reason = std::mem::take(&mut seat.activation.review);
             let review = reason.needed(v);
             if review && reason != Review::Orders {

@@ -62,3 +62,45 @@ impl PlayerView<'_> {
             .is_ok()
     }
 }
+
+impl PlayerView<'_> {
+    /// Market Economy can only value improved resources observed at the
+    /// destination of a route from this city. Never inspect a hidden deposit.
+    pub fn visible_route_resources(
+        &self,
+        origin: CityId,
+        class: c6_rules::ResourceClass,
+    ) -> impl Iterator<Item = i32> + '_ {
+        self.state
+            .trade_routes()
+            .iter()
+            .filter_map(move |(_, route)| {
+                if route.owner != self.actor || route.origin != origin {
+                    return None;
+                }
+                let city = self.state.cities().get(route.destination)?;
+                let mut types = c6_core::BitMask64::EMPTY;
+                for &plot in &city.territory {
+                    if !self.is_visible(plot)
+                        || self.distance(plot, city.plot) > economy::CITY_WORK_RADIUS
+                    {
+                        continue;
+                    }
+                    if let Some(m) = self.remembered_plot(plot)
+                        && m.improvement.is_some()
+                        && !m.improvement_pillaged
+                        && m.resource.is_some()
+                        && self.rules.resource(m.resource).class == class
+                    {
+                        types.insert(m.resource.index());
+                    }
+                }
+                Some(types.count() as i32)
+            })
+    }
+
+    /// The player's own current tourism gains from major trading partners.
+    pub fn trade_tourism_q8(&self) -> Vec<i64> {
+        progression::culture::trade_tourism_q8(self.rules, self.state, self.actor)
+    }
+}

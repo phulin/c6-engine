@@ -1,0 +1,301 @@
+//! Completion signals precede the next tree evaluation. The active bids
+//! carry their original first prerequisite through the completion. A fresh
+//! tree would replace it with a newly unlocked node and change the vote.
+use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Bid<K> {
+    goal: K,
+    first: K,
+    value: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::npc) struct Pending {
+    technology: Option<TechKind>,
+    civic: Option<CivicKind>,
+    // Technology adds the unresolved prerequisites' solo contributions
+    // again on completion. Civic completion uses the existing bids as-is.
+    techs: Vec<(Bid<TechKind>, i32)>,
+    civics: Vec<Bid<CivicKind>>,
+}
+
+impl Pending {
+    pub(in crate::npc) fn prior_tech_proposals(&self) -> impl Iterator<Item = TechKind> + '_ {
+        self.techs.iter().map(|(bid, _)| bid.goal)
+    }
+    pub(super) fn record(&mut self, v: &PlayerView<'_>, rows: &[Entry], science: bool) {
+        let unresolved = rows.iter().filter(|e| e.turns > 0);
+        if science {
+            self.technology = v.player().current_tech;
+            self.techs.clear();
+            self.techs.extend(unresolved.map(|e| {
+                (
+                    Bid {
+                        goal: v.rules().techs[e.id].kind,
+                        first: v.rules().techs[e.next].kind,
+                        value: e.full,
+                    },
+                    e.solo,
+                )
+            }));
+        } else {
+            self.civic = v.player().current_civic;
+            self.civics.clear();
+            self.civics.extend(unresolved.map(|e| Bid {
+                goal: v.rules().civics[e.id].kind,
+                first: v.rules().civics[e.next].kind,
+                value: e.full,
+            }));
+        }
+    }
+}
+impl MinorSeat {
+    pub(in crate::npc) fn after_completion(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+    ) -> Option<ProgressionOrder> {
+        let p = v.player();
+        if p.cities.is_empty() {
+            return None;
+        }
+        if p.current_tech.is_none()
+            && let Some(done) = self.pending_research.technology.take()
+            && p.has_tech(done)
+        {
+            self.pending_research
+                .techs
+                .retain(|(bid, _)| !p.has_tech(bid.goal) || v.rules().tech(bid.goal).repeatable);
+            let mut rows = v
+                .rules()
+                .techs
+                .iter()
+                .map(|t| Entry {
+                    id: t.kind.index(),
+                    next: t.kind.index(),
+                    index: t.collection_index,
+                    prereqs: v
+                        .technology_node(t.kind)
+                        .map(|n| n.prereqs)
+                        .unwrap_or_default(),
+                    turns: 0,
+                    solo: 0,
+                    full: 0,
+                    leaf: false,
+                })
+                .collect::<Vec<_>>();
+            for goal in self.pending_research.prior_tech_proposals() {
+                rows[goal.index()].turns = 1;
+            }
+            for &(bid, solo) in &self.pending_research.techs {
+                let row = &mut rows[bid.goal.index()];
+                row.solo = solo;
+                row.next = bid.first.index();
+            }
+            aggregate(&mut rows, p.techs, true);
+            for (bid, _) in &mut self.pending_research.techs {
+                let row = &mut rows[bid.goal.index()];
+                bid.value += row.full - row.solo;
+                if self.preferences.favors(v, bid.goal) {
+                    bid.value = bid.value * 3 >> 1;
+                }
+                row.full = bid.value;
+            }
+            let candidate = best_after(&mut rows, true, done.index());
+            let mut legal = v.available_techs();
+            legal.sort_by_key(|&t| v.rules().tech(t).collection_index);
+            if let Some(order) = self.queue_tech(v, rng, candidate, legal) {
+                return Some(order);
+            }
+        }
+        if p.current_civic.is_none()
+            && let Some(done) = self.pending_research.civic.take()
+            && p.has_civic(done)
+        {
+            self.pending_research
+                .civics
+                .retain(|bid| !p.has_civic(bid.goal) || v.rules().civic(bid.goal).repeatable);
+            let mut rows = self
+                .pending_research
+                .civics
+                .iter()
+                .map(|bid| Entry {
+                    id: bid.goal.index(),
+                    next: bid.first.index(),
+                    index: v.rules().civic(bid.goal).collection_index,
+                    prereqs: BitMask128::EMPTY,
+                    turns: 1,
+                    solo: 0,
+                    full: bid.value,
+                    leaf: false,
+                })
+                .collect::<Vec<_>>();
+            return self.queue_civic(v, rng, best_after(&mut rows, false, done.index()));
+        }
+        None
+    }
+
+    pub(super) fn queue_tech(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        candidate: Option<Entry>,
+        mut legal: Vec<TechKind>,
+    ) -> Option<ProgressionOrder> {
+        let p = v.player();
+        let tech = if let Some(e) =
+            candidate.filter(|e| e.turns > 0 && legal.contains(&v.rules().techs[e.next].kind))
+        {
+            self.research_target = Some(v.rules().techs[e.id].kind);
+            v.rules().techs[e.next].kind
+        } else if self.research_target.is_none_or(|t| p.has_tech(t)) {
+            legal.retain(|&t| !p.has_tech(t));
+            if legal.is_empty() {
+                return None;
+            }
+            self.research_target = None;
+            legal[rng.draw_index(legal.len())]
+        } else {
+            return None;
+        };
+        self.pending_research.technology = Some(tech);
+        (p.current_tech != Some(tech)).then_some(ProgressionOrder::ChooseTech { tech })
+    }
+    pub(super) fn queue_civic(
+        &mut self,
+        v: &PlayerView<'_>,
+        rng: &mut Rng,
+        candidate: Option<Entry>,
+    ) -> Option<ProgressionOrder> {
+        let mut legal = v.available_civics();
+        let civic =
+            if let Some(e) = candidate.filter(|e| legal.contains(&v.rules().civics[e.next].kind)) {
+                v.rules().civics[e.next].kind
+            } else {
+                legal.retain(|&c| !v.player().has_civic(c));
+                if legal.is_empty() {
+                    return None;
+                }
+                legal.sort_by_key(|&c| v.rules().civic(c).collection_index);
+                legal[rng.draw_index(legal.len())]
+            };
+        self.pending_research.civic = Some(civic);
+        Some(ProgressionOrder::ChooseCivic { civic })
+    }
+}
+
+fn best_after(rows: &mut [Entry], science: bool, done: usize) -> Option<Entry> {
+    if rows.iter().any(|r| r.turns != 0 && r.next != done) {
+        for row in rows.iter_mut().filter(|r| r.next == done) {
+            row.turns = 0;
+        }
+    }
+    best(rows, science)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::npc::NpcDriver;
+    use c6_core::{PlayerId, PlotId, UnitId};
+    use c6_rules::{Terrain, stock_rules};
+    use c6_sim::{Command, Simulator, lifecycle};
+    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+
+    #[test]
+    fn completion_uses_the_prior_bids_before_setup_and_after_restore() {
+        let (r, ids) = stock_rules();
+        let mut s = GameState::new(
+            1,
+            1,
+            200,
+            Board::new(12, 12, false, Terrain::Grassland),
+            r.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let me = w.add_player(Player::new(
+            PlayerId::NONE,
+            "Minor".into(),
+            PlayerKind::CityState,
+            144,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+        lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            me,
+            UnitId::NONE,
+            PlotId::new(78),
+            "City".into(),
+        );
+        w.set_active_player(me);
+        w.player_mut(me).unwrap().insert_tech(ids.pottery);
+        let sim = Simulator::from_snapshot(s);
+        let v = PlayerView::from_simulator(&sim, me).unwrap();
+        assert!(v.available_techs().contains(&ids.writing));
+        for (priority, expected) in [(1, ids.animal_husbandry), (3, ids.mining)] {
+            let mut driver = NpcDriver::new();
+            let seat = driver.state.seat_mut(me);
+            seat.research_target = Some(ids.writing);
+            let pending = &mut seat.pending_research;
+            pending.technology = Some(ids.pottery);
+            for (goal, first, value) in [
+                (ids.writing, ids.pottery, 100),
+                (ids.mining, ids.mining, priority),
+                (ids.animal_husbandry, ids.animal_husbandry, 2),
+            ] {
+                pending.techs.push((Bid { goal, first, value }, value));
+            }
+            // Both observers now see the same legal tree. Writing's high
+            // bid was for the just-finished Pottery step and loses.
+            let mut cold = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+            );
+            let mut rng = Rng::from_seed(42);
+            let mut restored_rng = rng;
+            let command = driver.choose_command(&v, &mut rng);
+            assert_eq!(
+                command,
+                Command::Progression(ProgressionOrder::ChooseTech { tech: expected })
+            );
+            assert_eq!(cold.choose_command(&v, &mut restored_rng), command);
+            assert_eq!(driver.state(), cold.state());
+            assert_eq!(rng, Rng::from_seed(42));
+            assert_eq!(rng, restored_rng);
+            let mut sim = Simulator::from_snapshot(sim.snapshot());
+            sim.execute(me, command).unwrap();
+        }
+
+        // Fallback rolls once, only when the civic actually completed.
+        let mut driver = NpcDriver::new();
+        let mut rng = Rng::from_seed(202);
+        let mut expected_rng = rng;
+        let research = &mut driver.state.seat_mut(me).pending_research;
+        research.civic = Some(ids.c_code_of_laws);
+        let mut s = sim.snapshot();
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(me)
+            .unwrap()
+            .insert_civic(ids.c_code_of_laws);
+        let mut sim = Simulator::from_snapshot(s);
+        let v = PlayerView::from_simulator(&sim, me).unwrap();
+        let mut legal = v.available_civics();
+        legal.sort_by_key(|&k| r.civic(k).collection_index);
+        let civic = legal[expected_rng.draw_index(legal.len())];
+        let command = driver.choose_command(&v, &mut rng);
+        assert_eq!(
+            command,
+            Command::Progression(ProgressionOrder::ChooseCivic { civic })
+        );
+        assert_eq!(rng, expected_rng);
+        sim.execute(me, command).unwrap();
+    }
+}

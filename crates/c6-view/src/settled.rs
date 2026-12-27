@@ -59,3 +59,18 @@ impl PlayerView<'_> {
         status
     }
 }
+
+impl PlayerView<'_> {
+    /// Whether a discovered location belongs to a settlement region.
+    /// Water and unassigned islands have none.
+    pub fn has_observed_region(&self, plot: c6_core::PlotId) -> bool {
+        plot.index() < self.plot_count()
+            && self.is_discovered(plot)
+            && self
+                .state
+                .board()
+                .camp_regions()
+                .get(plot.index())
+                .is_some_and(|&id| id != 0)
+    }
+}
