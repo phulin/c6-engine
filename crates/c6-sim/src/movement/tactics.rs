@@ -664,12 +664,16 @@ impl<'a> SpatialQueries<'a> {
         std::mem::take(&mut self.scratch.danger)
     }
 
-    fn threat_origins(&mut self, u: &Unit) -> bool {
+    fn threat_origins(&mut self, u: &Unit, next: bool) -> bool {
         self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
         self.observe();
-        search::run::<true>(
+        // A projected activation already has its restored formation
+        // balance. Re-reading the live escorts would reapply last turn's
+        // expenses, attack lock and embarkation exit cost.
+        let mut fresh = next.then(|| search::Start::restored(self.rules, self.state, *u));
+        search::run_prepared::<true>(
             self.rules,
             self.state,
             &mut self.scratch.nav,
@@ -678,6 +682,7 @@ impl<'a> SpatialQueries<'a> {
             NavView::Observed(self.actor),
             Target::AttackReach,
             usize::MAX,
+            fresh.as_mut(),
         )
     }
 
@@ -782,7 +787,7 @@ impl<'a> SpatialQueries<'a> {
             ) {
                 continue;
             }
-            let mobile = can_move && self.threat_origins(u);
+            let mobile = can_move && self.threat_origins(u, next);
             source += 1;
             let through = crate::visibility::through_features(self.rules, self.state, u);
             let melee = if mode == AttackMode::Melee {

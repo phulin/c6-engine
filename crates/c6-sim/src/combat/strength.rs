@@ -81,16 +81,7 @@ fn defense_at(
     if let Some(site) = b.landmark(plot) {
         bonus += i32::from(site.defense);
     }
-    if let Some(imp) = memory.map_or_else(
-        || b.improvement(plot),
-        |m| m.improvement.is_some().then_some(m.improvement),
-    ) && !memory.map_or_else(
-        || b.is_improvement_pillaged(plot),
-        |m| m.improvement_pillaged,
-    ) {
-        bonus += rules.improvement(imp).defense_bonus;
-    }
-    bonus
+    bonus + crate::movement::placement::defenses(rules, state, plot, memory).0
 }
 
 /// Single authoritative combat strength evaluator for a unit (used by BOTH forecast and resolution).
@@ -352,11 +343,30 @@ pub(super) fn unit_strength_q8(
     let opp_class = opp_def.map(|d| d.promotion_class);
 
     // 2. Unified declarative modifiers (policies, governments, promotions, wonders, units).
-    let unit_plot = air::position(rules, state, unit);
-    total += state
-        .unit_grants(unit.id)
-        .training
-        .strength(state.board().is_hills(unit_plot));
+    // A prospective defender loses the source fortification on movement.
+    // Both Charge and the defender must see the same arrival grant.
+    let defender = if attacking { opp_unit } else { Some(unit) };
+    let memory = observer
+        .and_then(|id| state.players().get(id))
+        .filter(|p| !p.visible.contains(defender_plot.index()))
+        .map(|p| p.remembered[defender_plot.index()]);
+    let turns = defender.map_or(0, |d| {
+        if observer.is_some() && d.plot != defender_plot {
+            crate::movement::placement::defenses(rules, state, defender_plot, memory).1
+        } else {
+            d.fortified_turns
+        }
+    });
+    let unit_plot = if !attacking && observer.is_some() {
+        defender_plot
+    } else {
+        air::position(rules, state, unit)
+    };
+    total += state.unit_grants(unit.id).training.strength(if attacking {
+        state.board().is_hills(unit_plot)
+    } else {
+        memory.map_or_else(|| state.board().is_hills(unit_plot), |m| m.hills)
+    });
     let eval_ctx = EvalContext {
         friendly_territory: None,
         enemy_territory: None,
@@ -383,7 +393,7 @@ pub(super) fn unit_strength_q8(
                 .map(|(d, owner)| unit_era(state, owner, d)),
             opponent_domain: opp_def.map(|d| d.domain),
             opponent_anti_air: opp_def.is_some_and(|d| d.flags.anti_air_class),
-            opponent_fortified: opp_unit.is_some_and(|u| u.fortified_turns > 0),
+            opponent_fortified: attacking && turns > 0,
             opponent_is_barbarian: opp_owner
                 .is_some_and(|o| modifiers::is_barbarian_player(state, o)),
             opponent_is_wounded: opp_unit.is_some_and(|u| u.hp < Unit::MAX_HP),
@@ -448,7 +458,15 @@ pub(super) fn unit_strength_q8(
             .filter_map(PlotId::into_option)
         {
             for id in runtime.units_at(p) {
-                if let Some(source) = state.units().get(id).filter(|u| u.owner == unit.owner) {
+                if let Some(source) = state.units().get(id).filter(|u| {
+                    u.owner == unit.owner
+                        && u.hp > 0
+                        && observer
+                            .and_then(|id| state.players().get(id))
+                            .is_none_or(|p| {
+                                p.id == u.owner || crate::visibility::sees_unit(rules, state, p, u)
+                            })
+                }) {
                     total +=
                         modifiers::unit_bonus(rules, state, source, Channel::AdjacentAntiCavalry);
                 }
@@ -474,7 +492,7 @@ pub(super) fn unit_strength_q8(
         // Defending terrain, feature, fort, fortification, and river crossing.
         if !unit.embarked && def.domain == Domain::Land {
             total += defense_at(rules, state, defender_plot, observer);
-            total += (unit.fortified_turns.min(2) as i32) * 3;
+            total += i32::from(turns.min(Unit::MAX_FORTIFY_TURNS)) * 3;
         }
         if method == AttackMode::Melee
             && state.board().crosses_river(attacker_plot, defender_plot)
@@ -486,7 +504,16 @@ pub(super) fn unit_strength_q8(
         }
     }
 
-    if crate::progression::great_people::military::commanded(rules, state, unit, unit.plot) {
+    if crate::progression::great_people::military::commanded(
+        rules,
+        state,
+        unit,
+        if observer.is_some() {
+            unit_plot
+        } else {
+            unit.plot
+        },
+    ) {
         total += 5;
     }
 

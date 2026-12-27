@@ -7,10 +7,34 @@ use c6_rules::{CompiledRules, Domain};
 use c6_state::{GameState, StandingOrder, Unit, WorldMut};
 
 pub(super) fn fortification(r: &CompiledRules, s: &GameState, to: PlotId) -> u8 {
+    defenses(r, s, to, None).1
+}
+
+/// Terrain combat and placement use the same precedence. A pillaged
+/// improvement gives neither bonus and still masks the building lookup.
+pub(crate) fn defenses(
+    r: &CompiledRules,
+    s: &GameState,
+    to: PlotId,
+    memory: Option<c6_state::RememberedPlot>,
+) -> (i32, u8) {
     let b = s.board();
-    b.improvement(to)
-        .filter(|_| !b.is_improvement_pillaged(to))
-        .map_or(0, |k| r.improvement(k).grant_fortification)
+    let improvement = memory.map_or_else(
+        || b.improvement(to),
+        |m| m.improvement.is_some().then_some(m.improvement),
+    );
+    if let Some(k) = improvement {
+        if memory.map_or_else(|| b.is_improvement_pillaged(to), |m| m.improvement_pillaged) {
+            return (0, 0);
+        }
+        let d = r.improvement(k);
+        return (d.defense_bonus, d.grant_fortification);
+    }
+    let wonder = memory.map_or_else(|| b.wonder(to), |m| m.wonder.is_some().then_some(m.wonder));
+    wonder.map_or((0, 0), |k| {
+        let d = r.wonder(k);
+        (d.defense_bonus, d.grant_fortification)
+    })
 }
 
 pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {

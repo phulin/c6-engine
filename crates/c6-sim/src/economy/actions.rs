@@ -324,7 +324,8 @@ pub(super) fn pillage_cost(
     let advanced = def.flags.advanced_pillaging
         || modifiers::has_ability(rules, state, unit, RuleFlag::AdvancedPillaging);
     let cost = MovementPoints::from_whole(if advanced { 1 } else { 3 });
-    if unit.movement < cost && unit.movement < crate::movement::max_movement(rules, state, unit_id)
+    if unit.movement < cost
+        && unit.movement < crate::movement::allowance(rules, state, unit, unit.plot, unit.embarked)
     {
         return Err("insufficient movement to pillage");
     }
@@ -447,6 +448,13 @@ pub(crate) fn unit_pillage(
     gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
 }
 
+/// Pillage changes the issuer's balance directly. Like FinishMoves, this
+/// leaves prior healing eligibility intact. HasMoved still sees spent MP.
+pub(super) fn spend_pillage(u: &mut c6_state::Unit, cost: MovementPoints) {
+    u.movement = u.movement.spend(cost);
+    u.has_moved |= u.movement < u.movement_start;
+}
+
 pub fn apply_pillage(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -455,8 +463,7 @@ pub fn apply_pillage(
 ) -> Option<crate::GameEvent> {
     unit_pillage(world, plan.unit, plan.plot, plan.target);
     world.edit_unit(plan.unit, |u| {
-        u.movement = u.movement.spend(plan.cost);
-        u.acted_this_turn = true;
+        spend_pillage(u, plan.cost);
         if plan.plunder == PlunderKind::Heal {
             u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
         }

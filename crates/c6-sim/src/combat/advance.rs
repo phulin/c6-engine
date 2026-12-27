@@ -95,6 +95,9 @@ impl Advance {
         for id in group.members() {
             if id == attacker || !matches!(target, CombatTarget::Unit(_)) {
                 w.edit_unit(id, |u| {
+                    // A district approach charges the formation, which
+                    // also clears healing eligibility for its escorts.
+                    u.acted_this_turn = true;
                     u.movement = u.movement.spend(self.cost);
                     // HasMoved includes a melee approach that spent movement
                     // without taking the destination.

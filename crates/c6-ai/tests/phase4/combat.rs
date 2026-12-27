@@ -287,3 +287,6 @@ mod field_recovery;
 
 #[path = "combat/assaults.rs"]
 mod assaults;
+
+#[path = "combat/field_orders.rs"]
+mod field_orders;

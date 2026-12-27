@@ -15,6 +15,21 @@ pub(super) struct Refill {
 }
 
 impl Start {
+    pub(in crate::movement) fn restored(
+        r: &CompiledRules,
+        state: &GameState,
+        mut cursor: Unit,
+    ) -> Self {
+        cursor.exit_cost = Mp::ZERO;
+        let land_remaining = crate::movement::escorts::landing(r, state, &cursor)
+            .map(|land| crate::movement::formation_moves(r, state, &land, land.embarked, true));
+        Self {
+            cursor,
+            land_remaining,
+            refill: None,
+        }
+    }
+
     pub(in crate::movement) fn new(r: &CompiledRules, state: &GameState, u: &Unit) -> Option<Self> {
         let cursor = crate::movement::formation_cursor(r, state, *u).ok()?;
         let land_remaining = crate::movement::escorts::landing(r, state, u).map(|m| m.movement);

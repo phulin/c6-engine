@@ -686,6 +686,9 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    /// Static plot defense and fortification turns granted on arrival.
+    pub defense_bonus: i32,
+    pub grant_fortification: u8,
     pub obsolete_start: Option<Era>,
     /// A permanent grant to matching units when the wonder or unit is acquired.
     pub grants_promotion: Option<c6_core::PromotionKind>,

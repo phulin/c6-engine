@@ -434,6 +434,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _=>(0,Open),
             };
             r.wonders.push(WonderDef {
+                defense_bonus: match $key {
+                    "alhambra" => 4,
+                    "mont_st_michel" => 6,
+                    _ => 0,
+                },
+                grant_fortification: if matches!($key, "alhambra" | "mont_st_michel") { 2 } else { 0 },
                 obsolete_start: wonder_obsolete($key),
                 grants_promotion:None,
                 work_slots, collection,

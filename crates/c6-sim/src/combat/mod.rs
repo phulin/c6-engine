@@ -274,6 +274,10 @@ fn prepare_at(
     if matches!(mode, AttackMode::Ranged | AttackMode::Bombard)
         && def.domain != Domain::Air
         && ((unit.embarked && !def.flags.fights_embarked)
+            // Only test the live origin. A projected stop has already
+            // passed stacking or will be vacated for a swap.
+            || (state.units().get(unit.id).is_some_and(|u| u.plot == unit.plot)
+                && crate::movement::orders::crowded(rules, state, runtime, unit))
             || max_range <= 2
                 && !crate::visibility::clear_shot(
                     rules,

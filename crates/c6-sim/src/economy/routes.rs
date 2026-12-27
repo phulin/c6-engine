@@ -42,8 +42,7 @@ impl PillageRoute {
     pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
         world.set_route_pillaged(self.plot, true);
         world.edit_unit(self.unit, |u| {
-            u.movement = u.movement.spend(self.cost);
-            u.acted_this_turn = true;
+            super::actions::spend_pillage(u, self.cost);
         });
     }
 }

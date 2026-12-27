@@ -46,7 +46,7 @@ impl SpatialQueries<'_> {
             u.has_moved = false;
             u.movement = super::super::formation_allowance(r, s, unit, u.embarked);
             u.movement_start = u.movement;
-            let mobile = d.domain != Domain::Air && self.threat_origins(&u);
+            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true);
             let raid =
                 crate::modifiers::has_ability(r, s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
             let markers = &mut self.scratch.attackers;
