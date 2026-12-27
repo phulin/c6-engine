@@ -17,6 +17,83 @@ struct Budget {
     housing: i32,
 }
 
+pub(in crate::npc) fn resource(v: &PlayerView<'_>, k: ResourceKind, start: i32, add: i32) -> i32 {
+    let def = v.rules().resource(k);
+    let discount = v.game_speed().inverse_q8(512);
+    let turns = v.game_speed().adjust(100);
+    match def.class {
+        ResourceClass::Luxury => {
+            let min = income(384, discount, turns) - income(384, discount, start);
+            if add > 0
+                && v.congress_resolutions()
+                    .iter()
+                    .any(|r| r.target == c6_state::congress::Target::Luxury(k) && !r.support)
+            {
+                return 0;
+            }
+            if v.luxury_supply(k)
+                .is_some_and(|s| s.available() > if add < 0 { 1 } else { 0 })
+            {
+                return (if add < 0 { -min } else { min }).min(200 * 256);
+            }
+            let mut cities: Vec<_> = v.owned_cities().map(|(c, _)| c).collect();
+            cities.sort_by_key(|&id| v.city_net_amenities(id));
+            if add < 0 {
+                cities.reverse()
+            }
+            let total: i32 = cities
+                .into_iter()
+                .take(def.amenities as usize)
+                .map(|c| amenity(v, c, 1, discount, turns) - amenity(v, c, 1, discount, start))
+                .sum();
+            total.max(min).min(200 * 256)
+        }
+        ResourceClass::Strategic => {
+            let player = v.player();
+            let demand = v
+                .rules()
+                .units
+                .iter()
+                .filter(|u| {
+                    u.prereq_resource == Some(k)
+                        && u.trainable()
+                        && !u.flags.major_civ_only
+                        && (!u.flags.unique || player.unique_units.contains(u.kind.index()))
+                        && u.prereq_tech.is_none_or(|t| player.has_tech(t))
+                        && u.prereq_civic.is_none_or(|c| player.has_civic(c))
+                        && !u.obsolete_tech.is_some_and(|t| player.has_tech(t))
+                })
+                .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))
+                .max();
+            let available = v.available_strategic_resource(k);
+            let mut needed = demand.unwrap_or(0);
+            let Some(balance) = v.net_military_supply(k) else {
+                return 0;
+            };
+            if balance < 0 && available * 2 < needed {
+                needed = needed.max(-balance)
+            }
+            if needed == 0 && demand.is_none() {
+                return 0;
+            }
+            let quantity = if add > 0 {
+                add.min(2 * needed - available).max(0)
+            } else {
+                add
+            };
+            // Eras.ChronologyIndex starts at one, unlike collection IDs.
+            let mut price = 25 * 256 * (1 + player.era as i32) / needed.max(1);
+            if available == 0 {
+                price *= 2
+            }
+            if k == v.stock_ids().aluminum || k == v.stock_ids().uranium {
+                price += 50 * 256
+            }
+            (quantity * value::fixed(price, discount, start)).min(800 * 256)
+        }
+        _ => 0,
+    }
+}
 impl Budget {
     fn new(v: &PlayerView<'_>, city: CityId) -> Self {
         let discount = v.game_speed().inverse_q8(2 * 256);
@@ -30,84 +107,6 @@ impl Budget {
         }
     }
 
-    fn resource(&self, v: &PlayerView<'_>, k: ResourceKind, start: i32, add: i32) -> i32 {
-        let def = v.rules().resource(k);
-        let Self {
-            discount, turns, ..
-        } = *self;
-        match def.class {
-            ResourceClass::Luxury => {
-                let min = income(384, discount, turns) - income(384, discount, start);
-                if add > 0
-                    && v.congress_resolutions()
-                        .iter()
-                        .any(|r| r.target == c6_state::congress::Target::Luxury(k) && !r.support)
-                {
-                    return 0;
-                }
-                if v.luxury_supply(k)
-                    .is_some_and(|s| s.available() > if add < 0 { 1 } else { 0 })
-                {
-                    return (if add < 0 { -min } else { min }).min(200 * 256);
-                }
-                let mut cities: Vec<_> = v.owned_cities().map(|(c, _)| c).collect();
-                cities.sort_by_key(|&id| v.city_net_amenities(id));
-                if add < 0 {
-                    cities.reverse()
-                }
-                let total: i32 = cities
-                    .into_iter()
-                    .take(def.amenities as usize)
-                    .map(|c| amenity(v, c, 1, discount, turns) - amenity(v, c, 1, discount, start))
-                    .sum();
-                total.max(min).min(200 * 256)
-            }
-            ResourceClass::Strategic => {
-                let player = v.player();
-                let demand = v
-                    .rules()
-                    .units
-                    .iter()
-                    .filter(|u| {
-                        u.prereq_resource == Some(k)
-                            && u.trainable()
-                            && !u.flags.major_civ_only
-                            && (!u.flags.unique || player.unique_units.contains(u.kind.index()))
-                            && u.prereq_tech.is_none_or(|t| player.has_tech(t))
-                            && u.prereq_civic.is_none_or(|c| player.has_civic(c))
-                            && !u.obsolete_tech.is_some_and(|t| player.has_tech(t))
-                    })
-                    .map(|u| i32::from(u.resource_cost) + 10 * i32::from(u.resource_upkeep))
-                    .max();
-                let available = v.available_strategic_resource(k);
-                let mut needed = demand.unwrap_or(0);
-                let Some(balance) = v.net_military_supply(k) else {
-                    return 0;
-                };
-                if balance < 0 && available * 2 < needed {
-                    needed = needed.max(-balance)
-                }
-                if needed == 0 && demand.is_none() {
-                    return 0;
-                }
-                let quantity = if add > 0 {
-                    add.min(2 * needed - available).max(0)
-                } else {
-                    add
-                };
-                // Eras.ChronologyIndex starts at one, unlike collection IDs.
-                let mut price = 25 * 256 * (1 + player.era as i32) / needed.max(1);
-                if available == 0 {
-                    price *= 2
-                }
-                if k == v.stock_ids().aluminum || k == v.stock_ids().uranium {
-                    price += 50 * 256
-                }
-                (quantity * value::fixed(price, discount, start)).min(800 * 256)
-            }
-            _ => 0,
-        }
-    }
     fn task(
         &self,
         v: &PlayerView<'_>,
@@ -148,7 +147,7 @@ impl Budget {
                     if !m.improvement_pillaged {
                         value -= value::intact(v, city, plot, self.discount, start, self.turns)?;
                         if m.resource.is_some() {
-                            value -= self.resource(v, m.resource, start, -1)
+                            value -= resource(v, m.resource, start, -1)
                         }
                     }
                 }
@@ -162,7 +161,7 @@ impl Budget {
             } else {
                 1
             };
-            value += self.resource(v, m.resource, start, add);
+            value += resource(v, m.resource, start, add);
         }
         Some(Task {
             start,

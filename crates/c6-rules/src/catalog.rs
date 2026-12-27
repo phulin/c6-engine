@@ -67,6 +67,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let animal_husbandry = tech("animal_husbandry");
     let mining = tech("mining");
     let sailing = tech("sailing");
+    let celestial_navigation = tech("celestial_navigation");
     let astrology = tech("astrology");
     let flight = tech("flight");
     let irrigation = tech("irrigation");
@@ -845,6 +846,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         animal_husbandry,
         mining,
         sailing,
+        celestial_navigation,
         astrology,
         flight,
         irrigation,

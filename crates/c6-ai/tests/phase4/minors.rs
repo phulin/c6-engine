@@ -606,3 +606,6 @@ mod homeland;
 
 #[path = "minors/dispatch.rs"]
 mod dispatch;
+
+#[path = "minors/research.rs"]
+mod research;

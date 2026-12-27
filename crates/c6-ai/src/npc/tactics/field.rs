@@ -73,11 +73,11 @@ impl MinorSeat {
                     }
                     Channel::CombatStrength if d.melee > 0 => {
                         let mut counts = Vec::<(c6_core::UnitKind, i32)>::new();
-                        for s in self
-                            .observations
-                            .iter()
-                            .filter(|s| s.side == PlayerKind::Major && v.is_at_war(s.owner))
-                        {
+                        for s in self.observations.iter().filter(|s| {
+                            s.side == PlayerKind::Major
+                                && v.is_at_war(s.owner)
+                                && v.rules().unit(s.kind).is_combat()
+                        }) {
                             if let Some((_, count)) = counts.iter_mut().find(|c| c.0 == s.kind) {
                                 *count += 1
                             } else {

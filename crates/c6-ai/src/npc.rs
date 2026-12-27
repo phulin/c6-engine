@@ -11,6 +11,7 @@ pub use homeland::Sighting;
 mod orders;
 pub use orders::TacticalOrder;
 mod raids;
+mod research;
 pub use raids::RaidPhase;
 mod tactics;
 pub(crate) mod value;
@@ -80,6 +81,7 @@ impl NpcAiState {
 pub struct MinorSeat {
     pub operations: Vec<NpcOperation>,
     pub observations: Vec<Sighting>,
+    pub research_target: Option<c6_core::TechKind>,
     pub savings: production::Savings,
     pub captives: Vec<Captive>,
     pub development: Contracts,

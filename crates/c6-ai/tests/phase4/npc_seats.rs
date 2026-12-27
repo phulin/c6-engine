@@ -56,7 +56,10 @@ fn independent_plans_survive_interleaved_seats_and_midturn_restore() {
     sim.execute(C, cmd).unwrap();
     let mut expected = checkpoint(&ai);
     let first = &expected.state().seats[C.index()];
-    assert_eq!(first.observations.len(), 1);
+    assert_eq!(
+        first.observations.iter().filter(|s| s.owner() != C).count(),
+        1
+    );
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert_eq!(first.development.worker_goals(&v).len(), 1);
     assert_eq!(first.development.district_goals(&v).len(), 1);

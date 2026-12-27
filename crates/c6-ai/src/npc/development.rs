@@ -3,6 +3,7 @@
 use c6_core::{BitMask128, CivicKind, TechKind, Yields};
 use c6_view::PlayerView;
 
+#[derive(Clone, Copy)]
 pub(crate) struct Research {
     rates: Yields,
 }
@@ -19,11 +20,13 @@ fn estimate(
     known: BitMask128,
     rate: i32,
     read: impl Fn(usize) -> Option<Node>,
+    include_delay: bool,
 ) -> (i32, usize) {
     if known.contains(goal) {
         return (0, goal);
     }
-    let mut needed = vec![goal];
+    let mut needed = BitMask128::EMPTY;
+    needed.insert(goal);
     let mut next = goal;
     let mut total = 0;
     let remaining = |node: Node| {
@@ -35,16 +38,15 @@ fn estimate(
         ((balance.max(0) + q8(rate) - 1) / q8(rate)).max(1) as i32
     };
     for _ in 0..3 {
-        let mut layer = Vec::new();
-        for id in needed {
+        let mut layer = BitMask128::EMPTY;
+        for id in needed.iter_ones() {
             let Some(node) = read(id) else {
-                return (500, goal);
+                return (if include_delay { 500 } else { -1 }, goal);
             };
             let turns = remaining(node);
             total += if turns <= 0 { node.cost / 100 } else { turns };
             for prereq in node.prereqs.iter_ones() {
-                if !known.contains(prereq) && !layer.contains(&prereq) {
-                    layer.push(prereq);
+                if !known.contains(prereq) && layer.insert(prereq) {
                     if Some(prereq) != current {
                         next = prereq
                     }
@@ -52,14 +54,21 @@ fn estimate(
             }
         }
         needed = layer;
-        if needed.is_empty() {
+        if needed.0 == 0 {
             break;
         }
     }
-    if !needed.is_empty() || total <= 0 {
-        return (500, goal);
+    if needed.0 != 0 || total <= 0 {
+        // Evaluate still records the last unmet prerequisite at the
+        // depth cutoff. Such a leaf is not immediately researchable.
+        return if include_delay {
+            (500, goal)
+        } else {
+            (-1, next)
+        };
     }
-    if total <= 499
+    if include_delay
+        && total <= 499
         && Some(next) != current
         && Some(goal) != current
         && let Some(n) = current.and_then(read)
@@ -76,11 +85,23 @@ impl Research {
         }
     }
     pub(crate) fn tech_goal(&self, v: &PlayerView<'_>, t: TechKind) -> (i32, TechKind) {
+        self.tech_estimate(v, t, true)
+    }
+    pub(super) fn tech_estimate(
+        &self,
+        v: &PlayerView<'_>,
+        t: TechKind,
+        include_delay: bool,
+    ) -> (i32, TechKind) {
         let p = v.player();
+        let mut known = p.techs;
+        if !include_delay && v.rules().tech(t).repeatable {
+            known.remove(t.index());
+        }
         let (time, next) = estimate(
             t.index(),
             p.current_tech.map(|t| t.index()),
-            p.techs,
+            known,
             self.rates.science,
             |i| {
                 let t = TechKind::new(i as u16);
@@ -90,15 +111,28 @@ impl Research {
                     prereqs: v.technology_node(t)?.prereqs,
                 })
             },
+            include_delay,
         );
         (time, TechKind::new(next as u16))
     }
     pub(crate) fn civic_goal(&self, v: &PlayerView<'_>, c: CivicKind) -> (i32, CivicKind) {
+        self.civic_estimate(v, c, true)
+    }
+    pub(super) fn civic_estimate(
+        &self,
+        v: &PlayerView<'_>,
+        c: CivicKind,
+        include_delay: bool,
+    ) -> (i32, CivicKind) {
         let p = v.player();
+        let mut known = p.civics;
+        if !include_delay && v.rules().civic(c).repeatable {
+            known.remove(c.index());
+        }
         let (time, next) = estimate(
             c.index(),
             p.current_civic.map(|c| c.index()),
-            p.civics,
+            known,
             self.rates.culture,
             |i| {
                 let c = CivicKind::new(i as u16);
@@ -108,6 +142,7 @@ impl Research {
                     prereqs: v.civic_node(c)?.prereqs,
                 })
             },
+            include_delay,
         );
         (time, CivicKind::new(next as u16))
     }
@@ -131,12 +166,18 @@ mod tests {
                 prereqs: BitMask128([0, 1, 1, 6, 8, 0][i]),
             })
         };
-        assert_eq!(estimate(3, None, BitMask128(0), 200, read), (12, 0));
-        assert_eq!(estimate(3, Some(5), BitMask128(0), 200, read), (14, 0));
-        assert_eq!(estimate(3, Some(3), BitMask128(0), 200, read), (12, 0));
-        assert_eq!(estimate(4, None, BitMask128(0), 200, read), (500, 4));
-        assert_eq!(estimate(4, None, BitMask128(1), 200, read), (12, 2));
-        assert_eq!(estimate(3, None, BitMask128(0), 0, read), (20, 0));
-        assert_eq!(estimate(3, None, BitMask128(8), 0, read), (0, 3));
+        assert_eq!(estimate(3, None, BitMask128(0), 200, read, true), (12, 0));
+        assert_eq!(
+            estimate(3, Some(5), BitMask128(0), 200, read, true),
+            (14, 0)
+        );
+        assert_eq!(
+            estimate(3, Some(3), BitMask128(0), 200, read, true),
+            (12, 0)
+        );
+        assert_eq!(estimate(4, None, BitMask128(0), 200, read, true), (500, 4));
+        assert_eq!(estimate(4, None, BitMask128(1), 200, read, true), (12, 2));
+        assert_eq!(estimate(3, None, BitMask128(0), 0, read, true), (20, 0));
+        assert_eq!(estimate(3, None, BitMask128(8), 0, read, true), (0, 3));
     }
 }

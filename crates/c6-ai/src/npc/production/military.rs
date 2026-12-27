@@ -5,7 +5,7 @@ use c6_rules::{Domain, UnitClass, UnitDef};
 use c6_sim::combat::neutral_efficiency;
 
 #[derive(Default)]
-pub(super) struct Military {
+pub(in crate::npc) struct Military {
     pub threat: Option<i32>,
     pub defensive: bool,
     pub major_war: bool,
@@ -29,38 +29,6 @@ fn eligible(u: &UnitDef) -> bool {
         )
 }
 
-/// ArmyKnowledge ages counts separately from the two-turn position
-/// query. An upgrade contributes a new identity rather than revising history.
-pub(super) fn observe(v: &PlayerView<'_>, budget: &mut Savings, memory: &[Sighting]) {
-    use c6_state::espionage::ArmyReport;
-    let reports = &mut budget.armies;
-    reports.retain_mut(|entry| {
-        entry.age = entry.age.saturating_add(1);
-        entry.age <= 21
-    });
-    let mut remember = |owner, unit, kind| {
-        if v.rules().unit(kind).melee == 0 {
-            return;
-        }
-        let report = ArmyReport {
-            owner,
-            unit,
-            kind,
-            age: 0,
-        };
-        match reports.binary_search_by_key(&(unit, owner, kind), |r| (r.unit, r.owner, r.kind)) {
-            Ok(index) => reports[index].age = 0,
-            Err(index) => reports.insert(index, report),
-        }
-    };
-    for (id, u) in v.owned_units() {
-        remember(v.actor(), id, u.kind);
-    }
-    for s in memory.iter().filter(|s| s.turn == v.turn()) {
-        remember(s.owner, s.unit, s.kind);
-    }
-}
-
 /// Military::UpgradeUnits selects only one strictly positive gain and
 /// keeps the first tied unit in the player's list.
 pub(super) fn upgrade(
@@ -79,7 +47,7 @@ pub(super) fn upgrade(
         if !budget.can_upgrade(price) {
             continue;
         }
-        let comparison = analysis.get_or_insert_with(|| Military::assess(v, city, memory, budget));
+        let comparison = analysis.get_or_insert_with(|| Military::assess(v, city, memory));
         let delta = comparison.efficiencies(v, v.rules().unit(target)).1
             - comparison.efficiencies(v, v.rules().unit(u.kind)).1;
         if delta > gain {
@@ -93,7 +61,7 @@ pub(super) fn upgrade(
 }
 
 impl Military {
-    pub fn assess(v: &PlayerView<'_>, city: &City, memory: &[Sighting], budget: &Savings) -> Self {
+    pub fn assess(v: &PlayerView<'_>, city: &City, memory: &[Sighting]) -> Self {
         let p = v.player();
         let r = v.rules();
         let (defense, bonus) = v.own_city_defense_profile(city.id).unwrap_or((1, 0));
@@ -108,8 +76,7 @@ impl Military {
         };
         let mut own = 0;
         let mut defenders = 0;
-        let opponents = budget
-            .armies
+        let opponents = memory
             .iter()
             .filter(|report| {
                 let d = r.unit(report.kind);
@@ -147,7 +114,7 @@ impl Military {
         let mut outmatched = false;
         let foreign = memory
             .iter()
-            .filter(|s| v.turn().saturating_sub(s.turn) <= 2);
+            .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat());
         let mut known = v.known_players();
         for u in foreign.clone() {
             if !known.iter().any(|x| x.0 == u.owner) {

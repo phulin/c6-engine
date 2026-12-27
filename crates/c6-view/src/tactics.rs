@@ -30,6 +30,11 @@ impl<'a> PlayerView<'a> {
         c6_sim::visibility::projected_sight(self.rules, self.state, self.actor, unit, from, visit)
     }
 
+    /// Latest combat signal per attacker and type received by this seat
+    /// since it last ended an activation. Locations are event snapshots.
+    pub fn combat_contacts(&self) -> &[c6_state::espionage::CombatContact] {
+        self.player().espionage.contacts()
+    }
     pub fn own_city_defense_profile(&self, city: CityId) -> Option<(i32, i32)> {
         if self.state.cities().get(city)?.owner != self.actor {
             return None;
@@ -459,6 +464,7 @@ impl PlayerView<'_> {
             .max();
         Some(VisibleThreat {
             unit: VisibleUnit {
+                formation: u.formation,
                 id,
                 owner: u.owner,
                 kind: u.kind,

@@ -80,7 +80,14 @@ fn separate_armies_do_not_sum_and_recon_is_not_siege_strength() {
             view.own_city_defense_profile(sim.state().players().get(A).unwrap().capital),
             None
         );
-        assert_eq!(ai.state().seats[C.index()].observations.len(), 2);
+        assert_eq!(
+            ai.state().seats[C.index()]
+                .observations
+                .iter()
+                .filter(|s| s.owner() != C)
+                .count(),
+            2
+        );
         assert_eq!(
             ai.state().seats[C.index()]
                 .operations
@@ -108,7 +115,14 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
     });
     let mut ai = NpcDriver::new();
     npc_order(&sim, &mut ai);
-    assert_eq!(ai.state().seats[C.index()].observations.len(), 1);
+    assert_eq!(
+        ai.state().seats[C.index()]
+            .observations
+            .iter()
+            .filter(|s| s.owner() != C)
+            .count(),
+        1
+    );
     let restored = serde_json::to_vec(ai.state()).unwrap();
     for (elapsed, dest) in [(2, 4), (2, 5), (3, 5)] {
         let mut s = sim.snapshot();
@@ -123,6 +137,13 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
         c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
         let next = Simulator::from_snapshot(s);
         let mut ai = NpcDriver::from_state(serde_json::from_slice(&restored).unwrap());
+        for step in 1..elapsed {
+            let mut activation = next.snapshot();
+            activation
+                .world_mut(&mut DeltaLog::new())
+                .set_turn(sim.state().turn() + step);
+            npc_order(&Simulator::from_snapshot(activation), &mut ai);
+        }
         assert!(
             !PlayerView::from_simulator(&next, C)
                 .unwrap()

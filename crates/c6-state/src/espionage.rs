@@ -43,9 +43,20 @@ pub struct Spy {
     pub captured_by: Option<PlayerId>,
 }
 
-/// Military sightings used when the game chooses rebel forces. Identity is
-/// scoped to owner and type, so upgrades do not rewrite old observations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Snapshot of the attacker passed to the defender by the combat signal.
+pub struct CombatContact {
+    pub damage: i16,
+    pub formation: c6_rules::MilitaryFormation,
+    pub unit: c6_core::UnitId,
+    pub owner: PlayerId,
+    pub side: crate::PlayerKind,
+    pub kind: c6_core::UnitKind,
+    pub plot: c6_core::PlotId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Rebel force intelligence. Upgrades leave prior observations unchanged.
 pub struct ArmyReport {
     pub unit: c6_core::UnitId,
     pub owner: PlayerId,
@@ -58,11 +69,15 @@ pub struct ArmyReport {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Espionage {
     pub(crate) armies: Vec<ArmyReport>,
+    pub(crate) contacts: Vec<CombatContact>,
     pub spies: Vec<Option<Spy>>,
     pub(crate) sources: Vec<(PlayerId, CityId, u32)>,
 }
 
 impl Espionage {
+    pub fn contacts(&self) -> &[CombatContact] {
+        &self.contacts
+    }
     pub fn armies(&self) -> &[ArmyReport] {
         &self.armies
     }

@@ -37,6 +37,7 @@ pub struct PlayerView<'a> {
 
 #[derive(Clone, Copy, Debug)]
 pub struct VisibleUnit {
+    pub formation: c6_rules::MilitaryFormation,
     pub id: UnitId,
     pub owner: PlayerId,
     pub kind: c6_core::UnitKind,
@@ -129,6 +130,9 @@ impl<'a> PlayerView<'a> {
     #[inline]
     pub fn game_speed(&self) -> c6_rules::GameSpeed {
         self.state.game_speed()
+    }
+    pub fn world_era(&self) -> c6_rules::Era {
+        self.state.world_era()
     }
     pub fn era_thresholds(&self) -> (u32, u32) {
         progression::ages::thresholds_at_speed(self.player, self.game_speed())
@@ -578,6 +582,7 @@ impl<'a> PlayerView<'a> {
         c6_sim::visibility::observed_units(self.rules, self.state, self.runtime, self.player)
             .filter_map(|(u, plot)| {
                 (u.owner != self.actor).then_some(VisibleUnit {
+                    formation: u.formation,
                     id: u.id,
                     owner: u.owner,
                     kind: u.kind,

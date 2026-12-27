@@ -277,6 +277,7 @@ impl Simulator {
             &mut self.state.world_mut(&mut self.deltas),
             actor,
         );
+        self.state.world_mut(&mut self.deltas).clear_contacts(actor);
         self.settle_deactivation_healing(actor);
         crate::combat::weapons::expose(
             &self.rules,

@@ -1,50 +1,20 @@
 //! Operations owned by city-states and Free Cities. Only the observer's
 //! sightings persist between turns. Targets are checked again before action.
 use super::{NpcOperation, NpcOperation::*};
-use c6_core::{PlayerId, PlotId, Rng, UnitId, UnitKind};
+use c6_core::{PlayerId, PlotId, UnitId, UnitKind};
 use c6_rules::{Domain, UnitClass};
+use c6_sim::MovementOrder;
 use c6_sim::movement::{SpatialQueries, SpatialScratch};
-use c6_sim::{MovementOrder, ProgressionOrder};
 use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 
-pub(super) fn research(v: &PlayerView<'_>, rng: &mut Rng) -> Option<ProgressionOrder> {
-    let p = v.player();
-    if p.cities.is_empty() {
-        return None;
-    }
-    // QueueNextTech and QueueNextCivic's fallback pools give every legal,
-    // unlearned entry equal weight, in definition order.
-    if p.current_tech.is_none() {
-        let choices: Vec<_> = v
-            .iter_available_techs()
-            .filter(|&k| !p.has_tech(k))
-            .collect();
-        if !choices.is_empty() {
-            return Some(ProgressionOrder::ChooseTech {
-                tech: choices[rng.draw_index(choices.len())],
-            });
-        }
-    }
-    if p.current_civic.is_none() {
-        let choices: Vec<_> = v
-            .iter_available_civics()
-            .filter(|&k| !p.has_civic(k))
-            .collect();
-        if !choices.is_empty() {
-            return Some(ProgressionOrder::ChooseCivic {
-                civic: choices[rng.draw_index(choices.len())],
-            });
-        }
-    }
-    None
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sighting {
-    pub(super) turn: u32,
+    pub(super) damage: i16,
+    pub(super) formation: c6_rules::MilitaryFormation,
+    pub(super) age: u8,
     pub(super) owner: PlayerId,
     pub(super) side: PlayerKind,
     pub(super) unit: UnitId,
@@ -52,26 +22,95 @@ pub struct Sighting {
     pub(super) plot: PlotId,
 }
 
-fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>) {
-    let turn = v.turn();
-    // ArmyKnowledge::UnitsAt includes observations exactly two turns old.
-    memory.retain(|s| turn.saturating_sub(s.turn) <= 2 && !v.is_visible(s.plot));
-    for (u, side) in v.iter_visible_forces() {
-        if !v.rules().unit(u.kind).is_combat() {
-            continue;
-        }
+impl Sighting {
+    /// Observed position and number of observer activations since the sighting.
+    pub fn last_seen(&self) -> (PlotId, u8) {
+        (self.plot, self.age)
+    }
+    pub fn owner(&self) -> PlayerId {
+        self.owner
+    }
+    pub fn unit(&self) -> UnitId {
+        self.unit
+    }
+    pub fn kind(&self) -> UnitKind {
+        self.kind
+    }
+    fn key(&self) -> (PlayerId, UnitKind, UnitId) {
+        (self.owner, self.kind, self.unit)
+    }
+}
+
+/// ArmyKnowledge retains a separate entry for each observed type of
+/// a unit. Seeing its old plot empty does not invalidate the report.
+pub(super) fn observe(v: &PlayerView<'_>, memory: &mut Vec<Sighting>, activation: bool) {
+    let observer = v.actor();
+    if activation {
+        memory.retain_mut(|s| {
+            s.age = s.age.saturating_add(1);
+            s.age <= 21
+        });
+    }
+    let mut remember = |owner, side, unit, kind, plot, age, damage, formation| {
         let seen = Sighting {
-            turn,
-            owner: u.owner,
+            damage,
+            formation,
+            owner,
             side,
-            unit: u.id,
-            kind: u.kind,
-            plot: u.plot,
+            unit,
+            kind,
+            plot,
+            age,
         };
-        if let Some(old) = memory.iter_mut().find(|s| s.unit == u.id) {
-            *old = seen;
-        } else {
-            memory.push(seen);
+        match memory.binary_search_by_key(&seen.key(), Sighting::key) {
+            Ok(i) => memory[i] = seen,
+            Err(i) => memory.insert(i, seen),
+        }
+    };
+    // Between activations, the damage signal is received before the
+    // knowledge tick. A fresh visible sighting below supersedes the signal.
+    if activation {
+        for e in v.combat_contacts() {
+            remember(
+                e.owner,
+                e.side,
+                e.unit,
+                e.kind,
+                e.plot,
+                1,
+                e.damage,
+                e.formation,
+            );
+        }
+    }
+    for (u, side) in v.iter_visible_forces() {
+        let d = v.rules().unit(u.kind);
+        if d.on_primary_layer() {
+            remember(
+                u.owner,
+                side,
+                u.id,
+                u.kind,
+                u.plot,
+                0,
+                Unit::MAX_HP - u.hp,
+                u.formation,
+            );
+        }
+    }
+    for (id, u) in v.owned_units() {
+        let d = v.rules().unit(u.kind);
+        if d.on_primary_layer() {
+            remember(
+                observer,
+                v.player().kind,
+                id,
+                u.kind,
+                u.plot,
+                0,
+                Unit::MAX_HP - u.hp,
+                u.formation,
+            );
         }
     }
 }
@@ -92,7 +131,10 @@ fn assess<'a>(v: &PlayerView<'_>, city: &'a City, army: &[Sighting]) -> Home<'a>
         defenders: usize::from(!capital || city.population > 4)
             + usize::from(city.districts.len() > 3),
     };
-    let mut forces = army.iter().peekable();
+    let mut forces = army
+        .iter()
+        .filter(|s| s.owner != v.actor() && s.age <= 2 && v.rules().unit(s.kind).is_combat())
+        .peekable();
     if forces.peek().is_none() {
         return home;
     }
@@ -199,8 +241,7 @@ pub(super) fn plan(
     memory: &mut Vec<Sighting>,
     scratch: &mut SpatialScratch,
 ) {
-    observe(v, memory);
-    memory.sort_by_key(|s| s.owner);
+    observe(v, memory, true);
     let mut homes: Vec<_> = v
         .owned_cities()
         .map(|(_, c)| assess(v, c, memory))

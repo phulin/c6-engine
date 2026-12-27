@@ -1,6 +1,9 @@
 //! Construction choices, formation orders and Faith costs.
 use super::*;
 impl<'a> PlayerView<'a> {
+    pub fn base_upgrade_price(&self, old: c6_core::UnitKind) -> Option<i64> {
+        economy::actions::base_upgrade_price(self.rules, self.state, self.actor, old)
+    }
     pub fn faith_unit_cost(&self, city: CityId, unit: c6_core::UnitKind) -> Option<i64> {
         self.state
             .cities()

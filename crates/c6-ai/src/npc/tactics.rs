@@ -31,6 +31,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Activation {
     pub phase: super::ActivationPhase,
+    pub(super) research: super::research::Track,
     pub(super) review: super::dispatch::Review,
     pub(super) cursor: usize,
     pub(super) economy: super::production::EconomicActivation,
@@ -262,6 +263,9 @@ impl MinorSeat {
                             self.activation.done.push(unit);
                             return Command::Movement(MovementOrder::FortifyUnit { unit });
                         }
+                    }
+                    if v.player().kind != c6_state::PlayerKind::Barbarian {
+                        super::homeland::observe(v, &mut self.observations, false);
                     }
                     End
                 }

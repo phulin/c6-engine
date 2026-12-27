@@ -8,6 +8,7 @@ use c6_sim::{BuilderAction, movement::Arrival};
 
 mod forecast;
 use forecast::Task;
+pub(in crate::npc) use forecast::resource;
 
 fn outside(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
     (0..=10)

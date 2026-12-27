@@ -129,6 +129,7 @@ pub struct StockIds {
     pub animal_husbandry: TechKind,
     pub mining: TechKind,
     pub sailing: TechKind,
+    pub celestial_navigation: TechKind,
     pub astrology: TechKind,
     pub flight: TechKind,
     pub irrigation: TechKind,

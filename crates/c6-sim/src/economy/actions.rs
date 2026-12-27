@@ -14,6 +14,69 @@ pub struct UpgradePlan {
     pub resource: Option<(c6_core::ResourceKind, i32)>,
 }
 
+fn upgrade_discount(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    channel: c6_rules::Channel,
+) -> i32 {
+    crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        channel,
+        &crate::modifiers::EvalContext::for_player(actor),
+    )
+    .clamp(0, 100)
+}
+
+/// Price a future upgrade to the standard replacement, ignoring unit-level
+/// discounts and formation multipliers. No ownership or research checks.
+pub fn base_upgrade_price(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    old: UnitKind,
+) -> Option<i64> {
+    let target = rules.units.get(old.index())?.upgrade_to?;
+    Some(upgrade_cost(rules, state, actor, old, target, 1, false).0)
+}
+
+fn upgrade_cost(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    old: UnitKind,
+    next_kind: UnitKind,
+    size: i32,
+    levied: bool,
+) -> (i64, i32) {
+    let cost = |kind| super::construction::current_unit_cost(rules, state, actor, kind);
+    let diff = (cost(next_kind) - cost(old)).max(0);
+    let speed = state.game_speed();
+    // Upgrade costs use different rounding and discount order for gold and resources.
+    let discount = |channel| upgrade_discount(rules, state, actor, channel);
+    let base_q8 = (speed.adjust_q8(10 * 256) + 2 * diff * 256) * size;
+    // Rules::Units::GetUpgradeCost applies the levy multiplier after
+    // the normal gold minimum, before truncating to PURCHASE_DIVISOR.
+    let levy_rate = if levied {
+        256 - discount(c6_rules::Channel::LeviedUpgradeDiscount) * 256 / 100
+    } else {
+        256
+    };
+    let rate = discount(c6_rules::Channel::UpgradeGoldDiscount) * 256 / 100;
+    // Compare against the unscaled threshold. Only the replacement is scaled.
+    let mut gold_q8 = base_q8 - base_q8 * rate / 256;
+    if gold_q8 < 15 * 256 {
+        gold_q8 = speed.adjust(15) * 256;
+    }
+    gold_q8 -= gold_q8 * (256 - levy_rate) / 256;
+    let raw_gold = gold_q8 / 256;
+    let gold_whole = raw_gold - (raw_gold % 5);
+    let gold_cost = (gold_whole as i64) * 100;
+    (gold_cost, levy_rate)
+}
+
 /// Compute upgrade cost from the production difference and formation size.
 pub fn prepare_upgrade(
     rules: &CompiledRules,
@@ -59,39 +122,15 @@ pub fn prepare_upgrade(
     {
         return Err("upgrade unavailable");
     }
-    let cost = |kind| super::construction::current_unit_cost(rules, state, actor, kind);
-    let diff = (cost(next_kind) - cost(unit.kind)).max(0);
-    let speed = state.game_speed();
-    // Upgrade costs use different rounding and discount order for gold and resources.
-    let discount = |channel| {
-        crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            channel,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .clamp(0, 100)
-    };
-    let base_q8 =
-        (speed.adjust_q8(10 * 256) + 2 * diff * 256) * unit.formation.resource_multiplier();
-    // Rules::Units::GetUpgradeCost applies the levy multiplier after
-    // the normal gold minimum, before truncating to PURCHASE_DIVISOR.
-    let levy_rate = if state.diplomacy().is_levied(unit_id) {
-        256 - discount(c6_rules::Channel::LeviedUpgradeDiscount) * 256 / 100
-    } else {
-        256
-    };
-    let rate = discount(c6_rules::Channel::UpgradeGoldDiscount) * 256 / 100;
-    // Compare against the unscaled threshold. Only the replacement is scaled.
-    let mut gold_q8 = base_q8 - base_q8 * rate / 256;
-    if gold_q8 < 15 * 256 {
-        gold_q8 = speed.adjust(15) * 256;
-    }
-    gold_q8 -= gold_q8 * (256 - levy_rate) / 256;
-    let raw_gold = gold_q8 / 256;
-    let gold_whole = raw_gold - (raw_gold % 5);
-    let gold_cost = (gold_whole as i64) * 100;
+    let (gold_cost, levy_rate) = upgrade_cost(
+        rules,
+        state,
+        actor,
+        unit.kind,
+        next_kind,
+        unit.formation.resource_multiplier(),
+        state.diplomacy().is_levied(unit_id),
+    );
     if player.gold < gold_cost {
         return Err("insufficient gold to upgrade");
     }
@@ -107,8 +146,16 @@ pub fn prepare_upgrade(
             * unit.formation.resource_multiplier()
             * levy_rate
             / 256;
-        let need =
-            cost - cost * (discount(c6_rules::Channel::UpgradeResourceDiscount) * 256 / 100) / 256;
+        let need = cost
+            - cost
+                * (upgrade_discount(
+                    rules,
+                    state,
+                    actor,
+                    c6_rules::Channel::UpgradeResourceDiscount,
+                ) * 256
+                    / 100)
+                / 256;
         let need = if cost > 0 { need.max(1) } else { 0 };
         if super::stockpile::available(rules, state, player, rk) < need {
             return Err("insufficient strategic resource to upgrade");

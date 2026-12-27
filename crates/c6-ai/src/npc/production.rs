@@ -9,7 +9,7 @@ use c6_rules::{CityStateCategory, DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
 use c6_state::{CitizenFocus, City, PlayerKind, ProductionItem};
 use c6_view::PlayerView;
-use military::Military;
+pub(super) use military::Military;
 pub use savings::Savings;
 use values::Evaluation;
 
@@ -47,7 +47,6 @@ pub(super) fn choose(
                 // Control::Manager activates Economic before Military. An
                 // upgrade consumes that single opportunity even on restore.
                 budget.allocate(v.player().gold, v.has_great_people_available());
-                military::observe(v, budget, memory);
                 budget.trade.observe(v);
                 *step = Trade(0);
                 continue;
@@ -137,7 +136,7 @@ fn city_order(
     use ProductionItem::*;
     let city = c.id;
     let idle = c.queue.is_empty();
-    let military = Military::assess(v, c, memory, budget);
+    let military = Military::assess(v, c, memory);
     let mut worker = None;
     let mut defense = None;
     let mut selected = None;

@@ -160,7 +160,7 @@ impl MinorSeat {
                     Rampage
                 }
                 Research => {
-                    if let Some(order) = homeland::research(v, rng) {
+                    if let Some(order) = self.choose_research(v, rng) {
                         return Command::Progression(order);
                     }
                     if kind == PlayerKind::FreeCities {

@@ -53,12 +53,61 @@ impl WorldMut<'_> {
         }
     }
 
+    /// The damage signal supplies the attacker to the defender even
+    /// without continuing sight. Save the event location, never a live lookup.
+    pub fn record_contact(&mut self, player: PlayerId, attacker: c6_core::UnitId) {
+        let Some(u) = self.state.units.get(attacker) else {
+            return;
+        };
+        let side = self.state.players.get(u.owner).unwrap().kind;
+        let Some(p) = self.state.players.get_mut(player) else {
+            return;
+        };
+        if !p.alive
+            || !matches!(
+                p.kind,
+                crate::PlayerKind::CityState | crate::PlayerKind::FreeCities
+            )
+        {
+            return;
+        }
+        let items = &mut p.espionage.contacts;
+        let event = crate::espionage::CombatContact {
+            damage: crate::Unit::MAX_HP - u.hp.max(0),
+            formation: u.formation,
+            owner: u.owner,
+            unit: u.id,
+            kind: u.kind,
+            side,
+            plot: u.plot,
+        };
+        let key = |c: &crate::espionage::CombatContact| (c.owner, c.kind, c.unit);
+        match items.binary_search_by_key(&key(&event), key) {
+            Ok(i) if items[i] == event => return,
+            Ok(i) => items[i] = event,
+            Err(i) => items.insert(i, event),
+        }
+        self.deltas.push(Delta::ArmyReportsChanged { player });
+    }
+
+    pub fn clear_contacts(&mut self, player: PlayerId) {
+        if let Some(p) = self.state.players.get_mut(player)
+            && !p.espionage.contacts.is_empty()
+        {
+            p.espionage.contacts.clear();
+            self.deltas.push(Delta::ArmyReportsChanged { player });
+        }
+    }
+
     pub fn forget_army(&mut self, defeated: PlayerId) {
         for (player, p) in self.state.players.iter_mut() {
             let reports = &mut p.espionage.armies;
             let old = reports.len();
             reports.retain(|r| r.owner != defeated && player != defeated);
-            if old != reports.len() {
+            let contacts = &mut p.espionage.contacts;
+            let before = contacts.len();
+            contacts.retain(|r| r.owner != defeated && player != defeated);
+            if old != reports.len() || before != contacts.len() {
                 self.deltas.push(Delta::ArmyReportsChanged { player });
             }
         }

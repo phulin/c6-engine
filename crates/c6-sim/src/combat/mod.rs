@@ -683,6 +683,9 @@ pub fn apply_unit_attack(
                 defender_killed = true;
             }
             if atk_remaining_hp <= 0 {
+                if let Some(defender) = opponent {
+                    world.record_contact(defender, plan.attacker)
+                }
                 world.remove_unit(plan.attacker);
                 attacker_killed = true;
             }
@@ -797,6 +800,9 @@ pub fn apply_unit_attack(
         }
     }
     if let Some(defender) = opponent {
+        if !attacker_killed && matches!(plan.target, CombatTarget::Unit(_)) {
+            world.record_contact(defender, plan.attacker)
+        }
         if defender_killed || matches!(plan.target, CombatTarget::City(_)) {
             crate::diplomacy::congress::emergency::hostile::combat(world, attacker_owner, defender);
         }
