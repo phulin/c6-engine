@@ -16,6 +16,7 @@ mod intelligence;
 pub use intelligence::{
     CityIntelligence, GovernorIntelligence, ObservedProduction, ProductionType,
 };
+mod levy;
 mod names;
 mod production;
 mod research;
@@ -476,11 +477,6 @@ impl<'a> PlayerView<'a> {
     pub fn receives_suzerain_bonus(&self, minor: PlayerId) -> Option<bool> {
         self.effective_envoys(minor)?;
         Some(self.state.receives_suzerain_bonus(self.actor, minor))
-    }
-
-    /// Price in hundredths of gold, available only to the current suzerain.
-    pub fn levy_cost(&self, city_state: PlayerId) -> Option<i64> {
-        diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)
     }
 
     pub fn relation(&self, other: PlayerId) -> Option<c6_state::Relation> {

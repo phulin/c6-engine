@@ -57,6 +57,10 @@ pub enum DiplomacyOrder {
         kind: c6_state::diplomacy::PromiseKind,
         accept: bool,
     },
+    /// End the entire city-state levy early without refunding the fee.
+    ReturnLevy {
+        city_state: PlayerId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -71,6 +75,7 @@ pub(in crate::engine) enum Plan {
     MakePeace(PlayerId),
     OfferPeace(diplomacy::deals::Plan),
     Levy(PlayerId, i64),
+    ReturnLevy(usize),
     SendEnvoy(PlayerId),
 }
 
@@ -79,7 +84,6 @@ impl Simulator {
         &self,
         actor: PlayerId,
         command: &DiplomacyOrder,
-        player: &c6_state::Player,
     ) -> Result<Plan, CommandError> {
         match command {
             DiplomacyOrder::AnswerFirstMeeting {
@@ -176,13 +180,14 @@ impl Simulator {
                 }
             }
             DiplomacyOrder::Levy { city_state } => {
-                let cost = diplomacy::levy::cost(&self.rules, &self.state, actor, *city_state)
-                    .ok_or_else(|| CommandError::Rule("levy unavailable".into()))?;
-                // CanLevyMilitary is strict even at a single Q8 tick above cost.
-                if player.gold_precise() <= cost * c6_state::income::CENT {
-                    return Err(CommandError::Rule("insufficient gold".into()));
-                }
-                Ok(Plan::Levy(*city_state, cost))
+                diplomacy::levy::prepare(&self.rules, &self.state, actor, *city_state)
+                    .map(|cost| Plan::Levy(*city_state, cost))
+                    .map_err(|m| CommandError::Rule(m.into()))
+            }
+            DiplomacyOrder::ReturnLevy { city_state } => {
+                diplomacy::levy::return_index(&self.state, actor, *city_state)
+                    .map(Plan::ReturnLevy)
+                    .ok_or_else(|| CommandError::Rule("no active levy to return".into()))
             }
             DiplomacyOrder::SendEnvoy { city_state } => {
                 diplomacy::can_send_envoy(&self.state, actor, *city_state)
@@ -286,6 +291,10 @@ impl Simulator {
             Plan::Levy(cs, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::levy::apply(&self.rules, &mut world, actor, cs, cost);
+            }
+            Plan::ReturnLevy(index) => {
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::levy::recall(&self.rules, &mut world, index, None);
             }
             Plan::SendEnvoy(cs) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

@@ -54,9 +54,7 @@ impl Simulator {
                 .map(Plan::Progression),
             Command::Religion(order) => self.prepare_religion(actor, order).map(Plan::Religion),
             Command::Culture(order) => self.prepare_culture(actor, order).map(Plan::Culture),
-            Command::Diplomacy(order) => self
-                .prepare_diplomacy(actor, order, player)
-                .map(Plan::Diplomacy),
+            Command::Diplomacy(order) => self.prepare_diplomacy(actor, order).map(Plan::Diplomacy),
             Command::Raid(order) => self.prepare_raid(actor, order).map(Plan::Raid),
             Command::GreatPerson(order) => {
                 progression::great_people::validate(&self.rules, &self.state, actor, *order)

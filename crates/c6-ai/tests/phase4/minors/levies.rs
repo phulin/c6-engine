@@ -304,3 +304,143 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
         super::homeland_recruitment::replay(&mut sim, &mut ai, C, c6_core::Rng::from_seed(12));
     assert!(!commands.contains(&attack), "{commands:?}");
 }
+
+fn give_back() -> Command {
+    Command::Diplomacy(DiplomacyOrder::ReturnLevy { city_state: C })
+}
+
+#[test]
+fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_escorts() {
+    let (r, i) = stock_rules();
+    let (mut sim, ()) = setup(|w, _, _| {
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_tech(i.iron_working);
+        p.strategic_stock_mut()[i.iron.index()] = 20;
+        let old = spawn(w, C, i.warrior, 13);
+        w.edit_unit(old, |u| {
+            u.hp = 72;
+            u.level = 1;
+            u.xp = 24;
+            u.promotions.insert(
+                r.promotions
+                    .iter()
+                    .find(|p| {
+                        p.unit_class == r.unit(i.warrior).promotion_class && p.parents.is_empty()
+                    })
+                    .unwrap()
+                    .kind
+                    .index(),
+            );
+        });
+    });
+    sim.execute(A, borrow()).unwrap();
+    let unit = sim.state().diplomacy().levies()[0].units[0];
+    let mut state = sim.snapshot();
+    state.world_mut(&mut DeltaLog::new()).edit_unit(unit, |u| {
+        u.movement = u.movement_start;
+        u.acted_this_turn = false;
+    });
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+        .unwrap();
+    let upgraded = sim.state().diplomacy().levies()[0].units[0];
+    let veteran = *sim.state().units().get(upgraded).unwrap();
+    assert_eq!(veteran.kind, i.swordsman);
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::FortifyUnit { unit: upgraded }),
+    )
+    .unwrap();
+    assert_eq!(
+        sim.state().units().get(upgraded).unwrap().standing_order,
+        StandingOrder::HeldFortify
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let escort = spawn(&mut w, A, i.builder, 13);
+    w.link_escort(upgraded, escort);
+    let late = spawn(&mut w, C, i.archer, 12);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, give_back()).unwrap();
+    let s = sim.state();
+    assert!(s.units().get(escort).unwrap().escort.is_none());
+    assert!(s.units().get(upgraded).is_none());
+    assert_eq!(s.units().get(late).unwrap().owner, C);
+    let returned = *s.players().get(C).unwrap().units.last().unwrap();
+    let u = s.units().get(returned).unwrap();
+    assert_eq!(
+        (u.kind, u.hp, u.level, u.xp, u.promotions),
+        (i.swordsman, 72, 1, 24, veteran.promotions)
+    );
+    assert_eq!(u.standing_order, StandingOrder::None);
+    assert!(u.movement.is_zero() && u.acted_this_turn && u.escort.is_none());
+    assert_eq!(s.captured_from(returned), None);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
+        Some(i64::from(r.unit(i.swordsman).cost + r.unit(i.archer).cost) * 100)
+    );
+    sim.execute(A, borrow()).unwrap();
+    assert_eq!(sim.state().diplomacy().levies()[0].units.len(), 2);
+}
+
+#[test]
+fn voluntary_return_resets_an_empty_contract_without_transferring_reinforcements() {
+    let i = stock_rules().1;
+    let (mut sim, ()) = setup(|w, _, _| {
+        spawn(w, C, i.warrior, 12);
+    });
+    sim.execute(A, borrow()).unwrap();
+    let lost = sim.state().diplomacy().levies()[0].units[0];
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.delay_unit_death(lost);
+    let fresh = spawn(&mut w, C, i.archer, 14);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    assert!(sim.validate(A, &borrow()).is_err());
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_return_levy(C)
+    );
+    sim.execute(A, give_back()).unwrap();
+    assert_eq!(sim.state().players().get(C).unwrap().units, vec![fresh]);
+    assert!(sim.validate(A, &borrow()).is_ok());
+}
+
+#[test]
+fn voluntary_return_leaves_inherited_war_until_tie_without_cancel_moment() {
+    let (mut sim, ()) = setup(|w, _, _| {
+        w.set_met(A, B);
+        w.set_met(B, C);
+        w.add_envoys(B, C, 2);
+        w.player_mut(B).unwrap().set_envoys_available(1);
+        spawn(w, C, stock_rules().1.warrior, 12);
+    });
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: B }),
+    )
+    .unwrap();
+    sim.execute(A, borrow()).unwrap();
+    sim.execute(A, give_back()).unwrap();
+    let returned = sim.state().players().get(C).unwrap().units[0];
+    assert!(sim.state().is_at_war(C, B));
+    assert_eq!(sim.state().suzerain(C), Some(A));
+    sim.execute(A, Command::ForceEndTurn).unwrap();
+    assert!(sim.validate(B, &give_back()).is_err());
+    let before = sim.state().players().get(B).unwrap().ages.era_score;
+    sim.execute(
+        B,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: C }),
+    )
+    .unwrap();
+    assert!(!sim.state().is_at_war(C, B));
+    assert_eq!(sim.state().suzerain(C), None);
+    assert_eq!(sim.state().units().get(returned).unwrap().owner, C);
+    assert_eq!(
+        sim.state().players().get(B).unwrap().ages.era_score,
+        before + 2
+    );
+}

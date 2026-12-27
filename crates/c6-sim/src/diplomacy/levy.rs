@@ -72,6 +72,41 @@ pub fn cost(
     Some(price * rate / (100 * 256) * 100)
 }
 
+/// CanLevyMilitary compares against the precise balance, strictly even
+/// when the price is zero. Keep an unaffordable quote visible separately.
+pub fn prepare(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    city_state: PlayerId,
+) -> Result<i64, &'static str> {
+    let cost = cost(rules, state, actor, city_state).ok_or("levy unavailable")?;
+    let player = state.players().get(actor).ok_or("unknown player")?;
+    if player.gold_precise() <= cost * c6_state::income::CENT {
+        return Err("insufficient gold");
+    }
+    Ok(cost)
+}
+
+/// The provider's active counter survives the loss of the last soldier.
+/// Only its commander may reset it, even with no survivors to transfer.
+pub fn contract(state: &GameState, commander: PlayerId, city_state: PlayerId) -> Option<&Levy> {
+    let index = return_index(state, commander, city_state)?;
+    Some(&state.diplomacy().levies()[index])
+}
+
+pub(crate) fn return_index(
+    state: &GameState,
+    commander: PlayerId,
+    city_state: PlayerId,
+) -> Option<usize> {
+    state
+        .diplomacy()
+        .levies()
+        .iter()
+        .position(|l| l.commander == commander && l.city_state == city_state)
+}
+
 pub(crate) fn apply(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -101,7 +136,7 @@ pub(crate) fn apply(
     super::influence::levied(rules, world, commander, city_state);
 }
 
-fn recall(
+pub(crate) fn recall(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     index: usize,
