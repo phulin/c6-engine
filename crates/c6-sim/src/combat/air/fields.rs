@@ -195,15 +195,43 @@ pub(super) fn district_base(r: &CompiledRules, d: &c6_state::District) -> Option
     }
 }
 
-pub(crate) fn evacuate_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    evacuate_sites(r, w, city, Loss::Transfer(city))
+/// The transfer's removed airstrips can still have children. Walk those
+/// parents after districts, without offering any removed strip as a target.
+pub(crate) fn evacuate_city(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    strips: impl Iterator<Item = PlotId>,
+) {
+    evacuate_sites(r, w, city, Loss::Transfer(city), strips)
 }
 
 pub(crate) fn evacuate_razed_city(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
-    evacuate_sites(r, w, city, Loss::Raze(city))
+    let s = w.state();
+    if s.flights().is_empty() {
+        return;
+    }
+    let Some(c) = s.cities().get(city) else {
+        return;
+    };
+    // Razing keeps airstrips available for a relay during district loss.
+    let mut strips: Vec<_> = c
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| is_strip(r, s, c.owner, p))
+        .collect();
+    strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
+    evacuate_sites(r, w, city, Loss::Raze(city), strips.into_iter())
 }
 
-fn evacuate_sites(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, loss: Loss) {
+fn evacuate_sites(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    loss: Loss,
+    strips: impl Iterator<Item = PlotId>,
+) {
     let s = w.state();
     if s.flights().is_empty() {
         return;
@@ -217,19 +245,7 @@ fn evacuate_sites(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, loss: L
         .iter()
         .filter_map(|&id| district_base(r, s.districts().get(id)?))
         .collect();
-    // Cities::Destroy walks the city's own districts, then purchased
-    // improvements in descending map order.
-    let mut strips: Vec<_> = c
-        .territory
-        .iter()
-        .copied()
-        .filter(|&p| is_strip(r, s, actor, p))
-        .collect();
-    strips.sort_unstable_by_key(|&p| std::cmp::Reverse(p));
-    for base in districts
-        .into_iter()
-        .chain(strips.into_iter().map(Base::Airstrip))
-    {
+    for base in districts.into_iter().chain(strips.map(Base::Airstrip)) {
         evacuate_base(r, w, actor, base, Some(loss))
     }
 }

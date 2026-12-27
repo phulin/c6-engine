@@ -153,9 +153,7 @@ pub(crate) fn transfer_at_population(
     crate::progression::ages::ownership::returned(rules, world, city, recipient);
     super::free_cities::disband(world, city);
     world.edit_city(city, |c| c.identity = Default::default());
-    transfer_with_identity(rules, world, city, recipient, loyalty, population);
-    let center = world.state().cities().get(city).unwrap().plot;
-    movement::borders::transfer_center(rules, world, center);
+    transfer_with_identity(rules, world, city, recipient, loyalty, population, false);
 }
 
 fn transfer_with_identity(
@@ -165,6 +163,7 @@ fn transfer_with_identity(
     recipient: PlayerId,
     loyalty: i16,
     population: u16,
+    cultural: bool,
 ) {
     crate::progression::ages::ownership::transferred(rules, world, city, recipient);
     let old = world.state().cities().get(city).unwrap().owner;
@@ -176,8 +175,14 @@ fn transfer_with_identity(
     // Placement refreshes prices before the transferred sites are restored.
     economy::district_cost::refresh_all(rules, world, recipient);
     economy::wonder_construction::abandon(rules, world, city);
+    let improvements = economy::borders::take_improvements(world, city);
     super::losing_city(rules, world, city);
-    crate::combat::air::evacuate_city(rules, world, city);
+    crate::combat::air::evacuate_city(
+        rules,
+        world,
+        city,
+        improvements.iter().filter_map(|site| site.airstrip(rules)),
+    );
     crate::progression::great_people::transfer_wonders(rules, world, city, Some(recipient));
     let layouts = city_slots(rules, world.state(), city)
         .then(|| [old, recipient].map(|id| Layout::before(rules, world.state(), id)));
@@ -206,7 +211,12 @@ fn transfer_with_identity(
     crate::progression::boosts::population(rules, world, city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(rules, world, old, center);
-    movement::borders::center(rules, world, center);
+    // Placement annexes the ring before it validates the center. Outer
+    // purchases and old districts are still absent during both checks.
+    world.rebuild_territory(city, |w| {
+        economy::borders::founding(rules, w, city);
+        movement::borders::center(rules, w, center);
+    });
     if let Some(layouts) = layouts {
         for layout in layouts {
             layout.rebuild(rules, world);
@@ -264,7 +274,6 @@ fn transfer_with_identity(
         c.production_overflow = 0;
         c.production_salvage = 0;
     });
-    let improvements = economy::borders::transferred(rules, world, city);
     super::structures::transfer(rules, world, city, old, lost_capital);
     // City::Manager rebuilds population from the recipient's starting
     // settlement size, even for peaceful transfers retaining every citizen.
@@ -273,6 +282,12 @@ fn transfer_with_identity(
     }
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
+    // CulturalIdentity runs with restored districts but no improvements.
+    // The additional deal-item sweep occurs after Transfer returns.
+    if cultural {
+        movement::borders::transferred(rules, world, city, true);
+    }
+    movement::borders::transfer_center(rules, world, center);
     for site in improvements {
         site.restore(rules, world, true);
     }
@@ -388,6 +403,7 @@ pub(crate) fn resolve(
                 predecessor(world.state(), c)
             };
             transfer(rules, world, city, recipient, 100);
+            movement::borders::liberated(rules, world, city, actor);
             world.edit_city(city, |c| {
                 // BY_LIBERATION applies capture damage, even when the
                 // disposition came from a gift with an intact garrison.
@@ -402,7 +418,6 @@ pub(crate) fn resolve(
                 }
             }
             crate::progression::boosts::met(rules, world, actor, recipient);
-            movement::borders::liberated(rules, world, city, actor);
             crate::diplomacy::opinion::incident(
                 world,
                 recipient,
@@ -557,12 +572,7 @@ fn change_allegiance(
         super::free_cities::establish(rules, world, city, to);
     }
     let population = world.state().cities().get(city).unwrap().population;
-    transfer_with_identity(rules, world, city, to, 100, population);
-    if cultural {
-        movement::borders::transferred(rules, world, city, true);
-    }
-    let center = world.state().cities().get(city).unwrap().plot;
-    movement::borders::transfer_center(rules, world, center);
+    transfer_with_identity(rules, world, city, to, 100, population, cultural);
     economy::reassign_citizens(rules, world, city);
 }
 

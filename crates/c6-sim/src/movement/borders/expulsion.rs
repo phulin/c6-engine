@@ -183,46 +183,39 @@ pub(crate) fn submerging(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
     }
 }
 
-fn plots(
+/// Snapshot one plot at a time. A higher-index plot may send a formation
+/// onto a later plot, which needs to see that arrival in its own snapshot.
+fn plot(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
+    p: PlotId,
     cause: Cause,
-    contains: impl Fn(&GameState, PlotId) -> bool,
+    units: &mut Vec<(u8, bool, u64, UnitId)>,
 ) {
     let s = w.state();
-    // Purchased plots are enumerated in descending map order. Each layer
-    // processes unpaired surface units first, then aircraft, in arrival order.
-    let mut units: Vec<_> = s
-        .units()
-        .iter()
-        .filter_map(|(id, u)| {
-            let p = air::position(r, s, u);
-            if !contains(s, p) {
-                return None;
-            }
-            let def = r.unit(u.kind);
-            let layer = if def.on_primary_layer() {
-                0
-            } else if cause == Cause::Annex {
-                return None;
-            } else if def.flags.is_trader {
-                2
-            } else if def.flags.spy {
-                3
-            } else {
-                1
-            };
-            Some((
-                std::cmp::Reverse(p),
-                layer,
-                def.domain == Domain::Air,
-                s.arrival_order(id),
-                id,
-            ))
-        })
-        .collect();
+    units.clear();
+    units.extend(s.units().iter().filter_map(|(id, u)| {
+        if air::position(r, s, u) != p {
+            return None;
+        }
+        let def = r.unit(u.kind);
+        let layer = if def.on_primary_layer() {
+            0
+        } else if cause == Cause::Annex {
+            return None;
+        } else if def.flags.is_trader {
+            2
+        } else if def.flags.spy {
+            3
+        } else {
+            1
+        };
+        // Aircraft wait for surface units on their layer, including a
+        // carrier that might have been displaced by this same sweep.
+        Some((layer, def.domain == Domain::Air, s.arrival_order(id), id))
+    }));
     units.sort_unstable();
-    for (std::cmp::Reverse(p), _, _, _, id) in units {
+    for &(_, _, _, id) in units.iter() {
         let s = w.state();
         if s.units()
             .get(id)
@@ -234,11 +227,11 @@ fn plots(
 }
 
 pub(crate) fn annexed(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    plots(r, w, Cause::Annex, |_, q| p == q);
+    plot(r, w, p, Cause::Annex, &mut Vec::new());
 }
 
 pub(crate) fn center(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
-    plots(r, w, Cause::Center, |_, q| p == q);
+    plot(r, w, p, Cause::Center, &mut Vec::new());
 }
 
 pub(crate) fn transferred(
@@ -247,14 +240,15 @@ pub(crate) fn transferred(
     city: CityId,
     culture_flip: bool,
 ) {
-    plots(
-        r,
-        w,
-        if culture_flip {
-            Cause::Flip
-        } else {
-            Cause::Return(city)
-        },
-        |s, q| s.board().city_owner(q) == Some(city),
-    );
+    let cause = if culture_flip {
+        Cause::Flip
+    } else {
+        Cause::Return(city)
+    };
+    let mut plots = w.state().cities().get(city).unwrap().territory.clone();
+    plots.sort_unstable();
+    let mut units = Vec::new();
+    for p in plots.into_iter().rev() {
+        plot(r, w, p, cause, &mut units);
+    }
 }

@@ -129,26 +129,21 @@ pub(crate) fn acquire(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, cou
     }
 }
 
-/// Manager::Transfer saves the former owner's improvements in descending
-/// plot order. Reassignment already removed any third-party construction.
-/// Placement may claim other plots, which must not enter the saved list.
-pub(crate) fn transferred(
-    r: &CompiledRules,
-    w: &mut WorldMut<'_>,
-    city: CityId,
-) -> Vec<FormerImprovement> {
+/// Snapshot the previous owner's sites before the city is destroyed.
+/// Foreign construction is cleared separately when the plots change hands.
+pub(crate) fn take_improvements(w: &mut WorldMut<'_>, city: CityId) -> Vec<FormerImprovement> {
     let s = w.state();
     let c = s.cities().get(city).unwrap();
     let mut sites: Vec<_> = c
         .territory
         .iter()
+        .filter(|&&p| s.board().improvement_owner(p) == Some(c.owner))
         .filter_map(|&p| FormerImprovement::at(s, p))
         .collect();
     sites.sort_unstable_by_key(|site| std::cmp::Reverse(site.plot));
     for site in &sites {
         w.set_improvement(site.plot, c6_core::ImprovementKind::NONE);
     }
-    w.rebuild_territory(city, |w| founding(r, w, city));
     sites
 }
 
@@ -159,6 +154,10 @@ pub(crate) struct FormerImprovement {
 }
 
 impl FormerImprovement {
+    pub(crate) fn airstrip(&self, r: &CompiledRules) -> Option<PlotId> {
+        (r.improvement(self.kind).air_slots > 0).then_some(self.plot)
+    }
+
     pub(super) fn at(s: &GameState, plot: PlotId) -> Option<Self> {
         let b = s.board();
         Some(Self {

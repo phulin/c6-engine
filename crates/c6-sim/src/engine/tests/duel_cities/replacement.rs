@@ -19,6 +19,7 @@ fn ready(mut state: GameState) -> Simulator {
 }
 
 mod collections;
+mod displacement;
 mod grants;
 mod handover;
 mod holy_sites;
