@@ -310,6 +310,17 @@ fn city_state_worker_nearest_builder_reserves_one_city_goal_and_rechecks_changed
         w.set_resource(plot(9), ids.silk);
     });
     let mut changed = ai.clone();
+    // CityBuild::CheckForImprovement still sees the original one-use
+    // tree until the manager retires it during this activation.
+    assert_eq!(step(&mut invalidated, &mut changed), Command::EndTurn);
+    let v = PlayerView::from_simulator(&invalidated, C).unwrap();
+    assert!(
+        changed.state().seats[C.index()]
+            .development
+            .worker_goals(&v)
+            .is_empty()
+    );
+    let mut invalidated = resume(&invalidated, C, &[near, far], |_| {});
     assert_eq!(
         step(&mut invalidated, &mut changed),
         Command::Unit(UnitOrder::ImproveTile {
