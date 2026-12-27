@@ -167,10 +167,13 @@ pub(super) fn finish(
     city: CityId,
     kind: WonderKind,
     plot: PlotId,
+    turn: super::production::CityTurn,
 ) {
     start(rules, w, city, kind, plot);
     // PostCreateBuilding grants two annexations before applying wonder effects.
-    super::borders::acquire(rules, w, city, 2);
+    if matches!(turn, super::production::CityTurn::Live) {
+        super::borders::acquire(rules, w, city, 2);
+    }
     w.take_wonder_site(plot);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
@@ -197,11 +200,16 @@ pub(super) fn finish(
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.
     let same = |item| matches!(item, ProductionItem::Wonder { kind: k, .. } if k == kind);
+    // A private projection cannot settle rival queues. In particular, the
+    // current seat may differ from the observer and receive instant salvage.
+    let owner = w.state().cities().get(city).unwrap().owner;
     let rivals: Vec<_> = w
         .state()
         .cities()
         .iter()
-        .filter(|(id, _)| *id != city)
+        .filter(|(id, c)| {
+            *id != city && (matches!(turn, super::production::CityTurn::Live) || c.owner == owner)
+        })
         .filter_map(|(id, c)| {
             let plot = w
                 .state()

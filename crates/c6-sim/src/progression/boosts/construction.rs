@@ -222,7 +222,7 @@ pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, e
 
 /// Copied wonders still dispatch the construction signal. Only original
 /// construction runs the two random grants above.
-fn wonder_triggers(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
+pub(crate) fn wonder_triggers(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
     let Some(b) = &r.boosts else { return };
     boost_civic(r, w, owner, b.wonder);
     if era >= Era::Industrial {

@@ -288,8 +288,13 @@ fn logistics_completion_precedes_remote_production_and_dispatch_follows_both_on_
     drop(player);
     let mut rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(r, &mut w, &mut rt);
-    let continuing = predict(&s, None);
-    let forecast = predict(&s, Some((home, logistics)));
+    let forecast = predict(&s, None);
+    assert_eq!(forecast, predict(&s, Some((home, logistics))));
+    let mut ongoing = s.clone();
+    ongoing
+        .world_mut(&mut log)
+        .edit_city(home, |c| c.queue[0].progress = 0);
+    let continuing = predict(&ongoing, None);
     assert_eq!(forecast.opening_income_q8, continuing.opening_income_q8);
     assert!(forecast.activation[0].before_production.by_project);
     assert!(forecast.activation[1].production_q8 < continuing.activation[1].production_q8);
@@ -445,3 +450,5 @@ fn shortage_does_not_reprice_the_opening_or_repeat_last_turns_project_credit() {
     assert!(restored.net_yields.science > pulse.net_yields.science);
     assert!(restored.net_yields.production > pulse.net_yields.production);
 }
+
+mod openings;

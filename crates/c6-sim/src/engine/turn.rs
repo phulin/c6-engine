@@ -695,35 +695,39 @@ impl Simulator {
             let mut rebellions = Vec::new();
             for (cid, _) in cities.drain(..) {
                 // Cities see redistributed luxuries and earlier cities' completions.
-                let yields = |rules: &c6_rules::CompiledRules, s: &c6_state::GameState| {
-                    economy::opening_yields(&mut modifiers::YieldBatch::new(rules, s), cid)
-                };
-                let changes = |c: &c6_state::City| {
-                    (c.population, c.territory.len(), c.worked_plots.is_empty())
-                };
-                let opening = yields(&self.rules, &self.state);
-                let before = self.state.cities().get(cid).map(changes);
-                let completed = {
-                    let mut world = self.state.world_mut(&mut self.deltas);
-                    economy::settle_opening(&self.rules, &mut world, &self.runtime, cid, opening)
+                let opening = economy::opening_yields(
+                    &mut modifiers::YieldBatch::new(&self.rules, &self.state),
+                    cid,
+                );
+                let Some(mut step) = economy::settle_opening(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    &self.runtime,
+                    cid,
+                    opening,
+                ) else {
+                    continue;
                 };
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
-                if let Some(item) = completed {
+                if let Some(item) = step.completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                     self.publish_unit_arrivals();
+                    // Arrival and discovery rewards can change amenities
+                    // or unlock new plot yields before loyalty is evaluated.
+                    step.output = economy::opening_yields(
+                        &mut modifiers::YieldBatch::new(&self.rules, &self.state),
+                        cid,
+                    );
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
                 income::report_progress(&mut world, events);
-                let yields = if completed.is_some()
-                    || before != world.state().cities().get(cid).map(changes)
-                {
-                    yields(&self.rules, world.state())
-                } else {
-                    opening
-                };
-                if let Some(target) =
-                    diplomacy::loyalty::settle(&self.rules, &mut world, &self.runtime, cid, yields)
-                {
+                if let Some(target) = diplomacy::loyalty::settle(
+                    &self.rules,
+                    &mut world,
+                    &self.runtime,
+                    cid,
+                    step.output,
+                ) {
                     rebellions.push((cid, target));
                 }
                 economy::reassign_citizens(&self.rules, &mut world, cid);

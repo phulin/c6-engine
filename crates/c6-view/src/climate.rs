@@ -83,11 +83,11 @@ impl PlayerView<'_> {
         c6_sim::economy::power::CityPower::current(self.rules, self.state, city)
     }
 
-    /// One dispatch with current cities, ongoing projects and reservations.
+    /// One dispatch after all current queues, growth and citizen assignment.
     /// Pass a legal regional building, power or recapture order to replace
     /// the front and complete it on the host city's production step. The
     /// forecast separates opening income, each city's production and the
-    /// rates after dispatch. See PowerForecast for assumptions.
+    /// rates after dispatch. Random rewards preclude a forecast. See PowerForecast.
     pub fn power_forecast(
         &self,
         order: Option<(CityId, c6_state::ProductionItem)>,

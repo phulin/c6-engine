@@ -1,6 +1,6 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
-use super::production::Credit;
+use super::production::{CityTurn, Credit};
 use super::{
     amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, reassign_citizens,
 };
@@ -48,9 +48,9 @@ pub fn settle_city_activation(
         &mut modifiers::YieldBatch::new(rules, world.state()),
         city_id,
     );
-    let completed = settle_opening(rules, world, runtime, city_id, opening);
+    let step = settle_opening(rules, world, runtime, city_id, opening)?;
     reassign_citizens(rules, world, city_id);
-    completed
+    step.completed
 }
 
 /// Start with the yields at the beginning of this city’s activation.
@@ -61,9 +61,43 @@ pub(crate) fn settle_opening(
     runtime: &SimRuntime,
     city_id: CityId,
     opening: super::OpeningYields,
-) -> Option<ProductionItem> {
-    let owner = world.state().cities().get(city_id)?.owner;
+) -> Option<CityStep> {
+    let mut step = production_and_growth(rules, world, runtime, city_id, opening, CityTurn::Live)?;
+    let c = world.state().cities().get(city_id)?;
+    let territory = c.territory.len();
+    super::borders::activate(rules, world, city_id, c.owner, step.output.income.culture);
 
+    // Annexation reallocates workers. Otherwise loyalty can use the same
+    // live, post-growth yields that Culture just read. Completions always
+    // refresh again in the engine after publishing unit arrivals.
+    if step.completed.is_none() && world.state().cities().get(city_id)?.territory.len() != territory
+    {
+        step.output = super::opening_yields(
+            &mut modifiers::YieldBatch::new(rules, world.state()),
+            city_id,
+        );
+    }
+    crate::combat::strikes::restore(world, city_id);
+    Some(step)
+}
+
+pub(crate) struct CityStep {
+    pub completed: Option<ProductionItem>,
+    pub food_change_q8: i64,
+    pub output: super::OpeningYields,
+}
+
+/// BuildQueue::DoBuilds evaluates this city at its own turn, then
+/// DoCityGrowth reads live yields. Only empire income uses the earlier
+/// player-wide snapshot. Stop before border draws for owner forecasts.
+pub(super) fn production_and_growth(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    opening: super::OpeningYields,
+    turn: CityTurn,
+) -> Option<CityStep> {
     // (a) Production.
     let city = world.state().cities().get(city_id)?;
     let projects = city.project_yields_q8;
@@ -83,6 +117,7 @@ pub(crate) fn settle_opening(
         runtime,
         city_id,
         Credit::Turn {
+            turn,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },
@@ -104,28 +139,24 @@ pub(crate) fn settle_opening(
     } else {
         opening
     };
-    let delta = turn_food_q8(rules, world.state(), c, growth) * TICK;
-    let changed = change_food(rules, world, city_id, delta);
+    let food_change_q8 = turn_food_q8(rules, world.state(), c, growth);
+    let changed = change_food(rules, world, city_id, food_change_q8 * TICK);
 
     // City::Culture reads the post-growth population, assignments and
     // happiness, even when the empire already received its opening yield.
-    let culture = if changed {
+    let output = if changed {
         super::opening_yields(
             &mut modifiers::YieldBatch::new(rules, world.state()),
             city_id,
         )
-        .income
-        .culture
     } else {
-        growth.income.culture
+        growth
     };
-    super::borders::activate(rules, world, city_id, owner, culture);
-
-    // (d) The engine reallocates after loyalty, even on turns with no growth.
-    // (e) Combat readiness restore.
-    crate::combat::strikes::restore(world, city_id);
-
-    completed_item
+    Some(CityStep {
+        completed: completed_item,
+        food_change_q8,
+        output,
+    })
 }
 
 /// Reconcile luxury amenities for a player: each unique luxury covers the number of cities in its definition.
@@ -305,12 +336,16 @@ pub(super) fn apply_production(
     {
         discard_invalid_orders(rules, world, city_id);
     }
+    let turn = match gain {
+        Credit::Turn { turn, .. } => turn,
+        _ => CityTurn::Live,
+    };
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(item) = finished {
         if let Some(kind) = item.unit() {
             trained_yields(rules, world, city_id, kind);
         }
-        super::construction::finish_funded(rules, world, runtime, city_id, item);
+        super::construction::finish_order(rules, world, runtime, city_id, item, turn);
         // CheckIfDistrictFinished wins the river race. Immediate
         // CreateDistrict (a purchased district) skips this step.
         if let ProductionItem::District { kind, plot } = item

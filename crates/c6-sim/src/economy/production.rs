@@ -321,12 +321,21 @@ pub fn production_turns_q8(
     Some(((left.max(1) + rate - 1) / rate).min(i64::from(i32::MAX)) as i32)
 }
 
+/// The owner projection may fund one specific power order. It never
+/// resolves random annexations or the leader's random wonder boosts.
+#[derive(Clone, Copy)]
+pub(super) enum CityTurn {
+    Live,
+    Forecast { funded: Option<ProductionItem> },
+}
+
 pub(super) enum Credit {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
     /// DoBuilds caps overflow at the city yield without production-kind effects.
     Turn {
+        turn: CityTurn,
         production_q8: i64,
         overflow_cap_q8: i64,
     },
@@ -364,6 +373,7 @@ pub(super) fn invest(
         Credit::Turn {
             production_q8,
             overflow_cap_q8,
+            ..
         } => (production_q8.max(0) * TICK, overflow_cap_q8.max(0) * TICK),
         Credit::Grant(amount) => (i64::from(amount.max(0)) * ONE * TICK, 0),
         Credit::Yield(cents) => {
@@ -432,6 +442,13 @@ pub(super) fn invest(
         super::defenses::repair(w, id, (progress + credit) / TICK)
     } else {
         credit >= remaining
+            || matches!(
+                gain,
+                Credit::Turn {
+                    turn: CityTurn::Forecast { funded: Some(target) },
+                    ..
+                } if target == item
+            )
     };
     if (progress == 0 || replacement.is_some())
         && (progress + credit > 0 || matches!(item, ProductionItem::Project(_)))
@@ -516,32 +533,4 @@ fn project_conversion(
                 (usable * rate / ONE).clamp(0, i64::from(i32::MAX)) as i32,
             )
         })
-}
-
-/// A continuing project's previous yield is replaced during DoBuilds.
-/// Include stored overflow and salvaged production just as settlement does.
-pub(super) fn continuing_project(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    production_q8: i64,
-) -> [i32; 4] {
-    let mut credits = [0; 4];
-    if city
-        .district_activity(rules)
-        .is_some_and(|a| a.conversion.is_some())
-    {
-        let order = city.active_order().unwrap();
-        let cost = super::city_production_cost_hundredths(rules, state, city, order.item);
-        let available = production_q8.max(0) * TICK
-            + value(
-                city.production_overflow
-                    .saturating_add(city.production_salvage),
-                city.overflow_fraction,
-            );
-        if let Some((kind, amount)) = project_conversion(rules, city, available, cost) {
-            credits[kind as usize] = amount;
-        }
-    }
-    credits
 }

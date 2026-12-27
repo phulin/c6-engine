@@ -2,7 +2,7 @@
 
 mod improvements;
 mod projects;
-use super::{queue, stockpile};
+use super::{production::CityTurn, queue, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
@@ -413,6 +413,17 @@ pub(super) fn finish_funded(
     city_id: CityId,
     item: ProductionItem,
 ) -> Option<UnitId> {
+    finish_order(rules, world, runtime, city_id, item, CityTurn::Live)
+}
+
+pub(super) fn finish_order(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    item: ProductionItem,
+    turn: CityTurn,
+) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
     };
@@ -502,7 +513,7 @@ pub(super) fn finish_funded(
             if world.state().wonder_ever_built(kind) {
                 return None;
             }
-            super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot);
+            super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot, turn);
             let def = rules.wonder(kind);
             if gossip::current(
                 rules,
@@ -518,7 +529,12 @@ pub(super) fn finish_funded(
                     None,
                 );
             }
-            crate::progression::boosts::wonder(rules, world, owner, rules.wonder(kind).era);
+            match turn {
+                CityTurn::Live => crate::progression::boosts::wonder(rules, world, owner, def.era),
+                CityTurn::Forecast { .. } => {
+                    crate::progression::boosts::wonder_triggers(rules, world, owner, def.era)
+                }
+            }
             super::wonders::reward(rules, world, runtime, city_id, kind, plot);
             crate::progression::ages::record_with_rules(
                 rules,

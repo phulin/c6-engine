@@ -4,10 +4,10 @@ use crate::{
     economy::{self, stockpile, treasury},
     runtime::SimRuntime,
 };
-use c6_core::{BitMask64, CityId, PlayerId, ResourceKind, Yields};
+use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{
-    DeltaLog, GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor,
+    Delta, DeltaLog, GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor,
 };
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -83,13 +83,24 @@ pub struct CityActivation {
     pub before_production: CityPower,
     /// Q8 production before overflow and order-specific bonuses.
     pub production_q8: i64,
+    pub completed: Option<ProductionItem>,
+    /// Growth credit after production, before threshold and starvation handling.
+    pub food_change_q8: i64,
+    pub population: u16,
+    pub housing: i32,
+    pub food_stored: i32,
+    pub food_fraction: u8,
+    /// Jobs at the end of this city's activation, including repeated specialists.
+    pub worked_plots: Vec<PlotId>,
 }
 
 /// One activation at today's extraction rates. Stock is capped before
-/// collection, unit maintenance precedes production and the next queue
-/// entry takes effect before dispatch. Workers and population are held
-/// fixed. No other construction, transfers, intervening turns, events or
-/// aging are projected. Compare with the no-order case for marginal changes.
+/// collection and unit maintenance precedes production. All city queues,
+/// population and assignments advance in order. An explicit power order
+/// is assumed funded on its production step. Other orders earn normal credit.
+/// Holds borders, loyalty and diplomacy fixed. No intervening turns,
+/// research income, random era boosts, transfers or aging. Other random
+/// rewards make the forecast unavailable.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
     /// Gross opening income before construction and fuel dispatch.
@@ -181,6 +192,7 @@ pub fn forecast(
     let mut roster = Vec::with_capacity(state.players().get(actor)?.cities.len());
     let opening = treasury::budget(r, ids, w.state(), actor, |id, _| roster.push(id));
     stockpile::trim(r, &mut w, actor);
+    crate::diplomacy::weariness::settle(&mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
     economy::allocate_luxuries(r, &mut w, actor);
@@ -189,35 +201,57 @@ pub fn forecast(
     // and regional dispatch. Do not advance foreign turns or diplomacy.
     w.advance_governors(actor);
     let mut activation = Vec::with_capacity(roster.len());
-    for city in roster {
+    let mut spatial = std::borrow::Cow::Borrowed(runtime);
+    let mut checked = 0;
+    for (index, city) in roster.iter().copied().enumerate() {
         let s = w.state();
         let c = s.cities().get(city)?;
         let output = economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city);
+        let before_production =
+            CityPower::read(r, s, c, super::free_power(r, s, c).max(0) as u16, output);
+        let funded = order.filter(|(id, _)| *id == city).map(|(_, item)| item);
+        let turn = economy::production::CityTurn::Forecast { funded };
+        let step =
+            economy::settlement::production_and_growth(r, &mut w, &spatial, city, output, turn)?;
+        if funded.is_some() && step.completed != funded {
+            return None;
+        }
+        economy::reassign_citizens(r, &mut w, city);
+        let s = w.state();
+        let c = s.cities().get(city)?;
         activation.push(CityActivation {
-            before_production: CityPower::read(
-                r,
-                s,
-                c,
-                super::free_power(r, s, c).max(0) as u16,
-                output,
-            ),
+            before_production,
             production_q8: output.production_q8,
+            completed: step.completed,
+            food_change_q8: step.food_change_q8,
+            population: c.population,
+            housing: economy::city_housing(r, s, city),
+            food_stored: c.food_stored,
+            food_fraction: c.food_fraction,
+            worked_plots: c.worked_plots.clone(),
         });
-        if let Some((_, item)) = order.filter(|(id, _)| *id == city) {
-            if c.active_order()?.item != item {
-                return None;
+        // A completed order can place units. Later placements must see
+        // them, without writing through to the caller's derived indexes.
+        let changes = w.pending_changes().entries();
+        let mut moved = false;
+        for delta in &changes[checked..] {
+            match delta {
+                // Even indirect draws inside rewards must never influence
+                // the result or the simulated inputs of subsequent cities.
+                Delta::GameplayRngAccessed | Delta::MapRngAccessed | Delta::PolicyRngAccessed => {
+                    return None;
+                }
+                Delta::UnitSpawned { .. }
+                | Delta::UnitRemoved { .. }
+                | Delta::UnitMoved { .. }
+                | Delta::FullRebuild => moved = true,
+                _ => {}
             }
-            w.edit_city(city, |c| {
-                c.queue.remove(0);
-                c.project_yields_q8 = [0; 4];
-            });
-            economy::construction::finish_funded(r, &mut w, runtime, city, item);
-            economy::queue::activate_front(r, &mut w, city);
-        } else {
-            let credits = economy::production::continuing_project(r, s, c, output.production_q8);
-            if c.project_yields_q8 != credits {
-                w.edit_city(city, |c| c.project_yields_q8 = credits);
-            }
+        }
+        checked = changes.len();
+        if moved && index + 1 < roster.len() {
+            spatial.to_mut().sync_spatial(&projected, &mut log);
+            w = projected.world_mut(&mut log);
         }
     }
     let deliveries = dispatch(r, &mut w, actor, Some(extracted));
