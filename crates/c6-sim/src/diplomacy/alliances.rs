@@ -69,42 +69,133 @@ pub(super) fn check_chemistry(
     }
 }
 
-pub(super) fn advance(rules: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>) {
-    // Points are awarded before expiry. Research sharing follows expiry,
-    // counts from the latest declaration and starts only after the first research period.
-    for i in 0..w.state().diplomacy().deals().len() {
-        let s = w.state();
-        let deal = &s.diplomacy().deals()[i];
-        let expires = deal.expires;
-        let Some(kind) = deal.terms.alliance.filter(|_| deal.active) else {
-            continue;
-        };
-        let (a, b) = (deal.from.min(deal.to), deal.from.max(deal.to));
-        if ![a, b].into_iter().all(|id| {
-            s.players()
-                .get(id)
-                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        }) {
+/// Bilateral information displayed for an active alliance. All point
+/// amounts use the same quarter units as Relation::alliance_points.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AllianceProgress {
+    pub kind: Alliance,
+    pub level: u8,
+    pub points: i32,
+    pub points_for_level: i32,
+    pub points_per_turn: i32,
+    /// Zero is the last playable day. The treaty ends on the next wrap.
+    pub turns_remaining: u32,
+}
+
+pub fn progress(
+    rules: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    other: PlayerId,
+) -> Option<AllianceProgress> {
+    let d = s
+        .diplomacy()
+        .deals()
+        .iter()
+        .find(|d| d.active && d.between(actor, other) && d.terms.alliance.is_some())?;
+    if !living_pair(s, actor, other) {
+        return None;
+    }
+    let (level, points, points_for_level) = s
+        .diplomacy()
+        .get(actor, other)
+        .alliance_progress(s.game_speed());
+    Some(AllianceProgress {
+        kind: d.terms.alliance?,
+        level,
+        points,
+        points_for_level,
+        points_per_turn: points_per_turn(rules, s, actor, other),
+        turns_remaining: d.expires.saturating_sub(s.turn()),
+    })
+}
+
+fn living_pair(s: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    [a, b].into_iter().all(|id| {
+        s.players()
+            .get(id)
+            .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+    })
+}
+
+/// DiplomaticRelations first awards every living pair, then checks
+/// declarations in seat order. A level gained on the expiration sweep
+/// can still grant Chemistry or exchange maps before access closes.
+pub(super) fn advance(
+    rules: &CompiledRules,
+    ids: StockIds,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    let s = w.state();
+    let mut treaties: Vec<_> = s
+        .diplomacy()
+        .deals()
+        .iter()
+        .filter(|d| {
+            d.active
+                && (d.terms.alliance.is_some() || d.terms.friendship)
+                && living_pair(s, d.from, d.to)
+        })
+        .map(|d| {
+            (
+                d.from.min(d.to),
+                d.from.max(d.to),
+                d.terms.alliance,
+                d.expires,
+            )
+        })
+        .collect();
+    treaties.sort_unstable_by_key(|&(a, b, _, _)| (a, b));
+    for &(a, b, kind, _) in &treaties {
+        if kind.is_none() {
             continue;
         }
+        let s = w.state();
         let old = s.diplomacy().get(a, b);
         let points = old.alliance_points + points_per_turn(rules, s, a, b);
         let shared = crate::visibility::allied_sight(rules, s, a, b);
         w.set_alliance_points(a, b, points);
-        let level = w
-            .state()
-            .diplomacy()
-            .get(a, b)
-            .alliance_level(w.state().game_speed());
-        if level != old.alliance_level(w.state().game_speed()) {
+        let s = w.state();
+        if s.diplomacy().get(a, b).alliance_level(s.game_speed())
+            != old.alliance_level(s.game_speed())
+        {
             crate::visibility::grant_pair(rules, w, a, b, shared);
             check_chemistry(rules, ids, w, a, b);
         }
-        if kind == Alliance::Research
-            && level >= 2
-            && w.state().turn() > treaty_duration(w.state())
-            && w.state().turn() == expires
+    }
+    let turn = w.state().turn();
+    let period = treaty_duration(w.state());
+    for (a, b, kind, expires) in treaties {
+        let s = w.state();
+        if turn > expires {
+            let Some((index, deal)) = s.diplomacy().deals().iter().enumerate().find(|(_, d)| {
+                d.active
+                    && d.between(a, b)
+                    && d.terms.alliance == kind
+                    && (kind.is_some() || d.terms.friendship)
+            }) else {
+                continue;
+            };
+            let (from, to) = (deal.from, deal.to);
+            w.remove_deal(index);
+            if kind.is_some() {
+                // SetHasAllied ends the lower seat's incoming access first.
+                crate::movement::borders::closed(rules, w, b, a);
+                crate::movement::borders::closed(rules, w, a, b);
+            }
+            events.push(crate::GameEvent::DealChanged {
+                from,
+                to,
+                status: super::deals::Status::Expired,
+            });
+        } else if kind == Some(Alliance::Research)
+            && turn > period
+            && turn == expires
+            && s.diplomacy().get(a, b).alliance_level(s.game_speed()) >= 2
         {
+            // Research period and treaty duration are both half-scaled
+            // 30. ResetAllianceDuration restarts both clocks together.
             for (id, other) in [(a, b), (b, a)] {
                 if let Some(tech) = crate::espionage::best_boost(rules, w.state(), id, other) {
                     progression::boost_tech(rules, w, id, tech);

@@ -203,14 +203,18 @@ impl StrengthRole {
 
 // Player effects enter the proposed combat exactly once per side.
 // They do not affect the underlying district or garrison rating.
-pub(super) fn player_strength(r: &CompiledRules, s: &GameState, owner: c6_core::PlayerId) -> i32 {
-    modifiers::sum_i32(
-        r,
-        s,
-        TargetKind::Player,
-        Channel::CombatStrength,
-        &EvalContext::for_player(owner),
-    )
+pub(super) fn player_strength(
+    r: &CompiledRules,
+    s: &GameState,
+    owner: c6_core::PlayerId,
+    opposing_unit: Option<&Unit>,
+) -> i32 {
+    // The Military Alliance effect adjusts the player's proposed strength.
+    // Its versus-type requirement accepts only unit-on-unit proposals,
+    // including religious combat, and excludes both locations and districts.
+    let mut ctx = EvalContext::for_player(owner);
+    ctx.foreign_player = opposing_unit.map(|u| u.owner);
+    modifiers::sum_i32(r, s, TargetKind::Player, Channel::CombatStrength, &ctx)
 }
 
 // A support comparison has no target plot in XP2. Positional support and
@@ -280,7 +284,7 @@ pub(super) fn unit_strength_q8(
     };
 
     let player_bonus = intelligence
-        + player_strength(rules, state, unit.owner)
+        + player_strength(rules, state, unit.owner, opp_unit)
         + opp_owner.map_or(0, |id| {
             state
                 .congress()

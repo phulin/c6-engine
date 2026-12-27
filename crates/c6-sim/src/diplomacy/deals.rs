@@ -374,11 +374,11 @@ pub(crate) fn prepare(
                 .iter()
                 .find(|d| d.active && d.between(from, to) && d.terms.alliance == Some(kind))
                 .ok_or("no matching alliance")?;
-            if !(1..=5).contains(&current.expires.saturating_sub(state.turn())) {
-                return Err("only the current alliance can be renewed in its final five turns");
+            if current.expires.saturating_sub(state.turn()) > 5 {
+                return Err("alliance renewal requires five or fewer turns remaining");
             }
             // A renewal must never turn into a new alliance after expiry.
-            plan.deal.expires = plan.deal.expires.min(current.expires);
+            plan.deal.expires = plan.deal.expires.min(current.expires.saturating_add(1));
             return Ok(plan);
         }
         for id in [from, to] {
@@ -493,7 +493,7 @@ pub(crate) fn start_round(
     world: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
-    super::alliances::advance(rules, ids, world);
+    super::alliances::advance(rules, ids, world, events);
     expire(rules, world, events, Sweep::Round);
 }
 
@@ -544,8 +544,7 @@ fn expire(
             continue;
         }
         let (from, to, expires) = (d.from, d.to, d.expires);
-        let alliance = d.active && d.terms.alliance.is_some();
-        let treaty = alliance || d.active && d.terms.friendship;
+        let treaty = d.active && (d.terms.alliance.is_some() || d.terms.friendship);
         let living = || {
             [from, to]
                 .into_iter()
@@ -554,13 +553,13 @@ fn expire(
         // DiplomaticRelations only checks friendship and alliance clocks
         // for living majors, before activation. The item manager continues
         // to service dated payments and access even after a peaceful defeat.
-        if treaty && (after_tax || !living()) {
+        if treaty {
             i += 1;
             continue;
         }
         let valid = matches!(sweep, Sweep::Forecast(_))
             || super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
-        let due = world.state().turn() == expires && !treaty && (!d.active || after_tax);
+        let due = world.state().turn() == expires && (!d.active || after_tax);
         if !valid || world.state().turn() > expires || due {
             let luxury = d.active
                 && (!d.terms.give.resources.is_empty() || !d.terms.request.resources.is_empty());
@@ -574,14 +573,10 @@ fn expire(
                 }
                 continue;
             }
-            let mut access = [
-                (from, to, give || alliance),
-                (to, from, request || alliance),
-            ];
-            // SetHasAllied ends the lower seat's incoming access first.
+            let mut access = [(from, to, give), (to, from, request)];
             // Deal::DoTurn instead revokes the activating player's outgoing
             // items before removing the remaining expired items.
-            if (alliance && from < to) || (!alliance && world.state().active_player() == to) {
+            if world.state().active_player() == to {
                 access.swap(0, 1);
             }
             if give && request {

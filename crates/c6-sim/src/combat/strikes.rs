@@ -181,7 +181,7 @@ fn numbers(
     let atk = 256
         * (city_strike_strength(rules, state, plan.city)
             + strength::strike_bonus(rules, state, plan.city)
-            + strength::player_strength(rules, state, c.owner)
+            + strength::player_strength(rules, state, c.owner, None)
             + state.congress().emergency_strike(c.owner, defender.owner))
         - penalty;
     let def = strength::unit_strength_q8(

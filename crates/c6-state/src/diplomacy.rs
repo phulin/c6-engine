@@ -259,8 +259,23 @@ impl Relation {
         if !self.alliance {
             return 0;
         }
-        1 + u8::from(self.alliance_points >= speed.adjust(320))
-            + u8::from(self.alliance_points >= speed.adjust(960))
+        self.alliance_progress(speed).0
+    }
+
+    /// Diplomatic cache values in quarter points. Level three displays
+    /// cumulative points with no further target. An expired treaty keeps
+    /// its earned progress for a future declaration of any type.
+    pub fn alliance_progress(self, speed: c6_rules::GameSpeed) -> (u8, i32, i32) {
+        let points = self.alliance_points;
+        let second = speed.adjust(320);
+        let third = speed.adjust(960);
+        if points < second {
+            (1, points, second)
+        } else if points < third {
+            (2, points - second, third - second)
+        } else {
+            (3, points, 0)
+        }
     }
 }
 

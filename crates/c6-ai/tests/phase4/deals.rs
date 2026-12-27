@@ -1,3 +1,5 @@
+#[path = "alliances/clocks.rs"]
+mod alliance_clocks;
 #[path = "demands.rs"]
 mod demands;
 #[path = "duel_consideration.rs"]

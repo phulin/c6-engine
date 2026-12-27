@@ -425,16 +425,16 @@ pub fn predicate_matches(
                     || p.current_tech.is_some_and(|tech| ally.has_tech(tech))
                     || ally.current_tech.is_some_and(|tech| p.has_tech(tech))
             }),
-        Predicate::CommonMilitaryEnemy => {
-            ctx.combat
-                .and_then(|c| c.opponent_owner)
-                .is_some_and(|enemy| {
-                    state.is_at_war(ctx.player, enemy)
-                        && state.living_allies(ctx.player).any(|(other, kind)| {
-                            kind == c6_rules::Alliance::Military && state.is_at_war(other, enemy)
-                        })
+        Predicate::CommonMilitaryEnemy => ctx.foreign_player.is_some_and(|enemy| {
+            state
+                .players()
+                .get(enemy)
+                .is_some_and(|p| matches!(p.kind, PlayerKind::Major | PlayerKind::CityState))
+                && state.is_at_war(ctx.player, enemy)
+                && state.living_allies(ctx.player).any(|(other, kind)| {
+                    kind == c6_rules::Alliance::Military && state.is_at_war(other, enemy)
                 })
-        }
+        }),
         Predicate::Age(age) => state
             .players()
             .get(ctx.player)

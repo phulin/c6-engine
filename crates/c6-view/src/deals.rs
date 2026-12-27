@@ -101,7 +101,16 @@ impl<'a> PlayerView<'a> {
         )
     }
 
-    /// Includes renewals of the current type in the final five turns.
+    /// The pair's live XP2 point meter and expiration clock.
+    pub fn alliance_progress(
+        &self,
+        other: PlayerId,
+    ) -> Option<diplomacy::alliances::AllianceProgress> {
+        self.relation(other)?.alliance_kind?;
+        diplomacy::alliances::progress(self.rules, self.state, self.actor, other)
+    }
+
+    /// Includes same-type renewal at five through zero turns remaining.
     pub fn can_offer_alliance(&self, other: PlayerId, kind: c6_rules::Alliance) -> bool {
         diplomacy::deals::can_offer_treaty(
             self.rules,

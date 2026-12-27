@@ -4,7 +4,7 @@ use super::*;
 use c6_rules::{Alliance::Research, Leader};
 use c6_state::diplomacy::{Deal, PromiseKind::Settlement, PromiseStatus};
 
-fn duel() -> Simulator {
+pub(super) fn duel() -> Simulator {
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -280,8 +280,24 @@ fn friendship_and_renewal_are_standalone_and_cannot_replace_a_bargain() {
     check(&mut s, offer(bundle), false);
     check(&mut s, offer(alliance), true);
     let proposal = pending(&s);
-    assert_eq!(proposal.expires, 31);
-    let mut late = change(&s, B, |w| w.set_turn(31));
+    // A zero on the treaty clock is still a playable day.
+    assert_eq!(proposal.expires, 32);
+    let mut final_day = change(&s, B, |w| w.set_turn(31));
+    check(
+        &mut final_day,
+        AcceptOffer {
+            proposal: proposal.clone(),
+        },
+        true,
+    );
+    assert_eq!(
+        view(&final_day, B)
+            .alliance_progress(A)
+            .unwrap()
+            .turns_remaining,
+        30
+    );
+    let mut late = change(&s, B, |w| w.set_turn(32));
     check(
         &mut late,
         AcceptOffer {

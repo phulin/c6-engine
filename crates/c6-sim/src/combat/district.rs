@@ -19,7 +19,7 @@ impl Defenses {
     pub(super) fn against(&self, r: &CompiledRules, s: &GameState, attacker: PlayerId) -> i32 {
         self.strength
             + 256
-                * (strength::player_strength(r, s, self.owner)
+                * (strength::player_strength(r, s, self.owner, None)
                     + s.congress().emergency_strength(self.owner, attacker, false))
     }
 

@@ -72,7 +72,7 @@ impl Ledger {
                 for owner in [to, from] {
                     crate::progression::boost_civic(r, w, owner, ids.c_diplomatic_service);
                 }
-                alliances::check_chemistry(r, ids, w, from, to);
+                alliances::check_chemistry(r, ids, w, to, from);
             }
             Item::Income(_) | Item::Access | Item::Resource(..) => {
                 let fixed = w.state().turn() + deals::DURATION;

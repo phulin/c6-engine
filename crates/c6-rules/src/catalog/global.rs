@@ -112,7 +112,7 @@ pub(super) fn install(r: &mut Ruleset) {
         });
     }
     r.global_modifiers.push(ModifierDef {
-        target: TargetKind::Combat,
+        target: TargetKind::Player,
         channel: Channel::CombatStrength,
         predicate: Predicate::CommonMilitaryEnemy,
         op: ModifierOp::Add(5),
