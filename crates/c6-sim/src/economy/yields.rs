@@ -374,12 +374,18 @@ pub(crate) fn garrisoned(rules: &CompiledRules, state: &GameState, city: &c6_sta
     })
 }
 
+/// XP2 Economic::GetAmenitiesNeeded, with two population per
+/// amenity and no free population allowance.
+pub fn amenities_needed(population: u16) -> i32 {
+    i32::from(population.div_ceil(2))
+}
+
 /// Net amenities (`supply - ceil(pop/2)`).
 pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> i32 {
     let Some(city) = state.cities().get(city_id) else {
         return 0;
     };
-    let demand = (city.population as i32 + 1) / 2;
+    let demand = amenities_needed(city.population);
     let mut supply = state
         .start_era()
         .opening()

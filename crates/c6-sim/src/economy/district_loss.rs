@@ -37,6 +37,9 @@ pub(super) fn by_type(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> b
 // surviving zoning plot keeps its progress even if its order is removed.
 pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     if let Some(other) = first(w, d).filter(|other| !other.completed) {
+        // XP1 permits tech theft at a Campus still under construction.
+        // Removing its order can therefore also remove a live spy post.
+        abort_missions(r, w, other.city, other.id);
         w.remove_district(other.id);
         let owner = w.state().cities().get(d.city).unwrap().owner;
         district_cost::refresh_type(r, w, owner, d.kind);

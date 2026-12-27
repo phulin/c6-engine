@@ -14,7 +14,8 @@ pub(crate) fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -
     let site = match mission {
         Some(Mission::Travel) => return None,
         Some(Mission::GuardDistrict(id)) => Some(id),
-        Some(m) => mission_site(rules, state, at.city, m),
+        Some(m) if target_role(m).is_some() => Some(mission_site(rules, state, at.city, m)?),
+        Some(_) => None,
         None => None,
     };
     match site {

@@ -372,3 +372,5 @@ mod assignment_orders;
 
 #[path = "duel_intelligence/city_access.rs"]
 mod city_access;
+#[path = "duel_intelligence/field_reports.rs"]
+mod field_reports;

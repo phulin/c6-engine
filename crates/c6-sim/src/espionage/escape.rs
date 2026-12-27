@@ -41,7 +41,11 @@ pub fn routes<'a>(
         .get(actor)
         .and_then(|p| p.espionage.spies.get(usize::from(index))?.as_ref())
         .filter(|a| a.escape.is_some())
-        .and_then(|a| state.cities().get(a.station?.city));
+        .and_then(|a| {
+            let at = a.station?;
+            super::post_plot(rules, state, at)?;
+            state.cities().get(at.city)
+        });
     rules.spy_routes.iter().copied().filter(move |&route| {
         city.is_some_and(|c| {
             c.districts

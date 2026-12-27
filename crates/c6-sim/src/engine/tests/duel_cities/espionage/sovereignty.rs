@@ -365,3 +365,64 @@ fn lost_mission_district_clears_pending_loot_and_escape_order() {
     sim.execute(ROME, operate(0, Mission::ListeningPost))
         .unwrap();
 }
+
+#[test]
+fn unfinished_campus_removed_by_type_ends_tech_theft_before_rebuilding() {
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = contact(&mut w, CHINA);
+    recruit(&mut w, ROME);
+    w.player_mut(CHINA).unwrap().insert_tech(ids.writing);
+    let center = w.state().cities().get(city).unwrap().plot;
+    let b = w.state().board();
+    let plot = b
+        .geometry()
+        .neighborhood(center, 1)
+        .find(|&p| b.is_passable_land(p) && b.district(p).is_none())
+        .unwrap();
+    let item = ProductionItem::District {
+        kind: ids.campus,
+        plot,
+    };
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, &mut w, &rt, city, item);
+    let campus = w.state().board().district(plot).unwrap();
+    w.edit_district(campus, |d| d.completed = false);
+    let mut sim = loaded(w.state());
+    sim.execute(ROME, dispatch(0, city)).unwrap();
+    let (mut sim, _) = resolve(sim.state(), end(sim.state(), 0), 0);
+    let command = operate(0, Mission::StealTechBoost);
+    sim.execute(ROME, command.clone()).unwrap();
+    let due = end(sim.state(), 0);
+    // At fourteen a twelve is an exposed success.
+    let (pending, _) = resolve(sim.state(), due, 135);
+    assert!(agent(pending.state(), ROME, 0).escape.is_some());
+    for branch in [sim, pending] {
+        let mut state = loaded(branch.state()).snapshot();
+        let mut w = state.world_mut(&mut log);
+        let d = *w.state().districts().get(campus).unwrap();
+        economy::district_loss::remove_orders(r, &mut w, d);
+        let spy = agent(w.state(), ROME, 0);
+        assert_eq!(spy.escape, None);
+        assert_eq!(spy.station.unwrap().assignment, None);
+        assert!(
+            spies::validate(
+                r,
+                w.state(),
+                ROME,
+                Order::Operate {
+                    spy: 0,
+                    mission: Mission::StealTechBoost
+                }
+            )
+            .is_err()
+        );
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, &mut w, &rt, city, item);
+        let (sim, events) = resolve(w.state(), due + 1, 215);
+        assert!(events.is_empty());
+        assert!(sim.validate(ROME, &command).is_ok());
+    }
+}

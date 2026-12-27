@@ -70,6 +70,8 @@ pub enum ProductionType {
 pub struct ObservedProduction {
     pub kind: ProductionType,
     pub turns_remaining: Option<i32>,
+    /// The clamped banner meter in basis points. This excludes overflow.
+    pub progress_basis_points: u16,
 }
 
 /// Information available through a foreign city's espionage overview.
@@ -78,6 +80,8 @@ pub struct CityIntelligence {
     pub production: Option<ObservedProduction>,
     pub population: u16,
     pub housing: i32,
+    pub amenities: i32,
+    pub amenities_needed: i32,
     pub net_amenities: i32,
     pub loyalty: i16,
     pub power_demand: u16,
@@ -134,7 +138,8 @@ impl PlayerView<'_> {
     }
 
     fn observed_production(&self, city: &City) -> Option<ObservedProduction> {
-        let item = city.queue.first()?.item;
+        let order = city.queue.first()?;
+        let item = order.item;
         let kind = match item {
             ProductionItem::Building(k) | ProductionItem::RepairBuilding(k) => {
                 ProductionType::Building(k)
@@ -149,7 +154,42 @@ impl PlayerView<'_> {
             }
             ProductionItem::Project(k) => ProductionType::Project(k),
         };
+        // XP2 UpdateProduction uses the single unit price for the final
+        // meter even for corps and armies. Turns still use the formation.
+        // Restore the progress seeded on pillage, which our repair orders
+        // represent as a discount instead.
+        let meter = match item {
+            ProductionItem::Formation { kind, .. } => ProductionItem::Unit(kind),
+            ProductionItem::RepairBuilding(k) => ProductionItem::Building(k),
+            ProductionItem::RepairDistrict(id) => {
+                let d = self.state.districts().get(id)?;
+                ProductionItem::District {
+                    kind: d.kind,
+                    plot: d.plot,
+                }
+            }
+            other => other,
+        };
+        let price =
+            |item| economy::city_production_cost_hundredths(self.rules, self.state, city, item);
+        let total = match item {
+            ProductionItem::Wonder { .. } => {
+                economy::production_cost_hundredths(self.rules, self.state, city.owner, item)
+            }
+            _ => price(meter),
+        };
+        let credit = match item {
+            ProductionItem::RepairBuilding(_)
+            | ProductionItem::RepairDistrict(_)
+            | ProductionItem::Wonder { .. } => total - price(item),
+            _ => 0,
+        };
+        let invested =
+            (i64::from(order.progress) + i64::from(credit)) * 64 + i64::from(order.fraction);
+        let progress_basis_points =
+            (invested * 10000 / (i64::from(total.max(1)) * 64)).clamp(0, 10000) as u16;
         Some(ObservedProduction {
+            progress_basis_points,
             kind,
             turns_remaining: economy::forecast_turns(self.rules, self.state, city, item, 0),
         })
@@ -165,22 +205,19 @@ impl PlayerView<'_> {
             3 if owner.capital == id => (),
             _ => return None,
         }
+        let net_amenities = economy::city_net_amenities(self.rules, self.state, id);
+        let amenities_needed = economy::amenities_needed(c.population);
         Some(CityIntelligence {
             production: self.observed_production(c),
             population: c.population,
             housing: economy::city_housing(self.rules, self.state, id),
-            net_amenities: economy::city_net_amenities(self.rules, self.state, id),
+            amenities: net_amenities + amenities_needed,
+            amenities_needed,
+            net_amenities,
             loyalty: c.loyalty,
             power_demand: c.power_demand,
             power_supplied: c.power_supplied,
-            districts: c
-                .districts
-                .iter()
-                .filter_map(|&did| {
-                    let d = self.state.districts().get(did)?;
-                    d.completed.then_some(d.kind)
-                })
-                .collect(),
+            districts: self.district_icons(c),
             buildings: self
                 .rules
                 .buildings

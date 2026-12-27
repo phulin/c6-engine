@@ -10,6 +10,7 @@ mod deals;
 mod deployment;
 pub use deployment::DeploymentRegion;
 mod espionage;
+pub use espionage::SpyDestination;
 mod intelligence;
 pub use intelligence::{
     CityIntelligence, GovernorIntelligence, ObservedProduction, ProductionType,

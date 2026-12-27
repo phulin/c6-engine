@@ -7,7 +7,12 @@ mod partisans;
 mod placement;
 use placement::{district, mission_allowed};
 pub(crate) use placement::{mission_site, post_plot};
+mod briefing;
 mod resolution;
+pub use briefing::{
+    MissionBriefing, MissionChances, TravelTime, guarding_spy, mission_briefing, pursuing_spy,
+    travel_time,
+};
 mod sabotage;
 pub(crate) use sabotage::best_boost;
 mod scandal;
@@ -172,13 +177,15 @@ pub fn validate(
         }
         Order::Dispatch { city, .. } => {
             let target = state.cities().get(city).ok_or("unavailable destination")?;
+            // The XP2 destination chooser tests IsRevealed on the live
+            // city's coordinates. It does not require a remembered banner.
             if target.owner != actor
                 && (!player.discovered.contains(target.plot.index())
                     || !state.diplomacy().has_met(actor, target.owner)
                     || state.same_team(actor, target.owner)
                     || state.diplomacy().get(actor, target.owner).alliance
                     || !state.players().get(target.owner).is_some_and(|p| {
-                        matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
+                        p.alive && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
                     }))
             {
                 return Err("unavailable destination");
@@ -378,42 +385,9 @@ fn dispatch(
     let turn = state.turn();
     let target = state.cities().get(city).unwrap();
     let owner = target.owner;
-    let travel = target
-        .districts
-        .iter()
-        .filter_map(|&id| state.districts().get(id))
-        .filter(|d| d.completed)
-        .filter_map(|d| rules.district(d.kind).spy_travel_turns)
-        .min()
-        .unwrap_or(100);
     let agent = state.players().get(actor).unwrap().espionage.spies[spy as usize].unwrap();
-    let reduction = effects(rules, agent)
-        .find_map(|e| {
-            if let Effect::EstablishReduction(n) = e {
-                Some(n)
-            } else {
-                None
-            }
-        })
-        .unwrap_or(0);
-    let reduction = reduction.saturating_add(
-        modifiers::sum_i32(
-            rules,
-            state,
-            TargetKind::Player,
-            Channel::SpyEstablishReduction,
-            &modifiers::EvalContext::for_player(actor),
-        )
-        .clamp(0, 100) as u8,
-    );
-    let travel = state.game_speed().adjust(i32::from(travel)) as u32;
-    let establish = if owner == actor {
-        0
-    } else {
-        state
-            .game_speed()
-            .adjust(3 * i32::from(100u8.saturating_sub(reduction)) / 100) as u32
-    };
+    let briefing::TravelTime { travel, establish } =
+        briefing::journey(rules, state, actor, agent, target);
     world.edit_spies(actor, |agents| {
         agents[spy as usize].as_mut().unwrap().station = Some(Station {
             city,
