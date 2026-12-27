@@ -2,6 +2,8 @@
 mod apostles;
 #[path = "faith/duel.rs"]
 mod duel;
+#[path = "faith/pilgrimage.rs"]
+mod pilgrimage;
 #[path = "worship.rs"]
 mod worship;
 use super::*;
@@ -204,7 +206,7 @@ fn theological_combat_uses_faith_affiliation_without_requiring_war() {
     let state = sim.state();
     assert!(!state.is_at_war(A, B));
     assert!(state.units().get(defender).is_none());
-    assert_eq!(state.units().get(attacker).unwrap().plot, plot(7));
+    assert_eq!(state.units().get(attacker).unwrap().plot, plot(8));
     assert!(
         state
             .cities()

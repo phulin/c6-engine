@@ -269,9 +269,17 @@ pub(super) fn unit_strength_q8(
                     })
             });
         return 256
-            * (theology::strength(rules, state, unit, defender_plot)
-                + player_bonus
-                + 10 * i32::from(alliance));
+            * (theology::strength(
+                rules,
+                state,
+                runtime,
+                unit,
+                defender_plot,
+                attacking,
+                observer,
+            ) + player_bonus
+                + 10 * i32::from(alliance))
+            - wound_q8(rules, state, unit, i32::from(Unit::MAX_HP - unit.hp));
     }
 
     // 1. Base strength for this role.

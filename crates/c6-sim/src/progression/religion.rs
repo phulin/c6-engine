@@ -220,6 +220,28 @@ pub fn can_found_religion(
     founder_belief: BeliefId,
     follower_belief: BeliefId,
 ) -> Result<CityId, &'static str> {
+    let city = founding_site(rules, state, actor, prophet_id)?;
+    if belief_claimed(state, founder_belief) || belief_claimed(state, follower_belief) {
+        return Err("belief already taken");
+    }
+    if !secondary_slot(rules, founder_belief, None)
+        || !rules
+            .beliefs
+            .get(follower_belief.index())
+            .is_some_and(|d| d.kind == BeliefKind::Follower)
+    {
+        return Err("invalid belief categories");
+    }
+    Ok(city)
+}
+
+/// The Prophet may offer a founding choice only at its current location.
+pub fn founding_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    prophet_id: UnitId,
+) -> Result<CityId, &'static str> {
     let p = state.players().get(actor).ok_or("unknown player")?;
     if p.pantheon.is_none() {
         return Err("must found a pantheon first");
@@ -234,17 +256,6 @@ pub fn can_found_religion(
         || !rules.unit(u.kind).flags.can_found_religion
     {
         return Err("unit cannot found religion");
-    }
-    if belief_claimed(state, founder_belief) || belief_claimed(state, follower_belief) {
-        return Err("belief already taken");
-    }
-    if !secondary_slot(rules, founder_belief, None)
-        || !rules
-            .beliefs
-            .get(follower_belief.index())
-            .is_some_and(|d| d.kind == BeliefKind::Follower)
-    {
-        return Err("invalid belief categories");
     }
     // A qualifying site elsewhere in the city does not authorize this plot.
     let city_id = state
@@ -379,6 +390,15 @@ pub fn can_spread_religion(
     spread_target(rules, state, actor, unit_id, false)
 }
 
+pub fn can_launch_inquisition(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> bool {
+    inquisition_cost(rules, state, actor, id).is_ok()
+}
+
 pub(crate) fn inquisition_cost(
     rules: &CompiledRules,
     state: &GameState,
@@ -451,6 +471,75 @@ pub(crate) fn spread_target(
     Ok((target, rel))
 }
 
+/// Results displayed for Spread Religion and Remove Heresy. Followers
+/// here count the spreading faith even if it fails to gain a majority.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpreadForecast {
+    pub city: CityId,
+    pub religion: ReligionId,
+    pub followers: u16,
+    pub majority: Option<ReligionId>,
+    pub remove_heresy: bool,
+}
+
+pub fn forecast_spread(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    unit_id: UnitId,
+) -> Option<SpreadForecast> {
+    let unit = state.units().get(unit_id)?;
+    let remove_heresy = rules.unit(unit.kind).flags.requires_inquisition;
+    let (id, religion) = spread_target(rules, state, actor, unit_id, remove_heresy).ok()?;
+    let city = state.cities().get(id)?;
+    if city.owner != actor
+        && !state
+            .players()
+            .get(actor)?
+            .visible
+            .contains(city.plot.index())
+    {
+        return None;
+    }
+    let mut projected = city.clone();
+    spread_effect(rules, state, unit, city, religion)(&mut projected);
+    Some(SpreadForecast {
+        city: id,
+        religion,
+        followers: projected.followers(religion),
+        majority: projected.majority_religion(),
+        remove_heresy,
+    })
+}
+
+/// Damage is subtracted in whole pressure before the foreign-city
+/// multiplier. Eviction and addition produce a single follower update.
+fn spread_effect(
+    rules: &CompiledRules,
+    state: &GameState,
+    unit: &c6_state::Unit,
+    city: &c6_state::City,
+    religion: ReligionId,
+) -> impl FnOnce(&mut c6_state::City) + use<> {
+    let extra = if unit.owner != city.owner {
+        modifiers::unit_bonus(rules, state, unit, Channel::SpreadStrength)
+    } else {
+        0
+    };
+    let def = rules.unit(unit.kind);
+    let pressure = (2 * i32::from(def.religious_strength)
+        - i32::from(c6_state::Unit::MAX_HP - unit.hp))
+    .max(0);
+    let strength = (i64::from(pressure) * 256 * i64::from(100 + extra.max(0)) / 100) as i32;
+    let remove = (i32::from(def.religion_evict_percent)
+        + modifiers::unit_bonus(rules, state, unit, Channel::PressureRemoval))
+    .clamp(0, 100);
+    move |c| {
+        c.remove_other_religions(religion, remove);
+        c.add_pressure_q8(religion, strength);
+    }
+}
+
 pub fn apply_spread_religion(
     world: &mut WorldMut<'_>,
     unit_id: UnitId,
@@ -469,27 +558,12 @@ pub fn apply_spread(
 ) {
     let unit = world.state().units().get(unit_id).unwrap();
     let city = world.state().cities().get(city_id).unwrap();
-    let extra = if unit.owner != city.owner {
-        modifiers::unit_bonus(rules, world.state(), unit, Channel::SpreadStrength)
-    } else {
-        0
-    };
-    let def = rules.unit(unit.kind);
-    let pressure = (2 * i32::from(def.religious_strength)
-        - i32::from(c6_state::Unit::MAX_HP - unit.hp))
-    .max(0);
-    let strength = (i64::from(pressure) * 256 * i64::from(100 + extra.max(0)) / 100) as i32;
     let owner = unit.owner;
     let gold = modifiers::unit_bonus(rules, world.state(), unit, Channel::ConversionGold);
-    let remove = (i32::from(def.religion_evict_percent)
-        + modifiers::unit_bonus(rules, world.state(), unit, Channel::PressureRemoval))
-    .clamp(0, 100);
+    let spread = spread_effect(rules, world.state(), unit, city, religion);
     let population = i32::from(city.population);
     let previous = crate::diplomacy::statements::majority(city);
-    let converted = benefits::change(rules, world, city_id, |c| {
-        c.remove_other_religions(religion, remove);
-        c.add_pressure_q8(religion, strength);
-    });
+    let converted = benefits::change(rules, world, city_id, spread);
     crate::diplomacy::statements::active_spread(world, city_id, owner, previous);
     if converted == Some(religion)
         && world

@@ -365,6 +365,12 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(5),
             });
         }
+        if unit.key=="inquisitor" {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::TheologicalStrength,
+                predicate:crate::Predicate::FriendlyTerritory,op:crate::ModifierOp::Add(35),
+            });
+        }
         if unit.key=="digger" {
             use crate::Predicate::{NearCoast,Not,FriendlyTerritory};
             for (predicate,n) in [(NearCoast,10),(Not(Box::new(FriendlyTerritory)),5)]{

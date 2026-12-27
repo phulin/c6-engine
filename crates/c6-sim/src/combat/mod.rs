@@ -703,6 +703,9 @@ pub fn apply_unit_attack(
                 theology::victory(rules, world, def_id, plan.attacker, plan.mode);
                 experience::kill_points(rules, world, def_id, plan.attacker);
             } else if def_remaining_hp <= 0 {
+                if plan.mode == AttackMode::Theological {
+                    theology::advance(rules, world, runtime, plan.attacker, def_id);
+                }
                 theology::victory(rules, world, plan.attacker, def_id, plan.mode);
                 experience::kill_points(rules, world, plan.attacker, def_id);
             }

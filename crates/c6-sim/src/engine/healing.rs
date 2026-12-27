@@ -16,6 +16,41 @@ fn nearby(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlotId> {
         .chain(std::iter::once(plot))
 }
 
+/// XP2 uses the same district Faith (including intact buildings) for
+/// religious defense and for the owner's healing rate.
+pub(crate) fn holy_site_faith(
+    r: &CompiledRules,
+    s: &GameState,
+    district: &c6_state::District,
+    city: &c6_state::City,
+) -> i32 {
+    let plot = district.plot;
+    let mut ctx = EvalContext::for_city(city.owner, district.city);
+    ctx.plot = Some(plot);
+    let mut faith = 0;
+    if !district.pillaged {
+        let pct = modifiers::sum_i32(
+            r,
+            s,
+            TargetKind::City,
+            Channel::DistrictAdjacencyPercent,
+            &ctx,
+        );
+        faith = economy::district_adjacency_yields(r, s, district.kind, plot)
+            .scale_percent(pct)
+            .faith;
+    }
+    for i in city.buildings.iter_ones() {
+        let building = &r.buildings[i];
+        if !city.pillaged_buildings.contains(i)
+            && r.district(building.district).role == DistrictRole::HolySite
+        {
+            faith += building.yields.faith;
+        }
+    }
+    faith / 100
+}
+
 fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
     let mut aura = 0;
     let best = nearby(s, u.plot)
@@ -33,28 +68,8 @@ fn religious(r: &CompiledRules, s: &GameState, u: &Unit) -> i16 {
             if city.owner != u.owner {
                 return None;
             }
-            let mut faith = 0;
-            if !district.pillaged {
-                let pct = modifiers::sum_i32(
-                    r,
-                    s,
-                    TargetKind::City,
-                    Channel::DistrictAdjacencyPercent,
-                    &ctx,
-                );
-                faith = economy::district_adjacency_yields(r, s, district.kind, plot)
-                    .scale_percent(pct)
-                    .faith;
-            }
-            for i in city.buildings.iter_ones() {
-                let building = &r.buildings[i];
-                if !city.pillaged_buildings.contains(i)
-                    && r.district(building.district).role == DistrictRole::HolySite
-                {
-                    faith += building.yields.faith;
-                }
-            }
-            Some((3 * (faith / 100)) as i16)
+            let faith = holy_site_faith(r, s, district, city);
+            Some((3 * faith) as i16)
         })
         .max()
         .unwrap_or_default();

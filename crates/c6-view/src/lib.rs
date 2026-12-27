@@ -919,6 +919,30 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    /// One follower and one other non-pantheon class are required at founding.
+    pub fn founding_beliefs(&self, prophet: UnitId) -> impl Iterator<Item = BeliefId> + '_ {
+        let eligible =
+            progression::religion::founding_site(self.rules, self.state, self.actor, prophet)
+                .is_ok();
+        self.rules
+            .beliefs
+            .iter()
+            .filter(move |b| {
+                eligible
+                    && b.kind != c6_rules::BeliefKind::Pantheon
+                    && !progression::religion::belief_claimed(self.state, b.id)
+            })
+            .map(|b| b.id)
+    }
+
+    pub fn can_launch_inquisition(&self, apostle: UnitId) -> bool {
+        progression::religion::can_launch_inquisition(self.rules, self.state, self.actor, apostle)
+    }
+
+    pub fn forecast_spread(&self, unit: UnitId) -> Option<progression::religion::SpreadForecast> {
+        progression::religion::forecast_spread(self.rules, self.state, self.actor, unit)
+    }
+
     pub fn evangelizable_beliefs(&self, apostle: UnitId) -> impl Iterator<Item = BeliefId> + '_ {
         self.rules.beliefs.iter().map(|b| b.id).filter(move |&id| {
             progression::religion::can_evangelize(self.rules, self.state, self.actor, apostle, id)
