@@ -285,3 +285,294 @@ fn center_floor_precedes_adjacent_natural_wonder_and_drought() {
         );
     });
 }
+
+#[test]
+fn kilwa_applies_after_scientist_policy_and_envoy_grants_and_follows_the_order() {
+    let (r, i) = stock_rules();
+    let (sim, home) = scenario(&[Major, Major, Minor, Minor], |w| {
+        let home = found(w, A, 3);
+        found(w, B, 17);
+        for (minor, kind) in [
+            (C, CityState::Bologna),
+            (PlayerId::new(3), CityState::Brussels),
+        ] {
+            w.set_met(A, minor);
+            w.player_mut(minor).unwrap().set_city_state(Some(kind));
+            w.add_envoys(A, minor, 6);
+        }
+        complete(
+            w,
+            home,
+            District {
+                kind: i.campus,
+                plot: plot(4),
+            },
+        );
+        w.complete_wonder(r.suzerainty_wonder.unwrap(), home, plot(2));
+        w.retire_person(A, Legacy::Libraries);
+        cards(w, &["rationalism"]);
+        w.edit_city(home, |c| {
+            c.population = 15;
+            c.luxury_amenities = 6;
+            c.queue = vec![c6_state::ProductionOrder {
+                item: Building(i.monument),
+                cost: 6000,
+                progress: 0,
+                fraction: 0,
+            }];
+        });
+        home
+    });
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    // (2 + Hypatia) * 1.5 + Bologna, then Kilwa (+15%) on Q8 ticks.
+    assert_eq!(
+        v.building_output(home, i.library).unwrap().science,
+        (1408 + 211) * 100 / 256
+    );
+    assert_eq!(v.building_output(home, i.factory).unwrap().production, 575);
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let base = economy::city_yields(r, w.state(), home);
+    w.add_city_building(home, i.factory);
+    assert_eq!(
+        economy::city_yields(r, w.state(), home).production - base.production,
+        575
+    );
+    w.edit_city(home, |c| c.queue[0].item = Unit(i.warrior));
+    assert_eq!(
+        economy::building_output(r, w.state(), home, i.factory)
+            .unwrap()
+            .production,
+        300
+    );
+}
+
+#[test]
+fn seeded_qin_dispatch_changes_next_opening_laboratory_after_mine_and_plant_damage() {
+    use c6_state::income::TICK;
+    let (r, i) = stock_rules();
+    let mut state = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let settler = w
+        .state()
+        .players()
+        .get(B)
+        .unwrap()
+        .units
+        .iter()
+        .copied()
+        .find(|&id| w.state().units().get(id).unwrap().kind == i.settler)
+        .unwrap();
+    let center = w.state().units().get(settler).unwrap().plot;
+    let home = lifecycle::apply_found_city(r, i, &mut w, B, settler, center, String::new());
+    let vacant: Vec<_> = w
+        .state()
+        .cities()
+        .get(home)
+        .unwrap()
+        .territory
+        .iter()
+        .copied()
+        .filter(|&p| {
+            p != center
+                && !w
+                    .state()
+                    .cities()
+                    .get(home)
+                    .unwrap()
+                    .worked_plots
+                    .contains(&p)
+        })
+        .collect();
+    let mine = vacant[0];
+    w.set_resource(mine, i.coal);
+    w.set_improvement(mine, i.mine);
+    w.player_mut(B)
+        .unwrap()
+        .insert_tech(r.resource(i.coal).reveal_tech.unwrap());
+    for (kind, plot) in [(i.campus, vacant[1]), (i.industrial_zone, vacant[2])] {
+        complete(&mut w, home, District { kind, plot });
+    }
+    for k in [
+        i.library,
+        i.university,
+        i.research_lab,
+        i.workshop,
+        i.factory,
+        i.coal_plant,
+    ] {
+        w.add_city_building(home, k);
+    }
+    w.player_mut(B).unwrap().set_current_tech(Some(i.rocketry));
+    w.player_mut(B)
+        .unwrap()
+        .set_current_civic(Some(i.c_code_of_laws));
+    w.edit_city(home, |c| {
+        c.queue = vec![c6_state::ProductionOrder {
+            item: Unit(i.builder),
+            cost: 5000,
+            progress: 0,
+            fraction: 0,
+        }]
+    });
+    let resume = |s: &GameState| {
+        Simulator::from_snapshot(bincode::deserialize(&bincode::serialize(s).unwrap()).unwrap())
+            .with_runtime_verification(true)
+    };
+    let mut sim = resume(&state);
+    for turn in 0..3 {
+        if turn != 0 {
+            for _ in 0..8 {
+                let actor = sim.state().active_player();
+                if actor == A {
+                    break;
+                }
+                sim.execute(actor, Command::EndTurn).unwrap();
+            }
+            let mut state = sim.snapshot();
+            let mut w = state.world_mut(&mut log);
+            if turn == 1 {
+                w.set_improvement_pillaged(mine, true);
+                w.pillage_building(home, i.coal_plant);
+            } else {
+                w.set_improvement_pillaged(mine, false);
+                complete(&mut w, home, RepairBuilding(i.coal_plant));
+            }
+            sim = resume(&state);
+        }
+        let v = PlayerView::from_simulator(&sim, B).unwrap();
+        let p = v.player();
+        let stock = p.strategic_amount(i.coal);
+        let gain = v.strategic_accumulation()[i.coal.index()];
+        assert_eq!(
+            gain,
+            if turn == 1 {
+                0
+            } else {
+                r.resource(i.coal).extraction
+            }
+        );
+        let expected = p.tech_progress_precise(i.rocketry.index()) + v.income_q8().science * TICK;
+        let output = v.building_output(home, i.research_lab).unwrap().science;
+        assert_eq!(output > 500, turn == 1);
+        sim.execute(A, Command::EndTurn).unwrap();
+        sim = resume(sim.state());
+        let p = sim.state().players().get(B).unwrap();
+        assert_eq!(p.tech_progress_precise(i.rocketry.index()), expected);
+        let spent = if turn == 1 { 0 } else { 2 };
+        assert_eq!(p.strategic_amount(i.coal), stock + gain - spent);
+        assert_eq!(
+            sim.state().cities().get(home).unwrap().temporary_power(),
+            if turn == 1 { 0 } else { 5 }
+        );
+    }
+}
+
+#[test]
+fn commercial_and_harbor_specialists_keep_their_yield_row_when_the_last_slot_closes() {
+    use c6_core::Yields;
+    let (_, i) = stock_rules();
+    let stock = building("stock_exchange");
+    let port = building("seaport");
+    let (sim, city) = scenario(&[Major, Major], |w| {
+        let city = found(w, A, 4);
+        found(w, B, 17);
+        w.set_terrain(plot(5), Terrain::Coast, false);
+        for (kind, site) in [(i.harbor, 5), (i.commercial_hub, 3)] {
+            complete(
+                w,
+                city,
+                District {
+                    kind,
+                    plot: plot(site),
+                },
+            );
+        }
+        for k in [i.market, i.bank, stock, i.lighthouse, i.shipyard, port] {
+            w.add_city_building(city, k);
+        }
+        w.edit_city(city, |c| c.power_supplied = 3);
+        city
+    });
+    let check = |sim: &Simulator, slots| {
+        let v = PlayerView::from_simulator(sim, A).unwrap();
+        let jobs = v.managed_plots(city).unwrap();
+        for (site, yield_row) in [
+            (3, Yields::whole(0, 0, 6, 0, 0, 0)),
+            (5, Yields::whole(2, 0, 2, 0, 0, 0)),
+        ] {
+            let job = jobs.iter().find(|p| p.plot == plot(site)).unwrap();
+            assert_eq!((job.capacity, job.yields), (slots, yield_row));
+        }
+        assert_eq!(v.building_output(city, stock).unwrap().gold, 1100);
+        assert_eq!(
+            v.building_output(city, i.shipyard).unwrap().production,
+            economy::district_output(
+                sim.rules(),
+                sim.state(),
+                sim.state().board().district(plot(5)).unwrap()
+            )
+            .unwrap()
+            .gold
+        );
+    };
+    check(&sim, 3);
+    let mut s = sim.snapshot();
+    for k in [stock, port] {
+        s.world_mut(&mut DeltaLog::new()).pillage_building(city, k);
+    }
+    check(&Simulator::from_snapshot(s), 2);
+}
+
+#[test]
+fn oxford_and_ruhr_rates_follow_the_captured_city_without_granting_more_technologies() {
+    use c6_rules::{Channel, TargetKind};
+    use c6_sim::modifiers::{EvalContext, sum_yields};
+    let (r, i) = stock_rules();
+    let (mut sim, (home, other, unit)) = scenario(&[Major, Major], |w| {
+        let other = found(w, A, 2);
+        found(w, B, 16);
+        let city = found(w, B, 8);
+        for (key, site) in [("oxford_university", 9), ("ruhr_valley", 7)] {
+            let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
+            complete(
+                w,
+                city,
+                ProductionItem::Wonder {
+                    kind,
+                    plot: plot(site),
+                },
+            );
+        }
+        w.edit_city(city, |c| c.hp = 1);
+        w.set_war(A, B, true);
+        (city, other, spawn(w, A, i.warrior, 7))
+    });
+    let rates = |s: &GameState, owner, city| {
+        let y = sum_yields(
+            r,
+            s,
+            TargetKind::City,
+            Channel::LocalYieldPercent,
+            &EvalContext::for_city(owner, city),
+        );
+        (y.science, y.production)
+    };
+    assert_eq!(rates(sim.state(), B, home), (20, 20));
+    assert_eq!(sim.state().players().get(B).unwrap().techs.count(), 2);
+    let techs = sim.state().players().get(A).unwrap().techs;
+    attack(&mut sim, unit, 8);
+    let restored: GameState =
+        bincode::deserialize(&bincode::serialize(sim.state()).unwrap()).unwrap();
+    assert_eq!(restored.players().get(A).unwrap().techs, techs);
+    assert_eq!(restored.cities().get(home).unwrap().owner, A);
+    assert_eq!(rates(&restored, A, home), (20, 20));
+    assert_eq!(rates(&restored, A, other), (0, 0));
+    assert_eq!(rates(&restored, B, home), (0, 0));
+}

@@ -381,16 +381,18 @@ impl Activation {
                 }
                 Retire(legacy) => {
                     use c6_rules::great_people::actions::Legacy::*;
-                    // A Mausoleum charge attaches another independent copy
-                    // of the space production modifier on activation.
-                    let bonus = match legacy {
-                        RocketEngineering if p.gp_bonuses.contains(legacy as usize) => {
-                            AdditionalRocketEngineering
+                    // Each Mausoleum activation attaches a permanent modifier.
+                    // Boolean grants (e.g. the culture bomb) remain idempotent.
+                    let bonus = if p.gp_bonuses.contains(legacy as usize) {
+                        match legacy {
+                            WorkshopCulture => AdditionalWorkshopCulture,
+                            FactoryProduction => AdditionalFactoryProduction,
+                            RocketEngineering => AdditionalRocketEngineering,
+                            SpaceEngineering => AdditionalSpaceEngineering,
+                            _ => legacy,
                         }
-                        SpaceEngineering if p.gp_bonuses.contains(legacy as usize) => {
-                            AdditionalSpaceEngineering
-                        }
-                        _ => legacy,
+                    } else {
+                        legacy
                     };
                     w.retire_person(actor, bonus);
                 }

@@ -195,3 +195,68 @@ fn both_space_engineer_charges_stack_with_kwolek_at_full_fixed_point_precision()
         }
     }
 }
+
+#[test]
+fn both_industrial_activations_stack_locally_and_survive_repair() {
+    use c6_rules::DistrictRole::IndustrialZone;
+    let (r, i) = stock_rules();
+    for (name, building) in [("leonardo_da_vinci", i.workshop), ("james_watt", i.factory)] {
+        let (mut sim, city, unit) = actions::setup(name, Some(IndustrialZone), |w, c| {
+            w.complete_wonder(mausoleum(), c, plot(1));
+            if building == i.workshop {
+                w.add_city_building(c, i.workshop);
+            }
+            let other = found(w, A, 8);
+            w.add_city_building(other, i.arena);
+        });
+        let other = sim.state().players().get(A).unwrap().cities[1];
+        let nearby = economy::city_yields(r, sim.state(), other);
+        let before = economy::city_yields(r, sim.state(), city);
+        for n in 1..=2 {
+            sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+                .unwrap();
+            sim = restore(&sim, A);
+            let v = PlayerView::from_simulator(&sim, A).unwrap();
+            let output = v.building_output(city, building).unwrap();
+            let change = v.city_yields(city) - before;
+            if building == i.workshop {
+                assert_eq!(output.culture, 300 * n);
+                assert_eq!(change.culture, output.culture);
+                assert_eq!(v.city_yields(other), nearby);
+            } else {
+                assert_eq!(output.production, 300 + 200 * n);
+                assert_eq!(
+                    change.production,
+                    output.production + r.building(i.workshop).yields.production
+                );
+                assert_eq!(v.city_yields(other).production, nearby.production + 300);
+            }
+            if n == 1 {
+                let mut s = sim.snapshot();
+                s.world_mut(&mut DeltaLog::new())
+                    .edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+                sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+            }
+        }
+        assert!(sim.state().units().get(unit).is_none());
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let expected = economy::city_yields(r, w.state(), city);
+        w.pillage_building(city, building);
+        let lost = expected - economy::city_yields(r, w.state(), city);
+        assert_eq!(economy::city_yields(r, w.state(), other), nearby);
+        assert_eq!(
+            lost,
+            economy::building_output(r, w.state(), city, building).unwrap()
+        );
+        economy::complete_item(
+            r,
+            &mut w,
+            sim.runtime(),
+            city,
+            ProductionItem::RepairBuilding(building),
+        );
+        assert_eq!(expected, economy::city_yields(r, w.state(), city));
+    }
+}

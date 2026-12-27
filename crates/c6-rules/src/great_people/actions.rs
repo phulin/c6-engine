@@ -39,6 +39,8 @@ pub enum Legacy {
     TankOil,
     AdditionalRocketEngineering,
     AdditionalSpaceEngineering,
+    AdditionalWorkshopCulture,
+    AdditionalFactoryProduction,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -617,12 +619,14 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             Add(5),
         ),
     ]);
-    r.buildings[ids.workshop.index()].modifiers.push(add(
-        City,
-        YieldFlat,
-        Retired(WorkshopCulture),
-        AddYields(c6_core::Yields::whole(0, 0, 0, 0, 3, 0)),
-    ));
+    for legacy in [WorkshopCulture, AdditionalWorkshopCulture] {
+        r.buildings[ids.workshop.index()].modifiers.push(add(
+            City,
+            YieldFlat,
+            Retired(legacy),
+            AddYields(c6_core::Yields::whole(0, 0, 0, 0, 3, 0)),
+        ));
+    }
     for (building, legacy, amount) in [
         (ids.library, Libraries, 1),
         (ids.university, Universities, 2),

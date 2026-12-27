@@ -140,14 +140,12 @@ pub fn building_output(
     }
     if let Some(d) = district {
         ctx.plot = Some(d.plot);
-        let raw = crate::economy::district_adjacency_yields(r, s, d.kind, d.plot);
+        let (raw, adj) = super::districts::output(&mut modifiers::YieldBatch::new(r, s), d, ctx);
         let boost = policy_percent(r, s, ctx, role, raw);
         if boost != 0 {
             y += multiply(r, b, y, boost);
         }
         if let Some(copy) = &b.district_copy {
-            let adj = raw.scale_percent(flat(DistrictAdjacencyPercent, &ctx))
-                + modifiers::sum_yields(r, s, City, DistrictYieldFlat, &ctx);
             match copy {
                 DistrictCopy::ScienceToFaith => y.faith += adj.science,
                 DistrictCopy::GoldToProduction => y.production += adj.gold,
@@ -155,15 +153,16 @@ pub fn building_output(
             }
         }
     }
-    if b.replaces.map_or(b, |k| r.building(k)).envoy.is_some() {
-        y += crate::economy::envoys::Schedule::new(r, s, c.owner).building(r, b, None);
-    }
-    let apply = |n: i32, m: i32| n * (100 + m).max(0) / 100;
-    y.food = apply(y.food, local.food);
-    y.production = apply(y.production, pct + local.production);
-    y.gold = apply(y.gold, pct + local.gold);
-    y.culture = apply(y.culture, pct + local.culture);
-    y.faith = apply(y.faith, pct + local.faith);
-    y.science = apply(y.science, pct + local.science);
-    Some(y)
+    // Use the same production kind as the current city forecast. Kilwa
+    // modifies both the building yield and its post-policy envoy grant.
+    use crate::economy::envoys::Schedule;
+    let schedule = Schedule::new(r, s, c.owner);
+    let production = Schedule::production_category(c.active_order().map(|o| o.item));
+    y += schedule.building(r, b, production);
+    let local = local + schedule.percent(c, production);
+    let mut income = super::IncomeQ8::flat(y);
+    income.modify(local, pct);
+    y.food = (super::rate(super::ticks(y.food), local.food) * 100 / 256) as i32;
+    y.production = y.production * (100 + pct + local.production).max(0) / 100;
+    Some(income.hundredths(y))
 }

@@ -104,6 +104,20 @@ impl Schedule {
         flat
     }
 
+    pub(super) fn production_category(order: Option<ProductionItem>) -> Option<Category> {
+        match order {
+            Some(ProductionItem::Unit(_) | ProductionItem::Formation { .. }) => Some(Militaristic),
+            Some(
+                ProductionItem::District { .. }
+                | ProductionItem::Building(_)
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::RepairDistrict(_)
+                | ProductionItem::RepairBuilding(_),
+            ) => Some(Industrial),
+            _ => None,
+        }
+    }
+
     /// Return base yield (hundredths) and additive yield percentage points.
     pub(crate) fn yields(
         &self,
@@ -114,19 +128,8 @@ impl Schedule {
         let Some(capital) = self.capital else {
             return (Yields::ZERO, Yields::ZERO);
         };
-        let production = match order {
-            Some(ProductionItem::Unit(_) | ProductionItem::Formation { .. }) => Some(Militaristic),
-            Some(
-                ProductionItem::District { .. }
-                | ProductionItem::Building(_)
-                | ProductionItem::Wonder { .. }
-                | ProductionItem::RepairDistrict(_)
-                | ProductionItem::RepairBuilding(_),
-            ) => Some(Industrial),
-            _ => None,
-        };
+        let production = Self::production_category(order);
         let mut flat = Yields::ZERO;
-        let mut percent = Yields::ZERO;
         if capital == c.id {
             for category in Category::ALL {
                 self.grant(r, &mut flat, production, category, 0)
@@ -140,6 +143,11 @@ impl Schedule {
             let def = &r.buildings[bi];
             flat += self.building(r, def, production);
         }
+        (flat, self.percent(c, production))
+    }
+
+    pub(super) fn percent(&self, c: &City, production: Option<Category>) -> Yields {
+        let mut percent = Yields::ZERO;
         if let Some(host) = self.kilwa {
             for category in Category::ALL {
                 let n = self.suzerainties[category as usize];
@@ -147,7 +155,7 @@ impl Schedule {
                 add(&mut percent, category, production, 15 * layers);
             }
         }
-        (flat, percent)
+        percent
     }
 }
 fn add(y: &mut Yields, category: Category, production: Option<Category>, amount: i32) {

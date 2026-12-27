@@ -136,12 +136,15 @@ pub(super) fn output(
         if b.plant.is_some() && owner.has_established_promotion(dest.id, Promotion::Industrialist) {
             y.production += 200;
         }
-        if matches!(regional.group, Group::Factory | Group::ElectronicsFactory)
-            && owner
-                .gp_bonuses
-                .contains(Legacy::FactoryProduction as usize)
-        {
-            y.production += 200;
+        if matches!(regional.group, Group::Factory | Group::ElectronicsFactory) {
+            for legacy in [
+                Legacy::FactoryProduction,
+                Legacy::AdditionalFactoryProduction,
+            ] {
+                if owner.gp_bonuses.contains(legacy as usize) {
+                    y.production += 200;
+                }
+            }
         }
     }
     y.production += 100 * d.map_or(0, |d| i32::from(d.extra_regional_production));
