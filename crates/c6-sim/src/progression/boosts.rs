@@ -36,7 +36,7 @@ pub(super) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerI
             boost_civic(r, w, actor, civic);
         }
     }
-    for &(resource, _, _) in &b.resource {
+    for (resource, _) in b.resource_rewards() {
         if r.resource(resource).reveal_tech == Some(k) {
             resource_revealed(r, w, actor, resource);
         }
@@ -49,7 +49,7 @@ pub(crate) fn resource_revealed(
     resource: c6_core::ResourceKind,
 ) {
     if let Some(b) = &r.boosts
-        && let Some(&(_, _, reward)) = b.resource.iter().find(|&&(id, _, _)| id == resource)
+        && let Some((_, reward)) = b.resource_rewards().find(|&(id, _)| id == resource)
     {
         let def = r.resource(resource);
         let s = w.state();
@@ -152,12 +152,12 @@ pub(crate) fn population(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) 
         return;
     };
     let (owner, pop) = (c.owner, c.population);
+    empire_population(r, w, owner, b.empire);
     for &(need, civic) in &b.population {
         if pop >= need {
             boost_civic(r, w, owner, civic);
         }
     }
-    empire_population(r, w, owner, b.empire);
 }
 
 pub(crate) fn empire_population(
@@ -197,11 +197,11 @@ pub(crate) fn on_route_started(
     actor: PlayerId,
 ) {
     let count = crate::economy::trade::active_route_count(w.state(), actor);
-    if count >= 1 {
-        boost_tech(r, w, actor, ids.currency);
-    }
     if count >= 4 {
         boost_civic(r, w, actor, ids.c_medieval_faires);
+    }
+    if count >= 1 {
+        boost_tech(r, w, actor, ids.currency);
     }
 }
 

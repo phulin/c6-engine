@@ -5,7 +5,7 @@ pub(crate) mod military;
 pub(crate) mod ownership;
 pub mod quests;
 pub(crate) mod settlement;
-use c6_core::{BitMask64, PlayerId};
+use c6_core::PlayerId;
 use c6_rules::{Age, Dedication, Era};
 use c6_state::{MomentKey, Player, PlayerKind, WorldMut};
 
@@ -468,7 +468,7 @@ fn advance_with_rules(
                 Age::Golden | Age::Heroic => 5,
                 Age::Normal => 0,
             };
-            p.dedications = BitMask64::EMPTY;
+            p.dedications = Default::default();
             p.dedication_choices = options.min(if age == Age::Heroic { 3 } else { 1 });
         });
     }
@@ -496,7 +496,7 @@ pub(crate) fn on_victory(world: &mut WorldMut<'_>) {
             .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
             world.edit_age(id, |p| {
-                p.dedications = BitMask64::EMPTY;
+                p.dedications = Default::default();
                 p.age = Age::Normal;
             });
         }

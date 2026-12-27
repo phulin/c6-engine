@@ -686,6 +686,8 @@ pub struct GovernmentDef {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WonderDef {
+    /// Position among buildings and wonders in the XP2 collection.
+    pub collection_index: u16,
     /// Static plot defense and fortification turns granted on arrival.
     pub defense_bonus: i32,
     pub grant_fortification: u8,

@@ -307,12 +307,7 @@ impl Simulator {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 combat::formations::apply(&self.rules, &mut world, merge);
                 progression::ages::military::formed(&self.rules, &mut world, merge.primary);
-                progression::boosts::formations(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    Some(merge.formation),
-                );
+                progression::boosts::formations(&self.rules, &mut world, actor, merge.formation);
                 events.push(GameEvent::UnitsMerged {
                     primary: merge.primary,
                     reinforcement: merge.reinforcement,

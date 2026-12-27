@@ -251,4 +251,5 @@ pub(super) fn transfer(
             relocate(rules, w, city, kind, &targets);
         }
     }
+    crate::progression::boosts::restored(rules, w, city);
 }

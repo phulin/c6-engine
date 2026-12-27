@@ -259,6 +259,21 @@ impl PlayerEdit<'_> {
             self.research_changed();
         }
     }
+    pub fn trigger_boost(&mut self, reward: c6_rules::boosts::Reward) -> bool {
+        use c6_rules::boosts::Reward::*;
+        let changed = match reward {
+            Eureka(t) => self.player.tech_boosts.insert(t.index()),
+            Inspiration(c) => self.player.civic_boosts.insert(c.index()),
+        };
+        if changed {
+            self.log.push(Delta::ResearchBoosted {
+                player: self.player.id,
+                reward,
+            });
+        }
+        changed
+    }
+
     /// A completion is distinct from setting known research during setup.
     pub fn complete_tech(&mut self, kind: TechKind) {
         self.insert_tech(kind);

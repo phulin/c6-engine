@@ -403,7 +403,7 @@ impl Activation {
                     let unit = self.target.unwrap();
                     w.edit_unit(unit, |u| u.formation = rank);
                     progression::ages::military::formed(r, w, unit);
-                    crate::progression::boosts::formations(r, w, actor, Some(rank));
+                    crate::progression::boosts::formations(r, w, actor, rank);
                 }
                 Promote => progression::experience::promote(r, w, self.target.unwrap()),
                 ExperienceBonus(amount) => {

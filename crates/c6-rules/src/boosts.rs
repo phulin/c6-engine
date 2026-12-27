@@ -12,6 +12,37 @@ pub enum Reward {
     Inspiration(CivicKind),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DistrictTrigger {
+    Copies(DistrictKind, u8),
+    SpecialtyTypes(u8),
+    Appeal(DistrictKind, i32),
+    ForeignAirbase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ImprovementTrigger {
+    ImprovedTiles(u8),
+    Copies(ImprovementKind, u8, bool),
+    Resource(ResourceKind, ImprovementKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnitTrigger {
+    Copies(UnitKind, u8),
+    Land(u8),
+    Corps(u8),
+    Armies(u8),
+    UnitAndImprovement(UnitKind, ResourceKind, ImprovementKind),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KillTrigger {
+    With(UnitKind),
+    Against(UnitKind),
+    Barbarians(u16),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Boosts {
     pub technology: Vec<(TechKind, CivicKind)>,
@@ -20,22 +51,13 @@ pub struct Boosts {
     pub inspiration_override: (CivicKind, i32),
     pub building: Vec<(BuildingKind, u8, Reward)>,
     pub astronomy: (BuildingKind, TechKind),
-    pub district: Vec<(DistrictKind, u8, Reward)>,
-    pub specialty: [(u8, Reward); 3],
+    pub district: Vec<(DistrictTrigger, Reward)>,
     pub wonder: CivicKind,
     pub classical_wonder: TechKind,
     pub industrial_wonder: TechKind,
-    pub conservation: (DistrictKind, CivicKind),
-    pub airbase: CivicKind,
-    pub improvement: Vec<(ImprovementKind, u8, bool, Reward)>,
-    pub resource: Vec<(ResourceKind, ImprovementKind, Reward)>,
-    pub steel: (UnitKind, ResourceKind, ImprovementKind, TechKind),
-    pub unit: Vec<(UnitKind, u8, Reward)>,
-    pub kill_with: Vec<(UnitKind, Reward)>,
-    pub kill_target: (UnitKind, TechKind),
-    pub corps: CivicKind,
-    pub armies: TechKind,
-    pub land_units: CivicKind,
+    pub improvement: Vec<(ImprovementTrigger, Reward)>,
+    pub unit: Vec<(UnitTrigger, Reward)>,
+    pub kill: Vec<(KillTrigger, Reward)>,
     pub recruitment: CivicKind,
     pub population: [(u16, CivicKind); 2],
     pub empire: CivicKind,
@@ -47,12 +69,14 @@ pub struct Boosts {
     pub religion: CivicKind,
     pub conversion: CivicKind,
     pub park: TechKind,
-    pub improved_tiles: CivicKind,
-    pub barbarians: TechKind,
 }
 
 pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
+    use DistrictTrigger as D;
+    use ImprovementTrigger as I;
+    use KillTrigger as K;
     use Reward::*;
+    use UnitTrigger as U;
     macro_rules! kind {
         ($field:ident) => {
             |key: &str| {
@@ -114,74 +138,90 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             (ids.coal_plant, 1, t("refining")),
         ],
         astronomy: (b("university"), tech("astronomy")),
+        // XP2 rebuilds Boosts in file order (Expansion1_Civics,
+        // Expansion1_Technologies, then the Expansion2 additions).
+        // Subscribers to the same signal run in this order.
         district: vec![
-            (ids.encampment, 1, c("military_training")),
-            (ids.campus, 2, c("recorded_history")),
-            (ids.entertainment_complex, 2, c("professional_sports")),
-            (ids.spaceport, 1, c("space_race")),
-            (ids.aqueduct, 1, t("military_engineering")),
-            (ids.harbor, 2, t("cartography")),
-            (d("neighborhood"), 2, t("sanitation")),
-            (d("aerodrome"), 2, t("synthetic_materials")),
-        ],
-        specialty: [
-            (1, c("state_workforce")),
-            (3, t("mathematics")),
-            (7, c("civil_engineering")),
+            (D::SpecialtyTypes(1), c("state_workforce")),
+            (D::Copies(ids.encampment, 1), c("military_training")),
+            (D::Copies(ids.campus, 2), c("recorded_history")),
+            (D::SpecialtyTypes(7), c("civil_engineering")),
+            (D::Appeal(d("neighborhood"), 4), c("conservation")),
+            (
+                D::Copies(ids.entertainment_complex, 2),
+                c("professional_sports"),
+            ),
+            (D::ForeignAirbase, c("rapid_deployment")),
+            (D::Copies(ids.spaceport, 1), c("space_race")),
+            (D::SpecialtyTypes(3), t("mathematics")),
+            (D::Copies(ids.aqueduct, 1), t("military_engineering")),
+            (D::Copies(ids.harbor, 2), t("cartography")),
+            (D::Copies(d("neighborhood"), 2), t("sanitation")),
+            (D::Copies(d("aerodrome"), 2), t("synthetic_materials")),
         ],
         wonder: ids.c_drama_and_poetry,
         classical_wonder: tech("buttress"),
         industrial_wonder: tech("flight"),
-        conservation: (d("neighborhood"), civic("conservation")),
-        airbase: civic("rapid_deployment"),
         improvement: vec![
-            (ids.farm, 6, false, c("feudalism")),
-            (ids.farm, 1, true, t("irrigation")),
-            (ids.quarry, 1, true, t("masonry")),
-            (ids.mine, 1, true, t("wheel")),
-            (ids.fishing_boats, 2, true, t("celestial_navigation")),
-            (ids.pasture, 1, true, t("horseback_riding")),
-            (ids.mine, 3, false, t("apprenticeship")),
-            (ids.lumber_mill, 1, false, t("mass_production")),
-            (ids.fort, 2, false, t("ballistics")),
-            (i("solar_farm"), 2, false, c("environmentalism")),
+            (I::ImprovedTiles(3), Inspiration(ids.c_craftsmanship)),
+            (I::Copies(ids.farm, 6, false), c("feudalism")),
+            (I::Copies(ids.farm, 1, true), t("irrigation")),
+            (I::Copies(ids.quarry, 1, true), t("masonry")),
+            (I::Copies(ids.mine, 1, true), t("wheel")),
+            (
+                I::Copies(ids.fishing_boats, 2, true),
+                t("celestial_navigation"),
+            ),
+            (I::Copies(ids.pasture, 1, true), t("horseback_riding")),
+            (I::Resource(ids.iron, ids.mine), t("iron_working")),
+            (I::Copies(ids.mine, 3, false), t("apprenticeship")),
+            (I::Copies(ids.lumber_mill, 1, false), t("mass_production")),
+            (I::Copies(ids.fort, 2, false), t("ballistics")),
+            (I::Resource(ids.niter, ids.mine), t("rifling")),
+            (I::Resource(resource("oil"), ids.oil_well), t("plastics")),
+            (
+                I::Resource(resource("aluminum"), ids.mine),
+                t("nanotechnology"),
+            ),
+            (I::Copies(i("solar_farm"), 2, false), c("environmentalism")),
+            (
+                I::Resource(resource("uranium"), ids.mine),
+                c("corporate_libertarianism"),
+            ),
         ],
-        resource: vec![
-            (ids.iron, ids.mine, t("iron_working")),
-            (ids.niter, ids.mine, t("rifling")),
-            (resource("oil"), ids.oil_well, t("plastics")),
-            (resource("aluminum"), ids.mine, t("nanotechnology")),
-            (resource("uranium"), ids.mine, c("corporate_libertarianism")),
-        ],
-        steel: (ids.ironclad, ids.coal, ids.mine, tech("steel")),
         unit: vec![
-            (u("caravel"), 2, c("exploration")),
-            (u("field_cannon"), 2, c("scorched_earth")),
-            (ids.galley, 2, t("shipbuilding")),
-            (u("archer"), 3, t("machinery")),
-            (u("crossbowman"), 2, t("metal_casting")),
-            (u("trebuchet"), 2, t("siege_tactics")),
-            (u("line_infantry"), 3, t("replaceable_parts")),
-            (u("privateer"), 2, t("electricity")),
-            (u("biplane"), 2, t("advanced_flight")),
-            (u("drone"), 2, t("lasers")),
-            (u("tank"), 3, t("composites")),
-            (u("great_artist"), 1, c("humanism")),
-            (u("great_merchant"), 1, c("mercantilism")),
-            (u("great_scientist"), 1, t("education")),
-            (u("rock_band"), 1, c("digital_democracy")),
+            (U::Land(8), c("mercenaries")),
+            (U::Copies(u("caravel"), 2), c("exploration")),
+            (U::Copies(u("great_artist"), 1), c("humanism")),
+            (U::Copies(u("great_merchant"), 1), c("mercantilism")),
+            (U::Copies(u("field_cannon"), 2), c("scorched_earth")),
+            (U::Corps(3), Inspiration(ids.c_mobilization)),
+            (U::Copies(ids.galley, 2), t("shipbuilding")),
+            (U::Copies(u("archer"), 3), t("machinery")),
+            (U::Copies(u("great_scientist"), 1), t("education")),
+            (U::Copies(u("crossbowman"), 2), t("metal_casting")),
+            (U::Copies(u("trebuchet"), 2), t("siege_tactics")),
+            (U::Copies(u("line_infantry"), 3), t("replaceable_parts")),
+            (
+                U::UnitAndImprovement(ids.ironclad, ids.coal, ids.mine),
+                t("steel"),
+            ),
+            (U::Copies(u("privateer"), 2), t("electricity")),
+            (U::Copies(u("biplane"), 2), t("advanced_flight")),
+            (U::Armies(3), t("combined_arms")),
+            (U::Copies(u("drone"), 2), t("lasers")),
+            (U::Copies(u("tank"), 3), t("composites")),
+            (U::Copies(u("rock_band"), 1), c("digital_democracy")),
         ],
-        kill_with: vec![
-            (u("quadrireme"), c("naval_tradition")),
-            (u("slinger"), t("archery")),
-            (u("spearman"), t("military_tactics")),
-            (u("musketman"), t("square_rigging")),
-            (u("knight"), t("military_science")),
+        kill: vec![
+            (K::With(u("quadrireme")), c("naval_tradition")),
+            (K::With(u("slinger")), t("archery")),
+            (K::Barbarians(3), Eureka(ids.bronze_working)),
+            (K::With(u("spearman")), t("military_tactics")),
+            (K::With(u("musketman")), t("square_rigging")),
+            (K::With(u("knight")), t("military_science")),
+            (K::Against(u("fighter")), t("guidance_systems")),
         ],
-        kill_target: (u("fighter"), tech("guidance_systems")),
-        corps: ids.c_mobilization,
-        armies: tech("combined_arms"),
-        land_units: civic("mercenaries"),
         recruitment: civic("the_enlightenment"),
         population: [(10, ids.c_civil_service), (15, civic("urbanization"))],
         empire: ids.c_early_empire,
@@ -193,9 +233,18 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
         religion: civic("theology"),
         conversion: civic("reformed_church"),
         park: tech("radio"),
-        improved_tiles: ids.c_craftsmanship,
-        barbarians: ids.bronze_working,
     });
+}
+
+impl Boosts {
+    pub fn resource_rewards(&self) -> impl Iterator<Item = (ResourceKind, Reward)> + '_ {
+        self.improvement
+            .iter()
+            .filter_map(|&(trigger, reward)| match trigger {
+                ImprovementTrigger::Resource(resource, _) => Some((resource, reward)),
+                _ => None,
+            })
+    }
 }
 
 #[test]
@@ -217,18 +266,10 @@ fn stock_boost_coverage_has_one_row_per_target() {
         Eureka(b.astronomy.1),
         Eureka(b.classical_wonder),
         Eureka(b.industrial_wonder),
-        Eureka(b.steel.3),
-        Eureka(b.kill_target.1),
-        Eureka(b.armies),
         Eureka(b.natural_wonder),
         Eureka(b.writing),
         Eureka(b.park),
-        Eureka(b.barbarians),
         Inspiration(b.wonder),
-        Inspiration(b.conservation.1),
-        Inspiration(b.airbase),
-        Inspiration(b.corps),
-        Inspiration(b.land_units),
         Inspiration(b.recruitment),
         Inspiration(b.empire),
         Inspiration(b.continent),
@@ -236,19 +277,16 @@ fn stock_boost_coverage_has_one_row_per_target() {
         Inspiration(b.pantheon),
         Inspiration(b.religion),
         Inspiration(b.conversion),
-        Inspiration(b.improved_tiles),
     ];
     targets.extend(b.government);
     targets.extend(b.technology.iter().map(|&(_, k)| Inspiration(k)));
     targets.extend(b.civic.iter().map(|&(_, k)| Eureka(k)));
     targets.extend(b.population.iter().map(|&(_, k)| Inspiration(k)));
     targets.extend(b.building.iter().map(|t| t.2));
-    targets.extend(b.district.iter().map(|t| t.2));
-    targets.extend(b.specialty.iter().map(|t| t.1));
-    targets.extend(b.improvement.iter().map(|t| t.3));
-    targets.extend(b.resource.iter().map(|t| t.2));
-    targets.extend(b.unit.iter().map(|t| t.2));
-    targets.extend(b.kill_with.iter().map(|t| t.1));
+    targets.extend(b.district.iter().map(|t| t.1));
+    targets.extend(b.improvement.iter().map(|t| t.1));
+    targets.extend(b.unit.iter().map(|t| t.1));
+    targets.extend(b.kill.iter().map(|t| t.1));
     assert_eq!(targets.len(), 115);
     // No event for these eleven. The distinct espionage priority flag
     // also covers Lasers and Nuclear Fusion, both normally triggerable.

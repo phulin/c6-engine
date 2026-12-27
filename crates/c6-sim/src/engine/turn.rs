@@ -11,10 +11,8 @@ use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 fn report_expiring_dedications(state: &c6_state::GameState, events: &mut Vec<GameEvent>) {
     for (player, p) in state.players().iter() {
         if p.alive && p.kind == PlayerKind::Major {
-            for dedication in c6_rules::Dedication::ALL {
-                if p.ages.dedications.contains(dedication as usize) {
-                    events.push(GameEvent::DedicationEnded { player, dedication });
-                }
+            for dedication in p.ages.dedications.iter() {
+                events.push(GameEvent::DedicationEnded { player, dedication });
             }
         }
     }

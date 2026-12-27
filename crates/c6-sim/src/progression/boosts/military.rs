@@ -1,6 +1,9 @@
 use super::*;
 use c6_core::{UnitId, UnitKind};
-use c6_rules::{Domain, MilitaryFormation, Unlock};
+use c6_rules::{
+    Domain, MilitaryFormation, Unlock,
+    boosts::{KillTrigger as K, UnitTrigger as U},
+};
 
 fn matches_base(r: &CompiledRules, kind: UnitKind, base: UnitKind) -> bool {
     kind == base
@@ -17,46 +20,33 @@ pub(crate) fn unit_created(
     kind: UnitKind,
 ) {
     crate::diplomacy::quests::complete(r, w, owner, c6_state::quests::Quest::TrainUnit(kind));
-    let Some(b) = &r.boosts else { return };
-    let p = w.state().players().get(owner).unwrap();
-    if p.kind == PlayerKind::Barbarian {
-        return;
-    }
-    let leader = r.leader(p.leader);
-    for &(base, need, reward) in &b.unit {
-        if !matches_base(r, kind, base) {
-            continue;
-        }
-        let actual = leader.map_or(base, |l| l.unit(base));
-        let s = w.state();
-        if s.players()
-            .get(owner)
-            .unwrap()
-            .units
-            .iter()
-            .filter_map(|&id| s.units().get(id))
-            .filter(|u| u.kind == actual)
-            .nth(usize::from(need) - 1)
-            .is_some()
-        {
-            fire(r, w, owner, reward);
-        }
-    }
-    formations(r, w, owner, None);
-    steel(r, w, owner);
+    check_units(r, w, owner, Some(kind), None);
 }
 
-/// New units recheck all counts. Forming a corps or army emits only
-/// the corresponding rank event.
+/// Forming a corps or army emits only the corresponding rank event.
 pub(crate) fn formations(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     owner: PlayerId,
+    formed: MilitaryFormation,
+) {
+    check_units(r, w, owner, None, Some(formed));
+}
+
+fn check_units(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    created: Option<UnitKind>,
     formed: Option<MilitaryFormation>,
 ) {
     let Some(b) = &r.boosts else { return };
     let s = w.state();
     let p = s.players().get(owner).unwrap();
+    if p.kind == PlayerKind::Barbarian {
+        return;
+    }
+    let leader = r.leader(p.leader);
     let mut land = 0;
     let mut corps = 0;
     let mut armies = 0;
@@ -76,27 +66,64 @@ pub(crate) fn formations(
             armies += 1;
         }
     }
-    if formed.is_none() && land >= 8 {
-        boost_civic(r, w, owner, b.land_units);
-    }
-    if formed.is_none_or(|rank| rank == MilitaryFormation::Corps) && corps >= 3 {
-        boost_civic(r, w, owner, b.corps);
-    }
-    if formed.is_none_or(|rank| rank == MilitaryFormation::Army) && armies >= 3 {
-        boost_tech(r, w, owner, b.armies);
+    for &(trigger, reward) in &b.unit {
+        let earned = match trigger {
+            U::Land(need) => created.is_some() && land >= i32::from(need),
+            U::Corps(need) => {
+                formed.is_none_or(|rank| rank == MilitaryFormation::Corps)
+                    && corps >= i32::from(need)
+            }
+            U::Armies(need) => {
+                formed.is_none_or(|rank| rank == MilitaryFormation::Army)
+                    && armies >= i32::from(need)
+            }
+            U::Copies(base, need) => {
+                if !created.is_some_and(|kind| matches_base(r, kind, base)) {
+                    continue;
+                }
+                let actual = leader.map_or(base, |l| l.unit(base));
+                let s = w.state();
+                s.players()
+                    .get(owner)
+                    .unwrap()
+                    .units
+                    .iter()
+                    .filter_map(|&id| s.units().get(id))
+                    .filter(|u| u.kind == actual)
+                    .nth(usize::from(need) - 1)
+                    .is_some()
+            }
+            U::UnitAndImprovement(..) => {
+                created.is_some() && combined(r, w.state(), owner, trigger, reward)
+            }
+        };
+        if earned {
+            fire(r, w, owner, reward);
+        }
     }
 }
 
 pub(super) fn steel(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
     let Some(b) = &r.boosts else { return };
-    let (base, resource, improvement, reward) = b.steel;
-    let s = w.state();
+    for &(trigger, reward) in &b.unit {
+        if combined(r, w.state(), owner, trigger, reward) {
+            fire(r, w, owner, reward);
+        }
+    }
+}
+
+fn combined(r: &CompiledRules, s: &GameState, owner: PlayerId, trigger: U, reward: Reward) -> bool {
+    let U::UnitAndImprovement(base, resource, improvement) = trigger else {
+        return false;
+    };
     let p = s.players().get(owner).unwrap();
-    if p.has_tech(reward) || p.tech_boosts.contains(reward.index()) {
-        return;
+    if let Reward::Eureka(t) = reward
+        && (p.has_tech(t) || p.tech_boosts.contains(t.index()))
+    {
+        return false;
     }
     let kind = r.leader(p.leader).map_or(base, |l| l.unit(base));
-    if p.units
+    p.units
         .iter()
         .filter_map(|&id| s.units().get(id))
         .any(|u| u.kind == kind)
@@ -104,9 +131,6 @@ pub(super) fn steel(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
             s.board().improvement(plot) == Some(improvement)
                 && s.board().resource(plot) == Some(resource)
         })
-    {
-        boost_tech(r, w, owner, reward);
-    }
 }
 
 pub(crate) fn recruited(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
@@ -139,22 +163,27 @@ pub(crate) fn kill(
     let victim = victim
         .and_then(|id| s.units().get(id))
         .map(|u| (u.kind, u.owner));
-    if let Some(kind) = winner {
-        for &(base, reward) in &b.kill_with {
-            if matches_base(r, kind, base) {
-                fire(r, w, owner, reward);
+    for &(trigger, reward) in &b.kill {
+        let earned = match trigger {
+            K::With(base) => winner.is_some_and(|kind| matches_base(r, kind, base)),
+            K::Against(base) => {
+                attacking
+                    && winner.is_some()
+                    && victim.is_some_and(|(k, _)| matches_base(r, k, base))
             }
-        }
-        if attacking && victim.is_some_and(|(k, _)| matches_base(r, k, b.kill_target.0)) {
-            boost_tech(r, w, owner, b.kill_target.1);
-        }
-    }
-    if victim.is_some_and(|(_, id)| crate::modifiers::is_barbarian_player(w.state(), id)) {
-        let mut p = w.player_mut(owner).unwrap();
-        p.set_barbarians_killed(p.barbarians_killed.saturating_add(1));
-        let count = p.barbarians_killed;
-        if count >= 3 {
-            boost_tech(r, w, owner, b.barbarians);
+            K::Barbarians(need) => {
+                if !victim
+                    .is_some_and(|(_, id)| crate::modifiers::is_barbarian_player(w.state(), id))
+                {
+                    continue;
+                }
+                let mut p = w.player_mut(owner).unwrap();
+                p.set_barbarians_killed(p.barbarians_killed.saturating_add(1));
+                p.barbarians_killed >= need
+            }
+        };
+        if earned {
+            fire(r, w, owner, reward);
         }
     }
 }

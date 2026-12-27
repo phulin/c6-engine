@@ -60,6 +60,11 @@ pub enum Delta {
     GreatPeopleChanged,
     ResearchTreeChanged,
     FreeCityResearchChanged,
+    /// Fired at the trigger, before any dedication points or chained unlocks.
+    ResearchBoosted {
+        player: PlayerId,
+        reward: c6_rules::boosts::Reward,
+    },
     ResearchCompleted(ResearchCompletion),
     EraScoreAwarded {
         player: PlayerId,
@@ -244,7 +249,8 @@ impl DeltaLog {
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageClaimed { .. } => self.dirty.set(DirtyMask::SITE_REWARD),
-            Delta::OrderChanged { .. }
+            Delta::ResearchBoosted { .. }
+            | Delta::OrderChanged { .. }
             | Delta::ArchaeologyChanged
             | Delta::CaptureDecisionChanged { .. }
             | Delta::MapSurveyed { .. }

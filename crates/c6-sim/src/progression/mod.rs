@@ -267,8 +267,7 @@ pub fn boost_tech(
     world
         .player_mut(actor)
         .unwrap()
-        .tech_boosts_mut()
-        .insert(tech.index());
+        .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
     crate::diplomacy::quests::complete(rules, world, actor, c6_state::quests::Quest::Eureka(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Eureka);
     let before = world
@@ -326,8 +325,7 @@ pub fn boost_civic(
     world
         .player_mut(actor)
         .unwrap()
-        .civic_boosts_mut()
-        .insert(civic.index());
+        .trigger_boost(c6_rules::boosts::Reward::Inspiration(civic));
     crate::diplomacy::quests::complete(
         rules,
         world,

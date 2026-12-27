@@ -1,6 +1,9 @@
 use super::*;
 use c6_core::{BuildingKind, DistrictKind};
-use c6_rules::{DistrictRole, Era, Terrain};
+use c6_rules::{
+    DistrictRole, Era, Terrain,
+    boosts::{DistrictTrigger as D, ImprovementTrigger as I},
+};
 
 pub(crate) fn building(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: BuildingKind) {
     let Some(b) = &r.boosts else { return };
@@ -56,57 +59,132 @@ pub(crate) fn district(
     kind: DistrictKind,
     plot: PlotId,
 ) {
-    let Some(b) = &r.boosts else { return };
-    let s = w.state();
-    let p = s.players().get(owner).unwrap();
-    let leader = r.leader(p.leader);
-    let mut types = c6_core::BitMask128::EMPTY;
-    let mut copies = 0usize;
-    for d in cities(s, p)
-        .flat_map(|c| &c.districts)
-        .filter_map(|&id| s.districts().get(id))
-        .filter(|d| d.completed)
-    {
-        if d.kind == kind {
-            copies += 1;
+    let counts = DistrictCounts::owned(r, w.state(), owner, None);
+    counts.check(r, w, owner, kind, plot);
+}
+
+struct DistrictCounts {
+    copies: [u16; 128],
+    specialties: c6_core::BitMask128,
+}
+
+impl DistrictCounts {
+    fn owned(r: &CompiledRules, s: &GameState, owner: PlayerId, exclude: Option<CityId>) -> Self {
+        let mut counts = Self {
+            copies: [0; 128],
+            specialties: c6_core::BitMask128::EMPTY,
+        };
+        let p = s.players().get(owner).unwrap();
+        for d in cities(s, p)
+            .filter(|c| Some(c.id) != exclude)
+            .flat_map(|c| &c.districts)
+            .filter_map(|&id| s.districts().get(id))
+            .filter(|d| d.completed)
+        {
+            counts.add(r, d.kind);
         }
-        if r.district(d.kind).specialty {
-            types.insert(d.kind.index());
+        counts
+    }
+
+    fn add(&mut self, r: &CompiledRules, kind: DistrictKind) {
+        self.copies[kind.index()] += 1;
+        if r.district(kind).specialty {
+            self.specialties.insert(kind.index());
         }
     }
-    let unique = types.count() as usize;
-    for &(base, need, reward) in &b.district {
-        if leader.map_or(base, |l| l.district(base)) == kind && copies >= usize::from(need) {
-            fire(r, w, owner, reward);
+
+    fn check(
+        &self,
+        r: &CompiledRules,
+        w: &mut WorldMut<'_>,
+        owner: PlayerId,
+        kind: DistrictKind,
+        plot: PlotId,
+    ) {
+        let Some(b) = &r.boosts else { return };
+        let leader = r.leader(w.state().players().get(owner).unwrap().leader);
+        let def = r.district(kind);
+        for &(trigger, reward) in &b.district {
+            let earned = match trigger {
+                D::Copies(base, need) => {
+                    leader.map_or(base, |l| l.district(base)) == kind
+                        && self.copies[kind.index()] >= u16::from(need)
+                }
+                D::SpecialtyTypes(need) => self.specialties.count() as usize >= usize::from(need),
+                D::Appeal(base, minimum) => {
+                    def.replaces.unwrap_or(kind) == base
+                        && super::super::parks::appeal(r, w.state(), plot) >= minimum
+                }
+                D::ForeignAirbase => {
+                    def.role == DistrictRole::Aerodrome && foreign(w.state(), owner, plot, true)
+                }
+            };
+            if earned {
+                fire(r, w, owner, reward);
+            }
         }
-    }
-    for (need, reward) in b.specialty {
-        if unique >= usize::from(need) {
-            fire(r, w, owner, reward);
-        }
-    }
-    let def = r.district(kind);
-    if def.replaces.unwrap_or(kind) == b.conservation.0
-        && super::super::parks::appeal(r, w.state(), plot) >= 4
-    {
-        boost_civic(r, w, owner, b.conservation.1);
-    }
-    if def.role == DistrictRole::Aerodrome {
-        airbase(r, w, owner, plot, true);
     }
 }
 
-fn airbase(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId, district: bool) {
-    let Some(b) = &r.boosts else { return };
+/// XP2 recreates districts one at a time, then copies all surviving
+/// buildings before dispatching their signals in definition order.
+pub(crate) fn restored(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    use c6_state::works::Venue;
     let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let owner = c.owner;
+    let mut counts = DistrictCounts::owned(r, s, owner, Some(city));
+    let mut structures: Vec<_> = c
+        .buildings
+        .iter_ones()
+        .map(|i| {
+            let def = &r.buildings[i];
+            (def.collection_index, Venue::Building(def.kind))
+        })
+        .collect();
+    structures.extend(
+        r.wonders
+            .iter()
+            .filter(|d| s.wonder_city(d.kind) == Some(city))
+            .map(|d| (d.collection_index, Venue::Wonder(d.kind))),
+    );
+    structures.sort_unstable_by_key(|&(index, _)| index);
+    for id in c.districts.clone() {
+        let Some(d) = w.state().districts().get(id).filter(|d| d.completed) else {
+            continue;
+        };
+        if r.district(d.kind).role != DistrictRole::Center {
+            counts.add(r, d.kind);
+            counts.check(r, w, owner, d.kind, d.plot);
+        }
+    }
+    // CheckNumWonders listens to every building, including the first
+    // non-wonder after the complete list has been copied.
+    let mut has_wonder = structures
+        .iter()
+        .any(|(_, v)| matches!(v, Venue::Wonder(_)));
+    for (_, venue) in structures {
+        if has_wonder && let Some(b) = &r.boosts {
+            boost_civic(r, w, owner, b.wonder);
+            has_wonder = false;
+        }
+        match venue {
+            Venue::Building(kind) => {
+                super::super::ages::quests::building(r, w, owner, r.building(kind));
+                building(r, w, city, kind);
+            }
+            Venue::Wonder(kind) => wonder_triggers(r, w, owner, r.wonder(kind).era),
+        }
+    }
+}
+
+fn foreign(s: &GameState, owner: PlayerId, plot: PlotId, district: bool) -> bool {
     let capital = s
         .players()
         .get(owner)
         .and_then(|p| s.cities().get(p.capital))
         .map_or(0, |c| s.board().continent(c.plot));
-    if (!district || capital != 0) && capital != s.board().continent(plot) {
-        boost_civic(r, w, owner, b.airbase);
-    }
+    (!district || capital != 0) && capital != s.board().continent(plot)
 }
 
 pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
@@ -131,13 +209,19 @@ pub(crate) fn wonder(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, e
     if civic > 0 {
         inspirations(r, w, owner, era, era, Some(civic));
     }
+    wonder_triggers(r, w, owner, era);
+}
+
+/// Copied wonders still dispatch the construction signal. Only original
+/// construction runs the two random grants above.
+fn wonder_triggers(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, era: Era) {
     let Some(b) = &r.boosts else { return };
     boost_civic(r, w, owner, b.wonder);
-    if era >= Era::Classical {
-        boost_tech(r, w, owner, b.classical_wonder);
-    }
     if era >= Era::Industrial {
         boost_tech(r, w, owner, b.industrial_wonder);
+    }
+    if era >= Era::Classical {
+        boost_tech(r, w, owner, b.classical_wonder);
     }
 }
 
@@ -152,8 +236,14 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
         if let Some(mut p) = w.player_mut(builder) {
             p.set_improvements_built(p.improvements_built.saturating_add(1));
         }
-        if r.improvement(kind).air_slots > 0 {
-            airbase(r, w, builder, plot, false);
+        if r.improvement(kind).air_slots > 0
+            && foreign(w.state(), builder, plot, false)
+            && let Some(&(_, reward)) = b
+                .district
+                .iter()
+                .find(|(trigger, _)| *trigger == D::ForeignAirbase)
+        {
+            fire(r, w, builder, reward);
         }
     }
     let s = w.state();
@@ -174,20 +264,21 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
             .get(owner)
             .is_some_and(|p| s.sees_resource(p, r.resource(id)))
     });
-    for &(required, need, on_resource, reward) in &b.improvement {
-        if kind == required && copies >= usize::from(need) && (!on_resource || resource.is_some()) {
+    for &(trigger, reward) in &b.improvement {
+        let earned = match trigger {
+            I::ImprovedTiles(need) => built && improved >= usize::from(need),
+            I::Copies(required, need, on_resource) => {
+                kind == required
+                    && copies >= usize::from(need)
+                    && (!on_resource || resource.is_some())
+            }
+            I::Resource(id, required) => built && resource == Some(id) && required == kind,
+        };
+        if earned {
             fire(r, w, owner, reward);
         }
     }
     if built {
-        if improved >= 3 {
-            boost_civic(r, w, owner, b.improved_tiles);
-        }
-        for &(id, required, reward) in &b.resource {
-            if resource == Some(id) && required == kind {
-                fire(r, w, owner, reward);
-            }
-        }
         steel(r, w, owner);
     }
 }

@@ -24,6 +24,8 @@ fn choose(dedication: Dedication) -> Command {
 fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     let mut driver = c6_ai::stock_heuristic_runner(start());
     let mut sim = start();
+    let ids = sim.stock_ids();
+    let mut commands = 0;
     let mut totals = [A, B].map(|id| sim.state().players().get(id).unwrap().ages.era_score);
     let mut announced = None;
     let mut transitions = vec![];
@@ -38,7 +40,35 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
             })
             .unwrap();
         for (actor, cmd) in orders {
+            commands += 1;
+            let before = [A, B].map(|id| {
+                let p = sim.state().players().get(id).unwrap();
+                (p.tech_boosts, p.civic_boosts)
+            });
             let report = sim.execute(actor, cmd.clone()).unwrap();
+            for (id, (techs, civics)) in [A, B].into_iter().zip(before) {
+                let p = sim.state().players().get(id).unwrap();
+                assert!(p.tech_boosts.is_superset(techs));
+                assert!(p.civic_boosts.is_superset(civics));
+                if sim.state().diplomacy().has_met(A, B) {
+                    assert!(p.has_tech(ids.writing) || p.tech_boosts.contains(ids.writing.index()));
+                }
+                if p.tech_boosts != techs || p.civic_boosts != civics {
+                    let new_techs: Vec<_> = p
+                        .tech_boosts
+                        .iter_ones()
+                        .filter(|&k| !techs.contains(k))
+                        .map(|k| &sim.rules().techs[k].key)
+                        .collect();
+                    let new_civics: Vec<_> = p
+                        .civic_boosts
+                        .iter_ones()
+                        .filter(|&k| !civics.contains(k))
+                        .map(|k| &sim.rules().civics[k].key)
+                        .collect();
+                    eprintln!("turn {turn} player {id:?} earned {new_techs:?} {new_civics:?}");
+                }
+            }
             if let Some(copy) = &mut replay {
                 assert_eq!(copy.execute(actor, cmd).unwrap(), report);
             }
@@ -111,7 +141,11 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     }
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
-    eprintln!("Classical turn {announced:?}, scores {totals:?}");
+    for id in [A, B] {
+        let p = sim.state().players().get(id).unwrap();
+        assert!(p.tech_boosts.count() > 0 && p.civic_boosts.count() > 0);
+    }
+    eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");
 }
 
 #[test]
@@ -219,6 +253,47 @@ fn dark_age_philosophy_opens_a_wildcard_then_heroic_ends_the_card_and_quest() {
         assert!(sim.validate(A, &choose(dedication)).is_err());
     }
     assert!(sim.state() == replay.state());
+
+    // Medieval choices are deliberately reversed relative to the catalog.
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(seat);
+    w.set_turn(180);
+    w.schedule_era_transition(181);
+    let mut next = reload(&state).with_runtime_verification(true);
+    let report = next.execute(seat, Command::EndTurn).unwrap();
+    assert_eq!(
+        report,
+        Simulator::from_snapshot(state)
+            .execute(seat, Command::EndTurn)
+            .unwrap()
+    );
+    let expired: Vec<_> = report
+        .events
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::DedicationEnded {
+                player: A,
+                dedication,
+            } => Some(dedication),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        expired,
+        [Dedication::Monumentality, d, Dedication::FreeInquiry]
+    );
+    assert!(
+        next.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .ages
+            .dedications
+            .iter()
+            .next()
+            .is_none()
+    );
 }
 
 #[test]

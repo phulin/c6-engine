@@ -168,7 +168,7 @@ pub struct AgeProgress {
     pub age_threshold_adjustment: i16,
     /// World era and noncapital city shifts at the start of this era.
     pub era_start_shift: i32,
-    pub dedications: BitMask64,
+    pub dedications: crate::government::Dedications,
     pub dedication_choices: u8,
 }
 
