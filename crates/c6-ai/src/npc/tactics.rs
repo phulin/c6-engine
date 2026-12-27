@@ -380,6 +380,7 @@ impl MinorSeat {
         self.routes.prune(v);
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         if let Some(cmd) = self.arrival_command(v, &mut q) {
+            self.activation.replan();
             *scratch = q.into_scratch(None);
             return Some(cmd);
         }

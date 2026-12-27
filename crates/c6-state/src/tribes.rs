@@ -22,11 +22,15 @@ pub struct Tribe {
     pub report: Option<ScoutReport>,
     #[serde(default)]
     pub delivered: Vec<ScoutReport>,
+    /// The scout controller is released at the next activation, not when
+    /// Notify Owner delivers its report.
+    pub last_delivery: Option<u32>,
     #[serde(default)]
     pub muster: Option<Muster>,
     #[serde(default)]
     pub needed: [u8; 4],
     #[serde(default)]
+    /// Last activation that recruited or closed a military operation.
     pub last_recruit: Option<u32>,
     #[serde(default)]
     pub raid_score: i32,
@@ -75,22 +79,57 @@ pub enum ExpeditionProgress {
     AtTarget {
         since: u32,
     },
+    /// The movement child completed before the speed-adjusted timeout.
+    Returning,
+}
+
+impl Expedition {
+    /// Barbarian City Attack always enables this branch. Raid City checks
+    /// the target handicap with its In Difficulty Range decorator.
+    pub fn attacks_city(&self) -> bool {
+        self.assault
+            || matches!(
+                self.target.difficulty,
+                c6_rules::Difficulty::Immortal | c6_rules::Difficulty::Deity
+            )
+    }
 }
 
 impl Tribe {
-    /// Raid City nodes 13 and 14. The minimum-turn decorator keeps the
-    /// pillage branch running through elapsed turn ten unless score wins.
-    pub fn raid_return_due(&self, turn: u32) -> bool {
+    /// Protect Unit takes precedence over report delivery at 25% damage.
+    pub fn vulnerable_scout(u: &crate::Unit) -> bool {
+        u.hp <= crate::Unit::MAX_HP * 3 / 4
+    }
+
+    /// Raid City nodes 13 and 14. The score check precedes the decorator.
+    /// The minimum is unscaled and inclusive. Only the running-child
+    /// timeout uses the economic speed adjustment.
+    pub fn raid_return_due(&self, turn: u32, speed: c6_rules::GameSpeed) -> bool {
         self.expedition.as_ref().is_some_and(|e| {
             !e.assault
-                && matches!(e.progress, ExpeditionProgress::AtTarget { since }
-                if self.raid_score >= 10 || turn.saturating_sub(since) > 10)
+                && match e.progress {
+                    ExpeditionProgress::Returning => true,
+                    ExpeditionProgress::AtTarget { since } => {
+                        let elapsed = turn.saturating_sub(since);
+                        self.raid_score >= 10 || elapsed > 10 && elapsed >= speed.adjust(10) as u32
+                    }
+                    _ => false,
+                }
         })
+    }
+
+    /// Once the minimum has passed, the pillage branch can also finish
+    /// through Operation Move. An active Attack City keeps it running.
+    pub fn can_finish_pillage(&self, turn: u32, speed: c6_rules::GameSpeed) -> bool {
+        self.expedition.as_ref().is_some_and(|e|!e.assault
+            && !e.attacks_city()
+            && matches!(e.progress,ExpeditionProgress::AtTarget{since} if turn.saturating_sub(since)>10)
+            && !self.raid_return_due(turn,speed))
     }
 
     /// Operation Defend Units runs throughout Barbarian City Attack,
     /// but only during the pillaging stage of Raid City.
-    pub fn defending_member(&self, turn: u32, u: &crate::Unit) -> bool {
+    pub fn defending_member(&self, turn: u32, speed: c6_rules::GameSpeed, u: &crate::Unit) -> bool {
         let Some(e) = &self.expedition else {
             return false;
         };
@@ -101,16 +140,16 @@ impl Tribe {
             && !(self.scout == u.id && self.report.is_some())
             && (e.assault
                 || matches!(e.progress, ExpeditionProgress::AtTarget { .. })
-                    && !self.raid_return_due(turn))
+                    && !self.raid_return_due(turn, speed))
     }
 
     /// Ship release and healing pillage require actual damage in addition
     /// to eligibility for the defensive operation.
-    pub fn protects_raider(&self, turn: u32, u: &crate::Unit) -> bool {
+    pub fn protects_raider(&self, turn: u32, speed: c6_rules::GameSpeed, u: &crate::Unit) -> bool {
         let Some(e) = &self.expedition else {
             return false;
         };
-        self.defending_member(turn, u)
+        self.defending_member(turn, speed, u)
             && 100 * (crate::Unit::MAX_HP - u.hp)
                 >= crate::Unit::MAX_HP * if e.assault { 66 } else { 33 }
     }

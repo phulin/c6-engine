@@ -135,6 +135,7 @@ impl WorldMut<'_> {
             scout_turns: 0,
             report: None,
             delivered: Vec::new(),
+            last_delivery: None,
             muster: None,
             needed: [0; 4],
             last_recruit: None,
@@ -149,18 +150,32 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn cancel_tribe_targets(&mut self, city: CityId) {
+        let during_activation = self
+            .state
+            .players()
+            .get(self.state.active_player())
+            .is_some_and(|p| p.kind == crate::PlayerKind::Barbarian);
         for (i, t) in self.state.tribes.iter_mut().enumerate() {
             let mut changed = false;
             if t.report.is_some_and(|r| r.city == city) {
                 t.report = None;
+                if during_activation {
+                    t.last_delivery = Some(self.state.turn);
+                }
                 changed = true;
             }
             if t.muster.is_some_and(|m| m.target.city == city) {
                 t.muster = None;
+                if during_activation {
+                    t.last_recruit = Some(self.state.turn);
+                }
                 changed = true;
             }
             if t.expedition.as_ref().is_some_and(|e| e.target.city == city) {
                 t.expedition = None;
+                if during_activation {
+                    t.last_recruit = Some(self.state.turn);
+                }
                 changed = true;
             }
             let raided = t.raided.len();
@@ -177,6 +192,11 @@ impl WorldMut<'_> {
     }
 
     pub(super) fn leave_tribe(&mut self, id: TribeId, unit: UnitId) {
+        let during_activation = self
+            .state
+            .players()
+            .get(self.state.active_player())
+            .is_some_and(|p| p.kind == crate::PlayerKind::Barbarian);
         let Some(t) = self.state.tribes.get_mut(id.index()) else {
             return;
         };
@@ -190,6 +210,9 @@ impl WorldMut<'_> {
             changed |= count != e.members.len();
             if e.members.is_empty() {
                 t.expedition = None;
+                if during_activation {
+                    t.last_recruit = Some(self.state.turn);
+                }
             }
         }
         if changed {

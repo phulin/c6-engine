@@ -81,7 +81,7 @@ pub(super) fn collect(
     let role = TacticalOrder::for_unit(v, ops, u.id);
     let order = role.as_ref();
     let objective = assault::objective(order, u, v).filter(|_| !units_only);
-    let cities_only = !units_only && matches!(order, Some(FreeCityAssault { .. }));
+    let cities_only = !units_only && order.and_then(nearby_group).is_some();
     if targets.enemies.is_empty() && objective.is_none() {
         return;
     }

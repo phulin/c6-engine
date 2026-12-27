@@ -8,7 +8,7 @@ use c6_sim::{
     movement::{SpatialQueries, SpatialScratch},
 };
 use c6_sim::{MovementOrder, RaidOrder};
-use c6_state::{Expedition, ExpeditionProgress, Tribe, Unit};
+use c6_state::{Expedition, ExpeditionProgress, Tribe};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
 
@@ -35,25 +35,24 @@ impl RaidPhase {
     pub(super) fn attacks_city(self, t: Option<&Tribe>) -> bool {
         matches!(self, Self::Siege)
             || matches!(self, Self::Pillage { .. })
-                && t.and_then(|t| t.expedition.as_ref()).is_some_and(|e| {
-                    matches!(
-                        e.target.difficulty,
-                        c6_rules::Difficulty::Immortal | c6_rules::Difficulty::Deity
-                    )
-                })
+                && t.and_then(|t| t.expedition.as_ref())
+                    .is_some_and(Expedition::attacks_city)
     }
 
     pub(super) fn rallying(self) -> bool {
         matches!(self, Self::Return | Self::Assemble)
     }
 
-    pub(super) fn current(t: &Tribe, e: &Expedition, turn: u32) -> Self {
+    pub(super) fn current(t: &Tribe, e: &Expedition, v: &PlayerView<'_>) -> Self {
         match e.progress {
             ExpeditionProgress::Recruited if e.assault => Self::Assemble,
             ExpeditionProgress::Recruited => Self::Approach,
             ExpeditionProgress::Assembled => Self::Assault,
             ExpeditionProgress::AtTarget { .. } if e.assault => Self::Siege,
-            ExpeditionProgress::AtTarget { .. } if t.raid_return_due(turn) => Self::Return,
+            ExpeditionProgress::Returning => Self::Return,
+            ExpeditionProgress::AtTarget { .. } if t.raid_return_due(v.turn(), v.game_speed()) => {
+                Self::Return
+            }
             ExpeditionProgress::AtTarget { since } => Self::Pillage { since },
         }
     }
@@ -86,17 +85,31 @@ impl MinorSeat {
         work.couriers.clear();
         work.assaults.clear();
         let mut order = None;
+        let mut queries = None;
+        let mut danger = None;
         for (id, t) in v.own_tribes() {
             if t.report.is_some()
                 && let Some(u) = v.own_unit(t.scout).filter(|u| u.tribe == Some(id))
             {
-                if u.hp <= Unit::MAX_HP * 3 / 4
+                if Tribe::vulnerable_scout(u)
                     && !u.movement.is_zero()
                     && self.activation.available(u.id)
                 {
                     work.couriers.push(u.id);
                 }
-                if order.is_none() && v.distance(u.plot, t.camp) <= 1 {
+                if order.is_none()
+                    && t.last_delivery != Some(v.turn())
+                    && v.distance(u.plot, t.camp) <= 1
+                    && (!Tribe::vulnerable_scout(u)
+                        || danger.get_or_insert_with(|| {
+                            queries
+                                .get_or_insert_with(|| {
+                                    v.spatial_queries_with_scratch(std::mem::take(scratch))
+                                })
+                                .take_observed_influence()
+                        })[u.plot.index()]
+                            == 0)
+                {
                     order = Some(Event::Issue(Command::Raid(RaidOrder::DeliverScoutReport {
                         scout: u.id,
                     })));
@@ -108,6 +121,19 @@ impl MinorSeat {
                 }
                 if order.is_none() {
                     order = expedition_event(v, id, t, e).map(Event::Issue);
+                    if order.is_none()
+                        && t.can_finish_pillage(v.turn(), v.game_speed())
+                        && queries
+                            .get_or_insert_with(|| {
+                                v.spatial_queries_with_scratch(std::mem::take(scratch))
+                            })
+                            .expedition_advance(id)
+                            .is_some()
+                    {
+                        order = Some(Event::Issue(Command::Raid(RaidOrder::AdvanceExpedition {
+                            tribe: id,
+                        })));
+                    }
                 }
             } else if order.is_none()
                 && let Some(target) = t.raid_target(v.turn())
@@ -122,9 +148,9 @@ impl MinorSeat {
             }
         }
         let captives = !self.captives.is_empty() || v.own_barbarian_captures().next().is_some();
-        if captives || !work.couriers.is_empty() || !work.assaults.is_empty() {
-            let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-            let mut danger = None;
+        if queries.is_some() || captives || !work.couriers.is_empty() || !work.assaults.is_empty() {
+            let mut q =
+                queries.unwrap_or_else(|| v.spatial_queries_with_scratch(std::mem::take(scratch)));
             let response = self
                 .protect_report(v, &work.couriers, &mut q, &mut danger)
                 .or_else(|| {
@@ -171,7 +197,7 @@ impl MinorSeat {
         for (tribe, t) in v.own_tribes() {
             if let Some(e) = t.expedition.as_ref()
                 && matches!(
-                    RaidPhase::current(t, e, v.turn()),
+                    RaidPhase::current(t, e, v),
                     RaidPhase::Approach | RaidPhase::Assault
                 )
                 && q.expedition_advance(tribe).is_some()
@@ -213,7 +239,7 @@ impl MinorSeat {
 
 /// First eligible formation, rally or objective order for this expedition.
 fn expedition_event(v: &PlayerView<'_>, id: TribeId, t: &Tribe, e: &Expedition) -> Option<Command> {
-    let phase = RaidPhase::current(t, e, v.turn());
+    let phase = RaidPhase::current(t, e, v);
     if phase == RaidPhase::Return && v.tribe_rallied(id) {
         return Some(Command::Raid(RaidOrder::ReturnRaid { tribe: id }));
     }

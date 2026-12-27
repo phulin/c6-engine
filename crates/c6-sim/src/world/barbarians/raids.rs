@@ -31,6 +31,7 @@ impl Sightings {
             && player.kind == PlayerKind::Major
             && self.report.is_none()
             && s.tribes()[id.index()].report.is_none()
+            && s.tribes()[id.index()].last_delivery != Some(s.turn())
             && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
         {
             self.report = Some(ScoutReport {
@@ -73,6 +74,7 @@ pub(crate) fn delivery(s: &GameState, actor: PlayerId, scout: UnitId) -> Option<
         && t.alive
         && t.scout == scout
         && t.report.is_some()
+        && t.last_delivery != Some(s.turn())
         && s.board().geometry().distance(u.plot, t.camp) <= 1)
         .then_some(id)
 }
@@ -88,12 +90,14 @@ fn refresh_target(s: &GameState, mut report: ScoutReport) -> ScoutReport {
 
 pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
     let s = w.state();
+    let turn = s.turn();
     let report = s.tribes()[id.index()]
         .report
         .filter(|r| s.cities().get(r.city).is_some_and(|c| c.owner == r.owner))
         .map(|r| refresh_target(s, r));
     w.edit_tribe(id, |t| {
         t.report = None;
+        t.last_delivery = Some(turn);
         if let Some(report) = report {
             t.delivered.push(report);
         }
@@ -138,6 +142,7 @@ pub(crate) fn deficits(
 
 pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], members: Vec<UnitId>) {
     let turn = w.state().turn();
+    let speed = w.state().game_speed();
     let mut start = None;
     w.edit_tribe(id, |t| {
         t.last_recruit = Some(turn);
@@ -171,7 +176,7 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
             // The limiter evaluates recruitment before expiry. Restoring
             // the ordinary rate does not clear an outstanding spawn order.
             let limit = if m.assault { 15 } else { 10 };
-            if turn.saturating_sub(m.started) < limit {
+            if turn.saturating_sub(m.started) < speed.adjust(limit) as u32 {
                 t.muster = Some(m);
             }
         }
@@ -208,7 +213,7 @@ pub fn can_release_raider(
         && def.bombard == 0
         && s.tribes()
             .get(id.index())
-            .is_some_and(|t| t.protects_raider(s.turn(), u))
+            .is_some_and(|t| t.protects_raider(s.turn(), s.game_speed(), u))
         && territory(s, actor, u.plot) != Territory::Friendly
 }
 
@@ -232,7 +237,10 @@ pub(crate) fn advance(
         return None;
     }
     match e.progress {
-        ExpeditionProgress::AtTarget { .. } => return None,
+        ExpeditionProgress::Returning => return None,
+        ExpeditionProgress::AtTarget { .. } if !t.can_finish_pillage(s.turn(), s.game_speed()) => {
+            return None;
+        }
         ExpeditionProgress::Recruited if e.assault => {
             return rallied(s, actor, id).then_some(ExpeditionProgress::Assembled);
         }
@@ -240,6 +248,11 @@ pub(crate) fn advance(
     }
     let g = s.board().geometry();
     let goal = e.target.plot;
+    let (radius, next) = if matches!(e.progress, ExpeditionProgress::AtTarget { .. }) {
+        (3, ExpeditionProgress::Returning)
+    } else {
+        (2, ExpeditionProgress::AtTarget { since: s.turn() })
+    };
     let mut nearest = None;
     for &uid in &e.members {
         let u = s.units().get(uid)?;
@@ -254,8 +267,8 @@ pub(crate) fn advance(
     let (uid, distance) = nearest?;
     // OperationMoveNode checks current position first. Planning::CanReach
     // with movesRemain=true then requires a legal stop on the exact ring.
-    if distance <= 2 || queries?.can_reach_ring_with_moves(uid, goal, 2) {
-        Some(ExpeditionProgress::AtTarget { since: s.turn() })
+    if distance <= radius || queries?.can_reach_ring_with_moves(uid, goal, radius) {
+        Some(next)
     } else {
         None
     }
@@ -322,8 +335,10 @@ pub fn rallied(s: &GameState, actor: PlayerId, id: TribeId) -> bool {
 pub(crate) fn return_raid(w: &mut WorldMut<'_>, id: TribeId) {
     if let Some(e) = &w.state().tribes()[id.index()].expedition {
         let target = refresh_target(w.state(), e.target);
+        let turn = w.state().turn();
         w.edit_tribe(id, |t| {
             t.expedition = None;
+            t.last_recruit = Some(turn);
             t.raided.push(target);
         });
     }

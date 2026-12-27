@@ -107,13 +107,13 @@ impl<'a> TacticalOrder<'a> {
             },
         }
     }
-    fn expedition(tribe: TribeId, t: &'a Tribe, turn: u32) -> Option<Self> {
+    fn expedition(tribe: TribeId, t: &'a Tribe, v: &PlayerView<'_>) -> Option<Self> {
         let e = t.expedition.as_ref()?;
         (t.alive && !e.members.is_empty()).then_some(RaidCity {
             tribe,
             target_city: e.target.city,
             target_plot: e.target.plot,
-            phase: RaidPhase::current(t, e, turn),
+            phase: RaidPhase::current(t, e, v),
             units: &e.members,
         })
     }
@@ -140,7 +140,7 @@ impl<'a> TacticalOrder<'a> {
         // A sea scout can belong to an expedition. Reporting takes
         // temporary precedence and delivery immediately restores its role.
         if (t.scout != id || t.report.is_none())
-            && let Some(order @ RaidCity { units, .. }) = Self::expedition(tribe, t, v.turn())
+            && let Some(order @ RaidCity { units, .. }) = Self::expedition(tribe, t, v)
             && units.contains(&id)
         {
             return Some(order);
@@ -167,7 +167,7 @@ impl<'a> TacticalOrder<'a> {
         mission: Mission,
     ) -> Option<Self> {
         match mission{
-            Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v.turn())
+            Mission::Tribe(id,..)=>Self::expedition(id,v.own_tribe(id)?,v)
                 .filter(|order|order.key()==Some(mission)),
             Mission::FreeCity(home,target,ready)=>ops.iter().find(|op|matches!(op,NpcOperation::FreeCityAssault{home_city,target_city,at_target,..} if *home_city==home && *target_city==target && *at_target==ready)).map(Self::allocated),
             _=>None,
@@ -179,7 +179,7 @@ impl<'a> TacticalOrder<'a> {
         ops: &'a [NpcOperation],
     ) -> impl DoubleEndedIterator<Item = Self> + 'a {
         v.own_tribes()
-            .filter_map(move |(id, t)| Self::expedition(id, t, v.turn()))
+            .filter_map(move |(id, t)| Self::expedition(id, t, v))
             .chain(
                 ops.iter()
                     .filter(|o| matches!(o, NpcOperation::FreeCityAssault { .. }))

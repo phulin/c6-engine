@@ -37,7 +37,9 @@ impl MinorSeat {
             let mut recovery = None;
             for &unit in &e.members {
                 let Some(u) = v.own_unit(unit) else { continue };
-                if !self.activation.available(unit) || !t.defending_member(v.turn(), u) {
+                if !self.activation.available(unit)
+                    || !t.defending_member(v.turn(), v.game_speed(), u)
+                {
                     continue;
                 }
                 let def = v.rules().unit(u.kind);
@@ -49,7 +51,7 @@ impl MinorSeat {
                 if let Some(cmd) = self.evacuate(v, targets, u, e, q, danger) {
                     return Some(cmd);
                 }
-                if recovery.is_some() || !t.protects_raider(v.turn(), u) {
+                if recovery.is_some() || !t.protects_raider(v.turn(), v.game_speed(), u) {
                     continue;
                 }
                 if def.domain == Domain::Sea && v.can_release_raider(tribe, unit) {

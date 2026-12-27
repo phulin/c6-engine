@@ -9,6 +9,8 @@ mod protection;
 mod rampage;
 #[path = "raids/scouting.rs"]
 mod scouting;
+#[path = "raids/timing.rs"]
+mod timing;
 use super::*;
 use c6_ai::NpcDriver;
 use c6_core::{Rng, TribeId};

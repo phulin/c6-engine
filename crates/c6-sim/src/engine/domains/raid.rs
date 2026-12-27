@@ -62,6 +62,18 @@ impl Simulator {
             }
             RaidOrder::DeliverScoutReport { scout } => {
                 crate::world::barbarians::raids::delivery(&self.state, actor, *scout)
+                    .filter(|_| {
+                        let u = self.state.units().get(*scout).expect("validated scout");
+                        !c6_state::Tribe::vulnerable_scout(u)
+                            || movement::SpatialQueries::new(
+                                &self.rules,
+                                &self.state,
+                                &self.runtime,
+                                actor,
+                            )
+                            .observed_influence()[u.plot.index()]
+                                == 0
+                    })
                     .map(Plan::DeliverScoutReport)
                     .ok_or_else(|| CommandError::Rule("scout cannot report here".into()))
             }
@@ -78,7 +90,7 @@ impl Simulator {
                     .state
                     .tribes()
                     .get(tribe.index())
-                    .is_some_and(|t| t.raid_return_due(self.state.turn()))
+                    .is_some_and(|t| t.raid_return_due(self.state.turn(), self.state.game_speed()))
                     && crate::world::barbarians::raids::rallied(&self.state, actor, *tribe)
                 {
                     Ok(Plan::ReturnRaid(*tribe))
@@ -111,11 +123,13 @@ impl Simulator {
     pub(in crate::engine) fn apply_raid(&mut self, plan: Plan) {
         match plan {
             Plan::ReleaseRaider(id, unit) => {
+                let turn = self.state.turn();
                 self.state.world_mut(&mut self.deltas).edit_tribe(id, |t| {
                     if let Some(e) = &mut t.expedition {
                         e.members.retain(|&u| u != unit);
                         if e.members.is_empty() {
                             t.expedition = None;
+                            t.last_recruit = Some(turn);
                         }
                     }
                 })
