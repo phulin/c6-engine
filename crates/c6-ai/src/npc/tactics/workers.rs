@@ -2,7 +2,7 @@
 //! CityBuild. Homeland handles unassigned builders and resources beyond it.
 use super::super::value::{amenity, income};
 use super::*;
-use c6_core::{CityId, ImprovementKind, ResourceKind};
+use c6_core::{CityId, ImprovementKind, ResourceKind, TechKind};
 use c6_rules::ResourceClass;
 use c6_sim::BuilderAction;
 
@@ -257,15 +257,45 @@ impl Contract {
         }
     }
 
-    fn ready(self, v: &PlayerView<'_>) -> bool {
+    // Add Goal Tech submits one technology contract. The improvement's
+    // prerequisite precedes the additional requirements of its plot.
+    fn clearance_tech(self, v: &PlayerView<'_>) -> Option<TechKind> {
+        let m = v.remembered_plot(self.plot)?;
+        let r = v.rules();
+        let harvest = match self.action? {
+            BuilderAction::RemoveFeature => {
+                r.feature_removal.iter().find(|(f, _)| *f == m.feature)?.1
+            }
+            BuilderAction::HarvestResource if m.resource.is_some() => {
+                r.resource(m.resource).harvest?
+            }
+            _ => return None,
+        };
+        (!v.player().has_tech(harvest.tech)).then_some(harvest.tech)
+    }
+
+    pub(in crate::npc) fn clearance_goal(self, v: &PlayerView<'_>) -> Option<(TechKind, i32)> {
+        let tech = self.clearance_tech(v)?;
+        if v.rules()
+            .improvement(self.kind)
+            .prereq_tech
+            .is_some_and(|t| !v.player().has_tech(t))
+        {
+            return None;
+        }
+        self.active(v).then_some((tech, self.value))
+    }
+
+    fn can_dispatch(self, v: &PlayerView<'_>) -> bool {
         match self.action {
             None => v.worker_improvements_at(self.plot).contains(&self.kind),
             Some(BuilderAction::RepairImprovement) => {
                 v.repairable_improvement(self.plot) == Some(self.kind)
             }
-            Some(action) => v
-                .worker_clearing(self.plot)
-                .is_some_and(|(a, kinds)| a == action && kinds.contains(&self.kind)),
+            // Build City Improvement runs Check Plot, recruitment and travel
+            // for clearing alongside Add Goal Tech. Only construction waits
+            // for both branches. The clearing site was checked by active().
+            Some(_) => true,
         }
     }
 }
@@ -313,10 +343,13 @@ impl Contracts {
             }
             let d = v.rules().improvement(c.kind);
             let p = v.player();
-            let waiting = d.prereq_tech.is_some_and(|t| !p.has_tech(t))
-                || d.prereq_civic.is_some_and(|k| !p.has_civic(k));
+            let tech = d
+                .prereq_tech
+                .filter(|&t| !p.has_tech(t))
+                .or_else(|| c.clearance_tech(v));
+            let waiting = tech.is_some() || d.prereq_civic.is_some_and(|k| !p.has_civic(k));
             let working = if waiting {
-                d.prereq_tech.is_some() && d.prereq_tech == p.current_tech
+                tech.is_some() && tech == p.current_tech
                     || d.prereq_civic.is_some() && d.prereq_civic == p.current_civic
             } else {
                 c.builder.is_some_and(|u| v.own_unit(u).is_some())
@@ -344,7 +377,7 @@ impl Contracts {
     // A city may train a builder for a different city's reserved site.
     pub(in crate::npc) fn builder_request(&self, v: &PlayerView<'_>, city: CityId) -> Option<i32> {
         let task = self.workers.iter().find(|task| task.city == city)?;
-        if !task.ready(v) {
+        if !task.can_dispatch(v) {
             return None;
         }
         let (_, score) = self.reservation(v, city)?;
@@ -412,7 +445,7 @@ impl Contracts {
             } else {
                 continue;
             };
-            if !contract.ready(v) {
+            if !contract.can_dispatch(v) {
                 self.workers.push(contract);
                 continue;
             }
@@ -437,6 +470,10 @@ impl Contracts {
             }
             contract.builder = Some(u.id);
             let cmd = if contract.plot == u.plot {
+                if contract.clearance_tech(v).is_some() {
+                    self.workers.push(contract);
+                    continue;
+                }
                 let Some(order) = work(v, u, contract.kind, contract.action) else {
                     continue;
                 };

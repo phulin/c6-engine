@@ -485,3 +485,52 @@ fn city_state_worker_gets_a_new_site_immediately_after_completing_a_farm() {
         matches!(step(&mut sim,&mut ai), Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit == builder)
     );
 }
+
+#[test]
+fn city_state_worker_travels_to_woods_while_waiting_for_mining() {
+    let ids = stock_rules().1;
+    let (mut sim, builder) = town(9, |w, city| {
+        fill_town(w, city, plot(11));
+        w.set_feature(plot(11), c6_rules::Feature::Woods);
+        w.player_mut(C).unwrap().set_current_tech(Some(ids.pottery));
+    });
+    let mut ai = NpcDriver::new();
+    // As in Ayutthaya's opening, a single point remains at the city.
+    // Entering the woods requires the next turn's full movement.
+    for (to, remaining) in [(10, MovementPoints::ONE), (11, MovementPoints::ZERO)] {
+        assert_eq!(
+            step(&mut sim, &mut ai),
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: builder,
+                to: plot(to)
+            })
+        );
+        assert_eq!(
+            sim.state().units().get(builder).unwrap().movement,
+            remaining
+        );
+        sim = resume(&sim, C, &[builder], |_| {});
+        ai = NpcDriver::from_state(ai.state().clone());
+    }
+    assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let development = &ai.state().seats[C.index()].development;
+    let goals = development.worker_goals(&view);
+    assert_eq!(goals.len(), 1);
+    assert_eq!((goals[0].0, goals[0].1), (ids.farm, plot(11)));
+    assert_eq!(
+        development.clearance_goals(&view).collect::<Vec<_>>(),
+        [(ids.mining, goals[0].2)]
+    );
+    assert_eq!(sim.state().units().get(builder).unwrap().charges, 3);
+    let mut unlocked = resume(&sim, C, &[builder], |w| {
+        w.player_mut(C).unwrap().insert_tech(ids.mining);
+    });
+    assert_eq!(
+        step(&mut unlocked, &mut ai),
+        Command::Unit(UnitOrder::BuilderAction {
+            builder,
+            action: c6_sim::BuilderAction::RemoveFeature
+        })
+    );
+}

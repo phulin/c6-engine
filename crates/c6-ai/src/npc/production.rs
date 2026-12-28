@@ -394,10 +394,13 @@ impl Contracts {
             .collect()
     }
     pub fn clearance_goals(&self, v: &PlayerView<'_>) -> impl Iterator<Item = (TechKind, i32)> {
-        self.districts.iter().filter_map(move |g| match g.stage {
-            Stage::Clear(t) if !v.player().has_tech(t) && g.active(v) => Some((t, g.value)),
-            _ => None,
-        })
+        self.districts
+            .iter()
+            .filter_map(move |g| match g.stage {
+                Stage::Clear(t) if !v.player().has_tech(t) && g.active(v) => Some((t, g.value)),
+                _ => None,
+            })
+            .chain(self.workers.iter().filter_map(move |g| g.clearance_goal(v)))
     }
     fn district_request(
         &mut self,
