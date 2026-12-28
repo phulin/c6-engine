@@ -1,6 +1,8 @@
 //! Imported world samples and local payments use different clocks.
 #[path = "climate/fertility.rs"]
 mod fertility;
+#[path = "climate/sites.rs"]
+mod sites;
 #[path = "climate/storms.rs"]
 mod storms;
 use super::*;

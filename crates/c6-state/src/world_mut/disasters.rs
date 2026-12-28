@@ -4,22 +4,46 @@ use c6_rules::Feature;
 
 impl WorldMut<'_> {
     /// Finish importing an XP2 climate archive after installing the game
-    /// turn, disaster history and player ledgers. Ordinary engine snapshots
+    /// turn, site registries, complete disaster history and player ledgers.
+    /// Ordinary engine snapshots
     /// preserve both the live registry and usage statistics verbatim.
     pub fn resume_xp2_climate(&mut self) {
-        use c6_rules::disasters::Source::{ForestFire, RainforestFire};
+        use c6_rules::disasters::Source::*;
         let next = self.state.turn.saturating_add(1);
         self.edit_climate(|c| {
             // ClimateData::InitializeLists uses the upcoming turn, not
             // the saved turn. Failed location searches have no OneOff.
             let d = &mut c.disasters;
+            // XP2 keeps separate per-site histories. Rebuild their severity
+            // counts from the global archive before the next weighted draw.
+            // A protected flood still consumes the first-occurrence bonus.
+            for river in &mut d.rivers {
+                river.floods = [0; 3];
+            }
+            for volcano in &mut d.volcanoes {
+                volcano.eruptions = [0; 3];
+            }
             d.active_fires.clear();
             for (i, event) in d.history.iter().enumerate() {
-                if matches!(event.source, ForestFire | RainforestFire)
-                    && event.plot.is_some()
-                    && event.end_turn > next
-                {
-                    d.active_fires.push(i);
+                match event.source {
+                    River => {
+                        if let Some(id) = event.river
+                            && let Ok(i) = d.rivers.binary_search_by_key(&id, |r| r.id)
+                        {
+                            d.rivers[i].floods[event.severity.index()] += 1;
+                        }
+                    }
+                    Volcano | Eyjafjallajokull | Kilimanjaro | Vesuvius => {
+                        if let Some(v) = d.volcanoes.iter_mut().find(|v| v.plot == event.plot) {
+                            v.eruptions[event.severity.index()] += 1;
+                        }
+                    }
+                    ForestFire | RainforestFire
+                        if event.plot.is_some() && event.end_turn > next =>
+                    {
+                        d.active_fires.push(i)
+                    }
+                    _ => {}
                 }
             }
             c.power_emissions = 0;

@@ -463,6 +463,65 @@ def attach_treasury(save, core, pair):
                              power=value(3804387), units=value(4046564))
 
 
+def attach_sites(save, core, climate):
+    require = save.require
+    banks = climate["banks"] = {}
+    sites = climate["sites"] = []
+    events = climate["events"]
+
+    def join(plot, name, rows, kinds, slot):
+        matching = [e for e in events if e["plot"] == plot and e["kind"] in kinds]
+        require(len(matching) == len(rows), "incomplete site history")
+        counts = [0, 0, 0]
+        for event, (turn, severity, protected) in zip(matching, rows):
+            require(event["turn"] == turn and event["feature"][slot] == name
+                    and event["kind"] == kinds[severity], "unmatched site event")
+            event.update(severity=severity, protected=protected)
+            counts[severity] += 1
+        return counts
+
+    r = save.Reader(core, 3085148)
+    for river in range(r.count()):
+        version, name, index = r.read("iii")
+        require(version == 4 and index == river, "bad river registry")
+        land = r.read("i" * r.count())
+        plots = r.read("i" * r.count())
+        r.read("I")
+        r.string()
+        floods = []
+        for _ in range(r.count()):
+            v, turn, duration, severity, mitigated = r.read("4iB")
+            require(v == 5 and duration == 1, "bad flood")
+            floods.append((turn, severity, bool(mitigated)))
+        r.read("ii" * r.count())
+        require(r.read("8i") == (3, 64000, 85333, 128000, 3, 102, 76, 51),
+                "unexpected flood periods")
+        if plots:
+            banks[plots[0]] = plots
+            require(all(p in land for p in plots), "missing bank")
+            counts = join(plots[0], name, floods,
+                          ["FLOOD_MODERATE", "FLOOD_MAJOR", "FLOOD_1000_YEAR"], 0)
+            sites.append(dict(plot=plots[0], river=river, counts=counts))
+    require(r.offset == 3093815 and len(banks) == 6, "bad river vector")
+
+    v = save.Reader(core, 3062839)
+    for _ in range(v.count()):
+        version, name, plot, _, active = v.read("5i")
+        require(version == 5 and not v.string(), "bad volcano")
+        eruptions = []
+        for _ in range(v.count()):
+            ver, turn, duration, severity = v.read("4i")
+            require(ver == 7 and duration == severity + 1, "bad eruption")
+            eruptions.append((turn, severity, False))
+        require(v.read("i" * v.count())[0] == plot, "bad eruption footprint")
+        require(v.read("8i") == (3, 204, 128, 76, 3, 32000, 51200, 85333),
+                "bad eruption periods")
+        counts = join(plot, name, eruptions,
+                      ["VOLCANO_GENTLE", "VOLCANO_CATASTROPHIC", "VOLCANO_MEGACOLOSSAL"], 1)
+        sites.append(dict(plot=plot, named=name != -1, active=active, counts=counts))
+    require(v.offset == 3066419 and len(sites) == 34, "bad volcano vector")
+
+
 def attach_climate(save, core, pair, extra):
     require = save.require
     climate = pair["climate"] = {}
@@ -506,11 +565,11 @@ def attach_climate(save, core, pair, extra):
                            end=end, tiles=tiles, pop=pop, units=units, name=name, spread=bool(spread)))
     require(len(events) == 123 and history.offset == 31386950, "bad history")
     climate["events"] = events
-    banks = climate["banks"] = {}
-    for offset in (3087120, 3089670, 3091400):
-        bank = save.Reader(core, offset)
-        plots = bank.read("i" * bank.count(6))
-        banks[plots[0]] = plots
+    # v8 random event category percentages, split around the v4 history.
+    odds = save.Reader(core, 31377458)
+    require(odds.read("i") == (8,), "unexpected random event version")
+    climate["odds"] = odds.read("8i") + history.read("4i")
+    attach_sites(save, core, climate)
 
     # Each archived storm has a center per turn and a separate ordered
     # list of first hits on the movement turns. Join to cumulative damage.
