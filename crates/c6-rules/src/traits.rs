@@ -514,8 +514,8 @@ pub(crate) fn populate(
         Leader::Gitarja => vec![
             effect(
                 City,
-                YieldFlat,
-                DistrictNearShallowWater(ids.city_center),
+                DistrictYieldFlat,
+                All(vec![DistrictRole(D::Center), AdjacentTerrain(T::Coast)]),
                 AddYields(faith + faith),
             ),
             ModifierDef::flag(crate::RuleFlag::IgnoreShores, ReligiousUnit),

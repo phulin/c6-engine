@@ -61,9 +61,23 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             home
         });
         let mut ctx = EvalContext::for_city(A, city);
+        let center = sim.state().board().district(plot(3)).unwrap();
         assert_eq!(
-            sum_yields(r, sim.state(), TargetKind::City, Channel::YieldFlat, &ctx).faith,
+            economy::district_output(r, sim.state(), center)
+                .unwrap()
+                .faith,
             200
+        );
+        assert_eq!(
+            economy::district_adjacency_yields(r, sim.state(), ids.city_center, plot(3)).faith,
+            0
+        );
+        let other = sim.state().board().district(plot(4)).unwrap();
+        assert_eq!(
+            economy::district_output(r, sim.state(), other)
+                .unwrap()
+                .faith,
+            y.faith
         );
         ctx.plot = Some(plot(4));
         assert_eq!(
@@ -88,6 +102,35 @@ fn nusantara_pairs_shallow_tiles_including_lakes_and_boosts_coastal_centers_and_
             i32::from(kind == ids.entertainment_complex)
         );
     }
+}
+
+#[test]
+fn exalted_goddess_counts_each_coastal_center_once_and_excludes_deep_water() {
+    let (r, _) = stock_rules();
+    let (sim, home) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        found(w, B, 18);
+        found(w, A, 3)
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let faith = |s: &GameState| {
+        let center = s.board().district(plot(3)).unwrap();
+        (
+            economy::district_output(r, s, center).unwrap().faith,
+            economy::city_yields(r, s, home).faith,
+        )
+    };
+    let (_, base) = faith(w.state());
+    w.set_terrain(plot(2), Terrain::Ocean, false);
+    assert_eq!(faith(w.state()), (0, base));
+    for x in [2, 4] {
+        w.set_terrain(plot(x), Terrain::Coast, false);
+        assert_eq!(faith(w.state()), (200, base + 200));
+    }
+    w.player_mut(A).unwrap().set_leader(None);
+    assert_eq!(faith(w.state()), (0, base));
 }
 
 #[test]
