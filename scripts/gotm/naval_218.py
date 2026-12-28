@@ -11,6 +11,64 @@ import great_people
 import moments
 
 
+def visibility(save, core):
+    # TurnVisibility v3 stores changes at deactivation, including source
+    # and name even when only the source changes.
+    history = save.Reader(core, 18635232)
+    save.require(history.count() == 143, "visibility history")
+    sources = {save.type_id("SOURCE_" + k): k for k in ("SPY", "TECH", "DELEGATE", "ALLY")}
+    sources[0xffffffff] = None
+    changes = {0: [], 2: []}
+    for _ in range(143):
+        version, turn, observer, host, level, source, name = history.read("5iIi")
+        save.require(version == 3 and turn <= 147 and 0 <= level <= 4, "visibility row")
+        if {observer, host} == {0, 2}:
+            changes[observer].append((turn, level, sources[source], name))
+    save.require(changes == {
+        0: [(75, 0, None, -1), (105, 1, "ALLY", 26), (112, 2, "ALLY", 31),
+            (118, 3, "ALLY", 27), (136, 1, "TECH", 2), (141, 2, "SPY", 17)],
+        2: [(75, 0, None, -1), (78, 1, "DELEGATE", 25), (105, 2, "ALLY", 26),
+            (109, 1, "ALLY", 24), (111, 2, "ALLY", 20), (129, 3, "ALLY", 19),
+            (136, 0, None, -1), (140, 1, "TECH", 0)],
+    }, "Indonesia and Vietnam visibility changes")
+    print("Visibility toward Vietnam and Indonesia", changes)
+
+
+def allowances(save, core, pair, records):
+    flags = save.Reader(core, 3165532)
+    save.require(flags.count() == 77, "tech count")
+    known = dict(flags.read("IB") for _ in range(77))
+    save.require(all(known[save.type_id("TECH_" + k)] for k in
+                     ("MATHEMATICS", "PRINTING", "SQUARE_RIGGING", "STEAM_POWER")),
+                 "movement and visibility technologies")
+    save.require(not any(p.get("o") == 0 and p.get("wonder_type") == "BUILDING_GREAT_LIGHTHOUSE"
+                         for p in pair["end"]["plots"]), "no Indonesian Great Lighthouse")
+    # Unit v28 stores each member's movement independently. MovementModifiers
+    # v8 has the same offset for all twenty sea units in this submission.
+    # Slots 13 and 42 share the same formation at 2712.
+    for slot in (13, 42):
+        start = records[slot][1]
+        x, y = struct.unpack_from("<ii", core, start + 24)
+        save.require(x + 84*y == 2712 and struct.unpack_from("<I", core, start + 45)
+                     == (4980766,), "Himerios and Jong formation")
+    groups = {"UNIT_GREAT_ADMIRAL": (4, 8), "UNIT_INDONESIAN_JONG": (5, 9),
+              "UNIT_CARAVEL": (4, 3)}
+    for kind, (base, count) in groups.items():
+        slots = []
+        for slot, (unit, start) in records.items():
+            if unit != kind:
+                continue
+            extra = 2 if unit == "UNIT_INDONESIAN_JONG" or slot in (63, 64) else 1
+            movement, = struct.unpack_from("<i", core, start + 73)
+            mods = struct.unpack_from("<iii5BiiBi", core, start + 308)
+            save.require(mods == (8, extra, 0, 0, 0, 0, 0, int(unit == "UNIT_INDONESIAN_JONG"),
+                                   0, 0, 0, 0) and movement == (base + extra) * 256,
+                         f"movement and escort mobility at slot {slot}")
+            slots.append((slot, movement // 256))
+        save.require(len(slots) == count, kind)
+        print(kind, "slot and moves", slots)
+
+
 def audit(save, core, data, pair):
     check = save.require
     claims = [r for r in great_people.timeline(core, save) if r[1] == 0]
@@ -28,6 +86,7 @@ def audit(save, core, data, pair):
     # instance ID contains the owner's slot in its low 16 bits.
     header = struct.Struct("<iiIIiiiiii")
     units = {}
+    records = {}
     for hit in re.finditer(re.escape(struct.pack("<i", 28)), core[3167800:3598000]):
         start = 3167800 + hit.start() - 4
         slot, _, packed, kind, _, _, _, _, x, y = header.unpack_from(core, start)
@@ -41,8 +100,11 @@ def audit(save, core, data, pair):
                     if (h := struct.unpack_from("<I", core, start + 12 + offset)[0]) in people]
             check(len(hits) == 1, "admiral identity")
             person = hits[0]
+        records[slot] = (kinds[kind], start + 8)
         units[slot] = (kinds[kind], x + 84*y, person)
     check(list(units) == [i for i in range(75) if i != 17], "local roster")
+    visibility(save, core)
+    allowances(save, core, pair, records)
     for slot, (kind, plot, person) in units.items():
         if person or plot in (2214, 2880, 2629):
             print(slot, kind, plot, person or "")

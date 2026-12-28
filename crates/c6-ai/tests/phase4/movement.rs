@@ -532,3 +532,42 @@ fn a_levied_army_uses_the_original_owners_embark_right_before_placement_and_afte
     let sim = Simulator::from_snapshot(s);
     assert!(prepare_step(r, sim.state(), sim.runtime(), A, upgraded, plot(18)).is_ok());
 }
+
+#[test]
+fn mathematics_extends_next_turn_sea_routes_for_admirals_and_warships_only() {
+    let (r, ids) = stock_rules();
+    let (sim, units) = scenario(&[PlayerKind::Major; 2], |w| {
+        for x in 2..=10 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+        [ids.great_admiral, ids.galley, ids.builder].map(|kind| {
+            let id = spawn(w, A, kind, if kind == ids.builder { 5 } else { 3 });
+            w.edit_unit(id, |u| {
+                u.embarked = kind == ids.builder;
+                u.movement = MovementPoints::ZERO;
+            });
+            id
+        })
+    });
+    let mut state = sim.snapshot();
+    let mut rt = SimRuntime::rebuild(&state);
+    let mut log = DeltaLog::new();
+    for (learned, moves) in [(false, [4, 3, 2]), (true, [5, 4, 2])] {
+        if learned {
+            state
+                .world_mut(&mut log)
+                .player_mut(A)
+                .unwrap()
+                .insert_tech(ids.mathematics);
+            rt.sync_spatial(&state, &mut log);
+        }
+        for (id, mp) in units.into_iter().zip(moves) {
+            let path = route(r, &state, &mut rt, id, plot(4), NavView::Actual, 32).unwrap();
+            assert_eq!(
+                (path[0].turn, path[0].remaining),
+                (1, MovementPoints::from_whole(mp - 1))
+            );
+        }
+    }
+}

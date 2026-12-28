@@ -336,6 +336,16 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
         });
     }
     r.global_modifiers.extend([
+        // Mathematics checks the unit's native domain, including civilian Admirals.
+        ModifierDef {
+            target: TargetKind::Unit,
+            channel: Channel::MovementAllowance,
+            predicate: Predicate::All(vec![
+                Predicate::UnitDomain(Domain::Sea),
+                Predicate::HasTech(mathematics),
+            ]),
+            op: ModifierOp::Add(1),
+        },
         ModifierDef {
             target: TargetKind::Player,
             channel: Channel::UnitCo2Reduction,

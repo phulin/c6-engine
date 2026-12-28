@@ -74,3 +74,122 @@ fn gotm_218_jong_credits_nelson_with_an_earlier_admirals_aura() {
         assert!(w.state().history().contains(&(a, credit(magellan))));
     }
 }
+
+#[test]
+fn gotm_218_mathematics_and_the_listening_post_affect_different_jong_stats() {
+    use crate::{
+        combat::{CombatTarget, evaluate_unit_strength},
+        diplomacy::intelligence,
+        espionage::{self, Order},
+        movement,
+    };
+    use c6_core::MovementPoints as Mp;
+    use c6_rules::AttackMode;
+    use c6_state::{
+        espionage::{Mission, Spy, Station},
+        intelligence::{CitizenId, Source},
+    };
+
+    let (r, ids) = stock_rules();
+    let mut state = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [a, b] = [0, 1].map(PlayerId::new);
+    let p = PlotId::new;
+    w.set_turn(140);
+    w.set_active_player(a);
+    w.set_met(a, b);
+    let city = lifecycle::apply_found_city(r, ids, &mut w, b, UnitId::NONE, p(2543), String::new());
+    for owner in [a, b] {
+        w.player_mut(owner).unwrap().insert_tech(ids.printing);
+    }
+    // Use the T147 placements to compare the same unit with each modifier
+    // switched on. The opponent and the shot are controlled.
+    for plot in [2712, 2628, 3138] {
+        w.set_terrain(p(plot), Terrain::Coast, false);
+    }
+    let admiral = world::spawn_unit(r, &mut w, a, ids.great_admiral, p(2712), None);
+    let jong = r
+        .units
+        .iter()
+        .find(|u| u.key == "indonesian_jong")
+        .unwrap()
+        .kind;
+    let ship = world::spawn_unit(r, &mut w, a, jong, p(2712), None);
+    let target = world::spawn_unit(r, &mut w, b, ids.galley, p(2628), None);
+    let maximum = |s: &GameState, unit| movement::max_movement(r, s, unit);
+    assert_eq!(maximum(w.state(), admiral), Mp::from_whole(4));
+    assert_eq!(maximum(w.state(), ship), Mp::from_whole(5));
+    crate::progression::grant_technology(r, &mut w, a, ids.mathematics);
+    assert_eq!(maximum(w.state(), admiral), Mp::from_whole(5));
+    assert_eq!(maximum(w.state(), ship), Mp::from_whole(6));
+    assert_eq!(
+        w.state().units().get(ship).unwrap().movement,
+        Mp::from_whole(5)
+    );
+    assert_eq!(maximum(w.state(), target), Mp::from_whole(3));
+    let caravel = world::spawn_unit(r, &mut w, a, ids.caravel, p(3138), None);
+    assert_eq!(maximum(w.state(), caravel), Mp::from_whole(5));
+    assert_eq!(
+        w.state().units().get(caravel).unwrap().movement,
+        Mp::from_whole(4)
+    );
+    let himerios = individuals().find(|(_, d)| d.key == "himerios").unwrap().0;
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            person: himerios,
+            turn: 101,
+            cost: 0,
+            recipient: Some((a, admiral)),
+        })
+    });
+    w.link_escort(ship, admiral);
+    assert_eq!(maximum(w.state(), ship), Mp::from_whole(7));
+    let strength = |s: &GameState| {
+        evaluate_unit_strength(
+            r,
+            s,
+            &SimRuntime::rebuild(s),
+            ship,
+            true,
+            AttackMode::Ranged,
+            Some(CombatTarget::Unit(target)),
+            p(2712),
+            p(2628),
+        )
+    };
+    let before = strength(w.state());
+    w.set_turn(141);
+    let name = Some(CitizenId(17));
+    w.edit_spies(a, |agents| {
+        agents.push(Some(Spy {
+            citizen: name,
+            station: Some(Station {
+                city,
+                owner: b,
+                assignment: None,
+            }),
+            ..Default::default()
+        }))
+    });
+    let listen = Order::Operate {
+        spy: 0,
+        mission: Mission::ListeningPost,
+    };
+    espionage::validate(r, w.state(), a, listen).unwrap();
+    espionage::apply(r, ids, &mut w, a, listen, &mut vec![]);
+    assert_eq!(strength(w.state()), before + 3);
+    intelligence::deactivate(r, &mut w, a);
+    let contact = w.state().intelligence().contact(a, b).unwrap();
+    assert_eq!(
+        (
+            contact.since,
+            contact.level,
+            contact.source,
+            contact.citizen
+        ),
+        (141, 2, Some(Source::ListeningPost), name)
+    );
+    assert_eq!(intelligence::visibility(r, w.state(), b, a), 1);
+    assert_eq!(maximum(w.state(), ship), Mp::from_whole(7));
+}
