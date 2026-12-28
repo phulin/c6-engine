@@ -17,6 +17,10 @@ pub struct Clan {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tribe {
     pub clan: Option<Clan>,
+    /// Successful raids in order. Cooldowns are local to the raiding player.
+    pub clan_raids: Vec<(PlayerId, u32)>,
+    /// Unique private acquisitions in grant order, for dispersal Eurekas.
+    pub theft_order: Vec<c6_core::TechKind>,
     pub name: TribeName,
     pub camp: PlotId,
     pub alive: bool,

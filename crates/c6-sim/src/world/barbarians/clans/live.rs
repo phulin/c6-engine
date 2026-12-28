@@ -136,7 +136,10 @@ pub(super) fn steal(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id:
                 if roll < weight {
                     // A previous steal stays in the pool until shared research
                     // catches up. Drawing it again still restarts the clock.
-                    clan.stolen.insert(tech.index());
+                    if !clan.stolen.contains(tech.index()) {
+                        clan.stolen.insert(tech.index());
+                        w.edit_tribe(id, |t| t.theft_order.push(tech));
+                    }
                     let speed = w.state().game_speed();
                     let variance = speed.adjust(10) as u32;
                     clan.steal_cooldown =

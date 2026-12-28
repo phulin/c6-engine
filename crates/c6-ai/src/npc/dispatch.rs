@@ -197,6 +197,30 @@ impl MinorSeat {
         if let Some(order) = self.after_completion(v, rng) {
             return Some(Decision::Completion(order));
         }
+        // OnUnitEnterBarbarianCamp prefers dispersal within eight tiles
+        // of home, without a city, or when a repeat raid is unavailable.
+        if v.barbarian_clans()
+            && matches!(
+                v.player().kind,
+                PlayerKind::CityState | PlayerKind::FreeCities
+            )
+        {
+            for (unit, u) in v.owned_units() {
+                let Some(options) = v.clan_options(unit) else {
+                    continue;
+                };
+                let nearest = v
+                    .owned_cities()
+                    .map(|(_, c)| v.distance(c.plot, u.plot))
+                    .min();
+                let order = if options.raid_gold.is_some() && nearest.is_some_and(|d| d >= 9) {
+                    c6_sim::CombatOrder::RaidClan { unit }
+                } else {
+                    c6_sim::CombatOrder::DisperseClan { unit }
+                };
+                return Some(Decision::Issue(Command::Combat(order)));
+            }
+        }
         let reason = self.activation.review;
         let review = reason.needed(v);
         if review && reason != Review::Orders {

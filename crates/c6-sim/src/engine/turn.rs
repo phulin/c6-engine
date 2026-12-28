@@ -527,6 +527,12 @@ impl Simulator {
                     .set_policy_unlocked_this_turn(false);
             }
         }
+        crate::world::barbarians::reprisals(
+            &self.rules,
+            &mut self.state,
+            &mut self.deltas,
+            &mut self.runtime,
+        );
         self.settle_after_action(events);
     }
 

@@ -3,6 +3,7 @@
 //! Map generation uses the map stream. City-state setup uses the sync stream.
 
 pub(crate) mod barbarians;
+pub use barbarians::interaction::{ClanOptions, clan_options};
 pub use barbarians::raids::{at_objective as expedition_at_objective, can_release_raider};
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
@@ -83,6 +84,15 @@ pub(crate) fn activate_site(
         return false;
     };
     if camp {
+        // Placement waits for a clan command. A Coastal Raid instead
+        // activates the adjacent shore from the ship's plot.
+        if world.state().clan_claim_counter().is_some()
+            && unit
+                .and_then(|id| world.state().units().get(id))
+                .is_some_and(|u| u.plot == plot)
+        {
+            return false;
+        }
         if !barbarians::disperse(rules, world, owner, plot, unit) {
             return false;
         }

@@ -169,6 +169,14 @@ impl Activation<'_> {
         Some(id)
     }
 
+    fn defender(&mut self, id: TribeId) -> Option<UnitId> {
+        let tag = match self.state.tribes()[id.index()].name.kind {
+            TribeKind::Clan(k) => k.roles()[2]?,
+            _ => RecruitTag::AntiCavalry,
+        };
+        self.spawn(id, tag, 0)
+    }
+
     fn initialize(&mut self, plot: PlotId, ids: StockIds) {
         let mut w = self.state.world_mut(self.deltas);
         let name = if w.state().clan_claim_counter().is_some() {
@@ -182,14 +190,10 @@ impl Activation<'_> {
             name_tribe(&mut w, kind).unwrap()
         };
         let kind = name.kind;
-        let defender_tag = match kind {
-            TribeKind::Clan(k) => k.roles()[2].unwrap(),
-            _ => RecruitTag::AntiCavalry,
-        };
         let Some(id) = w.start_tribe(plot, name) else {
             return;
         };
-        let defender = self.spawn(id, defender_tag, 0);
+        let defender = self.defender(id);
         let scout = self.spawn(id, kind.scout(), 3);
         self.state.world_mut(self.deltas).edit_tribe(id, |t| {
             t.defender = defender.unwrap_or(UnitId::NONE);
@@ -355,5 +359,66 @@ pub(crate) fn combat_loss(
         });
     } else if let Some(id) = world.state().units().get(winner).and_then(|u| u.tribe) {
         world.edit_tribe(id, |t| t.boldness += 15);
+    }
+}
+
+/// ClansManager::OnGameTurnEnded. Only occupied camps retaliate.
+pub(crate) fn reprisals(
+    rules: &CompiledRules,
+    state: &mut GameState,
+    deltas: &mut DeltaLog,
+    runtime: &mut SimRuntime,
+) {
+    if state.clan_claim_counter().is_none() {
+        return;
+    }
+    let Some(owner) = state
+        .players()
+        .iter()
+        .find_map(|(id, p)| (p.kind == c6_state::PlayerKind::Barbarian).then_some(id))
+    else {
+        return;
+    };
+    let mut a = Activation {
+        rules,
+        state,
+        deltas,
+        runtime,
+        owner,
+    };
+    for i in 0..a.state.tribes().len() {
+        let t = &a.state.tribes()[i];
+        if !t.alive || t.clan_raids.last().map(|x| x.1) != Some(a.state.turn()) {
+            continue;
+        }
+        let id = TribeId::from_index(i);
+        let camp = t.camp;
+        a.runtime.sync_spatial(a.state, a.deltas);
+        if a.runtime.units_at(camp).next().is_none() {
+            continue;
+        }
+        let mut foreign: Vec<_> = a
+            .runtime
+            .units_at(camp)
+            .filter_map(|unit| {
+                let u = a.state.units().get(unit)?;
+                (u.owner != owner || u.tribe != Some(id))
+                    .then_some((a.state.arrival_order(unit), unit))
+            })
+            .collect();
+        foreign.sort_unstable();
+        for (_, unit) in foreign {
+            crate::movement::placement::expel_from_camp(
+                rules,
+                &mut a.state.world_mut(a.deltas),
+                unit,
+            );
+        }
+        a.runtime.sync_spatial(a.state, a.deltas);
+        if let Some(defender) = a.defender(id) {
+            a.state
+                .world_mut(a.deltas)
+                .edit_tribe(id, |t| t.defender = defender);
+        }
     }
 }

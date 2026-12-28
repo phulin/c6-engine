@@ -70,6 +70,8 @@ impl Command {
             Self::Combat(
                 C::RangeAttack { attacker: unit, .. }
                 | C::AirAttack { attacker: unit, .. }
+                | C::RaidClan { unit }
+                | C::DisperseClan { unit }
                 | C::Pillage { unit }
                 | C::PillageRoute { unit }
                 | C::CoastalRaid { unit, .. },

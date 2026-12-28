@@ -974,5 +974,6 @@ mod settled;
 pub use settled::ReconPriority;
 mod air_combat;
 mod airlift;
+mod clans;
 mod tactics;
 pub use tactics::VisibleThreat;

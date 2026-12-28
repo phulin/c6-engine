@@ -1,5 +1,7 @@
 //! Barbarian world mechanics. Tactical orders are issued by c6-ai.
 mod clans;
+pub mod interaction;
+pub(crate) use recruitment::reprisals;
 mod placement;
 pub(crate) mod raids;
 pub use raids::rallied;
@@ -75,7 +77,7 @@ pub(crate) fn enter_camp(
     plot: PlotId,
     id: UnitId,
 ) -> bool {
-    if !world.state().board().has_camp(plot) {
+    if world.state().clan_claim_counter().is_some() || !world.state().board().has_camp(plot) {
         return false;
     }
     let Some(unit) = crate::movement::activating_unit(rules, world.state(), id) else {
@@ -93,7 +95,6 @@ pub(super) fn disperse(
     plot: PlotId,
     unit: Option<UnitId>,
 ) -> bool {
-    use crate::progression::{ages, boost_civic};
     let Some(p) = world.state().players().get(actor) else {
         return false;
     };
@@ -105,6 +106,11 @@ pub(super) fn disperse(
     } else {
         None
     };
+    let clan_clear = world.state().clan_claim_counter().is_some() && unit.is_some();
+    use crate::progression::{ages, boost_civic};
+    let tribe = clan_clear
+        .then(|| interaction::tribe(world.state(), plot))
+        .flatten();
     if !world.remove_camp(rules, plot) {
         return false;
     }
@@ -113,7 +119,7 @@ pub(super) fn disperse(
     if unit.is_some() {
         gold = i64::from(world.state().game_speed().adjust(gold as i32));
     }
-    if let Some(mut p) = world.player_mut(actor) {
+    if !clan_clear && let Some(mut p) = world.player_mut(actor) {
         *p.gold_mut() += 100 * gold;
     }
     if let Some(kind) = unit
@@ -122,7 +128,9 @@ pub(super) fn disperse(
     {
         gossip::notify(world, Gossip::CampCleared(kind), actor, None);
     }
-    crate::traits::camp(rules, world, actor, plot, unit);
+    if !clan_clear {
+        crate::traits::camp(rules, world, actor, plot, unit);
+    }
     // OnImprovementDestroyedByUnit measures from the ship during a raid.
     if let Some(plot) = unit.and_then(|id| world.state().units().get(id).map(|u| u.plot)) {
         crate::diplomacy::quests::dispersed(rules, world, actor, plot);
@@ -137,6 +145,10 @@ pub(super) fn disperse(
         if let Some(civic) = rules.camp_inspiration {
             boost_civic(rules, world, actor, civic);
         }
+    }
+    if clan_clear && let Some(id) = unit {
+        interaction::rewards(rules, world, actor, id, tribe);
+        crate::traits::camp(rules, world, actor, plot, unit);
     }
     true
 }

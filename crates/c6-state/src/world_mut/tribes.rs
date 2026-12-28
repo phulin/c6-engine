@@ -177,6 +177,8 @@ impl WorldMut<'_> {
             name,
             camp,
             alive: true,
+            clan_raids: Vec::new(),
+            theft_order: Vec::new(),
             rampage_target: None,
             defender: UnitId::NONE,
             scout: UnitId::NONE,

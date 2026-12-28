@@ -578,3 +578,18 @@ fn camp_dispersal_scales_unit_and_loot_rewards_separately_but_not_annexation() {
         assert_eq!((p.gold, p.faith), (5000 + grant * 200, 5000 + grant * 100));
     }
 }
+
+#[test]
+fn coastal_clan_clear_grants_dispersal_experience_without_the_raid_reward() {
+    let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        w.set_clan_claim_counter(0);
+        w.place_camp(plot(7), 1);
+        ship(w, "ottoman_barbary_corsair")
+    });
+    sim.execute(A, raid(unit, 7)).unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 0);
+    assert_eq!(sim.state().units().get(unit).unwrap().xp, 10);
+    assert!(!sim.state().board().has_camp(plot(7)));
+}

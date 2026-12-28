@@ -100,3 +100,124 @@ fn gotm_222_barbarian_battle_eras() {
     assert_eq!(counts, [0, 103, 112, 74, 103, 120]);
     assert_eq!(zulu, 85);
 }
+
+#[test]
+#[ignore = "requires the GOTM 222 pair and moments"]
+fn gotm_222_clan_dispersals_after_theft() {
+    use c6_rules::barbarians::{ClanKind, TribeKind, TribeName};
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let moments = read("C6_GOTM_222_MOMENTS");
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut count = 0;
+    for m in moments.as_array().unwrap().iter().filter(|m| {
+        m["seat"] == 0
+            && matches!(
+                m["kind"].as_str(),
+                Some(
+                    "MOMENT_BARBARIAN_CAMP_DESTROYED"
+                        | "MOMENT_BARBARIAN_CAMP_DESTROYED_NEAR_YOUR_CITY"
+                )
+            )
+    }) {
+        let turn = num(&m["turn"]);
+        let site = PlotId::new(num(&m["x"]) + num(&pair["start"]["width"]) * num(&m["y"]));
+        let mut s = opening(&pair, Leader::Shaka);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_clan_claim_counter(0);
+        w.player_mut(actor)
+            .unwrap()
+            .set_human_difficulty(Some(Difficulty::Deity));
+        for c in pair["cities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .take_while(|c| c["founded"].as_u64().is_some_and(|t| t <= u64::from(turn)))
+        {
+            w.set_turn(num(&c["founded"]));
+            crate::lifecycle::apply_found_city(
+                r,
+                i,
+                &mut w,
+                actor,
+                UnitId::NONE,
+                PlotId::new(num(&c["plot"])),
+                String::new(),
+            );
+        }
+        w.set_turn(turn);
+        // The ledger gives the camp and credit, not its type, thefts or combatant.
+        w.place_camp(site, turn);
+        let tribe = w
+            .start_tribe(
+                site,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Open),
+                    number: 1,
+                },
+            )
+            .unwrap();
+        // One possible new Eureka per camp tests the Free Inquiry residual.
+        // Neither technology is identified in the moment data.
+        let tech = [i.archery, i.machinery][count as usize];
+        let barb = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Barbarian,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(PlayerId::new(1))
+            .unwrap()
+            .trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
+        barbarians::activate_research(r, &mut w, barb);
+        assert!(!w.state().players().get(barb).unwrap().has_tech(tech));
+        let mut rt = SimRuntime::rebuild(&s);
+        barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut Vec::new());
+        let mut w = s.world_mut(&mut log);
+        assert_eq!(w.state().tribes()[tribe.index()].theft_order, [tech]);
+        w.edit_age(actor, |a| {
+            a.age = Age::Normal;
+            a.dedications.insert(Dedication::FreeInquiry as usize);
+        });
+        let unit = crate::world::spawn_unit(r, &mut w, actor, i.warrior, site, None);
+        assert!(w.state().board().has_camp(site));
+        let before = w.state().players().get(actor).unwrap().ages.era_score;
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        let report = sim
+            .execute(actor, Command::Combat(CombatOrder::DisperseClan { unit }))
+            .unwrap();
+        let cleared = GameEvent::CampCleared {
+            player: actor,
+            plot: site,
+        };
+        assert_eq!(report.events.iter().filter(|e| **e == cleared).count(), 1);
+        let ages = &sim.state().players().get(actor).unwrap().ages;
+        let credit = ages.quest_scores.points(EraQuest::Eureka);
+        assert_eq!(credit, 1);
+        let graph = |n: usize| pair["graphs"]["ERASCORE"][n - 1][1].as_f64().unwrap() as u32;
+        assert_eq!(
+            ages.era_score - before,
+            graph(turn as usize + 1) - graph(turn as usize)
+        );
+        assert_eq!(ages.era_score - before - credit, num(&m["score"]));
+        assert_eq!(
+            pair["turns"][turn as usize - 1]["stats"]["BarbarianCampsCleared"],
+            count
+        );
+        count += 1;
+        assert_eq!(
+            pair["turns"][turn as usize]["stats"]["BarbarianCampsCleared"],
+            count
+        );
+    }
+    assert_eq!(count, 2);
+}

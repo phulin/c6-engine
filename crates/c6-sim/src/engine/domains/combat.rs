@@ -1,6 +1,7 @@
 use crate::combat::strikes::Site;
 use crate::combat::{CombatOutcome, strikes};
 use crate::engine::{CommandError, GameEvent, Simulator};
+use crate::world::barbarians::interaction;
 use crate::{combat, economy};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
@@ -25,6 +26,12 @@ pub enum CombatOrder {
         unit: UnitId,
     },
     PlunderTradeRoute {
+        unit: UnitId,
+    },
+    RaidClan {
+        unit: UnitId,
+    },
+    DisperseClan {
         unit: UnitId,
     },
     Pillage {
@@ -58,6 +65,7 @@ pub(in crate::engine) enum Plan {
     HoldAttack(UnitId, c6_state::StandingOrder),
     Strike(combat::strikes::StrikePlan),
     Occupation(UnitId, combat::occupation::Action),
+    Clan(interaction::Plan),
     Pillage(economy::actions::PillagePlan),
     PillageRoute(economy::routes::PillageRoute),
     CoastalRaid(economy::coastal_raid::Plan),
@@ -166,6 +174,17 @@ impl Simulator {
             )
             .map(Plan::CoastalRaid)
             .ok_or_else(|| CommandError::Rule("cannot raid this plot".into())),
+            CombatOrder::RaidClan { unit } | CombatOrder::DisperseClan { unit } => {
+                interaction::prepare(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *unit,
+                    matches!(command, CombatOrder::RaidClan { .. }),
+                )
+                .map(Plan::Clan)
+                .ok_or_else(|| CommandError::Rule("cannot perform clan action".into()))
+            }
             CombatOrder::PillageRoute { unit } => {
                 economy::routes::pillage(&self.rules, &self.state, actor, *unit)
                     .map(Plan::PillageRoute)
@@ -250,6 +269,9 @@ impl Simulator {
                 action.apply(&self.rules, &mut world, &self.runtime, actor, id, events);
             }
             Plan::CoastalRaid(plan) => {
+                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
+            }
+            Plan::Clan(plan) => {
                 plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
             }
             Plan::PillageRoute(plan) => plan.apply(&mut self.state.world_mut(&mut self.deltas)),

@@ -14,6 +14,7 @@ fn native_tag(tag: RecruitTag) -> &'static str {
         MobileRanged => "CLASS_MOBILE_RANGED",
         LightCavalry => "CLASS_LIGHT_CAVALRY",
         HeavyCavalry => "CLASS_HEAVY_CAVALRY",
+        HeavyChariot => "CLASS_HEAVY_CHARIOT",
         Siege => "CLASS_SIEGE",
         BatteringRam => "CLASS_BATTERING_RAM",
         NavalMelee => "CLASS_NAVAL_MELEE",
