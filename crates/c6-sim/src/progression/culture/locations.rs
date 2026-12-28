@@ -151,9 +151,9 @@ pub(super) fn districts(
             );
             total += value;
         }
-        let adjacency = crate::economy::adjacency_tourism(r, s, d, ctx);
-        total += adjacency;
-        value += adjacency;
+        // GetTourismFromDistricts includes adjacency. RecordTourismFromDistricts
+        // reads only GetTourismChange, even when the same plot hosts works.
+        total += crate::economy::adjacency_tourism(r, s, d, ctx);
         value += changes
             .iter()
             .filter(|(plot, _)| *plot == d.plot)

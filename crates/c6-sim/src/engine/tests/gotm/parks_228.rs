@@ -13,10 +13,14 @@ use c6_state::works::Park;
 fn gotm_228_mountain_appeal_and_park_selection() {
     let path = std::env::var("C6_GOTM_228").unwrap();
     let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    tourism_controls(&d, final_map(&d));
+}
+
+fn final_map(d: &Value) -> GameState {
     let (r, ids) = stock_rules();
     assert_eq!(d["seat"]["leader"], "LEADER_T_ROOSEVELT");
     assert_eq!(d["end"]["turn"], 203);
-    let mut state = load_map(&d, "end", Leader::BullMoose);
+    let mut state = load_map(d, "end", Leader::BullMoose);
     let actor = PlayerId::new(0);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -229,7 +233,7 @@ fn gotm_228_mountain_appeal_and_park_selection() {
         total += value;
     }
     assert_eq!(total, 248);
-    tourism_controls(&d, state);
+    state
 }
 
 fn tourism_controls(d: &Value, mut state: GameState) {
@@ -284,34 +288,9 @@ fn tourism_controls(d: &Value, mut state: GameState) {
 #[test]
 fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
     let (r, ids) = stock_rules();
-    let board = Board::new(9, 9, false, Terrain::Grassland);
-    let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
+    let (mut state, actor, city) = grassland_city();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    let actor = w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::Major,
-        81,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        ids.chiefdom,
-    ));
-    w.player_mut(actor)
-        .unwrap()
-        .set_leader(Some(Leader::BullMoose));
-    let center = PlotId::new(40);
-    let city = crate::lifecycle::apply_found_city(
-        r,
-        ids,
-        &mut w,
-        actor,
-        UnitId::NONE,
-        center,
-        String::new(),
-    );
     let mine = PlotId::new(41);
     let bare = PlotId::new(39);
     for plot in [mine, bare] {
@@ -344,4 +323,40 @@ fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
                 .any(|row| row.plot == plot && row.lifetime == amount)
         );
     }
+}
+
+#[path = "collections_228.rs"]
+mod collections_228;
+
+fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
+    let (r, ids) = stock_rules();
+    let board = Board::new(9, 9, false, Terrain::Grassland);
+    let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        81,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    w.player_mut(actor)
+        .unwrap()
+        .set_leader(Some(Leader::BullMoose));
+    let center = PlotId::new(40);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    (state, actor, city)
 }

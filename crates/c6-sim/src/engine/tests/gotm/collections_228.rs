@@ -1,0 +1,251 @@
+//! Display the final collections without guessing acquisition or transfer orders.
+use super::*;
+use crate::progression::works;
+use c6_rules::{Era, WorkKind, great_people::individuals, works::WorkId};
+use c6_state::{
+    archaeology::{Artifact, Record, Source},
+    works::{Authorship, Slot, Venue, Work},
+};
+
+fn work(row: &Value, slot: Slot) -> Work {
+    let origin = PlayerId::new(num(&row["origin"]) as _);
+    let turn = num(&row["turn"]);
+    let authorship = row["person"].as_str().map(|name| {
+        let person = individuals()
+            .find(|(_, d)| d.key == name)
+            .unwrap_or_else(|| panic!("{name}"))
+            .0;
+        Authorship {
+            id: WorkId {
+                person,
+                ordinal: num(&row["ordinal"]) as u8,
+            },
+            origin,
+            turn,
+        }
+    });
+    let relic = row["relic"].as_u64().map(|n| n as u8);
+    let artifact = row["artifact"].as_u64().map(|n| {
+        // The work definition fixes era. The original dig site is unknown.
+        let era = [
+            Era::Ancient,
+            Era::Classical,
+            Era::Medieval,
+            Era::Renaissance,
+            Era::Industrial,
+        ][n as usize / 5];
+        Artifact {
+            kind: n as u8,
+            origin,
+            turn,
+            site: Record {
+                plot: PlotId::NONE,
+                actor: origin,
+                era,
+                opponent: None,
+                source: Source::Battle,
+            },
+        }
+    });
+    let kind = if let Some(a) = authorship {
+        a.id.object().unwrap().kind()
+    } else if relic.is_some() {
+        WorkKind::Relic
+    } else {
+        WorkKind::Artifact
+    };
+    Work {
+        authorship,
+        relic,
+        artifact,
+        kind,
+        creator: UnitId::NONE,
+        slot,
+        movable_on: turn + if kind == WorkKind::Art { 10 } else { 0 },
+    }
+}
+
+fn restored() -> (Value, GameState) {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let mut state = final_map(&d);
+    let (r, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_tech(ids.flight);
+    p.insert_tech(ids.computers);
+    p.set_era(Era::Information);
+    p.insert_tech(ids.printing);
+    for key in ["satellite_broadcasts", "heritage_tourism"] {
+        p.active_policies_mut()
+            .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
+    }
+    let mut displayed = 0;
+    for c in d["cities"].as_array().unwrap() {
+        let center = num(&c["plot"]);
+        let (city, _) = w.state().city_at_plot(PlotId::new(center)).unwrap();
+        w.edit_city(city, |row| row.population = num(&c["pop"]) as u16);
+        let Some(collections) = c["collections"].as_object() else {
+            continue;
+        };
+        for key in c["buildings"].as_array().unwrap() {
+            let key = key
+                .as_str()
+                .unwrap()
+                .strip_prefix("BUILDING_")
+                .unwrap()
+                .to_ascii_lowercase();
+            let key = match key.as_str() {
+                "walls" => "ancient_walls",
+                "castle" => "medieval_walls",
+                k => k,
+            };
+            if !collections.contains_key(key)
+                && !matches!(
+                    key,
+                    "ancient_walls"
+                        | "medieval_walls"
+                        | "arena"
+                        | "stadium"
+                        | "ferris_wheel"
+                        | "aquatics_center"
+                )
+            {
+                continue;
+            }
+            let b = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+            if key == "bank" {
+                w.edit_city(city, |row| row.medici_bank = Some(b));
+            }
+            if !w.state().cities().get(city).unwrap().has_building(b) {
+                crate::economy::create_building(r, &mut w, city, b);
+            }
+        }
+        for (key, rows) in collections {
+            let venue = if let Some(b) = r.buildings.iter().find(|b| b.key == *key) {
+                Venue::Building(b.kind)
+            } else {
+                Venue::Wonder(r.wonders.iter().find(|b| b.key == *key).unwrap().kind)
+            };
+            let slots = works::city_slots(r, w.state(), w.state().cities().get(city).unwrap())
+                .filter(|s| s.venue == venue)
+                .collect::<Vec<_>>();
+            let rows = rows.as_array().unwrap();
+            assert_eq!(slots.len(), rows.len(), "{center} {key}");
+            for (slot, row) in slots
+                .into_iter()
+                .zip(rows)
+                .filter(|(_, row)| !row.is_null())
+            {
+                let displayed_work = work(row, slot);
+                assert!(works::compatible(
+                    r,
+                    w.state(),
+                    w.state().cities().get(city).unwrap(),
+                    slot,
+                    &displayed_work
+                ));
+                w.edit_works(city, |v| v.push(displayed_work));
+                displayed += 1;
+            }
+        }
+    }
+    assert_eq!(displayed, 73);
+    (d, state)
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_works_city_totals_and_recorded_theaters() {
+    let (d, mut state) = restored();
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut centers = 0;
+    for e in d["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["owner"] == 0)
+    {
+        let center = num(&e["plot"]);
+        let (city, _) = w.state().city_at_plot(PlotId::new(center)).unwrap();
+        let actual = culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+        assert_eq!(e["Tourism"]["203"], actual, "center {center}");
+        centers += 1;
+    }
+    assert_eq!(centers, 15);
+    assert_eq!(culture::player_tourism_per_turn(r, w.state(), actor), 1292);
+    culture::settle_tourism(r, &mut w, actor);
+    // In the controlled turn, the two Amphitheaters contribute 8 each
+    // before Computers. The themed Art Museum on 3829 adds another 18.
+    for (plot, amount, turns) in [(3829, 32, 5), (4340, 10, 1)] {
+        let row = w
+            .state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .find(|row| row.plot == PlotId::new(plot))
+            .unwrap();
+        assert_eq!(row.lifetime, amount);
+        assert_eq!(d["tourism_lifetime"][plot.to_string()], amount * turns);
+    }
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_works_counterfactual_tange_theater() {
+    let (_, mut state) = restored();
+    let (r, _) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = w.state().city_at_plot(PlotId::new(3662)).unwrap().0;
+    let theater = PlotId::new(3829);
+    let district = w.state().board().district(theater).unwrap();
+    // Supply only the Theater Square component of Tange's effect. The
+    // Eiffel Tower on 3746 contributes +2 adjacency. No activation is inferred.
+    w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
+    assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(61));
+    let actor = PlayerId::new(0);
+    culture::settle_tourism(r, &mut w, actor);
+    let row = w
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .tourism
+        .locations
+        .iter()
+        .find(|row| row.plot == theater)
+        .unwrap();
+    assert_eq!(row.lifetime, 32);
+}
+
+#[test]
+fn tange_adjacency_alone_does_not_create_a_tourist_location() {
+    let (mut state, actor, city) = grassland_city();
+    let (r, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = w.state().cities().get(city).unwrap().districts[0];
+    let mut square = *w.state().districts().get(center).unwrap();
+    square.kind = ids.theater_square;
+    square.plot = PlotId::new(41);
+    let district = w.insert_district(square);
+    let wonder = PlotId::new(31);
+    w.set_terrain(wonder, Terrain::Desert, false);
+    w.complete_wonder(ids.pyramids, city, wonder);
+    assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
+    w.edit_great_people(|gp| gp.adjacency_tourism.push(district));
+    assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(4));
+    culture::settle_tourism(r, &mut w, actor);
+    let rows = &w.state().players().get(actor).unwrap().tourism.locations;
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].plot, rows[0].lifetime), (wonder, 2));
+}
