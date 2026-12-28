@@ -30,6 +30,7 @@ def attach_meteors(core, save, pair):
         for _ in range(6 * r.count()):
             r.string()
         r.read("BHHB")
+    production = []
     mods = {}
     aid = {}
     rinks = {}
@@ -43,6 +44,11 @@ def attach_meteors(core, save, pair):
                 names[key].startswith("AID_REQUEST_") and names[key].endswith("_FAVOR")):
             check(active == was == 1 and subjects == tracked, "inactive Favor modifier")
             aid[owner, names[key]] = list(subjects)
+        if names[key] in ("INTEGRATEDSPACECELL_SPACE_RACE_PROJECTS_PRODUCTION",
+                          "FUTURE_TECH_PROJECT_PRODUCTION") or names[key].startswith(
+                            "PROJECT_COMPLETION_") and "LASER" in names[key]:
+            check(active == was == 1, "inactive production modifier")
+            production.append((serial, names[key], owner, subjects))
         if names[key].startswith("ICEHOCKEYRINK_"):
             check(active == was == 1 and subjects == tracked, "inactive rink effect")
             rinks[owner, names[key]] = subjects
@@ -52,6 +58,8 @@ def attach_meteors(core, save, pair):
             mods[names[key]] = (owner, subjects[0], serial)
     check(r.string() == "GAME_EFFECTS", "bad modifier tail")
 
+    from projects_227 import attach_projects
+    attach_projects(core, save, pair, production)
     attach_aid(core, save, pair, aid)
     attach_rinks(core, save, pair, rinks)
 

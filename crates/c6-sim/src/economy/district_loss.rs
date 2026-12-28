@@ -136,7 +136,7 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
             if building.government_tier > 0 {
                 crate::progression::government::lose_legacy(r, w, owner, building.government_tier);
             }
-            w.remove_city_building(d.city, building.kind);
+            crate::progression::government::remove_building(r, w, d.city, building.kind);
             w.edit_works(d.city, |works| {
                 works.retain(|work| {
                     work.slot.venue != c6_state::works::Venue::Building(building.kind)

@@ -466,3 +466,136 @@ fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions
             .contains(i.battlecry.index())
     );
 }
+
+#[test]
+fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
+    use crate::progression::government;
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = settle_qin(&mut w);
+    let [port, academy] = ["seaport", "military_academy"]
+        .map(|key| r.buildings.iter().find(|b| b.key == key).unwrap().kind);
+    let card = r
+        .policies
+        .iter()
+        .find(|d| d.key == "integrated_space_cell")
+        .unwrap()
+        .kind;
+    w.player_mut(QIN).unwrap().active_policies_mut().push(card);
+    let rate = |s: &GameState| {
+        let c = s.cities().get(city).unwrap();
+        let item = c6_state::ProductionItem::Project(i.terrestrial_laser);
+        // A flat 600 Production cost and a base rate of 256 ticks.
+        economy::production_turns_q8(r, s, c, item, 256, 0).unwrap()
+    };
+    w.add_city_building(city, port);
+    w.add_city_building(city, academy);
+    assert_eq!(rate(w.state()), 523);
+    government::pillage_building(r, &mut w, city, port);
+    assert_eq!(rate(w.state()), 523);
+    government::remove_building(r, &mut w, city, academy);
+    assert_eq!(rate(w.state()), 603);
+    government::pillage_building(r, &mut w, city, port);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().project_rounding.space,
+        -1
+    );
+    w.add_city_building(city, port);
+    assert_eq!(rate(w.state()), 525);
+    government::pillage_building(r, &mut w, city, port);
+    government::retract_policy_production(r, &mut w, QIN, card);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().project_rounding.space,
+        -2
+    );
+}
+
+#[test]
+fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reload() {
+    use crate::progression::government;
+    use c6_state::{ProductionItem, ProductionOrder};
+    let (r, i) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = settle_qin(&mut w);
+    let c = w.state().cities().get(city).unwrap();
+    let plot = *c.territory.iter().find(|&&p| p != c.plot).unwrap();
+    let rt = crate::SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.spaceport,
+            plot,
+        },
+    );
+    w.add_city_building(
+        city,
+        r.buildings
+            .iter()
+            .find(|b| b.key == "seaport")
+            .unwrap()
+            .kind,
+    );
+    let card = r
+        .policies
+        .iter()
+        .find(|d| d.key == "integrated_space_cell")
+        .unwrap();
+    let mut p = w.player_mut(QIN).unwrap();
+    p.insert_tech(i.rocketry);
+    p.set_government(
+        r.governments
+            .iter()
+            .find(|g| g.key == "synthetic_technocracy")
+            .unwrap()
+            .kind,
+    );
+    p.active_policies_mut().push(card.kind);
+    government::adopt(r, &mut w, QIN, i.chiefdom);
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!((c.project_rounding.all, c.project_rounding.space), (-1, -1));
+    let mut state: GameState =
+        serde_json::from_value(serde_json::to_value(w.state()).unwrap()).unwrap();
+    let mut w = state.world_mut(&mut log);
+    let item = ProductionItem::Project(i.earth_satellite);
+    economy::can_produce(r, w.state(), city, item).unwrap();
+    let cost = economy::city_production_cost_hundredths(
+        r,
+        w.state(),
+        w.state().cities().get(city).unwrap(),
+        item,
+    );
+    economy::queue::place_order(
+        r,
+        &mut w,
+        city,
+        ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    let rt = crate::SimRuntime::rebuild(w.state());
+    assert_eq!(
+        economy::credit_production(r, &mut w, &rt, city, 25600),
+        None
+    );
+    assert_eq!(
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .progress,
+        25400
+    );
+}

@@ -34,16 +34,20 @@ pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::Po
             .is_none_or(|class| super::great_people::can_earn_class(r, s, p.id, class))
 }
 
-/// Player::Units accumulates the positive and negative percentages separately.
+mod projects;
+pub(crate) use projects::{pillage_building, remove_building};
+
+/// Player::Units and City::BuildQueue accumulate the positive and negative percentages separately.
 /// The active modifier is evaluated from the current loadout. Keep only the
 /// part of a completed pair that does not cancel in Q8 (30% gives +76, −77).
-pub(crate) fn retract_unit_production(
+pub(crate) fn retract_policy_production(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     card: PolicyKind,
 ) {
     use c6_rules::{Channel, ModifierOp};
+    projects::retract(r, w, actor, &r.policy(card).modifiers);
     for row in &r.policy(card).modifiers {
         let ModifierOp::AddPercent(percent) = row.op else {
             continue;
@@ -89,7 +93,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
                 .requires_available_person
                 .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class))
         {
-            retract_unit_production(r, w, actor, def.kind);
+            retract_policy_production(r, w, actor, def.kind);
             w.player_mut(actor).unwrap().remove_policy(i);
             dropped = true;
         }
@@ -226,8 +230,11 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     let turns = anarchy_turns(p, gov);
     let previous = assignments(r, s, p);
     let former = p.government;
+    if former.is_some() {
+        projects::retract(r, w, actor, &r.government(former).modifiers);
+    }
     for &(_, card) in &previous {
-        retract_unit_production(r, w, actor, card);
+        retract_policy_production(r, w, actor, card);
     }
     let mut player = w.player_mut(actor).unwrap();
     if former.is_some() {
@@ -360,7 +367,7 @@ impl Layout {
         {
             for old in placements(r, s, p) {
                 if !lost_slot || !cards.contains(&old) {
-                    retract_unit_production(r, w, actor, old.policy);
+                    retract_policy_production(r, w, actor, old.policy);
                 }
             }
             let mut p = w.player_mut(actor).unwrap();

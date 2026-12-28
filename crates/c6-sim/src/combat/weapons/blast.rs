@@ -43,7 +43,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     // immediately. In particular a new front may claim a site or reserve
     // resources before the center clears the rest of the queue.
     for k in buildings {
-        w.pillage_building_with_rules(rules, city, k);
+        crate::progression::government::pillage_building(rules, w, city, k);
         w.edit_city(city, |c| {
             c.full_cost_repairs.insert(k.index());
             c.repair_plots.retain(|&(kind, _)| kind != k);

@@ -293,7 +293,7 @@ impl Simulator {
                     world.state().players().get(actor).unwrap(),
                 );
                 for removed in old.iter().filter(|entry| !policies.contains(entry)) {
-                    government::retract_unit_production(
+                    government::retract_policy_production(
                         &self.rules,
                         &mut world,
                         actor,

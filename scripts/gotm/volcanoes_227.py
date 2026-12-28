@@ -9,6 +9,7 @@ import sys
 from fertility import read
 from fuel_227 import attach_fuel
 from moments import timeline
+from projects_227 import rates
 from ratings_222 import ratings
 from wonder_losses_222 import foreign_wonders
 
@@ -27,6 +28,8 @@ def placement(core, save, pair, moments, reader):
         if center in {c["plot"] for c in pair["cities"]}:
             save.require(len(rows) == 138 and center not in locations, "building locations")
             locations[center] = rows
+            # The BuildQueue multiplier vector precedes the location vector.
+            pair.setdefault("project_rates", {})[center] = rates(core, save, start - 329)
     for city in pair["cities"]:
         rows = locations[city["plot"]]
         city["live_buildings"] = {k: rows[save.type_id(k)] for k in city["building_keys"]

@@ -126,10 +126,12 @@ fn production_scale(
         }
         ProductionItem::Wonder { .. } => Channel::WonderProductionPercent,
         ProductionItem::Project(k) => {
+            scale += i64::from(city.project_rounding.all);
             // Public Works, Space Station rewards and ordinary project
             // modifiers all change the same BuildQueue multiplier.
             scale += ONE * super::congress::production_percent(rules, state, item) / 100;
             if rules.project(k).space.is_some() {
+                scale += i64::from(city.project_rounding.space);
                 if let Some(p) = state.players().get(city.owner) {
                     // Each 20% increment contributes 51 Q8 units, including
                     // the two increments in a top-tier (40%) award.

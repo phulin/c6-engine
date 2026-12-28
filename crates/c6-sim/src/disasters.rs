@@ -41,7 +41,7 @@ pub(crate) fn pillage_district(rules: &CompiledRules, world: &mut WorldMut<'_>, 
                 .and_then(|c| c.building_plot(b.kind))
                 .is_none_or(|site| site == plot)
         {
-            world.pillage_building_with_rules(rules, city, b.kind);
+            crate::progression::government::pillage_building(rules, world, city, b.kind);
         }
     }
     if !pillaged {

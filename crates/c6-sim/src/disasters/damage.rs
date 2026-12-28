@@ -211,7 +211,7 @@ pub(super) fn apply(
             if let Some(k) = crate::economy::actions::pillageable_building(r, city, d)
                 && r.building(k).pillageable
             {
-                w.pillage_building_with_rules(r, id, k);
+                crate::progression::government::pillage_building(r, w, id, k);
                 impact.owner(owner).tiles += 1;
             }
         }

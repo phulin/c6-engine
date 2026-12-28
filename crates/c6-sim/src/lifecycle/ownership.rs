@@ -275,6 +275,7 @@ fn transfer_with_identity(
         // The old city object is destroyed on transfer. Its nonpermanent
         // project modifiers disappear, including terrestrial power demand.
         c.orbital_speed = 0;
+        c.project_rounding = Default::default();
         c.terrestrial_lasers = 0;
         c.ever_generated_power = false;
         c.project_yields_q8 = [0; 4];

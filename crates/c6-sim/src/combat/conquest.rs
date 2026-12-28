@@ -183,7 +183,7 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
             && !b.palace
             && (b.district == kind || r.district(kind).replaces == Some(b.district))
         {
-            w.pillage_building_with_rules(r, city, b.kind);
+            crate::progression::government::pillage_building(r, w, city, b.kind);
         }
     }
 }

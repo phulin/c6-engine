@@ -463,7 +463,9 @@ pub(crate) fn disable_target(
 ) {
     match target {
         PillageTarget::Improvement => world.damage_improvement_with_rules(rules, plot),
-        PillageTarget::Building(city, kind) => world.pillage_building_with_rules(rules, city, kind),
+        PillageTarget::Building(city, kind) => {
+            crate::progression::government::pillage_building(rules, world, city, kind)
+        }
         PillageTarget::District(id) => world.damage_district(rules, id),
     }
 }

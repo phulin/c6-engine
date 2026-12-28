@@ -495,3 +495,44 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
         assert_eq!(p.unit_production_rounding_q8(i.settler), 0);
     }
 }
+
+#[test]
+fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() {
+    let (r, i) = stock_rules();
+    let card = r
+        .policies
+        .iter()
+        .find(|p| p.key == "integrated_space_cell")
+        .unwrap();
+    let port = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "seaport")
+        .unwrap()
+        .kind;
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = ready(w, A, 2);
+        ready(w, B, 19);
+        w.add_city_building(city, port);
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(card.prereq_civic.unwrap());
+        p.set_government(i.autocracy);
+        p.set_gold(1_000_000);
+        city
+    });
+    for (cards, ticks) in [
+        (vec![card.kind], 0),
+        (vec![card.kind, i.urban_planning], 0),
+        (vec![i.discipline], -1),
+        (vec![card.kind], -1),
+        (vec![i.discipline], -2),
+    ] {
+        sim.execute(A, policies(&cards)).unwrap();
+        let c = sim.state().cities().get(city).unwrap();
+        assert_eq!(
+            (c.project_rounding.space, c.project_rounding.all),
+            (ticks, 0)
+        );
+    }
+}

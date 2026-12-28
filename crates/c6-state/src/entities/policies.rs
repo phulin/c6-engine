@@ -30,3 +30,10 @@ impl Player {
         self.enacted_policies.count()
     }
 }
+
+/// Residual Q8 ticks from retired production modifiers on this build queue.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ProjectRounding {
+    pub all: i32,
+    pub space: i32,
+}
