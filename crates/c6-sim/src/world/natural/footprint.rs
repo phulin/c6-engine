@@ -37,9 +37,11 @@ impl Facts {
         }
     }
 
-    pub(super) fn read(b: &Board, bases: &[Terrain], p: PlotId) -> Self {
+    pub(super) fn read(b: &Board, bases: &[Terrain], p: PlotId, replace_feature: bool) -> Self {
         let lake = b.feature(p) == Feature::Lake;
-        if (!lake && b.feature(p) != Feature::None) || b.natural_wonder(p).is_some() {
+        if (!replace_feature && !lake && b.feature(p) != Feature::None)
+            || b.natural_wonder(p).is_some()
+        {
             return Self::default();
         }
         let mut f = Self {
@@ -124,9 +126,9 @@ pub(super) fn ice_exclusion(b: &Board) -> Vec<bool> {
 
 impl Sites<'_> {
     #[inline]
-    fn valid(&self, p: PlotId, s: &Landmark) -> bool {
+    fn valid(&self, p: PlotId, s: &Landmark, replace_feature: bool) -> bool {
         let f = self.cache.map_or_else(
-            || Facts::read(self.board, self.bases, p),
+            || Facts::read(self.board, self.bases, p, replace_feature),
             |facts| facts[p.index()],
         );
         if !f.matches(s) || (s.avoid_ice && self.ice[p.index()]) {
@@ -152,16 +154,32 @@ impl Sites<'_> {
         !self.placed.iter().any(|&q| g.distance(p, q) <= 8)
     }
     pub fn footprint(&self, p: PlotId, s: &Landmark) -> Option<[PlotId; 4]> {
-        use Footprint::*;
-        if !self.valid(p, s) {
+        if !self.admits_anchor(p, s) {
             return None;
         }
+        self.orientation(p, s, false)
+    }
+
+    pub(super) fn admits_anchor(&self, p: PlotId, s: &Landmark) -> bool {
+        self.valid(p, s, false)
+    }
+
+    /// After strict admission the automatic setter rebuilds its shape
+    /// with IgnoreExistingFeature. Custom rotations still need clear peers.
+    pub(super) fn placement(&self, p: PlotId, s: &Landmark) -> Option<[PlotId; 4]> {
+        use Footprint::*;
+        debug_assert!(self.cache.is_none());
+        self.orientation(p, s, matches!(s.shape, Pair | Triangle | Parallelogram))
+    }
+
+    fn orientation(&self, p: PlotId, s: &Landmark, replace: bool) -> Option<[PlotId; 4]> {
+        use Footprint::*;
         if s.shape == Single {
             return Some([p, PlotId::NONE, PlotId::NONE, PlotId::NONE]);
         }
         let b = self.board;
         let next = |q: PlotId, i: usize| b.geometry().neighbor(q, Direction::ALL[i % 6]);
-        let good = |q: &PlotId| self.valid(*q, s);
+        let good = |q: &PlotId| self.valid(*q, s, replace);
         let water = |q: PlotId| b.terrain(q).is_water();
         let sea = |i| next(p, i).is_some_and(|q| water(q) && b.feature(q) != Feature::Lake);
         if s.shape == Causeway {

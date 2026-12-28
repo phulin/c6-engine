@@ -226,3 +226,78 @@ fn ice_exclusion_matches_the_direct_distance_scan_across_wrap_and_radius_boundar
         }
     }
 }
+
+#[test]
+fn automatic_setter_rebuilds_the_pair_over_a_reef_after_strict_admission() {
+    let mut s = field(Terrain::Grassland);
+    let p = PlotId::new(150);
+    let ne = s
+        .board()
+        .geometry()
+        .neighbor(p, Direction::NorthEast)
+        .unwrap();
+    let e = s.board().geometry().neighbor(p, Direction::East).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for q in [p, ne, e] {
+        w.set_terrain(q, Terrain::Coast, false);
+    }
+    w.set_feature(ne, Feature::Reef);
+    let def = site("Great Barrier Reef");
+    let sites = Sites {
+        board: s.board(),
+        bases: &[Terrain::Grassland; 336],
+        placed: &[],
+        ice: &[false; 336],
+        cache: None,
+    };
+    assert_eq!(sites.footprint(p, def).unwrap()[1], e);
+    assert_eq!(sites.placement(p, def).unwrap()[1], ne);
+    assert!(!sites.admits_anchor(ne, def));
+}
+
+#[test]
+fn xp2_only_duel_reef_replacement_preserves_resource_and_start_sequence() {
+    use crate::world::{
+        CityStatePool, CityStateSelection, MapOptions, StartPosition, generate_with_options,
+    };
+    use c6_rules::Leader;
+    let (rules, ids) = stock_rules();
+    let mut rules = (**rules).clone();
+    // Base + XP2 arena uses the twelve base and seven expansion wonders
+    // and the first 44 distributions (through turtles).
+    for w in &mut rules.rules.natural_wonders {
+        if !matches!(w.site.order, 0..=11 | 24..=30) {
+            w.site.valid.0 = 0;
+        }
+    }
+    rules.rules.distribution.truncate(44);
+    let state = generate_with_options(
+        &rules,
+        ids,
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+        CityStateSelection {
+            pool: CityStatePool::EXPANSIONS,
+            ..Default::default()
+        },
+        MapOptions {
+            starts: StartPosition::Balanced,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let b = state.board();
+    let reef = PlotId::new(576);
+    assert!(b.landmark(reef).unwrap().barrier_reef);
+    assert_eq!(b.feature(reef), Feature::None);
+    assert!(b.natural_wonder(PlotId::new(488)).is_none());
+    assert_eq!(b.resource(PlotId::new(54)), Some(ids.fish));
+    assert!(b.has_village(PlotId::new(98)));
+    let starts: Vec<_> = state
+        .players()
+        .iter()
+        .filter_map(|(_, p)| p.start_plot.map(|s| s.index()))
+        .collect();
+    assert_eq!(starts, [653, 449, 472, 808]);
+}

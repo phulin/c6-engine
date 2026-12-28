@@ -1,7 +1,8 @@
 //! The synchronized draws below come from a separate walk of the XP2
 //! collection rows and the high words of the seed-one random sequence.
-//! The final map and sight fixtures freeze the simulator's output. There
-//! is no all-DLC native save of these seats and seeds in the capture set.
+//! The map and sight fixtures freeze simulator output. The all-DLC XP2
+//! opening independently matches the four starts, terrain, features,
+//! resources, river and cliff masks, and villages (scripts/native/map_replay.py).
 use super::*;
 use crate::Simulator;
 use c6_core::StockRng;

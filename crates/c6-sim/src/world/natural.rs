@@ -24,7 +24,7 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
     );
     let ice = footprint::ice_exclusion(b);
     let cache: Vec<_> = (0..n)
-        .map(|i| footprint::Facts::read(b, bases, PlotId::from_index(i)))
+        .map(|i| footprint::Facts::read(b, bases, PlotId::from_index(i), false))
         .collect();
     let mut placed = Vec::new();
     let sites = Sites {
@@ -79,10 +79,15 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
             ice: &ice,
             cache: None,
         };
-        let Some(tiles) = sites.footprint(p, site) else {
+        // The script charges the quota when the single anchor passes,
+        // even if a previous placement now blocks all orientations.
+        if !sites.admits_anchor(p, site) {
+            continue;
+        }
+        anchors.push(p);
+        let Some(tiles) = sites.placement(p, site) else {
             continue;
         };
-        anchors.push(p);
         for &q in &tiles[..site.shape.tiles()] {
             placed.push(q);
             if matches!(
@@ -106,6 +111,9 @@ pub(super) fn place(r: &CompiledRules, w: &mut WorldMut<'_>, bases: &[Terrain]) 
                 }
             }
             let t = w.state().board().terrain(q);
+            if !matches!(w.state().board().feature(q), Feature::Lake | Feature::None) {
+                w.set_feature(q, Feature::None);
+            }
             if site.lake {
                 w.set_terrain(q, Terrain::Coast, false);
                 w.set_feature(q, Feature::Lake);
