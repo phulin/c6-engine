@@ -100,6 +100,39 @@ fn hold_and_operation_are_separate_even_for_a_saved_route() {
 }
 
 #[test]
+fn fortify_finishes_before_the_opponent_can_attack() {
+    let ids = stock_rules().1;
+    let (mut sim, (guard, enemy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        spawn(w, A, ids.settler, 1);
+        spawn(w, B, ids.settler, 20);
+        w.set_war(A, B, true);
+        (spawn(w, A, ids.warrior, 5), spawn(w, B, ids.warrior, 6))
+    });
+    let base = view(&sim)
+        .forecast_return(guard, enemy)
+        .unwrap()
+        .defender_strength;
+    issue(&mut sim, FortifyUnit { unit: guard });
+    let before = *view(&sim).own_unit(guard).unwrap();
+    assert_eq!(before.fortified_turns, 1);
+    assert!(before.has_pending_operation());
+    let mut saved = restore(&sim);
+    saved.execute(A, Command::EndTurn).unwrap();
+    let u = saved.state().units().get(guard).unwrap();
+    assert_eq!(
+        (u.hp, u.movement, u.attacks_remaining),
+        (100, before.movement, 1)
+    );
+    assert_eq!(u.fortified_turns, 2);
+    assert!(u.is_waiting() && !u.has_pending_operation());
+    let attack = PlayerView::from_simulator(&saved, B)
+        .unwrap()
+        .projected_attack(enemy, AttackMode::Melee, u.plot)
+        .unwrap();
+    assert_eq!(attack.forecast.defender_strength, base + 6);
+}
+
+#[test]
 fn fortify_pending_then_sentry_wakes_without_dropping_defense() {
     let (mut sim, unit) = fresh();
     let moves = view(&sim).own_unit(unit).unwrap().movement;

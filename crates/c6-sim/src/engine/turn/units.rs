@@ -120,6 +120,31 @@ impl Simulator {
         self.publish_unit_arrivals();
     }
 
+    // DoTurnDeactivate runs automation before handing control to the next
+    // seat. Fortify leaves an operation pending after its first segment.
+    // Continue updates it again only while movement remains. A held request
+    // still waits for restored movement, and completed sentries have no queue.
+    pub(super) fn finish_fortifications(&mut self, actor: PlayerId) {
+        let mut cursor = 0;
+        while let Some((slot, instance)) = self.next_instance(actor, cursor) {
+            cursor = slot + 1;
+            if let UnitInstance::Unit(id) = instance
+                && let Some(u) = self.state.units().get(id)
+                && u.hp > 0
+                && u.standing_order == StandingOrder::Fortify
+                && u.has_pending_operation()
+                && !u.movement.is_zero()
+            {
+                movement::orders::fortify(
+                    &self.rules,
+                    &mut self.state.world_mut(&mut self.deltas),
+                    id,
+                    false,
+                );
+            }
+        }
+    }
+
     pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {

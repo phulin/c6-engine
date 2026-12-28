@@ -6,8 +6,7 @@ mod units;
 use super::{GameEvent, Simulator};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::{diplomacy, economy, lifecycle, modifiers, progression, visibility};
-use c6_core::PlayerId;
-use c6_core::{BitMask64, EntityId};
+use c6_core::{BitMask64, EntityId, PlayerId};
 use c6_state::{DirtyMask, Phase, PlayerKind, StandingOrder, Unit};
 
 fn report_expiring_dedications(state: &c6_state::GameState, events: &mut Vec<GameEvent>) {
@@ -378,6 +377,7 @@ impl Simulator {
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        self.finish_fortifications(actor);
         diplomacy::intelligence::deactivate(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
