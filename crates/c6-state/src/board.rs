@@ -25,7 +25,7 @@ pub(crate) struct WonderDamage {
 }
 
 /// Compact remembered plot snapshot per player (flat array indexed by `PlotId`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RememberedPlot {
     /// Last seen river and cliff masks (six bits each), then district and camp status.
     #[serde(default)]
@@ -48,6 +48,30 @@ pub struct RememberedPlot {
     pub district_city: Option<CityId>,
     pub wonder: WonderKind,
     pub wonder_pillaged: bool,
+}
+
+// Also the implicit value for omitted entries in sparse player snapshots.
+// Slot and kind zero refer to real players and definitions.
+impl Default for RememberedPlot {
+    fn default() -> Self {
+        Self {
+            navigation: 0,
+            terrain: Terrain::default(),
+            feature: Feature::None,
+            hills: false,
+            improvement_pillaged: false,
+            route: RouteTier::None,
+            pillaged_route: RouteTier::None,
+            owner_slot: Self::NONE_OWNER,
+            resource: ResourceKind::NONE,
+            improvement: ImprovementKind::NONE,
+            district_kind: DistrictKind::NONE,
+            district_complete: false,
+            district_city: None,
+            wonder: WonderKind::NONE,
+            wonder_pillaged: false,
+        }
+    }
 }
 
 impl RememberedPlot {

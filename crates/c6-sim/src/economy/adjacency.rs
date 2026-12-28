@@ -162,29 +162,35 @@ pub fn district_adjacency_yields(
                     bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
-                let revealed = if b.owner(n) == Some(owner) || p.visible.contains(n.index()) {
-                    b.resource(n)
+                // GetRevealedResourceType has no entry before discovery.
+                // In fog, classify a reported resource using the same survey
+                // so changes to the hidden coast cannot affect the preview.
+                let (id, terrain) = if b.owner(n) == Some(owner) || p.visible.contains(n.index()) {
+                    let Some(id) = b
+                        .resource(n)
                         .filter(|&id| state.sees_resource(p, rules.resource(id)))
-                } else {
-                    p.remembered
-                        .get(n.index())
-                        .map(|tile| tile.resource)
-                        .filter(|k| k.is_some())
-                };
-                if let Some(id) = revealed {
-                    let class = rules.resource(id).class;
-                    bonus += match role {
-                        Harbor => {
-                            i32::from(b.terrain(n).is_water() && class != ResourceClass::Artifact)
-                        }
-                        _ if class == ResourceClass::Strategic => quarry_strategic.unwrap_or(1),
-                        _ => i32::from(
-                            unique
-                                && quarry_strategic.is_none()
-                                && class != ResourceClass::Artifact,
-                        ),
+                    else {
+                        continue;
                     };
-                }
+                    (id, b.terrain(n))
+                } else {
+                    if !p.discovered.contains(n.index()) {
+                        continue;
+                    }
+                    let memory = &p.remembered[n.index()];
+                    if !memory.resource.is_some() {
+                        continue;
+                    }
+                    (memory.resource, memory.terrain)
+                };
+                let class = rules.resource(id).class;
+                bonus += match role {
+                    Harbor => i32::from(terrain.is_water() && class != ResourceClass::Artifact),
+                    _ if class == ResourceClass::Strategic => quarry_strategic.unwrap_or(1),
+                    _ => i32::from(
+                        unique && quarry_strategic.is_none() && class != ResourceClass::Artifact,
+                    ),
+                };
             }
             _ => {}
         }

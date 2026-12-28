@@ -6,6 +6,8 @@ use c6_core::CityId;
 use c6_rules::GovernorPromotion::Connoisseur;
 use c6_state::income::TICK;
 
+mod universities;
+
 fn staff(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
     w.edit_city(city, |c| c.population = sites.len() as u16);
     assign(w, city, sites);
@@ -250,7 +252,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             );
         }
         if t == 97 {
-            bishop(pair, w.state(), capital, second);
+            universities::compare(pair, &mut w, &cities);
             break;
         }
         if t >= 77 {
@@ -456,7 +458,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(
                     &mut w,
                     capital,
-                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3597],
+                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3176],
                 );
             }
             88 => {
@@ -477,7 +479,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assign(
                     &mut w,
                     capital,
-                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3597],
+                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3176],
                 );
             }
             89 => {
@@ -488,7 +490,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assign(
                     &mut w,
                     capital,
-                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3176],
                 );
                 let rt = SimRuntime::rebuild(w.state());
                 economy::complete_item(
@@ -533,7 +535,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assign(
                     &mut w,
                     capital,
-                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3176],
                 );
             }
             91 => {
@@ -543,8 +545,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 w.player_mut(A).unwrap().insert_civic(i.c_civil_service);
                 let science = minor(&mut w, CityState::Bologna);
                 w.add_envoys(A, science, 1);
-                assert_eq!(pair["end"]["plots"][3597]["im"], "IMPROVEMENT_MINE");
-                w.set_improvement(PlotId::new(3597), i.mine);
+                assert_eq!(pair["end"]["plots"][3176]["im"], "IMPROVEMENT_MINE");
+                w.set_improvement(PlotId::new(3176), i.mine);
             }
             92 => {
                 progression::grant_technology(r, &mut w, A, i.shipbuilding);
@@ -562,7 +564,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assign(
                     &mut w,
                     capital,
-                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3176],
                 );
             }
             95 => {
@@ -683,35 +685,5 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
             end.total() - start.total(),
             (num(&after["score"]) - num(&before["score"])) as i32
         );
-    }
-}
-
-// Freeze the other yields and amenities after the fifth founding.
-// The Harbor is the only further specialty completion in 3338 in this interval.
-fn bishop(pair: &Value, s: &GameState, capital: CityId, second: CityId) {
-    let (r, i) = stock_rules();
-    let mut s = s.clone();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    let city = &pair["cities"][1];
-    let reports = report(pair, city);
-    assert_eq!(
-        pair["graphs"]["TOTALDISTRICTSBUILT"][8],
-        serde_json::json!([118, 1.0])
-    );
-    for t in 98..=121usize {
-        w.set_turn(t as u32);
-        let mut batch = crate::modifiers::YieldBatch::new(r, w.state());
-        let faith = economy::opening_yields(&mut batch, second).income.faith;
-        assert_eq!(reports["Faith"][t.to_string()], faith / 256, "T{t}");
-        let total = faith + economy::opening_yields(&mut batch, capital).income.faith;
-        assert_eq!(
-            pair["graphs"]["FAITHPERTURN"][t - 1][1].as_f64().unwrap() * 256.,
-            total as f64,
-            "T{t}"
-        );
-        if t == 118 {
-            districts::complete(&mut w, second, city, i.harbor, 3172);
-        }
     }
 }

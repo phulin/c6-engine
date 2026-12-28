@@ -650,3 +650,85 @@ fn sky_and_stars_doubles_air_strike_experience_before_the_cap() {
     assert!(base > 0);
     assert_eq!(strike(Age::Golden), (2 * base).min(10));
 }
+
+#[test]
+fn harbor_free_inquiry_waits_for_the_first_resource_survey() {
+    let (r, ids) = stock_rules();
+    let fish = ids.fish;
+    let shore = plot(6);
+    let sea = plot(7);
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 4);
+        found(w, B, 18);
+        dedicate(w, Age::Golden, &[FreeInquiry]);
+        w.set_terrain(shore, Terrain::Coast, false);
+        w.claim_plot_for_city(city, shore);
+        complete(
+            w,
+            city,
+            ProductionItem::District {
+                kind: ids.harbor,
+                plot: shore,
+            },
+        );
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    // Isolate the interval before the first survey of the adjacent hex.
+    s.world_mut(&mut log).update_player_sight(A, |p, _, _| {
+        p.visible.remove(sea.index());
+        p.discovered.remove(sea.index());
+        p.remembered[sea.index()] = Default::default();
+    });
+    let check = |s: &GameState, amount, surveyed| {
+        let bytes = serde_json::to_vec(s).unwrap();
+        let restored: GameState = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(s, &restored);
+        let rt = SimRuntime::rebuild(&restored);
+        let view = PlayerView::new(r, ids, &restored, &rt, A).unwrap();
+        assert_eq!(view.remembered_plot(sea).is_some(), surveyed);
+        let m = restored.players().get(A).unwrap().remembered[sea.index()];
+        if surveyed {
+            assert_eq!(
+                m.resource,
+                if amount == 100 {
+                    fish
+                } else {
+                    c6_core::ResourceKind::NONE
+                }
+            );
+        } else {
+            assert_eq!(m.owner_slot, c6_state::RememberedPlot::NONE_OWNER);
+            assert_eq!(m.resource, c6_core::ResourceKind::NONE);
+            assert_eq!(m.improvement, c6_core::ImprovementKind::NONE);
+            assert_eq!(m.district_kind, c6_core::DistrictKind::NONE);
+            assert_eq!(m.wonder, c6_core::WonderKind::NONE);
+        }
+        assert_eq!(
+            view.district_site_yields(ids.harbor, shore).unwrap().gold,
+            amount
+        );
+        let district = restored.board().district(shore).unwrap();
+        let output = economy::district_output(r, &restored, district).unwrap();
+        assert_eq!((output.gold, output.science), (amount, amount));
+    };
+    check(&s, 0, false);
+    s.world_mut(&mut log)
+        .set_terrain(sea, Terrain::Coast, false);
+    check(&s, 0, false);
+    s.world_mut(&mut log).set_resource(sea, fish);
+    check(&s, 0, false);
+    let mut rt = SimRuntime::rebuild(&s);
+    c6_sim::visibility::refresh_all(r, &mut s.world_mut(&mut log), &mut rt);
+    check(&s, 100, true);
+    let mut w = s.world_mut(&mut log);
+    w.update_player_sight(A, |p, _, _| {
+        p.visible.remove(sea.index());
+    });
+    w.set_terrain(sea, Terrain::Grassland, false);
+    check(&s, 100, true);
+    // Resource removal updates the surveyed resource layer even in fog.
+    s.world_mut(&mut log)
+        .set_resource(sea, c6_core::ResourceKind::NONE);
+    check(&s, 0, true);
+}

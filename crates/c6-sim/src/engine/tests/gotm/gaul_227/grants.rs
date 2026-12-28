@@ -5,7 +5,7 @@ use crate::progression::great_people as gp;
 use c6_core::{CityId, MovementPoints};
 use c6_rules::great_people::individuals;
 
-fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitId {
+pub(super) fn recruit(w: &mut WorldMut<'_>, pair: &Value, index: usize) -> UnitId {
     let r = stock_rules().0;
     let row = &pair["awards"][index];
     let turn = num(&row[0]);
@@ -45,7 +45,14 @@ fn found(w: &mut WorldMut<'_>, record: &Value) -> CityId {
     )
 }
 
-fn activate(w: &mut WorldMut<'_>, unit: UnitId, pair: &Value, index: usize, site: u32, turn: u32) {
+pub(super) fn activate(
+    w: &mut WorldMut<'_>,
+    unit: UnitId,
+    pair: &Value,
+    index: usize,
+    site: u32,
+    turn: u32,
+) {
     let (r, i) = stock_rules();
     let record = &pair["cities"][index];
     let city = w
