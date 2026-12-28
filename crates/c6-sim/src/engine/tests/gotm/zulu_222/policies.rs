@@ -134,6 +134,13 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         assert_eq!(row["turn"], turn);
         assert_eq!(row["extra"][0][1], saved["used"][key]);
         w.set_turn(turn);
+        w.set_world_era(
+            [
+                c6_rules::Era::Classical,
+                c6_rules::Era::Medieval,
+                c6_rules::Era::Modern,
+            ][usize::from(tier - 1)],
+        );
         let mut p = w.player_mut(actor).unwrap();
         let score = p.ages.era_score;
         p.insert_civic(gov.prereq_civic.unwrap());
@@ -143,6 +150,17 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         let p = w.state().players().get(actor).unwrap();
         assert_eq!(p.ages.era_score - score, num(&row["score"]));
         assert_eq!(p.last_governments[usize::from(tier - 1)], gov.kind);
+        for (key, required) in [("castles", 2), ("computers", 3)] {
+            let t = r.techs.iter().find(|t| t.key == key).unwrap().kind;
+            assert_eq!(p.tech_boosts.contains(t.index()), tier >= required);
+            assert_eq!(data["eurekas"][key]["boosted"], 1);
+            if tier == required && data["eurekas"][key]["known"] == 0 {
+                assert_eq!(
+                    p.tech_progress_precise(t.index()),
+                    i64::from(num(&data["eurekas"][key]["progress_q8"])) * c6_state::income::TICK
+                );
+            }
+        }
     };
     adopt(&mut w, 1, 50);
     adopt(&mut w, 2, 121);

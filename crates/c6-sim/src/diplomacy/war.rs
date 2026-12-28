@@ -172,6 +172,20 @@ fn begin(
     if let Some((sender, before)) = influence {
         before.resolve(rules, w, sender);
     }
+    // Both direct and inherited declarations dispatch OnWarDeclared.
+    // Defensive Tactics checks only the initiator's status. Suzerain wars
+    // qualify for Nationalism even though they award no casus belli moment.
+    if let Some(boost) = &rules.boosts {
+        if w.state().players().get(a).unwrap().kind == PlayerKind::Major {
+            progression::boost_civic(rules, w, b, boost.receive_war);
+        }
+        if !matches!(
+            cause,
+            WarCause::Surprise | WarCause::Formal | WarCause::DefensivePact | WarCause::Emergency
+        ) {
+            progression::boost_civic(rules, w, a, boost.casus_belli);
+        }
+    }
     if !matches!(
         cause,
         WarCause::Emergency
@@ -288,7 +302,6 @@ fn individual(
     let minor = w.state().players().get(b).unwrap().kind == PlayerKind::CityState;
     begin(rules, w, a, b, cause, events);
     if matches!(cause, WarCause::DefensivePact | WarCause::Emergency) {
-        progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
         return;
     }
     if !matches!(cause, WarCause::Surprise | WarCause::Formal) {
@@ -301,10 +314,8 @@ fn individual(
                 .set_territorial_war_turn(Some(turn)),
             _ => {}
         }
-        progression::boost_civic(rules, w, a, ids.c_nationalism);
     }
     if !minor {
-        progression::boost_civic(rules, w, b, ids.c_defensive_tactics);
         // A pact does not invoke a second pact. Forced contact is allowed
         // here, but friendship and the ten-turn peace treaty still apply.
         for i in 0..w.state().players().slot_count() {

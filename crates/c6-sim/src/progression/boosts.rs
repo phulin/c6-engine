@@ -109,12 +109,10 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
         let Some(p) = s.players().get(owner) else {
             continue;
         };
-        if p.kind != PlayerKind::Major {
-            continue;
-        }
-        if s.players()
-            .get(other)
-            .is_some_and(|p| p.kind == PlayerKind::Major)
+        if p.kind == PlayerKind::Major
+            && s.players()
+                .get(other)
+                .is_some_and(|p| p.kind == PlayerKind::Major)
         {
             let bonus = crate::modifiers::sum_i32(
                 r,
@@ -132,11 +130,15 @@ pub(crate) fn met(r: &CompiledRules, w: &mut WorldMut<'_>, a: PlayerId, b: Playe
                 boost_tech(r, w, owner, def.writing);
             }
         }
+        // GetNumMinorsMet counts other ever-alive minors for both parties,
+        // including a city-state meeting a peer through a suzerain war.
         let Some(def) = &r.boosts else { continue };
         let s = w.state();
         if s.players()
             .iter()
-            .filter(|(id, p)| p.kind == PlayerKind::CityState && s.diplomacy().has_met(owner, *id))
+            .filter(|(id, p)| {
+                *id != owner && p.kind == PlayerKind::CityState && s.diplomacy().has_met(owner, *id)
+            })
             .nth(2)
             .is_some()
         {

@@ -4,6 +4,7 @@ mod artemis;
 mod barbarian_eras;
 mod controls;
 mod formations;
+mod inspirations;
 mod policies;
 mod scores;
 use crate::progression::great_people as gp;
