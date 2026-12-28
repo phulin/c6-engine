@@ -1,0 +1,237 @@
+//! Imported world samples and local payments use different clocks.
+use super::*;
+use c6_core::{RouteTier, Yields};
+use c6_rules::disasters::{Severity, Source};
+use c6_state::{
+    WorldMut,
+    climate::{Consumption, Deforestation, Fuel, MapSize},
+    disasters::Occurrence,
+};
+
+const A: PlayerId = PlayerId::new(0);
+
+pub(super) fn sample(d: &Value, w: &mut WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    let saved = &d["climate"];
+    let initial = d["start"]["plots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| {
+            matches!(
+                p["f"].as_str(),
+                Some("FEATURE_JUNGLE" | "FEATURE_MARSH" | "FEATURE_FOREST")
+            )
+        })
+        .count() as i32;
+    assert_eq!(initial, saved["initial"]);
+    // The category establishes an interval. Its lower bound suffices
+    // for this sample, without assuming the number of prior chops.
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Barbarian,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    w.edit_climate(|c| {
+        // Replace the earlier power-control dispatch with the imported
+        // pre-activation ledger, otherwise its fuel would be paid twice.
+        c.accounts.clear();
+        c.map_size = Some(MapSize::Standard);
+        c.initial_removable = Some(initial);
+        c.first_consumption = Some(num(&saved["first"]));
+        c.removed_features = initial * 40 / 100;
+        c.deforestation_points = num(&saved["points"]) as i32 - 5;
+        for row in saved["fuels"].as_array().unwrap() {
+            let actor = PlayerId::new(num(&row[0]));
+            let account = c.account_mut(actor);
+            account.current = num(&saved["previous"][actor.index()]) as i32;
+            let resource = if row[1] == "coal" { ids.coal } else { ids.oil };
+            let prior = |n: usize| (num(&row[n]) - num(&row[n + 1])) as i32;
+            account.fuels.push(Fuel {
+                resource,
+                total: Consumption {
+                    weighted_q8: prior(2),
+                    raw_q8: prior(4),
+                },
+                turn: Consumption::default(),
+            });
+        }
+    });
+    w.resume_xp2_climate();
+    crate::climate::warming(r, w);
+    let c = w.state().climate();
+    for seat in 0..8 {
+        let a = c.account(PlayerId::new(seat)).unwrap();
+        assert_eq!(a.current, saved["current"][seat as usize]);
+        assert_eq!(a.previous, saved["previous"][seat as usize]);
+    }
+    assert_eq!(c.average_change, saved["average"]);
+    assert_eq!(c.worst_change, saved["worst"]);
+    assert_eq!(c.favor_change(A), -4);
+    assert_eq!(c.deforestation, Some(Deforestation::Extreme));
+    assert_eq!(c.modifier_percent, saved["modifier"]);
+    assert_eq!(c.next_ice_loss_turns.unwrap(), saved["ice"]);
+    assert_eq!(c.next_sea_rise_turns.unwrap(), saved["sea"]);
+    assert_eq!(c.total_co2(r, w.state().game_speed()), 1476);
+    for i in 0..2 {
+        assert_eq!(
+            d["turns"][202 - i]["stats"]["CO2"],
+            saved[["current", "previous"][i]][0]
+        );
+    }
+}
+
+pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    let stock = |s: &GameState, k| s.players().get(A).unwrap().strategic_amount(k);
+    let footprint = |s: &GameState| {
+        s.climate()
+            .account(A)
+            .unwrap()
+            .co2(r, s.game_speed(), false)
+    };
+    assert_eq!(footprint(w.state()), 348);
+    let coal = stock(w.state(), ids.coal);
+    // The surviving engineers with no moves are candidate sites. Restore
+    // the same three rail payments without inferring a construction order.
+    w.player_mut(A).unwrap().strategic_stock_mut()[ids.iron.index()] = 3;
+    for row in d["treasury"]["engineers"].as_array().unwrap() {
+        let plot = PlotId::new(num(&row[0]));
+        let (id, _) = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.kind == ids.military_engineer && u.plot == plot)
+            .unwrap();
+        assert_eq!(w.state().board().route_tier(plot), RouteTier::Railroad);
+        assert!(economy::routes::prepare(r, ids, w.state(), A, id).is_none());
+        if row[1] != 0 {
+            continue;
+        }
+        w.set_route(plot, RouteTier::None);
+        let route = economy::routes::prepare(r, ids, w.state(), A, id).unwrap();
+        route.apply(r, ids, w, A);
+        let unit = w.state().units().get(id).unwrap();
+        assert!(unit.movement.is_zero());
+        assert_eq!(unit.charges, row[2]);
+        assert_eq!(w.state().board().route_tier(plot), RouteTier::Railroad);
+    }
+    assert_eq!(stock(w.state(), ids.coal), coal - 3);
+    assert_eq!(stock(w.state(), ids.iron), 0);
+    let c = w.state().climate();
+    assert_eq!(c.power_emissions, 2 * r.resource(ids.coal).co2_per_resource);
+    assert_eq!(c.unit_emissions, r.resource(ids.oil).co2_per_resource / 2);
+    assert_eq!(c.route_emissions, d["climate"]["usage"][2]);
+    let a = c.account(A).unwrap();
+    for row in d["climate"]["fuels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r[0] == 0)
+    {
+        let k = if row[1] == "coal" { ids.coal } else { ids.oil };
+        let f = a.fuels.iter().find(|f| f.resource == k).unwrap();
+        assert_eq!(f.total.weighted_q8, row[2]);
+        assert_eq!(f.turn.weighted_q8, row[3]);
+        assert_eq!(f.total.raw_q8, row[4]);
+        assert_eq!(f.turn.raw_q8, row[5]);
+    }
+    assert_eq!(footprint(w.state()), 358);
+    assert_eq!(a.current, 339);
+    assert_eq!(a.co2(r, w.state().game_speed(), true), 16);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with climate records"]
+fn gotm_228_jungle_fire() {
+    let (d, mut s) = restored();
+    let (r, _) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let climate = &d["climate"];
+    let rows = climate["fires"].as_array().unwrap();
+    let source = Source::RainforestFire;
+    let plot = |i: usize| PlotId::new(num(&rows[i]["plot"]));
+    let q = plot(5);
+    let city = w.state().board().city_owner(q).unwrap();
+    let report = report(&d, &d["cities"][1]);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().plot.index(),
+        num(&d["cities"][1]["plot"]) as usize
+    );
+    assert_eq!(d["start"]["plots"][q.index()]["f"], "FEATURE_JUNGLE");
+    w.set_feature(q, Feature::Rainforest);
+    w.edit_city(city, |c| {
+        c.population = num(&report["Population"]["202"]) as u16
+    });
+    let event = |row: &Value| {
+        let mut e = Occurrence::new(
+            num(&row["turn"]),
+            source,
+            Severity::Major,
+            PlotId::new(num(&row["plot"])),
+        );
+        e.spread = row["spread"].as_bool().unwrap();
+        e.end_turn = num(&row["end"]);
+        e.population_lost = num(&row["pop"]);
+        e.tiles_damaged = num(&row["tiles"]);
+        e.units_lost = num(&row["units"]);
+        e.fertility_added = num(&row["gains"]) as i32;
+        e
+    };
+    w.edit_climate(|c| {
+        c.disasters.history.extend(rows[..5].iter().map(event));
+        let usage = |i: usize| num(&climate["usage"][i]) as i32;
+        c.power_emissions = usage(0);
+        c.project_emissions = usage(1);
+        c.route_emissions = usage(2);
+        c.unit_emissions = usage(3);
+    });
+    // Use the recorded spread, without choosing a seed for the missing roll.
+    let mut events = Vec::new();
+    crate::disasters::spread_fire(r, &mut w, source, plot(4), &mut events);
+    let c = w.state().climate();
+    assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
+    assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
+    assert_eq!(
+        w.state().cities().get(city).unwrap().population,
+        report["Population"]["203"]
+    );
+    assert_eq!(w.state().board().feature(q), Feature::BurningRainforest);
+    w.resume_xp2_climate();
+    let c = w.state().climate();
+    assert_eq!(c.disasters.active_fires, [4, 5]);
+    assert_eq!(
+        [
+            c.power_emissions,
+            c.project_emissions,
+            c.route_emissions,
+            c.unit_emissions
+        ],
+        [0; 4]
+    );
+    for turn in 204..=212 {
+        w.set_turn(turn);
+        crate::disasters::resume_fires(r, &mut w, &mut events);
+        for i in [4, 5] {
+            let age = turn - num(&rows[i]["turn"]);
+            let feature = match age {
+                0 | 1 => Feature::BurningRainforest,
+                2..6 => Feature::BurntRainforest,
+                _ => Feature::Rainforest,
+            };
+            assert_eq!(w.state().board().feature(plot(i)), feature);
+            assert_eq!(
+                w.state().climate().disasters.fertility(plot(i)),
+                Yields::whole(i32::from(age >= 2), i32::from(age >= 6), 0, 0, 0, 0)
+            );
+        }
+    }
+    assert!(w.state().climate().disasters.active_fires.is_empty());
+}

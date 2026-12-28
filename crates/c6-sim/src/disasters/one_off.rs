@@ -87,7 +87,7 @@ fn initiate(
     }
 }
 
-pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let s = w.state();
     let d = &s.climate().disasters;
     if d.active_fires.is_empty() {
@@ -146,9 +146,8 @@ fn effects(
             && !matches!(b.feature(p), Feature::Volcano | Feature::GeothermalFissure)
         {
             w.set_feature(p, feature);
-            if gain != c6_core::Yields::ZERO {
-                w.add_fertility(p, gain);
-            }
+            // Feature::Manager allocates even the zero-Food ignition row.
+            w.add_fertility(p, gain);
             record.fertility_added += 1;
         }
     }
@@ -178,36 +177,45 @@ fn effects(
         w.place_meteor(p);
         record.fertility_added += 1;
     } else if matches!(age, 1 | 2) && roll(w, 100) < 50 {
-        // One roll for the whole ring. Reinforced Materials stops entry into
-        // a neighboring city plot, without suppressing a direct ignition.
-        let ring: Vec<_> = w
-            .state()
-            .board()
-            .geometry()
-            .neighborhood(p, 1)
-            .skip(1)
-            .filter(|&q| valid(w.state(), source, q))
-            .collect();
-        for q in ring {
-            let s = w.state();
-            if s.board()
-                .city_owner(q)
-                .and_then(|id| s.cities().get(id))
-                .is_some_and(|c| {
-                    s.players().get(c.owner).is_some_and(|player| {
-                        player
-                            .has_established_promotion(c.id, GovernorPromotion::ReinforcedMaterials)
-                    })
-                })
-            {
-                continue;
-            }
-            if valid(s, source, q) {
-                initiate(r, w, source, q, true, events);
-            }
-        }
+        spread_fire(r, w, source, p, events);
     }
     impact.report(w, record);
+}
+
+pub(crate) fn spread_fire(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    source: Source,
+    p: PlotId,
+    events: &mut Vec<GameEvent>,
+) {
+    // One roll for the whole ring. Reinforced Materials stops entry into
+    // a neighboring city plot, without suppressing a direct ignition.
+    let ring: Vec<_> = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(p, 1)
+        .skip(1)
+        .filter(|&q| valid(w.state(), source, q))
+        .collect();
+    for q in ring {
+        let s = w.state();
+        if s.board()
+            .city_owner(q)
+            .and_then(|id| s.cities().get(id))
+            .is_some_and(|c| {
+                s.players().get(c.owner).is_some_and(|player| {
+                    player.has_established_promotion(c.id, GovernorPromotion::ReinforcedMaterials)
+                })
+            })
+        {
+            continue;
+        }
+        if valid(s, source, q) {
+            initiate(r, w, source, q, true, events);
+        }
+    }
 }
 
 #[cfg(test)]

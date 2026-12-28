@@ -421,6 +421,7 @@ def attach_treasury(save, core, pair):
     # v28 units with stock maintenance. The remaining builders, traders,
     # Great People and Rock Bands have zero base maintenance.
     units = account["units"] = []
+    engineers = account["engineers"] = []
     for name, offset in [
         ("line_infantry", 3841591), ("military_engineer", 3888052),
         ("courser", 3893790), ("cuirassier", 3963373), ("spearman", 3974961),
@@ -433,7 +434,11 @@ def attach_treasury(save, core, pair):
         formation, = save.Reader(core, offset + 45).read("i")
         require(version == 28 and kind == code("UNIT_" + name.upper()) and 0 <= formation <= 2,
                 "bad maintenance unit")
-        units.append([name, y * pair["end"]["width"] + x, formation])
+        plot = y * pair["end"]["width"] + x
+        units.append([name, plot, formation])
+        if name == "military_engineer":
+            moves, _, _, charges = save.Reader(core, offset + 69).read("4i")
+            engineers.append([plot, moves, charges])
 
     lowlands = []
     for i in range(54):
@@ -458,6 +463,51 @@ def attach_treasury(save, core, pair):
                              power=value(3804387), units=value(4046564))
 
 
+def attach_climate(save, core, pair, extra):
+    require = save.require
+    climate = pair["climate"] = {}
+    fuels = {code("RESOURCE_" + k.upper()): k for k in ["oil", "coal"]}
+    r = save.Reader(core, 31371655)
+    require(r.read("ii") == (28, 7), "unexpected climate component")
+    rows = climate["fuels"] = []
+    for _ in range(7):
+        version, seat, key, total, turn, raw, raw_turn = r.read("iiI4i")
+        require(version == 28 and seat < 8 and key in fuels, "unexpected fuel")
+        rows.append([seat, fuels[key], total, turn, raw, raw_turn])
+    require(r.count() == 4, "bad usage vector")
+    climate["usage"] = r.read("4i")
+    require(r.read("5i") == (0, -1, 0, 0, 0), "unexpected capture or flooding")
+    for key in ["initial", "first", "points", "modifier", "category", "ice", "sea"]:
+        climate[key], = r.read("i")
+    require(climate.pop("category") & 0xffffffff == code("DEFORESTATION_EXTREME"),
+            "unexpected deforestation category")
+    require(r.read("BBi") == (0, 0, 0), "unexpected fertility loss")
+    for key in ["current", "previous"]:
+        require(r.count() == 64, "bad footprint count")
+        climate[key] = r.read("64i")[:8]
+    climate["worst"], climate["average"] = r.read("ii")
+
+    # Join v28 OneOff instances to v4 historical damage and spread flags.
+    fires = climate["fires"] = []
+    key = code("RANDOM_EVENT_JUNGLE_FIRE")
+    one = save.Reader(core, 31377153)
+    for m in re.compile(re.escape(struct.pack("<iI", 4, key))).finditer(core, 31377498, 31386876):
+        history = save.Reader(core, m.end())
+        require(history.read("iii") == (-1, -1, -1), "unexpected named feature")
+        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
+        name = history.string()
+        spread, = history.read("B")
+        require((current, direction, end) == (plot, -1, turn + 9)
+                and one.read("iIiii") == (28, key, 1, turn, plot)
+                and one.string() == name and one.read("ii") == (1, plot),
+                "mismatched fire")
+        require(extra[plot] == ([1, 1] if end <= 203 else [0, 0]) + [0] * 4,
+                "unexpected saved fire fertility")
+        fires.append(dict(plot=plot, turn=turn, end=end, spread=bool(spread),
+                          tiles=tiles, pop=pop, units=units, gains=gains))
+    require(len(fires) == 6 and one.offset == 31377458, "bad Jungle Fire sequence")
+
+
 def attach(save, core, pair):
     attach_treasury(save, core, pair)
     attach_religions(save, core, pair)
@@ -474,7 +524,9 @@ def attach(save, core, pair):
     pair["base_influence"] = base // 256
     import fertility
     plots = pair["end"]["plots"]
-    pair["fertility"] = {q: y for q, y in fertility.read(save, core, plots).items()
+    extra = fertility.read(save, core, plots)
+    attach_climate(save, core, pair, extra)
+    pair["fertility"] = {q: y for q, y in extra.items()
                          if plots[q].get("o") == 0}
     save.require(save.Reader(core, 3797446).read("I") == (code("BELIEF_EARTH_GODDESS"),),
                  "unexpected pantheon")

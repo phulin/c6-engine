@@ -101,9 +101,15 @@ impl Disasters {
     }
 
     pub fn fertility(&self, plot: PlotId) -> Yields {
+        self.fertility_entry(plot).unwrap_or(Yields::ZERO)
+    }
+
+    /// Ignition registers a plot before the first positive yield.
+    pub fn fertility_entry(&self, plot: PlotId) -> Option<Yields> {
         self.fertility
             .binary_search_by_key(&plot, |e| e.0)
-            .map_or(Yields::ZERO, |i| self.fertility[i].1)
+            .ok()
+            .map(|i| self.fertility[i].1)
     }
     pub fn river(&self, id: u32) -> Option<&River> {
         self.rivers

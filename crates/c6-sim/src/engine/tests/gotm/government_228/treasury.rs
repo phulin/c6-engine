@@ -89,6 +89,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
         w.player_mut(actor).unwrap().strategic_stock_mut()[k.index()] =
             num(&saved[name]["stock"]) as i32;
     }
+    climate::sample(d, &mut w);
     let extraction = economy::stockpile::collect(r, &mut w, actor);
     economy::power::military_upkeep(r, &mut w, actor);
     economy::power::dispatch(r, &mut w, actor, Some(extraction));
@@ -101,6 +102,7 @@ pub(super) fn check(d: &Value, state: &GameState) {
             n("stock") + n("extracted") / 256 + n("free") - n("units") - n("power") / 256
         );
     }
+    climate::rail(d, &mut w);
 }
 
 #[test]

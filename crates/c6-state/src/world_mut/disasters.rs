@@ -3,6 +3,32 @@ use crate::disasters::{River, Volcano};
 use c6_rules::Feature;
 
 impl WorldMut<'_> {
+    /// Finish importing an XP2 climate archive after installing the game
+    /// turn, disaster history and player ledgers. Ordinary engine snapshots
+    /// preserve both the live registry and usage statistics verbatim.
+    pub fn resume_xp2_climate(&mut self) {
+        use c6_rules::disasters::Source::{ForestFire, RainforestFire};
+        let next = self.state.turn.saturating_add(1);
+        self.edit_climate(|c| {
+            // ClimateData::InitializeLists uses the upcoming turn, not
+            // the saved turn. Failed location searches have no OneOff.
+            let d = &mut c.disasters;
+            d.active_fires.clear();
+            for (i, event) in d.history.iter().enumerate() {
+                if matches!(event.source, ForestFire | RainforestFire)
+                    && event.plot.is_some()
+                    && event.end_turn > next
+                {
+                    d.active_fires.push(i);
+                }
+            }
+            c.power_emissions = 0;
+            c.project_emissions = 0;
+            c.route_emissions = 0;
+            c.unit_emissions = 0;
+        });
+    }
+
     /// The game clock advances before random events. Hold radiation at its
     /// current strength until the fallout manager runs later in this round.
     pub fn begin_world_turn(&mut self) {

@@ -118,3 +118,45 @@ fn rainforest_fire_spreads_by_ring_then_regrows_once_even_at_maximum_warming() {
         }
     }
 }
+
+#[test]
+fn xp2_climate_resume_uses_next_turn_and_preserves_player_fuel() {
+    let (r, _) = stock_rules();
+    let mut state = board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = c6_core::PlayerId::new(0);
+    w.set_turn(20);
+    w.edit_climate(|c| {
+        c.route_emissions = 3280;
+        c.project_emissions = 768;
+        let a = c.account_mut(actor);
+        a.current = 32;
+        a.previous = 19;
+        a.captured = 1000;
+        for (turn, plot) in [(12, 10), (13, 11), (14, 12)] {
+            let mut e =
+                Occurrence::new(turn, Source::ForestFire, Severity::Major, PlotId::new(plot));
+            e.end_turn = turn + 9;
+            c.disasters.history.push(e);
+        }
+        c.disasters.active_fires = vec![0, 1, 2];
+    });
+    w.set_feature(PlotId::new(12), Feature::Woods);
+    let prior = w.state().climate().accounts.clone();
+    let rng = *w.gameplay_rng();
+    w.resume_xp2_climate();
+    assert_eq!(w.state().climate().disasters.active_fires, [1, 2]);
+    assert_eq!(w.state().climate().accounts, prior);
+    assert_eq!(*w.gameplay_rng(), rng);
+    assert_eq!(w.state().climate().project_emissions, 0);
+    assert_eq!(w.state().climate().route_emissions, 0);
+    assert_eq!(
+        w.state()
+            .climate()
+            .account(actor)
+            .unwrap()
+            .co2(r, w.state().game_speed(), false),
+        -1
+    );
+}

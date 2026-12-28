@@ -3,6 +3,8 @@ mod accidents;
 mod damage;
 mod events;
 mod one_off;
+#[cfg(test)]
+pub(crate) use one_off::{resume as resume_fires, spread_fire};
 mod weather;
 use crate::economy::queue::prioritize_repair;
 use c6_core::{DistrictId, PlotId};
