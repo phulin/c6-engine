@@ -93,6 +93,13 @@ pub fn apply_found_city(
     plot: PlotId,
     name: String,
 ) -> CityId {
+    // FoundCity::Start clears the feature before Cities::Create assigns
+    // ownership. The removal observer samples the plot owner immediately.
+    let feature = world.state().board().feature(plot);
+    let removable = rules.feature_removal.iter().any(|&(f, _)| f == feature);
+    if settler_id.is_some() && removable {
+        world.set_feature(plot, c6_rules::Feature::None);
+    }
     let colonization =
         crate::progression::religion::benefits::colonial_religion(rules, world.state(), actor);
 
@@ -195,10 +202,8 @@ pub fn apply_found_city(
         world.transfer_territory(city_id, plot);
         economy::reassign_citizens(rules, world, old);
     }
-    // Center placement clears removable features without harvest income
-    // or a technology requirement. Visible artifacts clear on completion.
-    let feature = world.state().board().feature(plot);
-    if rules.feature_removal.iter().any(|&(f, _)| f == feature) {
+    // Direct City::Placement without a founding unit clears after claim.
+    if settler_id.is_none() && removable {
         world.set_feature(plot, c6_rules::Feature::None);
     }
     if world.state().board().improvement(plot).is_some() {

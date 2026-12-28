@@ -117,18 +117,22 @@ impl Player {
             .filter_map(|&(id, _)| id.is_some().then_some(id))
     }
 
-    /// XP2's city ID omits the owner. Only compare across players for
-    /// mechanics that explicitly use GetID instead of GetComponentID.
-    pub fn city_with_same_local_id(&self, owner: &Player, city: CityId) -> Option<CityId> {
+    /// Local allocation serial and recycled slot, in XP2 city ID order.
+    pub fn local_city_id(&self, city: CityId) -> Option<(u16, usize)> {
         if city.is_none() {
             return None;
         }
-        let (slot, &(_, serial)) = owner
-            .instances
+        self.instances
             .cities
             .iter()
             .enumerate()
-            .find(|(_, (id, _))| *id == city)?;
+            .find_map(|(slot, &(id, serial))| (id == city).then_some((serial, slot)))
+    }
+
+    /// XP2's city ID omits the owner. Only compare across players for
+    /// mechanics that explicitly use GetID instead of GetComponentID.
+    pub fn city_with_same_local_id(&self, owner: &Player, city: CityId) -> Option<CityId> {
+        let (serial, slot) = owner.local_city_id(city)?;
         let &(candidate, other_serial) = self.instances.cities.get(slot)?;
         (candidate.is_some() && serial == other_serial).then_some(candidate)
     }

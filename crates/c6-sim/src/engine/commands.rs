@@ -183,6 +183,15 @@ pub enum GameEvent {
         steps: Vec<PlotId>,
         endpoint: PlotId,
     },
+    /// One report per protected city at the first flooding of an elevation.
+    /// Only the owner's first such report earns a historic moment.
+    CoastalFloodMitigated {
+        player: PlayerId,
+        city: CityId,
+        center: PlotId,
+        lowland: c6_state::climate::Lowland,
+        era_score: u32,
+    },
     ClimatePhaseChanged {
         phase: u8,
     },

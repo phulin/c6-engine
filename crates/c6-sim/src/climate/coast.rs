@@ -57,7 +57,17 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
     }
 }
 
+#[cfg(test)]
 pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
+    apply_with_events(r, w, phase, &mut Vec::new());
+}
+
+pub(super) fn apply_with_events(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    phase: u8,
+    events: &mut Vec<crate::GameEvent>,
+) {
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
     for i in 0..w.state().board().lowland_order().len() {
@@ -76,9 +86,11 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
             // OnCoastalFloodMitigated. Submersion is a separate operation.
             if phase == zone.flood_phase()
                 && let Some(city) = s.board().city_owner(p)
-                && !mitigated.contains(&city)
+                && let Some(c) = s.cities().get(city)
+                && let Some(owner) = s.players().get(c.owner)
+                && let Some(local) = owner.local_city_id(city)
             {
-                mitigated.push(city);
+                mitigated.push((local, c.owner, city, c.plot, zone));
             }
             continue;
         }
@@ -91,15 +103,26 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
             changed_terrain = true;
         }
     }
-    for city in mitigated {
-        if let Some(c) = w.state().cities().get(city) {
-            crate::progression::ages::record_with_rules(
-                r,
-                w,
-                c.owner,
-                crate::progression::ages::Moment::First(c6_state::MomentKey::CoastalFloodPrevented),
-            );
-        }
+    // FloodCoast dispatches its set after the damage pass. ComponentID
+    // compares the packed local city ID before the player ID, so map
+    // traversal order cannot decide which city earns the first moment.
+    mitigated.sort_unstable_by_key(|&(local, player, ..)| (local, player));
+    mitigated.dedup_by_key(|entry| entry.2);
+    for (_, player, city, center, lowland) in mitigated {
+        let before = w.state().players().get(player).unwrap().ages.era_score;
+        crate::progression::ages::record_with_rules(
+            r,
+            w,
+            player,
+            crate::progression::ages::Moment::First(c6_state::MomentKey::CoastalFloodPrevented),
+        );
+        events.push(crate::GameEvent::CoastalFloodMitigated {
+            player,
+            city,
+            center,
+            lowland,
+            era_score: w.state().players().get(player).unwrap().ages.era_score - before,
+        });
     }
     if changed_terrain {
         w.recompute_fresh_water();

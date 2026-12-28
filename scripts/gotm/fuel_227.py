@@ -36,9 +36,14 @@ def attach_fuel(core, save, pair):
 
     climate = save.Reader(core, 33309557)
     save.require(climate.read("ii") == (28, 13), "unexpected climate record")
+    pair["global_fuel"] = []
     for _ in range(13):
         version, seat, key, total, turn, raw, raw_turn = climate.read("iiI4i")
         save.require(version == 28 and key in keys, "unexpected climate fuel")
+        # Only Gaul has activated since the round boundary. Other seats
+        # still show their preceding activation in the per-turn fields.
+        pair["global_fuel"].append([seat, keys[key], total - turn if seat == 0 else total,
+                                    raw - raw_turn if seat == 0 else raw])
         if seat == 0:
             row = resources[keys[key]]
             save.require("total" not in row, "duplicate climate fuel")
@@ -47,3 +52,65 @@ def attach_fuel(core, save, pair):
                  "incomplete climate record")
     climate.read("4i")
     save.require(climate.count() == 0, "unexpected carbon capture")
+    level, phase, flooded, submerged = climate.read("4i")
+    save.require((level, phase, flooded, submerged) == (4, 3, 37, 0), "unexpected sea level")
+    pair["flooded"] = flooded
+    pair["climate_tail"] = climate.read("4i")
+    climate.read("3iBBi")
+    save.require(climate.count() == 64, "missing current footprints")
+    pair["current_footprints"] = climate.read("64i")[:pair["seat"]["players"]]
+    attach_coast(core, save, pair, phase)
+
+
+def attach_coast(core, save, pair, phase):
+    import re
+    import struct
+
+    board = pair["end"]
+    plots = board["plots"]
+    # Match the v6 plot vector against all terrain hashes before reading
+    # the trailing city IDs. Local IDs can coincide across owners.
+    terrain = {save.type_id(p["t"]) for p in plots}
+    marker = re.compile(b"|".join(re.escape(struct.pack("<I", t)) for t in terrain))
+    starts = [m.start() - 12 for m in marker.finditer(core, 2765768, 3096668)] + [3096668]
+    save.require(len(starts) == len(plots) + 1 and all(
+        struct.unpack_from("<I", core, a + 12)[0] == save.type_id(plot["t"])
+        for a, plot in zip(starts, plots)), "unexpected plot vector")
+    centers = {}
+    key = struct.pack("<I", save.type_id("DISTRICT_CITY_CENTER"))
+    for m in re.finditer(re.escape(key), core):
+        v, uid, x, y, city = struct.unpack_from("<5i", core, m.start() - 20)
+        if v != 15 or not (0 <= x < board["width"] and 0 <= y < board["height"]):
+            continue
+        q = x + y * board["width"]
+        if not plots[q].get("placed"):
+            continue
+        _, assigned, district, owner = struct.unpack_from("<iiib", core, starts[q + 1] - 17)
+        save.require((city, uid) == (assigned, district) and core[m.start() + 24] == 1,
+                     "unexpected center")
+        centers[owner, city] = q
+
+    rows = pair["lowlands"] = []
+    r = save.Reader(core, 3203987)
+    save.require(r.count() == 59, "unexpected lowland count")
+    for _ in range(59):
+        v, k, q, flooded, submerged, protected = r.read("iIi18xBBB")
+        meters, = [n for n in range(1, 4) if k == save.type_id(f"COASTAL_LOWLAND_{n}M")]
+        owner = plots[q].get("saved_owner", -1)
+        center = None
+        if owner >= 0:
+            assigned, city = struct.unpack_from("<ii", core, starts[q + 1] - 17)
+            save.require(assigned == city, "unexpected working city")
+            center = centers[owner, city]
+        save.require(v == 9 and not submerged and flooded + protected <= 1, "bad lowland")
+        save.require(not plots[q].get("placed") or center == q, "unexpected lowland district")
+        rows.append([q, meters, bool(flooded), bool(protected), owner, center])
+    save.require(len(set(row[0] for row in rows)) == len(rows), "duplicate lowland")
+    turns = pair["sea_events"] = []
+    for n in range(1, phase + 1):
+        marker = struct.pack("<iI", 4, save.type_id(f"RANDOM_EVENT_SEA_LEVEL_RISE{n}"))
+        match, = re.finditer(re.escape(marker), core)
+        args = struct.unpack_from("<12i", core, match.end())
+        save.require(args[:6] == (-1,) * 6 and args[6] == args[7]
+                     and args[8:] == (0,) * 4, "bad historical sea event")
+        turns.append(args[6])

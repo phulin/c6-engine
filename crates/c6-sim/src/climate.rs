@@ -198,7 +198,7 @@ pub(crate) fn advance_events(
     }
     if forced {
         let phase = phase + 1;
-        coast::apply(rules, world, phase);
+        coast::apply_with_events(rules, world, phase, events);
         world.edit_climate(|c| {
             c.phase = phase;
             c.disasters
