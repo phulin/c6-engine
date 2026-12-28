@@ -95,7 +95,26 @@ impl Start {
             Indonesia | Phoenicia => vec![(2, Flat(Coast))],
             Japan => vec![(3, Flat(Coast))],
             Kongo => vec![(2, Vegetation(Rainforest)), (2, Vegetation(Woods))],
-            Mali => {
+            Maya => {
+                let mut rows = vec![
+                    (1, Flat(Grassland)),
+                    (1, Flat(Plains)),
+                    (1, Hill(Grassland)),
+                    (1, Hill(Plains)),
+                ];
+                rows.extend(
+                    [
+                        "citrus", "coffee", "cocoa", "cotton", "dyes", "silk", "spices", "sugar",
+                        "tea", "tobacco", "wine", "incense", "olives",
+                    ]
+                    .map(|k| (2, resource(k))),
+                );
+                for shape in [Flat, Hill, Preference::Mountain] {
+                    rows.extend([Desert, Snow, Tundra].map(|t| (3, shape(t))));
+                }
+                rows
+            }
+            Mali | Nubia => {
                 let mut rows = vec![(1, Flat(Desert)), (1, Hill(Desert))];
                 rows.extend(
                     [
@@ -104,6 +123,9 @@ impl Start {
                     ]
                     .map(|k| (5, resource(k))),
                 );
+                if c == Nubia {
+                    rows.push((5, resource("uranium")));
+                }
                 rows
             }
             Mapuche => [Desert, Grassland, Plains, Tundra]

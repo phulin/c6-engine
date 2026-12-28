@@ -174,4 +174,5 @@ pub enum Predicate {
     CombatVsStrongerUnit,
     /// A building-indexed effect, without the owner's replacement lookup.
     HasExactBuilding(BuildingKind),
+    UnitNearCapital(u32),
 }

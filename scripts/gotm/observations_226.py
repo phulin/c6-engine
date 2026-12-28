@@ -20,7 +20,7 @@ def check_units(core, save):
                  "unexpected unit collection")
     roster = (Path(__file__).resolve().parents[2] / "crates/c6-rules/src/units.rs").read_text()
     units = re.findall(r'unit!\((\d+), "([a-z_0-9]+)"', roster)
-    missing = {100: "NUBIAN_PITATI", 133: "MAYAN_HULCHE", 135: "COMANDANTE_GENERAL",
+    missing = {135: "COMANDANTE_GENERAL",
                136: "COLOMBIAN_LLANERO", 137: "BYZANTINE_DROMON", 138: "BYZANTINE_TAGMA",
                141: "ETHIOPIAN_OROMO_CAVALRY"}
     save.require(set(range(144)) - {int(i) for i, _ in units} == set(missing),
@@ -65,6 +65,14 @@ def main():
 
     core, seat = save.game_core(args.finish)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
+    # Length-prefixed configuration values have a 1 marker before the string.
+    # Ignore pool enumerations and localization keys elsewhere in the header.
+    for path in filter(None, [args.start, args.finish]):
+        values = re.findall(rb"\x01\x00\x00\x00((?:CIVILIZATION|LEADER)_[A-Z_]+)\x00",
+                            path.read_bytes())
+        for civ, leader in [(b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
+                            (b"CIVILIZATION_NUBIA", b"LEADER_AMANITORE")]:
+            save.require(civ in values and leader in values, f"missing participant {leader}")
     if args.start:
         check_units(save.game_core(args.start)[0], save)
     check_units(core, save)
@@ -72,6 +80,12 @@ def main():
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        archers = [(m["serial"], m["turn"], m["seat"], m["extra"][0][1], m["score"])
+                   for m in ledger if m["kind"] == "MOMENT_UNIT_CREATED_FIRST_UNIQUE"
+                   and m["seat"] in (6, 7)]
+        save.require(archers == [(85, 22, 7, 100, 4), (112, 29, 6, 133, 4)],
+                     "unexpected archer moments")
+        print("Archer moments", archers)
         local = [m for m in ledger if m["seat"] == 0]
         unit_events = [(m["turn"], m["kind"], m["extra"][0][1]) for m in local
                        if m["kind"].startswith(("MOMENT_UNIT_CREATED_", "MOMENT_FORMATION_",

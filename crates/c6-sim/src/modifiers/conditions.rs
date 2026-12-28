@@ -5,6 +5,10 @@ pub fn predicate_matches(
     ctx: &EvalContext,
     pred: &Predicate,
 ) -> bool {
+    let subject_kind = || {
+        ctx.target_unit_kind
+            .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind))
+    };
     // Remembered trade quotes have a known partner but no live plot.
     let partner = || {
         ctx.plot
@@ -287,6 +291,17 @@ pub fn predicate_matches(
                     .take(needed)
                     .count()
                     == needed
+            }),
+        // PlotNearCapital evaluates the ability holder, even when firing at a distant plot.
+        Predicate::UnitNearCapital(range) => ctx
+            .unit
+            .and_then(|id| state.units().get(id))
+            .is_some_and(|u| {
+                state
+                    .players()
+                    .get(u.owner)
+                    .and_then(|p| state.cities().get(p.capital))
+                    .is_some_and(|c| state.board().geometry().distance(u.plot, c.plot) <= *range)
             }),
         Predicate::UnitOnHomeContinent => ctx
             .unit
@@ -864,23 +879,15 @@ pub fn predicate_matches(
         }),
         Predicate::Feature(f) => ctx.plot.is_some_and(|p| state.board().feature(p) == *f),
         Predicate::Hills => ctx.plot.is_some_and(|p| state.board().is_hills(p)),
-        Predicate::UnitDomain(dom) => {
-            let kind = ctx
-                .target_unit_kind
-                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
-            kind.is_some_and(|k| rules.unit(k).domain == *dom)
-        }
-        Predicate::AbilityTags(_) | Predicate::CavalryAbilityClass => ctx
-            .target_unit_kind
-            .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind))
-            .is_some_and(|k| match pred {
+        Predicate::UnitDomain(dom) => subject_kind().is_some_and(|k| rules.unit(k).domain == *dom),
+        Predicate::AbilityTags(_) | Predicate::CavalryAbilityClass => {
+            subject_kind().is_some_and(|k| match pred {
                 Predicate::AbilityTags(tags) => rules.unit(k).flags.ability_tags.matches(*tags),
                 _ => rules.unit(k).cavalry_ability_class(),
-            }),
+            })
+        }
         Predicate::UnitClass(cls) | Predicate::PromotionClass(cls) => {
-            let kind = ctx
-                .target_unit_kind
-                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
+            let kind = subject_kind();
             kind.is_some_and(|k| {
                 let unit = rules.unit(k);
                 if matches!(pred, Predicate::PromotionClass(_)) {
@@ -898,9 +905,7 @@ pub fn predicate_matches(
             })
         }
         Predicate::UnitEraAtMost(era) => {
-            let kind = ctx
-                .target_unit_kind
-                .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
+            let kind = subject_kind();
             kind.is_some_and(|k| crate::combat::unit_era(state, ctx.player, rules.unit(k)) <= *era)
         }
         // PlotUnitFlanked tests different owners, including neutral combatants.

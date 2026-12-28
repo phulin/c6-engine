@@ -306,6 +306,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(143, "portuguese_nau", "Nau", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 2, 55, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean, unique, free_promotion]);
     unit!(139, "gaul_gaesatae", "Gaesatae", Land, LandCombat, Melee, Start, 60, 2, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(140, "vietnamese_voi_chien", "Voi Chiến", Land, LandCombat, Ranged, Tech("machinery"), 200, 3, 3, 3, 35, 40, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
+    unit!(100, "nubian_pitati", "Pítati Archer", Land, LandCombat, Ranged, Tech("archery"), 70, 3, 2, 1, 17, 30, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
+    unit!(133, "mayan_hulche", "Hul’che", Land, LandCombat, Ranged, Tech("archery"), 60, 2, 2, 1, 15, 28, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
@@ -326,6 +328,14 @@ pub(crate) fn install(r: &mut Ruleset) {
         }
         if unit.key=="vietnamese_voi_chien" {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::MoveAfterAttack, crate::Predicate::Always));
+        }
+        if unit.key=="mayan_hulche" {
+            // XP2 OpponentIsWounded only inspects the defending unit for an attacking owner.
+            use crate::Predicate::{All, CombatAttacking, CombatVsWounded};
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate:All(vec![CombatAttacking, CombatVsWounded]),op:crate::ModifierOp::Add(5),
+            });
         }
         if unit.key=="zulu_impi" {
             for (channel, percent) in [
@@ -443,7 +453,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 137);
+        assert_eq!(r.units.len(), 139);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

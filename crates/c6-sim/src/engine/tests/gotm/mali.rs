@@ -402,6 +402,7 @@ fn gotm_226_settler_payment_sequence() {
     }
 }
 
+mod archers;
 mod republic;
 
 fn iron_and_luxury(

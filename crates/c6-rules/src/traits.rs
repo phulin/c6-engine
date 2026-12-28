@@ -136,6 +136,23 @@ pub(crate) fn populate(
             }
             abilities
         }
+        C::Nubia => vec![
+            city(
+                UnitProductionPercent,
+                TrainingClass {
+                    class: U::Ranged,
+                    first: Era::Ancient,
+                    last: Era::Information,
+                },
+                30,
+            ),
+            effect(
+                Unit,
+                ExperiencePercent,
+                AbilityTags(crate::AbilityTags::RANGED),
+                AddPercent(50),
+            ),
+        ],
         C::Vietnam => {
             use crate::Feature::{Marsh, Rainforest, Woods};
             def.specialty_features =
@@ -661,6 +678,13 @@ pub(crate) fn populate(
             combat(RecentTerritorialWar, 5),
             effect(Unit, MovementAllowance, RecentTerritorialWar, Add(2)),
         ],
+        Leader::LadySixSky => vec![combat(
+            All(vec![
+                AbilityTags(crate::AbilityTags::MILITARY),
+                UnitNearCapital(6),
+            ]),
+            5,
+        )],
         Leader::LadyTrieu => {
             use crate::AbilityTags as Tags;
             let eligible = AbilityTags(Tags::GENERAL.or(Tags::SUPPORT).or(Tags::LAND_CIVILIAN));
