@@ -72,11 +72,15 @@ fn initiate(
     if source != Source::MeteorShower {
         record.end_turn += 9;
     }
+    let location = p.is_some().then(|| w.state().disaster_location(p));
     if p.is_some() {
         effects(r, w, &mut record, events);
     }
     w.edit_climate(|c| {
         let d = &mut c.disasters;
+        if let Some(location) = location {
+            d.locations.push((d.history.len(), location));
+        }
         if p.is_some() && source != Source::MeteorShower {
             d.active_fires.push(d.history.len());
         }
@@ -87,7 +91,17 @@ fn initiate(
     }
 }
 
+#[cfg(test)]
 pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    resume_with_notices(r, w, events, &mut Default::default());
+}
+
+pub(super) fn resume_with_notices(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+    notices: &mut super::reports::Notices,
+) {
     let s = w.state();
     let d = &s.climate().disasters;
     if d.active_fires.is_empty() {
@@ -115,8 +129,21 @@ pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
             );
             record.spread = original.spread;
             record.end_turn = original.end_turn;
+            let from = events.len();
             effects(r, w, &mut record, events);
             events.push(GameEvent::Disaster(record));
+            notices.collect(w.state(), &events[from..]);
+        } else if age == 8 {
+            // Regrowth is reported two turns after its yield is applied.
+            notices.add(
+                w.state(),
+                Occurrence::new(
+                    original.turn,
+                    original.source,
+                    original.severity,
+                    original.plot,
+                ),
+            );
         }
     }
     if expired {

@@ -7,6 +7,7 @@ mod climate;
 pub mod combat;
 pub mod diplomacy;
 mod disasters;
+pub use disasters::{DisasterNotice, current_affected_cities};
 pub mod economy;
 pub mod engine;
 pub mod espionage;

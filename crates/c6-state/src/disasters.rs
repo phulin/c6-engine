@@ -9,6 +9,9 @@ pub struct Disasters {
     pub rivers: Vec<River>,
     pub volcanoes: Vec<Volcano>,
     pub history: Vec<Occurrence>,
+    /// Droughts, fires and meteor showers freeze a location at onset.
+    /// Keep the uncommon strings out of the Copy damage records.
+    pub locations: Vec<(usize, EventLocation)>,
     /// Registration order breaks ties in the shared random event draw.
     pub reactors: Vec<Reactor>,
     pub storms: Vec<Storm>,
@@ -98,7 +101,47 @@ pub struct Drought {
     pub plots: [PlotId; 7],
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EventLocation {
+    City(String),
+    Continent(u8),
+}
+
 impl crate::GameState {
+    /// Climate::GetDroughtName and GetOneOffName include minors and free
+    /// cities. Plot ownership gives no preference, even on a tie.
+    pub fn disaster_location(&self, plot: PlotId) -> EventLocation {
+        let b = self.board();
+        self.players()
+            .iter()
+            .filter(|(_, p)| p.alive)
+            .flat_map(|(_, p)| p.cities_in_slot_order())
+            .filter_map(|id| self.cities().get(id))
+            .min_by_key(|c| b.geometry().distance(plot, c.plot))
+            .map_or_else(
+                || EventLocation::Continent(b.continent(plot)),
+                |c| EventLocation::City(c.name.clone()),
+            )
+    }
+
+    /// All stock sources modeled here are untriggered. Spreads can precede
+    /// the regular event, including multiple ignitions on the same turn.
+    pub fn current_random_event(&self) -> Option<&Occurrence> {
+        self.climate()
+            .disasters
+            .events_for_turn(self.turn())
+            .find(|e| !e.spread)
+    }
+
+    /// The plot lookup includes spread and checks the origin, never a
+    /// storm's moving center or the footprint of an earlier event.
+    pub fn current_random_event_at(&self, plot: PlotId) -> Option<&Occurrence> {
+        self.climate()
+            .disasters
+            .events_for_turn(self.turn())
+            .find(|e| e.plot == plot)
+    }
+
     /// Multi-plot volcanic wonders share a single eruption history.
     pub fn volcano_at(&self, plot: PlotId) -> Option<&Volcano> {
         let b = self.board();
@@ -158,6 +201,17 @@ impl crate::GameState {
 }
 
 impl Disasters {
+    pub fn events_for_turn(&self, turn: u32) -> impl Iterator<Item = &Occurrence> {
+        self.history.iter().filter(move |e| e.turn == turn)
+    }
+
+    pub fn historical_location(&self, index: usize) -> Option<&EventLocation> {
+        self.locations
+            .binary_search_by_key(&index, |e| e.0)
+            .ok()
+            .map(|i| &self.locations[i].1)
+    }
+
     pub fn drought_at(&self, p: PlotId) -> bool {
         self.droughts
             .iter()

@@ -192,7 +192,15 @@ pub(crate) fn advance(
     events: &mut Vec<GameEvent>,
 ) {
     super::weather::resume(r, w, events);
-    super::one_off::resume(r, w, events);
+    let mut notices = super::reports::Notices::default();
+    super::one_off::resume_with_notices(r, w, events, &mut notices);
+    let from = events.len();
+    draw(r, w, forced, events);
+    notices.collect(w.state(), &events[from..]);
+    notices.send(w.state(), events);
+}
+
+fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
     let turns = expected_turns(w.state());
     activity(w, turns);
     let choices = candidates(r, w.state());
@@ -280,6 +288,43 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurren
     apply_at(r, w, choice.event, choice.site)
 }
 
+pub(super) fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
+    let ring = |center| {
+        b.geometry()
+            .neighbors_raw(center)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&n| {
+                b.natural_wonder(n).is_none()
+                    && (b.is_navigable_water(n) || b.is_passable_land(n))
+                    && matches!(
+                        b.feature(n),
+                        Feature::None
+                            | Feature::Woods
+                            | Feature::Rainforest
+                            | Feature::Marsh
+                            | Feature::VolcanicSoil
+                            | Feature::Lake
+                    )
+            })
+    };
+    let mut plots: Vec<_> = ring(p).collect();
+    let split = plots.len();
+    if let Some(k) = b.natural_wonder(p) {
+        for q in b
+            .geometry()
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&q| b.natural_wonder(q) == Some(k))
+        {
+            // Both rims affect shared neighbors independently.
+            plots.extend(ring(q));
+        }
+    }
+    (plots, split)
+}
+
 pub(crate) fn apply_at(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -295,39 +340,7 @@ pub(crate) fn apply_at(
         (plots[0], plots, 0)
     } else {
         let p = sites.volcanoes[site].plot;
-        let ring = |center| {
-            b.geometry()
-                .neighbors_raw(center)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .filter(|&n| {
-                    b.natural_wonder(n).is_none()
-                        && (b.is_navigable_water(n) || b.is_passable_land(n))
-                        && matches!(
-                            b.feature(n),
-                            Feature::None
-                                | Feature::Woods
-                                | Feature::Rainforest
-                                | Feature::Marsh
-                                | Feature::VolcanicSoil
-                                | Feature::Lake
-                        )
-                })
-        };
-        let mut plots: Vec<_> = ring(p).collect();
-        let split = plots.len();
-        if let Some(k) = b.natural_wonder(p) {
-            for q in b
-                .geometry()
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .filter(|&q| b.natural_wonder(q) == Some(k))
-            {
-                // Both rims affect shared neighbors independently.
-                plots.extend(ring(q));
-            }
-        }
+        let (plots, split) = eruption_plots(b, p);
         (p, plots, split)
     };
     let mut record = Occurrence::new(s.turn(), event.source, event.severity, plot);

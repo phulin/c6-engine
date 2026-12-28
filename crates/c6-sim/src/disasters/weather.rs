@@ -13,8 +13,9 @@ use c6_state::{
     GameState, WorldMut,
     disasters::{Drought, Occurrence, Storm},
 };
+pub(crate) use placement::footprint;
 #[cfg(test)]
-pub(crate) use placement::{footprint, wind_options};
+pub(crate) use placement::wind_options;
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
     let intensity = s.climate().disasters.intensity;
@@ -101,7 +102,9 @@ pub(crate) fn start_at(
             let mut area = w.state().board().geometry().neighborhood(center, 1);
             std::array::from_fn(|_| area.next().expect("drought requires a complete inner ring"))
         };
+        let location = w.state().disaster_location(center);
         w.edit_climate(|c| {
+            c.disasters.locations.push((history, location));
             c.disasters.droughts.push(Drought {
                 history,
                 active: true,

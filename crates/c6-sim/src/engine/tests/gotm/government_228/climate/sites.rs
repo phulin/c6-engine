@@ -114,6 +114,19 @@ fn gotm_228_senegal_and_volcano_weights() {
     w.restore_xp2_volcanoes(&registry).unwrap();
     w.set_turn(203);
     sample(&d, &mut w);
+    let spread = prior.last().unwrap();
+    assert_eq!(spread["kind"], "JUNGLE_FIRE");
+    assert_eq!(spread["turn"], 203);
+    assert_eq!(spread["spread"], true);
+    let fire = PlotId::new(num(&spread["plot"]));
+    w.edit_climate(|c| {
+        let mut e = Occurrence::new(203, Source::RainforestFire, Severity::Major, fire);
+        e.spread = true;
+        e.end_turn = num(&spread["end"]);
+        e.population_lost = num(&spread["pop"]);
+        e.fertility_added = num(&spread["gains"]) as i32;
+        c.disasters.history.push(e);
+    });
     // Counterfactual draws on the same pre-flood state. Deactivate the
     // first active cone, then ticket 357 selects the new first active cone.
     let mut alternative = w.state().clone();
@@ -161,6 +174,9 @@ fn gotm_228_senegal_and_volcano_weights() {
     );
     let ds = &climate.disasters;
     let e = ds.history.last().unwrap();
+    assert_eq!(w.state().current_random_event(), Some(e));
+    assert!(w.state().current_random_event_at(fire).unwrap().spread);
+    assert_eq!(crate::current_affected_cities(w.state()), [city]);
     assert_eq!(e.source, Source::River);
     assert_eq!(e.plot, farm);
     assert_eq!(e.tiles_damaged, last["tiles"]);

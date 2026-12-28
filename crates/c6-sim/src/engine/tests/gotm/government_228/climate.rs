@@ -157,7 +157,6 @@ pub(super) fn rail(d: &Value, w: &mut WorldMut<'_>) {
 #[ignore = "requires the prepared 228 pair with climate records"]
 fn gotm_228_jungle_fire() {
     let (d, mut s) = restored();
-    let (r, _) = stock_rules();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let climate = &d["climate"];
@@ -172,6 +171,30 @@ fn gotm_228_jungle_fire() {
         num(&d["cities"][1]["plot"]) as usize
     );
     assert_eq!(d["start"]["plots"][q.index()]["f"], "FEATURE_JUNGLE");
+    // The nearest city is a different player's city-state. The
+    // submission places Taruga at 2237, three steps from the new fire.
+    let (r, ids) = stock_rules();
+    assert_eq!(d["end"]["plots"][2237]["saved_owner"], 13);
+    let minor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::CityState,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    let taruga = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        minor,
+        UnitId::NONE,
+        PlotId::new(2237),
+        "LOC_CITY_NAME_TARUGA".into(),
+    );
     w.set_feature(q, Feature::Rainforest);
     w.edit_city(city, |c| {
         c.population = num(&report["Population"]["202"]) as u16
@@ -205,6 +228,17 @@ fn gotm_228_jungle_fire() {
     let c = w.state().climate();
     assert_eq!(&c.disasters.history[5..], &[event(&rows[5])]);
     assert_eq!(c.disasters.fertility_entry(q), Some(Yields::ZERO));
+    let name = c6_state::disasters::EventLocation::City(rows[5]["name"].as_str().unwrap().into());
+    assert_eq!(c.disasters.historical_location(5), Some(&name));
+    assert_eq!(w.state().current_random_event_at(q), Some(&event(&rows[5])));
+    assert!(w.state().current_random_event().is_none());
+    assert_eq!(w.state().board().city_owner(q), Some(city));
+    w.remove_city(taruga);
+    assert_ne!(w.state().disaster_location(q), name);
+    assert_eq!(
+        w.state().climate().disasters.historical_location(5),
+        Some(&name)
+    );
     assert_eq!(
         w.state().cities().get(city).unwrap().population,
         report["Population"]["203"]
@@ -368,4 +402,76 @@ fn gotm_228_first_jungle_fire_spread() {
         assert_eq!(e.fertility_added, row["gains"]);
     }
     assert_eq!(w.state().cities().get(city).unwrap().population, 1);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with climate records"]
+fn gotm_228_historical_drought_locations() {
+    use c6_state::disasters::EventLocation;
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // City v51 locations and names, independent of the drought vectors.
+    // Only these competing centers are supplied. Use the first observed
+    // population for majors and supply both city-states from the outset.
+    let mut centers = [
+        (0, 3298, "JERUSALEM"),
+        (0, 1736, "ANTIOCH"),
+        (2, 1247, "STOCKHOLM"),
+        (5, 3435, "MEDINA"),
+        (16, 1465, "KUMBI_SALEH"),
+        (20, 2230, "NEWCASTLE_UPON_TYNE"),
+        (92, 3541, "BIRUTA"),
+    ]
+    .into_iter()
+    .peekable();
+    let minor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::CityState,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    for (index, row) in d["climate"]["droughts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let turn = num(&row["turn"]);
+        w.set_turn(turn);
+        while let Some((since, plot, key)) = centers.next_if(|c| c.0 <= turn) {
+            crate::lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                if since == 0 { minor } else { A },
+                UnitId::NONE,
+                PlotId::new(plot),
+                format!("LOC_CITY_NAME_{key}"),
+            );
+        }
+        let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
+        crate::disasters::start_weather_at(
+            r,
+            &mut w,
+            event,
+            PlotId::new(num(&row["plot"])),
+            &mut vec![],
+        );
+        assert_eq!(
+            w.state().climate().disasters.historical_location(index),
+            Some(&EventLocation::City(row["name"].as_str().unwrap().into())),
+            "turn {turn}"
+        );
+        assert!(crate::current_affected_cities(w.state()).is_empty());
+    }
+    assert_eq!(w.state().climate().disasters.locations.len(), 12);
 }
