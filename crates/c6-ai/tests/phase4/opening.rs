@@ -117,7 +117,14 @@ fn opening_deity_grants_one_per_type_per_founding_after_reload_without_populatio
         .collect();
     assert_eq!(grants.len(), 2);
     assert_eq!((grants[0].kind, grants[1].kind), (ids.settler, ids.builder));
-    assert!(grants.iter().all(|u| u.plot == city.plot));
+    // The founder still occupies the center. The replacement Settler
+    // can share its origin, but then the Builder's search encounters
+    // both civilians and chooses a neighboring tile.
+    assert_eq!(grants[0].plot, city.plot);
+    assert_eq!(
+        state.board().geometry().distance(grants[1].plot, city.plot),
+        1
+    );
     let mut settler = grants[0].id;
     for (n, expected) in [(2, 2), (3, 2)] {
         let mut log = DeltaLog::new();

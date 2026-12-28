@@ -254,11 +254,6 @@ pub(crate) fn create_city(
     crate::progression::boosts::population(rules, world, city_id);
     world.report_city_population(city_id);
     victory::city_acquired(world);
-    // FoundCity::Start consumes the founder after the city exists. Release
-    // its civilian slot before resolving the new city's unit grants.
-    if let Some(id) = settler_id {
-        destroy_unit(rules, world, id);
-    }
     if new_continent
         && world
             .state()
@@ -299,6 +294,12 @@ pub(crate) fn create_city(
         crate::movement::borders::center(rules, world, plot);
     }
     crate::world::barbarians::deals::city_built(rules, world, actor);
+    // Cities::Create dispatches OnCityBuilt synchronously. City grants
+    // can share the founder's civilian slot until FoundCity::Start
+    // schedules its delayed destruction after creation and conversion.
+    if let Some(id) = settler_id {
+        destroy_unit(rules, world, id);
+    }
     city_id
 }
 
