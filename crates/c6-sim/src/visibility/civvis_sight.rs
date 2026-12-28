@@ -85,7 +85,7 @@ fn replay(frame: Frame) {
                 board,
                 origin,
                 def.sight.into(),
-                board.is_hills(origin),
+                super::rays::elevation(board.terrain(origin), board.is_hills(origin)),
                 false,
                 def,
                 |p| {

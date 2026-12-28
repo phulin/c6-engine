@@ -80,6 +80,16 @@ pub(super) fn level(board: &Board, p: PlotId) -> u8 {
         false,
     )
 }
+// XP2 uses the same stock terrain values for SightModifier (the
+// observer) and SightThroughModifier (the target and intervening plots).
+pub(super) fn elevation(terrain: Terrain, hills: bool) -> u8 {
+    if terrain == Terrain::Mountain {
+        2
+    } else {
+        hills as u8
+    }
+}
+
 pub(super) fn height(
     terrain: Terrain,
     hills: bool,
@@ -87,16 +97,12 @@ pub(super) fn height(
     site: Option<&c6_rules::natural::Landmark>,
     through: bool,
 ) -> u8 {
-    if terrain == Terrain::Mountain {
-        3
-    } else {
-        hills as u8
-            + if through {
-                0
-            } else {
-                site.map_or(feature.blocks_sight() as u8, |s| s.sight)
-            }
-    }
+    elevation(terrain, hills)
+        + if through {
+            0
+        } else {
+            site.map_or(feature.blocks_sight() as u8, |s| s.sight)
+        }
 }
 
 // XP2 compares the two perpendicular distances in map coordinates,
@@ -252,7 +258,7 @@ mod tests {
                 let p = PlotId::from_index(i);
                 for r in 3..=6 {
                     let mut actual = BitSet::new(b.plot_count());
-                    super::super::visit_sight(&b, p, r, false, |j, _| {
+                    super::super::visit_sight(&b, p, r, |j, _| {
                         actual.insert(j);
                     });
                     let mut expected = BitSet::new(b.plot_count());
@@ -272,7 +278,7 @@ mod tests {
         s.world_mut(&mut DeltaLog::new())
             .set_terrain(p(6), Terrain::Mountain, false);
         let mut seen = BitSet::new(143);
-        super::super::visit_sight(s.board(), p(5), 5, false, |i, _| {
+        super::super::visit_sight(s.board(), p(5), 5, |i, _| {
             seen.insert(i);
         });
         assert!(seen.contains(p(6).index()));

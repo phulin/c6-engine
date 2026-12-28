@@ -51,7 +51,7 @@ pub fn projected_sight(
         b,
         origin,
         range,
-        u8::from(high),
+        high,
         |tile| {
             if !p.discovered.contains(tile.index()) {
                 return 0;

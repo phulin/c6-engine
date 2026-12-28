@@ -9,7 +9,11 @@ pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
     let g = board.geometry();
     let mut seen = BitSet::new(g.plot_count());
     let mut obstruction = vec![(0, false); g.plot_count()];
-    let eye = board.is_hills(origin) as u8;
+    let terrain_level = |p| match board.terrain(p) {
+        Terrain::Mountain => 2,
+        _ => board.is_hills(p) as u8,
+    };
+    let eye = terrain_level(origin);
     let offset = |p| {
         let a = g.coord(origin);
         let b = g.coord(p);
@@ -24,14 +28,10 @@ pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
             if g.distance(origin, p) != ring {
                 continue;
             }
-            let h = if board.terrain(p) == Terrain::Mountain {
-                3
-            } else {
-                board.is_hills(p) as u8
-                    + board
-                        .landmark(p)
-                        .map_or(board.feature(p).blocks_sight() as u8, |s| s.sight)
-            };
+            let h = terrain_level(p)
+                + board
+                    .landmark(p)
+                    .map_or(board.feature(p).blocks_sight() as u8, |s| s.sight);
             let (x, y) = offset(p);
             let mut parents = Vec::new();
             for n in g.neighbors_raw(p) {
@@ -89,7 +89,7 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
                 let origin = PlotId::from_index(i);
                 for radius in 2..=5 {
                     let mut actual = BitSet::new(143);
-                    visit_sight(b, origin, radius, b.is_hills(origin), |j, _| {
+                    visit_sight(b, origin, radius, |j, _| {
                         actual.insert(j);
                     });
                     let expected = reference(b, origin, radius);
@@ -237,7 +237,7 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
             .set_terrain(p(2, 5), Terrain::Grassland, true);
         for radius in 3..=5 {
             let mut seen = BitSet::new(143);
-            visit_sight(s.board(), origin, radius, false, |i, _| {
+            visit_sight(s.board(), origin, radius, |i, _| {
                 seen.insert(i);
             });
             assert!(!seen.contains(p(radius, 5).index()));
@@ -245,4 +245,46 @@ fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
             assert_eq!(seen, reference(s.board(), origin, radius));
         }
     }
+}
+
+#[test]
+fn rainforest_hill_masks_an_equal_mountain_but_not_a_mountain_wonder() {
+    // Same offsets as the XP2 Balanced opening. The woods on the inner
+    // branch are half-blocked, so the other branch determines visibility.
+    let mut s = GameState::new(0, 0, 10, Board::new(11, 11, false, Terrain::Grassland), 0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = |x: u32, y: u32| PlotId::new(y * 11 + x);
+    let origin = p(5, 4);
+    let peak = p(5, 7);
+    w.set_terrain(origin, Terrain::Grassland, true);
+    for hill in [p(5, 5), p(6, 6)] {
+        w.set_terrain(hill, Terrain::Plains, true);
+        w.set_feature(hill, Feature::Rainforest);
+    }
+    w.set_feature(p(5, 6), Feature::Woods);
+    w.set_terrain(peak, Terrain::Mountain, false);
+    let visible = |b: &Board| {
+        let mut found = false;
+        visit_sight(b, origin, 3, |i, _| found |= i == peak.index());
+        found
+    };
+    assert!(!visible(w.state().board()));
+    w.set_terrain(origin, Terrain::Mountain, false);
+    assert!(visible(w.state().board()));
+    w.set_terrain(origin, Terrain::Grassland, true);
+    w.set_natural_wonder(peak, c6_core::NaturalWonderKind::new(1));
+    let b = w.state().board();
+    assert!(visible(b));
+    assert_eq!(super::rays::level(b, peak), 4);
+    assert_eq!(
+        super::rays::height(
+            Terrain::Mountain,
+            false,
+            Feature::None,
+            b.landmark(peak),
+            true
+        ),
+        2
+    );
 }

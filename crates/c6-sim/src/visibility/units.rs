@@ -45,15 +45,13 @@ impl Source {
         mut add: impl FnMut(usize, bool),
     ) {
         if self.kind.is_none() {
-            return visit_sight(b, self.plot, 1, false, |i, _| add(i, false));
+            return visit_sight(b, self.plot, 1, |i, _| add(i, false));
         }
         unit_sight(
             b,
             self.plot,
             self.range,
-            terrain_at(b, self.plot, future).hills
-                || geometry::district_at(b, districts, self.plot, future)
-                    .is_some_and(|d| d.elevated(r)),
+            elevation(r, b, districts, self.plot, future),
             self.through,
             r.unit(self.kind),
             |p| terrain_at(b, p, future),
@@ -318,7 +316,7 @@ pub(crate) fn placement_discoveries<'a>(
                 added: true,
                 ..
             } if receives(owner) => {
-                visit_sight(b, plot, 1, false, &mut reveal);
+                visit_sight(b, plot, 1, &mut reveal);
             }
             Delta::SpyPlaced {
                 owner,

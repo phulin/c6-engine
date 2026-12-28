@@ -18,18 +18,12 @@ use c6_state::{Board, Delta, GameState, Player, RememberedPlot, WorldMut};
 /// Computes visible tiles from a single observer plot with `sight` radius,
 /// honoring Civ VI hill elevation and Woods/Rainforest/Mountain line-of-sight blocking.
 /// Stock radii use only stack storage and precomputed inward rays.
-fn visit_sight(
-    board: &Board,
-    origin: PlotId,
-    sight: u32,
-    elevated: bool,
-    visit: impl FnMut(usize, bool),
-) {
+fn visit_sight(board: &Board, origin: PlotId, sight: u32, visit: impl FnMut(usize, bool)) {
     visit_levels(
         board,
         origin,
         sight,
-        elevated,
+        rays::elevation(board.terrain(origin), board.is_hills(origin)),
         |p| rays::level(board, p),
         visit,
     )
@@ -39,7 +33,7 @@ fn visit_levels(
     board: &Board,
     origin: PlotId,
     sight: u32,
-    elevated: bool,
+    eye: u8,
     height_at: impl Fn(PlotId) -> u8,
     mut visit: impl FnMut(usize, bool),
 ) {
@@ -66,47 +60,47 @@ fn visit_levels(
             let level = height_at(p);
             let next = geom.neighbors_raw(p);
             for n in [next[(dir + 5) % 6], next[dir], next[(dir + 1) % 6]] {
-                if n.is_some() && (level <= elevated as u8 || height_at(n) > level) {
+                if n.is_some() && (level <= eye || height_at(n) > level) {
                     visit(n.index(), false);
                 }
             }
         }
         return;
     }
-    rays::visit(board, origin, sight, elevated as u8, height_at, &mut |i| {
+    rays::visit(board, origin, sight, eye, height_at, &mut |i| {
         visit(i, false)
     });
 }
 
 #[inline]
-fn elevated(
+fn elevation(
     rules: &CompiledRules,
     board: &Board,
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
     p: PlotId,
-) -> bool {
-    board.is_hills(p) || district_eye(rules, board, districts, p)
+    future: &[Delta],
+) -> u8 {
+    if units::geometry::district_at(board, districts, p, future).is_some_and(|d| d.elevated(rules))
+    {
+        1
+    } else {
+        let tile = units::terrain_at(board, p, future);
+        rays::elevation(tile.terrain, tile.hills)
+    }
 }
 
-fn district_eye(
-    rules: &CompiledRules,
-    board: &Board,
-    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
-    p: PlotId,
-) -> bool {
-    units::geometry::district_at(board, districts, p, &[]).is_some_and(|d| d.elevated(rules))
-}
-
-fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> bool {
-    m.hills
-        || m.district_kind.is_some() && {
-            let def = r.district(m.district_kind);
-            def.role == c6_rules::DistrictRole::Center
-                || def.defensible
-                    && m.navigation
-                        & (RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON)
-                        == RememberedPlot::DISTRICT_ACTIVE
+fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> u8 {
+    if m.district_kind.is_some() {
+        let def = r.district(m.district_kind);
+        if def.role == c6_rules::DistrictRole::Center
+            || def.defensible
+                && m.navigation & (RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON)
+                    == RememberedPlot::DISTRICT_ACTIVE
+        {
+            return 1;
         }
+    }
+    rays::elevation(m.terrain, m.hills)
 }
 
 /// Snapshot a live plot into a compact `RememberedPlot` with strategic
@@ -229,7 +223,7 @@ fn unit_sight(
     board: &Board,
     origin: PlotId,
     sight: u32,
-    elevated: bool,
+    eye: u8,
     through: bool,
     source: &c6_rules::UnitDef,
     terrain: impl Fn(PlotId) -> c6_state::delta::SightTerrain,
@@ -253,7 +247,7 @@ fn unit_sight(
         board,
         origin,
         sight,
-        elevated as u8,
+        eye,
         |p| {
             if source.flags.unobstructed_view {
                 0
@@ -326,7 +320,7 @@ pub(crate) fn scout_discoveries(
             b,
             origin,
             range,
-            elevated(rules, b, s.districts(), origin) as u8,
+            elevation(rules, b, s.districts(), origin, &[]),
             |p| {
                 rays::height(
                     b.terrain(p),
@@ -357,7 +351,7 @@ pub(crate) fn fire_arc(
     let b = s.board();
     let i = origin.index();
     let high = if observer.visible.contains(i) {
-        elevated(r, b, s.districts(), origin)
+        elevation(r, b, s.districts(), origin, &[])
     } else {
         remembered_elevation(r, &observer.remembered[i])
     };
@@ -620,7 +614,7 @@ fn add_rings(
 ) {
     for &plot in state.board().outside_improvements() {
         if state.board().improvement_owner(plot) == Some(player.id) {
-            visit_sight(state.board(), plot, 1, false, |i, _| {
+            visit_sight(state.board(), plot, 1, |i, _| {
                 add(i, false, None, player.id, PlotId::from_index(i))
             });
         }
@@ -628,7 +622,7 @@ fn add_rings(
     for &id in &player.cities {
         if let Some(city) = state.cities().get(id) {
             for &plot in &city.territory {
-                visit_sight(state.board(), plot, 1, false, |i, _| {
+                visit_sight(state.board(), plot, 1, |i, _| {
                     add(i, false, None, player.id, PlotId::from_index(i))
                 });
             }
@@ -871,7 +865,7 @@ mod tests {
             let origin = PlotId::from_index(i);
             actual.clear();
             expected.clear();
-            visit_sight(board, origin, 2, board.is_hills(origin), |i, _| {
+            visit_sight(board, origin, 2, |i, _| {
                 actual.insert(i);
             });
             if rays::near_seam(geometry, origin, 2) {
@@ -893,7 +887,8 @@ mod tests {
                         .filter_map(PlotId::into_option)
                     {
                         if geometry.distance(origin, n) == 2
-                            && (level <= board.is_hills(origin) as u8
+                            && (level
+                                <= rays::elevation(board.terrain(origin), board.is_hills(origin))
                                 || rays::level(board, n) > level)
                         {
                             expected.insert(n.index());
