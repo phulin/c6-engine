@@ -159,7 +159,7 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
                 Enhancer => local().is_some_and(|r| r.enhancer == Some(id)),
             }
         }
-        ModifierSource::Policy(kind) => player.has_policy(kind),
+        ModifierSource::Policy(kind) => player.has_policy_effects(kind),
         ModifierSource::Government(kind) => player.government == kind,
         ModifierSource::EmpireBuilding(kind) => player.cities.iter().any(|&id| {
             state

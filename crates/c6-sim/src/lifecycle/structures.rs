@@ -130,7 +130,7 @@ fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: C
     }
     for i in 0..p.active_policies.len() {
         let card = p.active_policies[i];
-        if rules.policy(card).modifiers.iter().any(requires) {
+        if p.has_policy_effects(card) && rules.policy(card).modifiers.iter().any(requires) {
             p.retain_specialty_requirement(city, ModifierSource::Policy(card), threshold);
         }
     }

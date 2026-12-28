@@ -337,8 +337,14 @@ fn local_luxury_amenities_do_not_change_distribution_priority() {
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_maya_luxury_distribution() {
-    use c6_rules::GovernorKind::{Moksha, Reyna, Victor};
+    use crate::progression::government;
+    use c6_rules::{
+        GovernorKind::*,
+        GovernorPromotion::*,
+        PolicySlotKind::{Diplomatic, Economic, Wildcard},
+    };
     use c6_state::diplomacy::{Deal, Terms};
+    use c6_state::{PolicyPlacement, PolicyPosition};
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -373,6 +379,7 @@ fn gotm_226_maya_luxury_distribution() {
         (1, 3620, "dam"),
         (1, 3701, "government"),
         (2, 2612, "entertainment_complex"),
+        (2, 2863, "encampment"),
         (7, 2437, "entertainment_complex"),
         (8, 2016, "water_entertainment_complex"),
         (9, 2534, "dam"),
@@ -396,19 +403,88 @@ fn gotm_226_maya_luxury_distribution() {
         .kind;
     w.transfer_territory(cities[1], PlotId::new(3367));
     w.complete_wonder(temple, cities[1], PlotId::new(3367));
-    for key in ["music_censorship", "civil_prestige"] {
-        w.player_mut(owner)
-            .unwrap()
-            .active_policies_mut()
-            .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
-    }
-    // Growth records the effects. Use single-title stand-ins.
-    for (g, n) in [(Victor, 2), (Reyna, 5), (Moksha, 6)] {
+    // The Governor records give the home postings, active titles and
+    // time on site. Only three are established. Omit Amani abroad.
+    w.player_mut(owner).unwrap().set_governor_titles(17);
+    for (g, n) in [(Reyna, 2), (Liang, 5), (Magnus, 6)] {
         w.assign_governor(owner, g, cities[n]);
     }
-    for _ in 0..5 {
+    for _ in 0..4 {
         w.advance_governors(owner);
     }
+    for (g, n) in [(Pingala, 1), (Victor, 7)] {
+        w.assign_governor(owner, g, cities[n]);
+    }
+    w.advance_governors(owner);
+    w.assign_governor(owner, Moksha, cities[0]);
+    for title in [
+        ForestryManagement,
+        TaxCollector,
+        RenewableEnergy,
+        ZoningCommissioner,
+        SurplusLogistics,
+        Industrialist,
+        Connoisseur,
+        Researcher,
+        DefenseLogistics,
+        Embrasure,
+        AirDefenseInitiative,
+    ] {
+        assert!(
+            w.state()
+                .players()
+                .get(owner)
+                .unwrap()
+                .can_promote_governor(title)
+        );
+        w.promote_governor(owner, title);
+    }
+    let card = |key: &str| r.policies.iter().find(|p| p.key == key).unwrap();
+    let [prestige, liberalism, music] =
+        ["civil_prestige", "liberalism", "music_censorship"].map(card);
+    let mut p = w.player_mut(owner).unwrap();
+    p.set_government(
+        r.governments
+            .iter()
+            .find(|g| g.key == "fascism")
+            .unwrap()
+            .kind,
+    );
+    for def in [prestige, liberalism, music] {
+        p.insert_civic(def.prereq_civic.unwrap());
+    }
+    let slot = |policy, slot| PolicyPlacement {
+        policy,
+        position: PolicyPosition { slot, index: 0 },
+    };
+    // Isolate the three amenity cards. Supply a rebuild using the
+    // submitted extra diplomatic slot. The order of edits is unknown.
+    let mut cards = vec![
+        slot(prestige.kind, Economic),
+        slot(liberalism.kind, Wildcard),
+    ];
+    p.set_policy_slots(&cards);
+    let housing = economy::city_housing(r, w.state(), cities[2]);
+    assert_eq!(economy::city_amenities(r, w.state(), cities[2]).civics, 2);
+    let layout = government::Layout::before(r, w.state(), owner);
+    let potala = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "potala_palace")
+        .unwrap()
+        .kind;
+    w.transfer_territory(cities[3], PlotId::new(2860));
+    w.complete_wonder(potala, cities[3], PlotId::new(2860));
+    layout.rebuild(r, &mut w);
+    let p = w.state().players().get(owner).unwrap();
+    assert_eq!(government::placements(r, w.state(), p), cards);
+    assert_eq!(economy::city_housing(r, w.state(), cities[2]), housing - 2);
+    cards.insert(1, slot(music.kind, Diplomatic));
+    let mut p = w.player_mut(owner).unwrap();
+    p.enact_policy(music.kind);
+    p.set_policy_slots(&cards);
+    assert!(p.has_policy_effects(music.kind));
+    assert!(!p.has_policy_effects(prestige.kind) && !p.has_policy_effects(liberalism.kind));
     let plots = &pair["end"]["plots"];
     for (q, p) in plots.as_array().unwrap().iter().enumerate() {
         if let Some(key) = p["r"].as_str().and_then(|k| k.strip_prefix("RESOURCE_"))

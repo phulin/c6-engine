@@ -299,9 +299,26 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             .unwrap()
             .0
     };
-    let defense = rating(&s);
+    assert!(
+        cards
+            .iter()
+            .all(|entry| !p.has_policy_effects(entry.policy))
+    );
+    let detached = rating(&s);
     // Tank also has the Heavy Chariot clear-terrain start ability.
     let clear = u32::from(def.base_movement) + 1;
+    assert_eq!(
+        crate::movement::max_movement(r, &s, id),
+        MovementPoints::from_whole(clear)
+    );
+    // Compare explicit re-enactment in a separate control. The policy
+    // positions alone do not establish those effects after the transfer.
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_policy_slots(&[]);
+    p.set_policy_slots(&cards);
+    let defense = rating(&s);
+    assert_eq!(defense - detached, 56 * 5);
     assert_eq!(
         crate::movement::max_movement(r, &s, id),
         MovementPoints::from_whole(clear + 1)

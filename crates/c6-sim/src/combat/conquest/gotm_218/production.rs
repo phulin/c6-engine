@@ -238,7 +238,8 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
             .unwrap()
             .has_policy(public.kind)
     );
-    credit(&mut w, 331 + 330);
+    // BuildSlots preserves the card but does not reattach its +30%.
+    credit(&mut w, 331 + 254);
     // Independent branch: remove the second card without restoring it.
     let mut s: GameState = serde_json::from_slice(&branch).unwrap();
     let mut w = s.world_mut(&mut log);

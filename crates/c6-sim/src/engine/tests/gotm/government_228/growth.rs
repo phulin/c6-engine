@@ -687,6 +687,19 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
         score + num(&moments[1][1]) + num(&moments[2][1])
     );
     assert_eq!(p.ages.era_score, d["turns"][turn as usize]["era"]);
+    // Restoration alone leaves the production modifier detached. Supply
+    // a move to a wildcard as a possible enactment for the T49 comparison.
+    assert!(!p.has_policy_effects(i.urban_planning));
+    let mut cards = government::placements(r, w.state(), p);
+    cards[0].position = c6_state::PolicyPosition {
+        slot: PolicySlotKind::Wildcard,
+        index: 0,
+    };
+    let mut p = w.player_mut(actor).unwrap();
+    p.enact_policy(i.urban_planning);
+    p.set_policy_slots(&cards);
+    assert!(p.has_policy_effects(i.urban_planning));
+    let p = w.state().players().get(actor).unwrap();
     let dedication = Dedication::PenBrushAndVoice;
     assert!(ages::available(p, Era::Classical).any(|v| v == dedication));
     w.edit_age(actor, |a| {

@@ -174,6 +174,7 @@ pub fn building_output(
     let policies = owner
         .active_policies
         .iter()
+        .filter(|&&k| owner.has_policy_effects(k))
         .flat_map(|&k| &r.policy(k).modifiers);
     let follower = c
         .majority_religion()

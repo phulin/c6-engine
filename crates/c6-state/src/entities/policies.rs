@@ -21,6 +21,11 @@ impl Player {
         self.active_policies.contains(&policy)
     }
 
+    /// Slot presence and active GameEffects can differ after a rebuild.
+    pub fn has_policy_effects(&self, policy: PolicyKind) -> bool {
+        self.has_policy(policy) && !self.restored_policies.contains(&policy)
+    }
+
     /// Includes retracted and obsolete policies, counting each only once.
     pub fn has_enacted_policy(&self, policy: PolicyKind) -> bool {
         self.enacted_policies.contains(policy.index())

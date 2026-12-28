@@ -630,6 +630,7 @@ impl PlayerEdit<'_> {
         self.player.government_changed_on = Some(turn);
         self.player.anarchy = pending;
         self.player.active_policies.clear();
+        self.player.restored_policies.clear();
         self.player.policy_positions.clear();
         self.player.government_review = crate::GovernmentReview::Considered;
         self.player.last_policy_change = None;
@@ -650,6 +651,7 @@ impl PlayerEdit<'_> {
     }
     pub fn remove_policy(&mut self, i: usize) {
         let removed = self.player.active_policies.remove(i);
+        self.player.restored_policies.retain(|&k| k != removed);
         self.detach_specialty_policies(|k| k != removed);
         if !self.player.policy_positions.is_empty() {
             self.player.policy_positions.remove(i);
@@ -670,24 +672,34 @@ impl PlayerEdit<'_> {
         }
     }
 
+    /// BuildSlots follows a full retraction and does not enact any card.
+    pub fn restore_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
+        self.set_policy_slots(&[]);
+        self.set_policy_slots(assignments);
+        self.player
+            .restored_policies
+            .clone_from(&self.player.active_policies);
+    }
+
     pub fn set_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
         // Clearing a slot retracts its card, even when it moves to another slot.
         let cards = &self.player.active_policies;
         let positions = &self.player.policy_positions;
+        let unchanged = |card| {
+            let old = cards
+                .iter()
+                .position(|&k| k == card)
+                .and_then(|i| positions.get(i));
+            assignments
+                .iter()
+                .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
+        };
         self.player
-            .transferred_specialties
-            .retain(|&(_, source, _)| {
-                let c6_rules::ModifierSource::Policy(card) = source else {
-                    return true;
-                };
-                let old = cards
-                    .iter()
-                    .position(|&k| k == card)
-                    .and_then(|i| positions.get(i));
-                assignments
-                    .iter()
-                    .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
-            });
+            .restored_policies
+            .retain(|&card| unchanged(card));
+        self.player.transferred_specialties.retain(|&(_, source, _)| {
+            !matches!(source, c6_rules::ModifierSource::Policy(card) if !unchanged(card))
+        });
         self.policies_changed();
         self.player.active_policies.clear();
         self.player.policy_positions.clear();
@@ -700,6 +712,7 @@ impl PlayerEdit<'_> {
     pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
         self.detach_specialty_policies(|_| false);
         self.player.policy_positions.clear();
+        self.player.restored_policies.clear();
         self.policies_changed();
         &mut self.player.active_policies
     }

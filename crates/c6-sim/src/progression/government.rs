@@ -48,6 +48,17 @@ pub(crate) fn retract_policy_production(
     card: PolicyKind,
 ) {
     use c6_rules::{Channel, ModifierOp};
+    // A restored card still reports a clear, but has no production
+    // modifier to retract a second time.
+    if !w
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .has_policy_effects(card)
+    {
+        return;
+    }
     projects::retract(r, w, actor, &r.policy(card).modifiers);
     for row in &r.policy(card).modifiers {
         let ModifierOp::AddPercent(percent) = row.op else {
@@ -409,8 +420,7 @@ impl Layout {
         {
             let mut p = w.player_mut(actor).unwrap();
             p.set_additional_policy_slots(grants);
-            p.set_policy_slots(&[]);
-            p.set_policy_slots(&cards);
+            p.restore_policy_slots(&cards);
             p.set_last_policy_change(None);
             if !lost_slot {
                 p.set_policy_unlocked_this_turn(true);

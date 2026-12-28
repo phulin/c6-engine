@@ -273,7 +273,11 @@ pub struct Player {
     pub(crate) enacted_policies: BitMask192,
     /// SetModifiedPolicySlot appends each grant before Congress and replacements.
     pub(crate) additional_policy_slots: Vec<c6_rules::PolicySlotKind>,
+    /// Occupied slots, including cards returned by BuildSlots.
     pub active_policies: Vec<PolicyKind>,
+    /// Restored without a PolicyEnacted signal. These occupy slots but
+    /// have no attached effects until explicitly slotted again.
+    pub(crate) restored_policies: Vec<PolicyKind>,
     pub(crate) transferred_specialties: Vec<(CityId, c6_rules::ModifierSource, u8)>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
     pub policy_unlocked_this_turn: bool,
@@ -546,6 +550,7 @@ impl Player {
             enacted_policies: BitMask192::default(),
             additional_policy_slots: Vec::new(),
             active_policies: Vec::new(),
+            restored_policies: Vec::new(),
             transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),
             policy_unlocked_this_turn: false,

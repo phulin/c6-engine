@@ -570,3 +570,61 @@ fn integrated_space_cell_retraction_follows_occupied_slots_and_existing_sites() 
         );
     }
 }
+
+#[test]
+fn restored_slots_only_reattach_effects_when_enacted_again() {
+    let (r, i) = stock_rules();
+    let ilkum = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = ready(w, A, 2);
+        ready(w, B, 19);
+        let mut p = w.player_mut(A).unwrap();
+        for civic in [
+            i.c_code_of_laws,
+            i.c_political_philosophy,
+            ilkum.prereq_civic.unwrap(),
+        ] {
+            p.insert_civic(civic);
+        }
+        p.set_policy_unlocked_this_turn(true);
+        p.enact_policy(ilkum.kind);
+        p.active_policies_mut().push(ilkum.kind);
+        city
+    });
+    sim.execute(A, govern(i.autocracy)).unwrap();
+    let mut sim = Simulator::from_snapshot(
+        serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap(),
+    )
+    .with_runtime_verification(true);
+    let p = sim.state().players().get(A).unwrap();
+    assert!(p.has_policy(ilkum.kind) && p.has_enacted_policy(ilkum.kind));
+    assert!(!p.has_policy_effects(ilkum.kind));
+    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    let before = economy::city_yields(r, sim.state(), city).production;
+    sim.execute(A, policies(&[ilkum.kind, i.discipline]))
+        .unwrap();
+    assert!(
+        !sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .has_policy_effects(ilkum.kind)
+    );
+    let result = sim
+        .execute(
+            A,
+            arrange(vec![
+                placed(Economic, 0, i.urban_planning),
+                placed(Wildcard, 0, ilkum.kind),
+            ]),
+        )
+        .unwrap();
+    let p = sim.state().players().get(A).unwrap();
+    assert!(p.has_policy_effects(ilkum.kind));
+    assert!(government_events(&result.events).contains(&PolicyEnacted(ilkum.kind)));
+    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    assert_eq!(
+        economy::city_yields(r, sim.state(), city).production,
+        before + 100
+    );
+}

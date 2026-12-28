@@ -7,6 +7,71 @@ import struct
 import sys
 
 
+def check_maya_postings(core, save, ids):
+    # Each home posting consists of a city reference, the owning seat,
+    # an establishment flag, turns on site and 48 promotion flags.
+    for name, offset, city, table, turns, promotions in [
+        ("EDUCATOR", 19080981, 3450, 19081129, 1,
+         ["EDUCATOR_LIBRARIAN", "EDUCATOR_CONNOISSEUR", "EDUCATOR_RESEARCHER"]),
+        ("CARDINAL", 19081386, 3115, 19081534, 0, ["CARDINAL_BISHOP"]),
+        ("MERCHANT", 19081791, 2780, 19081927, 5,
+         ["MERCHANT_LAND_ACQUISITION", "MERCHANT_FORESTRY_MANAGEMENT",
+          "MERCHANT_TAX_COLLECTOR", "MERCHANT_RENEWABLE_ENERGY"]),
+        ("DEFENDER", 19082184, 2521, 19082332, 1,
+         ["REDOUBT", "DEFENSE_LOGISTICS", "EMBRASURE", "AIR_DEFENSE_INITIATIVE"]),
+        ("RESOURCE_MANAGER", 19082589, 2525, 19082733, 5,
+         ["RESOURCE_MANAGER_GROUNDBREAKER", "RESOURCE_MANAGER_SURPLUS_LOGISTICS",
+          "RESOURCE_MANAGER_INDUSTRIALIST"]),
+        ("BUILDER", 19082990, 2361, 19083125, 5,
+         ["BUILDER_GUILDMASTER", "ZONING_COMMISSIONER"]),
+    ]:
+        key, size = struct.unpack_from("<II", core, offset)
+        pos = offset + 8 + size
+        seat, kind, target, owner = struct.unpack_from("<HHII", core, pos)
+        save.require(key == save.type_id("GOVERNOR_THE_" + name) and
+                     (seat, kind, ids[target], owner) == (6, 2, city, 6), "unexpected Maya posting")
+        count, = struct.unpack_from("<I", core, table - 4)
+        flags = struct.iter_unpack("<IB", core[table:table + count * 5])
+        save.require(count == 48 and [k for k, v in flags if v] ==
+                     [save.type_id("GOVERNOR_PROMOTION_" + p) for p in promotions],
+                     "unexpected Maya governor promotions")
+        sites, = struct.unpack_from("<I", core, pos + 78)
+        save.require(pos + 86 + 12 * sites == table, "unexpected governor site table")
+        elapsed = {cid: n for _, _, cid, n in
+                   struct.iter_unpack("<HHII", core[pos + 82:table - 4])}
+        save.require(elapsed.get(target, 0) == turns and core[pos + 36] == int(turns == 5),
+                     "unexpected Maya establishment")
+        print("Maya governor, center, titles, turns on site", name, city, len(promotions), turns)
+
+    # The nine occupied slots agree with the active bitmap. Rebuilding a
+    # slot table can preserve these flags without attaching modifiers.
+    save.require(struct.unpack_from("<I", core, 18824205) == (140,), "unexpected policy count")
+    active = {h for h, flag in struct.iter_unpack("<IB", core[18824209:18824909]) if flag}
+    slots = list(struct.iter_unpack("<II", core[18825621:18825693]))
+    save.require(len(active) == 9 and active == {h for h, _ in slots}, "unexpected active cards")
+    for name, index, slot in [("CIVIL_PRESTIGE", 4, 0), ("MUSIC_CENSORSHIP", 5, 2),
+                              ("LIBERALISM", 6, 4)]:
+        save.require(slots[index] == (save.type_id("POLICY_" + name), slot), "unexpected policy")
+
+    def rows(key):
+        pattern = struct.pack("<I", len(key)) + key.encode()
+        return [struct.unpack_from("<IIB", core, m.end()) for m in re.finditer(re.escape(pattern), core)]
+
+    # Met is 0. Match the same fifteen subject objects across all effects.
+    population = {c: v for source, c, v in rows("REQUIRES_POPULATION_10") if source == 340}
+    save.require(len(population) == 15 and list(population.values()).count(0) == 7,
+                 "unexpected Maya population requirements")
+    governors = rows("REQUIRES_CITY_HAS_GOVERNOR")
+    for source in (4716, 5832):
+        values = {c: v for h, c, v in governors if h == source}
+        save.require(values.keys() == population.keys() and list(values.values()).count(0) == 3,
+                     "unexpected Maya Audience Chamber requirements")
+    for key in ["REQUIRES_CITY_HAS_2_TITLE_GOVERNOR", "REQUIRES_CITY_HAS_2_SPECIALTY_DISTRICTS"]:
+        records = rows(key)
+        save.require(records and all(c not in population for _, c, _ in records),
+                     "unexpected Maya policy attachment")
+
+
 def check_maya_growth(core, save):
     # Slot order of the Maya city centers. Slot 10 has a recycled ID.
     centers = [3115, 3450, 2780, 2944, 2615, 2361, 2525, 2521, 2186, 2450,
@@ -30,12 +95,11 @@ def check_maya_growth(core, save):
                      and g[9] == -int(pop >= 10), "unexpected governor or policy")
         print("Maya center, population, farm housing, improvement amenities", q, pop, g[5], g[19])
 
-    for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612)]:
+    check_maya_postings(core, save, ids)
+    for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612),
+                          ("PALACE", 3115), ("POTALA_PALACE", 2860)]:
         save.require(struct.pack("<Ih", save.type_id("BUILDING_" + key), location) in core,
                      "missing Maya building")
-    for key, offset, slot in [("CIVIL_PRESTIGE", 18825653, 0), ("MUSIC_CENSORSHIP", 18825661, 2)]:
-        save.require(struct.unpack_from("<Ii", core, offset) == (save.type_id("POLICY_" + key), slot),
-                     "unexpected Maya policy")
     # Resources stores owned quantities after exports.
     for offset, name, stock in [
         (18829972, "COCOA", (13, 0, 0)), (18829992, "COFFEE", (8, 0, 1)),
