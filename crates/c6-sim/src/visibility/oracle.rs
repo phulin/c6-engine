@@ -147,6 +147,8 @@ fn shared_moves_match_full_refresh_and_cold_observers_are_atomic() {
                 from,
                 to,
                 id: unit,
+                tribe: None,
+                scout: false,
             }];
             let mask = super::recipients(rules, w.state(), c6_core::BitMask64::bit(owner.index()));
             assert!(!super::units::plan(rules, w.state(), &mut rt, mask, &step));

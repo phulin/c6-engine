@@ -130,6 +130,8 @@ pub(super) fn transition(
     let source = Source::ring(donor, PlotId::NONE);
     Change {
         id: UnitId::NONE,
+        tribe: None,
+        scout: false,
         claim: None,
         projection: Projection::Shared(footprint(r, s, log, donor, future)),
         before: (!added).then_some(source),

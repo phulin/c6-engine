@@ -91,12 +91,23 @@ pub(super) fn stationed_spies(
 #[derive(Clone, Debug)]
 pub(crate) struct Change {
     id: UnitId,
+    tribe: Option<c6_core::TribeId>,
+    scout: bool,
     claim: Option<(PlotId, PlayerId, PlayerId)>,
     projection: Projection,
     before: Option<Source>,
     after: Option<Source>,
     from: BitMask64,
     to: BitMask64,
+}
+
+fn placement_tribe(d: Delta) -> Option<c6_core::TribeId> {
+    match d {
+        Delta::UnitSpawned { tribe, .. }
+        | Delta::UnitMoved { tribe, .. }
+        | Delta::UnitRemoved { tribe, .. } => tribe,
+        _ => None,
+    }
 }
 
 pub(crate) fn plan(
@@ -169,6 +180,8 @@ pub(crate) fn plan(
         };
         changes.push(Change {
             id,
+            tribe: placement_tribe(d),
+            scout: matches!(d, Delta::UnitMoved { scout: true, .. }),
             claim: None,
             projection: Projection::Live,
             before,
@@ -255,17 +268,44 @@ fn placement_source(
     owner: PlayerId,
     plot: PlotId,
 ) -> Source {
-    let mut u = if let Some(u) = s.units().get(id).filter(|u| u.owner == owner) {
-        *u
-    } else {
-        let (kind, promotions) = log.departed_sight(id, owner).expect("departed source");
-        let mut u = crate::world::fresh_unit(r, s, owner, kind, plot, None);
-        u.id = id;
-        u.promotions = promotions;
-        u
-    };
-    u.plot = plot;
-    Source::resolve(r, s, &u)
+    if let Some(&unit) = s.units().get(id).filter(|u| u.owner == owner) {
+        return Source::resolve(r, s, &c6_state::Unit { plot, ..unit });
+    }
+    // The modifier evaluator resolves promotion sources by live unit ID.
+    // After death or transfer that ID is absent or identifies the new
+    // owner's roster. Evaluate the departed promotion grants separately.
+    use crate::modifiers::{self, EvalContext};
+    use c6_rules::{Channel, ModifierOp, RuleFlag, TargetKind};
+    let (kind, promotions) = log.departed_sight(id, owner).expect("departed source");
+    let mut ctx = EvalContext::for_player(owner);
+    ctx.plot = Some(plot);
+    ctx.target_unit_kind = Some(kind);
+    let mut extra = modifiers::sum_i32(r, s, TargetKind::Unit, Channel::SightRange, &ctx);
+    let mut through = modifiers::has_flag(r, s, RuleFlag::SeeThroughFeatures, &ctx);
+    for i in promotions.iter_ones() {
+        for m in &r.promotions[i].modifiers {
+            match (m.channel, &m.op) {
+                (Channel::SightRange, ModifierOp::Add(n))
+                    if modifiers::predicate_matches(r, s, &ctx, &m.predicate) =>
+                {
+                    extra += n
+                }
+                (_, ModifierOp::SetFlag(RuleFlag::SeeThroughFeatures))
+                    if modifiers::predicate_matches(r, s, &ctx, &m.predicate) =>
+                {
+                    through = true
+                }
+                _ => {}
+            }
+        }
+    }
+    Source {
+        owner,
+        plot,
+        kind,
+        range: (i32::from(r.unit(kind).sight) + extra).max(0) as u32,
+        through,
+    }
 }
 
 /// Placement validates against discoveries as of this step, including
@@ -300,9 +340,9 @@ pub(crate) fn placement_discoveries<'a>(
                 to: plot,
                 ..
             }
-            | Delta::UnitSpawned { id, owner, plot }
-                if receives(owner) =>
-            {
+            | Delta::UnitSpawned {
+                id, owner, plot, ..
+            } if receives(owner) => {
                 placement_source(r, s, log, id, owner, plot).visit_at(
                     r,
                     b,
@@ -417,9 +457,14 @@ pub(crate) fn stage(
                 owner,
                 from,
                 to,
+                ..
             } => (id, owner, Some(from), Some(to)),
-            Delta::UnitSpawned { id, owner, plot } => (id, owner, None, Some(plot)),
-            Delta::UnitRemoved { id, owner, plot } => (id, owner, Some(plot), None),
+            Delta::UnitSpawned {
+                id, owner, plot, ..
+            } => (id, owner, None, Some(plot)),
+            Delta::UnitRemoved {
+                id, owner, plot, ..
+            } => (id, owner, Some(plot), None),
             Delta::SpyPlaced {
                 owner, from, to, ..
             } => (UnitId::NONE, owner, from, to),
@@ -440,6 +485,8 @@ pub(crate) fn stage(
                 };
                 changes.push(Change {
                     id: UnitId::NONE,
+                    tribe: None,
+                    scout: false,
                     claim: None,
                     projection,
                     before: None,
@@ -462,6 +509,8 @@ pub(crate) fn stage(
             } => {
                 changes.push(Change {
                     id: UnitId::NONE,
+                    tribe: None,
+                    scout: false,
                     claim: Some((plot, before, after)),
                     projection: Projection::Live,
                     before: None,
@@ -517,6 +566,8 @@ pub(crate) fn stage(
         let after = to.map(source);
         changes.push(Change {
             id,
+            tribe: placement_tribe(step),
+            scout: matches!(step, Delta::UnitMoved { scout: true, .. }),
             claim: None,
             projection: if !incremental && let Some(key) = member {
                 geometry::placement(r, s, key, before, after, entries, index)
@@ -645,6 +696,18 @@ pub(crate) fn publish(
         }
         if ch.id.is_some() {
             rt.unit_sight[ch.id.index()] = ch.after;
+            // leave_tribe already cleared any published report. A scout
+            // that spotted a site earlier in this batch kept its assignment
+            // until this departure, including across intervening moves.
+            if ch.after.is_none()
+                && let Some(id) = ch.tribe
+                && world.state().tribes()[id.index()].report.is_some()
+                && changes[..index]
+                    .iter()
+                    .any(|prior| prior.id == ch.id && prior.scout)
+            {
+                world.edit_tribe(id, |t| t.report = None);
+            }
         }
         let viewers = BitMask64((ch.from.0 | ch.to.0) & targets.0);
         for i in viewers.iter_ones() {

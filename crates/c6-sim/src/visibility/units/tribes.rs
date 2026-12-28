@@ -22,9 +22,9 @@ pub(super) fn observe(
     {
         return;
     }
-    let tribe = s.units().get(ch.id).and_then(|u| u.tribe);
+    let tribe = ch.tribe;
     // CreateUnits places the new unit before CreateScouts sets UNITAI_EXPLORE.
-    let scout = tribe.filter(|id| ch.before.is_some() && s.tribes()[id.index()].scout == ch.id);
+    let scout = tribe.filter(|_| ch.scout);
     let clans = s.clan_claim_counter().is_some();
     if !clans && scout.is_none() {
         return;
@@ -36,10 +36,10 @@ pub(super) fn observe(
         // Rewind later placements: a formation enters member by member.
         // Multiple units of one tribe contribute independently. Detection
         // isn't consulted for ViewUnit, even on a concealed unit's layer.
-        let mut occupant = |id: UnitId, owner, plot, kind| {
+        let mut occupant = |id: UnitId, owner, plot, kind, membership| {
             if owner == src.owner {
                 if plot == src.plot
-                    && let Some(t) = s.units().get(id).and_then(|u| u.tribe)
+                    && let Some(t) = membership
                 {
                     observers.push(t);
                 }
@@ -50,7 +50,7 @@ pub(super) fn observe(
         };
         for (id, u) in s.units().iter() {
             if !future.iter().any(|c| c.id == id) {
-                occupant(id, u.owner, u.plot, u.kind);
+                occupant(id, u.owner, u.plot, u.kind, u.tribe);
             }
         }
         for (i, next) in future.iter().enumerate() {
@@ -58,7 +58,7 @@ pub(super) fn observe(
                 && let Some(before) = next.before
                 && !future[..i].iter().any(|c| c.id == next.id)
             {
-                occupant(next.id, before.owner, before.plot, before.kind);
+                occupant(next.id, before.owner, before.plot, before.kind, next.tribe);
             }
         }
         foreign.sort_unstable_by_key(|v| (v.0, v.1));
@@ -71,14 +71,26 @@ pub(super) fn observe(
                     credits.extend(observers.iter().map(|&id| (id, owner)));
                 }
             }
-            if let Some(id) = tribe
-                && let Some(owner) = territory(s.board(), plot, future)
-            {
-                credits.push((id, owner));
-            }
+        }
+        let Some(owner) = territory(s.board(), plot, future) else {
+            continue;
+        };
+        if clans && let Some(id) = tribe {
+            credits.push((id, owner));
         }
         if let Some(id) = scout {
-            reports.observe(s, id, plot);
+            let district = future
+                .iter()
+                .find_map(|next| match next.projection {
+                    Projection::District {
+                        plot: p, before, ..
+                    } if p == plot => Some(before.is_some()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| s.board().has_structure(plot) || s.city_at_plot(plot).is_some());
+            if district || s.board().improvement(plot).is_some() {
+                reports.observe(s, id, plot, owner);
+            }
         }
     }
     // Preserve callback order for stable ties, with one delta per tribe.

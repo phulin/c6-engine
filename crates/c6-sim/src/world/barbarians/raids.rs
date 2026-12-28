@@ -12,15 +12,12 @@ pub(crate) struct Sightings {
 }
 
 impl Sightings {
-    pub(crate) fn observe(&mut self, s: &GameState, id: TribeId, p: PlotId) {
+    pub(crate) fn observe(&mut self, s: &GameState, id: TribeId, p: PlotId, owner: PlayerId) {
         let b = s.board();
-        let Some(owner) = b.owner(p) else { return };
         let Some(player) = s.players().get(owner) else {
             return;
         };
-        if s.turn() < s.raid_allowed_turn(owner)
-            || (b.improvement(p).is_none() && !b.has_structure(p) && s.city_at_plot(p).is_none())
-        {
+        if s.turn() < s.raid_allowed_turn(owner) {
             return;
         }
         // The manager throttles sightings by the plot owner's handicap.
@@ -34,6 +31,7 @@ impl Sightings {
             && t.can_report(s.turn())
             && !s.barbarian_captures().iter().any(|e| e.captor == t.scout)
             && let Some(city) = b.city_owner(p).and_then(|cid| s.cities().get(cid))
+            && city.owner == owner
         {
             self.report = Some(ScoutReport {
                 city: city.id,

@@ -253,17 +253,21 @@ pub enum Delta {
     },
     UnitSpawned {
         id: UnitId,
+        tribe: Option<c6_core::TribeId>,
         owner: PlayerId,
         plot: PlotId,
     },
     UnitMoved {
         id: UnitId,
+        tribe: Option<c6_core::TribeId>,
+        scout: bool,
         owner: PlayerId,
         from: PlotId,
         to: PlotId,
     },
     UnitRemoved {
         id: UnitId,
+        tribe: Option<c6_core::TribeId>,
         owner: PlayerId,
         plot: PlotId,
     },
@@ -544,7 +548,9 @@ impl DeltaLog {
         while let Some(&delta) = self.entries.get(self.arrival_cursor) {
             self.arrival_cursor += 1;
             match delta {
-                Delta::UnitSpawned { id, owner, plot }
+                Delta::UnitSpawned {
+                    id, owner, plot, ..
+                }
                 | Delta::UnitMoved {
                     id,
                     owner,
@@ -627,6 +633,7 @@ mod tests {
         log.push(Delta::UnitSpawned {
             id,
             owner: player,
+            tribe: None,
             plot,
         });
         assert_eq!(log.dirty(), DirtyMask(DirtyMask::VISIBILITY));

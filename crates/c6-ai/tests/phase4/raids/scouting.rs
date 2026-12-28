@@ -492,3 +492,57 @@ fn threatened_barbarian_scout_fortifies_without_a_safety_point() {
         Command::Movement(MovementOrder::FortifyUnit { unit: scout })
     );
 }
+
+#[test]
+fn bribed_clan_delivers_a_farm_sighting_but_waits_to_recruit() {
+    use c6_rules::barbarians::ClanKind;
+    let i = stock_rules().1;
+    let (mut sim, (city, id, scout)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        w.set_turn(181);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        w.set_improvement(plot(4), i.farm);
+        w.set_clan_claim_counter(0);
+        w.place_camp(plot(7), 1);
+        let id = w
+            .start_tribe(
+                plot(7),
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Hills),
+                    number: 5,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, i.scout, 7);
+        w.edit_unit(scout, |u| u.tribe = Some(id));
+        w.edit_tribe(id, |t| {
+            t.scout = scout;
+            t.bribes.push((A, 20));
+            t.boldness = t.name.raid_boldness();
+        });
+        (city, id, scout)
+    });
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(6),
+        }),
+    )
+    .unwrap();
+    let mut restored = resume(sim.snapshot());
+    for game in [&mut sim, &mut restored] {
+        let report = game.state().tribes()[id.index()].report.unwrap();
+        assert_eq!(report.city, city);
+        let cmd = choose(game, &mut NpcDriver::new());
+        assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
+        game.execute(C, cmd).unwrap();
+        let tribe = &game.state().tribes()[id.index()];
+        assert!(tribe.muster.is_none());
+        assert_eq!(tribe.delivered, [report]);
+        assert_eq!(tribe.protection(A), 20);
+        assert_eq!(tribe.raid_target(181), None);
+        assert_eq!(tribe.raid_target(182), Some(report));
+    }
+}

@@ -438,7 +438,7 @@ fn opening_computer_handicap_affects_scout_throttle_but_initial_report_uses_prin
     let settler = crate::world::spawn_unit(r, &mut w, owner, ids.settler, target, None);
     crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, target, "City".into());
     let mut sightings = super::raids::Sightings::default();
-    sightings.observe(w.state(), ID, target);
+    sightings.observe(w.state(), ID, target, owner);
     sightings.apply(&mut w, ID);
     let s = w.state();
     assert_eq!(s.raid_allowed_turn(owner), s.turn() + 3);

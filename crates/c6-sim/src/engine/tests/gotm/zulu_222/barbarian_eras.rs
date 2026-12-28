@@ -594,4 +594,27 @@ fn gotm_222_clan_replacement_sight() {
         sim.state().tribes()[second.index()].incite_targets,
         [(actor, 2), (other, 1)]
     );
+
+    // Repeat this visibility transition across the actual ownership
+    // replacement path. The source is gone when publication runs.
+    use crate::movement::ownership::{self, Source as Transfer};
+    let mut cold = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.move_unit(guard, PlotId::new(1461));
+        w.move_unit(guard, camp);
+        w.remove_camp(r, camp);
+        let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
+        assert!(w.state().units().get(guard).is_none());
+        assert!(w.state().units().get(new_guard).unwrap().tribe.is_none());
+        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.publish_sight();
+        game.runtime.sync_spatial(&game.state, &mut game.deltas);
+        game.runtime.verify_matches_rebuild(game.state()).unwrap();
+        assert_eq!(
+            game.state().tribes()[second.index()].incite_targets,
+            [(actor, 3), (other, 2)]
+        );
+    }
+    assert_eq!(sim.state(), cold.state());
 }

@@ -41,7 +41,12 @@ impl WorldMut<'_> {
         }
         if plot.is_some() {
             self.state.placements.arrive(id);
-            self.deltas.push(Delta::UnitSpawned { id, owner, plot });
+            self.deltas.push(Delta::UnitSpawned {
+                id,
+                owner,
+                plot,
+                tribe: unit.tribe,
+            });
         } else {
             self.deltas.push(Delta::PlayerChanged { player: owner });
         }
@@ -70,11 +75,11 @@ impl WorldMut<'_> {
     // An explicit Placement::Set removes and appends even a member
     // already at the destination of a partially displaced formation.
     pub(super) fn place_member(&mut self, id: UnitId, to: PlotId, explicit: bool) {
-        let (owner, from) = {
+        let (owner, from, tribe) = {
             let u = self.state.units.get_mut(id).expect("live unit");
             let from = u.plot;
             u.plot = to;
-            (u.owner, from)
+            (u.owner, from, u.tribe)
         };
         if self.state.units.get(id).unwrap().escort.is_some() {
             for member in self.state.escort_group(id).members() {
@@ -88,7 +93,14 @@ impl WorldMut<'_> {
                 self.take_waypoints(id);
             }
             self.state.placements.arrive(id);
+            // A scout can die in combat or change hands before sight is
+            // published. Its exploration role belongs to this placement.
+            let scout = tribe
+                .and_then(|t| self.state.tribes.get(t.index()))
+                .is_some_and(|t| t.scout == id);
             self.deltas.push(Delta::UnitMoved {
+                tribe,
+                scout,
                 id,
                 owner,
                 from,
@@ -192,12 +204,14 @@ impl WorldMut<'_> {
             self.deltas.push(Delta::UnitRemoved {
                 id,
                 owner: old_owner,
+                tribe,
                 plot,
             });
             self.state.placements.arrive(id);
             self.deltas.push(Delta::UnitSpawned {
                 id,
                 owner: new_owner,
+                tribe: None,
                 plot,
             });
         }
@@ -277,6 +291,7 @@ impl WorldMut<'_> {
             self.deltas.push(Delta::UnitRemoved {
                 id,
                 owner: unit.owner,
+                tribe: unit.tribe,
                 plot: unit.plot,
             });
         } else {

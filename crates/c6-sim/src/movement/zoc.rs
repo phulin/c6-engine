@@ -191,7 +191,10 @@ pub(crate) fn release_after_removal(
     let count = w.pending_changes().pending_sight().len();
     for i in 0..count {
         let log = w.pending_changes();
-        let c6_state::Delta::UnitRemoved { id, owner, plot } = log.pending_sight()[i] else {
+        let c6_state::Delta::UnitRemoved {
+            id, owner, plot, ..
+        } = log.pending_sight()[i]
+        else {
             continue;
         };
         let Some((kind, _)) = log.departed_sight(id, owner) else {

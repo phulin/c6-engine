@@ -99,6 +99,7 @@ fn location(d: Delta) -> Option<(PlayerId, UnitInstance, Option<PlotId>)> {
             id,
             owner,
             plot: from,
+            ..
         } => (owner, UnitInstance::Unit(id), Some(from)),
         Delta::UnitSpawned { id, owner, .. } => (owner, UnitInstance::Unit(id), None),
         Delta::SpyPlaced {
