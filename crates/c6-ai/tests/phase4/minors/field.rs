@@ -531,3 +531,49 @@ fn queued_repair_finishes_the_worker_activation_without_a_skip_order() {
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!((u.hp, u.standing_order), (70, StandingOrder::RestRepair));
 }
+
+#[test]
+fn naval_camp_patrol_bids_on_the_first_unknown_coast_only() {
+    use c6_rules::barbarians::{TribeKind, TribeName};
+    for coast in [true, false] {
+        let (mut sim, ship) = scenario(super::BARBS, |w| {
+            found(w, A, 1);
+            found(w, B, 21);
+            w.place_camp(plot(8), 1);
+            let tribe = w
+                .start_tribe(
+                    plot(8),
+                    TribeName {
+                        kind: TribeKind::Naval,
+                        number: 1,
+                    },
+                )
+                .unwrap();
+            for x in 10..=13 {
+                if x != 13 || coast {
+                    w.set_terrain(plot(x), Terrain::Coast, false);
+                }
+            }
+            let ship = spawn(w, C, stock_rules().1.galley, 10);
+            w.edit_unit(ship, |u| u.tribe = Some(tribe));
+            w.set_active_player(C);
+            ship
+        });
+        let v = PlayerView::from_simulator(&sim, C).unwrap();
+        assert!(v.is_discovered(plot(12)) && !v.is_discovered(plot(13)));
+        let mut q = v.spatial_queries();
+        assert!(q.planning_reach(ship).iter().all(|a| a.plot != plot(13)));
+        let mut expected = vec![plot(11), plot(12)];
+        if coast {
+            expected.push(plot(13));
+        }
+        assert_eq!(q.naval_camp_patrol(ship).unwrap(), expected);
+        assert!(q.planning_reach(ship).iter().all(|a| a.plot != plot(13)));
+        let mut rng = sim.state().rng().gameplay;
+        let index = rng.draw_index(expected.len());
+        let decision = tactical_decision(&mut sim, &mut NpcDriver::new());
+        assert_eq!(decision.draws(), &[(expected.len() as u16, index as u16)]);
+        sim.execute_decision(C, decision).unwrap();
+        assert_eq!(sim.state().units().get(ship).unwrap().plot, expected[index]);
+    }
+}

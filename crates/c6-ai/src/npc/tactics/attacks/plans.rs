@@ -24,6 +24,9 @@ struct Source {
     id: UnitId,
     kind: c6_core::UnitKind,
     stops: Vec<Stop>,
+    // Freeze naval bids with the activation planner. An earlier movement
+    // can reveal more coast before this ship acts, including across a save.
+    patrol: Option<Vec<PlotId>>,
     occupations: Vec<Entry>,
     rampage: Vec<rampage::Target>,
     // Initialize resets this bit. Reinitialize on war reruns simulations
@@ -117,6 +120,9 @@ impl Plans {
     pub(in crate::npc::tactics) fn has_kill(&self, id: UnitId) -> bool {
         self.source(id).is_some_and(|s| s.potential_kill)
     }
+    pub(in crate::npc::tactics) fn patrol(&self, id: UnitId) -> Option<&[PlotId]> {
+        self.source(id)?.patrol.as_deref()
+    }
     pub(in crate::npc::tactics) fn stops(&self, id: UnitId) -> &[Stop] {
         self.source(id).map_or(&[], |s| &s.stops)
     }
@@ -199,6 +205,7 @@ impl Plans {
                     id,
                     kind: u.kind,
                     stops: Vec::new(),
+                    patrol: None,
                     occupations: Vec::new(),
                     rampage: Vec::new(),
                     potential_kill: false,
@@ -238,6 +245,7 @@ impl Plans {
             source.attacks.clear();
             source.occupations.clear();
             source.stops.clear();
+            source.patrol = q.naval_camp_patrol(source.id);
             source.rampage.clear();
             let Some(u) = v.own_unit(source.id) else {
                 continue;

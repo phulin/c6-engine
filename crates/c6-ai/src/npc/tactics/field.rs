@@ -255,7 +255,7 @@ fn wander(
     v: &PlayerView<'_>,
     q: &mut SpatialQueries<'_>,
     u: &Unit,
-    stops: &[Stop],
+    plans: &attacks::Plans,
     rng: &mut c6_sim::DecisionDraws,
 ) -> Option<Wander> {
     let (home, area, minor) = match v.player().kind {
@@ -278,19 +278,18 @@ fn wander(
         }
         _ => return None,
     };
-    let mut options = Vec::new();
-    for a in stops {
-        let p = a.plot;
-        if a.turn != 0
-            || p == u.plot
-            || v.distance(p, home) > 5
-            || area.is_some_and(|id| v.visible_owning_city(p) != Some(id))
-            || !v.tactical_stop(u.id, p, false)
-        {
-            continue;
-        }
-        options.push(p);
-    }
+    let mut options = plans.patrol(u.id).map(<[_]>::to_vec).unwrap_or_else(|| {
+        plans
+            .stops(u.id)
+            .iter()
+            .filter(|a| a.turn == 0 && a.plot != u.plot && v.distance(a.plot, home) <= 5)
+            .map(|a| a.plot)
+            .collect()
+    });
+    options.retain(|&p| {
+        area.is_none_or(|id| v.visible_owning_city(p) == Some(id))
+            && v.tactical_stop(u.id, p, false)
+    });
     if options.is_empty() {
         let home = if minor {
             let Some(plot) = q.alternate_by_city(u.id, v.owned_cities().next()?.0, 3) else {
@@ -361,7 +360,7 @@ impl MinorSeat {
                     if v.player().kind == PlayerKind::CityState || home_plot != u.plot => {}
                 _ => continue,
             }
-            let Some(action) = wander(v, &mut q, u, self.activation.stops(unit), rng) else {
+            let Some(action) = wander(v, &mut q, u, &self.activation.battle.plans, rng) else {
                 continue;
             };
             self.activation.done.push(unit);

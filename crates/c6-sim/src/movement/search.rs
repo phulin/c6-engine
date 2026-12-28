@@ -245,6 +245,7 @@ impl PathScratch {
 
 pub(super) enum Target<'a> {
     Plan,
+    CampPatrol,
     MoveTo(PlotId),
     Reach(u32),
     Scout,
@@ -460,7 +461,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         current = start;
         &mut current
     };
-    if matches!(target, Target::Plan) {
+    if matches!(target, Target::Plan | Target::CampPatrol) {
         let mut cursor = prepared.cursor;
         cursor.has_moved = false;
         cursor.movement = super::formation_allowance(r, state, u, u.embarked, view);
@@ -476,13 +477,14 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             (Some(goal), None, None)
         }
         Target::Plan
+        | Target::CampPatrol
         | Target::Scout
         | Target::MoveTo(_)
         | Target::Attack(..)
         | Target::Projected(..)
         | Target::Explore(..) => {
             let goal = match target {
-                Target::Plan | Target::Scout => None,
+                Target::Plan | Target::CampPatrol | Target::Scout => None,
                 Target::MoveTo(p)
                 | Target::Attack(p, _)
                 | Target::Projected(p, _)
@@ -491,7 +493,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             };
             let (explore, avoid_hostile, future) = match target {
                 Target::Scout => (true, false, false),
-                Target::Plan | Target::MoveTo(_) | Target::Attack(..) => (false, false, false),
+                Target::Plan | Target::CampPatrol | Target::MoveTo(_) | Target::Attack(..) => {
+                    (false, false, false)
+                }
                 Target::Projected(_, exposure) => {
                     avoid = exposure;
                     (false, false, true)
@@ -525,6 +529,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             mode = Some(ordered::Mode {
                 owner: u.owner,
                 revealed: &player.discovered,
+                patrol: matches!(target, Target::CampPatrol).then_some((r, state)),
                 explore,
                 avoid_hostile,
                 prefer_land: (automated || player.human_difficulty.is_none())
@@ -533,7 +538,12 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             });
             (
                 goal,
-                goal.is_none().then_some(if explore { 1 } else { 2 }),
+                goal.is_none()
+                    .then_some(if explore || matches!(target, Target::CampPatrol) {
+                        1
+                    } else {
+                        2
+                    }),
                 None,
             )
         }

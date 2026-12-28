@@ -50,6 +50,58 @@ impl SpatialQueries<'_> {
         &stops[..stops.len().min(capacity as usize)]
     }
 
+    /// XP2 naval camp patrols can bid on a first unrevealed destination.
+    /// Expose only the ordered candidate plots, never paths or occupants.
+    pub fn naval_camp_patrol(&mut self, unit: UnitId) -> Option<Vec<PlotId>> {
+        let u = self.own(unit)?;
+        let def = self.rules.unit(u.kind);
+        let tribe = self.state.tribes().get(u.tribe?.index())?;
+        if self.state.players().get(self.actor)?.kind != c6_state::PlayerKind::Barbarian
+            || self.actor != self.state.active_player()
+            || self.next_activation
+            || def.domain != Domain::Sea
+            || !def.is_combat()
+            || u.movement.is_zero()
+            || !tribe.alive
+            || tribe.scout == unit
+            || tribe.camp == u.plot
+            || tribe
+                .expedition
+                .as_ref()
+                .is_some_and(|e| e.members.contains(&unit))
+        {
+            return None;
+        }
+        self.indexed_reach = false;
+        self.last_path = None;
+        self.last_reach = None;
+        self.observe();
+        if !search::run::<false>(
+            self.rules,
+            self.state,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::CampPatrol,
+            usize::MAX,
+        ) {
+            return None;
+        }
+        let map = self.state.board().geometry();
+        Some(
+            self.scratch
+                .paths
+                .results
+                .iter()
+                .filter(|a| {
+                    a.turn == 0 && a.plot != u.plot && map.distance(tribe.camp, a.plot) <= 5
+                })
+                .map(|a| a.plot)
+                .collect(),
+        )
+    }
+
     pub fn planner_can_reach(
         &mut self,
         unit: UnitId,

@@ -8,6 +8,7 @@ use c6_core::BitSet;
 pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
+    pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
     pub avoid_hostile: bool,
     pub prefer_land: bool,
@@ -159,6 +160,11 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
         }
+        // Planning flags 0x115 reject expansion *from* an unrevealed
+        // position. The position itself still participates in the list.
+        if mode.patrol.is_some() && !mode.revealed.contains(p.index()) {
+            continue;
+        }
         let controlled = planning
             && node.parent != NONE
             && q.nav.in_control_zone(&q.profile, p, origin.embarked);
@@ -177,7 +183,14 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
             let slot = &mut s.heads[to.index() * 2];
-            let tile = q.nav.tile(to);
+            // AddReachablePosition checks placement even at the frontier.
+            // Preserve the observed occupancy and control masks.
+            let tile = match mode.patrol {
+                Some((rules, state)) if !mode.revealed.contains(to.index()) => {
+                    TileNav::live(rules, state, to)
+                }
+                _ => q.nav.tile(to),
+            };
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
