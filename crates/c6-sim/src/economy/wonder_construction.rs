@@ -83,6 +83,7 @@ pub(super) fn start(
         plot,
         connections,
     });
+    super::building_policies::refresh(rules, w, city);
     reassign_citizens(rules, w, city);
 }
 
@@ -90,6 +91,7 @@ pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: Pl
     let Some(site) = w.take_wonder_site(plot) else {
         return;
     };
+    super::building_policies::refresh(rules, w, site.city);
     if !rules.wonder(site.kind).canal {
         return;
     }
@@ -108,6 +110,7 @@ pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: Pl
         };
         if d.city == site.city {
             w.remove_district(d.id);
+            super::building_policies::refresh(rules, w, d.city);
         } else if w
             .state()
             .cities()

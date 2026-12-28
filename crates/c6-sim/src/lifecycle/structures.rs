@@ -92,6 +92,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         }
     }
     w.discard_transferred_districts(city, &discarded);
+    crate::economy::building_policies::transfer(rules, w, city);
     transferred_requirements(rules, w, city);
 }
 

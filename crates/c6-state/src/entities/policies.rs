@@ -17,6 +17,12 @@ impl Player {
         &self.policy_positions
     }
 
+    pub fn policy_adjacency(&self, city: c6_core::CityId, card: PolicyKind) -> Option<i32> {
+        self.policy_adjacencies
+            .iter()
+            .find_map(|&(c, k, n)| (c == city && k == card).then_some(n))
+    }
+
     pub fn has_policy(&self, policy: PolicyKind) -> bool {
         self.active_policies.contains(&policy)
     }

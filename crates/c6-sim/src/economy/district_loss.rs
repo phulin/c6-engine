@@ -41,6 +41,7 @@ pub(crate) fn remove_orders(r: &CompiledRules, w: &mut WorldMut<'_>, d: District
         // Removing its order can therefore also remove a live spy post.
         abort_missions(r, w, other.city, other.id);
         w.remove_district(other.id);
+        super::building_policies::refresh(r, w, other.city);
         let owner = w.state().cities().get(d.city).unwrap().owner;
         district_cost::refresh_type(r, w, owner, d.kind);
     }
@@ -154,6 +155,7 @@ fn remove(r: &CompiledRules, w: &mut WorldMut<'_>, d: District) -> bool {
     };
     let changed = queue::retain_orders(w, d.city, keep);
     w.remove_district(id);
+    super::building_policies::refresh(r, w, d.city);
     if d.completed {
         super::site_supply_changed(r, w, d.plot);
         district_cost::refresh_all(r, w, owner);

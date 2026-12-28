@@ -276,6 +276,21 @@ pub(crate) fn active(
     {
         return true;
     }
+    if m.def.channel == Channel::BuildingYieldPercent
+        && let ModifierSource::Policy(card) = m.source
+        && let Some(city) = ctx.city
+        && let Some(adjacency) = state
+            .players()
+            .get(ctx.player)
+            .and_then(|p| p.policy_adjacency(city, card))
+    {
+        return predicate_matches(
+            rules,
+            state,
+            &EvalContext { adjacency, ..*ctx },
+            &m.def.predicate,
+        );
+    }
     predicate_matches(rules, state, ctx, &m.def.predicate)
 }
 

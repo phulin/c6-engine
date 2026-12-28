@@ -13,6 +13,17 @@ pub fn district_adjacency_yields(
     district_kind: DistrictKind,
     plot: PlotId,
 ) -> Yields {
+    at_event(rules, state, district_kind, plot, None)
+}
+
+// During transfer the last construction signal precedes SetPillaged.
+pub(super) fn at_event(
+    rules: &CompiledRules,
+    state: &GameState,
+    district_kind: DistrictKind,
+    plot: PlotId,
+    restoring: Option<PlotId>,
+) -> Yields {
     let b = state.board();
     // Map::Improvement::Yields::GetYieldFrom only enters the district
     // adjacency calculation for an owned site, even for static rows.
@@ -92,10 +103,11 @@ pub fn district_adjacency_yields(
         {
             // The dynamic district replacement checks completion even
             // when pillaged. The named and ordinary rows require operation.
+            let operating = !d.pillaged || restoring == Some(n);
             districts += i32::from(
-                pair_improvement.is_none() && b.owner(n) == Some(owner) && (full || !d.pillaged),
+                pair_improvement.is_none() && b.owner(n) == Some(owner) && (full || operating),
             );
-            if !d.pillaged {
+            if operating {
                 let adj = rules.district(d.kind);
                 bonus += match (role, adj.role) {
                     (_, Government) => 1,

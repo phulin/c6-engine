@@ -599,7 +599,22 @@ impl PlayerEdit<'_> {
         }
     }
 
+    pub fn set_policy_adjacency(&mut self, city: CityId, card: PolicyKind, value: Option<i32>) {
+        if self.player.policy_adjacency(city, card) == value {
+            return;
+        }
+        let entries = &mut self.player.policy_adjacencies;
+        entries.retain(|&(c, k, _)| c != city || k != card);
+        if let Some(n) = value {
+            entries.push((city, card, n));
+        }
+        self.policies_changed();
+    }
+
     fn detach_specialty_policies(&mut self, keep: impl Fn(PolicyKind) -> bool) {
+        self.player
+            .policy_adjacencies
+            .retain(|&(_, card, _)| keep(card));
         self.player.transferred_specialties.retain(|&(_, source, _)| {
             !matches!(source, c6_rules::ModifierSource::Policy(card) if !keep(card))
         });
@@ -697,6 +712,9 @@ impl PlayerEdit<'_> {
         self.player
             .restored_policies
             .retain(|&card| unchanged(card));
+        self.player
+            .policy_adjacencies
+            .retain(|&(_, card, _)| unchanged(card));
         self.player.transferred_specialties.retain(|&(_, source, _)| {
             !matches!(source, c6_rules::ModifierSource::Policy(card) if !unchanged(card))
         });

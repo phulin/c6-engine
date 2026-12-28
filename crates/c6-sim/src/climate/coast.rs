@@ -172,6 +172,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
             economy::wonders::change_existing(r, w, owner, kind, false);
         }
         w.destroy_wonder(p);
+        economy::building_policies::refresh(r, w, city);
         economy::site_supply_changed(r, w, p);
         if !active
             && economy::queue::retain_orders(

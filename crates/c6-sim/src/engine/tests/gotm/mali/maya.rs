@@ -288,6 +288,81 @@ fn gotm_226_maya_observatories() {
             );
         }
     }
+    w.set_improvement_pillaged(PlotId::new(2354), false);
+    let card = r
+        .policies
+        .iter()
+        .find(|p| p.key == "rationalism")
+        .unwrap()
+        .kind;
+    w.player_mut(owner)
+        .unwrap()
+        .active_policies_mut()
+        .push(card);
+    economy::building_policies::attach(r, &mut w, owner, card);
+    // City building modifiers from 785829. Isolate the percentage
+    // before power, specialist choices, and city-wide multipliers.
+    for (city, site, pop, percent) in [
+        (capital, 2947, 14, 50),
+        (second, 3365, 22, 50),
+        (third, 2867, 16, 100),
+        (fifth, 2614, 13, 0),
+        (sixth, 2529, 9, 50),
+        (eighth, 2353, 10, 50),
+    ] {
+        w.edit_city(city, |c| c.population = pop);
+        let mut ctx = EvalContext::for_city(owner, city);
+        ctx.plot = Some(PlotId::new(site));
+        assert_eq!(
+            modifiers::sum_i32(
+                r,
+                w.state(),
+                TargetKind::City,
+                Channel::BuildingYieldPercent,
+                &ctx
+            ),
+            percent,
+            "{site}"
+        );
+    }
+    // Supplied loss, not a recorded action. Raw adjacency drops
+    // immediately but the high-adjacency requirement remains attached.
+    let plantation = PlotId::new(2950);
+    w.set_improvement_pillaged(plantation, true);
+    let site = PlotId::new(2867);
+    let district = w.state().board().district(site).unwrap();
+    assert_eq!(
+        economy::district_output(r, w.state(), district)
+            .unwrap()
+            .science,
+        200
+    );
+    let tier = |s: &GameState| {
+        let mut ctx = EvalContext::for_city(owner, third);
+        ctx.plot = Some(site);
+        modifiers::sum_i32(r, s, TargetKind::City, Channel::BuildingYieldPercent, &ctx)
+    };
+    assert_eq!(tier(w.state()), 100);
+    w.edit_city(third, |c| c.population = 14);
+    assert_eq!(tier(w.state()), 50);
+    for (city, n, expected) in [(capital, 3030, 50), (third, 2866, 0)] {
+        let plot = PlotId::new(n);
+        w.transfer_territory(city, plot);
+        complete(
+            &mut w,
+            city,
+            ProductionItem::District {
+                kind: i.commercial_hub,
+                plot,
+            },
+        );
+        assert_eq!(tier(w.state()), expected);
+    }
+    w.set_improvement_pillaged(plantation, false);
+    assert_eq!(tier(w.state()), 0);
+    let id = w.state().board().district(PlotId::new(2866)).unwrap();
+    economy::district_loss::submerged(r, &mut w, id);
+    assert_eq!(tier(w.state()), 50);
     let farm = PlotId::new(2613);
     assert_eq!(
         economy::improvement_adjacency(r, w.state(), farm, r.improvement(i.farm)).production,
@@ -606,6 +681,159 @@ fn gotm_226_maya_luxury_distribution() {
             farms + (halves % 100 + 50 * farms) / 100,
             "{}",
             centers[n]
+        );
+    }
+}
+
+fn policy_cities() -> (GameState, CityId, PlayerId) {
+    let (r, i) = stock_rules();
+    let board = Board::new(10, 10, false, Terrain::Grassland);
+    let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [owner, buyer] = [Leader::LadySixSky, Leader::Trajan].map(|leader| {
+        let id = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            100,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(id).unwrap().set_leader(Some(leader));
+        id
+    });
+    let city = found(&mut w, owner, 55);
+    found(&mut w, buyer, 11);
+    (s, city, buyer)
+}
+
+#[test]
+fn rationalism_reattaches_only_on_changed_slot() {
+    use crate::{Command, ProgressionOrder, Simulator};
+    use c6_rules::PolicySlotKind::{Economic, Wildcard};
+    use c6_state::{PolicyPlacement, PolicyPosition};
+    let (r, i) = stock_rules();
+    let (mut s, city, _) = policy_cities();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = PlayerId::new(0);
+    w.set_active_player(owner);
+    let kind = maya(&mut w, owner);
+    let plot = PlotId::new(56);
+    w.transfer_territory(city, plot);
+    complete(&mut w, city, ProductionItem::District { kind, plot });
+    w.add_city_building(city, i.library);
+    for n in [57, 46] {
+        w.transfer_territory(city, PlotId::new(n));
+        w.set_improvement(PlotId::new(n), i.plantation);
+    }
+    let card = r.policies.iter().find(|p| p.key == "rationalism").unwrap();
+    let mut p = w.player_mut(owner).unwrap();
+    p.set_government(
+        r.governments
+            .iter()
+            .find(|g| g.key == "classical_republic")
+            .unwrap()
+            .kind,
+    );
+    p.insert_civic(card.prereq_civic.unwrap());
+    let prestige = r
+        .policies
+        .iter()
+        .find(|p| p.key == "civil_prestige")
+        .unwrap();
+    p.insert_civic(prestige.prereq_civic.unwrap());
+    p.set_policy_unlocked_this_turn(true);
+    let slot = |policy, slot, index| PolicyPlacement {
+        policy,
+        position: PolicyPosition { slot, index },
+    };
+    let set = |s, placements| {
+        let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+        sim.execute(
+            owner,
+            Command::Progression(ProgressionOrder::SetPolicySlots { placements }),
+        )
+        .unwrap();
+        sim.snapshot()
+    };
+    let library = |s: &GameState| {
+        economy::building_output(r, s, city, i.library)
+            .unwrap()
+            .science
+    };
+    let a = slot(card.kind, Economic, 0);
+    let b = slot(prestige.kind, Economic, 1);
+    let mut s = set(s, vec![a]);
+    assert_eq!(library(&s), 300);
+    let mut w = s.world_mut(&mut log);
+    w.set_improvement_pillaged(PlotId::new(57), true);
+    let s = set(s, vec![a, b]);
+    assert_eq!(library(&s), 300);
+    let s = set(s, vec![b, slot(card.kind, Wildcard, 0)]);
+    assert_eq!(library(&s), 200);
+}
+
+#[test]
+fn rationalism_transfer_tests_the_replacement_before_final_damage() {
+    let (r, i) = stock_rules();
+    for wonder_last in [false, true] {
+        let (mut s, city, buyer) = policy_cities();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let owner = PlayerId::new(0);
+        let kind = maya(&mut w, owner);
+        let plot = PlotId::new(56);
+        w.transfer_territory(city, plot);
+        complete(&mut w, city, ProductionItem::District { kind, plot });
+        let id = w.state().board().district(plot).unwrap();
+        for n in [46, 47, 66, 67] {
+            w.set_terrain(PlotId::new(n), Terrain::Mountain, false);
+        }
+        let card = r
+            .policies
+            .iter()
+            .find(|p| p.key == "rationalism")
+            .unwrap()
+            .kind;
+        for who in [buyer, owner] {
+            w.player_mut(who).unwrap().active_policies_mut().push(card);
+            economy::building_policies::attach(r, &mut w, who, card);
+        }
+        assert_eq!(
+            w.state()
+                .players()
+                .get(owner)
+                .unwrap()
+                .policy_adjacency(city, card),
+            Some(0)
+        );
+        w.edit_district(id, |d| d.pillaged = true);
+        if wonder_last {
+            let p = PlotId::new(54);
+            w.transfer_territory(city, p);
+            w.complete_wonder(i.oracle, city, p);
+        }
+        crate::lifecycle::ownership::transfer(r, &mut w, city, buyer, 100);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(owner)
+                .unwrap()
+                .policy_adjacency(city, card),
+            None
+        );
+        assert_eq!(
+            w.state()
+                .players()
+                .get(buyer)
+                .unwrap()
+                .policy_adjacency(city, card),
+            Some(if wonder_last { 0 } else { 4 })
         );
     }
 }

@@ -152,6 +152,7 @@ impl Player {
     pub(crate) fn detach_city(&mut self, id: CityId) {
         self.cities.retain(|&cid| cid != id);
         self.refresh_specialties(id);
+        self.policy_adjacencies.retain(|&(city, _, _)| city != id);
         let list = &mut self.instances;
         let i = list
             .cities

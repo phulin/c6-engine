@@ -19,14 +19,18 @@ pub(super) fn policy_percent(
     role: DistrictRole,
     raw: Yields,
 ) -> i32 {
-    ctx.adjacency = match role {
+    ctx.adjacency = adjacency_value(role, raw);
+    modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx)
+}
+
+pub(in crate::economy) fn adjacency_value(role: DistrictRole, raw: Yields) -> i32 {
+    (match role {
         Campus => raw.science,
         CommercialHub => raw.gold,
         TheaterSquare => raw.culture,
         HolySite => raw.faith,
         _ => return 0,
-    } / 100;
-    modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx)
+    }) / 100
 }
 
 // ApplyYieldModifiers reads the building's own plot before policy

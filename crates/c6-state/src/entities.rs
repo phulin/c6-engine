@@ -278,6 +278,8 @@ pub struct Player {
     /// Restored without a PolicyEnacted signal. These occupy slots but
     /// have no attached effects until explicitly slotted again.
     pub(crate) restored_policies: Vec<PolicyKind>,
+    /// CityHasHighAdjacencyDistrict samples only on attachment and district events.
+    pub(crate) policy_adjacencies: Vec<(CityId, PolicyKind, i32)>,
     pub(crate) transferred_specialties: Vec<(CityId, c6_rules::ModifierSource, u8)>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
     pub policy_unlocked_this_turn: bool,
@@ -551,6 +553,7 @@ impl Player {
             additional_policy_slots: Vec::new(),
             active_policies: Vec::new(),
             restored_policies: Vec::new(),
+            policy_adjacencies: Vec::new(),
             transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),
             policy_unlocked_this_turn: false,

@@ -50,7 +50,8 @@ def check_maya_postings(core, save, ids):
     slots = list(struct.iter_unpack("<II", core[18825621:18825693]))
     save.require(len(active) == 9 and active == {h for h, _ in slots}, "unexpected active cards")
     for name, index, slot in [("CIVIL_PRESTIGE", 4, 0), ("MUSIC_CENSORSHIP", 5, 2),
-                              ("LIBERALISM", 6, 4)]:
+                              ("LIBERALISM", 6, 4), ("RATIONALISM", 7, 4),
+                              ("THIRD_ALTERNATIVE", 0, 1), ("INTEGRATED_SPACE_CELL", 2, 1)]:
         save.require(slots[index] == (save.type_id("POLICY_" + name), slot), "unexpected policy")
 
     def rows(key):
@@ -61,6 +62,15 @@ def check_maya_postings(core, save, ids):
     population = {c: v for source, c, v in rows("REQUIRES_POPULATION_10") if source == 340}
     save.require(len(population) == 15 and list(population.values()).count(0) == 7,
                  "unexpected Maya population requirements")
+    for key, met in [
+        ("CAMPUS_HAS_HIGH_ADJACENCY", {658, 940, 2565, 3097}),
+        ("CITY_HAS_HIGH_POPULATION", {795, 940}),
+        ("CITY_HAS_MILITARY_ACADEMY", {658, 795, 940, 1452, 1800, 2565, 2649}),
+        ("CITY_HAS_SEAPORT", set()),
+    ]:
+        values = {c: v for h, c, v in rows("REQUIRES_" + key) if h == 340}
+        save.require(values.keys() == population.keys() and
+                     {c for c, v in values.items() if v == 0} == met, "unexpected " + key)
     governors = rows("REQUIRES_CITY_HAS_GOVERNOR")
     for source in (4716, 5832):
         values = {c: v for h, c, v in governors if h == source}
@@ -95,6 +105,34 @@ def check_maya_growth(core, save):
                      and g[9] == -int(pop >= 10), "unexpected governor or policy")
         print("Maya center, population, farm housing, improvement amenities", q, pop, g[5], g[19])
 
+    # BuildingYieldModifier rows are independent of the requirement records.
+    # All five Campus building types receive the percentage, even those
+    # unavailable to Maya. No Scientific envoy grant appears after it.
+    science = save.type_id("YIELD_SCIENCE")
+    types = [save.type_id("BUILDING_" + k) for k in
+             ["LIBRARY", "UNIVERSITY", "MADRASA", "RESEARCH_LAB", "NAVIGATION_SCHOOL"]]
+    for center, table, bonus in [(3115, 18430356, 50), (3450, 18454195, 50),
+                                 (2780, 18477745, 100), (2361, 18548075, 50),
+                                 (2521, 18594866, 50)]:
+        def block(pos):
+            n, = struct.unpack_from("<I", core, pos - 4)
+            end = pos + 12 * n
+            return list(struct.iter_unpack("<IIi", core[pos:end])), end + 4
+
+        modifiers, pos = block(table)
+        regular, pos = block(pos)
+        envoys, _ = block(pos)
+        save.require(modifiers == [(k, science, bonus) for k in types]
+                     and not any(y == science for _, y, _ in regular + envoys),
+                     "unexpected Maya Rationalism modifiers")
+        for key in ["MILITARY_ACADEMY", "RESEARCH_LAB", "COAL_POWER_PLANT",
+                    "FOSSIL_FUEL_POWER_PLANT", "POWER_PLANT"]:
+            for y, n in [("CULTURE", 2), ("GOLD", 4)]:
+                save.require((save.type_id("BUILDING_" + key), save.type_id("YIELD_" + y), n)
+                             in regular, "unexpected Third Alternative grants")
+        print("Maya center, Campus Science percent", center, bonus)
+    save.require(core.count(struct.pack("<II", types[0], science), 18400000, 18760000) == 5,
+                 "unexpected other Maya Library effects")
     check_maya_postings(core, save, ids)
     for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612),
                           ("PALACE", 3115), ("POTALA_PALACE", 2860)]:

@@ -674,6 +674,7 @@ pub(super) fn finish_district(
     if rules.district(kind).role == c6_rules::DistrictRole::Canal {
         world.mark_adjacent_cities_navigable(plot);
     }
+    super::building_policies::refresh(rules, world, city_id);
     if original {
         crate::progression::archaeology::district_completed(rules, world, owner, plot);
         super::site_supply_changed(rules, world, plot);
