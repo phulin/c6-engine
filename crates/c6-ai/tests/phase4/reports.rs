@@ -190,6 +190,10 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
         p.set_era(Era::Classical);
         p.set_current_tech(Some(ids.animal_husbandry));
         progression::credit_science(r, w, B, 100_000);
+        let mut p = w.player_mut(B).unwrap();
+        p.set_era(Era::Medieval);
+        p.set_current_civic(Some(ids.c_state_workforce));
+        progression::credit_culture(r, w, B, 100_000);
         let previous = Report {
             kind: Gossip::Technology(ids.archery),
             turn: 0,
@@ -204,7 +208,8 @@ fn research_obsolescence_uses_personal_era_and_priority_counts_types_across_payl
         q.iter().map(|i| i.kind).collect::<Vec<_>>(),
         [
             Gossip::Technology(ids.mining),
-            Gossip::Civic(ids.c_code_of_laws)
+            Gossip::Civic(ids.c_code_of_laws),
+            Gossip::Technology(ids.animal_husbandry),
         ]
     );
     sim = reload(&sim, C, 1);

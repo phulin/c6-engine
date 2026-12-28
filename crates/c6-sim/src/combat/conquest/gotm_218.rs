@@ -11,6 +11,7 @@ mod income;
 mod industries;
 mod mekewap;
 mod production;
+mod research;
 mod workers;
 
 #[test]

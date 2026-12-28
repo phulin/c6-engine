@@ -121,7 +121,7 @@ pub(crate) fn flush(w: &mut WorldMut<'_>) {
     w.edit_intelligence(|intel| intel.pending.clear());
 }
 
-/// ErasUntilObsolete is one on all six age-filtered rows. A definition
+/// Construction and policy checks compare zero-based era IDs. A definition
 /// without a prerequisite has the native invalid era, before Ancient.
 pub(crate) fn current(
     r: &c6_rules::CompiledRules,
@@ -137,11 +137,15 @@ pub(crate) fn current(
         && (tech.is_some_and(|k| r.tech(k).era >= p.era)
             || civic.is_some_and(|k| r.civic(k).era >= p.era))
 }
+
+/// ResearchedTech and CulturevateCivic instead compare the one-based
+/// ChronologyIndex to the player's zero-based era minus ErasUntilObsolete
+/// (one). Research from the preceding era still qualifies.
 pub(crate) fn research(w: &mut WorldMut<'_>, actor: PlayerId, era: c6_rules::Era, kind: Gossip) {
     if w.state()
         .players()
         .get(actor)
-        .is_some_and(|p| p.kind == PlayerKind::Major && era >= p.era)
+        .is_some_and(|p| p.kind == PlayerKind::Major && era as u8 + 1 >= p.era as u8)
     {
         notify(w, kind, actor, None);
     }

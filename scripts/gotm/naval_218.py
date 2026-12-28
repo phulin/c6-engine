@@ -16,14 +16,25 @@ def visibility(save, core):
     # and name even when only the source changes.
     history = save.Reader(core, 18635232)
     save.require(history.count() == 143, "visibility history")
-    sources = {save.type_id("SOURCE_" + k): k for k in ("SPY", "TECH", "DELEGATE", "ALLY")}
+    sources = {save.type_id("SOURCE_" + k): k for k in ("SPY", "TECH", "DELEGATE", "ALLY", "TRADER")}
     sources[0xffffffff] = None
     changes = {0: [], 2: []}
+    others = {(0, 6): [], (6, 0): [], (0, 7): [], (7, 0): []}
     for _ in range(143):
         version, turn, observer, host, level, source, name = history.read("5iIi")
         save.require(version == 3 and turn <= 147 and 0 <= level <= 4, "visibility row")
         if {observer, host} == {0, 2}:
             changes[observer].append((turn, level, sources[source], name))
+        if (observer, host) in others:
+            others[observer, host].append((turn, level, sources[source], name))
+    save.require(others == {
+        (0, 6): [(95, 0, None, -1), (118, 1, "TECH", 0), (131, 2, "SPY", 17),
+                 (138, 1, "TECH", 19)],
+        (6, 0): [(95, 0, None, -1), (117, 1, "TECH", 27)],
+        (0, 7): [(100, 0, None, -1), (118, 1, "TECH", 29), (125, 2, "SPY", 17),
+                 (126, 1, "TECH", 5), (129, 2, "TRADER", 1)],
+        (7, 0): [(99, 0, None, -1), (112, 1, "TECH", 4)],
+    }, "Indonesia and seats 6 and 7 visibility changes")
     save.require(changes == {
         0: [(75, 0, None, -1), (105, 1, "ALLY", 26), (112, 2, "ALLY", 31),
             (118, 3, "ALLY", 27), (136, 1, "TECH", 2), (141, 2, "SPY", 17)],
