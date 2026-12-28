@@ -26,6 +26,14 @@ fn host(r: &CompiledRules, s: &GameState, c: &City, k: BuildingKind) -> Option<P
     district(r, s, c, k).map(|d| d.plot)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Check {
+    Order,
+    Independence,
+    Forecast,
+    GreatPerson,
+}
+
 /// CanConstruct reports delayed prerequisites separately from a permanent
 /// failure. A preview never authorizes queueing or purchasing.
 pub fn forecast_building(
@@ -34,10 +42,20 @@ pub fn forecast_building(
     city: &City,
     kind: BuildingKind,
 ) -> Option<ProductionItem> {
+    checked_item(rules, state, city, kind, Check::Forecast)
+}
+
+pub(super) fn checked_item(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    kind: BuildingKind,
+    mode: Check,
+) -> Option<ProductionItem> {
     let player = state.players().get(city.owner)?;
     rules.buildings.get(kind.index())?;
     let repair = city.has_building(kind);
-    check::<true>(rules, state, city, player, kind, repair, false).ok()?;
+    check(rules, state, city, player, kind, repair, mode).ok()?;
     Some(if repair {
         ProductionItem::RepairBuilding(kind)
     } else {
@@ -45,14 +63,14 @@ pub fn forecast_building(
     })
 }
 
-pub(super) fn check<const FORECAST: bool>(
+pub(super) fn check(
     rules: &CompiledRules,
     state: &GameState,
     city: &City,
     player: &Player,
     kind: BuildingKind,
     repair: bool,
-    ignore_building_prereq: bool,
+    mode: Check,
 ) -> Result<(), &'static str> {
     let def = rules
         .buildings
@@ -88,7 +106,7 @@ pub(super) fn check<const FORECAST: bool>(
             .iter()
             .chain(&city.suspended)
             .any(|o| o.item == ProductionItem::Building(kind) && o.has_progress());
-    if FORECAST {
+    if mode == Check::Forecast {
         // CanConstruct treats a flooded existing building as AlreadyExists,
         // even when ignoring prerequisites to preview future construction.
         if repair
@@ -104,14 +122,17 @@ pub(super) fn check<const FORECAST: bool>(
             return Err("missing outer defenses");
         }
     } else {
+        // GrantFreeBuildingIgnore bypasses unlocks and building prerequisites,
+        // including walls. It still needs the actual district to be available.
+        let ignore_building_prereq = matches!(mode, Check::Independence | Check::GreatPerson);
         let has_building = |b| {
             city.has_operating_building(b)
                 || leader.is_some_and(|l| city.has_operating_building(l.building(b)))
         };
-        if def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
+        if mode != Check::GreatPerson && def.prereq_tech.is_some_and(|t| !player.has_tech(t)) {
             return Err("missing prerequisite technology");
         }
-        if def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
+        if mode != Check::GreatPerson && def.prereq_civic.is_some_and(|k| !player.has_civic(k)) {
             return Err("missing prerequisite civic");
         }
         if !ignore_building_prereq
@@ -158,14 +179,15 @@ pub(super) fn check<const FORECAST: bool>(
             return Err("required district unavailable");
         }
         if invested {
-            if def
-                .prereq_building
-                .into_iter()
-                .chain(def.alternative_prereqs.iter().copied())
-                .any(|b| {
-                    city.pillaged_buildings
-                        .contains(leader.map_or(b, |l| l.building(b)).index())
-                })
+            if mode != Check::GreatPerson
+                && def
+                    .prereq_building
+                    .into_iter()
+                    .chain(def.alternative_prereqs.iter().copied())
+                    .any(|b| {
+                        city.pillaged_buildings
+                            .contains(leader.map_or(b, |l| l.building(b)).index())
+                    })
             {
                 return Err("prerequisite building pillaged");
             }

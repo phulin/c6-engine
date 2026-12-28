@@ -111,17 +111,19 @@ pub(super) fn check_item(
             }
             Ok(())
         }
-        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => {
-            buildings::check::<false>(
-                rules,
-                state,
-                city,
-                player,
-                kind,
-                matches!(item, ProductionItem::RepairBuilding(_)),
-                check == OrderCheck::Independence,
-            )
-        }
+        ProductionItem::Building(kind) | ProductionItem::RepairBuilding(kind) => buildings::check(
+            rules,
+            state,
+            city,
+            player,
+            kind,
+            matches!(item, ProductionItem::RepairBuilding(_)),
+            if check == OrderCheck::Independence {
+                buildings::Check::Independence
+            } else {
+                buildings::Check::Order
+            },
+        ),
         ProductionItem::Unit(_) | ProductionItem::Formation { .. } => {
             training::check(rules, state, city, player, item, check, has_building)
         }
@@ -337,7 +339,9 @@ pub(crate) fn grant_building(
     // Ignoring unlocks does not bypass a district construction ban.
     // A pillaged building can pass CanConstruct, but CreateBuilding
     // does not run the repair step in CheckIfBuildingFinished.
-    let Some(item) = buildings::forecast_building(rules, w.state(), c, kind) else {
+    let Some(item) =
+        buildings::checked_item(rules, w.state(), c, kind, buildings::Check::GreatPerson)
+    else {
         return;
     };
     finish_building_grant(rules, w, rt, city, item, true);

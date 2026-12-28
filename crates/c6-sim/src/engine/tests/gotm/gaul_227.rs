@@ -5,6 +5,7 @@ use c6_rules::{CityState, Era};
 use c6_state::WorldMut;
 
 mod districts;
+mod grants;
 mod history;
 
 const A: PlayerId = PlayerId::new(0);

@@ -73,11 +73,26 @@ fn local_housing_amenities_and_appeal_affect_actual_outputs() {
 #[test]
 fn james_builds_both_walls_and_cannot_return_to_the_same_castle() {
     let (_, ids) = stock_rules();
-    let (mut sim, city, unit) = setup("james_of_st_george", Some(Center), |_, _| {});
+    let (mut sim, city, unit) = setup("james_of_st_george", Some(Center), |w, _| {
+        w.set_world_era(Era::Medieval);
+    });
+    assert!(
+        economy::construction::forecast_building(
+            stock_rules().0,
+            sim.state(),
+            sim.state().cities().get(city).unwrap(),
+            ids.medieval_walls
+        )
+        .is_none()
+    );
     sim.execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
         .unwrap();
     let c = sim.state().cities().get(city).unwrap();
     assert!(c.has_building(ids.ancient_walls) && c.has_building(ids.medieval_walls));
+    assert!(c.building_eras.ends_with(&[
+        (ids.medieval_walls, Era::Medieval),
+        (ids.ancient_walls, Era::Medieval)
+    ]));
     let mut state = sim.snapshot();
     state
         .world_mut(&mut DeltaLog::new())
@@ -435,4 +450,34 @@ fn korolev_scales_incoming_overflow_and_grant_once_before_finishing() {
     let q = c.active_order().unwrap();
     assert_eq!(q.progress * 64 + i32::from(q.fraction), 1501 * 307 * 25);
     assert_eq!((c.production_overflow, c.overflow_fraction), (0, 0));
+}
+
+#[test]
+fn district_grants_follow_modifier_order_and_require_an_uncontaminated_host() {
+    let (_, i) = stock_rules();
+    for (key, role, first, second) in [
+        ("james_watt", IndustrialZone, i.factory, i.workshop),
+        ("giovanni_de_medici", CommercialHub, i.bank, i.market),
+        ("isaac_newton", Campus, i.library, i.university),
+    ] {
+        for fallout in [false, true] {
+            let (mut sim, city, unit) = setup(key, Some(role), |w, _| {
+                w.set_world_era(Era::Medieval);
+                if fallout {
+                    w.set_fallout(plot(3), 5);
+                }
+            });
+            activate(&mut sim, unit);
+            let c = sim.state().cities().get(city).unwrap();
+            assert_eq!(c.has_building(first), !fallout, "{key}");
+            assert_eq!(c.has_building(second), !fallout, "{key}");
+            if !fallout {
+                assert!(
+                    c.building_eras
+                        .ends_with(&[(first, Era::Medieval), (second, Era::Medieval)]),
+                    "{key}"
+                );
+            }
+        }
+    }
 }

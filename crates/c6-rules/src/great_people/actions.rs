@@ -330,34 +330,36 @@ impl super::Individual {
             "togo_heihachiro" => (harbor, &[Loyalty(6)]),
             "bi_sheng" => (center, &[ExtraDistrict, Eureka(Technology::Printing)]),
             "isidore_of_miletus" => (Wonder, &[Production(215)]),
+            // GameEventHandler attaches each target's modifiers in ModifierId
+            // order. CASTLE precedes WALLS even in a city with neither.
             "james_of_st_george" => (
                 NoCastle,
                 &[
-                    Grant(Building::AncientWalls),
                     Grant(Building::MedievalWalls),
+                    Grant(Building::AncientWalls),
                 ],
             ),
             "filippo_brunelleschi" => (Wonder, &[Production(315)]),
             "leonardo_da_vinci" => (
                 industrial,
-                &[Retire(WorkshopCulture), Eurekas(Modern, Modern, 1)],
+                &[Eurekas(Modern, Modern, 1), Retire(WorkshopCulture)],
             ),
             "mimar_sinan" => (center, &[Retire(IndustrialBomb)]),
-            "ada_lovelace" => (center, &[ExtraDistrict, Eureka(Technology::Computers)]),
+            "ada_lovelace" => (center, &[Eureka(Technology::Computers), ExtraDistrict]),
             "gustave_eiffel" => (Wonder, &[Production(480)]),
             "james_watt" => (
                 industrial,
                 &[
-                    Grant(Building::Workshop),
-                    Grant(Building::Factory),
                     Retire(FactoryProduction),
+                    Grant(Building::Factory),
+                    Grant(Building::Workshop),
                 ],
             ),
             "alvar_aalto" => (center, &[Appeal(1)]),
             "nikola_tesla" => (industrial, &[RegionalProduction]),
             "robert_goddard" => (
                 industrial,
-                &[Retire(RocketEngineering), Eureka(Technology::Rocketry)],
+                &[Eureka(Technology::Rocketry), Retire(RocketEngineering)],
             ),
             "john_a_roebling" => (center, &[HousingAmenities(2, 1)]),
             "jane_drew" => (center, &[HousingAmenities(4, 3)]),
@@ -373,7 +375,7 @@ impl super::Individual {
             "irene_of_athens" => (hub, &[GovernorTitle]),
             "giovanni_de_medici" => (
                 hub,
-                &[Grant(Building::Market), Grant(Building::Bank), BankSlots],
+                &[Grant(Building::Bank), BankSlots, Grant(Building::Market)],
             ),
             "jakob_fugger" => (hub, &[Gold(200), Envoys(2)]),
             "raja_todar_mal" => (hub, &[Envoys(1), Retire(DomesticDistrictGold)]),
@@ -397,7 +399,7 @@ impl super::Individual {
                     Eureka(Technology::Mathematics),
                 ],
             ),
-            "hypatia" => (campus, &[Grant(Building::Library), Retire(Libraries)]),
+            "hypatia" => (campus, &[Retire(Libraries), Grant(Building::Library)]),
             "abu_al_qasim_al_zahrawi" => (
                 Any,
                 &[Eurekas(Medieval, Renaissance, 1), Retire(LandHealing)],
@@ -415,8 +417,8 @@ impl super::Individual {
                 campus,
                 &[
                     Grant(Building::Library),
-                    Grant(Building::University),
                     Retire(Universities),
+                    Grant(Building::University),
                 ],
             ),
             "emilie_du_chatelet" => (campus, &[Eurekas(Renaissance, Industrial, 3)]),
@@ -433,7 +435,7 @@ impl super::Individual {
                 campus,
                 &[Eurekas(Modern, Modern, 1), Eureka(Technology::Computers)],
             ),
-            "albert_einstein" => (campus, &[Retire(Laboratories), Eurekas(Modern, Atomic, 1)]),
+            "albert_einstein" => (campus, &[Eurekas(Modern, Atomic, 1), Retire(Laboratories)]),
             "alfred_nobel" => (
                 campus,
                 &[Eurekas(Modern, Atomic, 1), Retire(FreePersonPoints)],
