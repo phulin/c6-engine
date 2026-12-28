@@ -312,24 +312,13 @@ fn district_site<const FORECAST: bool>(
 
 /// Requires a revealed maritime resource on a neighboring tile. A
 /// shipwreck is an artifact and cannot satisfy this adjacency.
-pub(super) fn sea_resource_site(
+pub(super) fn require_adjacent_sea_resource(
     r: &c6_rules::CompiledRules,
     s: &c6_state::GameState,
     player: &c6_state::Player,
     p: c6_core::PlotId,
 ) -> Result<(), &'static str> {
     let board = s.board();
-    if board.natural_wonder(p).is_some()
-        || !matches!(
-            board.feature(p),
-            c6_rules::Feature::None | c6_rules::Feature::Lake
-        )
-        || board
-            .resource(p)
-            .is_some_and(|k| s.sees_resource(player, r.resource(k)))
-    {
-        return Err("requires clear shallow water");
-    }
     if board
         .geometry()
         .neighbors_raw(p)

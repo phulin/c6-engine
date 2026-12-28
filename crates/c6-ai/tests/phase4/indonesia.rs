@@ -475,3 +475,58 @@ fn ordinary_naval_guard_waits_for_embarked_combat_charge_then_keeps_its_own_bala
             .can_step(guard, plot(6))
     );
 }
+
+#[test]
+fn kampung_projection_agrees_with_placement_after_fish_harvest() {
+    use c6_sim::BuilderAction::HarvestResource;
+    let (_, ids) = stock_rules();
+    for (feature, adjacent) in [
+        (Feature::None, true),
+        (Feature::Lake, true),
+        (Feature::None, false),
+    ] {
+        let (mut sim, builder) = scenario(&[PlayerKind::Major; 2], |w| {
+            indonesia(w);
+            found(w, A, 3);
+            found(w, B, 18);
+            w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(ids.celestial_navigation);
+            for x in [4, 5] {
+                w.set_terrain(plot(x), Terrain::Coast, false);
+                w.set_feature(plot(x), feature);
+            }
+            w.set_resource(plot(4), ids.fish);
+            if adjacent {
+                w.set_resource(plot(5), ids.fish);
+            }
+            let builder = spawn(w, A, ids.builder, 4);
+            w.edit_unit(builder, |u| u.embarked = true);
+            builder
+        });
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        let (direct, forecast) = v.worker_prospects(plot(4));
+        assert!(!direct.contains(&ids.kampung));
+        assert!(!v.worker_improvements_at(plot(4)).contains(&ids.kampung));
+        for plan in [forecast, v.worker_clearing(plot(4))] {
+            assert_eq!(
+                plan.is_some_and(|(a, kinds)| a == HarvestResource && kinds.contains(&ids.kampung)),
+                adjacent
+            );
+        }
+        sim.execute(
+            A,
+            Command::Unit(UnitOrder::BuilderAction {
+                builder,
+                action: HarvestResource,
+            }),
+        )
+        .unwrap();
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(
+            v.worker_improvements_at(plot(4)).contains(&ids.kampung),
+            adjacent
+        );
+    }
+}

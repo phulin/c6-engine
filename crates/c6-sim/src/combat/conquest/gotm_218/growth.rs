@@ -199,3 +199,75 @@ fn gotm_218_hill_removal_can_leave_the_opening_job_until_growth() {
     assert_eq!(jobs, [3599, 3686, 3769, 3852, 3853, 3936].map(p));
     assert_eq!(&economy::city_output_whole(r, w.state(), id)[..2], &[16, 8]);
 }
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 save pair"]
+fn gotm_218_harvest_growth_and_kampung_projection() {
+    use economy::actions::{
+        BuilderAction::HarvestResource, apply_builder_action, prepare_builder_action,
+    };
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let end = &pair["end"]["plots"];
+    let (r, ids) = stock_rules();
+    let owner = PlayerId::new(0);
+    let p = PlotId::new;
+    // Controlled operations. Fish survive in the submission, while Wheat
+    // disappeared at an unknown date. Start both with an empty food bar.
+    for (center, target, pop, techs, credit, stored) in [
+        (3350, 3266, 8, 41, 11500, 2600),
+        (3636, 3638, 5, 42, 11700, 6200),
+    ] {
+        let mut s = world_for_pair();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        city(&mut w, 3733);
+        let id = city(&mut w, center);
+        let plot = p(target);
+        assert_eq!(end[plot.index()]["oc"], end[p(center).index()]["oc"]);
+        w.edit_city(id, |c| c.population = pop);
+        // Only the count and the early unlocks are relevant to this quote.
+        for t in r.techs.iter().take(techs) {
+            w.player_mut(owner).unwrap().insert_tech(t.kind);
+        }
+        let sea = target == 3638;
+        if sea {
+            for n in [3638, 3722] {
+                let index = p(n).index();
+                assert_eq!(end[index]["r"], "RESOURCE_FISH");
+                assert_eq!(end[index]["t"], "TERRAIN_COAST");
+                w.claim_plot_for_city(id, p(n));
+                w.set_terrain(p(n), Terrain::Coast, false);
+                w.set_resource(p(n), ids.fish);
+            }
+            assert!(end[3638]["im"].is_null());
+            assert_eq!(end[3722]["im"], "IMPROVEMENT_FISHING_BOATS");
+            w.set_improvement(p(3722), ids.fishing_boats);
+        } else {
+            assert_eq!(pair["start"]["plots"][3266]["r"], "RESOURCE_WHEAT");
+            assert_eq!(end[3266]["im"], "IMPROVEMENT_ALCAZAR");
+            assert!(end[3266]["r"].is_null());
+            w.set_terrain(plot, Terrain::Plains, false);
+            w.set_resource(plot, ids.wheat);
+        }
+        let builder = world::spawn_unit(r, &mut w, owner, ids.builder, plot, None);
+        w.edit_unit(builder, |u| u.embarked = sea);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let plan = prepare_builder_action(r, w.state(), owner, builder, HarvestResource).unwrap();
+        assert_eq!(plan.yields.food, credit);
+        let kampung = |s: &GameState, action| {
+            economy::projected_improvement_site(r, s, owner, plot, ids.kampung, action, false)
+                .is_ok()
+        };
+        assert!(!kampung(w.state(), None));
+        assert_eq!(kampung(w.state(), Some(HarvestResource)), sea);
+        apply_builder_action(r, &mut w, &rt, owner, plan);
+        assert_eq!(kampung(w.state(), None), sea);
+        let c = w.state().cities().get(id).unwrap();
+        assert_eq!((c.population, c.food_stored), (pop + 1, stored));
+        assert_eq!(c.growth_notices, GrowthNotices::default());
+    }
+}

@@ -60,7 +60,11 @@ impl PlayerView<'_> {
             }
             BuilderAction::RemoveImprovement
         } else {
-            let feature = b.feature(p) != c6_rules::Feature::None;
+            // Lakes are a terrain marker here, not a removable feature.
+            let feature = !matches!(
+                b.feature(p),
+                c6_rules::Feature::None | c6_rules::Feature::Lake
+            );
             if !feature
                 && !b.resource(p).is_some_and(|k| {
                     self.state

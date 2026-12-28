@@ -135,7 +135,9 @@ pub fn projected_improvement_site(
         return Err("requires an established governor promotion");
     }
     if idef.adjacent_sea_resource {
-        placement::sea_resource_site(rules, state, player, plot)?;
+        // ValidAdjacentResource reads only neighbors. Check the target
+        // below with the same projected resource and feature as other sites.
+        placement::require_adjacent_sea_resource(rules, state, player, plot)?;
     }
     if !prospective
         && let Some(t) = idef.prereq_tech
