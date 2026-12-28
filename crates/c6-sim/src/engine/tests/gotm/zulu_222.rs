@@ -2,6 +2,7 @@
 use super::*;
 mod artemis;
 mod barbarian_eras;
+mod builders;
 mod controls;
 mod formations;
 mod inspirations;

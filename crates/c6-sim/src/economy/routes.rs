@@ -170,7 +170,7 @@ impl BuildRoute {
         }
         install(r, w, actor, self.plot, self.tier);
         if self.tier != RouteTier::Railroad {
-            super::consume_builder_charge(w, self.unit);
+            super::consume_builder_charge(r, w, self.unit);
             return;
         }
         for resource in [ids.iron, ids.coal] {
@@ -178,10 +178,7 @@ impl BuildRoute {
             climate::consume(r, w, actor, resource, 1, Usage::Route);
         }
         super::allocate_luxuries(r, w, actor);
-        w.edit_unit(self.unit, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
+        super::finish_builder_moves(w, self.unit);
     }
 }
 

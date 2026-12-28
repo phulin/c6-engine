@@ -1,0 +1,141 @@
+//! The save gives closing balances and placement. Supply construction
+//! orders and one additional charge to test the two operation exits.
+use super::*;
+use c6_state::{PolicyPlacement, PolicyPosition, delta::BuilderChange};
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with the Builder balances"]
+fn gotm_222_final_builder_operations() {
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let rows = ratings["builders"].as_array().unwrap();
+    assert_eq!(rows.len(), 8);
+    assert!(
+        ratings["policies"]["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|card| card["key"] == "logistics")
+    );
+    for (slot, center, site, improvement, remaining) in [
+        (8, 2408, 2556, i.mine, 2),
+        (24, 2111, 2182, i.mine, 0),
+        (27, 2180, 2181, i.lumber_mill, 4),
+    ] {
+        let saved = rows.iter().find(|v| v["slot"] == slot).unwrap();
+        assert_eq!(saved["formation_plot"], site);
+        assert_eq!(saved["charges"], remaining);
+        let plot = PlotId::new(site);
+        let tile = &pair["end"]["plots"][plot.index()];
+        assert_eq!(tile["o"], actor.index());
+        assert_eq!(tile["oc"], pair["end"]["plots"][center]["oc"]);
+        assert_eq!(
+            tile["im"],
+            format!(
+                "IMPROVEMENT_{}",
+                r.improvement(improvement).key.to_ascii_uppercase()
+            )
+        );
+        let mut state = load_map(&pair, "end", Leader::Shaka);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let city = crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            actor,
+            UnitId::NONE,
+            PlotId::new(center as u32),
+            String::new(),
+        );
+        if w.state().board().owner(plot).is_none() {
+            w.claim_plot_for_city(city, plot);
+        }
+        if slot == 8 {
+            assert_eq!(tile["r"], "RESOURCE_IRON");
+            w.set_resource(plot, i.iron);
+        }
+        let mut p = w.player_mut(actor).unwrap();
+        for tech in [i.mining, i.bronze_working, i.construction] {
+            p.insert_tech(tech);
+        }
+        p.set_policy_slots(&[PolicyPlacement {
+            policy: r
+                .policies
+                .iter()
+                .find(|p| p.key == "logistics")
+                .unwrap()
+                .kind,
+            position: PolicyPosition {
+                slot: c6_rules::PolicySlotKind::Military,
+                index: 0,
+            },
+        }]);
+        let builder = crate::world::spawn_unit(r, &mut w, actor, i.builder, plot, None);
+        let moves = crate::movement::max_movement(r, w.state(), builder);
+        assert_eq!(moves, MovementPoints::from_whole(3));
+        w.edit_unit(builder, |u| {
+            u.charges = remaining + 1;
+            u.movement = moves;
+            u.movement_start = moves;
+        });
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let cmd = Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement,
+        });
+        let report = sim.execute(actor, cmd.clone()).unwrap();
+        let changes: Vec<_> = report
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::Builder(row) if row.unit == builder => Some(row.change),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                BuilderChange::Improved { plot, improvement },
+                BuilderChange::Charges {
+                    previous: remaining + 1,
+                    remaining
+                },
+            ]
+        );
+        assert_eq!(sim.state().board().improvement(plot), Some(improvement));
+        assert!(sim.validate(actor, &cmd).is_err());
+        let mut s = sim.snapshot();
+        let p = s.players().get(actor).unwrap();
+        if remaining > 0 {
+            let u = s.units().get(builder).unwrap();
+            assert_eq!(saved["plot"], u.plot.index());
+            assert_eq!(saved["moved"], u.has_moved);
+            assert_eq!(u.movement, MovementPoints::from_q8(num(&saved["moves_q8"])));
+            assert_eq!(u.charges, remaining);
+            assert_eq!(p.delayed_unit_types().count(), 0);
+        } else {
+            // DelayedDestroy skips FinishMoves. The save still has a
+            // solo formation but no actual placement or sight.
+            assert!(saved["plot"].is_null());
+            assert_eq!(saved["visible"], 0);
+            assert_eq!(saved["moved"], false);
+            assert_eq!(moves, MovementPoints::from_q8(num(&saved["moves_q8"])));
+            assert!(s.units().get(builder).is_none());
+            assert!(sim.runtime().units_at(plot).next().is_none());
+            assert_eq!(p.delayed_unit_types().collect::<Vec<_>>(), [i.builder]);
+            let mut pass = p.unit_turn_end();
+            assert!(pass.next_instance(&s).is_none());
+            s.world_mut(&mut log).finish_unit_turn(pass);
+            assert_eq!(
+                s.players().get(actor).unwrap().delayed_unit_types().count(),
+                0
+            );
+        }
+    }
+}

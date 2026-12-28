@@ -310,3 +310,96 @@ fn shared_path_reassignment_only_invalidates_when_a_participant_clears_an_order(
         );
     }
 }
+
+#[test]
+fn worker_finishing_moves_spends_the_old_formations_first_step_only() {
+    let i = stock_rules().1;
+    for (charges, split_worker, free_step) in [(1, true, true), (2, true, false), (2, false, true)]
+    {
+        let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            w.set_terrain(plot(4), Terrain::Grassland, true);
+            w.set_feature(plot(4), Feature::Woods);
+            let guard = spawn(w, A, i.warrior, 3);
+            let builder = spawn(w, A, i.builder, 3);
+            w.edit_unit(builder, |u| u.charges = charges);
+            (guard, builder)
+        });
+        link(&mut sim, guard, builder);
+        assert!(view(&sim).can_step(guard, plot(4)));
+        replay(
+            &mut sim,
+            Command::Unit(UnitOrder::ImproveTile {
+                builder,
+                improvement: i.farm,
+            }),
+        );
+        let soldier = view(&sim).own_unit(guard).unwrap();
+        assert_eq!(soldier.movement, Mp::from_whole(2));
+        assert!(!soldier.acted_this_turn);
+        assert_eq!(soldier.has_moved, charges > 1);
+        if charges > 1 {
+            assert!(!view(&sim).can_step(guard, plot(4)));
+            let unit = if split_worker { builder } else { guard };
+            replay(
+                &mut sim,
+                Command::Movement(MovementOrder::BreakEscort { unit }),
+            );
+        } else {
+            assert!(sim.state().units().get(builder).is_none());
+        }
+        assert_group(&sim, &[guard]);
+        assert!(view(&sim).can_step(guard, plot(2)));
+        assert_eq!(view(&sim).can_step(guard, plot(4)), free_step);
+        let cmd = Command::Movement(MovementOrder::MoveUnit {
+            unit: guard,
+            to: plot(4),
+        });
+        assert_eq!(sim.validate(A, &cmd).is_ok(), free_step);
+    }
+}
+
+#[test]
+fn final_charge_refreshes_survivors_against_their_live_allowance() {
+    use c6_state::{PolicyPlacement, PolicyPosition};
+    let (r, i) = stock_rules();
+    let (mut sim, (guard, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 18);
+        let guard = spawn(w, A, i.warrior, 3);
+        let builder = spawn(w, A, i.builder, 3);
+        w.edit_unit(builder, |u| u.charges = 1);
+        w.link_escort(guard, builder);
+        w.player_mut(A)
+            .unwrap()
+            .set_policy_slots(&[PolicyPlacement {
+                policy: r
+                    .policies
+                    .iter()
+                    .find(|p| p.key == "logistics")
+                    .unwrap()
+                    .kind,
+                position: PolicyPosition {
+                    slot: c6_rules::PolicySlotKind::Military,
+                    index: 0,
+                },
+            }]);
+        (guard, builder)
+    });
+    assert!(!view(&sim).own_unit(guard).unwrap().has_moved);
+    replay(
+        &mut sim,
+        Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement: i.farm,
+        }),
+    );
+    let soldier = view(&sim).own_unit(guard).unwrap();
+    assert!(soldier.has_moved);
+    assert_eq!(soldier.movement, Mp::from_whole(2));
+    assert_eq!(
+        c6_sim::movement::max_movement(r, sim.state(), guard),
+        Mp::from_whole(3)
+    );
+}

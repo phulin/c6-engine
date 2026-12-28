@@ -298,6 +298,7 @@ def roster(core, pair, save, names):
     slots = []
     combat = []
     battery = []
+    builders = []
     for marker in re.finditer(b"\x1c\0\0\0", core[start:2618000]):
         i = start + marker.start() - 4
         slot, _, packed, kind = struct.unpack_from("<iiII", core, i)
@@ -325,6 +326,15 @@ def roster(core, pair, save, names):
         check(struct.unpack_from("<iI", core, at + 52) == (1, packed), "single member")
         moved = core[at + 37]
         check(moved in (0, 1), "formation moved")
+        if key == "BUILDER":
+            # The v28 operation timer precedes the build charge pool.
+            timer, charges = struct.unpack_from("<ii", core, i + 89)
+            version, _, visible = struct.unpack_from("<iii", core, i + 358)
+            check(version == 1 and 0 <= visible <= 37 and timer == 0, "builder sight and timer")
+            check(charges >= 0 and moves >= 0, "builder balances")
+            builders.append(dict(slot=slot, plot=None if x == -9999 else x + 74*y,
+                                 formation_plot=fx + 74*fy, moves_q8=moves,
+                                 moved=bool(moved), charges=charges, visible=visible))
         if key in {"ARTILLERY", "GREAT_GENERAL", "OBSERVATION_BALLOON", "SUPPLY_CONVOY", "TANK"}:
             extra, clear = struct.unpack_from("<ii", core, i + 320)
             sight, _, version, reach, count = struct.unpack_from("<5i", core, i + 350)
@@ -366,7 +376,8 @@ def roster(core, pair, save, names):
                            moves_q8=moves, moved=bool(moved), attacks=attacks))
     check(slots == [n for n in range(50) if n != 7], "unexpected unit slots")
     check(len(combat) == 23, "combat roster size")
-    return combat, battery
+    check(len(builders) == 8, "builder roster size")
+    return combat, battery, builders
 
 
 if __name__ == "__main__":
@@ -401,5 +412,5 @@ if __name__ == "__main__":
     result["hunza"] = hunza(raw, pair, save)
     result["declarations"] = declarations(raw, save)
     result["eurekas"] = government_eurekas(result["techs"][0])
-    result["combat"], result["battery"] = roster(raw, pair, save, save.vocabulary(args.reader))
+    result["combat"], result["battery"], result["builders"] = roster(raw, pair, save, save.vocabulary(args.reader))
     print(json.dumps(result, indent=2))

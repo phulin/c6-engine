@@ -192,9 +192,9 @@ impl Contribution {
         let completed = super::settlement::apply_production(r, w, rt, self.city, credit);
         if self.project {
             w.edit_city(self.city, |c| c.used_project_charge = true);
-            w.delay_unit_death(self.unit);
+            super::construction::retire_builder(r, w, self.unit);
         } else {
-            super::consume_builder_charge(w, self.unit);
+            super::consume_builder_charge(r, w, self.unit);
         }
         completed
     }

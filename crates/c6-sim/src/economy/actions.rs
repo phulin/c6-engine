@@ -843,7 +843,7 @@ pub fn apply_builder_action(
             } else {
                 LastCharge::Retire
             };
-            spend_charge(world, plan.builder, last);
+            spend_charge(rules, world, plan.builder, last);
             if !plan.city.is_none() {
                 super::reassign_citizens(rules, world, plan.city);
             }
@@ -879,10 +879,7 @@ pub fn apply_builder_action(
         plan.action,
         BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
     ) {
-        world.edit_unit(plan.builder, |u| {
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
+        super::finish_builder_moves(world, plan.builder);
         return None;
     }
     // Both XP2 RemoveFeature and HarvestResource settle yields before
@@ -907,6 +904,6 @@ pub fn apply_builder_action(
     } else {
         LastCharge::Retire
     };
-    spend_charge(world, plan.builder, last);
+    spend_charge(rules, world, plan.builder, last);
     finished
 }

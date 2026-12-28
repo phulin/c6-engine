@@ -457,7 +457,7 @@ pub fn apply_build_improvement(
                 remaining: 0,
             },
         );
-        world.delay_unit_death(builder_id);
+        retire_builder(rules, world, builder_id);
         return;
     }
     let last = if unit.embarked || !def.is_combat() {
@@ -467,7 +467,7 @@ pub fn apply_build_improvement(
     } else {
         LastCharge::FinishMoves
     };
-    spend_charge(world, builder_id, last);
+    spend_charge(rules, world, builder_id, last);
 }
 
 pub(in crate::economy) enum LastCharge {
@@ -476,24 +476,52 @@ pub(in crate::economy) enum LastCharge {
     KeepMoves,
 }
 
-pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
-    spend_charge(world, builder_id, LastCharge::Retire);
+/// Unit::FinishMoves spends the worker's points alone. SyncMovesRemaining
+/// records the shortfall on the formation, including the guard that may
+/// keep that formation when the worker leaves it later in the turn.
+pub(crate) fn finish_builder_moves(world: &mut WorldMut<'_>, id: UnitId) {
+    let spent = !world.state().units().get(id).unwrap().movement.is_zero();
+    world.edit_unit(id, |u| {
+        u.movement = MovementPoints::ZERO;
+        u.acted_this_turn = true;
+        u.has_moved |= spent;
+    });
+    // BuildRoute can start with no movement. FinishMoves then does nothing.
+    if spent {
+        for other in world.state().escort_group(id).others(id) {
+            world.edit_unit(other, |u| u.has_moved = true);
+        }
+    }
+}
+
+/// DelayedDestroy splits the retiring member before removing placement.
+/// Refresh the survivors against their current allowances without charging
+/// movement or marking them moved on behalf of the departing worker.
+pub(in crate::economy) fn retire_builder(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    id: UnitId,
+) {
+    crate::movement::change_escort(rules, world, id, None);
+    world.delay_unit_death(id);
+}
+
+pub fn consume_builder_charge(rules: &CompiledRules, world: &mut WorldMut<'_>, builder_id: UnitId) {
+    spend_charge(rules, world, builder_id, LastCharge::Retire);
 }
 
 pub(in crate::economy) fn spend_charge(
+    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     builder_id: UnitId,
     last: LastCharge,
 ) {
     let remaining = world.change_build_charges(builder_id, -1);
     if remaining == 0 && matches!(last, LastCharge::Retire) {
-        world.delay_unit_death(builder_id);
+        retire_builder(rules, world, builder_id);
+    } else if remaining == 0 && matches!(last, LastCharge::KeepMoves) {
+        world.edit_unit(builder_id, |u| u.acted_this_turn = true);
     } else {
-        world.edit_unit(builder_id, |u| {
-            if remaining > 0 || !matches!(last, LastCharge::KeepMoves) {
-                u.movement = MovementPoints::ZERO;
-            }
-            u.acted_this_turn = true;
-        });
+        finish_builder_moves(world, builder_id);
     }
 }
