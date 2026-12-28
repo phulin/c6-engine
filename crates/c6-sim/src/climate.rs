@@ -212,9 +212,10 @@ pub(crate) fn advance_events(
         });
         events.push(GameEvent::ClimatePhaseChanged { phase });
     }
-    for city in world.decay_fallout() {
-        crate::economy::reassign_citizens(rules, world, city);
-    }
+    // Plot damage, fertility and fallout change the yield of existing jobs.
+    // City::TurnManager assigns citizens after loyalty, unless population,
+    // construction or a border change has already triggered a new allocation.
+    world.decay_fallout();
     // XP2 updates reactor age after event selection, even for pillaged plants.
     if !world.state().climate().disasters.reactors.is_empty() {
         world.edit_climate(|c| {

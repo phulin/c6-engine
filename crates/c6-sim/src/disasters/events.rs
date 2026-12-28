@@ -363,22 +363,15 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
             }
         }
     }
+    // The river and volcano managers signal casualties before adding yields.
+    // Damage can already have forced a reassignment through ChangePopulation.
+    impact.report(w, &mut record);
     record.fertility_added = if river.is_some() {
         flood_yields(w, event, &targets, record.mitigated) as i32
     } else {
         (eruption_yields(w, event, &targets[..split])
             + eruption_yields(w, event, &targets[split..])) as i32
     };
-    let mut cities = Vec::new();
-    for p in targets {
-        if let Some(id) = w.state().board().city_owner(p)
-            && !cities.contains(&id)
-        {
-            cities.push(id);
-            crate::economy::reassign_citizens(r, w, id);
-        }
-    }
-    impact.report(w, &mut record);
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
         crate::progression::ages::record_with_rules(
             r,

@@ -208,9 +208,6 @@ fn effects(
         }
     }
     impact.report(w, record);
-    if let Some(city) = w.state().board().city_owner(p) {
-        crate::economy::reassign_citizens(r, w, city);
-    }
 }
 
 #[cfg(test)]

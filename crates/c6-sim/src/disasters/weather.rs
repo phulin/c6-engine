@@ -58,18 +58,6 @@ pub(crate) fn drought_penalty(r: &CompiledRules, s: &GameState, p: PlotId) -> bo
     })
 }
 
-fn reassign(r: &CompiledRules, w: &mut WorldMut<'_>, plots: &[PlotId]) {
-    let mut cities = Vec::new();
-    for &plot in plots {
-        if let Some(city) = w.state().board().city_owner(plot)
-            && !cities.contains(&city)
-        {
-            cities.push(city);
-            crate::economy::reassign_citizens(r, w, city);
-        }
-    }
-}
-
 pub(super) fn start(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -110,7 +98,6 @@ pub(super) fn start(
             lose_fertility(w, p, phase, &mut record);
         }
         impact.report(w, &mut record);
-        reassign(r, w, &plots);
     } else {
         record.direction = placement::wind(w, center, true);
         let name = placement::name(r, w, center);
@@ -126,7 +113,6 @@ pub(super) fn start(
         });
         let mut affected = Vec::new();
         effects(r, w, event, &mut record, &mut affected, phase, 100);
-        reassign(r, w, &affected);
     }
     w.edit_climate(|c| c.disasters.history.push(record));
     events.push(GameEvent::Disaster(record));
@@ -141,7 +127,7 @@ pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
         .iter()
         .enumerate()
         .filter(|(_, x)| x.active && turn >= d.history[x.history].end_turn)
-        .map(|(i, x)| (i, x.plots))
+        .map(|(i, _)| i)
         .collect();
     let active: Vec<_> = d
         .storms
@@ -150,9 +136,8 @@ pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
         .filter(|(_, x)| x.active)
         .map(|(i, x)| (i, x.history, d.history[x.history]))
         .collect();
-    for (i, plots) in ended {
+    for i in ended {
         w.edit_climate(|c| c.disasters.droughts[i].active = false);
-        reassign(r, w, &plots);
     }
     for (i, index, mut record) in active {
         let event = STORMS
@@ -161,7 +146,6 @@ pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
             .unwrap();
         let mut affected = Vec::new();
         w.edit_climate(|c| affected = std::mem::take(&mut c.disasters.storms[i].affected));
-        let before = affected.len();
         let last = turn + 1 >= record.end_turn;
         let mut points = 8;
         while let Some(dir) = placement::wind(w, record.current, false) {
@@ -185,7 +169,6 @@ pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
             );
         }
         record.direction = placement::wind(w, record.current, true);
-        reassign(r, w, &affected[before..]);
         w.edit_climate(|c| {
             c.disasters.history[index] = record;
             c.disasters.storms[i].active = !last;

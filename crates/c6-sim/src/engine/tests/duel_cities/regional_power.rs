@@ -455,3 +455,80 @@ mod building_lines;
 mod openings;
 
 mod science;
+
+#[test]
+fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
+    use crate::{GameEvent, climate};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(30);
+    let iz = district(&mut w, home, i.industrial_zone);
+    let site = w.state().districts().get(iz).unwrap().plot;
+    let remote = found(&mut w, site, 6);
+    for k in [i.factory, i.coal_plant] {
+        w.add_city_building(home, k);
+    }
+    w.pillage_building(home, i.factory);
+    for k in [i.factory, i.research_lab] {
+        w.add_city_building(remote, k);
+    }
+    promote(&mut w, remote, Promotion::Industrialist);
+    w.edit_governors(CHINA, |g, _| g.sites[0].2 -= 1);
+    let sea = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(site, 12)
+        .find(|&p| w.state().board().is_navigable_water(p) && w.state().board().owner(p).is_none())
+        .unwrap();
+    let ship = spawn_unit(r, &mut w, CHINA, i.ironclad, sea, None);
+    w.player_mut(CHINA).unwrap().set_gold(100000);
+    w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 2;
+    // 285 coal at 3280 each leave 934 footprint units before the 20% discount.
+    climate::consume(r, &mut w, CHINA, i.coal, 285, climate::Usage::Power);
+    climate::advance(r, &mut w, &mut vec![]);
+    assert_eq!(w.state().climate().phase, 1);
+    assert_eq!(
+        w.state().climate().total_co2(r, w.state().game_speed()),
+        747
+    );
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut live = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut resumed = super::climate_duel::checkpoint(live.state());
+    for sim in [&mut live, &mut resumed] {
+        sim.finish_activation(ROME, &mut vec![]);
+        let s = sim.state();
+        let player = s.players().get(CHINA).unwrap();
+        assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 0);
+        assert_eq!(player.strategic_amount(i.coal), 0);
+        assert_eq!(player.power_fuel, [(i.coal, 1)]);
+        assert_eq!(s.cities().get(remote).unwrap().temporary_power(), 5);
+        let fuel = &s.climate().account(CHINA).unwrap().fuels[0];
+        assert_eq!((fuel.turn.raw_q8, fuel.turn.weighted_q8), (512, 384));
+        assert_eq!(s.climate().phase, 1);
+    }
+    assert_eq!(live.state(), resumed.state());
+    resumed = super::climate_duel::checkpoint(live.state());
+    for sim in [&mut live, &mut resumed] {
+        let mut events = vec![];
+        for _ in 0..sim.state().players().slot_count() {
+            if sim.state().active_player() == ROME {
+                break;
+            }
+            sim.finish_activation(sim.state().active_player(), &mut events);
+        }
+        assert!(events.contains(&GameEvent::ClimatePhaseChanged { phase: 2 }));
+        assert!(!events.iter().any(|x| matches!(x, GameEvent::Disaster(_))));
+        assert!(sim.state().board().flooded_count() > 0);
+        sim.finish_activation(ROME, &mut vec![]);
+        let s = sim.state();
+        assert_eq!(s.units().get(ship).unwrap().fuel_penalty, 20);
+        assert_eq!(s.cities().get(remote).unwrap().temporary_power(), 0);
+        assert_eq!(s.climate().account(CHINA).unwrap().fuels[0].turn.raw_q8, 0);
+    }
+    assert_eq!(live.state(), resumed.state());
+}

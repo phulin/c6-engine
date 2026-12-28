@@ -86,16 +86,7 @@ pub(crate) fn breach_dam(rules: &CompiledRules, world: &mut WorldMut<'_>, id: Di
         .filter(|river| river.banks.contains(&plot))
         .flat_map(|river| events::floodplains(s, river))
         .collect();
-    let mut cities = vec![city];
     for plot in affected {
         damage_structures(rules, world, plot);
-        if let Some(id) = world.state().board().city_owner(plot)
-            && !cities.contains(&id)
-        {
-            cities.push(id);
-        }
-    }
-    for id in cities {
-        crate::economy::reassign_citizens(rules, world, id);
     }
 }

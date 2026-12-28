@@ -58,7 +58,6 @@ pub(crate) fn claim(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
 }
 
 pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
-    let mut affected = Vec::new();
     let mut mitigated = Vec::new();
     let mut changed_terrain = false;
     for i in 0..w.state().board().lowland_order().len() {
@@ -83,11 +82,6 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
             }
             continue;
         }
-        if let Some(city) = s.board().city_owner(p)
-            && !affected.contains(&city)
-        {
-            affected.push(city);
-        }
         if phase == zone.flood_phase() {
             w.set_flooded(p, true);
             crate::disasters::damage_structures(r, w, p);
@@ -109,9 +103,6 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, phase: u8) {
     }
     if changed_terrain {
         w.recompute_fresh_water();
-    }
-    for city in affected {
-        economy::reassign_citizens(r, w, city);
     }
     let mut melt = Vec::new();
     w.edit_climate(|c| {

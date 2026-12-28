@@ -118,9 +118,6 @@ pub(super) fn resolve(
                 apply(r, w, p, kind, event.damage, record, impact);
             }
         }
-        if let Some(city) = w.state().board().city_owner(p) {
-            crate::economy::reassign_citizens(r, w, city);
-        }
     }
 }
 

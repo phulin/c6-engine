@@ -60,7 +60,6 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, event: Candidate)
         }
     }
     impact.report(w, &mut record);
-    crate::economy::reassign_citizens(r, w, reactor.city);
     w.edit_climate(|c| c.disasters.history.push(record));
     record
 }

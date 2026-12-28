@@ -7,7 +7,7 @@ use c6_rules::{
     disasters::{Severity, Source},
 };
 
-fn checkpoint(s: &GameState) -> Simulator {
+pub(super) fn checkpoint(s: &GameState) -> Simulator {
     let sim =
         Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap())
             .with_runtime_verification(true);
@@ -691,3 +691,4 @@ fn submerged_canal_moves_the_ship_before_changing_terrain_but_leaves_a_valid_lan
     );
     assert!(s.board().is_submerged(plot));
 }
+mod boundary;
