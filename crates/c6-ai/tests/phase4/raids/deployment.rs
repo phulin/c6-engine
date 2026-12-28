@@ -662,3 +662,44 @@ fn free_city_deployment_uses_the_independent_city_and_water_exposure() {
     }
     assert_eq!(q.route(unit, plot(10)).unwrap().len(), 1);
 }
+
+#[test]
+fn projected_arrival_executes_the_march_before_pillage_even_after_reload() {
+    let (mut sim, (tribe, unit)) = scenario(PLAYERS, |w| {
+        let (tribe, city) = naval(w);
+        let unit = spawn(w, C, stock_rules().1.galley, 6);
+        w.edit_unit(unit, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| {
+            t.expedition = Some(Expedition {
+                target: report(city),
+                assault: false,
+                members: vec![unit],
+                progress: ExpeditionProgress::Recruited,
+            });
+        });
+        for x in 3..=16 {
+            remember(w, plot(x));
+        }
+        (tribe, unit)
+    });
+    let mut ai = NpcDriver::new();
+    let advance = choose(&sim, &mut ai);
+    assert_eq!(
+        advance,
+        Command::Raid(RaidOrder::AdvanceExpedition { tribe })
+    );
+    sim.execute(C, advance).unwrap();
+    // Pillage itself would hold at distance three. The successful
+    // approach still orders travel to the adjacent coastal station.
+    for x in [5, 4] {
+        ai = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        let step = choose(&sim, &mut ai);
+        assert_eq!(
+            step,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) })
+        );
+        sim.execute(C, step).unwrap();
+    }
+}

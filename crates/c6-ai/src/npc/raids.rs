@@ -99,6 +99,8 @@ impl MinorSeat {
         if let Some(active) = self.activation.active
             && !targets.jobs.contains(&active)
         {
+            self.activation.marched.clear();
+            self.activation.pending_march = None;
             self.activation.active = None;
             self.activation.recruit_detach.clear();
             self.activation.replan();
@@ -151,6 +153,8 @@ impl MinorSeat {
             }
             self.activation.recruit_detach.clear();
             self.activation.completed.push(job);
+            self.activation.marched.clear();
+            self.activation.pending_march = None;
             self.activation.active = None;
             if running {
                 self.activation.replan();
@@ -261,6 +265,16 @@ impl MinorSeat {
                         return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
                     }
                 }
+                // Resolve the previous node before the newly unlocked
+                // attack or return pass can consume the team's movement.
+                if self.activation.pending_march.is_some() {
+                    if let Some(cmd) = self.continue_march(v, q, targets) {
+                        return Some(cmd);
+                    }
+                    self.activation.marched.clear();
+                    self.activation.pending_march = None;
+                    self.activation.replan();
+                }
                 // An approach may itself satisfy the next movement
                 // objective. Finish this node before advancing the tree.
                 if running {
@@ -325,7 +339,14 @@ impl MinorSeat {
                     && q.expedition_advance(id).is_some()
                 {
                     self.activation.replan();
+                    // Update succeeds on projected reach, but Execute
+                    // only skips travel for an army already in position.
+                    // Preserve this node across the progress command.
+                    self.activation.pending_march = Some(phase);
                     return Some(Command::Raid(RaidOrder::AdvanceExpedition { tribe: id }));
+                }
+                if matches!(phase, RaidPhase::Approach | RaidPhase::Assault) {
+                    return self.continue_march(v, q, targets);
                 }
             }
         }
@@ -338,6 +359,25 @@ impl MinorSeat {
             self.finish_batch();
         }
         self.next_move(v)
+    }
+
+    fn continue_march(
+        &mut self,
+        v: &PlayerView<'_>,
+        q: &mut SpatialQueries<'_>,
+        targets: &mut Targets,
+    ) -> Option<Command> {
+        loop {
+            if let Some(cmd) = self.next_move(v) {
+                return Some(cmd);
+            }
+            self.activation.movement().orders = Some(Vec::new());
+            self.plan_expeditions(v, q, &mut Vec::new(), &mut targets.influence);
+            self.finish_batch();
+            if self.activation.movement().orders.as_ref()?.is_empty() {
+                return None;
+            }
+        }
     }
 
     fn recruits(&self, v: &PlayerView<'_>, id: TribeId, force: AttackForce) -> Vec<UnitId> {

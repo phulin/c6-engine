@@ -53,6 +53,10 @@ pub struct Activation {
     // movement. Its controller can finish the route even when a step
     // failed, but later controllers cannot recruit it this activation.
     directed: Vec<UnitId>,
+    // Operation Move selects destinations in roster order after sorting by
+    // distance. A later member can use a station vacated by an earlier one.
+    pub(super) marched: Vec<UnitId>,
+    pub(super) pending_march: Option<crate::npc::RaidPhase>,
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
     pub(super) recruit_detach: Vec<UnitId>,

@@ -213,6 +213,7 @@ impl MinorSeat {
                     if self.activation.active.and_then(|job| job.army()) != Some(tribe) {
                         continue;
                     }
+                    let phase = self.activation.pending_march.unwrap_or(phase);
                     let goal = if phase.rallying() {
                         v.own_tribe(tribe).unwrap().camp
                     } else {
@@ -286,6 +287,17 @@ impl Activation {
             {
                 continue;
             }
+            let serial = self.pending_march.is_some()
+                || matches!(
+                    deployment,
+                    Deployment::Raid(RaidPhase::Approach | RaidPhase::Assault)
+                );
+            if serial {
+                if self.marched.contains(&u.id) {
+                    continue;
+                }
+                self.marched.push(u.id);
+            }
             let def = v.rules().unit(u.kind);
             if in_position {
                 continue;
@@ -345,6 +357,9 @@ impl Activation {
                         assignment: TacticalOrder::for_unit(v, &[], u.id).and_then(|o| o.key()),
                         travel: Travel::Paradrop,
                     });
+                    if serial {
+                        break;
+                    }
                     continue;
                 }
                 let Some((to, _, _)) = best else {
@@ -375,6 +390,9 @@ impl Activation {
                 .rposition(|a| a.turn == 0 && a.can_stop && !reserved.contains(&a.plot))
             {
                 self.queue_arrivals(v, u, &path[..=i], reserved);
+                if serial {
+                    break;
+                }
             }
         }
     }
