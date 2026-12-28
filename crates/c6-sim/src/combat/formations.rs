@@ -34,6 +34,47 @@ pub fn unlocked(
         .any(|c| c.unlocks_formation == Some(rank) && player.has_civic(c.kind))
 }
 
+/// Rules::Units checks the live issuer's air slots even with no aircraft.
+fn eligible(rules: &CompiledRules, state: &GameState, u: &Unit) -> bool {
+    rules.unit(u.kind).can_form_military_formation()
+        && !super::air::carrier_capacity(rules, state, u.owner, u.id)
+            .is_some_and(|(_, slots)| slots > 0)
+}
+
+/// Combat::Manager calls SetMilitaryFormation once after transfer, before
+/// advancing the capturing unit. No second unit or movement is consumed.
+pub(super) fn on_conquest(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    use crate::modifiers::{EvalContext, has_flag};
+    let s = w.state();
+    let Some(u) = s.units().get(id) else { return };
+    let owner = u.owner;
+    let rank = match u.formation {
+        MilitaryFormation::Single => MilitaryFormation::Corps,
+        MilitaryFormation::Corps => MilitaryFormation::Army,
+        MilitaryFormation::Army => return,
+    };
+    if !has_flag(
+        r,
+        s,
+        c6_rules::RuleFlag::UpgradeFormationOnConquest,
+        &EvalContext::for_player(owner),
+    ) || u.movement.is_zero()
+        || s.diplomacy().is_levied(id)
+        || !eligible(r, s, u)
+        || !unlocked(
+            r,
+            s.players().get(owner).unwrap(),
+            r.unit(u.kind).domain,
+            rank,
+        )
+    {
+        return;
+    }
+    w.edit_unit(id, |u| u.formation = rank);
+    crate::progression::ages::military::formed(r, w, id);
+    crate::progression::boosts::formations(r, w, owner, rank);
+}
+
 pub fn prepare(
     rules: &CompiledRules,
     state: &GameState,
@@ -58,12 +99,7 @@ pub fn prepare(
         return Err("formation requires a mobile issuer and an adjacent reinforcement");
     }
     let def = rules.unit(a.kind);
-    // Rules::Units checks the live issuer's air slots, even with no
-    // children. This restriction does not apply to city training.
-    if !def.can_form_military_formation()
-        || super::air::carrier_capacity(rules, state, actor, primary)
-            .is_some_and(|(_, slots)| slots > 0)
-    {
+    if !eligible(rules, state, a) {
         return Err("unit cannot form a corps or fleet");
     }
     let formation = match (a.formation, b.formation) {

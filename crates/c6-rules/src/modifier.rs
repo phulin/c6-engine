@@ -410,6 +410,7 @@ pub enum RuleFlag {
     NoForeignLandTrade,
     TraderEmbark,
     CaptureCavalry,
+    UpgradeFormationOnConquest,
 }
 }
 
@@ -427,6 +428,7 @@ impl RuleFlag {
             | AutomaticTheme
             | ConvertNewCities
             | PreventResourceHarvest
+            | UpgradeFormationOnConquest
             | SkipFreeCity
             | NoForeignHealing
             | DisableGrievanceDecay

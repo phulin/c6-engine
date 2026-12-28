@@ -359,25 +359,25 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
 /// Retainers and martial law both test HasGarrisonedUnit on defensible
 /// districts. A pillaged Encampment no longer qualifies. The city center
 /// can also count a based aircraft, and the defender test has no owner filter.
-pub(crate) fn garrisoned(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &c6_state::City,
-    runtime: Option<&crate::SimRuntime>,
-) -> bool {
+pub(crate) fn garrisons<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    city: &'a c6_state::City,
+    runtime: Option<&'a crate::SimRuntime>,
+) -> impl Iterator<Item = &'a c6_state::Unit> {
     city.districts
         .iter()
         .filter_map(|&id| state.districts().get(id))
-        .any(|d| {
+        .filter(|d| {
             d.completed
                 && (d.plot == city.plot
                     || (!d.pillaged && d.max_hp > 0 && rules.district(d.kind).defensible))
-                && match runtime {
-                    Some(rt) => crate::combat::garrison(rules, state, rt, d.plot, true).is_some(),
-                    None => state.units().iter().any(|(_, u)| {
-                        u.plot == d.plot && crate::combat::can_garrison(rules, u, true)
-                    }),
-                }
+        })
+        .filter_map(move |d| match runtime {
+            Some(rt) => crate::combat::garrison(rules, state, rt, d.plot, true),
+            None => state.units().iter().find_map(|(_, u)| {
+                (u.plot == d.plot && crate::combat::can_garrison(rules, u, true)).then_some(u)
+            }),
         })
 }
 

@@ -334,7 +334,11 @@ fn local(
                 &ctx,
             );
     }
-    if economy::garrisoned(rules, state, city, Some(runtime)) {
+    // Isibongo tests whether any defensible district has a corps or
+    // army. Both loyalty bonuses apply once per city.
+    if let Some(garrison) =
+        economy::garrisons(rules, state, city, Some(runtime)).max_by_key(|u| u.formation as u8)
+    {
         if city.occupied {
             points += 8 + sum_i32(
                 rules,
@@ -344,6 +348,8 @@ fn local(
                 &ctx,
             );
         }
+        let mut ctx = ctx;
+        ctx.unit = Some(garrison.id);
         points += sum_i32(
             rules,
             state,

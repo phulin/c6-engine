@@ -73,6 +73,7 @@ pub(super) fn take_city(
         let retained =
             (i32::from(prior_population) * percent / 100).clamp(1, u16::MAX as i32) as u16;
         ownership::transfer_at_population(rules, w, city, owner, 50, retained);
+        super::formations::on_conquest(rules, w, attacker);
         w.check_occupation_claim(owner, prior);
         if !automatic_return {
             w.set_pending_capture(Some(PendingCapture {
@@ -214,3 +215,6 @@ fn district_and_unit_overkill_use_the_same_tie_break() {
         assert_eq!((a, d), expected);
     }
 }
+
+#[cfg(test)]
+mod isibongo;
