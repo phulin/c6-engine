@@ -36,6 +36,18 @@ impl WorldMut<'_> {
         remaining
     }
 
+    /// Keep the warning in sequence with population and border changes.
+    pub fn report_growth_warning(&mut self, city: CityId, warning: crate::delta::GrowthWarning) {
+        if let Some(c) = self.state.cities.get(city) {
+            self.deltas
+                .push(Delta::CityGrowth(crate::delta::GrowthReport {
+                    player: c.owner,
+                    city,
+                    warning,
+                }));
+        }
+    }
+
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             self.deltas

@@ -25,6 +25,7 @@ fn gotm_227_imported_resources() {
         w.edit_city(id, |city| city.population = num(&c["pop"]) as u16);
         cities.push((num(&c["id"]), id));
     }
+    closing_amenities(&pair, &mut w, &cities);
     let minors = pair["minor_imports"].as_array().unwrap();
     let mut hosts = Vec::new();
     for (n, row) in minors.iter().enumerate() {
@@ -40,6 +41,17 @@ fn gotm_227_imported_resources() {
             i.chiefdom,
         ));
         assert_eq!(owner.index(), n + 8);
+        match owner.index() {
+            9 => w
+                .player_mut(owner)
+                .unwrap()
+                .set_city_state(Some(CityState::Cardiff)),
+            12 => w
+                .player_mut(owner)
+                .unwrap()
+                .set_city_state(Some(CityState::MexicoCity)),
+            _ => {}
+        }
         let city = crate::lifecycle::apply_found_city(
             r,
             i,
@@ -168,10 +180,35 @@ fn gotm_227_imported_resources() {
     });
     economy::reconcile_resource_changes(r, &mut w);
     let p = w.state().players().get(A).unwrap();
+    for (local, id) in &cities {
+        let city = w.state().cities().get(*id).unwrap();
+        let center = city.plot.index().to_string();
+        let saved = &pair["growth"][&center];
+        let a = economy::city_amenities(r, w.state(), *id);
+        assert_eq!(saved["civics"], a.civics, "{center}");
+        assert_eq!(saved["improvements"], a.improvements, "{center}");
+        assert_eq!(saved["governors"], a.governors, "{center}");
+        assert_eq!(
+            pair["city_power"][&center][0],
+            economy::power::free_power(r, w.state(), city) * 256 / 3,
+            "{center}"
+        );
+        assert_eq!(
+            a.regional,
+            [8, 8, 8, 8, 4, 4, 4, 4, 8, 0, 0, 0, 4, 0, 0][(local & 65535) as usize],
+            "{center}"
+        );
+    }
     let grants = pair["luxury_grants"].as_array().unwrap();
     assert_eq!(p.luxury_allocations.len(), grants.len());
-    for ((_, k), row) in p.luxury_allocations.iter().zip(grants) {
+    for ((id, k), row) in p.luxury_allocations.iter().zip(grants) {
         assert_eq!(name(*k), row[1]);
+        assert_eq!(
+            w.state().cities().get(*id).unwrap().plot,
+            PlotId::new(num(&row[0])),
+            "{}",
+            row[1]
+        );
     }
     assert_eq!(
         grants
@@ -257,4 +294,219 @@ fn bonus_import_reallocates_existing_luxuries_without_granting_an_amenity() {
     w.set_improvement_pillaged(farm, false);
     economy::site_supply_changed(r, &mut w, farm);
     assert_eq!(check(w.state(), 2, 1), [1, 1, 1, 1, 0]);
+}
+
+// Growth v23 stores only the modifier components. Compute all building
+// coverage independently of the saved grants.
+fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core::CityId)]) {
+    let (r, _) = stock_rules();
+    for key in ["TOTALWARSDECLARED", "TOTALWARSAGAINSTPLAYER"] {
+        assert!(pair["graphs"][key].as_array().unwrap().is_empty());
+    }
+    let mut p = w.player_mut(A).unwrap();
+    p.set_government(
+        r.governments
+            .iter()
+            .find(|d| d.key == "synthetic_technocracy")
+            .unwrap()
+            .kind,
+    );
+    for key in ["republican_legacy", "sports_media"] {
+        p.active_policies_mut()
+            .push(r.policies.iter().find(|d| d.key == key).unwrap().kind);
+    }
+    governors::restore(
+        pair,
+        w,
+        &cities.iter().map(|&(_, id)| id).collect::<Vec<_>>(),
+    );
+    for (&(_, id), c) in cities.iter().zip(pair["cities"].as_array().unwrap()) {
+        for d in c["districts"].as_array().unwrap() {
+            let key = d["type"].as_str().unwrap().trim_start_matches("DISTRICT_");
+            if d["complete"] == true
+                && matches!(
+                    key,
+                    "CAMPUS"
+                        | "HARBOR"
+                        | "OPPIDUM"
+                        | "ENTERTAINMENT_COMPLEX"
+                        | "WATER_ENTERTAINMENT_COMPLEX"
+                        | "AQUEDUCT"
+                )
+            {
+                let kind = r
+                    .districts
+                    .iter()
+                    .find(|b| b.key.eq_ignore_ascii_case(key))
+                    .unwrap()
+                    .kind;
+                districts::complete(w, id, c, kind, num(&d["plot"]));
+            }
+        }
+        for (key, plot) in c["live_buildings"].as_object().unwrap() {
+            let key = key.trim_start_matches("BUILDING_");
+            if matches!(
+                key,
+                "GOV_TALL"
+                    | "ARENA"
+                    | "ZOO"
+                    | "STADIUM"
+                    | "FERRIS_WHEEL"
+                    | "AQUARIUM"
+                    | "AQUATICS_CENTER"
+                    | "LIGHTHOUSE"
+                    | "SHIPYARD"
+                    | "SEAPORT"
+            ) {
+                let k = r
+                    .buildings
+                    .iter()
+                    .find(|b| b.key.eq_ignore_ascii_case(key))
+                    .unwrap()
+                    .kind;
+                w.add_city_building(id, k);
+                w.edit_city(id, |city| {
+                    city.building_plots.push((k, PlotId::new(num(plot))))
+                });
+            }
+        }
+        for d in c["wonders"].as_array().unwrap() {
+            if matches!(
+                d["type"].as_str().unwrap(),
+                "BUILDING_BIOSPHERE" | "BUILDING_ESTADIO_DO_MARACANA"
+            ) {
+                let k = r
+                    .wonders
+                    .iter()
+                    .find(|b| {
+                        b.key.eq_ignore_ascii_case(
+                            d["type"].as_str().unwrap().trim_start_matches("BUILDING_"),
+                        )
+                    })
+                    .unwrap()
+                    .kind;
+                let plot = PlotId::new(num(&d["plot"]));
+                w.transfer_territory(id, plot);
+                w.complete_wonder(k, id, plot);
+            }
+        }
+    }
+    for (n, t) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        if t["saved_owner"] != 0 {
+            continue;
+        }
+        let Some(name) = t["im"].as_str() else {
+            continue;
+        };
+        let key = name.trim_start_matches("IMPROVEMENT_");
+        if matches!(
+            key,
+            "SKI_RESORT" | "SOLAR_FARM" | "WIND_FARM" | "GEOTHERMAL_PLANT"
+        ) {
+            let site = PlotId::new(n as u32);
+            let id = cities
+                .iter()
+                .find(|(local, _)| t["oc"] == *local)
+                .unwrap()
+                .1;
+            w.transfer_territory(id, site);
+            let kind = r
+                .improvements
+                .iter()
+                .find(|b| b.key.eq_ignore_ascii_case(key))
+                .unwrap()
+                .kind;
+            w.set_improvement(site, kind);
+            w.set_improvement_pillaged(site, t["p"] == true);
+        }
+    }
+}
+
+#[test]
+fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
+    use c6_state::delta::GrowthWarning::*;
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 10, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let id = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        A,
+        UnitId::NONE,
+        PlotId::new(44),
+        String::new(),
+    );
+    w.edit_city(id, |c| {
+        c.population = 8;
+        c.culture_stored = 999;
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    for (t, food, expected) in [
+        (19, 15, vec![Starvation, Housing, Amenities]),
+        (20, 14, vec![FoodFocus]),
+        (28, 13, vec![]),
+        (29, 13, vec![Starvation, Housing, Amenities]),
+        (30, 14, vec![FoodFocus]),
+    ] {
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_turn(t);
+        let mut y =
+            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
+        y.food_q8 = food * 256;
+        economy::settle_opening(r, &mut w, &rt, id, y).unwrap();
+        let mut events = Vec::new();
+        crate::engine::turn::income::report_city_changes(&log, &mut events);
+        if t == 19 {
+            // Reassigning jobs can itself send plot reports before the
+            // population signal. Border expansion follows all warnings.
+            let population = events
+                .iter()
+                .position(|e| matches!(e, GameEvent::CityPopulation(p) if p.population == 7))
+                .unwrap();
+            let warning = events
+                .iter()
+                .position(|e| matches!(e, GameEvent::CityGrowth(_)))
+                .unwrap();
+            assert!(population < warning, "{events:?}");
+            assert!(
+                events[warning + 3..].iter().any(|e| {
+                    matches!(e, GameEvent::CityPlot(row)
+                    if row.change == c6_state::delta::CityPlotChange::Acquired)
+                }),
+                "{events:?}"
+            );
+        }
+        assert_eq!(
+            events
+                .iter()
+                .filter_map(|e| match e {
+                    GameEvent::CityGrowth(row) if row.player == A && row.city == id =>
+                        Some(row.warning),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+            expected,
+            "T{t}"
+        );
+    }
 }

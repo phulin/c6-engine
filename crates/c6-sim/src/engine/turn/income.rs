@@ -3,6 +3,24 @@ use super::{GameEvent, Simulator, diplomacy, economy, progression};
 use c6_core::{CityId, PlayerId};
 use c6_state::{GameState, GovernmentReview};
 
+/// Publish city changes in their original interleaved order.
+pub(in crate::engine) fn report_city_changes(
+    log: &c6_state::DeltaLog,
+    events: &mut Vec<GameEvent>,
+) {
+    use c6_state::{Delta, DirtyMask};
+    let reports = DirtyMask::CITY_PLOT | DirtyMask::BUILDER;
+    if log.dirty().has(reports) {
+        events.extend(log.entries().iter().filter_map(|d| match d {
+            Delta::Builder(row) => Some(GameEvent::Builder(*row)),
+            Delta::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
+            Delta::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
+            Delta::CityGrowth(row) => Some(GameEvent::CityGrowth(*row)),
+            _ => None,
+        }));
+    }
+}
+
 /// Consume once at each settlement boundary. Nested grants can affect
 /// either player, in an order that cannot be recovered from ownership masks.
 pub(in crate::engine) fn report_progress(

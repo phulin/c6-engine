@@ -46,3 +46,38 @@ def imports(core, save, pair, centers):
         city, key = r.read("iI")
         grants.append([centers[0, city], keys[key]])
     check(len(grants) == 52 and r.count() == 54, "luxury allocations")
+
+
+def growth(core, save, start, center, pair):
+    """Resolve Growth v23 before each city's live building locations."""
+    records = []
+    for pos in range(start - 11500, start - 10800):
+        v = struct.unpack_from("<11iB22i", core, pos)
+        if v[0] == 23 and all(x == -(1 << 31) or 0 < x <= 221 for x in v[20:24]):
+            records.append(v)
+    save.require(len(records) == 1, "ambiguous Growth component")
+    v, = records
+    save.require(not any(v[i] for i in (8, 10, *range(12, 19), 24, *range(26, 33))),
+                 "unexpected additional amenity modifiers")
+    pair.setdefault("growth", {})[center] = dict(
+        civics=v[9], improvements=v[19], governors=v[25],
+        notices=[None if x < 0 else x for x in v[20:24]])
+
+
+def check_sources(core, save):
+    """Check the player and wildcard/economic policy objects used by the control."""
+    for seat in (9, 12):
+        row = save.Reader(core, 33881696 + 38 * seat)
+        save.require(row.read("iBB16x4i") == (334 + seat, 1, 1, 2, seat, 0, 0),
+                     "city-state player reference")
+    for i, name in enumerate(("POLICY_GOV_CLASSICAL_REPUBLIC", "POLICY_SPORTS_MEDIA")):
+        row = save.Reader(core, 33989320 + 38 * i)
+        save.require(row.read("iBB16xiiiI") == (11940 + i, 1, 1, 2, 0, 3, save.type_id(name)),
+                     "amenity policy reference")
+    return {
+        (343, "MINOR_CIV_CARDIFF_UNIQUE_INFLUENCE_POWER_LIGHTHOUSE"): (334,),
+        (346, "MINOR_CIV_MEXICO_CITY_UNIQUE_INFLUENCE_BONUS"): (334,),
+        (11940, "CLASSICAL_REPUBLIC_AMENITY"): (726, 1170, 1414, 1924, 3458, 4641, 4776, 4940,
+                                               5987, 7118, 9030, 10025, 10235, 10238, 10326),
+        (11941, "SPORTSMEDIA_STADIUMENTERTAINMENT"): (1414, 4776),
+    }

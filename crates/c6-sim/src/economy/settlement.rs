@@ -229,25 +229,31 @@ fn production_and_growth(
     } else {
         housing
     };
-    let mut notices = c.growth_notices;
-    let turn = world.state().turn();
-    let warn = |last: &mut Option<u32>| {
-        if last.is_none_or(|t| turn.saturating_sub(t) >= 10) {
-            *last = Some(turn);
+    use c6_state::delta::GrowthWarning;
+    let previous = c.growth_notices;
+    let suggest_food = !c.citizen_focus.masks().0.food;
+    let mut notices = previous;
+    let now = world.state().turn();
+    let mut warn = |last: &mut Option<u32>, warning| {
+        if last.is_none_or(|t| now.saturating_sub(t) >= 10) {
+            *last = Some(now);
+            if matches!(turn, CityTurn::Live) {
+                world.report_growth_warning(city_id, warning);
+            }
         }
     };
     if food_change_q8 < 0 {
-        warn(&mut notices.starvation);
-    } else if food_change_q8 == 0 && !c.citizen_focus.masks().0.food {
-        warn(&mut notices.food_focus);
+        warn(&mut notices.starvation, GrowthWarning::Starvation);
+    } else if food_change_q8 == 0 && suggest_food {
+        warn(&mut notices.food_focus, GrowthWarning::FoodFocus);
     }
     if housing < 100 {
-        warn(&mut notices.housing);
+        warn(&mut notices.housing, GrowthWarning::Housing);
     }
     if output.amenities < 0 {
-        warn(&mut notices.amenities);
+        warn(&mut notices.amenities, GrowthWarning::Amenities);
     }
-    if notices != c.growth_notices {
+    if notices != previous {
         world.edit_city(city_id, |c| c.growth_notices = notices);
     }
     Some(CityStep {

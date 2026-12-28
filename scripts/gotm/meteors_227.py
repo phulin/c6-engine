@@ -43,6 +43,8 @@ def attach_meteors(core, save, pair):
         check("effects" not in row, "duplicate governor object")
         governors[instance] = row["effects"] = {}
     production = []
+    from imports_227 import check_sources
+    sources = check_sources(core, save)
     mods = {}
     aid = {}
     rinks = {}
@@ -52,6 +54,9 @@ def attach_meteors(core, save, pair):
         active, was, serial = r.read("BBi")
         tracked = r.read("i" * r.count())
         ignored = r.read("i" * r.count())
+        if (owner, names[key]) in sources:
+            check(active == was == 1 and subjects == sources.pop((owner, names[key])),
+                  "unexpected amenity source")
         if owner in governors:
             check(active == was == 1 and names[key] not in governors[owner], "governor effect")
             governors[owner][names[key]] = serial
@@ -71,6 +76,7 @@ def attach_meteors(core, save, pair):
             check(active == was == 1 and len(subjects) == 1 and subjects == tracked
                   and not ignored and names[key] not in mods, "unexpected meteor modifier")
             mods[names[key]] = (owner, subjects[0], serial)
+    check(not sources, "missing amenity source")
     check(r.string() == "GAME_EFFECTS", "bad modifier tail")
 
     from projects_227 import attach_projects

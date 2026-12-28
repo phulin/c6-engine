@@ -127,6 +127,7 @@ impl Simulator {
             GameEvent::Government { player, .. } => *player == actor,
             GameEvent::Builder(report) => report.player == actor,
             GameEvent::CityPopulation(report) => report.player == actor,
+            GameEvent::CityGrowth(report) => report.player == actor,
             _ => true,
         });
         Ok(report)

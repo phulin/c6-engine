@@ -227,6 +227,7 @@ fn gotm_227_opening() {
     // assignment evident in the yields. Neither branch issues worker orders.
     for supply_jade in [false, true] {
         let mut replay = founded.clone();
+        let mut log = DeltaLog::new();
         let mut w = replay.world_mut(&mut log);
         let mut others = vec![];
         let last = if supply_jade { 46 } else { 28 };
@@ -332,6 +333,14 @@ fn gotm_227_opening() {
             economy::allocate_luxuries(r, &mut w, A);
             let rt = SimRuntime::rebuild(w.state());
             let item = economy::settle_city_activation(r, &mut w, &rt, id);
+            if turn == 19 {
+                let notices = w.state().cities().get(id).unwrap().growth_notices;
+                assert_eq!(
+                    notices.amenities,
+                    Some(num(&pair["growth"]["3427"]["notices"][3]))
+                );
+                assert_eq!(notices.amenities, Some(turn));
+            }
             let finished = match turn {
                 13 | 33 | 37 => Some(unit(i.builder)),
                 17 => Some(unit(i.slinger)),
@@ -444,6 +453,16 @@ fn gotm_227_opening() {
                 _ => {}
             }
         }
+        let warnings = log
+            .entries()
+            .iter()
+            .filter(|e| {
+                matches!(e, c6_state::Delta::CityGrowth(row)
+                if row.city == id && row.warning == c6_state::delta::GrowthWarning::Amenities)
+            })
+            .count();
+        assert_eq!(warnings, 1);
+        let mut w = replay.world_mut(&mut log);
         let current = w.state().cities().get(id).unwrap();
         assert_eq!(current.population, 5);
         if supply_jade {

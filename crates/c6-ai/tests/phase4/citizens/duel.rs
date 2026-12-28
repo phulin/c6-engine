@@ -260,7 +260,12 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         assert_eq!(f.turns_until_growth, None);
         // Fixed-point division erases the extra tick for a loss above one.
         assert_eq!(f.turns_until_starvation, Some(1));
-        replay(&mut test, A, Command::EndTurn);
+        let events = replay(&mut test, A, Command::EndTurn);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, GameEvent::CityGrowth(row) if row.player == B))
+        );
         let c = test.state().cities().get(city).unwrap();
         let owner = PlayerView::from_simulator(&test, B).unwrap();
         assert_eq!(

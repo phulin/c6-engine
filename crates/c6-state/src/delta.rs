@@ -64,6 +64,22 @@ pub struct CityPlotReport {
     pub change: CityPlotChange,
 }
 
+/// Owner-only notifications from DoCityGrowth, in issue order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GrowthWarning {
+    Starvation,
+    FoodFocus,
+    Housing,
+    Amenities,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GrowthReport {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub warning: GrowthWarning,
+}
+
 /// Snapshot after one ChangePopulation call. A completed unit can
 /// trigger several reports before the city's growth step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -436,6 +452,7 @@ pub enum Delta {
     },
     CityPlot(CityPlotReport),
     CityPopulation(CityPopulationReport),
+    CityGrowth(GrowthReport),
     Builder(BuilderReport),
     VillageReward(VillageReward),
     VillageClaimed {
@@ -508,7 +525,9 @@ impl DeltaLog {
                 self.first_progress.get_or_insert(self.entries.len());
             }
             Delta::Builder(_) => self.dirty.set(DirtyMask::BUILDER),
-            Delta::CityPlot(_) | Delta::CityPopulation(_) => self.dirty.set(DirtyMask::CITY_PLOT),
+            Delta::CityPlot(_) | Delta::CityPopulation(_) | Delta::CityGrowth(_) => {
+                self.dirty.set(DirtyMask::CITY_PLOT)
+            }
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageReward(_)
