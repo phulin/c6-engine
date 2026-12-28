@@ -43,3 +43,68 @@ fn duel_first_two_camps_follow_the_opening_draws() {
         assert_eq!((rng.call_count(), rng.seed()), (calls, seed));
     }
 }
+
+#[test]
+fn newly_settled_minors_invest_in_monuments_before_builder_contracts() {
+    use c6_ai::NpcDriver;
+    use c6_sim::Command;
+    use c6_state::{PlayerKind, ProductionItem};
+    let mut sim = Simulator::new_stock_with_leaders(
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut npc = NpcDriver::new();
+    let monument = ProductionItem::Building(sim.stock_ids().monument);
+    let builder = ProductionItem::Unit(sim.stock_ids().builder);
+    let mut checked = 0;
+    while sim.state().turn() <= 10 {
+        let actor = sim.state().active_player();
+        let p = sim.state().players().get(actor).unwrap();
+        if p.kind == PlayerKind::Major {
+            sim.execute(actor, Command::ForceEndTurn).unwrap();
+            continue;
+        }
+        if p.kind == PlayerKind::CityState {
+            let turn = sim.state().turn();
+            let (rate, completion) = match actor.index() {
+                2 => (250, 9),
+                3 => (300, 8),
+                _ => unreachable!(),
+            };
+            let city = sim.state().cities().get(p.capital);
+            let front = city
+                .and_then(|c| c.active_order())
+                .map(|o| (o.item, o.progress));
+            // The vacant turn banks one base yield. Resuming the Monument
+            // after training also restores its first turn of investment.
+            let expected = match turn {
+                1 => None,
+                2 => Some((monument, rate)),
+                3 => {
+                    assert_eq!(city.unwrap().production_overflow, rate);
+                    None
+                }
+                t if t < completion => Some((builder, (t as i32 - 2) * 3 * rate)),
+                t if t == completion => None,
+                t => Some((monument, rate + (t - completion) as i32 * 300)),
+            };
+            assert_eq!(front, expected, "{actor:?} turn {turn}");
+            checked += 1;
+        }
+        for step in 0..128 {
+            let d = npc.decide(&sim);
+            let end = d.command() == &Command::EndTurn;
+            sim.execute_decision(actor, d).unwrap();
+            if end {
+                break;
+            }
+            assert!(step < 127);
+            if sim.state().turn() == 1 {
+                npc = NpcDriver::from_state(
+                    bincode::deserialize(&bincode::serialize(npc.state()).unwrap()).unwrap(),
+                );
+            }
+        }
+    }
+    assert_eq!(checked, 20);
+}

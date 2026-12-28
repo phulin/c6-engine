@@ -17,7 +17,7 @@ pub(in crate::npc) enum EconomicActivation {
     Maintenance(i64),
     Trade(Vec<UnitId>),
     Cities {
-        pending: Vec<CityId>,
+        pending: Vec<(CityId, u32)>,
         stage: Stage,
     },
     Upgrade,
@@ -231,13 +231,25 @@ impl MinorSeat {
                     {
                         return Some(Command::Unit(order));
                     }
+                    // Homeland settles in DoTurn at priority 3, after all
+                    // DoTurnActivate visits. A new CityBuild controller
+                    // can queue a default at priority 2 (Emergency below),
+                    // but its first growth and event checks wait a turn.
                     Cities {
-                        pending: cities(v),
+                        pending: std::mem::take(&mut self.activation.city_activations),
                         stage: Stage::Focus,
                     }
                 }
                 Cities { pending, stage } => {
-                    if let Some(&city) = pending.last() {
+                    if let Some(&(city, generation)) = pending.last() {
+                        if !v
+                            .own_city(city)
+                            .is_some_and(|c| c.ownership_generation == generation)
+                        {
+                            pending.pop();
+                            *stage = Stage::Focus;
+                            continue;
+                        }
                         let (research, outputs) =
                             inputs.get_or_insert_with(|| Research::forecasts(v));
                         if let Some(&forecast) = outputs.iter().find(|f| f.city().id == city) {

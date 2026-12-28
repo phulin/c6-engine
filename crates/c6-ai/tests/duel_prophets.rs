@@ -174,16 +174,23 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
     if !rome && let Some(cmd) = china(v) {
         return cmd;
     }
-    // Protect the Holy Site from raiders while the city runs Prayers.
-    if let Some(d) = site
+    // Cover Stonehenge during construction so the Prophet can reach
+    // it safely. Guard the Holy Site once the district is underway.
+    let guard = site
+        .map(|d| d.plot)
+        .or_else(|| match home.active_order()?.item {
+            Wonder { plot, .. } => Some(plot),
+            _ => None,
+        });
+    if let Some(plot) = guard
         && let Some((unit, u)) = v
             .owned_units()
             .filter(|(_, u)| u.kind == i.warrior)
-            .min_by_key(|(_, u)| v.distance(u.plot, d.plot))
+            .min_by_key(|(_, u)| v.distance(u.plot, plot))
         && let Some(to) = v
             .iter_legal_step_moves(unit)
-            .filter(|&p| v.distance(p, d.plot) < v.distance(u.plot, d.plot))
-            .min_by_key(|&p| v.distance(p, d.plot))
+            .filter(|&p| v.distance(p, plot) < v.distance(u.plot, plot))
+            .min_by_key(|&p| v.distance(p, plot))
     {
         return Command::Movement(MovementOrder::MoveUnit { unit, to });
     }

@@ -47,6 +47,7 @@ pub struct Activation {
     // Keep its unlock set stable across research, upgrade and production.
     pub(super) efficiency_techs: c6_core::BitMask128,
     pub(super) turn: Option<u32>,
+    pub(super) city_activations: Vec<(c6_core::CityId, u32)>,
     pub(super) done: Vec<UnitId>,
     // Make Formation and Operation Move process a unit before issuing
     // movement. Its controller can finish the route even when a step

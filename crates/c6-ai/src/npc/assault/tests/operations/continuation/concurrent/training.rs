@@ -23,7 +23,10 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
         seat.activation.progress = Progress::Economy(EconomicActivation::Cities {
-            pending: vec![city],
+            pending: vec![(
+                city,
+                sim.state().cities().get(city).unwrap().ownership_generation,
+            )],
             stage: Default::default(),
         });
         for op in &mut seat.operations {
@@ -243,6 +246,10 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
         });
         let seat = npc.state.seat_mut(actor);
         seat.activation = crate::npc::Activation::new(sim.state().turn());
+        seat.activation.city_activations.push((
+            city,
+            sim.state().cities().get(city).unwrap().ownership_generation,
+        ));
         seat.activation.progress = Progress::Economy(EconomicActivation::Allocate);
         seat.development.assaults.clear();
         let slot = seat
@@ -424,7 +431,10 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
     let seat = npc.state.seat_mut(actor);
     seat.activation = crate::npc::Activation::new(sim.state().turn());
     seat.activation.progress = Progress::Economy(EconomicActivation::Cities {
-        pending: vec![city],
+        pending: vec![(
+            city,
+            sim.state().cities().get(city).unwrap().ownership_generation,
+        )],
         stage: Default::default(),
     });
     let slot = seat

@@ -37,13 +37,16 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 destination,
             });
         }
-        // A patrol can reveal the center before the route to it.
-        // Finish scouting the gap even if first contact happened early.
-        if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
-            && u.plot.index() < 499
-            && let Some(to) = v
-                .iter_legal_step_moves(unit)
-                .find(|p| p.index() == u.plot.index() + 1)
+        // Scout the gap even if a patrol revealed the capital. Follow
+        // with newly trained Warriors to guard the road against plunder.
+        if let Some((unit, to)) = v
+            .owned_units()
+            .filter(|(_, u)| u.kind == i.warrior && u.plot.index() < 499)
+            .find_map(|(id, u)| {
+                v.iter_legal_step_moves(id)
+                    .find(|p| p.index() == u.plot.index() + 1)
+                    .map(|to| (id, to))
+            })
         {
             return Command::Movement(MovementOrder::MoveUnit { unit, to });
         }

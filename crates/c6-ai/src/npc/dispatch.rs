@@ -114,6 +114,13 @@ impl NpcDriver {
         let opening = seat.activation.turn != Some(v.turn());
         if opening {
             seat.activation = Activation::new(v.turn());
+            if v.player().kind == PlayerKind::CityState {
+                seat.activation.city_activations = v
+                    .cities_in_slot_order()
+                    .map(|(id, c)| (id, c.ownership_generation))
+                    .collect();
+                seat.activation.city_activations.reverse();
+            }
             seat.collect_operation_targets(v, &mut self.targets, scratch, opening);
             for tech in seat.pending_research.prior_tech_proposals() {
                 seat.activation.efficiency_techs.insert(tech.index());
