@@ -15,7 +15,9 @@ pub struct Disasters {
     pub droughts: Vec<Drought>,
     /// In activation order, referencing the original event in history.
     pub active_fires: Vec<usize>,
-    pub(crate) fertility: Vec<(PlotId, Yields)>,
+    /// Plot-sorted sparse index into the XP2 extra yields in first-write order.
+    fertility_index: Vec<(PlotId, u32)>,
+    fertility: Vec<Yields>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,11 +111,28 @@ impl Disasters {
 
     /// Ignition registers a plot before the first positive yield.
     pub fn fertility_entry(&self, plot: PlotId) -> Option<Yields> {
-        self.fertility
+        self.fertility_index(plot).map(|i| self.fertility[i])
+    }
+
+    /// Stable even when a drought removes the last positive yield.
+    pub fn fertility_index(&self, plot: PlotId) -> Option<usize> {
+        self.fertility_index
             .binary_search_by_key(&plot, |e| e.0)
             .ok()
-            .map(|i| self.fertility[i].1)
+            .map(|i| self.fertility_index[i].1 as usize)
     }
+
+    pub(crate) fn add_fertility(&mut self, plot: PlotId, delta: Yields) {
+        match self.fertility_index.binary_search_by_key(&plot, |e| e.0) {
+            Ok(i) => self.fertility[self.fertility_index[i].1 as usize] += delta,
+            Err(i) => {
+                self.fertility_index
+                    .insert(i, (plot, self.fertility.len() as u32));
+                self.fertility.push(delta);
+            }
+        }
+    }
+
     pub fn river(&self, id: u32) -> Option<&River> {
         self.rivers
             .binary_search_by_key(&id, |r| r.id)

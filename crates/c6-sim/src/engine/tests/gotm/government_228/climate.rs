@@ -1,4 +1,6 @@
 //! Imported world samples and local payments use different clocks.
+#[path = "climate/fertility.rs"]
+mod fertility;
 #[path = "climate/storms.rs"]
 mod storms;
 use super::*;
@@ -345,6 +347,17 @@ fn gotm_228_first_jungle_fire_spread() {
     }
     let ds = &w.state().climate().disasters;
     assert_eq!(ds.history.len(), 3);
+    let extra = d["climate"]["extra"].as_array().unwrap();
+    let spread_order: Vec<_> = extra
+        .iter()
+        .map(|row| PlotId::new(num(&row[0])))
+        .filter(|&p| ds.fertility_index(p).is_some())
+        .collect();
+    assert_eq!(spread_order.len(), 3);
+    for (i, p) in spread_order.into_iter().enumerate() {
+        assert_eq!(ds.fertility_index(p), Some(i));
+        assert_eq!(ds.fertility_entry(p), Some(Yields::ZERO));
+    }
     for (e, row) in ds.history.iter().zip(&rows[1..4]) {
         assert_eq!(e.plot.index(), num(&row["plot"]) as usize);
         assert_eq!(e.turn, row["turn"]);

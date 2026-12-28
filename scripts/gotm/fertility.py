@@ -6,6 +6,10 @@ import zlib
 
 
 def read(save, core, plots):
+    return dict(sorted(read_ordered(save, core, plots).items()))
+
+
+def read_ordered(save, core, plots):
     """Map plot indices to whole Food, Production, Gold, Science, Culture and Faith."""
     keys = [zlib.crc32(("YIELD_" + name).encode()) ^ 0xFFFFFFFF
             for name in "FOOD PRODUCTION GOLD SCIENCE CULTURE FAITH".split()]
@@ -27,4 +31,8 @@ def read(save, core, plots):
             save.require(h == key, "bad extra yield key")
             row.append(amount)
         rows.append(row)
-    return {q: rows[i] for q, i in enumerate(indices) if i >= 0}
+    order = [None] * count
+    for q, i in enumerate(indices):
+        if i >= 0:
+            order[i] = q
+    return dict(zip(order, rows))

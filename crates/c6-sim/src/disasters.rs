@@ -2,6 +2,8 @@
 mod accidents;
 mod damage;
 mod events;
+#[cfg(test)]
+pub(crate) use events::apply_at;
 mod one_off;
 #[cfg(test)]
 pub(crate) use one_off::{resume as resume_fires, spread_fire};

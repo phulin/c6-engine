@@ -487,75 +487,79 @@ def attach_climate(save, core, pair, extra):
         climate[key] = r.read("64i")[:8]
     climate["worst"], climate["average"] = r.read("ii")
 
+    climate["extra"] = list(extra.items())
+    # Parse the entire history, including the flood after the T203 spread.
+    history = save.Reader(core, 31377494)
+    types = {code("RANDOM_EVENT_" + name): name for name in (
+        "FLOOD_MODERATE FLOOD_MAJOR FLOOD_1000_YEAR VOLCANO_GENTLE VOLCANO_CATASTROPHIC "
+        "VOLCANO_MEGACOLOSSAL FOREST_FIRE JUNGLE_FIRE METEOR_SHOWER TORNADO_FAMILY "
+        "DROUGHT_MAJOR DROUGHT_EXTREME HURRICANE_CAT_4 BLIZZARD_SIGNIFICANT "
+        "BLIZZARD_CRIPPLING DUST_STORM_GRADIENT DUST_STORM_HABOOB").split()}
+    events = []
+    for _ in range(history.count()):
+        v, key, river, volcano, wonder, plot, current, direction, turn, end, tiles, pop, units, gains = history.read("iI12i")
+        require(v == 4 and key in types, "unknown historical event")
+        name = history.string()
+        spread, = history.read("B")
+        events.append(dict(kind=types[key], plot=plot, turn=turn, gains=gains,
+                           feature=(river, volcano, wonder), current=current, direction=direction,
+                           end=end, tiles=tiles, pop=pop, units=units, name=name, spread=bool(spread)))
+    require(len(events) == 123 and history.offset == 31386950, "bad history")
+    climate["events"] = events
+    banks = climate["banks"] = {}
+    for offset in (3087120, 3089670, 3091400):
+        bank = save.Reader(core, offset)
+        plots = bank.read("i" * bank.count(6))
+        banks[plots[0]] = plots
+
     # Each archived storm has a center per turn and a separate ordered
     # list of first hits on the movement turns. Join to cumulative damage.
     storms = climate["storms"] = []
-    keys = {code("RANDOM_EVENT_" + name): (source, severity)
-            for name, source, severity in (
-                ("BLIZZARD_SIGNIFICANT", "blizzard", 1),
-                ("BLIZZARD_CRIPPLING", "blizzard", 2),
-                ("DUST_STORM_GRADIENT", "dust", 1),
-                ("DUST_STORM_HABOOB", "dust", 2),
-                ("HURRICANE_CAT_4", "hurricane", 1))}
+    keys = {"BLIZZARD_SIGNIFICANT": ("blizzard", 1), "BLIZZARD_CRIPPLING": ("blizzard", 2),
+            "DUST_STORM_GRADIENT": ("dust", 1), "DUST_STORM_HABOOB": ("dust", 2),
+            "HURRICANE_CAT_4": ("hurricane", 1)}
     storm = save.Reader(core, 31372465)
-    for m in re.compile(b"|".join(re.escape(struct.pack("<iI", 4, k)) for k in keys)
-                        ).finditer(core, 31377498, 31386876):
-        history = save.Reader(core, m.start() + 4)
-        key, = history.read("I")
-        source, severity = keys[key]
-        require(history.read("iii") == (-1, -1, -1), "unexpected storm feature")
-        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
-        require(end == turn + 3 and storm.read("iIiB5i") ==
-                (28, key, severity, 0, turn, plot, current, direction, 3), "mismatched storm")
-        centers = storm.read("3i")
-        affected = storm.read("i" * storm.count(len(pair["start"]["plots"])))
-        require(centers[0] == plot and centers[-1] == current
-                and len(set(affected)) == len(affected) and storm.string() == history.string(),
-                "unexpected storm path")
-        storms.append(dict(turn=turn, source=source, severity=severity, centers=centers,
-                           direction=direction, affected=affected, tiles=tiles, pop=pop,
-                           units=units, gains=gains))
-    require(len(storms) == 17 and storm.offset == 31375768, "bad storm sequence")
-
-    # The drought vector stores the damage traversal. HistoricalEvent
-    # supplies aggregate losses but no individual farm locations.
-    keys = [code("RANDOM_EVENT_DROUGHT_" + k) for k in ("MAJOR", "EXTREME")]
     droughts = climate["droughts"] = []
     drought = save.Reader(core, 31375772)
-    for m in re.compile(b"|".join(re.escape(struct.pack("<iI", 4, k)) for k in keys)
-                        ).finditer(core, 31377498, 31386876):
-        history = save.Reader(core, m.start() + 4)
-        key, = history.read("I")
-        require(history.read("iii") == (-1, -1, -1), "unexpected drought feature")
-        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
-        severity = keys.index(key)
-        require((current, direction, pop, units, gains) == (plot, -1, 0, 0, 0)
-                and drought.read("iIiBiiiii") == (28, key, severity, 0, turn, plot, end, plot, 7),
-                "mismatched drought")
-        plots = drought.read("7i")
-        require(plots[0] == plot and drought.string() == history.string(),
-                "unexpected drought location")
-        droughts.append(dict(turn=turn, end=end, severity=severity, plots=plots, tiles=tiles))
-    require(len(droughts) == 12 and drought.offset == 31376832, "bad drought sequence")
-
-    # Join v28 OneOff instances to v4 historical damage and spread flags.
     fires = climate["fires"] = []
-    key = code("RANDOM_EVENT_JUNGLE_FIRE")
     one = save.Reader(core, 31377153)
-    for m in re.compile(re.escape(struct.pack("<iI", 4, key))).finditer(core, 31377498, 31386876):
-        history = save.Reader(core, m.end())
-        require(history.read("iii") == (-1, -1, -1), "unexpected named feature")
-        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
-        name = history.string()
-        spread, = history.read("B")
-        require((current, direction, end) == (plot, -1, turn + 9)
-                and one.read("iIiii") == (28, key, 1, turn, plot)
-                and one.string() == name and one.read("ii") == (1, plot),
-                "mismatched fire")
-        require(extra[plot] == ([1, 1] if end <= 203 else [0, 0]) + [0] * 4,
-                "unexpected saved fire fertility")
-        fires.append(dict(plot=plot, turn=turn, end=end, spread=bool(spread),
-                          tiles=tiles, pop=pop, units=units, gains=gains))
+    for event in events:
+        kind = event["kind"]
+        key = code("RANDOM_EVENT_" + kind)
+        plot, turn, end = event["plot"], event["turn"], event["end"]
+        current, direction = event["current"], event["direction"]
+        if kind in keys:
+            source, severity = keys[kind]
+            require(event["feature"] == (-1, -1, -1) and end == turn + 3 and
+                    storm.read("iIiB5i") == (28, key, severity, 0, turn, plot, current, direction, 3),
+                    "mismatched storm")
+            centers = storm.read("3i")
+            affected = storm.read("i" * storm.count(len(pair["start"]["plots"])))
+            require(centers[0] == plot and centers[-1] == current
+                    and len(set(affected)) == len(affected) and storm.string() == event["name"],
+                    "unexpected storm path")
+            storms.append(dict(event, source=source, severity=severity, centers=centers,
+                               affected=affected))
+        elif kind.startswith("DROUGHT_"):
+            severity = int(kind == "DROUGHT_EXTREME")
+            require(event["feature"] == (-1, -1, -1) and (current, direction) == (plot, -1)
+                    and not any(event[k] for k in ("pop", "units", "gains"))
+                    and drought.read("iIiBiiiii") == (28, key, severity, 0, turn, plot, end, plot, 7),
+                    "mismatched drought")
+            plots = drought.read("7i")
+            require(plots[0] == plot and drought.string() == event["name"],
+                    "unexpected drought location")
+            droughts.append(dict(event, severity=severity, plots=plots))
+        elif kind == "JUNGLE_FIRE":
+            require(event["feature"] == (-1, -1, -1) and (current, direction, end) == (plot, -1, turn + 9)
+                    and one.read("iIiii") == (28, key, 1, turn, plot)
+                    and one.string() == event["name"] and one.read("ii") == (1, plot),
+                    "mismatched fire")
+            require(extra[plot] == ([1, 1] if end <= 203 else [0, 0]) + [0] * 4,
+                    "unexpected saved fire fertility")
+            fires.append(event)
+    require(len(storms) == 17 and storm.offset == 31375768, "bad storm sequence")
+    require(len(droughts) == 12 and drought.offset == 31376832, "bad drought sequence")
     require(len(fires) == 6 and one.offset == 31377458, "bad Jungle Fire sequence")
 
 
@@ -575,7 +579,7 @@ def attach(save, core, pair):
     pair["base_influence"] = base // 256
     import fertility
     plots = pair["end"]["plots"]
-    extra = fertility.read(save, core, plots)
+    extra = fertility.read_ordered(save, core, plots)
     attach_climate(save, core, pair, extra)
     pair["fertility"] = {q: y for q, y in extra.items()
                          if plots[q].get("o") == 0}

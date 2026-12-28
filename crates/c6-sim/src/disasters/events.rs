@@ -276,17 +276,25 @@ fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotI
         })
 }
 
-fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
-    let event = c.event;
+fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurrence {
+    apply_at(r, w, choice.event, choice.site)
+}
+
+pub(crate) fn apply_at(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    event: Event,
+    site: usize,
+) -> Occurrence {
     let s = w.state();
     let sites = &s.climate().disasters;
     let b = s.board();
-    let river = (event.source == Source::River).then(|| sites.rivers[c.site].id);
+    let river = (event.source == Source::River).then(|| sites.rivers[site].id);
     let (plot, targets, split) = if river.is_some() {
-        let plots: Vec<_> = floodplains(s, &sites.rivers[c.site]).collect();
+        let plots: Vec<_> = floodplains(s, &sites.rivers[site]).collect();
         (plots[0], plots, 0)
     } else {
-        let p = sites.volcanoes[c.site].plot;
+        let p = sites.volcanoes[site].plot;
         let ring = |center| {
             b.geometry()
                 .neighbors_raw(center)
@@ -329,9 +337,9 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, c: Candidate) -> Occurrence {
     w.edit_climate(|climate| {
         let d = &mut climate.disasters;
         let counts = if river.is_some() {
-            &mut d.rivers[c.site].floods
+            &mut d.rivers[site].floods
         } else {
-            &mut d.volcanoes[c.site].eruptions
+            &mut d.volcanoes[site].eruptions
         };
         counts[event.severity.index()] += 1;
     });

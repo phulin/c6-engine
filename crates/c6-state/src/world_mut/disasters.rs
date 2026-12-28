@@ -191,11 +191,7 @@ impl WorldMut<'_> {
     }
 
     pub fn add_fertility(&mut self, plot: PlotId, delta: c6_core::Yields) {
-        let f = &mut self.state.climate.disasters.fertility;
-        match f.binary_search_by_key(&plot, |e| e.0) {
-            Ok(i) => f[i].1 += delta,
-            Err(i) => f.insert(i, (plot, delta)),
-        }
+        self.state.climate.disasters.add_fertility(plot, delta);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 }

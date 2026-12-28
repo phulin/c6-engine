@@ -126,6 +126,9 @@ fn gotm_228_storm_tracks_and_first_hits() {
         ));
     }
     assert_eq!(tracks.len(), 17);
+    super::fertility::first_events(&d, &mut w);
+    // Synthetic damage and fertility stream. Wind steps are supplied below.
+    *w.gameplay_rng() = c6_core::StockRng::from_seed(3335);
     for turn in 16..=186 {
         w.set_turn(turn);
         events.clear();
@@ -169,6 +172,13 @@ fn gotm_228_storm_tracks_and_first_hits() {
         assert!(current.is_none());
         for movement in expected {
             assert!(events.contains(&movement));
+        }
+        if turn == 18 {
+            // The dust storm finishes before the new blizzard forms.
+            let ds = &w.state().climate().disasters;
+            let event = &ds.history[ds.storms[0].history];
+            assert_eq!(event.fertility_added, rows[0]["gains"]);
+            super::fertility::check_prefix(&d, &w, 16);
         }
         for (i, _) in rows
             .iter()
