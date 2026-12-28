@@ -367,12 +367,9 @@ pub(super) fn invest(
     gain: Credit<'_>,
 ) -> Option<ProductionItem> {
     use super::successors::{Progress, update_front};
-    let (replacement, admitted) = match update_front(rules, w, id) {
-        Progress::Normal => (None, true),
-        Progress::Replaced {
-            old_price,
-            admitted,
-        } => (Some(old_price), admitted),
+    let replacement = match update_front(rules, w, id) {
+        Progress::Normal => None,
+        Progress::Upgrade(target) => Some(target),
         Progress::NoCredit => {
             w.edit_city(id, |c| {
                 c.production_overflow = 0;
@@ -408,6 +405,8 @@ pub(super) fn invest(
         }
         return None;
     };
+    let old_price = order.cost;
+    let order = replacement.as_ref().unwrap_or(order);
     let item = order.item;
     let repair =
         matches!(item, ProductionItem::Project(k) if rules.project(k).repair_outer_defenses);
@@ -437,7 +436,6 @@ pub(super) fn invest(
     };
     let conversion = project_conversion(rules, city, available, cost);
     let progress = value(order.progress, order.fraction);
-    let remaining = (value(cost, 0) - progress).max(0);
     let owner = city.owner;
     // UpdateDistrictProgress pops an occupied zoning order, but the
     // current credit still enters that district's progress account.
@@ -446,17 +444,12 @@ pub(super) fn invest(
         pause_after_credit(rules, w, id, *order, progress + credit);
         return None;
     }
-    let completed = if repair {
-        super::defenses::repair(w, id, (progress + credit) / TICK)
-    } else {
-        credit >= remaining
-            || matches!(
-                gain,
-                Credit::Turn {
-                    turn: CityTurn::Forecast { funded: Some(target) },
-                    ..
-                } if target == item
-            )
+    let funded = match gain {
+        Credit::Turn {
+            turn: CityTurn::Forecast { funded },
+            ..
+        } => funded,
+        _ => None,
     };
     if let Credit::Turn {
         turn: CityTurn::Live,
@@ -475,6 +468,12 @@ pub(super) fn invest(
     // XP2 charges ordinary orders before adding production. A zero
     // credit leaves them uninvested and chargeable again. The replacement
     // path instead tests the new unit's carryover after adding this credit.
+    let front = if let Some(mut target) = replacement {
+        (target.progress, target.fraction) = split(progress + credit);
+        super::successors::upgrade(rules, w, id, target)
+    } else {
+        Some(*order)
+    };
     let charge = if replacement.is_some() {
         progress + credit > 0
     } else {
@@ -496,11 +495,25 @@ pub(super) fn invest(
             gossip::notify(w, Gossip::Project(kind), owner, None);
         }
     }
-    if !admitted {
-        let paused = w.state().cities().get(id)?.queue[0];
-        pause_after_credit(rules, w, id, paused, progress + credit);
+    let Some(front) = front else {
+        w.edit_city(id, |c| {
+            c.production_overflow = 0;
+            c.overflow_fraction = 0;
+        });
         return None;
-    }
+    };
+    let item = front.item;
+    let cost = if replacement.is_some() {
+        front.cost
+    } else {
+        cost
+    };
+    let remaining = (value(cost, 0) - progress).max(0);
+    let completed = if repair {
+        super::defenses::repair(w, id, (progress + credit) / TICK)
+    } else {
+        credit >= remaining || funded == Some(item)
+    };
     if completed && matches!(item, ProductionItem::Project(_)) {
         // CheckIfProjectFinished clears the project account before
         // JustPopFront, so the major's removal release applies again.
@@ -521,7 +534,7 @@ pub(super) fn invest(
         (c.production_overflow, c.overflow_fraction) = if completed {
             // AddProgress computes the overflow limit before the order changes.
             let required =
-                replacement.map_or(remaining, |price| (value(price, 0) - progress).max(0));
+                replacement.map_or(remaining, |_| (value(old_price, 0) - progress).max(0));
             split(overflow.min(incoming) - required)
         } else {
             (0, 0)

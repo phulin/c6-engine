@@ -108,7 +108,16 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
     let unit = |key| r.units.iter().find(|u| u.key == key).unwrap();
     let trebuchet = unit("trebuchet");
     let artillery = unit("artillery");
-    for (rank, oil, required) in [(Army, 0, 2), (Army, 1, 2), (Army, 2, 2), (Corps, 1, 1)] {
+    for (rank, oil, required, waiting) in [
+        (Army, 0, 2, false),
+        (Army, 1, 2, false),
+        (Army, 2, 2, false),
+        (Corps, 1, 1, false),
+        (Army, 1, 2, true),
+        (Army, 2, 2, true),
+        (Army, 3, 2, true),
+        (Army, 4, 2, true),
+    ] {
         let board = Board::new(74, 46, true, Terrain::Grassland);
         let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
         let mut log = DeltaLog::new();
@@ -151,7 +160,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
             kind: artillery.kind,
             rank,
         };
-        let queue = |w: &mut c6_state::WorldMut<'_>, item| {
+        let queue = |w: &mut c6_state::WorldMut<'_>, item, append| {
             economy::can_produce(r, w.state(), city, item).unwrap();
             let cost = economy::city_production_cost_hundredths(
                 r,
@@ -169,18 +178,75 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                     progress: 0,
                     fraction: 0,
                 },
-                false,
+                append,
             );
         };
         // No Niter. Steel makes the Trebuchet obsolete and the unlocked chain skips Bombard.
-        queue(&mut w, initial);
+        queue(&mut w, initial, false);
         let rt = SimRuntime::rebuild(w.state());
         assert_eq!(economy::credit_production(r, &mut w, &rt, city, 700), None);
+        let tank = unit("tank");
+        let next = ProductionItem::Unit(tank.kind);
+        if waiting {
+            w.player_mut(owner)
+                .unwrap()
+                .insert_tech(tank.prereq_tech.unwrap());
+            queue(&mut w, next, true);
+            assert_eq!(
+                economy::stockpile::available(w.state().players().get(owner).unwrap(), ids.oil),
+                oil
+            );
+        }
         w.player_mut(owner)
             .unwrap()
             .insert_tech(artillery.prereq_tech.unwrap());
         assert_eq!(economy::credit_production(r, &mut w, &rt, city, 200), None);
         let c = w.state().cities().get(city).unwrap();
+        if waiting {
+            let p = w.state().players().get(owner).unwrap();
+            assert_eq!(p.strategic_amount(ids.oil), (oil - required).max(0));
+            assert_eq!(
+                economy::stockpile::available(p, ids.oil),
+                (oil - required - 1).max(0)
+            );
+            assert_eq!(w.state().climate().unit_emissions, required * 980);
+            if oil <= required {
+                // The Tank gets a second front check before the Army pays.
+                assert_eq!(c.suspended.len(), 1);
+                assert_eq!(
+                    (c.suspended[0].item, c.suspended[0].progress),
+                    (target, 900)
+                );
+                assert_eq!(c.queue.len(), usize::from(oil == 2));
+                if oil == 2 {
+                    assert_eq!((c.queue[0].item, c.queue[0].progress), (next, 0));
+                    // Reuse the T176 integer sample as a controlled credit.
+                    economy::credit_production(r, &mut w, &rt, city, 1500);
+                    assert_eq!(
+                        w.state().cities().get(city).unwrap().queue[0].progress,
+                        1500
+                    );
+                    assert_eq!(w.state().climate().unit_emissions, 3 * 980);
+                }
+            } else {
+                assert_eq!(c.queue.len(), 2);
+                assert_eq!((c.queue[0].item, c.queue[0].progress), (target, 900));
+                assert_eq!(c.queue[1].item, next);
+                let remaining = c.queue[0].cost - 900;
+                assert_eq!(
+                    economy::credit_production(r, &mut w, &rt, city, remaining),
+                    Some(target)
+                );
+                let c = w.state().cities().get(city).unwrap();
+                assert_eq!(c.active_order().map(|o| o.item), (oil == 4).then_some(next));
+                assert_eq!(
+                    economy::stockpile::available(w.state().players().get(owner).unwrap(), ids.oil),
+                    0
+                );
+                assert_eq!(w.state().climate().unit_emissions, required * 980);
+            }
+            continue;
+        }
         if oil == 0 {
             let active = c.active_order().unwrap();
             assert_eq!((active.item, active.progress), (initial, 700));
@@ -194,7 +260,7 @@ fn steel_replaces_obsolete_siege_formations_even_if_the_rank_cannot_reserve_oil(
                 (c.suspended[0].item, c.suspended[0].progress),
                 (target, 900)
             );
-            queue(&mut w, target);
+            queue(&mut w, target, false);
         }
         let active = w
             .state()

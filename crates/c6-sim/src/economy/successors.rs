@@ -3,7 +3,7 @@
 use super::{stockpile, trainable_unit_type};
 use c6_core::UnitKind;
 use c6_rules::CompiledRules;
-use c6_state::{City, GameState, Player, PlayerKind, ProductionItem};
+use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOrder};
 
 fn next(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
     let base = r.unit(kind).upgrade_to?;
@@ -50,7 +50,7 @@ pub(super) fn superseded(
 /// UpdateUnitProgress instead attempts to replace an already active node.
 pub(super) enum Progress {
     Normal,
-    Replaced { old_price: i32, admitted: bool },
+    Upgrade(ProductionOrder),
     NoCredit,
 }
 
@@ -99,35 +99,68 @@ pub(super) fn update_front(
         _ => ProductionItem::Unit(target),
     };
     let cost = super::city_production_cost_hundredths(r, s, city, item);
-    // UpdateUnitProgress prepends the target before assigning carryover.
-    // Only work already invested in that target exempts it from reservation.
-    let invested = city
+    Progress::Upgrade(ProductionOrder {
+        item,
+        cost,
+        ..order
+    })
+}
+
+/// PopFront runs all front checks before Add(PREPEND). Unlike a move
+/// or swap, PREPEND leaves the intervening order's reservation intact.
+/// If the new unit fails admission, the next order runs its checks again
+/// before the strategic charge and carryover are applied.
+pub(super) fn upgrade(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    id: c6_core::CityId,
+    target: ProductionOrder,
+) -> Option<ProductionOrder> {
+    use super::queue;
+    stockpile::remove_front(r, w, id);
+    w.edit_city(id, |c| {
+        c.queue.remove(0);
+    });
+    queue::activate_front(r, w, id);
+    // Only pre-existing work in the target type exempts it from reservation.
+    w.edit_city(id, |c| {
+        c.queue.insert(
+            0,
+            ProductionOrder {
+                progress: 0,
+                fraction: 0,
+                ..target
+            },
+        )
+    });
+    queue::activate_front(r, w, id);
+    let city = w.state().cities().get(id)?;
+    // A surviving copy of another rank uses the same production account.
+    if let Some(front) = city
+        .active_order()
+        .filter(|o| o.item.shares_progress(target.item))
+    {
+        return Some(*front);
+    }
+    if city
         .queue
         .iter()
         .chain(&city.suspended)
-        .any(|o| o.item.shares_progress(item) && o.has_progress());
-    stockpile::remove_front(r, w, id);
-    // UpdateUnitProgress ignores the result of prepending the successor.
-    // Even when its rank fails the reservation, its type receives the
-    // carryover and pays for positive progress. Keep the node through
-    // accounting so invest can suspend it before checking completion.
-    let admitted = invested || stockpile::reserve_front(r, w, id, item);
-    w.edit_city(id, |c| {
-        c.suspended.retain(|o| !o.item.shares_progress(item));
-        for other in c
-            .queue
-            .iter_mut()
-            .skip(1)
-            .filter(|o| o.item.shares_progress(item))
-        {
-            other.progress = 0;
-            other.fraction = 0;
-        }
-        c.queue[0].item = item;
-        c.queue[0].cost = cost;
-    });
-    Progress::Replaced {
-        old_price: order.cost,
-        admitted,
+        .any(|o| o.item.shares_progress(target.item))
+    {
+        w.edit_city(id, |c| {
+            if let Some(copy) = c
+                .queue
+                .iter_mut()
+                .chain(&mut c.suspended)
+                .find(|o| o.item.shares_progress(target.item))
+            {
+                copy.progress = target.progress;
+                copy.fraction = target.fraction;
+            }
+        });
+    } else {
+        queue::suspend(w, id, target);
     }
+    None
 }
