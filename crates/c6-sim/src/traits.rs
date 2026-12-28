@@ -184,19 +184,16 @@ pub(crate) fn grant_researched_promotions(
     let u = world.state().units().get(unit).unwrap();
     let def = rules.unit(u.kind);
     let owner = u.owner;
-    if def.promotion_class == c6_rules::UnitClass::GiantDeathRobot {
+    if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
         let known = world.state().players().get(owner).unwrap().techs;
-        world.edit_unit(unit, |u| {
-            for tech in known.iter_ones() {
-                if let Some(promo) = rules.techs[tech].grants_promotion
-                    && rules.promotion(promo).unit_class == def.promotion_class
-                {
-                    u.promotions.insert(promo.index());
-                }
+        for tech in known.iter_ones() {
+            if let Some(promo) = rules.techs[tech].grants_promotion {
+                crate::progression::choices::grant(rules, world, unit, promo);
             }
-        });
+        }
     }
 }
+
 pub(crate) fn researched(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -204,15 +201,15 @@ pub(crate) fn researched(
     tech: TechKind,
 ) {
     if let Some(promo) = rules.tech(tech).grants_promotion {
-        let class = rules.promotion(promo).unit_class;
         for id in w.state().players().get(owner).unwrap().units.clone() {
             if let Some(u) = w.state().units().get(id)
-                && rules.unit(u.kind).promotion_class == class
-                && !u.has_promotion(promo)
+                && rules
+                    .unit(u.kind)
+                    .flags
+                    .ability_tags
+                    .matches(c6_rules::AbilityTags::ROBOT)
             {
-                w.edit_unit(id, |u| {
-                    u.promotions.insert(promo.index());
-                });
+                crate::progression::choices::grant(rules, w, id, promo);
             }
         }
     }

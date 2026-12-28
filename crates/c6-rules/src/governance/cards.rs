@@ -561,45 +561,24 @@ pub(super) fn attach(r: &mut Ruleset) {
             4,
         )],
     );
-    // These grants select class tags. The generic melee combat role
-    // also includes Warrior Monks and GDRs, which have separate tags.
-    let melee = || {
-        Any([
-            U::Melee,
-            U::Nihang,
-            U::Recon,
-            U::AntiCavalry,
-            U::LightCavalry,
-            U::HeavyCavalry,
-            U::NavalMelee,
-        ]
-        .map(PromotionClass)
-        .into())
-    };
-    let military = || {
-        Any(vec![
-            melee(),
-            UnitClass(U::Ranged),
-            UnitClass(U::Siege),
-            UnitClass(U::NavalRanged),
-            UnitClass(U::NavalRaider),
-        ])
-    };
-    let ground_sea = || Any(vec![military(), UnitClass(U::Support)]);
+    use crate::AbilityTags as Tags;
+    let melee = Tags::MELEE
+        .or(Tags::RECON)
+        .or(Tags::ANTI_CAVALRY)
+        .or(Tags::MOUNTED)
+        .or(Tags::NAVAL_MELEE);
+    let ground_sea = || AbilityTags(Tags::LAND.or(Tags::FIGHTING_SHIPS).or(Tags::SUPPORT));
     add(
         "twilight_valor",
         vec![
-            combat(All(vec![CombatAttacking, melee()]), 5),
+            combat(All(vec![CombatAttacking, AbilityTags(melee)]), 5),
             ModifierDef::flag(crate::RuleFlag::NoForeignHealing, Always),
         ],
     );
     add(
         "finest_hour",
         vec![combat(
-            All(vec![
-                Any(vec![military(), UnitDomain(crate::Domain::Air)]),
-                CombatNearOwned(1),
-            ]),
+            All(vec![AbilityTags(Tags::MILITARY), CombatNearOwned(1)]),
             5,
         )],
     );

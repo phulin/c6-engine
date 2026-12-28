@@ -451,12 +451,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
     let naval = |legacy| {
         All(vec![
             Retired(legacy),
-            Any(vec![
-                UnitClass(U::NavalMelee),
-                UnitClass(U::NavalRanged),
-                UnitClass(U::NavalRaider),
-                UnitClass(U::NavalCarrier),
-            ]),
+            AbilityTags(crate::AbilityTags::ADMIRAL),
         ])
     };
     r.global_modifiers.extend([
@@ -504,8 +499,7 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
             FlankingPercent,
             All(vec![
                 Retired(LandFlanking),
-                UnitDomain(Domain::Land),
-                MilitaryAbilityClass,
+                AbilityTags(crate::AbilityTags::LAND_TRAINING),
             ]),
             AddPercent(50),
         ),

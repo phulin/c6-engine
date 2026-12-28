@@ -42,11 +42,23 @@ fn train(w: &mut WorldMut<'_>, city: CityId, kind: UnitKind) -> UnitId {
 }
 
 #[test]
-fn existing_and_new_robots_gain_tech_upgrades_without_levels_or_xp() {
+fn robot_tech_grants_preserve_auto_veterancy_and_zero_xp() {
     let (r, ids) = stock_rules();
     let (sim, (old, new, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
         found(w, B, 19);
+        w.edit_intelligence(|intel| {
+            intel.record(
+                B,
+                A,
+                c6_state::intelligence::Contact {
+                    since: 0,
+                    level: 3,
+                    source: None,
+                    citizen: None,
+                },
+            )
+        });
         let old = spawn(w, A, kind(), 6);
         let other = spawn(w, A, ids.warrior, 8);
         for key in [
@@ -60,10 +72,23 @@ fn existing_and_new_robots_gain_tech_upgrades_without_levels_or_xp() {
         (old, train(w, city, kind()), other)
     });
     let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for p in r.techs.iter().filter_map(|t| t.grants_promotion) {
+        let signal = c6_state::intelligence::Gossip::LandPromotion(kind(), p);
+        assert_eq!(
+            sim.state()
+                .intelligence()
+                .pending
+                .iter()
+                .filter(|item| item.kind == signal)
+                .count(),
+            2
+        );
+    }
     for id in [old, new] {
         let u = sim.state().units().get(id).unwrap();
         assert_eq!(u.promotions.iter_ones().count(), 4);
-        assert_eq!((u.level, u.xp), (0, 0));
+        assert_eq!((u.level, u.xp), (2, 0));
+        assert!(view.can_name_unit(id));
         assert_eq!(
             u.movement,
             MovementPoints::from_whole(u32::from(r.unit(u.kind).base_movement))

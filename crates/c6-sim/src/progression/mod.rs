@@ -95,6 +95,7 @@ pub(crate) fn creation_effects(
 ) {
     let u = w.state().units().get(id).unwrap();
     let (owner, kind) = (u.owner, u.kind);
+    crate::traits::grant_researched_promotions(r, w, id);
     if !levied {
         ages::military::created(r, w, owner, kind);
     }

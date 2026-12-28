@@ -846,7 +846,7 @@ fn great_library_rewards_other_players_scientists_and_broadway_draws_only_atomic
 fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
     use c6_sim::movement::max_movement;
     let (r, i) = stock_rules();
-    let (sim, (ship, worker, admiral)) = scenario(&[PlayerKind::Major; 2], |w| {
+    let (sim, (ship, worker, admiral, embarked)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 3);
         found(w, B, 16);
         for x in 4..=7 {
@@ -859,6 +859,23 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
             spawn(w, A, i.galley, 6),
             worker,
             spawn(w, A, unit_kind("great_admiral"), 7),
+            [
+                "barbarian_horse_archer",
+                "warrior_monk",
+                "ranger",
+                "battering_ram",
+                "military_engineer",
+            ]
+            .into_iter()
+            .enumerate()
+            .map(|(i, k)| {
+                let x = 8 + i as u32;
+                w.set_terrain(plot(x), Terrain::Coast, false);
+                let id = spawn(w, A, unit_kind(k), x);
+                w.edit_unit(id, |u| u.embarked = true);
+                id
+            })
+            .collect::<Vec<_>>(),
         )
     });
     let movement = |id| max_movement(r, sim.state(), id);
@@ -867,6 +884,9 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
         MovementPoints::from_whole(r.unit(i.galley).base_movement as u32 + 1)
     );
     assert_eq!(movement(worker), MovementPoints::from_whole(3));
+    for (id, allowance) in embarked.into_iter().zip([2, 2, 3, 2, 3]) {
+        assert_eq!(movement(id), MovementPoints::from_whole(allowance));
+    }
     assert_eq!(
         movement(admiral),
         MovementPoints::from_whole(r.unit(unit_kind("great_admiral")).base_movement as u32)

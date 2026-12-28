@@ -1,4 +1,5 @@
 use super::*;
+use c6_rules::AbilityTags as Tags;
 
 /// Health damage penalty: up to `-10` CS linearly with missing HP.
 #[inline]
@@ -439,7 +440,12 @@ pub(super) fn observed_strength_q8(
     {
         total += 5;
     }
-    if attacking && (def.military_ability_class() || def.domain == Domain::Air) {
+    if attacking
+        && (def
+            .flags
+            .ability_tags
+            .matches(Tags::LAND_TRAINING.or(Tags::ADMIRAL).or(Tags::AIRCRAFT)))
+    {
         let per_luxury = modifiers::unit_bonus(rules, state, unit, Channel::OwnedLuxuryAttack);
         if per_luxury > 0
             && let Some(p) = state.players().get(unit.owner)
@@ -829,12 +835,12 @@ pub(super) fn matchup(
     method: AttackMode,
 ) -> i32 {
     let mut total = 0;
-    if def.class == UnitClass::AntiCavalry
+    if def.flags.ability_tags.matches(Tags::ANTI_CAVALRY)
         && opp_def.is_some_and(c6_rules::UnitDef::cavalry_ability_class)
     {
         total += 10;
     }
-    if matches!(def.promotion_class, UnitClass::Melee | UnitClass::Nihang)
+    if def.flags.ability_tags.matches(Tags::MELEE)
         && opp_def.is_some_and(|o| o.promotion_class == UnitClass::AntiCavalry)
     {
         total += 5;

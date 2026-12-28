@@ -397,7 +397,7 @@ pub fn predicate_matches(
         Predicate::MilitaryAdvisory(support) => state.congress().resolutions.iter().any(|r| {
             r.support == *support
                 && matches!(r.target,c6_state::congress::Target::Units(class)
-                if ctx.target_unit_kind.is_some_and(|k| rules.unit(k).class == class))
+                if ctx.target_unit_kind.is_some_and(|k| rules.unit(k).promotion_class == class))
         }),
         Predicate::Patronage(support) => {
             crate::diplomacy::congress::major_effects(state, ctx.player).is_some_and(|c| {
@@ -672,20 +672,6 @@ pub fn predicate_matches(
                                 .is_some_and(|p| state.sees_resource(p, res)))
                 })
         }),
-        Predicate::CavalryAbilityClass | Predicate::MilitaryAbilityClass => ctx
-            .target_unit_kind
-            .or_else(|| {
-                ctx.unit
-                    .and_then(|id| state.units().get(id))
-                    .map(|u| u.kind)
-            })
-            .is_some_and(|k| {
-                if matches!(pred, Predicate::CavalryAbilityClass) {
-                    rules.unit(k).cavalry_ability_class()
-                } else {
-                    rules.unit(k).military_ability_class()
-                }
-            }),
         // AdjustCityAllMilitaryUnitsProduction excludes only civilian
         // formations. Support units qualify even with zero combat strength.
         Predicate::MilitaryUnit => ctx
@@ -828,6 +814,13 @@ pub fn predicate_matches(
                 .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind));
             kind.is_some_and(|k| rules.unit(k).domain == *dom)
         }
+        Predicate::AbilityTags(_) | Predicate::CavalryAbilityClass => ctx
+            .target_unit_kind
+            .or_else(|| ctx.unit.and_then(|u| state.units().get(u)).map(|u| u.kind))
+            .is_some_and(|k| match pred {
+                Predicate::AbilityTags(tags) => rules.unit(k).flags.ability_tags.matches(*tags),
+                _ => rules.unit(k).cavalry_ability_class(),
+            }),
         Predicate::UnitClass(cls) | Predicate::PromotionClass(cls) => {
             let kind = ctx
                 .target_unit_kind

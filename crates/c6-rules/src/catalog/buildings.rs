@@ -129,10 +129,7 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         .modifiers
         .push(ModifierDef::flag(
             crate::RuleFlag::FaithMilitaryUnit,
-            Predicate::All(vec![
-                Predicate::MilitaryAbilityClass,
-                Predicate::UnitDomain(Domain::Land),
-            ]),
+            Predicate::AbilityTags(crate::AbilityTags::LAND),
         ));
     let discount = |domain| ModifierDef {
         target: TargetKind::City,

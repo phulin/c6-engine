@@ -1,6 +1,6 @@
 //! UnitAbilities are copied independently on upgrade and formation.
 //! Identical XP percentages may come from distinct, stackable abilities.
-use crate::{Domain, UnitClass, UnitDef};
+use crate::{AbilityTags as Tags, Domain, UnitDef};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,66 +54,38 @@ impl Training {
     }
 
     pub fn accepts(self, unit: &UnitDef) -> bool {
+        let tags = unit.flags.ability_tags;
         match self {
-            Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => matches!(
-                unit.class,
-                UnitClass::NavalMelee
-                    | UnitClass::NavalRanged
-                    | UnitClass::NavalRaider
-                    | UnitClass::NavalCarrier
-            ),
-            Self::Barracks => {
-                // CLASS_RANGED also occurs on a recon unit. Mobile
-                // ranged alone does not satisfy this ability's tag.
-                (matches!(
-                    unit.class,
-                    UnitClass::Melee | UnitClass::Ranged | UnitClass::AntiCavalry
-                ) || unit
-                    .recruit_tags
-                    .contains(crate::barbarians::RecruitTag::Ranged))
-                    && !unit.flags.ranged_cavalry
-                    && !matches!(
-                        unit.promotion_class,
-                        UnitClass::Monk | UnitClass::GiantDeathRobot
-                    )
+            Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => {
+                tags.matches(Tags::ADMIRAL)
             }
-            Self::Stable => {
-                unit.class == UnitClass::Siege
-                    || (matches!(
-                        unit.class,
-                        UnitClass::HeavyCavalry | UnitClass::LightCavalry
-                    ) && !unit.flags.chariot_only)
-            }
+            Self::Barracks => tags.matches(Tags::BARRACKS),
+            Self::Stable => tags.matches(Tags::STABLE),
             Self::Basilikoi => {
                 Self::Barracks.accepts(unit)
-                    || unit.class == UnitClass::Siege
+                    || tags.matches(Tags::SIEGE)
                     || unit.flags.basilikoi_cavalry
             }
             Self::Armory | Self::MilitaryAcademy => {
                 Self::Barracks.accepts(unit) || Self::Stable.accepts(unit)
             }
             Self::Ordu => Self::Stable.accepts(unit) || unit.flags.ordu_ranged_cavalry,
-            Self::OrduMovement => Self::Ordu.accepts(unit) && unit.class != UnitClass::Siege,
-            Self::Hangar | Self::Airport => {
-                matches!(unit.class, UnitClass::AirFighter | UnitClass::AirBomber)
-            }
+            Self::OrduMovement => Self::Ordu.accepts(unit) && !tags.matches(Tags::SIEGE),
+            Self::Hangar | Self::Airport => tags.matches(Tags::AIRCRAFT),
             Self::GuruGuidance | Self::ArchaeologistPassage => {
                 unit.wonder_training.is_some_and(|(_, t)| t == self)
             }
-            Self::Altitude => unit.domain == Domain::Land && unit.class == UnitClass::Religious,
-            Self::Alpine => unit.domain == Domain::Land && unit.military_ability_class(),
-            Self::SpearOfFionn => {
-                unit.domain == Domain::Land
-                    && (unit.military_ability_class() || unit.class == UnitClass::Monk)
-            }
-            Self::MysteriousCurrents => unit.domain == Domain::Sea && unit.military_ability_class(),
-            Self::WaterOfLife => unit.melee > 0 || unit.ranged > 0 || unit.bombard > 0,
+            Self::Altitude => tags.matches(Tags::RELIGIOUS_ALL),
+            Self::Alpine => tags.matches(Tags::ALPINE),
+            Self::SpearOfFionn => tags.matches(Tags::GENERAL),
+            Self::MysteriousCurrents => tags.matches(Tags::ADMIRAL),
+            Self::WaterOfLife => unit.is_combat(),
             Self::Lysefjord => unit.domain == Domain::Sea,
             Self::Timur | Self::JohnMonash | Self::VijayaWimalaratne => {
-                unit.domain == Domain::Land && unit.military_ability_class()
+                tags.matches(Tags::LAND_TRAINING)
             }
             Self::SergeyGorshkov | Self::LaskarinaBouboulina | Self::ClancyFernando => {
-                unit.domain == Domain::Sea && unit.military_ability_class()
+                tags.matches(Tags::ADMIRAL)
             }
         }
     }

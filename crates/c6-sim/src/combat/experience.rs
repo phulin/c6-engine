@@ -219,7 +219,7 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     let victim = s.units().get(loser).unwrap();
     let owner = victor.owner;
     let defeated = victim.owner;
-    let class = r.unit(victor.kind).promotion_class;
+    let tags = r.unit(victor.kind).flags.ability_tags;
     let strength = air::combat_base(r, s, victim);
     let heal = modifiers::unit_bonus(r, s, victor, Channel::PostCombatHeal);
     let reward = |channel| {
@@ -256,20 +256,12 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
     {
         return;
     }
-    let class = match class {
-        UnitClass::Melee
-        | UnitClass::Ranged
-        | UnitClass::AntiCavalry
-        | UnitClass::HeavyCavalry
-        | UnitClass::LightCavalry
-        | UnitClass::Recon
-        | UnitClass::Siege
-        | UnitClass::Nihang
-        | UnitClass::Monk => GreatPersonClass::General,
-        UnitClass::NavalMelee | UnitClass::NavalRanged | UnitClass::NavalRaider => {
-            GreatPersonClass::Admiral
-        }
-        _ => return,
+    let class = if tags.matches(c6_rules::AbilityTags::GENERAL) {
+        GreatPersonClass::General
+    } else if tags.matches(c6_rules::AbilityTags::FIGHTING_SHIPS) {
+        GreatPersonClass::Admiral
+    } else {
+        return;
     };
     let points = s.game_speed().adjust(strength * 25 / 100);
     if points > 0 && great_people::can_earn_class(r, s, owner, class) {

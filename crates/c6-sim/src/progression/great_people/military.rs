@@ -2,7 +2,8 @@
 use crate::{SimRuntime, economy, modifiers, world};
 use c6_core::{PlayerId, PlotId};
 use c6_rules::{
-    CompiledRules, Era, GreatPersonClass as Class, UnitClass, great_people::actions::Reinforcement,
+    AbilityTags, CompiledRules, Era, GreatPersonClass as Class,
+    great_people::actions::Reinforcement,
 };
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -14,13 +15,14 @@ pub(crate) fn commanders<'a>(
     u: &Unit,
     observer: Option<PlayerId>,
 ) -> impl Iterator<Item = (PlotId, bool)> + 'a {
-    use UnitClass::*;
     let def = r.unit(u.kind);
-    let class = match def.promotion_class {
-        Recon | Melee | Ranged | AntiCavalry | LightCavalry | HeavyCavalry | Siege | Monk
-        | Nihang => Some(Class::General),
-        NavalMelee | NavalRanged | NavalRaider | NavalCarrier => Some(Class::Admiral),
-        _ => None,
+    let tags = def.flags.ability_tags;
+    let class = if tags.matches(AbilityTags::GENERAL) {
+        Some(Class::General)
+    } else if tags.matches(AbilityTags::ADMIRAL) {
+        Some(Class::Admiral)
+    } else {
+        None
     };
     let era = crate::combat::unit_era(s, u.owner, def);
     let (owner, escort) = (u.owner, u.escort);

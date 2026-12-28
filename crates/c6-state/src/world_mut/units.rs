@@ -10,10 +10,15 @@ impl WorldMut<'_> {
     }
 
     pub fn spawn_placed(&mut self, rules: &c6_rules::CompiledRules, unit: Unit) -> UnitId {
-        self.state
-            .placements
-            .register(rules.unit(unit.kind).layer_mask());
-        self.insert_unit(unit)
+        let def = rules.unit(unit.kind);
+        self.state.placements.register(def.layer_mask());
+        let id = self.insert_unit(unit);
+        // GDR_VETERAN_NAME sets the level once. It neither grants XP nor
+        // emits a promotion-earned signal.
+        if def.flags.ability_tags.matches(c6_rules::AbilityTags::ROBOT) {
+            self.edit_unit(id, |u| u.level = u.level.saturating_add(2));
+        }
+        id
     }
 
     /// An ownership replacement can fail validation after initialization.

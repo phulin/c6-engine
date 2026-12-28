@@ -1,13 +1,15 @@
 //! Stock unit data, including the base game and both expansions.
 //! Rows are in stable ID order. Resolve forward upgrade references once at compile time.
-use crate::{Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags};
+use crate::{
+    AbilityTags as Tags, Domain, Era, FormationClass, Ruleset, UnitClass, UnitDef, UnitFlags,
+};
 use c6_core::UnitKind;
 
 impl UnitDef {
     /// OPPONENT_IS_CAVALRY_UNIT_REQUIREMENTS uses promotion classes for
     /// mounted melee and a tag for ranged cavalry, including other civs' units.
     pub fn cavalry_opponent(&self) -> bool {
-        self.flags.ranged_cavalry
+        self.flags.ability_tags.matches(Tags::RANGED_CAVALRY)
             || matches!(
                 self.promotion_class,
                 UnitClass::LightCavalry | UnitClass::HeavyCavalry
@@ -16,7 +18,9 @@ impl UnitDef {
 
     /// Ability grants check unit tags, unlike a promotion-class test.
     pub fn cavalry_ability_class(&self) -> bool {
-        self.cavalry_opponent() && !self.flags.chariot_only
+        self.flags
+            .ability_tags
+            .matches(Tags::MOUNTED.or(Tags::RANGED_CAVALRY))
     }
 
     /// Unit::Manager::GetEra uses the prerequisite's collection index, but
@@ -36,26 +40,6 @@ impl UnitDef {
             Information,
             Future,
         ][start.start() as usize]
-    }
-
-    /// Training abilities and Zhukov target regular military class tags.
-    pub fn military_ability_class(&self) -> bool {
-        use UnitClass::*;
-        matches!(
-            self.promotion_class,
-            Recon
-                | Nihang
-                | Melee
-                | Ranged
-                | AntiCavalry
-                | LightCavalry
-                | HeavyCavalry
-                | Siege
-                | NavalMelee
-                | NavalRanged
-                | NavalRaider
-                | NavalCarrier
-        )
     }
 
     /// XP2 excludes non-formation units from the player's trained strength records.
@@ -112,8 +96,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 forward_observer: matches!($key, "catapult" | "trebuchet" | "bombard" | "artillery" | "rocket_artillery"),
                 targeting_assist: matches!($key, "artillery" | "rocket_artillery"),
                 ordu_ranged_cavalry: $key=="mongolian_keshig",
-                chariot_only: $key=="sumerian_war_cart",
-                ranged_cavalry: matches!($key, "barbarian_horse_archer" | "scythian_horse_archer" | "egyptian_chariot_archer" | "mongolian_keshig"),
+                ability_tags: Tags::stock($key, UnitClass::$class),
                 anti_air_class: matches!($key, "antiair_gun" | "mobile_sam" | "destroyer" | "battleship" | "missile_cruiser" | "brazilian_minas_geraes"),
                 concealed: matches!(UnitClass::$class,UnitClass::NavalRaider),
                 detects_concealed: matches!(UnitClass::$class, UnitClass::NavalRaider) || matches!($key, "scout" | "destroyer"),
@@ -322,11 +305,8 @@ pub(crate) fn install(r: &mut Ruleset) {
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
         // The two chariot ability tags are independent of promotion class.
-        let clear = match unit.key.as_str() {
-            "heavy_chariot" | "sumerian_war_cart" | "tank" | "modern_armor" => 1,
-            "egyptian_chariot_archer" => 2,
-            _ => 0,
-        };
+        let tags = unit.flags.ability_tags;
+        let clear = if tags.matches(Tags::HEAVY_CHARIOT) {1} else if tags.matches(Tags::LIGHT_CHARIOT) {2} else {0};
         if clear > 0 {
             unit.modifiers.push(crate::ModifierDef {
                 target: crate::TargetKind::Unit, channel: crate::Channel::ClearTerrainStartMovement,
@@ -352,7 +332,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             _ => None,
         };
         // All ranged cavalry share ABILITY_IGNORE_ZOC, including the Keshig.
-        if unit.flags.ranged_cavalry || unit.promotion_class == UnitClass::NavalRaider || unit.key == "norwegian_longship" {
+        if tags.matches(Tags::RANGED_CAVALRY.or(Tags::NAVAL_RAIDER)) {
             unit.flags.ignores_zoc = true;
         }
         if unit.key=="macedonian_hypaspist" {

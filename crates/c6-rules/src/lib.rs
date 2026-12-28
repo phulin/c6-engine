@@ -1,6 +1,8 @@
 //! Immutable game rules, data-driven entity definitions, and the single unified
 //! declarative modifier IR compiled into O(1) lookup tables.
 
+mod ability_tags;
+pub use ability_tags::AbilityTags;
 pub mod archaeology;
 pub mod barbarians;
 mod beliefs;

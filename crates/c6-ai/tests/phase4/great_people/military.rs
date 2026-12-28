@@ -294,17 +294,7 @@ fn boudica_replaces_adjacent_barbarians_preserving_damage_experience_and_formati
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    w.add_player(Player::new(
-        PlayerId::NONE,
-        "Raiders".into(),
-        PlayerKind::Barbarian,
-        192,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        ids.chiefdom,
-    ));
+    add_raiders(&mut w);
     let old = spawn(&mut w, C, ids.warrior, 4);
     w.edit_unit(old, |u| {
         u.hp = 37;
@@ -741,5 +731,52 @@ fn nihang_uses_current_owner_era_for_commanders() {
             movement::max_movement(stock_rules().0, sim.state(), id),
             MovementPoints::from_whole(2 + led as u32)
         );
+    }
+}
+
+fn add_raiders(w: &mut WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        "Raiders".into(),
+        PlayerKind::Barbarian,
+        192,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+}
+
+#[test]
+fn converted_horse_archer_gets_the_generals_promotion_but_no_training_ability() {
+    let horse = kind("barbarian_horse_archer");
+    let (mut sim, _, gp) = recruit("boudica", |w, _| {
+        add_raiders(w);
+        spawn(w, C, horse, 4);
+    });
+    activate(&mut sim, gp);
+    let archer = sim.state().players().get(A).unwrap().units[0];
+    assert_eq!(sim.state().units().get(archer).unwrap().kind, horse);
+    assert_eq!(sim.state().captured_from(archer), Some(C));
+    for key in ["timur", "john_monash", "vijaya_wimalaratne"] {
+        let person = individuals().find(|(_, d)| d.key == key).unwrap().0;
+        let mut s = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.edit_great_people(|gp| gp.current[G::General as usize].as_mut().unwrap().person = person);
+        let cost = w.state().great_people().offer(G::General).unwrap().cost;
+        w.change_person_points(A, G::General, cost * 100);
+        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        perform(&mut branch, A, Recruit(person));
+        let mut s = branch.snapshot();
+        let general = *s.players().get(A).unwrap().units.last().unwrap();
+        s.world_mut(&mut DeltaLog::new())
+            .move_unit(general, plot(4));
+        let mut branch = Simulator::from_snapshot(s).with_runtime_verification(true);
+        activate(&mut branch, general);
+        assert!(branch.state().units().get(archer).unwrap().can_promote());
+        assert_eq!(bonus(&branch, archer, Channel::ExperiencePercent), 0);
     }
 }

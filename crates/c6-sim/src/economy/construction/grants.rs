@@ -241,7 +241,6 @@ fn grant_at_origin(
     if rank != c6_rules::MilitaryFormation::Single {
         crate::progression::ages::military::formed(rules, world, unit);
     }
-    crate::traits::grant_researched_promotions(rules, world, unit);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::movement::placement::finish_placement(rules, world, unit);
     if promotion {

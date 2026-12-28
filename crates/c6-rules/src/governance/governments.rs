@@ -2,8 +2,8 @@
 //! Only the shared part follows a player into a different government.
 use super::{Yields, trade};
 use crate::{
-    BuildingDef, Channel::*, DistrictDef, ModifierDef, ModifierOp::*, Predicate::*, TargetKind::*,
-    UnitClass as Class,
+    AbilityTags as Tags, BuildingDef, Channel::*, DistrictDef, ModifierDef, ModifierOp::*,
+    Predicate::*, TargetKind::*,
 };
 
 fn effect(
@@ -18,30 +18,6 @@ fn effect(
         predicate,
         op,
     }
-}
-
-// These unit ability tags include aircraft and Nihang but exclude carriers,
-// Warrior Monks and Giant Death Robots. The latter two share the Melee class.
-fn military() -> crate::Predicate {
-    use Class::*;
-    Any([
-        Recon,
-        Melee,
-        AntiCavalry,
-        Nihang,
-        HeavyCavalry,
-        LightCavalry,
-        Ranged,
-        Siege,
-        NavalMelee,
-        NavalRanged,
-        NavalRaider,
-        AirBomber,
-        AirFighter,
-    ]
-    .into_iter()
-    .map(PromotionClass)
-    .collect())
 }
 
 pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
@@ -69,16 +45,12 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
         "oligarchy" => vec![effect(
             Combat,
             CombatStrength,
-            Any([
-                Class::Melee,
-                Class::Nihang,
-                Class::Monk,
-                Class::AntiCavalry,
-                Class::NavalMelee,
-            ]
-            .into_iter()
-            .map(PromotionClass)
-            .collect()),
+            AbilityTags(
+                Tags::MELEE
+                    .or(Tags::MONK)
+                    .or(Tags::ANTI_CAVALRY)
+                    .or(Tags::NAVAL_MELEE),
+            ),
             Add(4),
         )],
         "classical_republic" => vec![
@@ -116,7 +88,7 @@ pub(super) fn legacy(key: &str, buildings: &[BuildingDef]) -> Vec<ModifierDef> {
             effect(
                 Combat,
                 CombatStrength,
-                All(vec![CombatAttacking, military()]),
+                All(vec![CombatAttacking, AbilityTags(Tags::MILITARY)]),
                 Add(5),
             ),
             // The stock Overall row is positive. Combat adds it to 100.
@@ -193,7 +165,7 @@ pub(super) fn active(
                     PerSpecialtyDistrict(Yields::whole(0, 0, 0, 0, 2, 0)),
                 ),
             ]);
-            effect(Combat, CombatStrength, military(), Add(-3))
+            effect(Combat, CombatStrength, AbilityTags(Tags::MILITARY), Add(-3))
         }
         "synthetic_technocracy" => {
             rows.extend([
