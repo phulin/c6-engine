@@ -302,7 +302,26 @@ fn check_sources(sim: &Simulator) {
     let city = p.capital;
     let home = v.own_city(city).unwrap();
     let i = v.stock_ids();
-    let writing = home.works.len() as i32 * if p.has_tech(i.printing) { 4 } else { 2 };
+    // Babylon adds its writers after XP2 reduces the earlier writing yields.
+    let base: i32 = home
+        .works
+        .iter()
+        .map(|work| {
+            assert_eq!(work.kind, c6_rules::WorkKind::Writing);
+            let writer = work
+                .authorship
+                .expect("authored writing")
+                .id
+                .person
+                .definition()
+                .unwrap();
+            match writer.key {
+                "valmiki" | "rumi" | "beatrix_potter" | "gabriela_mistral" => 4,
+                _ => 2,
+            }
+        })
+        .sum();
+    let writing = base * if p.has_tech(i.printing) { 2 } else { 1 };
     assert_eq!(v.work_tourism(city), Some(writing));
     let holy = if p.religion.is_some() { 8 } else { 0 };
     let wonders: i32 = v
