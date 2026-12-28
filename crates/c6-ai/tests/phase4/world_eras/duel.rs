@@ -1,4 +1,4 @@
-//! Command replay across the seeded Duel's first countdown and alternate outcomes.
+//! Decision replay across the seeded Duel's first countdown and alternate outcomes.
 use super::*;
 use c6_rules::{Leader, MilitaryFormation};
 use c6_sim::{MatchConfig, StockSetup};
@@ -35,18 +35,18 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     for turn in 1..=61 {
         let mut orders = vec![];
         driver
-            .run_until_observed(turn, |actor, _, cmd, forced| {
+            .run_until_decisions(turn, |actor, _, decision, forced| {
                 assert!(!forced);
-                orders.push((actor, cmd.clone()))
+                orders.push((actor, decision.clone()))
             })
             .unwrap();
-        for (actor, cmd) in orders {
+        for (actor, decision) in orders {
             commands += 1;
             let before = [A, B].map(|id| {
                 let p = sim.state().players().get(id).unwrap();
                 (p.tech_boosts, p.civic_boosts)
             });
-            let report = sim.execute(actor, cmd.clone()).unwrap();
+            let report = sim.execute_decision(actor, decision.clone()).unwrap();
             for (id, (techs, civics)) in [A, B].into_iter().zip(before) {
                 let p = sim.state().players().get(id).unwrap();
                 assert!(p.tech_boosts.is_superset(techs));
@@ -62,7 +62,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 }
             }
             if let Some(copy) = &mut replay {
-                assert_eq!(copy.execute(actor, cmd).unwrap(), report);
+                assert_eq!(copy.execute_decision(actor, decision).unwrap(), report);
             }
             for event in report.events {
                 match event {
@@ -133,16 +133,19 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     }
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
-    // The opening camp battles give Qin both kinds of boost. Rome's
-    // coastal city gives Sailing before its first civic inspiration.
+    // Rome clears a camp first. Qin gets both boosts on turn 40.
     assert_eq!(
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (17, B, "military_tradition".to_owned()),
-            (35, B, "early_empire".to_owned()),
-            (35, B, "bronze_working".to_owned()),
-            (50, B, "mercenaries".to_owned()),
+            (18, A, "military_tradition".to_owned()),
+            (25, A, "astrology".to_owned()),
+            (25, A, "bronze_working".to_owned()),
+            (36, B, "early_empire".to_owned()),
+            (40, B, "bronze_working".to_owned()),
+            (40, B, "military_tradition".to_owned()),
+            (47, B, "mercenaries".to_owned()),
+            (48, B, "mysticism".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");

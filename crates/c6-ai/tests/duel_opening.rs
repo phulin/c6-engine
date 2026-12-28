@@ -10,16 +10,30 @@ fn duel_first_two_camps_follow_the_opening_draws() {
         &[Leader::Trajan, Leader::QinShiHuang],
     ));
     assert!(runner.sim.state().camps().is_empty());
-    for (turn, plot, number, calls, seed) in
-        [(1, 621, 1, 110, 470157467), (2, 995, 5, 120, 4247911497)]
-    {
-        runner.run_until(turn).unwrap();
+    // Bologna breaks a production tie before the first camp. Both minors
+    // draw twice for patrols before the second camp.
+    let selectors: [&[(usize, u16, u16)]; 2] =
+        [&[(3, 2, 1)], &[(2, 6, 0), (2, 6, 1), (3, 5, 2), (3, 4, 3)]];
+    for (turn, plot, kind, number, calls, seed) in [
+        (1, 184, TribeKind::Melee, 7, 111, 3356693560),
+        (2, 823, TribeKind::Cavalry, 8, 125, 510737498),
+    ] {
+        let mut draws = Vec::new();
+        runner
+            .run_until_decisions(turn, |actor, _, decision, forced| {
+                assert!(!forced);
+                for &(bound, roll) in decision.draws() {
+                    draws.push((actor.index(), bound, roll));
+                }
+            })
+            .unwrap();
+        assert_eq!(draws, selectors[turn as usize - 1]);
         let s = runner.sim.state();
         assert_eq!(s.camps().len(), turn as usize);
         let tribe = s.tribes().last().unwrap();
         assert_eq!(
             (tribe.camp.index(), tribe.name.kind, tribe.name.number),
-            (plot, TribeKind::Naval, number)
+            (plot, kind, number)
         );
         let rng = s.rng().gameplay;
         assert_eq!((rng.call_count(), rng.seed()), (calls, seed));
