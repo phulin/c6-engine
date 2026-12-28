@@ -28,7 +28,8 @@ pub(crate) mod villages;
 pub(crate) mod zoc;
 pub use navigation::NavView;
 pub use tactics::{
-    AttackPosition, ObservedStop, PlannedPosition, ReachPlan, SpatialQueries, SpatialScratch,
+    AttackPosition, NavalContact, ObservedStop, PlannedPosition, ReachPlan, SpatialQueries,
+    SpatialScratch,
 };
 pub use zoc::projects as exerts_control;
 

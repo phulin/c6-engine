@@ -6,6 +6,23 @@ use c6_core::{PlayerId, UnitId};
 use c6_state::UnitInstance;
 
 impl Simulator {
+    // Targets refreshes the roster on both boundaries, aging it only
+    // on activation. The closing survey includes units seen by scouts.
+    pub(super) fn survey_armies(&mut self, actor: PlayerId, activation: bool) {
+        if self.state.players().get(actor).is_some_and(|p| {
+            p.kind == c6_state::PlayerKind::Barbarian
+                || activation && p.kind == c6_state::PlayerKind::Major
+        }) {
+            crate::espionage::survey(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                &mut self.runtime,
+                actor,
+                activation,
+            );
+        }
+    }
+
     pub(super) fn next_instance(
         &self,
         actor: PlayerId,

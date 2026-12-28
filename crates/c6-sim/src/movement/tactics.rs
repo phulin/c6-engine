@@ -19,7 +19,7 @@ use crate::{SimRuntime, combat};
 use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, Domain};
 use c6_state::{GameState, Unit};
-pub use planning::PlannedPosition;
+pub use planning::{NavalContact, PlannedPosition};
 
 /// The occupant must vacate the firing position or participate in a legal
 /// swap before the attacker can fire. Recheck after every command.

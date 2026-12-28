@@ -201,7 +201,14 @@ fn evaluate(
     let mut damage = attack.damage;
     let mut barbarian = false;
     let mut max_hp = Unit::MAX_HP;
-    let priority = if let CombatTarget::Unit(id) = attack.target {
+    let priority = if attack.tracked_hp.is_some() {
+        let tier = attack.priority?;
+        let loss = attack.self_damage + attack.reply;
+        if tier != Priority::High && (loss > i32::from(u.hp) || loss > damage + attack.reply_cost) {
+            return None;
+        }
+        tier
+    } else if let CombatTarget::Unit(id) = attack.target {
         let t = v.visible_threat(id)?;
         // Only Barbarian City Attack designates an enemy. Civilians
         // are the exception, but support units are low-priority targets.
@@ -361,7 +368,9 @@ fn eligible(
     match order {
         Some(
             EscortCaptive { .. }
-            | Scout { .. }
+            | Scout {
+                report: Some(_), ..
+            }
             | RaidCity {
                 phase: RaidPhase::Assemble,
                 ..
@@ -374,7 +383,11 @@ fn eligible(
         }
         Some(
             DefendHome { home_plot, .. } | Garrison { home_plot, .. } | Relief { home_plot, .. },
-        ) => matches!(target, CombatTarget::Unit(_)) && v.distance(*home_plot, plot) <= 4,
+        ) => {
+            matches!(target, CombatTarget::Unit(_))
+                && (v.rules().unit(u.kind).domain == Domain::Sea
+                    || v.distance(*home_plot, plot) <= 4)
+        }
         _ if matches!(target, CombatTarget::City(_) | CombatTarget::District(_)) => {
             assault::objective(order, u, v).is_some_and(|p| v.distance(p, plot) <= 3)
                 && v.assault_site(plot).is_some()

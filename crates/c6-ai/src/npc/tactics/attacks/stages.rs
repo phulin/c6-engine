@@ -323,14 +323,19 @@ impl MinorSeat {
             }
             let role = TacticalOrder::for_unit(v, &self.operations, id);
             let order = role.as_ref();
-            // Only an active defense can recruit a Homeland explorer.
+            // TacticalAiRecruiter skips explorers with the explorer pseudo-yield.
+            // Ships assigned to explore remain tactical until they have a report.
             if !def.is_combat()
+                || matches!(order, Some(Scout { .. })) && !refuge::tactical(v, u)
                 || minor && !refuge::tactical(v, u) && !self.defense_reserved(v, id)
                 || matches!(
                     order,
                     Some(
                         EscortCaptive { .. }
-                            | Scout { .. }
+                            | Scout {
+                                report: Some(_),
+                                ..
+                            }
                             | RaidCity { .. }
                             | FreeCityAssault { .. }
                     )

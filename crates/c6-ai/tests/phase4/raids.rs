@@ -11,6 +11,8 @@ use c6_sim::{CombatOrder, MovementOrder, RaidOrder};
 mod deployment;
 #[path = "raids/home.rs"]
 mod home;
+#[path = "raids/naval_contacts.rs"]
+mod naval_contacts;
 #[path = "raids/projection.rs"]
 mod projection;
 #[path = "raids/protection.rs"]

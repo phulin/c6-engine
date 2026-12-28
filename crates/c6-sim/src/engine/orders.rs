@@ -290,6 +290,10 @@ impl Simulator {
     ) {
         let exploring = order == RouteOrder::Explore;
         let attacking = order == RouteOrder::Attack;
+        // A barbarian MoveTo keeps processing after sighting a new
+        // enemy. Validate each edge and the actual defender as usual.
+        let halt_on_contact = !exploring
+            && self.state.players().get(actor).unwrap().kind != c6_state::PlayerKind::Barbarian;
         let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
@@ -417,7 +421,7 @@ impl Simulator {
                         }
                     });
                 }
-                if !exploring && !interrupted {
+                if halt_on_contact && !interrupted {
                     spotted.clear();
                     spotted.extend(self.visible_enemies(actor));
                 }
@@ -433,7 +437,8 @@ impl Simulator {
                 // friendly stacks. Never strand a formation on a stack.
                 self.publish_contact_effects(events);
                 interrupted = interrupted
-                    || !exploring && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
+                    || halt_on_contact
+                        && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
                 events.push(GameEvent::UnitMoved {
                     unit,
                     from: step.from,

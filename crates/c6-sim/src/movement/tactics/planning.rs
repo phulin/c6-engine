@@ -271,3 +271,118 @@ impl SpatialQueries<'_> {
         positions
     }
 }
+
+/// Activation-time naval melee bids on last turn's combat contacts.
+/// Combat forecasts are against the tracked unit, even in a city. The
+/// eventual MoveTo resolves the actual defender on entering the plot.
+pub struct NavalContact {
+    pub unit: UnitId,
+    pub plot: PlotId,
+    pub hp: i16,
+    pub range: Option<u32>,
+    pub escort: bool,
+    pub origin: PlotId,
+    pub turn: u32,
+    pub strike: combat::CombatForecast,
+    pub reply: combat::CombatForecast,
+}
+
+impl SpatialQueries<'_> {
+    pub fn naval_contacts(&mut self, unit: UnitId, mut visit: impl FnMut(NavalContact)) {
+        let Some(u) = self.own(unit) else { return };
+        let Some(player) = self.state.players().get(self.actor) else {
+            return;
+        };
+        let def = self.rules.unit(u.kind);
+        if player.kind != c6_state::PlayerKind::Barbarian
+            || self.actor != self.state.active_player()
+            || self.next_activation
+            || def.domain != Domain::Sea
+            || def.range != 0
+            || !def.supports_attack_mode(AttackMode::Melee)
+            || !self.plan(u)
+        {
+            return;
+        }
+        // CivKnowledge::GetUnseenUnits(1, 2) uses the live position of
+        // a surviving contact no farther than two hexes from its report.
+        let s = self.state;
+        for report in player.espionage.armies() {
+            if report.age != 1
+                || !s.is_at_war(self.actor, report.owner)
+                || self.rules.unit(report.kind).melee == 0
+            {
+                continue;
+            }
+            let Some(enemy) = s.units().get(report.unit) else {
+                continue;
+            };
+            let p = enemy.plot;
+            if enemy.owner != report.owner
+                || enemy.hp <= 0
+                || player.visible.contains(p.index())
+                || s.board().geometry().distance(report.plot, p) > 2
+                || !(s.board().terrain(p).is_water() || s.city_at_plot(p).is_some())
+            {
+                continue;
+            }
+            let Some(mode) = [AttackMode::Melee, AttackMode::Bombard, AttackMode::Ranged]
+                .into_iter()
+                .find(|&m| self.rules.unit(enemy.kind).supports_attack_mode(m))
+            else {
+                continue;
+            };
+            let forecast = |attacker, defender, mode, target_plot| combat::AttackPlan {
+                attacker,
+                target: combat::CombatTarget::Unit(defender),
+                mode,
+                target_plot,
+                priority: false,
+                defense: Default::default(),
+            };
+            let paths = &self.scratch.paths;
+            let mut strike = None;
+            for pos in paths
+                .visits
+                .iter()
+                .filter(|a| a.at.plot == p && a.parent != p)
+            {
+                let origin = pos.parent;
+                let attack = *strike.get_or_insert_with(|| {
+                    combat::forecast_attack(
+                        self.rules,
+                        s,
+                        self.runtime,
+                        forecast(unit, enemy.id, AttackMode::Melee, p),
+                    )
+                });
+                let reply = combat::forecast_counter(
+                    self.rules,
+                    s,
+                    self.runtime,
+                    forecast(enemy.id, unit, mode, origin),
+                    self.actor,
+                );
+                let def = self.rules.unit(enemy.kind);
+                let range = (def.ranged > 0 || def.bombard > 0).then_some(u32::from(def.range));
+                let escort = self.runtime.units_at(p).any(|id| {
+                    s.units().get(id).is_some_and(|other| {
+                        self.rules.unit(other.kind).on_primary_layer()
+                            && !self.rules.unit(other.kind).is_combat()
+                    })
+                });
+                visit(NavalContact {
+                    range,
+                    escort,
+                    unit: enemy.id,
+                    plot: p,
+                    hp: enemy.hp,
+                    origin,
+                    turn: pos.at.turn + 1,
+                    strike: attack,
+                    reply,
+                });
+            }
+        }
+    }
+}

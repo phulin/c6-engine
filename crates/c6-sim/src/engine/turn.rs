@@ -378,6 +378,7 @@ impl Simulator {
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         self.finish_fortifications(actor);
+        self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
             &self.rules,
             &mut self.state.world_mut(&mut self.deltas),
@@ -927,14 +928,7 @@ impl Simulator {
             &mut self.state.world_mut(&mut self.deltas),
             actor,
         );
-        if player_kind == PlayerKind::Major {
-            crate::espionage::survey(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                &mut self.runtime,
-                actor,
-            );
-        }
+        self.survey_armies(actor, true);
     }
 }
 

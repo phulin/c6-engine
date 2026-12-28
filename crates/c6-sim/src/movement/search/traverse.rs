@@ -267,7 +267,9 @@ impl Query<'_> {
         } else {
             self.refill::<SOLO>(a)
         };
-        if refill.is_zero() {
+        // CalculateMovementPoints keeps the child on the next turn
+        // even if a ship has no land allowance at a hostile city.
+        if refill.is_zero() && !(ORDERED && self.planning() && edge.guarded == Some(true)) {
             return;
         }
         // A voluntary wait can be essential before a friendly stack, or if

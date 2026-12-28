@@ -63,6 +63,7 @@ pub(crate) fn survey(
     world: &mut WorldMut<'_>,
     runtime: &mut crate::SimRuntime,
     actor: PlayerId,
+    activation: bool,
 ) {
     let state = world.state();
     let Some(p) = state.players().get(actor) else {
@@ -78,7 +79,7 @@ pub(crate) fn survey(
                 && crate::visibility::sees_unit(rules, state, p, u)
         })
     }));
-    world.observe_armies(actor, &seen, true);
+    world.observe_armies(actor, &seen, activation);
     runtime.scratch.spotted = seen;
 }
 

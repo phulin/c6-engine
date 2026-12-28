@@ -74,7 +74,9 @@ impl Projection<'_> {
         if to == self.origin {
             return None;
         }
-        if !self.visible.contains(to.index()) {
+        // BreadthFirstPathValid forces a combat stop at an enemy
+        // district even outside current sight. Use the remembered site.
+        if !self.visible.contains(to.index()) && !(q.planning() && edge.guarded == Some(true)) {
             return ordinary();
         }
         let district = edge.guarded == Some(true);

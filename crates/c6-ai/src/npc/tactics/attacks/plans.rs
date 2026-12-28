@@ -44,6 +44,7 @@ pub(super) struct Prediction {
     pub turn: u32,
     pub damage: i32,
     pub kills: bool,
+    pub tracked_hp: Option<i16>,
     pub self_damage: i32,
     pub reply: i32,
     pub reply_cost: i32,
@@ -75,6 +76,7 @@ impl Prediction {
             origin,
             turn,
             damage: a.forecast.defender_damage.max(a.forecast.wall_damage),
+            tracked_hp: None,
             kills: a.forecast.defender_damage >= i32::from(a.target_hp),
             self_damage: a.forecast.attacker_damage,
             reply: counter.map_or(0, |c| c.defender_damage),
@@ -106,6 +108,12 @@ impl Plans {
             .iter()
             .find(|s| s.id == id)
             .map_or(&[], |s| s.attacks.as_slice())
+    }
+
+    pub(super) fn tracked(&self, unit: UnitId, target: CombatTarget, plot: PlotId) -> bool {
+        self.attacks(unit)
+            .iter()
+            .any(|a| a.tracked_hp.is_some() && a.target == target && a.target_plot == plot)
     }
 
     fn source(&self, id: UnitId) -> Option<&Source> {
@@ -292,6 +300,7 @@ impl Plans {
                             origin: p.plot,
                             turn: p.turn,
                             damage,
+                            tracked_hp: None,
                             kills: true,
                             self_damage: 0,
                             reply: 0,
@@ -308,6 +317,42 @@ impl Plans {
                     source.project(v, &mut q, u, plot, None);
                 }
             }
+            q.naval_contacts(u.id, |c| {
+                let damage = c.strike.defender_damage;
+                let target = CombatTarget::Unit(c.unit);
+                if source
+                    .attacks
+                    .iter()
+                    .any(|a| a.target == target && a.origin == c.origin)
+                {
+                    return;
+                }
+                let high = v.own_camps().any(|camp| {
+                    v.distance(camp, c.plot) <= 4
+                        || c.range.is_some_and(|r| v.distance(camp, c.plot) <= r + 1)
+                });
+                source.potential_kill |= damage > i32::from(c.hp);
+                source.attacks.push(Prediction {
+                    target,
+                    target_plot: c.plot,
+                    origin: c.origin,
+                    mode: AttackMode::Melee,
+                    turn: c.turn,
+                    damage,
+                    kills: damage >= i32::from(c.hp),
+                    tracked_hp: Some(c.hp),
+                    self_damage: c.strike.attacker_damage,
+                    reply: c.reply.defender_damage,
+                    reply_cost: c.reply.attacker_damage,
+                    priority: Some(if high {
+                        Priority::High
+                    } else if c.escort {
+                        Priority::Medium
+                    } else {
+                        Priority::Low
+                    }),
+                });
+            });
             if u.tribe.is_some() {
                 source.rampage = rampage::collect(v, targets, u, radius, |plot| {
                     source.attacks.iter().any(|a| a.target_plot == plot)

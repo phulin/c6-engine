@@ -55,9 +55,17 @@ pub(super) fn same_controller(
     let friend_order = TacticalOrder::for_unit(v, ops, other);
     if matches!(
         friend_order.as_ref(),
-        Some(EscortCaptive { .. } | Scout { .. } | Garrison { .. })
-    ) || v.player().kind != PlayerKind::CityState
-        && matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
+        Some(
+            EscortCaptive { .. }
+                | Scout {
+                    report: Some(_),
+                    ..
+                }
+                | Garrison { .. }
+        )
+    ) || matches!(friend_order, Some(Scout { .. })) && !refuge::tactical(v, friend)
+        || v.player().kind != PlayerKind::CityState
+            && matches!(friend_order.as_ref(),Some(DefendHome{home_plot,..}) if *home_plot==friend.plot)
         || friend
             .tribe
             .and_then(|id| v.own_tribe(id))
@@ -111,7 +119,7 @@ pub(super) fn collect(
         || !units_only
             && (order.and_then(nearby_group).is_some()
                 || order.is_some_and(|o| !battle.engaged(o)));
-    if (cities_only || targets.enemies.is_empty()) && objective.is_none() {
+    if cities_only && objective.is_none() {
         return;
     }
     for &attack in battle.plans.attacks(u.id) {
@@ -133,12 +141,15 @@ pub(super) fn collect(
         {
             continue;
         }
-        if v.visible_target(attack.mode, p) != Some(target)
+        if attack.tracked_hp.is_some() && !matches!(scope, Scope::Field)
+            || attack.tracked_hp.is_none() && v.visible_target(attack.mode, p) != Some(target)
             || !eligible(v, battle, u, order, target, p)
         {
             continue;
         }
-        let hp = if let CombatTarget::Unit(id) = target {
+        let hp = if let Some(hp) = attack.tracked_hp {
+            hp
+        } else if let CombatTarget::Unit(id) = target {
             let Some(t) = v.visible_threat(id) else {
                 continue;
             };
@@ -162,6 +173,7 @@ pub(super) fn collect(
             || shot.guard && origin != u.plot
             || !defense
                 && v.player().kind != PlayerKind::CityState
+                && v.rules().unit(u.kind).domain != Domain::Sea
                 && matches!(order,Some(DefendHome{home_plot,..}| Relief{home_plot,..}) if v.distance(*home_plot,origin)>4)
             || matches!(order,Some(Garrison{..}) if origin!=u.plot)
         {
@@ -332,7 +344,12 @@ impl Recruitment {
             }
         }
         for s in shots {
-            if ground {
+            if ground && plans.tracked(u.id, s.target, s.target_plot) {
+                s.can_anchor = plans.reaches(u.id, s.target_plot, 2);
+                if s.can_anchor {
+                    self.0.push((u.id, s.target_plot));
+                }
+            } else if ground {
                 s.can_anchor = self.0[start..].contains(&(s.unit, s.target_plot));
             } else if self.0.last() != Some(&(s.unit, s.target_plot)) {
                 self.0.push((s.unit, s.target_plot));
@@ -684,6 +701,13 @@ impl Aim {
         if self.support_entry(targets) {
             return support::allowed(v, u, order, self.target)
                 && v.visible_target(AttackMode::Melee, self.target) == Some(self.defender);
+        }
+        // MoveTo on a tracked unit can reveal the defending city.
+        // Only the approach uses memory. The actual strike is checked live.
+        if battle.plans.tracked(self.unit, self.defender, self.target) {
+            return !v.is_visible(self.target) && u.plot != self.origin
+                || v.visible_target(self.mode, self.target)
+                    .is_some_and(|t| t == self.defender || matches!(t, CombatTarget::City(_)));
         }
         let Some(target) = v.visible_target(self.mode, self.target) else {
             return false;

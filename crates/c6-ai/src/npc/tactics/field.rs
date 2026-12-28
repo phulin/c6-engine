@@ -13,16 +13,21 @@ impl MinorSeat {
         let barbarian = v.player().kind == PlayerKind::Barbarian;
         for (unit, u) in v.units_in_slot_order() {
             let d = v.rules().unit(u.kind);
+            let order = TacticalOrder::for_unit(v, &self.operations, unit);
             if u.movement.is_zero()
                 || !self.activation.available(unit)
                 || self.activation.formations.linked(unit)
                 || d.domain == Domain::Air
-                || v.player().kind == PlayerKind::CityState && !refuge::tactical(v, u)
+                || (v.player().kind == PlayerKind::CityState || matches!(order, Some(Scout { .. })))
+                    && !refuge::tactical(v, u)
                 || matches!(
-                    TacticalOrder::for_unit(v, &self.operations, unit),
+                    order,
                     Some(
                         EscortCaptive { .. }
-                            | Scout { .. }
+                            | Scout {
+                                report: Some(_),
+                                ..
+                            }
                             | RaidCity { .. }
                             | FreeCityAssault { .. }
                             | Garrison { .. }
