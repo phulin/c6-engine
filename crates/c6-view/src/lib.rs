@@ -810,6 +810,12 @@ impl<'a> PlayerView<'a> {
             .collect()
     }
 
+    /// Advertised field units in notification order, target first. A
+    /// pending operation or spent movement may still prevent promotion.
+    pub fn promotion_notice(&self) -> impl Iterator<Item = UnitId> + '_ {
+        self.state.promotion_notice(self.actor)
+    }
+
     pub fn legal_promotions(&self, unit: UnitId) -> Vec<PromotionKind> {
         self.iter_legal_promotions(unit).collect()
     }

@@ -183,6 +183,12 @@ fn activate(
             None => w.state().board().city_owner(plot).map(VillageTrigger::City),
         };
         let nearest_city = apply(r, w, owner, unit.as_ref(), resource, reward);
+        // Both the goody modifier and the recon award precede the check.
+        if let Some(u) = unit
+            && human
+        {
+            w.check_promotion_notification(u.id);
+        }
         if let Some(trigger) = trigger {
             w.report_village_reward(VillageReward {
                 player: owner,
@@ -391,6 +397,7 @@ pub(crate) fn meteor(
         && human
     {
         experience::recon(r, w, u.id, table.recon_experience);
+        w.check_promotion_notification(u.id);
     }
     w.report_meteor_claimed(owner, plot);
     true

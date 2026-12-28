@@ -676,3 +676,18 @@ fn village_rewards_break_distance_ties_by_recycled_city_slot() {
     assert_ne!(s.players().get(ACTOR).unwrap().cities[0], home);
     assert_eq!(nearest(s, s.units().get(id).unwrap()), home);
 }
+
+#[test]
+fn village_checks_promotion_immediately_for_human_recon() {
+    let (r, ids) = stock_rules();
+    let (mut s, id) = setup(ids.scout, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .set_human_difficulty(Some(Difficulty::Prince));
+    w.edit_unit(id, |u| u.xp = 14);
+    w.move_unit(id, HUT);
+    assert!(enter(r, &mut w, HUT, id));
+    assert!(w.state().promotion_notice(ACTOR).eq([id]));
+}

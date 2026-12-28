@@ -186,6 +186,50 @@ def builder_production(save, core, pair):
           built[builder], costs[builder], production[builder], extra[builder])
 
 
+def naval_experience(save, core, pair, records):
+    check = save.require
+    graph = pair["graphs"]["FAITHPERTURN"]
+    check([turn for turn, _ in graph] == list(range(1, 148)) and
+          sum(rate * 256 for _, rate in graph) == 1239269 and
+          sum(rate for _, rate in graph[:15]) == 28 and
+          pair["graphs"]["TOTALPANTHEONSFOUNDED"] == [[15, 1]], "Faith history")
+    # GameSummary truncates the rate. It does not record the balance.
+    mismatches = [(turn, row["stats"]["Faith"], rate) for row, (turn, rate)
+                  in zip(pair["turns"], graph, strict=True) if row["stats"]["Faith"] != int(rate)]
+    check(mismatches == [(146, 170, 163.62109375)], "Faith samples")
+    # Slot, XP, one-based level, general XP multiplier in Q8. The prefix
+    # before Experience v7 varies. Anchor the 145-row promotion table.
+    ships = [(25, 52, 3, 320), (31, 134, 4, 322), (35, 116, 4, 322),
+             (37, 114, 4, 258), (42, 45, 2, 320), (43, 144, 4, 320),
+             (44, 87, 3, 320), (45, 138, 4, 320), (47, 112, 4, 320),
+             (50, 29, 2, 320), (63, 103, 4, 322), (64, 39, 2, 258)]
+    for slot, xp, level, multiplier in ships:
+        _, start = records[slot]
+        unit = "CARAVEL" if slot in (37, 63, 64) else "INDONESIAN_JONG"
+        check(struct.unpack_from("<I", core, start + 4)[0] == save.type_id("UNIT_" + unit),
+              f"naval type {slot}")
+        anchor = core.index(struct.pack("<I", save.type_id("PROMOTION_BATTLECRY")),
+                            start + 2500, start + 3100)
+        r = save.Reader(core, anchor - 65)
+        ready = int(slot == 42)
+        check(r.read("IBBiiiiiI") == (7, ready, ready, xp, level, 0, 0, multiplier, 145),
+              f"naval experience {slot}")
+        earned = {key for key, enabled in (r.read("IB") for _ in range(145)) if enabled}
+        if ready:
+            x, y = struct.unpack_from("<ii", core, start + 24)
+            check(earned == {save.type_id("PROMOTION_LINE_OF_BATTLE")} and
+                  x + y * 84 == 2712 and records[slot][0] == 65 and
+                  struct.unpack_from("<i", core, start + 49)[0] == 0, "promotable Jong")
+    # Notification v5 stores the target component and turn after its text.
+    notice = 19346133
+    key = save.type_id("NOTIFICATION_UNIT_PROMOTION_AVAILABLE")
+    check(struct.unpack_from("<II", core, notice) == (key, 5) and
+          struct.unpack_from("<I", core, notice + 16)[0] == key and
+          struct.unpack_from("<III", core, notice + 142) == (1 << 16, 65 << 16 | 42, 147),
+          "turn 147 promotion notification")
+    print("Faith graph sum", 1239269 / 256, "promotion target", 42, "Jong at", 2712)
+
+
 def submitted_upkeep(save, core, pair, buildings):
     """Inventory after activation. Values group the present XP2 types by base cost."""
     check = save.require
@@ -228,6 +272,7 @@ def submitted_upkeep(save, core, pair, buildings):
         if kind == save.type_id("UNIT_SPY"):
             x, y = struct.unpack_from("<ii", core, start + 24)
             posts.append((slot, x + y * pair["end"]["width"]))
+    naval_experience(save, core, pair, records)
     # Unit::GreatPerson v1 follows a variable-length prefix. The unit
     # instance stores the build allowance separately at offset 85.
     for slot, generation, person, offset in (

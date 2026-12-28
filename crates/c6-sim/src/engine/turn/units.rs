@@ -104,8 +104,6 @@ impl Simulator {
             u.attacks_remaining = attacks;
             u.acted_this_turn = false;
             u.eligible_to_heal = eligible;
-            // CheckPromoteNotification only advertises existing offers.
-            // Neither XP nor pending choices are refreshed by activation.
             if !wake {
                 match u.standing_order {
                     StandingOrder::HeldExplore => {
@@ -127,6 +125,7 @@ impl Simulator {
         if wake {
             world.complete_operation(id);
         }
+        world.check_promotion_notification(id);
     }
 
     fn finish_front_operation(&mut self, id: UnitId) {

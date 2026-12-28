@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 310;
+pub const SNAPSHOT_VERSION: u32 = 311;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -231,6 +231,8 @@ pub struct GameState {
     /// Members left behind by partial placement, including a sole survivor.
     pub(crate) displaced: Vec<(UnitId, PlotId)>,
     pub(crate) escorts: Vec<crate::world_mut::escorts::EscortGroup>,
+    /// One nonblocking promotion notice per human, in notification order.
+    pub(crate) promotion_notices: Vec<(PlayerId, UnitId)>,
     /// Custom veterans only. Bands and agents carry names in their own records.
     pub(crate) veteran_names: Vec<(UnitId, String)>,
     pub(crate) unit_grants: Vec<crate::UnitGrants>,
@@ -360,6 +362,7 @@ impl GameState {
             placements: Placements::default(),
             displaced: Vec::new(),
             escorts: Vec::new(),
+            promotion_notices: Vec::new(),
             veteran_names: Vec::new(),
             unit_grants: Vec::new(),
             trade_routes: EntityStore::new(),

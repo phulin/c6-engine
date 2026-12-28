@@ -118,6 +118,8 @@ impl WorldMut<'_> {
             let old_kind = u.kind;
             let old_order = u.standing_order;
             let old_promotions = u.promotions;
+            let old_level = u.level;
+            let old_xp = u.xp;
             f(u);
             if u.hp >= Unit::MAX_HP
                 && matches!(
@@ -140,6 +142,10 @@ impl WorldMut<'_> {
                 owner: old_owner,
             });
             let new_order = u.standing_order;
+            if old_level != u.level || old_xp > u.xp {
+                self.forget_promotion_notice(id);
+                self.edit_unit_grants(id, |g| g.promotion_checked = false);
+            }
             if old_order != new_order && !self.state.teleports.is_empty() {
                 use crate::StandingOrder::*;
                 if !matches!(

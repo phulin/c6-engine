@@ -70,9 +70,11 @@ pub enum UnitOrder {
     Delete {
         unit: UnitId,
     },
+    DismissPromotionNotice,
 }
 
 pub(in crate::engine) enum Plan {
+    DismissPromotionNotice,
     NameUnit(UnitId, String),
     Delete(UnitId),
     ActivateGreatPerson(crate::progression::great_people::actions::Activation),
@@ -118,6 +120,12 @@ impl Simulator {
         command: &UnitOrder,
     ) -> Result<Plan, CommandError> {
         match command {
+            UnitOrder::DismissPromotionNotice => self
+                .state
+                .promotion_notice(actor)
+                .next()
+                .map(|_| Plan::DismissPromotionNotice)
+                .ok_or_else(|| CommandError::Rule("no promotion notice".into())),
             UnitOrder::NameUnit { unit, name } => {
                 if name.is_empty()
                     || !progression::can_name_unit(&self.rules, &self.state, actor, *unit)
@@ -315,6 +323,10 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
     ) {
         match plan {
+            Plan::DismissPromotionNotice => self
+                .state
+                .world_mut(&mut self.deltas)
+                .dismiss_promotion_notice(actor),
             Plan::NameUnit(unit, name) => self.name_unit(actor, unit, name),
             Plan::Delete(unit) => {
                 // A voluntary deletion grants neither salvage nor kill credit.

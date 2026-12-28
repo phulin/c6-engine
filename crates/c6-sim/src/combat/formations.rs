@@ -158,6 +158,9 @@ pub(crate) fn begin_merge(
         a.xp = a.xp.max(b.xp);
         a.hp = (a.hp + b.hp + 1) / 2;
     });
+    // SetLevelAndExperience replays the XP credit even if the primary
+    // already had the higher level and experience.
+    world.edit_unit_grants(plan.primary, |g| g.promotion_checked = false);
     b.promotions
 }
 

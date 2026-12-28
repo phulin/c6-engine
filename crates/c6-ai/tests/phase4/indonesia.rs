@@ -530,3 +530,118 @@ fn kampung_projection_agrees_with_placement_after_fish_harvest() {
         );
     }
 }
+
+#[test]
+fn jong_promotion_notice_is_private_ordered_and_dismissible() {
+    let (_, ids) = stock_rules();
+    let (mut sim, [first, second]) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        found(w, A, 3);
+        found(w, B, 18);
+        w.player_mut(A)
+            .unwrap()
+            .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+        let ships = [4, 5].map(|x| {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+            let id = spawn(w, A, unit("indonesian_jong"), x);
+            w.edit_unit(id, |u| {
+                u.xp = 15;
+                u.movement = MovementPoints::ZERO;
+            });
+            id
+        });
+        let scout = spawn(w, B, ids.scout, 17);
+        w.edit_unit(scout, |u| u.xp = 15);
+        for id in [scout, ships[1], ships[0], ships[1]] {
+            w.check_promotion_notification(id);
+        }
+        ships
+    });
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(view.promotion_notice().eq([second, first]));
+    assert!(view.legal_promotions(first).is_empty());
+    assert!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .promotion_notice()
+            .next()
+            .is_none()
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.remove_unit(second);
+    assert!(w.state().promotion_notice(A).eq([first]));
+    sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let dismiss = Command::Unit(UnitOrder::DismissPromotionNotice);
+    sim.execute(A, dismiss.clone()).unwrap();
+    assert!(sim.validate(A, &dismiss).is_err());
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.check_promotion_notification(first);
+    assert!(w.state().promotion_notice(A).next().is_none());
+    assert!(w.state().units().get(first).unwrap().can_promote());
+    w.edit_unit(first, |u| {
+        u.level = 1;
+        u.xp = 45;
+    });
+    w.check_promotion_notification(first);
+    assert!(w.state().promotion_notice(A).eq([first]));
+    w.transfer_unit(first, B);
+    assert!(w.state().promotion_notice(A).next().is_none());
+}
+
+#[test]
+fn upgrading_to_jong_and_forming_a_fleet_recheck_unspent_xp() {
+    let (r, _) = stock_rules();
+    let jong = unit("indonesian_jong");
+    let (sim, (old, partner)) = scenario(&[PlayerKind::Major; 2], |w| {
+        indonesia(w);
+        found(w, A, 3);
+        found(w, B, 18);
+        let mut p = w.player_mut(A).unwrap();
+        p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+        p.set_gold(100_000);
+        p.insert_civic(r.unit(jong).prereq_civic.unwrap());
+        p.insert_civic(
+            r.civics
+                .iter()
+                .find(|c| c.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
+                .unwrap()
+                .kind,
+        );
+        for x in [4, 5] {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        let old = spawn(w, A, unit("quadrireme"), 4);
+        w.edit_unit(old, |u| u.xp = 15);
+        w.check_promotion_notification(old);
+        (old, spawn(w, A, jong, 5))
+    });
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    assert!(w.state().promotion_notice(A).eq([old]));
+    let plan = economy::actions::prepare_upgrade(r, w.state(), A, old).unwrap();
+    assert_eq!(plan.next_kind, jong);
+    let new = economy::actions::apply_upgrade(r, &mut w, A, plan);
+    assert!(w.state().promotion_notice(A).next().is_none());
+    w.check_promotion_notification(new);
+    assert!(w.state().promotion_notice(A).eq([new]));
+    w.dismiss_promotion_notice(A);
+    w.edit_unit(new, |u| u.movement = MovementPoints::ONE);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::Unit(UnitOrder::MergeUnits {
+            primary: new,
+            reinforcement: partner,
+        }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    assert!(w.state().promotion_notice(A).next().is_none());
+    w.check_promotion_notification(new);
+    assert!(w.state().promotion_notice(A).eq([new]));
+}
