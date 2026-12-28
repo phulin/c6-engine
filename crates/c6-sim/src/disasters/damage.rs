@@ -198,7 +198,7 @@ pub(super) fn apply(
                     impact.owner(owner).tiles += 1;
                 }
             } else {
-                w.damage_improvement(p);
+                w.damage_improvement_with_rules(r, p);
                 // Specific improvement pillage (slot 2) is counted twice.
                 if kind == Improvement {
                     impact.owner(owner).tiles += if record.source == Source::Drought {
@@ -224,7 +224,7 @@ pub(super) fn apply(
             if let Some(k) = crate::economy::actions::pillageable_building(r, city, d)
                 && r.building(k).pillageable
             {
-                w.pillage_building(id, k);
+                w.pillage_building_with_rules(r, id, k);
                 impact.owner(owner).tiles += 1;
             }
         }

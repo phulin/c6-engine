@@ -3,6 +3,7 @@ use super::{Base, Delta, District, WonderStatus, WorldMut};
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
+use c6_rules::CompiledRules;
 
 impl WorldMut<'_> {
     /// Rules::Cities::MarkAdjacentCitiesNavigable applies to existing
@@ -103,22 +104,31 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
+    /// Stock setup convenience. Simulations use the active rules for pillage attribution.
     /// XP2's improvement builder rejects structural damage on impassable
     /// plots. A disaster can still count the attempt against its victim.
     pub fn damage_improvement(&mut self, plot: PlotId) {
+        self.damage_improvement_with_rules(c6_rules::stock_rules().0, plot);
+    }
+
+    pub fn damage_improvement_with_rules(&mut self, rules: &CompiledRules, plot: PlotId) {
         if !self.state.board.is_impassable(plot) && !self.state.board.is_improvement_pillaged(plot)
         {
-            self.set_improvement_pillaged(plot, true);
+            self.change_improvement_damage(rules, plot, true);
         }
     }
 
     pub fn set_improvement_pillaged(&mut self, plot: PlotId, pillaged: bool) {
+        self.change_improvement_damage(c6_rules::stock_rules().0, plot, pillaged);
+    }
+
+    fn change_improvement_damage(&mut self, rules: &CompiledRules, plot: PlotId, pillaged: bool) {
         let i = plot.index();
         let active = self.state.board.improvement(plot).filter(|_| !pillaged);
         self.state.board.record_mountain_transition(plot, active);
         if pillaged {
             if !self.state.board.is_improvement_pillaged(plot) {
-                self.pillage_incident(plot);
+                self.pillage_incident(rules, plot);
             }
             self.state.board.improvement_pillaged.insert(i);
         } else {
@@ -128,6 +138,15 @@ impl WorldMut<'_> {
     }
 
     pub fn pillage_building(&mut self, city_id: CityId, kind: BuildingKind) {
+        self.pillage_building_with_rules(c6_rules::stock_rules().0, city_id, kind);
+    }
+
+    pub fn pillage_building_with_rules(
+        &mut self,
+        rules: &CompiledRules,
+        city_id: CityId,
+        kind: BuildingKind,
+    ) {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
             let center = city.plot;
@@ -136,7 +155,7 @@ impl WorldMut<'_> {
                 id: city_id,
                 owner: city.owner,
             });
-            self.pillage_incident(center);
+            self.pillage_incident(rules, center);
         }
     }
 
@@ -352,6 +371,30 @@ impl WorldMut<'_> {
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
+        self.change_district(id, f, || c6_rules::stock_rules().0);
+    }
+
+    /// A pillage signal uses the current rules to identify occupants of
+    /// the primary map layer. Unrelated edits never look up the catalog.
+    pub fn damage_district(&mut self, rules: &CompiledRules, id: DistrictId) {
+        self.change_district(id, |d| d.pillaged = true, || rules);
+    }
+
+    pub fn edit_district_with_rules(
+        &mut self,
+        rules: &CompiledRules,
+        id: DistrictId,
+        edit: impl FnOnce(&mut District),
+    ) {
+        self.change_district(id, edit, || rules);
+    }
+
+    fn change_district<'r>(
+        &mut self,
+        id: DistrictId,
+        f: impl FnOnce(&mut District),
+        rules: impl FnOnce() -> &'r CompiledRules,
+    ) {
         if let Some(d) = self.state.districts.get_mut(id) {
             let city = d.city;
             let plot = d.plot;
@@ -361,11 +404,8 @@ impl WorldMut<'_> {
             if height != (d.kind, d.completed && !d.pillaged && d.max_hp > 0) {
                 self.deltas.push(Delta::SightOriginChanged { plot });
             }
-            if d.pillaged {
-                if !damaged {
-                    self.pillage_incident(plot);
-                }
-                // An overrun or pillaged base evacuates during activation.
+            if d.pillaged && !damaged {
+                self.pillage_incident(rules(), plot);
             }
             let owner = self
                 .state
@@ -545,6 +585,15 @@ impl WorldMut<'_> {
     /// The building and its works survive. Only the building is damaged,
     /// never the internal district used by adjacency and appeal.
     pub fn set_wonder_pillaged(&mut self, plot: PlotId, damaged: bool) {
+        self.set_wonder_pillaged_with_rules(c6_rules::stock_rules().0, plot, damaged);
+    }
+
+    pub fn set_wonder_pillaged_with_rules(
+        &mut self,
+        rules: &CompiledRules,
+        plot: PlotId,
+        damaged: bool,
+    ) {
         let Some(kind) = self.state.board.wonder(plot) else {
             return;
         };
@@ -567,7 +616,7 @@ impl WorldMut<'_> {
                     construction_plot: None,
                 });
             if !was_damaged {
-                self.pillage_incident(c.plot);
+                self.pillage_incident(rules, c.plot);
             }
         }
         self.deltas.push(Delta::CityBuildingsChanged { id, owner });

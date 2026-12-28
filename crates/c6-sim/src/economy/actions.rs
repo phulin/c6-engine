@@ -440,15 +440,21 @@ pub(super) fn prepare_plunder(
     })
 }
 
-pub(crate) fn disable_target(world: &mut WorldMut<'_>, plot: PlotId, target: PillageTarget) {
+pub(crate) fn disable_target(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    plot: PlotId,
+    target: PillageTarget,
+) {
     match target {
-        PillageTarget::Improvement => world.damage_improvement(plot),
-        PillageTarget::Building(city, kind) => world.pillage_building(city, kind),
-        PillageTarget::District(id) => world.edit_district(id, |d| d.pillaged = true),
+        PillageTarget::Improvement => world.damage_improvement_with_rules(rules, plot),
+        PillageTarget::Building(city, kind) => world.pillage_building_with_rules(rules, city, kind),
+        PillageTarget::District(id) => world.damage_district(rules, id),
     }
 }
 
 pub(crate) fn unit_pillage(
+    rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     unit: UnitId,
     plot: PlotId,
@@ -463,7 +469,19 @@ pub(crate) fn unit_pillage(
         PillageTarget::District(id) => Pillaged::District(s.districts().get(id).unwrap().kind),
         PillageTarget::Building(_, kind) => Pillaged::Building(kind),
     };
-    disable_target(world, plot, target);
+    let tribe = unit.tribe;
+    disable_target(rules, world, plot, target);
+    // Combat::Manager dispatches the same pillage signal for an air
+    // strike even when it awards no plunder.
+    if let Some(id) = tribe
+        && world
+            .state()
+            .players()
+            .get(actor)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
+    {
+        world.edit_tribe(id, |t| t.raid_score += 5);
+    }
     gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
 }
 
@@ -480,22 +498,13 @@ pub fn apply_pillage(
     actor: PlayerId,
     plan: PillagePlan,
 ) -> Option<crate::GameEvent> {
-    unit_pillage(world, plan.unit, plan.plot, plan.target);
+    unit_pillage(rules, world, plan.unit, plan.plot, plan.target);
     world.edit_unit(plan.unit, |u| {
         spend_pillage(u, plan.cost);
         if plan.plunder == PlunderKind::Heal {
             u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
         }
     });
-    if let Some(id) = world.state().units().get(plan.unit).and_then(|u| u.tribe)
-        && world
-            .state()
-            .players()
-            .get(actor)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian)
-    {
-        world.edit_tribe(id, |t| t.raid_score += 5);
-    }
     if plan.bonus_faith > 0 {
         world
             .player_mut(actor)

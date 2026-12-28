@@ -9,7 +9,6 @@ use c6_sim::movement::SpatialScratch;
 use c6_state::{City, PlayerKind, Unit};
 use c6_view::PlayerView;
 use serde::{Deserialize, Serialize};
-use std::cmp::Reverse;
 mod defense;
 mod threat;
 pub(super) use threat::{Assessment, Reviews};
@@ -138,7 +137,6 @@ pub(super) struct Home<'a> {
     city: &'a City,
     priority: i32,
     threat: Option<PlotId>,
-    defenders: usize,
     under_attack: bool,
 }
 
@@ -168,8 +166,6 @@ fn assess_with_operations<'a>(
         city,
         priority: -1,
         threat: None,
-        defenders: usize::from(!capital || city.population > 4)
-            + usize::from(city.districts.len() > 3),
         under_attack: false,
     };
     let mut profile = None;
@@ -344,7 +340,7 @@ pub(super) fn allocate(
     reviews: Option<&Reviews>,
 ) {
     let previous = std::mem::take(ops);
-    let mut homes: Vec<_> = v
+    let homes: Vec<_> = v
         .cities_in_slot_order()
         .filter_map(|(_, c)| {
             if let Some(reviews) = reviews {
@@ -382,7 +378,9 @@ pub(super) fn allocate(
 
         return;
     }
-    homes.sort_by_key(|h| Reverse((h.priority, h.defenders)));
+    // CityBuild::DoTurnActivate stops after assessing Free City
+    // threats. Only the incident tree claims troops. All other fighters
+    // go to Tactical, including a unit standing in the city center.
     if v.player().kind == PlayerKind::FreeCities {
         retaliation::recruit(
             v,
@@ -394,65 +392,6 @@ pub(super) fn allocate(
             &mut troops,
             activation,
         );
-    }
-    troops.retain(|u| {
-        let d = v.rules().unit(u.kind);
-        d.domain == Domain::Land && d.is_combat() && !u.embarked
-    });
-    if v.player().kind == PlayerKind::FreeCities {
-        for h in homes
-            .iter()
-            .filter(|h| h.threat.is_some() || h.defenders > 0)
-        {
-            reserve_garrison(v, h.city.plot, &mut troops, ops, activation);
-        }
-        for h in &homes {
-            let home_plot = h.city.plot;
-            let Some(threat) = h.threat else {
-                continue;
-            };
-            let units = troops
-                .extract_if(.., |u| {
-                    homes
-                        .iter()
-                        .filter(|other| other.threat.is_some())
-                        .min_by_key(|other| v.distance(u.plot, other.city.plot))
-                        .is_some_and(|other| other.city.id == h.city.id)
-                })
-                .map(|u| u.id)
-                .collect::<Vec<_>>();
-            if !units.is_empty() {
-                ops.push(Relief {
-                    home_plot,
-                    threat,
-                    units,
-                });
-            }
-        }
-    }
-    for h in homes
-        .iter()
-        .filter(|h| h.threat.is_none() && h.defenders == 0)
-    {
-        reserve_garrison(v, h.city.plot, &mut troops, ops, activation);
-    }
-    for h in &homes {
-        let units = troops
-            .iter()
-            .filter(|u| {
-                homes
-                    .iter()
-                    .min_by_key(|other| v.distance(u.plot, other.city.plot))
-                    .is_some_and(|other| other.city.id == h.city.id)
-            })
-            .map(|u| u.id)
-            .collect::<Vec<_>>();
-        if !units.is_empty() {
-            ops.push(DefendHome {
-                home_plot: h.city.plot,
-                units,
-            });
-        }
     }
 }
 

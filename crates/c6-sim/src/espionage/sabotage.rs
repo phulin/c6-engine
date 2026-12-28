@@ -56,6 +56,6 @@ pub(super) fn pillage_buildings(
     mission: Mission,
 ) {
     while let Some(kind) = next_building(rules, world.state(), city, mission) {
-        world.pillage_building(city, kind);
+        world.pillage_building_with_rules(rules, city, kind);
     }
 }

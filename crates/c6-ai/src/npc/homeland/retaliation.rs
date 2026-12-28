@@ -135,7 +135,12 @@ pub(super) fn recruit(
             if candidates.len() < 2 {
                 continue;
             }
-            candidates.sort_by_key(|u| v.distance(home.plot, u.plot));
+            // RecruitToMinimums takes the whole list in player slot
+            // order when exactly two match. With surplus candidates
+            // both passes choose nearest first, retaining ties.
+            if candidates.len() > 2 {
+                candidates.sort_by_key(|u| v.distance(home.plot, u.plot));
+            }
             let required = resistance(v, raid.plot, memory, cities);
             let mut recruited = 0;
             // MaxNumber compares against existing team members once,
@@ -151,7 +156,6 @@ pub(super) fn recruit(
                     .max()
                     .unwrap_or(0);
             }
-            units.sort_unstable();
         }
         troops.retain(|u| !units.contains(&u.id));
         let (origin, arrived) = previous
@@ -228,17 +232,7 @@ impl crate::npc::MinorSeat {
                         units.len() >= 2
                     }
             }
-            Garrison { home_plot, unit } => {
-                v.own_unit(*unit).is_some() && v.owned_cities().any(|(_, c)| c.plot == *home_plot)
-            }
-            Relief {
-                home_plot, units, ..
-            }
-            | DefendHome { home_plot, units } => {
-                units.retain(|&id| v.own_unit(id).is_some());
-                !units.is_empty() && v.owned_cities().any(|(_, c)| c.plot == *home_plot)
-            }
-            Assault(_) => false,
+            _ => false,
         });
         // A removed operation shifts later indices. The authoritative
         // mobilized roster is the completion marker for each city.

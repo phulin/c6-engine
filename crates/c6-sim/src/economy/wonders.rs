@@ -297,12 +297,12 @@ pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, 
     };
     if s.board().wonder_pillaged(kind) == damaged {
         if damaged {
-            w.set_wonder_pillaged(plot, true);
+            w.set_wonder_pillaged_with_rules(r, plot, true);
         }
         return;
     }
     let layout = changes_slots(r.wonder(kind)).then(|| Layout::before(r, s, owner));
-    w.set_wonder_pillaged(plot, damaged);
+    w.set_wonder_pillaged_with_rules(r, plot, damaged);
     change_existing(r, w, owner, kind, !damaged);
     if !damaged {
         progression::choices::wonder_acquired(r, w, city, kind);

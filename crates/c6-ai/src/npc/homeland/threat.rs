@@ -32,7 +32,6 @@ impl Assessment {
             priority: self.priority,
             threat: self.threat,
             under_attack: self.under_attack,
-            defenders: 0,
         }
     }
 }

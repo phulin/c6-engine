@@ -172,7 +172,7 @@ pub(in crate::combat) fn pillage(
     plot: PlotId,
 ) {
     if let Some(target) = pillage_target(rules, w.state(), plot) {
-        actions::unit_pillage(w, attacker, plot, target);
+        actions::unit_pillage(rules, w, attacker, plot, target);
     }
 }
 

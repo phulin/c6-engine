@@ -338,3 +338,47 @@ fn a_raid_does_not_reopen_the_same_attack_node_when_the_first_captor_vacates_the
         "{issued:?}"
     );
 }
+
+#[test]
+fn capture_preempts_arrival_and_return_even_when_the_only_member_is_already_in_position() {
+    let ids = stock_rules().1;
+    for returning in [false, true] {
+        let x = if returning { 13 } else { 4 };
+        let (mut sim, (tribe, unit, victim)) = scenario(PLAYERS, |w| {
+            let unit = spawn(w, C, ids.warrior, x);
+            let tribe = mission(w, false, &[unit]);
+            if returning {
+                w.edit_tribe(tribe, |t| {
+                    t.expedition.as_mut().unwrap().progress = ExpeditionProgress::Returning;
+                    t.raid_score = 10;
+                });
+            }
+            (tribe, unit, spawn(w, B, ids.builder, x - 1))
+        });
+        let milestone = Command::Raid(if returning {
+            RaidOrder::ReturnRaid { tribe }
+        } else {
+            RaidOrder::AdvanceExpedition { tribe }
+        });
+        sim.validate(C, &milestone).unwrap();
+        let mut ai = NpcDriver::new();
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit,
+                to: plot(x - 1)
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+        assert!(sim.state().units().get(victim).is_none());
+        let t = &sim.state().tribes()[tribe.index()];
+        assert!(t.expedition.is_none() && t.raided.is_empty());
+        assert!(sim.validate(C, &milestone).is_err());
+        let mut cold = restore(&ai);
+        let next = choose(&sim, &mut ai);
+        assert_eq!(next, choose(&resume(sim.snapshot()), &mut cold));
+        assert_eq!(ai.state(), cold.state());
+        sim.validate(C, &next).unwrap();
+    }
+}

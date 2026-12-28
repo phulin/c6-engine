@@ -183,7 +183,7 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
             && !b.palace
             && (b.district == kind || r.district(kind).replaces == Some(b.district))
         {
-            w.pillage_building(city, b.kind);
+            w.pillage_building_with_rules(r, city, b.kind);
         }
     }
 }
@@ -199,7 +199,7 @@ pub(super) fn take_district(
     let owner = w.state().cities().get(d.city).unwrap().owner;
     clear_garrison(r, w, rt, attacker, d.plot, owner, None);
     destroy_buildings(r, w, d.city, d.plot);
-    w.edit_district(id, |d| d.pillaged = true);
+    w.damage_district(r, id);
 }
 
 #[test]

@@ -43,7 +43,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
     // immediately. In particular a new front may claim a site or reserve
     // resources before the center clears the rest of the queue.
     for k in buildings {
-        w.pillage_building(city, k);
+        w.pillage_building_with_rules(rules, city, k);
         w.edit_city(city, |c| {
             c.full_cost_repairs.insert(k.index());
             c.repair_plots.retain(|&(kind, _)| kind != k);
@@ -57,7 +57,7 @@ fn district(rules: &CompiledRules, w: &mut WorldMut<'_>, id: DistrictId) {
         });
     }
     if complete {
-        w.edit_district(id, |d| {
+        w.edit_district_with_rules(rules, id, |d| {
             d.pillaged = true;
             d.hp = 0;
             d.outer_hp = 0;
@@ -208,7 +208,7 @@ pub(super) fn detonate(
             district(rules, w, id);
         }
         if w.state().board().improvement(p).is_some() {
-            w.damage_improvement(p);
+            w.damage_improvement_with_rules(rules, p);
         }
         w.set_route_pillaged(p, true);
         w.set_fallout(p, strike.device.duration().max(w.state().fallout(p)));

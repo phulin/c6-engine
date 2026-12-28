@@ -248,10 +248,13 @@ impl MinorSeat {
                         self.savings.observe_markets(v);
                         self.development.review_sites(v);
                     }
-                    if kind == PlayerKind::Barbarian {
-                        Tribe
-                    } else {
-                        Research(Default::default())
+                    // FreeCities::Manager issues empty-queue orders at
+                    // activation priority 4, ahead of Research (3) and
+                    // the military trees in the subsequent DoTurn pass.
+                    match kind {
+                        PlayerKind::Barbarian => Tribe,
+                        PlayerKind::FreeCities => FreeProduction(0),
+                        _ => Research(Default::default()),
                     }
                 }
                 Tribe => {
@@ -267,14 +270,14 @@ impl MinorSeat {
                     match kind {
                         PlayerKind::FreeCities => Mobilize(0),
                         PlayerKind::CityState => Economy(Default::default()),
-                        _ => FreeProduction(0),
+                        _ => Garrison(0),
                     }
                 }
                 Mobilize(cursor) => {
                     if let Some(cmd) = homeland::mobilize(v, &self.operations, cursor) {
                         return Command::Raid(cmd);
                     }
-                    FreeProduction(0)
+                    Strike
                 }
                 Economy(_) => {
                     if let Some(cmd) = self.economy(v, rng, scratch, targets) {
@@ -293,7 +296,7 @@ impl MinorSeat {
                             return Command::City(CityOrder::SetProduction { city, item });
                         }
                     }
-                    Garrison(0)
+                    Research(Default::default())
                 }
                 Garrison(_) => {
                     if let Some(order) =

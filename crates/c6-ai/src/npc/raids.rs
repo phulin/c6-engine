@@ -296,6 +296,13 @@ impl MinorSeat {
                     }
                     ready = formed;
                 }
+                // Raid City visits Attack Units before Operation Move
+                // on both the outbound (10,11) and return (23,24) legs.
+                // An entry can transfer the last member to an escort,
+                // so even an already rallied army must finish this pass.
+                if running && let Some(cmd) = self.team_action(v, targets, q, assault) {
+                    return Some(cmd);
+                }
                 if ready && let Some(cmd) = expedition_event(v, id, t, e) {
                     if let Some(cancel) = clear_orders(v, id, e) {
                         return Some(cancel);
@@ -305,9 +312,6 @@ impl MinorSeat {
                 }
                 if !running {
                     return None;
-                }
-                if let Some(cmd) = self.team_action(v, targets, q, assault) {
-                    return Some(cmd);
                 }
                 if self.activation.movement().orders.is_none()
                     && let Some(cancel) = clear_orders(v, id, e)

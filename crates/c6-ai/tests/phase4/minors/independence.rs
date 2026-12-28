@@ -117,7 +117,7 @@ fn policies() -> Vec<Box<dyn Policy>> {
 }
 
 #[test]
-fn seeded_duel_free_city_garrisons_reinforces_and_rejoins_across_npc_restore() {
+fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
     let (r, ids) = stock_rules();
     let sim = Simulator::new_stock_with_leaders(
         MatchConfig::default(),
@@ -159,13 +159,18 @@ fn seeded_duel_free_city_garrisons_reinforces_and_rejoins_across_npc_restore() {
         Simulator::from_snapshot(state).with_runtime_verification(true),
         policies(),
     );
-    let mut garrison = false;
+    let mut patrols = Vec::new();
     run.run_until_observed(start + 6, |_, kind, cmd, forced| {
         assert!(!forced);
         if kind == FreeCities
-            && matches!(cmd,Command::Movement(MovementOrder::MoveUnit{to,..}) if *to==site)
+            && let Command::Movement(
+                MovementOrder::MoveUnit { to, .. }
+                | MovementOrder::MoveVia {
+                    destination: to, ..
+                },
+            ) = cmd
         {
-            garrison = true;
+            patrols.push(*to);
         }
     })
     .unwrap();
@@ -173,7 +178,12 @@ fn seeded_duel_free_city_garrisons_reinforces_and_rejoins_across_npc_restore() {
     let c = s.cities().get(city).unwrap();
     let free = c.owner;
     assert_eq!(s.players().get(free).unwrap().kind, FreeCities);
-    assert!(garrison);
+    assert!(!patrols.is_empty());
+    assert!(
+        patrols
+            .iter()
+            .all(|&p| s.board().city_owner(p) == Some(city))
+    );
     let f = c.identity.independent.as_ref().unwrap();
     assert_eq!(f.turns_since_unit, 0);
     assert_eq!(f.recruits[0], Some(ids.swordsman));
@@ -233,8 +243,35 @@ fn visible_influence_is_personal_and_retaliation_mobilizes_before_the_assault() 
     let mut ai = NpcDriver::new();
     let mut mobilized = false;
     let mut walls = false;
-    for _ in 0..24 {
+    for step in 0..24 {
+        let mut replay = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
         let cmd = super::npc_order(&sim, &mut ai);
+        assert_eq!(cmd, super::npc_order(&restore(&sim), &mut replay));
+        assert_eq!(ai.state(), replay.state());
+        match step {
+            0 => assert_eq!(
+                cmd,
+                Command::City(CityOrder::SetProduction {
+                    city: home,
+                    item: c6_state::ProductionItem::Building(ids.ancient_walls)
+                })
+            ),
+            1 => assert!(matches!(
+                cmd,
+                Command::Progression(ProgressionOrder::ChooseTech { .. })
+            )),
+            2 => assert!(matches!(
+                cmd,
+                Command::Progression(ProgressionOrder::ChooseCivic { .. })
+            )),
+            3 => assert!(matches!(
+                cmd,
+                Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
+            )),
+            _ => {}
+        }
         if matches!(
             cmd,
             Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { .. })
@@ -317,4 +354,130 @@ fn rejecting_a_rejoin_rebuilds_only_that_garrison_and_keeps_the_other_claim() {
     assert_eq!((f.roster.len(), f.turns_since_unit), (2, 0));
     assert!(!f.roster.contains(&other));
     assert!(sim.state().units().get(other).is_some());
+}
+
+#[test]
+fn only_the_last_primary_arrival_can_trigger_the_independent_city_pillage_response() {
+    let (r, ids) = stock_rules();
+    for primary in [false, true] {
+        let (sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
+            let target = found(w, A, 2);
+            found(w, B, 20);
+            let home = found(w, C, 10);
+            w.edit_city(home, |c| c.identity.independent = Some(Box::default()));
+            w.set_improvement(plot(9), ids.farm);
+            if primary {
+                // A arrives last on layer zero despite having the lowest ID.
+                let unit = spawn(w, A, ids.warrior, 8);
+                spawn(w, B, ids.builder, 9);
+                w.move_unit(unit, plot(9));
+            }
+            spawn(w, B, ids.trader, 9);
+            spawn(w, B, ids.missionary, 9);
+            (home, target)
+        });
+        let mut saved = restore(&sim).snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = saved.world_mut(&mut log);
+        w.damage_improvement_with_rules(r, plot(9));
+        let incident = w
+            .state()
+            .cities()
+            .get(home)
+            .unwrap()
+            .identity
+            .independent
+            .as_ref()
+            .unwrap()
+            .retaliation
+            .as_ref();
+        assert_eq!(
+            incident.map(|i| (i.attacker, i.city)),
+            primary.then_some((A, target))
+        );
+        if !primary {
+            // A non-primary occupant does not consume the one-use trigger.
+            w.record_aggressor(plot(10), A);
+        }
+        let sim = Simulator::from_snapshot(saved);
+        let cold = restore(&sim);
+        assert_eq!(cold.state(), sim.state());
+        let response = cold
+            .state()
+            .cities()
+            .get(home)
+            .unwrap()
+            .identity
+            .independent
+            .as_ref()
+            .unwrap()
+            .retaliation
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            (response.attacker, response.city, response.sequence),
+            (A, target, 1)
+        );
+    }
+}
+
+#[test]
+fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, unit)) = scenario(&[Major, Major, FreeCities], |w| {
+        found(w, A, 2);
+        found(w, B, 21);
+        let home = found(w, C, 10);
+        let unit = spawn(w, C, ids.warrior, 10);
+        w.edit_city(home, |c| {
+            c.identity.independent = Some(Box::new(c6_state::entities::FreeCity {
+                roster: vec![unit],
+                ..Default::default()
+            }))
+        });
+        w.set_active_player(C);
+        (home, unit)
+    });
+    let mut driver = NpcDriver::new();
+    let mut rng = c6_core::Rng::from_seed(73);
+    for _ in 0..8 {
+        let mut replay = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
+        );
+        let mut expected = rng;
+        let mut copy = rng;
+        let cmd = driver.choose_from_simulator(&sim, &mut rng);
+        assert_eq!(cmd, replay.choose_from_simulator(&restore(&sim), &mut copy));
+        assert_eq!(driver.state(), replay.state());
+        assert_eq!(rng, copy);
+        if let Command::Movement(MovementOrder::MoveUnit { unit: id, to }) = cmd {
+            assert_eq!(id, unit);
+            let v = PlayerView::from_simulator(&sim, C).unwrap();
+            let mut q = v.spatial_queries();
+            let choices = q
+                .planning_reach(unit)
+                .iter()
+                .filter(|p| {
+                    p.turn == 0 && p.plot != plot(10) && v.visible_owning_city(p.plot) == Some(home)
+                })
+                .map(|p| p.plot)
+                .collect::<Vec<_>>();
+            assert_eq!(choices.len(), 6);
+            assert_eq!(to, choices[expected.draw_index(choices.len())]);
+            assert_eq!(rng, expected);
+            assert!(driver.state().seats[C.index()].operations.is_empty());
+            sim.execute(C, cmd).unwrap();
+            let finish = driver.choose_from_simulator(&sim, &mut rng);
+            assert_eq!(
+                finish,
+                Command::Movement(MovementOrder::FinishMoves { unit })
+            );
+            sim.execute(C, finish).unwrap();
+            assert_eq!(rng, expected);
+            return;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    panic!("no patrol");
 }

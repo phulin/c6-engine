@@ -184,7 +184,7 @@ impl FormerImprovement {
         w.set_improvement(plot, kind);
         crate::progression::improvement_signal(r, w, plot, city_transfer);
         if pillaged {
-            w.damage_improvement(plot);
+            w.damage_improvement_with_rules(r, plot);
         }
     }
 }

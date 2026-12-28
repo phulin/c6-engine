@@ -253,7 +253,7 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
                     .iter()
                     .map(|&id| sim.state().units().get(id).unwrap().plot)
                     .collect();
-                assert_eq!(locations, vec![plot(12), plot(13)]);
+                assert_eq!(locations, vec![plot(13), plot(12)]);
             }
             let duplicate = Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity {
                 city: *city,

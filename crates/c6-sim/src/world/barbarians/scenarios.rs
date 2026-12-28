@@ -120,8 +120,12 @@ fn speed_adjusts_first_military_spawn_after_tribe_initialization() {
 fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     let mut s = setup();
     let ids = stock_rules().1;
+    let mut draws = s.rng().gameplay;
+    let name = draws.below(10) as u8 + 1;
     run(&mut s, 1);
     let t = s.tribes()[0].clone();
+    assert_eq!(t.name.number, name);
+    assert_eq!(s.rng().gameplay, draws);
     assert_eq!((t.military_turns, t.military_count, t.boldness), (1, 0, 2));
     let guard = s.units().get(t.defender).unwrap();
     assert_eq!(
@@ -132,7 +136,15 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     assert_eq!((scout.kind, scout.plot), (ids.scout, PlotId::new(126)));
     run(&mut s, 13);
     assert_eq!(s.units().len(), 2);
+    assert_eq!(s.rng().gameplay, draws);
     run(&mut s, 1);
+    let kind = if draws.below(100) < 25 {
+        ids.slinger
+    } else {
+        ids.warrior
+    };
+    assert_eq!(s.units().get(UnitId::new(2)).unwrap().kind, kind);
+    assert_eq!(s.rng().gameplay, draws);
     assert_eq!(s.units().len(), 3);
     assert_eq!(
         s.units().get(UnitId::new(2)).unwrap().plot,
@@ -145,6 +157,11 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     assert_eq!(s, reloaded);
     assert_eq!(s.units().len(), 7);
     assert_eq!(s.tribes()[0].military_count, 5);
+    // The sixth interval resets the timer at capacity without a roll.
+    for _ in 0..4 {
+        draws.below(100);
+    }
+    assert_eq!(s.rng().gameplay, draws);
 }
 
 #[test]
