@@ -46,6 +46,8 @@ pub(in crate::npc) struct MovementBatch {
     // None requests a fresh movement plan. An exhausted queue instead
     // advances to the next scouting pass, including after a checkpoint.
     pub(in crate::npc) orders: Option<Vec<QueuedStep>>,
+    // Default Barbarian HL chooses all safety points before exploration.
+    pub(super) evacuations: Option<Vec<refuge::Evacuation>>,
     // Once scouting starts, a reassignment can invalidate the queued
     // orders but never resets the scout pass or its reserved destinations.
     pub(super) exploration: Option<exploration::Exploration>,

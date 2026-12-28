@@ -425,3 +425,70 @@ fn second_pass_keeps_activation_influence_after_sighting_and_reload() {
         sim.execute(C, cmd).unwrap();
     }
 }
+
+#[test]
+fn threatened_scout_uses_homeland_safety_before_exploring_at_quarter_damage() {
+    for hp in [49, 68, 75, 76, 100] {
+        let (mut sim, scout) = scenario(PLAYERS, |w| {
+            w.set_active_player(C);
+            found(w, A, 1);
+            found(w, B, 22);
+            let (_, scout) = camp(w, 5, 10);
+            w.edit_unit(scout, |u| u.hp = hp);
+            let warrior = spawn(w, A, stock_rules().1.warrior, 9);
+            w.edit_unit(warrior, |u| {
+                u.movement = MovementPoints::ZERO;
+                u.attacks_remaining = 0;
+                u.has_moved = true;
+            });
+            scout
+        });
+        let mut ai = NpcDriver::new();
+        let cmd = choose(&sim, &mut ai);
+        if hp > 75 {
+            assert!(
+                matches!(cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout),
+                "{cmd:?}"
+            );
+            continue;
+        }
+        assert!(
+            matches!(cmd,Command::Movement(MovementOrder::MoveVia{unit,..}) if unit==scout),
+            "{cmd:?}"
+        );
+        let danger = PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .spatial_queries()
+            .observed_influence();
+        assert_ne!(danger[plot(10).index()], 0);
+        sim.execute(C, cmd).unwrap();
+        let stop = sim.state().units().get(scout).unwrap().plot;
+        assert_eq!(danger[stop.index()], 0);
+        let mut restored = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+        assert_eq!(choose(&sim, &mut restored), Command::EndTurn);
+    }
+}
+
+#[test]
+fn threatened_barbarian_scout_fortifies_without_a_safety_point() {
+    let (sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        found(w, A, 1);
+        found(w, B, 22);
+        let (_, scout) = camp(w, 5, 10);
+        w.edit_unit(scout, |u| u.hp = 68);
+        spawn(w, A, stock_rules().1.warrior, 9);
+        for p in w.state().board().geometry().neighbors_raw(plot(10)) {
+            if p != plot(9) {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        scout
+    });
+    assert_eq!(
+        choose(&sim, &mut NpcDriver::new()),
+        Command::Movement(MovementOrder::FortifyUnit { unit: scout })
+    );
+}

@@ -116,13 +116,7 @@ impl NpcDriver {
             seat.activation = Activation::new(v.turn());
             if v.player().kind == PlayerKind::Barbarian {
                 let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
-                let mut danger = c6_core::BitSet::new(v.plot_count());
-                for (i, &value) in self.targets.influence.get(&mut q).iter().enumerate() {
-                    if value > 0 {
-                        danger.insert(i);
-                    }
-                }
-                seat.activation.scout_danger = danger;
+                seat.activation.scout_danger = self.targets.influence.get(&mut q).to_vec();
                 *scratch = q.into_scratch(None);
             }
             if v.player().kind == PlayerKind::CityState {

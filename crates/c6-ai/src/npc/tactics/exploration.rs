@@ -14,12 +14,12 @@ fn destination(
     q: &mut SpatialQueries<'_>,
     routes: &mut routes::Routes,
     pass: &Exploration,
-    danger: &c6_core::BitSet,
+    danger: &[u16],
     occupied: &[PlotId],
 ) -> Option<PlotId> {
     let valid = |p: PlotId| {
         p != u.plot
-            && !danger.contains(p.index())
+            && danger[p.index()] == 0
             && !pass.forbidden.contains(&p)
             && !occupied.contains(&p)
             && v.storms_at(p).next().is_none()

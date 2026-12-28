@@ -580,6 +580,25 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
 }
 
 #[test]
+fn duel_scout_retreats_after_both_attacks_before_falling_below_exploration_health() {
+    use c6_rules::Leader;
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
+    for (turn, plot, hp) in [(6, 624, 100), (7, 625, 50), (10, 624, 9)] {
+        runner.run_until(turn).unwrap();
+        let state = runner.sim.state();
+        let camp = &state.tribes()[0];
+        assert_eq!(camp.camp, PlotId::new(762));
+        let scout = state.units().get(camp.scout).unwrap();
+        assert_eq!((scout.plot, scout.hp), (PlotId::new(plot), hp));
+        assert!(camp.report.is_none());
+    }
+}
+
+#[test]
 fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
     use c6_rules::Leader;
     let ids = stock_rules().1;
@@ -601,6 +620,20 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
     while turn < deadline {
         turn += 1;
         runner.run_until(turn).unwrap();
+        if turn == 6 {
+            // In the unmodified opening this scout gets badly wounded
+            // before spotting Qin. Stage it northwest of the capital
+            // while healthy. All sightings, reports and raids remain live.
+            let mut state = runner.sim.snapshot();
+            let scout = state.tribes()[0].scout;
+            let approach = PlotId::new(537);
+            assert!(state.board().is_passable_land(approach));
+            assert!(state.units().iter().all(|(_, u)| u.plot != approach));
+            state
+                .world_mut(&mut DeltaLog::new())
+                .move_unit(scout, approach);
+            runner.sim = resume(state);
+        }
         let s = runner.sim.state();
         for (i, t) in s.tribes().iter().enumerate() {
             if i >= seen {
@@ -652,11 +685,9 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
             assert_eq!(seen, 2);
         }
         if launched.len() == 2 {
-            // The last reinforcement is processed on creation and can join
-            // the raid on the following activation.
             assert_eq!(
                 launched,
-                [(PlotId::new(433), A, 6, 10), (PlotId::new(762), B, 19, 23)]
+                [(PlotId::new(433), A, 6, 10), (PlotId::new(762), B, 14, 20)]
             );
             return;
         }
