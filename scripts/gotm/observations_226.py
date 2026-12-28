@@ -42,7 +42,7 @@ def check_technologies(core, save):
                    (27, "MASS_PRODUCTION"), (42, "RIFLING"),
                    (18, "ENGINEERING"), (67, "BUTTRESS"), (26, "CARTOGRAPHY"),
                    (36, "SCIENTIFIC_THEORY"), (44, "REPLACEABLE_PARTS"),
-                   (51, "ROCKETRY"), (59, "SATELLITES")]:
+                   (43, "FLIGHT"), (51, "ROCKETRY"), (59, "SATELLITES"), (68, "REFINING")]:
         save.require(hashes[i] == save.type_id("TECH_" + key), f"unexpected index for {key}")
 
 
@@ -91,6 +91,35 @@ def check_structures(core, save):
             save.require(False, f"missing collection starting with {first}")
 
 
+def check_rail(core, save):
+    # Plot vector v6. The route and route era are bytes immediately
+    # before appeal. Bit 1 marks pillaged track. A tunnel also lays rail.
+    cursor = core.index(struct.pack("<II", 6, 84 * 54)) + 8
+    rail = []
+    tunnels = []
+    for plot in range(84 * 54):
+        flags, count = struct.unpack_from("<HxI", core, cursor + 48)
+        if core[cursor + 38] == 4:
+            improvement, = struct.unpack_from("<I", core, cursor + 33)
+            save.require(not flags & 2, "unexpected rail damage")
+            if improvement == save.type_id("IMPROVEMENT_MOUNTAIN_TUNNEL"):
+                tunnels.append(plot)
+            else:
+                rail.append(plot)
+        cursor += 55
+        if count:
+            cursor += 20 * count
+            extra, = struct.unpack_from("<I", core, cursor)
+            cursor += 4 + extra * 20
+        if flags & 0x4000:
+            cursor += 17
+    save.require(struct.unpack_from("<III", core, cursor) == (1, 84, 54),
+                 "unexpected plot vector boundary")
+    save.require(rail == [1193, 1276, 1358, 1359, 1360] and len(tunnels) == 11
+                 and 2035 in tunnels, "unexpected surviving railroad")
+    print("Rail plots", rail, "tunnels", tunnels)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
@@ -124,6 +153,7 @@ def main():
     check_technologies(core, save)
     check_units(core, save)
     check_structures(core, save)
+    check_rail(core, save)
     check_beliefs(core, save)
     save.require(struct.unpack_from("<IiiiiIIIIII", core, 3784048) ==
                  (save.type_id("RELIGION_ORTHODOXY"), 4, 25, 53, 8, 0, 4,
@@ -143,7 +173,8 @@ def main():
         print(plot, district, "last hit", last, "intact at submission")
     # City building plot arrays use six bytes per entry. The wonder
     # moment itself points to the city center.
-    for start, buildings in [(13989134, [(48, "STONEHENGE", 897), (13, "STAVE_CHURCH", 1064),
+    for start, buildings in [(7070376, [(69, "OXFORD_UNIVERSITY", 1443)]),
+                           (13989134, [(48, "STONEHENGE", 897), (13, "STAVE_CHURCH", 1064),
                                       (41, "MEETING_HOUSE", 1064)]),
                            (14012584, [(13, "STAVE_CHURCH", 899), (41, "MEETING_HOUSE", 899)]),
                            (14035881, [(13, "STAVE_CHURCH", 641), (41, "MEETING_HOUSE", 641)]),
@@ -169,6 +200,18 @@ def main():
             (302, 50, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", 19, 2),
             (564, 78, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", 42, 2),
         ], "unexpected early Babylon technology history")
+        construction = [(m["serial"], m["turn"], m["kind"], m["x"], m["y"],
+                         [v for _, v in m["extra"]], m["score"]) for m in ledger
+                        if m["seat"] == 1 and m["serial"] in (1076, 1077, 1531, 1889)]
+        save.require(construction == [
+            (1076, 129, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", -9999, -9999,
+             [440626330, 68], 2),
+            (1077, 129, "MOMENT_BUILDING_CONSTRUCTED_GAME_ERA_WONDER", 14, 16, [69], 4),
+            (1531, 181, "MOMENT_ROUTE_CREATED_RAILROAD_CONNECTS_TWO_CITIES_FIRST_IN_WORLD",
+             16, 15, [], 3),
+            (1889, 215, "MOMENT_IMPROVEMENT_CONSTRUCTED_MOUNTAIN_TUNNEL_FIRST", 19, 24, [46], 2),
+        ], "unexpected Babylon construction history")
+        print("Babylon construction", construction)
         orbit = [(m["seat"], m["kind"], m["extra"][0][1], m["score"])
                  for m in ledger if m["turn"] == 229 and 2031 <= m["serial"] <= 2038]
         save.require(orbit == [

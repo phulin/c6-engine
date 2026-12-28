@@ -623,13 +623,16 @@ pub(super) fn finish_order(
                     None,
                 );
             }
+            // GameEffects subscribes to OnBuildingConstructed before the
+            // player and boost managers. In particular Oxford draws from
+            // the technologies available before the wonder boosts Flight.
+            super::wonders::reward(rules, world, runtime, city_id, kind, plot);
             match turn {
                 CityTurn::Live => crate::progression::boosts::wonder(rules, world, owner, def.era),
                 CityTurn::Forecast { .. } => {
                     crate::progression::boosts::wonder_triggers(rules, world, owner, def.era)
                 }
             }
-            super::wonders::reward(rules, world, runtime, city_id, kind, plot);
             crate::progression::ages::record_with_rules(
                 rules,
                 world,

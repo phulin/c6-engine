@@ -486,3 +486,34 @@ fn third_barbarian_uses_the_killers_position_in_the_boost_table() {
         assert_eq!(awards(&log, owner), expected);
     }
 }
+
+#[test]
+fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let plot = ring(&s, ROME)[0];
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "oxford_university")
+        .unwrap()
+        .kind;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for t in r.techs.iter().filter(|t| t.kind != i.flight) {
+        w.player_mut(ROME).unwrap().insert_tech(t.kind);
+    }
+    let rt = crate::SimRuntime::rebuild(w.state());
+    crate::economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        c6_state::ProductionItem::Wonder { kind, plot },
+    );
+    let p = w.state().players().get(ROME).unwrap();
+    assert!(p.has_tech(i.flight));
+    assert!(!p.tech_boosts.contains(i.flight.index()));
+    assert!(!awards(&log, ROME).contains(&Eureka(i.flight)));
+}
