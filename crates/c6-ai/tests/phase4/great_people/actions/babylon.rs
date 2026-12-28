@@ -482,3 +482,35 @@ fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
     assert_eq!(sim.state().cities().get(gift).unwrap().owner, B);
     assert!(sim.state().great_people().adjacency_tourism.is_empty());
 }
+
+#[test]
+fn tange_reads_mali_center_faith_and_ignores_food() {
+    let (r, i) = stock_rules();
+    let (mut sim, city, gp) = setup("kenzo_tange", Some(DistrictRole::Center), |w, _| {
+        w.player_mut(A).unwrap().set_leader(Some(Leader::MansaMusa));
+        // GOTM 226, second city at 2888. Its six neighbors are three
+        // flat deserts, two desert hills and a desert mountain.
+        for (n, p) in w
+            .state()
+            .board()
+            .geometry()
+            .neighbors_raw(plot(2))
+            .into_iter()
+            .enumerate()
+        {
+            if n == 0 {
+                w.set_terrain(p, Terrain::Mountain, false);
+            } else {
+                w.set_terrain(p, Terrain::Desert, n <= 2);
+            }
+        }
+    });
+    let y = economy::district_adjacency_yields(r, sim.state(), i.city_center, plot(2));
+    assert_eq!((y.food, y.faith), (500, 500));
+    assert_eq!(economy::city_yields(r, sim.state(), city).faith, 500);
+    // Controlled activation. The save only gives aggregate Engineer counts.
+    let tourism = |s: &GameState| c6_sim::progression::culture::player_tourism_per_turn(r, s, A);
+    let before = tourism(sim.state());
+    activate(&mut sim, gp);
+    assert_eq!(tourism(sim.state()), before + 2);
+}

@@ -378,5 +378,7 @@ mod gaul;
 #[path = "leaders/rome.rs"]
 mod rome;
 
+#[path = "leaders/mali.rs"]
+mod mali;
 #[path = "leaders/vietnam.rs"]
 mod vietnam;
