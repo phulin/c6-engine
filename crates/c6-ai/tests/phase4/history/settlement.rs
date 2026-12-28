@@ -29,8 +29,10 @@ fn city_founding_distinguishes_once_only_repeatable_and_discovery_conditions() {
         w.set_terrain(plot(1), Terrain::Desert, true);
         w.set_terrain(plot(5), Terrain::Snow, false);
         w.set_terrain(plot(9), Terrain::Tundra, false);
-        w.set_feature(plot(2), Feature::Volcano);
-        w.set_feature(plot(6), Feature::Volcano);
+        for x in [2, 6] {
+            w.set_feature(plot(x), Feature::Volcano);
+            w.discover_hazards(plot(x));
+        }
         w.set_floodplain(plot(0), 1, 0);
         w.set_floodplain(plot(4), 2, 0);
         w.set_natural_wonder(plot(3), NaturalWonderKind::new(0));
