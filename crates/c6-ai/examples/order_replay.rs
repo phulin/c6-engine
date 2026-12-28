@@ -46,16 +46,64 @@ fn xy(sim: &Simulator, plot: PlotId) -> [i32; 2] {
 fn frame(sim: &Simulator) {
     let id = sim.state().active_player();
     write_frame(sim, id, "C6_FRAME");
+    research_frame(sim, "start");
     if id == PlayerId::new(0) {
         camps::report(sim);
     }
 }
 
 fn before_activation(sim: &Simulator) {
+    research_frame(sim, "end");
     let next = (sim.state().active_player().index() + 1) % 5;
     if next < 4 {
         write_frame(sim, PlayerId::new(next as u32), "C6_BEFORE");
     }
+}
+
+/// Bracket active orders so a boost during movement is dated to this turn,
+/// even if it would first be visible at the next activation.
+fn research_frame(sim: &Simulator, phase: &str) {
+    let s = sim.state();
+    let id = s.active_player();
+    if id.index() >= 4 || std::env::var_os("C6_AUDIT_RESEARCH").is_none() {
+        return;
+    }
+    let p = s.players().get(id).unwrap();
+    let mut completed = vec![];
+    let mut boosted = vec![];
+    let mut progress = serde_json::Map::new();
+    let mut record = |key: String, known: bool, boost: bool, value: i64| {
+        if known {
+            completed.push(key.clone());
+        }
+        if boost {
+            boosted.push(key.clone());
+        }
+        if value != 0 {
+            progress.insert(key, value.into());
+        }
+    };
+    for (i, def) in sim.rules().techs.iter().enumerate() {
+        record(
+            format!("TECH_{}", def.key.to_ascii_uppercase()),
+            p.techs.contains(i),
+            p.tech_boosts.contains(i),
+            p.tech_progress_precise(i),
+        );
+    }
+    for (i, def) in sim.rules().civics.iter().enumerate() {
+        record(
+            format!("CIVIC_{}", def.key.to_ascii_uppercase()),
+            p.civics.contains(i),
+            p.civic_boosts.contains(i),
+            p.civic_progress_precise(i),
+        );
+    }
+    println!(
+        "C6_RESEARCH {}",
+        json!({"turn":s.turn(),"owner":id,"phase":phase,
+        "completed":completed,"boosted":boosted,"progress":progress})
+    );
 }
 
 fn write_frame(sim: &Simulator, id: PlayerId, tag: &str) {
