@@ -463,29 +463,47 @@ fn gotm_228_studio_power_and_festivals() {
     let grove = r.buildings.iter().find(|v| v.key == "grove").unwrap().kind;
     for city in d["cities"].as_array().unwrap() {
         assert_eq!(city["workshop_culture"], 6);
-        if city["buildings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|k| k == "BUILDING_GROVE")
-        {
-            let (id, _) = w
-                .state()
-                .city_at_plot(PlotId::new(num(&city["plot"])))
-                .unwrap();
-            economy::create_building(r, &mut w, id, grove);
+        let (id, _) = w
+            .state()
+            .city_at_plot(PlotId::new(num(&city["plot"])))
+            .unwrap();
+        for (field, building) in [
+            ("grove_site", grove),
+            (
+                "sanctuary_site",
+                r.buildings
+                    .iter()
+                    .find(|v| v.key == "sanctuary")
+                    .unwrap()
+                    .kind,
+            ),
+        ] {
+            if let Some(site) = city[field].as_u64() {
+                economy::create_building(r, &mut w, id, building);
+                assert_eq!(
+                    w.state().cities().get(id).unwrap().building_plot(building),
+                    Some(PlotId::new(site as u32))
+                );
+            }
         }
     }
+    assert_eq!(d["end"]["plots"][3654]["r"], "RESOURCE_COFFEE");
+    w.set_resource(
+        PlotId::new(3654),
+        r.resources.iter().find(|v| v.key == "coffee").unwrap().kind,
+    );
     // Supply both permanent grants. The save establishes their sum,
     // without identifying the Industrial Zone used for either activation.
     w.retire_person(actor, Legacy::WorkshopCulture);
     w.retire_person(actor, Legacy::AdditionalWorkshopCulture);
     let mut checked = 0;
-    for c in
-        d["cities"].as_array().unwrap().iter().filter(|c| {
-            c["power"].is_object() || matches!(num(&c["plot"]), 2916 | 3662 | 4169 | 4009)
-        })
-    {
+    for c in d["cities"].as_array().unwrap().iter().filter(|c| {
+        c["power"].is_object()
+            || matches!(
+                num(&c["plot"]),
+                2916 | 3662 | 4169 | 4009 | 2912 | 3329 | 3657
+            )
+    }) {
         let e = d["city_entities"]
             .as_array()
             .unwrap()
@@ -563,9 +581,10 @@ fn gotm_228_studio_power_and_festivals() {
         }
         let (expected, trade_culture) = match num(&c["plot"]) {
             2741 => (3, 900),
-            3662 => (1, 300),
+            3662 | 2912 => (1, 300),
+            3329 => (1, 0),
             4009 => (2, 200),
-            4169 => (0, 0),
+            4169 | 3657 => (0, 0),
             2578 => (2, 500),
             2905 => (2, 300), // One domestic and one international route.
             _ => (1, 200),
@@ -590,21 +609,46 @@ fn gotm_228_studio_power_and_festivals() {
         }
         let saved = num(&e["Culture"]["203"]) as i32;
         assert_eq!(output(w.state()), saved, "{center:?}");
-        if c["plot"] == 4169 {
-            let worked = PlotId::new(4085);
-            assert_eq!(w.state().board().city_owner(worked), Some(id));
-            assert_eq!(
-                economy::plot_yields(r, w.state(), worked, Some(actor)).culture,
-                400
-            );
-            let source = w.state().city_at_plot(PlotId::new(3750)).unwrap().0;
+        // Each of these citizens works beside another city's Grove.
+        for (recipient, source, tiles) in [
+            (2912, 2916, &[3082][..]),
+            (3329, 3586, &[3331]),
+            (3657, 3991, &[3825, 3826]),
+            (4169, 3750, &[4085]),
+        ] {
+            if c["plot"] != recipient {
+                continue;
+            }
+            let source = w.state().city_at_plot(PlotId::new(source)).unwrap().0;
+            let before = economy::city_yields(r, w.state(), id).culture;
+            let yields = |s: &GameState| {
+                tiles
+                    .iter()
+                    .map(|&i| {
+                        let plot = PlotId::new(i);
+                        assert!(s.cities().get(id).unwrap().worked_plots.contains(&plot));
+                        economy::plot_yields(r, s, plot, Some(actor)).culture
+                    })
+                    .sum::<i32>()
+            };
+            let full = yields(w.state());
             w.pillage_building(source, grove);
+            assert_eq!(full - yields(w.state()), 200 * tiles.len() as i32);
+            assert!(economy::city_yields(r, w.state(), id).culture < before);
+            if recipient == 4169 {
+                assert_eq!((full, output(w.state())), (400, 21));
+            }
+            w.add_city_building(source, grove);
+            assert_eq!(output(w.state()), saved);
+        }
+        if c["plot"] == 2912 {
+            let plot = PlotId::new(2745);
+            let city = w.state().cities().get(id).unwrap();
+            assert_eq!(city.worked_plots.iter().filter(|&&p| p == plot).count(), 2);
             assert_eq!(
-                economy::plot_yields(r, w.state(), worked, Some(actor)).culture,
+                economy::yields::developed_yields(r, w.state(), plot, actor).culture,
                 200
             );
-            assert_eq!(output(w.state()), 21);
-            w.add_city_building(source, grove);
         }
         if c["plot"] == 2741 {
             assert_eq!(
@@ -649,7 +693,7 @@ fn gotm_228_studio_power_and_festivals() {
             w.edit_city(id, |city| city.power_supplied = 0);
             w.add_city_building(id, ids.workshop);
         }
-        if matches!(num(&c["plot"]), 3586 | 4169 | 4009) {
+        if matches!(num(&c["plot"]), 3586 | 4169 | 4009 | 3657) {
             w.player_mut(actor).unwrap().set_government(ids.chiefdom);
             assert_eq!(
                 output(w.state()),
@@ -662,7 +706,7 @@ fn gotm_228_studio_power_and_festivals() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 9);
+    assert_eq!(checked, 12);
     let id = w.state().city_at_plot(PlotId::new(2741)).unwrap().0;
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), id).culture,
@@ -741,4 +785,45 @@ fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
     assert!(adjacent(w.state()));
     w.destroy_wonder(plot);
     assert!(!adjacent(w.state()));
+}
+
+#[test]
+fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
+    let (r, ids) = stock_rules();
+    let (mut state, actor, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = w.state().cities().get(city).unwrap().districts[0];
+    let mut district = *w.state().districts().get(center).unwrap();
+    let grove = r.buildings.iter().find(|v| v.key == "grove").unwrap();
+    let sanctuary = r.buildings.iter().find(|v| v.key == "sanctuary").unwrap();
+    district.kind = grove.district;
+    district.plot = PlotId::new(42);
+    w.claim_plot_for_city(city, district.plot);
+    w.insert_district(district);
+    let subject = PlotId::new(41);
+    w.edit_city(city, |c| c.engineers.appeal = 5);
+    let output = |s: &GameState| economy::plot_yields(r, s, subject, Some(actor));
+    let base = output(w.state());
+    economy::create_building(r, &mut w, city, grove.kind);
+    economy::create_building(r, &mut w, city, sanctuary.kind);
+    let full = output(w.state());
+    assert_eq!(
+        (full.culture - base.culture, full.science - base.science),
+        (200, 200)
+    );
+    w.edit_city(city, |c| c.building_plots.retain(|&(k, _)| k != grove.kind));
+    assert_eq!(
+        (output(w.state()).culture, output(w.state()).science),
+        (base.culture, full.science)
+    );
+    w.pillage_building(city, sanctuary.kind);
+    assert_eq!(output(w.state()), base);
+    district.kind = ids.theater_square;
+    district.plot = PlotId::new(39);
+    w.insert_district(district);
+    assert_eq!(
+        economy::yields::developed_yields(r, w.state(), district.plot, actor).culture,
+        200
+    );
 }

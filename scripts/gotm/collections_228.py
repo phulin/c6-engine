@@ -211,6 +211,23 @@ def attach_workshops(save, core, pair):
                    and y == code("YIELD_CULTURE")]
         save.require(culture == [6], "unexpected Workshop yield")
         city["workshop_culture"] = culture[0]
+        # The location (int16) and pillage (byte) arrays are keyed by
+        # building hash. The two Preserve entries are consecutive in both.
+        base = end - 4 - 12 * count
+        sites = save.Reader(core, base - 2410)
+        damage = save.Reader(core, base - 1708)
+        for name in ("GROVE", "SANCTUARY"):
+            key = "BUILDING_" + name
+            building, site = sites.read("Ih")
+            flag, pillaged = damage.read("IB")
+            save.require(building == flag == code(key) and not pillaged, "bad Preserve entry")
+            if key in city["buildings"]:
+                save.require(any(d["plot"] == site and d["complete"] and
+                                 d["type"] == "DISTRICT_PRESERVE" for d in city["districts"]),
+                             "missing Preserve")
+                city[name.lower() + "_site"] = site
+            else:
+                save.require(site == -1, "unexpected Preserve building")
 
 
 def attach(save, core, pair):

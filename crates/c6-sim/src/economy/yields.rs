@@ -71,7 +71,13 @@ fn tile<const NATURAL: bool>(
         return Yields::ZERO;
     }
     if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
-        return specialists.yields;
+        // District workers contribute only to the developed plot. XP2
+        // returns zero before reading citizen yields in the natural pass.
+        return if NATURAL {
+            Yields::ZERO
+        } else {
+            specialists.yields
+        };
     }
     let mut y = b.terrain(plot).base_yields();
     if b.is_hills(plot) {
@@ -160,7 +166,9 @@ fn tile<const NATURAL: bool>(
                 && Some(source.owner) == b.owner(plot)
             {
                 for row in rows {
-                    if source.has_operating_building(row.building) {
+                    if source.has_operating_building(row.building)
+                        && source.building_plot(row.building) == Some(n)
+                    {
                         let value = *appeal.get_or_insert_with(|| {
                             crate::progression::parks::appeal(rules, state, plot)
                         });
