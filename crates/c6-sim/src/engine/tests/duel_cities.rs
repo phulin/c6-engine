@@ -617,6 +617,7 @@ mod artifact_sites;
 mod boost_chains;
 mod canals;
 mod civvis_queue;
+mod civvis_upgrade;
 mod harvest;
 mod military_engineering;
 mod training_sites;
