@@ -10,6 +10,13 @@ use c6_core::{CityId, EntityId, PlayerId, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Terrain};
 use c6_state::{GameState, Player, PlayerKind};
 
+// IsRouteAllowed checks these before consulting either directed edge.
+// Even domestic routes require a revealed origin.
+pub(super) fn endpoints_revealed(player: &Player, start: PlotId, goal: PlotId) -> bool {
+    player.discovered.contains(start.index())
+        && (player.kind != PlayerKind::Major || player.discovered.contains(goal.index()))
+}
+
 pub(super) fn water_allowed(rules: &CompiledRules, state: &GameState, player: &Player) -> bool {
     rules.embark_tech.is_some_and(|t| player.has_tech(t))
         || rules.trader_embark_tech.is_some_and(|t| player.has_tech(t))
@@ -156,12 +163,7 @@ impl<'a> Search<'a> {
         {
             return Err("trade requires contact and peace");
         }
-        // IsRouteAllowed checks the revealed endpoints before consulting the
-        // trade graph. Even a domestic edge requires both for a major.
-        if !self.player.discovered.contains(start.index())
-            || (self.player.kind == PlayerKind::Major
-                && !self.player.discovered.contains(dest.plot.index()))
-        {
+        if !endpoints_revealed(self.player, start, dest.plot) {
             return Err("city is undiscovered");
         }
         if self

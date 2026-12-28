@@ -22,7 +22,7 @@ def main():
     # Offsets are specific to this submission. Join the component IDs
     # to the history instead of inferring city sites from file order.
     plots = []
-    for start in (3789591, 3813612, 3837494, 3861101):
+    for start in (3789591, 3813612, 3837494, 3861101, 3884927, 3908647, 4027881):
         city, = struct.unpack_from("<I", core, start - 1401)
         other, = struct.unpack_from("<I", core, start - 1373)
         length, = struct.unpack_from("<I", core, start - 4)
@@ -88,6 +88,7 @@ def main():
     routes = []
     vatican = []
     cahokia = []
+    later = []
     for match in re.finditer(re.escape(marker), core):
         i = match.start()
         if core[i + 52:i + 60] != marker:
@@ -99,6 +100,8 @@ def main():
         if starts == 0 or n < 2:
             continue
         path = struct.unpack_from(f"<{n}i", core, i + 117)
+        if (path[0], path[-1]) in ((3059, 3649), (3476, 2900)):
+            later.append((turn, route, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] == 2212:
             vatican.append((route, turn, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] == 2900:
@@ -113,6 +116,13 @@ def main():
     path = (2888, 2889, 2890, 2974, 2975, 2976, 2977, 2978, 2979, 2980, 2981, 2982, 2899, 2900)
     save.require(cahokia == [(84, 149, 3, 3, 0, path)], "unexpected Cahokia edge")
     print("Tawdenni to Cahokia", *path)
+    save.require(sorted(later) == [
+        (99, 38, 2, 2, 0, (3059, 3143, 3144, 3229, 3230, 3314, 3399, 3482, 3566, 3649)),
+        (103, 41, 1, 1, 0, (3476, 3477, 3478, 3395, 3396, 3312, 3229, 3230,
+                             3231, 3147, 3064, 2980, 2981, 2982, 2899, 2900)),
+    ], "unexpected routes from Niani or Tadmekka")
+    for row in sorted(later):
+        print(*row)
     print("last_turn route from to plots starts finishes active")
     for row in sorted(routes):
         print(*row)

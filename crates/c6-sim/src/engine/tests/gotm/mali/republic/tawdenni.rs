@@ -257,7 +257,11 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     );
     assert!(trade::legal_destinations(r, w.state(), ACTOR, trader).is_empty());
     w.update_player_sight(ACTOR, |s, _, _| {
-        s.discovered.insert(path[4].index());
+        // The planning API reuses only corridors visible in full.
+        for plot in path {
+            s.discovered.insert(plot.index());
+            s.visible.insert(plot.index());
+        }
     });
     assert_eq!(
         trade::legal_destinations(r, w.state(), ACTOR, trader),
@@ -268,6 +272,27 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
             .unwrap()
             .path,
         path
+    );
+    assert!(trade::observed_path(r, w.state(), origin, destination, &[]));
+    assert!(trade::offer(r, w.state(), origin, destination, &[]).is_some());
+    w.update_player_sight(ACTOR, |s, _, _| {
+        s.discovered.remove(path[0].index());
+        s.visible.remove(path[0].index());
+    });
+    // A physical search can leave the root without a survey. An offer
+    // or a dispatch must still reject the origin.
+    assert!(trade::movement_connected(r, w.state(), origin, destination));
+    assert!(!trade::observed_path(
+        r,
+        w.state(),
+        origin,
+        destination,
+        &[]
+    ));
+    assert!(trade::offer(r, w.state(), origin, destination, &[]).is_none());
+    assert_eq!(
+        trade::prepare_route(r, w.state(), ACTOR, trader, destination).unwrap_err(),
+        "city is undiscovered"
     );
 }
 
@@ -362,3 +387,4 @@ fn gotm_226_fresh_trade_path_requires_survey_even_on_owned_land() {
         path
     );
 }
+mod records;

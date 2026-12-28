@@ -28,18 +28,16 @@ pub fn observed_path(
     else {
         return false;
     };
-    if state
-        .players()
-        .get(orig.owner)
-        .is_some_and(|player| visible_path(state, player, origin, destination).is_some())
-    {
-        return true;
-    }
+    let Some(player) = state.players().get(orig.owner) else {
+        return false;
+    };
     origin != destination
-        && path::Search::new(rules, state, orig.owner, origin)
-            .observed(posts)
-            .fresh(destination, orig.plot, dest.plot)
-            .is_ok()
+        && path::endpoints_revealed(player, orig.plot, dest.plot)
+        && (visible_path(state, player, origin, destination).is_some()
+            || path::Search::new(rules, state, orig.owner, origin)
+                .observed(posts)
+                .fresh(destination, orig.plot, dest.plot)
+                .is_ok())
 }
 
 /// TradeKnowledge ignores path bonuses when valuing a future Trader.
@@ -164,7 +162,11 @@ impl ForeignMarket {
     ) -> Option<Offer> {
         let orig = state.cities().get(self.origin)?;
         let player = state.players().get(orig.owner)?;
-        if !player.discovered.contains(self.plot.index()) {
+        // Even a cached quote must pass the same dispatch gate. A forecast
+        // additionally requires a surveyed destination for non-majors.
+        if !path::endpoints_revealed(player, orig.plot, self.plot)
+            || !player.discovered.contains(self.plot.index())
+        {
             return None;
         }
         let active = state
