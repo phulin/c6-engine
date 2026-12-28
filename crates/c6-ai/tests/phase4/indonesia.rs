@@ -258,7 +258,13 @@ fn ignore_shores_uses_the_religious_layer_only_and_works_in_observed_routes() {
         )
         .unwrap();
         let u = sim.state().units().get(apostle).unwrap();
-        assert_eq!((u.movement, u.embarked), (path.remaining, x == 7));
+        // Ignore Shores removes the surcharge, but placement still
+        // caps the apostle at two before charging the first step.
+        assert_eq!(
+            (Some(u.movement), u.embarked),
+            (path.unit_remaining, x == 7)
+        );
+        assert_eq!(u.movement, MovementPoints::from_whole(8 - x));
     }
 }
 

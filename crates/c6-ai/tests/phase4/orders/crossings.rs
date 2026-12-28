@@ -206,7 +206,7 @@ fn harbor_discount_depends_on_the_last_completed_district_in_travel_order() {
 }
 
 #[test]
-fn fresh_route_after_a_landing_can_continue_beyond_the_cached_turn_boundary() {
+fn city_landing_caps_the_warrior_before_both_live_steps() {
     let i = stock_rules().1;
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 5);
@@ -225,7 +225,7 @@ fn fresh_route_after_a_landing_can_continue_beyond_the_cached_turn_boundary() {
     let route = q.route(unit, plot(6)).unwrap();
     assert_eq!(route[0].exit_cost, Mp::from_whole(2));
     assert_eq!(route[1].remaining, Mp::ZERO);
-    assert_eq!(route[1].unit_remaining, Some(Mp::from_whole(2)));
+    assert_eq!(route[1].unit_remaining, Some(Mp::ZERO));
     replay(
         &mut sim,
         MoveTo {
@@ -234,17 +234,8 @@ fn fresh_route_after_a_landing_can_continue_beyond_the_cached_turn_boundary() {
         },
     );
     let u = sim.state().units().get(unit).unwrap();
-    assert_eq!((u.plot, u.movement), (plot(6), Mp::from_whole(2)));
+    assert_eq!((u.plot, u.movement), (plot(6), Mp::ZERO));
     let mut q = view(&sim).spatial_queries();
     let fresh = q.ordered_route(unit, plot(8)).unwrap();
-    assert_eq!(fresh[1].turn, 0);
-    replay(
-        &mut sim,
-        MoveTo {
-            unit,
-            destination: plot(8),
-        },
-    );
-    let u = sim.state().units().get(unit).unwrap();
-    assert_eq!((u.plot, u.movement), (plot(8), Mp::ZERO));
+    assert_eq!(fresh[0].turn, 1);
 }

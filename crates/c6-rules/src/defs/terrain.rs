@@ -90,7 +90,7 @@ impl Feature {
     pub const fn movement_surcharge(self) -> u32 {
         match self {
             f if f.fire_affected() => 1,
-            Self::Woods | Self::Rainforest | Self::Marsh | Self::Reef => 1,
+            Self::Woods | Self::Rainforest | Self::Marsh => 1,
             _ => 0,
         }
     }

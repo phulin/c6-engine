@@ -566,11 +566,19 @@ impl<'a> SpatialQueries<'a> {
                     other,
                 ) {
                     preview.embarked = step.next_embarked;
-                    preview.movement = if step.cost >= u.movement {
-                        MovementPoints::ZERO
+                    let pool = if u.embarked != step.next_embarked {
+                        u.movement.min(super::allowance_in(
+                            self.rules,
+                            self.state,
+                            u,
+                            plot,
+                            step.next_embarked,
+                            NavView::Observed(self.actor),
+                        ))
                     } else {
-                        u.movement.spend(step.cost)
+                        u.movement
                     };
+                    preview.movement = pool.spend(step.cost);
                 } else if let Some(a) = self.scratch.paths.transit(plot) {
                     preview.embarked = a.embarked;
                     preview.movement = a.unit_remaining?;

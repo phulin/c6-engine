@@ -10,6 +10,8 @@ pub(crate) use escorts::{Cursor, exploration_view, formation_cursor};
 pub mod airlift;
 mod frontier;
 mod jump;
+#[cfg(test)]
+mod native_steps;
 pub mod orders;
 pub use jump::{can_jump, prepare_jump};
 pub mod infrastructure;
@@ -720,6 +722,14 @@ fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
     let group = world.state().escort_group(plan.unit);
     world.move_formation(plan.unit, plan.to);
     for id in group.members() {
+        let u = world.state().units().get(id).unwrap();
+        let embarked = if u.escort.is_some() {
+            rules.unit(u.kind).domain == Domain::Land
+                && !profile::TileNav::live(rules, world.state(), plan.to).land()
+        } else {
+            plan.next_embarked
+        };
+        placement::change_domain(rules, world, id, embarked);
         if !world.state().flights().is_empty() {
             crate::combat::air::carrier_moved(rules, world, id, plan.to);
         }
@@ -735,13 +745,6 @@ fn spend_move(
     exhaust: bool,
 ) {
     let group = world.state().escort_group(plan.unit);
-    let arrival = world
-        .state()
-        .units()
-        .get(plan.unit)
-        .unwrap()
-        .escort
-        .map(|_| profile::TileNav::live(rules, world.state(), plan.to));
     let turns = placement::fortification(rules, world.state(), plan.to);
     let spend = |u: &mut c6_state::Unit| {
         // Combat formations pay the ordinary step cost even when control
@@ -756,9 +759,6 @@ fn spend_move(
         u.has_moved = true;
         u.acted_this_turn = true;
         u.fortified_turns = turns;
-        u.embarked = arrival.map_or(plan.next_embarked, |tile| {
-            rules.unit(u.kind).domain == Domain::Land && !tile.land()
-        });
     };
     for id in group.members() {
         let u = world.state().units().get(id).unwrap();

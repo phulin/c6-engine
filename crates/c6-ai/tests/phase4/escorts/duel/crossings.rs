@@ -46,10 +46,7 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
         assert!(!route[0].can_stop);
         assert_eq!(route[0].exit_cost, Mp::from_whole(2));
         assert_eq!(route[1].remaining, Mp::THREE_QUARTERS);
-        assert_eq!(
-            route[1].unit_remaining,
-            Some(Mp::from_whole(3) - Mp::QUARTER)
-        );
+        assert_eq!(route[1].unit_remaining, Some(Mp::THREE_QUARTERS));
         replay(
             &mut sim,
             MoveVia {
@@ -62,7 +59,7 @@ fn disembarking_through_a_friendly_stack_prices_the_path_but_debits_each_placeme
             let u = sim.state().units().get(unit).unwrap();
             assert_eq!(
                 (u.plot, u.movement, u.embarked),
-                (p.inland, Mp::from_whole(3) - Mp::QUARTER, false)
+                (p.inland, Mp::THREE_QUARTERS, false)
             );
         }
     }

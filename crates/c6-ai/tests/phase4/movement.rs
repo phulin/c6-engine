@@ -3,7 +3,7 @@ use c6_sim::movement::{NavView, prepare_step, reachable_plots, route};
 use c6_sim::{MovementOrder, UnitOrder};
 
 #[test]
-fn embarkation_exit_cost_is_local_to_the_search_even_after_restore() {
+fn embarkation_caps_before_charge_and_exit_cost_is_local_to_the_search_even_after_restore() {
     let (r, ids) = stock_rules();
     let (mut sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
         found(w, A, 3);
@@ -28,7 +28,7 @@ fn embarkation_exit_cost_is_local_to_the_search_even_after_restore() {
     )
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
-    assert_eq!(u.movement.q8(), 769);
+    assert_eq!(u.movement, MovementPoints::ONE);
     let state = serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
     let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
     assert_eq!(
@@ -44,7 +44,7 @@ fn embarkation_exit_cost_is_local_to_the_search_even_after_restore() {
     )
     .unwrap();
     let u = sim.state().units().get(unit).unwrap();
-    assert_eq!(u.movement.q8(), 513);
+    assert_eq!(u.movement, MovementPoints::ZERO);
     assert_eq!(
         serde_json::from_str::<MovementPoints>("4").unwrap(),
         MovementPoints::ONE

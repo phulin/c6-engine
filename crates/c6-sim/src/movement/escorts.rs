@@ -244,6 +244,17 @@ impl Cursor {
     }
     pub fn transit(&mut self, r: &CompiledRules, s: &GameState, step: super::StepPlan) {
         let advance = |u: &mut Unit, embarked: bool| {
+            if u.embarked != embarked {
+                u.plot = step.to;
+                u.movement = u.movement.min(super::formation_moves(
+                    r,
+                    s,
+                    u,
+                    embarked,
+                    self.mooring.is_some(),
+                    super::NavView::Actual,
+                ));
+            }
             u.movement = u.movement - step.cost;
             u.plot = step.to;
             u.embarked = embarked;

@@ -1,0 +1,311 @@
+//! Replay edge-local XP2 movement facts. No external map or save is required.
+//! Set CIVVIS_ISOLATED_MOVEMENT to the original JSONL to verify the transcript
+//! and feed the actual isolated observations through the same command path.
+use super::*;
+use crate::{Command, MovementOrder, Simulator, world::spawn_unit};
+use c6_core::{Direction, MovementPoints as Mp, UnitKind};
+use c6_rules::{Feature, GameSpeed, Terrain, stock_rules};
+use c6_state::{Board, DeltaLog, Player, PlayerKind};
+use serde_json::Value;
+
+type Hex = (u16, u16);
+type Tile = (Terrain, bool, Feature, u8);
+type Probe = (UnitKind, Hex, Hex, Tile, Tile, u32, u32);
+
+fn replay(turn: u32, (kind, from, to, a, b, start, end): Probe, bonus: i32) {
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new_at_speed(
+        1,
+        1,
+        250,
+        Board::new(74, 46, true, Terrain::Grassland),
+        r.wonders.len(),
+        GameSpeed::Online,
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    for _ in 0..2 {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            74 * 46,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    w.set_turn(turn);
+    let mut set = |(x, y): Hex, (terrain, hills, feature, rivers): Tile| {
+        let p = w.state().board().geometry().plot_at(x, y).unwrap();
+        w.set_terrain(p, terrain, hills);
+        w.set_feature(p, feature);
+        for d in Direction::ALL {
+            if rivers & d.bit() != 0 {
+                w.set_river(p, d);
+            }
+        }
+        p
+    };
+    let from = set(from, a);
+    let to = set(to, b);
+    if a.0.is_water() || b.0.is_water() {
+        w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+    }
+    // The isolated run starts with a Settler and has its capital here
+    // from turn two. In particular, probe four departs a city.
+    let home = w.state().board().geometry().plot_at(52, 9).unwrap();
+    let settler = spawn_unit(r, &mut w, actor, ids.settler, home, None);
+    if (2..=10).contains(&turn) {
+        crate::lifecycle::apply_found_city(r, ids, &mut w, actor, settler, home, String::new());
+    }
+    let id = spawn_unit(r, &mut w, actor, kind, from, None);
+    // Model the recorded +1 all-domain allowance as a direct movement
+    // modifier, without importing the rest of Gran Colombia's trait.
+    if bonus != 0 {
+        w.edit_unit_grants(id, |g| g.sea_movement = bonus);
+    }
+    w.edit_unit(id, |u| {
+        u.embarked = a.0.is_water();
+        u.movement = Mp::from_whole(start);
+        u.movement_start = u.movement;
+    });
+    assert_eq!(max_movement(r, w.state(), id), Mp::from_whole(start));
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let at = tactical_reach(r, &s, &mut SimRuntime::rebuild(&s), id, NavView::Actual, 1)
+        .iter()
+        .copied()
+        .find(|p| p.plot == to)
+        .unwrap();
+    assert_eq!(at.unit_remaining, Some(Mp::from_whole(end)), "turn {turn}");
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveUnit { unit: id, to }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(id).unwrap();
+    assert_eq!(
+        (u.plot, u.movement, u.embarked),
+        (to, Mp::from_whole(end), b.0.is_water()),
+        "turn {turn}"
+    );
+    if b.0.is_water() {
+        assert_eq!(max_movement(r, sim.state(), id), Mp::from_whole(3));
+    }
+}
+
+#[test]
+fn isolated_movement_20260910() {
+    // CIVVIS/data/fixtures/player_transfer/isolated_movement_20260910.jsonl
+    // transfer-3386-isolated-20260910, consecutive settled sequences 1..10.
+    use Feature::{Floodplains, None, Woods};
+    use Terrain::*;
+    let i = stock_rules().1;
+    let g = (Grassland, false, None, 0);
+    let gh = (Grassland, true, None, 0);
+    let d = (Desert, false, None, 0);
+    let dh = (Desert, true, None, 0);
+    let df = (Desert, false, Floodplains, 33);
+    let pf = (Plains, false, Floodplains, 61);
+    let probes = [
+        (i.warrior, (51, 9), (52, 10), g, gh, 2, 0),
+        (i.warrior, (52, 10), (52, 11), gh, dh, 2, 0),
+        (i.warrior, (52, 11), (53, 12), dh, d, 2, 1),
+        (
+            i.scout,
+            (52, 9),
+            (53, 10),
+            (Grassland, true, None, 2),
+            g,
+            3,
+            2,
+        ),
+        (i.scout, (52, 11), (53, 12), dh, d, 3, 2),
+        (
+            i.scout,
+            (52, 13),
+            (53, 14),
+            dh,
+            (Grassland, false, Woods, 0),
+            3,
+            1,
+        ),
+        (i.scout, (52, 15), (53, 16), d, d, 3, 2),
+        (i.scout, (53, 16), (53, 17), d, df, 3, 2),
+        (i.scout, (53, 17), (54, 18), df, pf, 3, 0),
+        (
+            i.scout,
+            (54, 18),
+            (54, 19),
+            pf,
+            (Plains, false, Floodplains, 4),
+            3,
+            0,
+        ),
+    ];
+    let input = std::env::var_os("CIVVIS_ISOLATED_MOVEMENT")
+        .map(|path| read_probes(&std::fs::read_to_string(path).unwrap()));
+    if let Some(rows) = &input {
+        assert_eq!(rows, &probes);
+    }
+    for (n, probe) in input.as_deref().unwrap_or(&probes).iter().enumerate() {
+        replay(n as u32 + 1, *probe, 0);
+    }
+}
+
+// As in CIVVIS live_divergence/action_replay, freeze the preceding tiles
+// at begin, then pair same-frame observations by the issued unit's ID.
+fn read_probes(text: &str) -> Vec<Probe> {
+    let ids = stock_rules().1;
+    let xy = |v: &Value| {
+        (
+            v["x"].as_u64().unwrap() as u16,
+            v["y"].as_u64().unwrap() as u16,
+        )
+    };
+    let mut tiles = std::collections::HashMap::new();
+    let mut rows = Vec::new();
+    let mut events = text
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    while let Some(e) = events.next() {
+        match e["kind"].as_str().unwrap() {
+            "seat" => assert_eq!(e["ruleset"], "RULESET_EXPANSION_2"),
+            "tiles" => {
+                assert!(e["turn"].as_u64().unwrap() <= rows.len() as u64 + 1);
+                for p in e["plots"].as_array().unwrap() {
+                    tiles.insert(xy(p), p.clone());
+                }
+            }
+            "action_transition_begin" => {
+                let order = &e["order"];
+                assert_eq!(order["verb"], "MOVE_TO");
+                assert_eq!(e["sequence"], rows.len() + 1);
+                assert_eq!(e["turn"], e["sequence"]);
+                assert_eq!(e["isolated"], true);
+                let mut read = |kind: &str| {
+                    let event = events.next().unwrap();
+                    assert_eq!(event["kind"], kind);
+                    for key in ["turn", "frame", "run"] {
+                        assert_eq!(event[key], e[key]);
+                    }
+                    event
+                };
+                let mut unit = |kind: &str| {
+                    read(kind)["units"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|u| u["id"] == order["subject"])
+                        .unwrap()
+                        .clone()
+                };
+                let before = unit("action_transition_before");
+                let after = unit("action_transition_after");
+                let end = read("action_transition_end");
+                assert_eq!(end["sequence"], e["sequence"]);
+                assert_eq!(end["phase"], "settled");
+                assert_eq!(end["accepted"], true);
+                assert_eq!(end["threw"], false);
+                assert_eq!(xy(&after), xy(order));
+                let tile = |at| {
+                    let p = &tiles[&at];
+                    let t = p["t"].as_str().unwrap();
+                    let terrain = match t.trim_end_matches("_HILLS") {
+                        "TERRAIN_DESERT" => Terrain::Desert,
+                        "TERRAIN_GRASS" => Terrain::Grassland,
+                        "TERRAIN_PLAINS" => Terrain::Plains,
+                        _ => panic!("unsupported terrain {t}"),
+                    };
+                    let feature = match p["f"].as_str() {
+                        Some("FEATURE_FOREST") => Feature::Woods,
+                        Some("FEATURE_FLOODPLAINS" | "FEATURE_FLOODPLAINS_PLAINS") => {
+                            Feature::Floodplains
+                        }
+                        None => Feature::None,
+                        Some(f) => panic!("unsupported feature {f}"),
+                    };
+                    (
+                        terrain,
+                        t.ends_with("_HILLS"),
+                        feature,
+                        p["rv"].as_u64().unwrap() as u8,
+                    )
+                };
+                let kind = match before["kind"].as_str().unwrap() {
+                    "UNIT_WARRIOR" => ids.warrior,
+                    "UNIT_SCOUT" => ids.scout,
+                    k => panic!("unsupported unit {k}"),
+                };
+                let moves = |v: &Value| v["moves"].as_u64().unwrap() as u32;
+                rows.push((
+                    kind,
+                    xy(&before),
+                    xy(order),
+                    tile(xy(&before)),
+                    tile(xy(order)),
+                    moves(&before),
+                    moves(&after),
+                ));
+            }
+            "fixture_provenance" => (),
+            k => panic!("unexpected event {k}"),
+        }
+    }
+    rows
+}
+
+#[test]
+fn scout_and_horseman_lose_excess_movement_before_paying_for_embarkation() {
+    // CIVVIS/docs/eval/2026-10-26-released-queue-keeps-paid-work/native-events.jsonl.gz
+    // civvis-20261026T021028Z, frames 0 -> 1, each with one host_move for
+    // the subject. The archer already at sea pays one to enter a reef.
+    let i = stock_rules().1;
+    let coast = (Terrain::Coast, false, Feature::None, 0);
+    let reef = (Terrain::Coast, false, Feature::Reef, 0);
+    let jungle = (Terrain::Plains, false, Feature::Rainforest, 0);
+    let plain = (Terrain::Plains, false, Feature::None, 0);
+    replay(53, (i.scout, (28, 21), (29, 21), jungle, coast, 4, 0), 1); // 196608
+    replay(68, (i.archer, (9, 14), (8, 14), coast, reef, 3, 2), 1); // 1048585
+    replay(139, (i.horseman, (13, 16), (12, 16), plain, reef, 5, 0), 1); // 3080197
+}
+
+#[test]
+fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(8, 6, false, Terrain::Coast),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        48,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let reef = PlotId::new(18);
+    w.set_feature(reef, Feature::Reef);
+    let first = spawn_unit(r, &mut w, actor, i.galley, reef, None);
+    let second = spawn_unit(r, &mut w, actor, i.galley, PlotId::new(19), None);
+    w.edit_unit(second, |u| {
+        u.movement = Mp::ONE;
+        u.has_moved = true;
+    });
+    let steps = prepare_swap(r, &s, &SimRuntime::rebuild(&s), actor, first, second).unwrap();
+    assert_eq!((steps[1].to, steps[1].cost), (reef, Mp::ONE));
+}

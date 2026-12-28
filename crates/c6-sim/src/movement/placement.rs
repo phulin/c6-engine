@@ -55,6 +55,19 @@ pub(crate) fn defenses(
     })
 }
 
+/// Placement clamps each member before MoveTo debits the formation.
+/// A larger destination allowance never restores already spent points.
+pub(super) fn change_domain(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, embarked: bool) {
+    let u = w.state().units().get(id).unwrap();
+    if u.embarked != embarked {
+        let cap = super::allowance(r, w.state(), u, u.plot, embarked);
+        w.edit_unit(id, |u| {
+            u.embarked = embarked;
+            u.movement = u.movement.min(cap);
+        });
+    }
+}
+
 pub(crate) fn relocate(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, to: PlotId) {
     relocate_prefix(r, w, id, to, None)
 }
@@ -75,14 +88,8 @@ pub(crate) fn relocate_prefix(
     for member in group.members().take(count) {
         let u = w.state().units().get(member).unwrap();
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
-        // EmbarkedStateChange clamps each unit independently. A change
-        // of domain cannot restore spent movement or debit a step cost.
-        let cap = (u.embarked != embarked).then(|| super::allowance(r, w.state(), u, to, embarked));
+        change_domain(r, w, member, embarked);
         w.edit_unit(member, |u| {
-            u.embarked = embarked;
-            if let Some(cap) = cap {
-                u.movement = u.movement.min(cap);
-            }
             u.fortified_turns = turns;
             if prefix.is_none() {
                 u.standing_order = StandingOrder::None;

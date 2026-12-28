@@ -305,11 +305,19 @@ fn duel_indirect_fire_bypasses_the_ridge_only_with_current_target_visibility() {
 }
 
 #[test]
-fn landing_gun_uses_land_allowance_after_spending_the_embarkation_cost() {
+fn landing_gun_cannot_keep_surplus_embarked_moves_even_with_expert_crew() {
     let i = stock_rules().1;
-    for (moves, expert, can_fire) in [(4, false, false), (5, false, true), (4, true, true)] {
+    for (moves, expert, city) in [
+        (4, false, false),
+        (5, false, false),
+        (4, true, false),
+        (4, true, true),
+    ] {
+        // Into a friendly center the landing costs only one of the two
+        // land moves, leaving an Expert Crew able to shoot.
+        let can_fire = expert && city;
         let (mut sim, gun) = scenario(&[PlayerKind::Major; 2], |w| {
-            found(w, A, 1);
+            found(w, A, if city { 5 } else { 1 });
             found(w, B, 16);
             w.set_war(A, B, true);
             w.player_mut(A).unwrap().insert_tech(i.shipbuilding);

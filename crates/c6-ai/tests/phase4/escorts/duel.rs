@@ -225,6 +225,17 @@ fn mixed_groups_use_naval_control_on_a_coastal_center_or_canal() {
     }
 }
 
+// The shooter must have four movement points on land as well as at sea.
+fn landing_archer() -> UnitKind {
+    stock_rules()
+        .0
+        .units
+        .iter()
+        .find(|d| d.key == "scythian_horse_archer")
+        .unwrap()
+        .kind
+}
+
 #[test]
 fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from_land() {
     let (r, i) = stock_rules();
@@ -238,7 +249,7 @@ fn exhausted_escort_allows_an_individual_shot_but_a_parked_ship_cannot_fire_from
         .kind;
     let (mut sim, p, (archer, ship)) = duel(|w, p| {
         let ship = spawn_at(w, A, naval, p.sea);
-        let archer = spawn_at(w, A, i.archer, p.sea);
+        let archer = spawn_at(w, A, landing_archer(), p.sea);
         let builder = spawn_at(w, A, i.builder, p.sea);
         for (id, moves) in [(archer, 4), (builder, 3)] {
             w.edit_unit(id, |u| {
@@ -278,7 +289,7 @@ fn danger_counts_a_landing_archer_only_when_the_archer_can_shoot() {
     let i = stock_rules().1;
     for balance in [3, 4] {
         let (mut sim, p, archer) = duel(|w, p| {
-            let archer = spawn_at(w, A, i.archer, p.sea);
+            let archer = spawn_at(w, A, landing_archer(), p.sea);
             let builder = spawn_at(w, A, i.builder, p.sea);
             for (id, moves) in [(archer, balance), (builder, 3)] {
                 w.edit_unit(id, |u| {
@@ -382,7 +393,7 @@ fn a_parked_ship_leaves_the_live_land_balance_for_the_next_attack_node() {
         let (mut sim, p, (unit, worker, ship, victim)) = duel(|w, p| {
             let ship = spawn_at(w, A, i.galley, p.sea);
             let unit = spawn_at(w, A, i.horseman, p.sea);
-            let worker = spawn_at(w, A, i.builder, p.sea);
+            let worker = spawn_at(w, A, i.naturalist, p.sea);
             for (id, budget) in [(unit, 4), (worker, moves)] {
                 w.edit_unit(id, |u| {
                     u.embarked = true;

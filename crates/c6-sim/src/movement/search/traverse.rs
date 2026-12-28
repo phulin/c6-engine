@@ -183,6 +183,17 @@ impl Query<'_> {
                         } else {
                             self.lead_refill(a)
                         };
+                        // Path timing retains the exit charge, but placement
+                        // caps the member before paying the live step.
+                        let pool = if a.embarked != step.next_embarked {
+                            pool.min(self.lead_refill(Arrival {
+                                plot: to,
+                                embarked: step.next_embarked,
+                                ..a
+                            }))
+                        } else {
+                            pool
+                        };
                         // MoveTo prices the step again. A parent's exit
                         // cost affects path timing but never personal MP.
                         pool - if exhaust {
