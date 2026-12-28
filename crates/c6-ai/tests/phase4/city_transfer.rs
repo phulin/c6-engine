@@ -61,6 +61,7 @@ fn insert(
     plot: PlotId,
     completed: bool,
 ) -> DistrictId {
+    let defensible = stock_rules().0.district(kind).defensible;
     w.insert_district(c6_state::District {
         id: DistrictId::NONE,
         city,
@@ -77,10 +78,10 @@ fn insert(
         last_damage_turn: None,
         completed,
         pillaged: false,
-        hp: 83,
-        max_hp: 100,
-        outer_hp: 21,
-        outer_max_hp: 50,
+        hp: if defensible { 83 } else { 0 },
+        max_hp: if defensible { 100 } else { 0 },
+        outer_hp: 0,
+        outer_max_hp: 0,
     })
 }
 
@@ -158,7 +159,10 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
             (d.kind, d.construction_cost, d.suspended_progress),
             (target, 113, 0)
         );
-        assert_eq!((d.hp, d.outer_hp, d.pillaged), (83, 21, true));
+        // Neither Campus nor Seowon defines HitPoints. GetMaxDamage
+        // also gates outer defenses on a positive garrison capacity.
+        assert_eq!((d.hp, d.max_hp, d.outer_hp, d.outer_max_hp), (0, 0, 0, 0));
+        assert!(d.pillaged);
         assert!(state.cities().get(city).unwrap().has_building(ids.library));
         assert_eq!(
             economy::production_cost_hundredths(
@@ -169,6 +173,25 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
             ),
             2900
         );
+    }
+}
+
+#[test]
+fn encampment_and_ikanda_keep_garrison_damage_on_conversion() {
+    let encampment = stock_rules().1.encampment;
+    let ikanda = district("ikanda");
+    for (leader, source, target) in [(A, encampment, ikanda), (B, ikanda, encampment)] {
+        let (sim, _) = conquer(|w, id| {
+            set_leader(w, leader, Leader::Shaka);
+            insert(w, id, source, plot(10), true);
+        });
+        let state = sim.state();
+        let d = state
+            .districts()
+            .get(state.board().district(plot(10)).unwrap())
+            .unwrap();
+        assert_eq!((d.kind, d.hp, d.max_hp), (target, 83, 100));
+        assert_eq!((d.outer_hp, d.outer_max_hp), (0, 0));
     }
 }
 
