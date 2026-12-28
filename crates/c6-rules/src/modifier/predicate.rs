@@ -175,4 +175,8 @@ pub enum Predicate {
     /// A building-indexed effect, without the owner's replacement lookup.
     HasExactBuilding(BuildingKind),
     UnitNearCapital(u32),
+    /// XP2 CanHaveAbility's CLASS_ALL_COMBAT_UNITS special case.
+    CombatUnit,
+    /// REQUIREMENT_UNIT_IN_ENEMY_TERRITORY checks an actual war.
+    AtWarWithPlotOwner,
 }

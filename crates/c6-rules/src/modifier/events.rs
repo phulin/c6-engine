@@ -43,6 +43,7 @@ pub enum RewardYield {
     Gold,
     Culture,
     Faith,
+    Science,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Grant {

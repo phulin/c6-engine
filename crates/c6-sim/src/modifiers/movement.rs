@@ -1,5 +1,20 @@
 use super::*;
 
+// The start-movement effect uses the diplomacy territory category even at peace.
+// The unit requirement instead tests war with the plot owner.
+pub(super) fn enemy_territory(state: &GameState, ctx: &EvalContext, pred: &Predicate) -> bool {
+    let projected = if matches!(pred, Predicate::AtWarWithPlotOwner) {
+        ctx.at_war_with_plot_owner
+    } else {
+        ctx.enemy_territory
+    };
+    projected.unwrap_or_else(|| {
+        ctx.plot
+            .and_then(|plot| state.board().owner(plot))
+            .is_some_and(|id| state.is_at_war(ctx.player, id))
+    })
+}
+
 /// A turn can begin in any diplomatic territory, with or without vegetation.
 /// Only friendly territory can be owned by the unit's player.
 #[derive(Clone, Copy)]
@@ -12,10 +27,12 @@ pub(crate) enum MovementSite {
     FriendlyVegetation,
     ForeignVegetation,
     OwnedVegetation,
+    Hostile,
+    HostileVegetation,
 }
 
 impl MovementSite {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 9;
     pub const ROWS: [Self; Self::COUNT] = [
         Self::Neutral,
         Self::Friendly,
@@ -24,6 +41,8 @@ impl MovementSite {
         Self::FriendlyVegetation,
         Self::ForeignVegetation,
         Self::OwnedVegetation,
+        Self::Hostile,
+        Self::HostileVegetation,
     ];
 
     pub(super) fn apply(self, ctx: &mut EvalContext) {
@@ -32,11 +51,17 @@ impl MovementSite {
             self,
             Friendly | FriendlyVegetation | OwnedVegetation
         ));
-        ctx.enemy_territory = Some(matches!(self, Foreign | ForeignVegetation));
+        let hostile = matches!(self, Hostile | HostileVegetation);
+        ctx.at_war_with_plot_owner = Some(hostile);
+        ctx.enemy_territory = Some(hostile || matches!(self, Foreign | ForeignVegetation));
         ctx.unit_ground = Some((
             matches!(
                 self,
-                NeutralVegetation | FriendlyVegetation | ForeignVegetation | OwnedVegetation
+                NeutralVegetation
+                    | FriendlyVegetation
+                    | ForeignVegetation
+                    | OwnedVegetation
+                    | HostileVegetation
             ),
             matches!(self, OwnedVegetation),
         ));
@@ -52,7 +77,8 @@ pub(crate) fn movement_bonuses(
         match pred {
             Predicate::UnitOnVegetation { .. }
             | Predicate::FriendlyTerritory
-            | Predicate::EnemyTerritory => true,
+            | Predicate::EnemyTerritory
+            | Predicate::AtWarWithPlotOwner => true,
             Predicate::All(list) | Predicate::Any(list) => list.iter().any(depends_on_territory),
             Predicate::Not(inner) => depends_on_territory(inner),
             _ => false,

@@ -15,6 +15,8 @@ impl Navigation {
             (Some(id), true) if Some(id) == self.actor => OwnedVegetation,
             (Some(id), true) if self.friendly.contains(id.index()) => FriendlyVegetation,
             (Some(id), false) if self.friendly.contains(id.index()) => Friendly,
+            (Some(id), true) if self.war.contains(id.index()) => HostileVegetation,
+            (Some(id), false) if self.war.contains(id.index()) => Hostile,
             (_, true) => ForeignVegetation,
             (_, false) => Foreign,
         };

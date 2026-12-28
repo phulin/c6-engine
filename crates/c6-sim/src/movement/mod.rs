@@ -238,6 +238,7 @@ pub(crate) fn allowance_in(
     let territory = borders::territory_of(state, u.owner, owner);
     ctx.friendly_territory = Some(territory == borders::Territory::Friendly);
     ctx.enemy_territory = Some(territory == borders::Territory::Enemy);
+    ctx.at_war_with_plot_owner = Some(owner.is_some_and(|id| state.is_at_war(u.owner, id)));
     let clear = modifiers::unit_bonus(rules, state, u, Channel::ClearTerrainStartMovement);
     let clear_bonus = if !embarked && clear > 0 {
         let tile = view

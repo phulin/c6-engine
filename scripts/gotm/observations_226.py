@@ -47,7 +47,8 @@ def check_technologies(core, save):
 def check_structures(core, save):
     # The counted eight-byte entries carry a hash and a value per definition.
     for size, first, expected in [
-        (138, "BUILDING_MONUMENT", {33: "BUILDING_POWER_PLANT", 50: "BUILDING_PYRAMIDS",
+        (138, "BUILDING_MONUMENT", {13: "BUILDING_STAVE_CHURCH",
+                                    33: "BUILDING_POWER_PLANT", 50: "BUILDING_PYRAMIDS",
                                     58: "BUILDING_TERRACOTTA_ARMY", 115: "BUILDING_COAL_POWER_PLANT",
                                     116: "BUILDING_FOSSIL_FUEL_POWER_PLANT",
                                     121: "BUILDING_GREAT_BATH", 124: "BUILDING_UNIVERSITY_SANKORE"}),
@@ -86,6 +87,7 @@ def main():
                             path.read_bytes())
         for civ, leader in [(b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
                             (b"CIVILIZATION_EGYPT", b"LEADER_RAMSES"),
+                            (b"CIVILIZATION_NORWAY", b"LEADER_HARALD_ALT"),
                             (b"CIVILIZATION_KOREA", b"LEADER_SEJONG"),
                             (b"CIVILIZATION_NUBIA", b"LEADER_AMANITORE")]:
             save.require(civ in values and leader in values, f"missing participant {leader}")
@@ -127,6 +129,27 @@ def main():
                                (1221, 149, 58, 50, 45, 3), (1416, 170, 124, 47, 42, 3)],
                      "unexpected Egypt moments")
         print("Egyptian unique and wonder moments", egypt)
+        ships_and_iron = [(m["serial"], m["turn"], m["seat"], m["kind"], m["extra"][0][1],
+                           m["score"]) for m in ledger if m["serial"] in (201, 355, 699)]
+        save.require(ships_and_iron == [
+            (201, 39, 4, "MOMENT_UNIT_CREATED_FIRST_DOMAIN_SEA_IN_WORLD", 26, 3),
+            (355, 56, 6, "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC_IN_WORLD", 33, 2),
+            (699, 90, 4, "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC", 33, 1),
+        ], "unexpected first ship or iron units")
+        levies = [(m["turn"], m["extra"][0][1], m["x"], m["y"], m["score"])
+                  for m in ledger if m["seat"] == 4 and m["kind"] == "MOMENT_PLAYER_LEVIED_MILITARY"]
+        save.require(levies == [(34, 17, 63, 9, 1), (67, 17, 63, 9, 1), (97, 17, 63, 9, 1),
+                                (127, 17, 63, 9, 1), (160, 17, 63, 9, 1), (176, 18, 63, 25, 1),
+                                (192, 17, 63, 9, 1)], "unexpected Norwegian levies")
+        print("Norwegian levies", levies)
+        norway = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
+                   m["x"], m["y"], m["score"]) for m in ledger
+                  if m["seat"] == 4 and m["kind"].endswith("_FIRST_UNIQUE")]
+        save.require(norway == [
+            (898, 110, "MOMENT_BUILDING_CONSTRUCTED_FIRST_UNIQUE", 13, 59, 10, 4),
+            (1150, 138, "MOMENT_UNIT_CREATED_FIRST_UNIQUE", 43, -9999, -9999, 4),
+        ], "unexpected Norwegian unique moments")
+        print("Norwegian unique moments", norway)
         korea = [m for m in ledger if m["seat"] == 5]
         firsts = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
                    m["x"], m["y"], m["score"]) for m in korea

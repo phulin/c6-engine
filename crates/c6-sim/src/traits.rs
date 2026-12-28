@@ -475,6 +475,9 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
                     RewardYield::Culture => {
                         crate::progression::instant_culture(rules, w, owner, amount);
                     }
+                    RewardYield::Science => {
+                        crate::progression::instant_science(rules, w, owner, amount);
+                    }
                     RewardYield::Faith => {
                         if let Some(mut p) = w.player_mut(owner) {
                             *p.faith_mut() += i64::from(amount);

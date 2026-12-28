@@ -371,6 +371,20 @@ pub(crate) fn install(r: &mut Ruleset) {
         if tags.matches(Tags::RANGED_CAVALRY.or(Tags::NAVAL_RAIDER)) {
             unit.flags.ignores_zoc = true;
         }
+        if unit.key == "norwegian_berserker" {
+            use crate::{AttackMode, Channel::*, ModifierDef, ModifierOp::Add, Predicate::*, TargetKind};
+            for (predicate, amount) in [
+                (CombatAttacking, 10),
+                (All(vec![CombatDefending, CombatMethod(AttackMode::Melee)]), -5),
+            ] {
+                unit.modifiers.push(ModifierDef {
+                    target: TargetKind::Combat, channel: CombatStrength, predicate, op: Add(amount),
+                });
+            }
+            unit.modifiers.push(ModifierDef {
+                target: TargetKind::Unit, channel: MovementAllowance, predicate: AtWarWithPlotOwner, op: Add(2),
+            });
+        }
         if unit.key=="gaul_gaesatae" {
             use crate::Predicate::{CombatVsStrongerUnit, CombatVsCityOrDistrict};
             for (predicate,amount) in [(CombatVsStrongerUnit,10),(CombatVsCityOrDistrict,5)] {

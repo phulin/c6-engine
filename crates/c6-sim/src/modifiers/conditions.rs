@@ -593,11 +593,9 @@ pub fn predicate_matches(
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| c.population >= *n),
         Predicate::AdjacencyAtLeast(n) => ctx.adjacency >= *n,
-        Predicate::EnemyTerritory => ctx.enemy_territory.unwrap_or_else(|| {
-            ctx.plot
-                .and_then(|plot| state.board().owner(plot))
-                .is_some_and(|id| state.is_at_war(ctx.player, id))
-        }),
+        Predicate::EnemyTerritory | Predicate::AtWarWithPlotOwner => {
+            movement::enemy_territory(state, ctx, pred)
+        }
         Predicate::HasGarrison => ctx
             .city
             .and_then(|id| state.cities().get(id))
@@ -879,6 +877,7 @@ pub fn predicate_matches(
         }),
         Predicate::Feature(f) => ctx.plot.is_some_and(|p| state.board().feature(p) == *f),
         Predicate::Hills => ctx.plot.is_some_and(|p| state.board().is_hills(p)),
+        Predicate::CombatUnit => subject_kind().is_some_and(|k| rules.unit(k).is_combat()),
         Predicate::UnitDomain(dom) => subject_kind().is_some_and(|k| rules.unit(k).domain == *dom),
         Predicate::AbilityTags(_) | Predicate::CavalryAbilityClass => {
             subject_kind().is_some_and(|k| match pred {

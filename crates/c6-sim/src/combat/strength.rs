@@ -569,6 +569,7 @@ pub(super) fn observed_strength_q8(
         unit_ground: None,
         aura_observer: observer,
         enemy_territory: None,
+        at_war_with_plot_owner: None,
         adjacency: 0,
         work: None,
         player: unit.owner,

@@ -82,6 +82,25 @@ pub(crate) fn populate(
     let gold = Y::whole(0, 0, 1, 0, 0, 0);
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     def.civilization_abilities = match def.civilization {
+        C::Norway => {
+            use crate::AbilityTags as Tags;
+            vec![
+                ModifierDef::flag(crate::RuleFlag::OceanAccess, HasTech(ids.shipbuilding)),
+                ModifierDef::flag(
+                    crate::RuleFlag::IgnoreShores,
+                    Any(vec![
+                        CombatUnit,
+                        AbilityTags(Tags::LAND_CIVILIAN.or(Tags::SUPPORT)),
+                    ]),
+                ),
+                effect(
+                    Unit,
+                    NeutralHealing,
+                    AbilityTags(Tags::NAVAL_MELEE),
+                    Add(10),
+                ),
+            ]
+        }
         C::Macedon => vec![
             ModifierDef::grant(CaptureEureka, HasDistrict(ids.encampment)),
             ModifierDef::grant(CaptureEureka, HasDistrict(ids.campus)),
@@ -661,6 +680,24 @@ pub(crate) fn populate(
                 100,
             ),
         ],
+        Leader::HaraldVarangian => {
+            let mut effects = vec![player(LevyDiscount, 75), player(MaintenanceDiscount, 2)];
+            for yield_kind in [
+                RewardYield::Faith,
+                RewardYield::Science,
+                RewardYield::Culture,
+            ] {
+                effects.push(ModifierDef::grant(
+                    KillYield {
+                        yield_kind,
+                        percent: 50,
+                        earlier_era_only: false,
+                    },
+                    All(vec![Levied, CombatUnit]),
+                ));
+            }
+            effects
+        }
         Leader::Harald => vec![
             city(UnitProductionPercent, UnitClass(U::NavalMelee), 50),
             ModifierDef::flag(

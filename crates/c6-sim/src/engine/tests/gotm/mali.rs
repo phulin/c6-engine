@@ -479,3 +479,4 @@ fn iron_and_luxury(
     assert_eq!(&planted[3..], &imported[3..]);
 }
 mod egypt;
+mod norway;

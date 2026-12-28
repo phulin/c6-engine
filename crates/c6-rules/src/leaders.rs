@@ -112,6 +112,7 @@ pub enum Leader {
     LadySixSky,
     Sejong,
     Ramses,
+    HaraldVarangian,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,7 +169,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -223,6 +224,7 @@ impl Leader {
         Self::LadySixSky,
         Self::Sejong,
         Self::Ramses,
+        Self::HaraldVarangian,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -362,6 +364,14 @@ impl Leader {
                 &[
                     Unlock::Unit(unit("kongo_shield_bearer"), Some(unit("swordsman"))),
                     Unlock::District(district("mbanza"), Some(district("neighborhood"))),
+                ],
+            ),
+            Self::HaraldVarangian => (
+                Civilization::Norway,
+                StartBias::Coast,
+                &[
+                    Unlock::Unit(unit("norwegian_berserker"), Some(unit("man_at_arms"))),
+                    Unlock::Building(building("stave_church"), Some(building("temple"))),
                 ],
             ),
             Self::Harald => (

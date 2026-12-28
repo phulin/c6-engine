@@ -28,6 +28,7 @@ pub struct EvalContext {
     /// Restrict local unit auras when evaluating a proposed tactical position.
     pub aura_observer: Option<PlayerId>,
     pub enemy_territory: Option<bool>,
+    pub at_war_with_plot_owner: Option<bool>,
     pub adjacency: i32,
     pub work: Option<c6_rules::WorkKind>,
     /// Optional target unit class/era when evaluating production or combat.
@@ -73,6 +74,7 @@ impl EvalContext {
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
+            at_war_with_plot_owner: None,
             adjacency: 0,
             work: None,
             target_unit_kind: None,
@@ -93,6 +95,7 @@ impl EvalContext {
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
+            at_war_with_plot_owner: None,
             adjacency: 0,
             work: None,
             target_unit_kind: None,
@@ -113,6 +116,7 @@ impl EvalContext {
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
+            at_war_with_plot_owner: None,
             adjacency: 0,
             work: None,
             target_unit_kind: None,
