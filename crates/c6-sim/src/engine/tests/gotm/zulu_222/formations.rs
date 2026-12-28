@@ -89,6 +89,10 @@ fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
         assert_eq!(w.state().units().get(new).unwrap().kind, impi.kind);
         assert_eq!(w.state().units().get(new).unwrap().formation, rank);
         assert!(w.state().diplomacy().is_levied(new));
+        let replacement = w.state().units().get(new).unwrap();
+        assert!(
+            replacement.has_moved && replacement.acted_this_turn && replacement.movement.is_zero()
+        );
         // The Impi is created before levy status returns. Reapplying
         // a previously awarded rank awards no second formation moment.
         assert_eq!(score(w.state()) - previous, 4);
@@ -581,4 +585,59 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         assert!(u.has_moved);
         assert_eq!(u.movement, MovementPoints::from_whole(points));
     }
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with v1 formations"]
+fn gotm_222_cavalry_replacement_movement() {
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let slot = ratings["combat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["slot"] == 26)
+        .unwrap();
+    assert_eq!(slot["kind"], "cavalry");
+    let plot = PlotId::new(num(&slot["plot"]));
+    assert_eq!(plot.index(), 1237);
+    assert_eq!(pair["end"]["plots"][plot.index()]["o"], 0);
+    // A controlled way to spend all movement while retaining the attack.
+    // The closing counters do not identify the order or a predecessor.
+    let mut state = load_map(&pair, "end", Leader::Shaka);
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(1235),
+        String::new(),
+    );
+    w.claim_plot_for_city(city, plot);
+    let cavalry = r.units.iter().find(|d| slot["kind"] == d.key).unwrap();
+    let courser = r.units.iter().find(|d| d.key == "courser").unwrap();
+    let old = crate::world::spawn_unit(r, &mut w, actor, courser.kind, plot, None);
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_tech(cavalry.prereq_tech.unwrap());
+    p.set_gold(100000);
+    let order = economy::actions::prepare_upgrade(r, w.state(), actor, old).unwrap();
+    let id = economy::actions::apply_upgrade(r, &mut w, actor, order);
+    let s = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let u = s.state().units().get(id).unwrap();
+    assert_eq!(u.kind, cavalry.kind);
+    assert_eq!(u.formation, Single);
+    assert_eq!(slot["rank"], 0);
+    assert_eq!(slot["xp"], u.xp);
+    assert_eq!(slot["damage"], Unit::MAX_HP - u.hp);
+    assert_eq!(slot["attacks"], u.attacks_remaining);
+    assert_eq!(slot["moved"], u.has_moved);
+    assert_eq!(u.movement, MovementPoints::from_q8(num(&slot["moves_q8"])));
 }

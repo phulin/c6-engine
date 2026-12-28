@@ -8,10 +8,19 @@ use c6_state::{GameState, Unit};
 /// FinishMoves spends only this member's points. A nonzero debit
 /// synchronizes the formation's moved flag even on a fresh replacement.
 pub(crate) fn finish_unit_moves(world: &mut c6_state::WorldMut<'_>, id: UnitId) {
+    finish_member(world, id, true);
+}
+
+/// Promote and FormCorps/FormArmy do not mark the issuer processed.
+pub(crate) fn finish_preserving_activity(world: &mut c6_state::WorldMut<'_>, id: UnitId) {
+    finish_member(world, id, false);
+}
+
+fn finish_member(world: &mut c6_state::WorldMut<'_>, id: UnitId, processed: bool) {
     let spent = !world.state().units().get(id).unwrap().movement.is_zero();
     world.edit_unit(id, |u| {
         u.movement = Mp::ZERO;
-        u.acted_this_turn = true;
+        u.acted_this_turn |= processed;
         u.has_moved |= spent;
     });
     // BuildRoute can start with no movement. FinishMoves then does nothing.

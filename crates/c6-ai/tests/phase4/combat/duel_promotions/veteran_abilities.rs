@@ -9,7 +9,7 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         (MilitaryFormation::Single, MilitaryFormation::Corps),
         (MilitaryFormation::Corps, MilitaryFormation::Army),
     ] {
-        let (mut sim, (primary, reinforcement)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let (mut sim, (primary, reinforcement, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 1);
             found(w, B, 19);
             w.player_mut(A).unwrap().insert_civic(i.c_nationalism);
@@ -21,7 +21,9 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
             w.edit_unit_grants(primary, |g| g.training.insert(Training::Timur));
             w.edit_unit_grants(reinforcement, |g| g.training.insert(Training::JohnMonash));
             w.set_natural_wonder(plot(9), c6_core::NaturalWonderKind::new(0));
-            (primary, reinforcement)
+            let charge = spawn(w, A, i.builder, 6);
+            w.link_escort(primary, charge);
+            (primary, reinforcement, charge)
         });
         assert!(
             !PlayerView::from_simulator(&sim, A)
@@ -32,6 +34,8 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
             primary,
             reinforcement,
         });
+        let before = *sim.state().units().get(charge).unwrap();
+        assert!(!before.has_moved);
         let mut replay = restore(sim.state());
         assert_eq!(
             sim.execute(A, cmd.clone()).unwrap(),
@@ -41,6 +45,10 @@ fn inherited_sight_earns_xp_before_copying_training_in_corps_and_armies() {
         let restored = restore(sim.state());
         let u = restored.state().units().get(primary).unwrap();
         assert_eq!(u.formation, expected);
+        assert!(u.has_moved && u.movement.is_zero());
+        let partner = restored.state().units().get(charge).unwrap();
+        assert!(partner.has_moved);
+        assert_eq!(partner.movement, before.movement);
         assert_eq!((u.level, u.xp), (3, 102)); // 90 + floor(10 * 1.25)
         assert_eq!(
             restored.state().unit_grants(primary).training.xp_bonus(),

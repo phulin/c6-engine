@@ -1,6 +1,6 @@
 //! Army and fleet formation, adjacent siege support and damage allocation.
 use crate::SimRuntime;
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, CompiledRules, MilitaryFormation, UnitClass};
 use c6_state::{GameState, Unit, WorldMut};
 
@@ -177,7 +177,7 @@ pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
     world
         .delay_unit_death(plan.reinforcement)
         .expect("validated reinforcement");
-    world.edit_unit(plan.primary, |a| a.movement = MovementPoints::ZERO);
+    crate::movement::finish_preserving_activity(world, plan.primary);
 }
 
 /// Which adjacent support abilities the operating walls still admit.

@@ -127,6 +127,12 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     for id in [soldier, ram, builder] {
         link(&mut sim, ship, id);
     }
+    let partners = [ship, ram, builder];
+    let balances = partners.map(|id| {
+        let u = sim.state().units().get(id).unwrap();
+        assert!(!u.has_moved);
+        u.movement
+    });
     let mut s = sim.snapshot();
     s.world_mut(&mut DeltaLog::new())
         .edit_unit(soldier, |u| u.xp = 15);
@@ -140,6 +146,13 @@ fn promotion_preserves_membership_while_an_upgrade_detaches_only_its_recipient()
     )
     .unwrap();
     assert_group(&sim, &[ship, soldier, ram, builder]);
+    let promoted = sim.state().units().get(soldier).unwrap();
+    assert!(promoted.has_moved && promoted.movement.is_zero());
+    for (id, balance) in partners.into_iter().zip(balances) {
+        let u = sim.state().units().get(id).unwrap();
+        assert!(u.has_moved);
+        assert_eq!(u.movement, balance);
+    }
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);

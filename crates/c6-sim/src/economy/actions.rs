@@ -223,8 +223,6 @@ pub fn apply_upgrade(
         u.xp = old.xp;
         u.level = old.level;
         u.promotion_choices = old.promotion_choices;
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
         use c6_state::StandingOrder as Order;
         u.standing_order = match old.standing_order {
             Order::AlertSentry | Order::Sentry => Order::Sentry,
@@ -252,6 +250,7 @@ pub fn apply_upgrade(
             world.patrol(id, f.patrol);
         }
     }
+    crate::movement::finish_unit_moves(world, id);
     // XP2 debits after restoring the successor. Even a zero debit for
     // the same strategic resource calls ChangeResourceAmount, which
     // redistributes luxuries. The quote only reports positive costs.

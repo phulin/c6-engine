@@ -1,6 +1,6 @@
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::{combat, economy, lifecycle, modifiers, movement, progression};
-use c6_core::{CityId, ImprovementKind, MovementPoints, PlayerId, PlotId, PromotionKind, UnitId};
+use c6_core::{CityId, ImprovementKind, PlayerId, PlotId, PromotionKind, UnitId};
 use c6_state::Unit;
 use serde::{Deserialize, Serialize};
 
@@ -496,9 +496,6 @@ impl Simulator {
                     if self.rules.unit(u.kind).is_combat() {
                         u.hp = (u.hp + 50).min(Unit::MAX_HP);
                     }
-                    // FinishMoves preserves end-of-turn healing eligibility.
-                    // Moving or attacking earlier still prevents recovery.
-                    u.movement = MovementPoints::ZERO;
                 });
                 if matches!(
                     self.rules.promotion(promotion).unit_class,
@@ -533,6 +530,7 @@ impl Simulator {
                 if extra > 0 {
                     world.edit_unit(unit, |u| u.charges = u.charges.saturating_add(extra as u8));
                 }
+                movement::finish_preserving_activity(&mut world, unit);
             }
             Plan::Upgrade(up) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
