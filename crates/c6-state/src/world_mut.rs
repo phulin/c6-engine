@@ -515,15 +515,17 @@ impl<'a> WorldMut<'a> {
         self.state.board.canal_centers.retain(|&p| p != plot);
         // DestroyAll releases the last district first. Restoration creates
         // the center first and takes the most recently vacated local slot.
-        let districts = &self.state.cities.get(city_id).unwrap().districts;
-        let old = self.state.players.get_mut(old_owner).unwrap();
-        for &id in districts.iter().rev() {
-            old.detach_district(id);
-        }
-        let recipient = self.state.players.get_mut(new_owner).unwrap();
-        for &id in districts {
-            recipient.attach_district(id);
-        }
+        let city = self.state.cities.get(city_id).unwrap();
+        self.state
+            .players
+            .get_mut(old_owner)
+            .unwrap()
+            .detach_city_sites(city);
+        self.state
+            .players
+            .get_mut(new_owner)
+            .unwrap()
+            .attach_city_sites(city);
         self.transfer_reactor(city_id);
         self.cancel_tribe_targets(city_id);
         self.cancel_retaliation_targets(city_id);
@@ -611,9 +613,7 @@ impl<'a> WorldMut<'a> {
             }
         }
         let owner = self.state.players.get_mut(city.owner).unwrap();
-        for &id in city.districts.iter().rev() {
-            owner.detach_district(id);
-        }
+        owner.detach_city_sites(&city);
         for &did in &city.districts {
             self.remove_district(did);
         }

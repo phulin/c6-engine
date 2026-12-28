@@ -1,7 +1,8 @@
 //! Stable entity IDs and local unit slots have different lifetimes. Delayed
 //! death removes the entity immediately, but the owner's slot stays occupied
 //! until the end-of-round pass reaches it. Reuse the last vacancy first.
-use crate::{GameState, Player};
+use crate::{City, GameState, Player};
+use c6_core::PlotId;
 use c6_core::{CityId, DistrictId, PlayerId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
@@ -30,8 +31,17 @@ pub(crate) struct Instances {
     city_serial: u16,
     cities: Vec<(CityId, u16)>,
     vacant_cities: Vec<usize>,
-    districts: Vec<DistrictId>,
+    districts: Vec<DistrictSlot>,
     vacant_districts: Vec<usize>,
+}
+
+// SetWonderType creates a complete internal district when a wonder is
+// placed. It shares the owner's recycled slots but has no public DistrictId.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+enum DistrictSlot {
+    Regular(DistrictId),
+    Wonder(PlotId),
+    Vacant,
 }
 
 impl Instances {
@@ -154,30 +164,81 @@ impl Player {
         self.instances
             .districts
             .iter()
-            .copied()
-            .filter(|id| id.is_some())
+            .filter_map(|slot| match *slot {
+                DistrictSlot::Regular(id) => Some(id),
+                _ => None,
+            })
     }
 
     pub fn district_slot(&self, id: DistrictId) -> Option<usize> {
         self.instances
             .districts
             .iter()
-            .position(|&d| d == id && d.is_some())
+            .position(|&d| d == DistrictSlot::Regular(id))
     }
 
-    pub(crate) fn attach_district(&mut self, id: DistrictId) {
+    fn attach_site(&mut self, site: DistrictSlot) {
         let list = &mut self.instances;
         if let Some(i) = list.vacant_districts.pop() {
-            list.districts[i] = id;
+            list.districts[i] = site;
         } else {
-            list.districts.push(id);
+            list.districts.push(site);
         }
     }
 
+    fn detach_site(&mut self, site: DistrictSlot) {
+        let list = &mut self.instances;
+        let i = list
+            .districts
+            .iter()
+            .position(|&d| d == site)
+            .expect("owned district");
+        list.districts[i] = DistrictSlot::Vacant;
+        list.vacant_districts.push(i);
+    }
+
+    pub(crate) fn attach_district(&mut self, id: DistrictId) {
+        self.attach_site(DistrictSlot::Regular(id));
+    }
+
     pub(crate) fn detach_district(&mut self, id: DistrictId) {
-        let i = self.district_slot(id).expect("owned district");
-        self.instances.districts[i] = DistrictId::NONE;
-        self.instances.vacant_districts.push(i);
+        self.detach_site(DistrictSlot::Regular(id));
+    }
+
+    pub(crate) fn attach_wonder(&mut self, plot: PlotId) {
+        self.attach_site(DistrictSlot::Wonder(plot));
+    }
+
+    pub(crate) fn detach_wonder(&mut self, plot: PlotId) {
+        self.detach_site(DistrictSlot::Wonder(plot));
+    }
+
+    // City::Districts destroys from the back. Transfer restores in
+    // placement order, including internal districts between normal ones.
+    pub(crate) fn detach_city_sites(&mut self, c: &City) {
+        let mut sites = c.districts.iter().enumerate().rev().peekable();
+        for &(before, plot) in c.wonder_districts.iter().rev() {
+            while let Some((_, &id)) = sites.next_if(|&(n, _)| n >= before) {
+                self.detach_district(id);
+            }
+            self.detach_wonder(plot);
+        }
+        for (_, &id) in sites {
+            self.detach_district(id);
+        }
+    }
+
+    pub(crate) fn attach_city_sites(&mut self, c: &City) {
+        let mut sites = c.districts.iter().enumerate().peekable();
+        for &(before, plot) in &c.wonder_districts {
+            while let Some((_, &id)) = sites.next_if(|&(n, _)| n < before) {
+                self.attach_district(id);
+            }
+            self.attach_wonder(plot);
+        }
+        for (_, &id) in sites {
+            self.attach_district(id);
+        }
     }
 
     /// Units::DoTurnActivate visits delayed slots until the end-turn

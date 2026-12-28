@@ -8,6 +8,51 @@ import sys
 
 from fertility import read
 from moments import timeline
+from wonder_losses_222 import foreign_wonders
+
+
+def placement(core, save, pair, moments, reader):
+    # District v15 uses the owner's serial in the high half and the
+    # recycled slot in the low half. Match by plot, packed city and type.
+    sites = {}
+    for city in pair["cities"]:
+        center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
+        for row in [center] + city["districts"] + city["wonders"]:
+            plot = row["plot"]
+            kind = row["type"] if row["type"].startswith("DISTRICT_") else "DISTRICT_WONDER"
+            key = struct.pack("<4I", plot % 84, plot // 84, city["id"], save.type_id(kind))
+            save.require(core.count(key) == 1, f"district at {plot}")
+            version, uid = struct.unpack_from("<II", core, core.index(key)-8)
+            save.require(version == 15 and uid >> 16 not in sites, "district serial")
+            sites[uid >> 16] = [plot, uid & 65535]
+    save.require(len({s[1] for s in sites.values()}) == len(sites), "district slots")
+    pair["district_slots"] = [sites.get(n) for n in range(1, 21)]
+
+    # The first Stats block belongs to seat zero. Anchor its lost-site
+    # vector between the project counts and cached yield keys.
+    marker = struct.pack("<II", 38, save.type_id("PROJECT_REPAIR_OUTER_DEFENSES"))
+    yields = "FOOD PRODUCTION GOLD SCIENCE CULTURE FAITH".split()
+    keys = tuple(save.type_id("YIELD_" + k) for k in yields)
+    for match in re.finditer(re.escape(marker), core):
+        start = match.start() + 4 + 38 * 8
+        count, = struct.unpack_from("<I", core, start)
+        if count > 38:
+            continue
+        cached = struct.unpack_from("<13I", core, start + 4 + 4 * count)
+        if cached[0] == 6 and cached[1::2] == keys:
+            lost, = struct.unpack_from(f"<{count}I", core, start + 4)
+            save.require(lost == 3341, "lost wonder")
+            break
+    else:
+        raise ValueError("missing Stats block")
+    win, = [m for m in moments if m["kind"].endswith("_ERA_WONDER") and m["turn"] == 98]
+    host, = [c for c in pair["city_entities"]
+             if c["owner"] == win["seat"] and c["plot"] == win["x"] + win["y"] * 84]
+    wonders = foreign_wonders(core, save.vocabulary(reader), pair["end"], host["owner"], host["id"])
+    save.require(win["kind"].endswith("PAST_ERA_WONDER") and
+                 set(wonders.values()) == {"BUILDING_JEBEL_BARKAL", "BUILDING_UNIVERSITY_SANKORE"},
+                 "rival wonders")
+    pair["lost_wonder_plot"] = lost
 
 
 def main(reader, finish, data):
@@ -51,6 +96,7 @@ def main(reader, finish, data):
             paths.append(struct.unpack_from("<6i", core, i+117))
     save.require(paths == [(3338, 3339, 3340, 3425, 3426, 3427)], "route 19 path")
     moments = timeline(core, save, data)
+    placement(core, save, pair, moments, reader)
     pair["gaul_moments"] = [row for row in moments if row["seat"] == 0]
     # Check the founded religion containing Divine Inspiration against
     # the independent founding moment for the same player and turn.

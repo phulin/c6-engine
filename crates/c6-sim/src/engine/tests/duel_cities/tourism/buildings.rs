@@ -154,6 +154,17 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     district(&mut w, pool.district, port);
     economy::create_building(r, &mut w, city, wheel.kind);
     economy::create_building(r, &mut w, city, pool.kind);
+    let slot = |s: &GameState, owner, plot| {
+        s.players()
+            .get(owner)
+            .unwrap()
+            .district_slot(s.board().district(plot).unwrap())
+            .unwrap()
+    };
+    assert_eq!(
+        slot(w.state(), CHINA, port),
+        slot(w.state(), CHINA, campus) + 2
+    );
     start(&mut w, i.oracle, second);
     start(&mut w, i.stonehenge, abandoned);
     w.set_met(ROME, CHINA);
@@ -199,6 +210,11 @@ fn mixed_district_ties_follow_placement_across_construction_damage_and_transfer(
     let mut w = s.world_mut(&mut log);
     lifecycle::ownership::transfer(r, &mut w, city, ROME, 100);
     assert!(w.state().board().wonder_site(abandoned).is_none());
+    let center = w.state().cities().get(city).unwrap().plot;
+    assert_eq!(
+        slot(w.state(), ROME, port),
+        slot(w.state(), ROME, center) + 2
+    );
     assert_eq!(player_tourism_per_turn(r, w.state(), ROME), 6);
     settle_tourism(r, &mut w, ROME);
     let sim = checkpoint(w.state());

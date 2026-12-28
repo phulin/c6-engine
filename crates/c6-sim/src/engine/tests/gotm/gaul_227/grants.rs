@@ -155,3 +155,135 @@ fn gotm_227_newton_and_four_wall_pairs() {
     }
     assert!(w.state().units().get(james).is_none());
 }
+
+// Recreate the order of sites, independently of the production ledger.
+// Complete surviving ordinary districts immediately, since slot ownership
+// starts at placement. A failed race releases its internal district.
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_wonder_loss_and_admiral_ties() {
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let records = pair["cities"].as_array().unwrap();
+    let mut cities = Vec::new();
+    let oppidum = r
+        .leader(Some(Leader::Ambiorix))
+        .unwrap()
+        .district(i.industrial_zone);
+    let slots = pair["district_slots"].as_array().unwrap();
+    let counts = &report(&pair, &records[0])["DistrictsConstructed"];
+    assert_eq!(
+        [&counts["94"], &counts["95"], &counts["98"], &counts["99"]].map(num),
+        [4, 5, 5, 4]
+    );
+    let lost = PlotId::new(num(&pair["lost_wonder_plot"]));
+    for (idx, row) in slots.iter().enumerate() {
+        if idx == 13 {
+            assert!(row.is_null());
+            w.set_turn(94);
+            w.transfer_territory(cities[0], lost);
+            let kind = r
+                .wonders
+                .iter()
+                .find(|d| d.key == "jebel_barkal")
+                .unwrap()
+                .kind;
+            w.place_wonder_site(c6_state::WonderSite {
+                city: cities[0],
+                kind,
+                plot: lost,
+                connections: [None; 2],
+            });
+            continue;
+        }
+        let site = num(&row[0]);
+        let plot = PlotId::new(site);
+        let slot = num(&row[1]) as usize;
+        if let Some(record) = records.iter().find(|c| c["plot"] == site) {
+            cities.push(found(&mut w, record));
+        } else if site == 3255 || site == 2929 {
+            let (city, key) = if site == 3255 {
+                (cities[1], "hanging_gardens")
+            } else {
+                (cities[3], "halicarnassus_mausoleum")
+            };
+            let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
+            w.transfer_territory(city, plot);
+            w.place_wonder_site(c6_state::WonderSite {
+                city,
+                kind,
+                plot,
+                connections: [None; 2],
+            });
+            w.complete_wonder(kind, city, plot);
+            continue;
+        } else {
+            let n = records
+                .iter()
+                .position(|c| {
+                    c["districts"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|d| d["plot"] == site)
+                })
+                .unwrap();
+            let kind = match site {
+                2670 | 3590 | 3344 | 3262 | 3290 => i.campus,
+                3424 | 3592 => oppidum,
+                3508 => i.government_plaza,
+                2839 => i.aqueduct,
+                3013 | 3513 | 3172 => i.harbor,
+                _ => panic!("unexpected site {site}"),
+            };
+            districts::complete(&mut w, cities[n], &records[n], kind, site);
+        }
+        let d = w.state().board().district(plot).unwrap();
+        assert_eq!(
+            w.state().players().get(A).unwrap().district_slot(d),
+            Some(slot),
+            "plot {site}"
+        );
+        if site == 3287 {
+            w.set_turn(98);
+            assert!(w.take_wonder_site(lost).is_some());
+        }
+    }
+    let p = w.state().players().get(A).unwrap();
+    let order: Vec<_> = p
+        .districts_in_slot_order()
+        .map(|id| w.state().districts().get(id).unwrap().plot)
+        .collect();
+    assert_eq!(&order[12..15], &[3013, 3287, 3513].map(PlotId::new));
+    gp::initialize(r, &mut w);
+    for index in [2, 4, 6, 10] {
+        let t = num(&pair["awards"][index][0]);
+        for (&id, record) in cities.iter().zip(records) {
+            w.edit_city(id, |c| {
+                c.population = num(&record["population"][t.to_string()]) as u16
+            });
+        }
+        let event = pair["gaul_moments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| {
+                m["turn"] == t
+                    && m["kind"]
+                        .as_str()
+                        .unwrap()
+                        .starts_with("MOMENT_GREAT_PERSON_CREATED")
+            })
+            .unwrap();
+        let id = recruit(&mut w, &pair, index);
+        assert_eq!(
+            w.state().units().get(id).unwrap().plot,
+            PlotId::new(num(&event["x"]) + 84 * num(&event["y"])),
+            "T{t}"
+        );
+        w.remove_unit(id);
+    }
+}

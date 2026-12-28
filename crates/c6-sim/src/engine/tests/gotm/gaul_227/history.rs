@@ -88,7 +88,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
     // The T29 eruption at 3168 removed Stone before any later jobs.
     // Restore its footprint here without attempting the original RNG.
     volcanoes::restore_eruption(pair, &mut w);
-    for t in 47..=96usize {
+    for t in 47..=97usize {
         w.set_turn(t as u32);
         if t > 68 {
             economy::trade::settle_routes(r, &mut w, A);
@@ -249,7 +249,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 "T{t}"
             );
         }
-        if t >= 91 {
+        if t == 97 {
+            bishop(pair, w.state(), capital, second);
+            break;
+        }
+        if t >= 77 {
             w.advance_governors(A);
         }
         economy::allocate_luxuries(r, &mut w, A);
@@ -392,6 +396,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
             }
             76 => {
+                assert_eq!(pair["graphs"]["GOVERNORS"][1], serde_json::json!([76, 1.0]));
+                w.assign_governor(A, c6_rules::GovernorKind::Victor, cities[3]);
                 w.player_mut(A).unwrap().insert_civic(i.c_defensive_tactics);
                 w.add_city_building(second, i.water_mill);
                 w.transfer_territory(second, PlotId::new(3255));
@@ -515,10 +521,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .tech_boosts
                         .contains(i.mathematics.index())
                 );
-                // This choice uses the new title. The graphs date the hire,
-                // without identifying the governor or posting.
-                assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
-                w.assign_governor(A, c6_rules::GovernorKind::Victor, cities[3]);
                 progression::grant_technology(r, &mut w, A, i.construction);
                 w.player_mut(A)
                     .unwrap()
@@ -535,6 +537,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
             }
             91 => {
+                assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
+                w.assign_governor(A, c6_rules::GovernorKind::Moksha, second);
                 progression::grant_technology(r, &mut w, A, i.mathematics);
                 w.player_mut(A).unwrap().insert_civic(i.c_civil_service);
                 let science = minor(&mut w, CityState::Bologna);
@@ -570,6 +574,18 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3175],
                 );
             }
+            96 => {
+                assert_eq!(records[4]["founded"], t);
+                cities.push(crate::lifecycle::apply_found_city(
+                    r,
+                    i,
+                    &mut w,
+                    A,
+                    UnitId::NONE,
+                    PlotId::new(num(&records[4]["plot"])),
+                    String::new(),
+                ));
+            }
             _ => {}
         }
         // Additional luxury sources are absent from the archive.
@@ -577,6 +593,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             for &city in &cities {
                 w.edit_city(city, |c| {
                     c.luxury_amenities += match t {
+                        // With the original four cities unchanged both Q8
+                        // differences require Ecstatic in the new city.
+                        96 if city == cities[4] => 6,
                         91.. => 5,
                         89.. => 4,
                         78.. => 3,
@@ -664,5 +683,35 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
             end.total() - start.total(),
             (num(&after["score"]) - num(&before["score"])) as i32
         );
+    }
+}
+
+// Freeze the other yields and amenities after the fifth founding.
+// The Harbor is the only further specialty completion in 3338 in this interval.
+fn bishop(pair: &Value, s: &GameState, capital: CityId, second: CityId) {
+    let (r, i) = stock_rules();
+    let mut s = s.clone();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = &pair["cities"][1];
+    let reports = report(pair, city);
+    assert_eq!(
+        pair["graphs"]["TOTALDISTRICTSBUILT"][8],
+        serde_json::json!([118, 1.0])
+    );
+    for t in 98..=121usize {
+        w.set_turn(t as u32);
+        let mut batch = crate::modifiers::YieldBatch::new(r, w.state());
+        let faith = economy::opening_yields(&mut batch, second).income.faith;
+        assert_eq!(reports["Faith"][t.to_string()], faith / 256, "T{t}");
+        let total = faith + economy::opening_yields(&mut batch, capital).income.faith;
+        assert_eq!(
+            pair["graphs"]["FAITHPERTURN"][t - 1][1].as_f64().unwrap() * 256.,
+            total as f64,
+            "T{t}"
+        );
+        if t == 118 {
+            districts::complete(&mut w, second, city, i.harbor, 3172);
+        }
     }
 }

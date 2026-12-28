@@ -306,17 +306,13 @@ impl WorldMut<'_> {
         }
         let c = self.state.cities.get(city).unwrap();
         let p = self.state.players.get_mut(c.owner).unwrap();
-        for &id in c.districts.iter().rev() {
-            p.detach_district(id);
-        }
+        p.detach_city_sites(c);
         for &id in discarded {
             self.remove_district_inner(id, false);
         }
         let c = self.state.cities.get(city).unwrap();
         let p = self.state.players.get_mut(c.owner).unwrap();
-        for &id in &c.districts {
-            p.attach_district(id);
-        }
+        p.attach_city_sites(c);
     }
 
     /// Remove an old site from all three ownership indexes on transfer.
@@ -556,11 +552,9 @@ impl WorldMut<'_> {
         // construction of the wonder building begins.
         if let Some(c) = self.state.cities.get_mut(site.city) {
             c.wonder_districts.push((c.districts.len(), site.plot));
-            self.state
-                .players
-                .get_mut(c.owner)
-                .unwrap()
-                .refresh_specialties(site.city);
+            let owner = self.state.players.get_mut(c.owner).unwrap();
+            owner.attach_wonder(site.plot);
+            owner.refresh_specialties(site.city);
         }
         self.state.board.wonder_sites.push(site);
         self.deltas.push(Delta::PlotChanged { plot: site.plot });
@@ -570,11 +564,9 @@ impl WorldMut<'_> {
         let site = self.clear_wonder_marker(plot)?;
         if let Some(c) = self.state.cities.get_mut(site.city) {
             c.wonder_districts.retain(|&(_, p)| p != plot);
-            self.state
-                .players
-                .get_mut(c.owner)
-                .unwrap()
-                .refresh_specialties(site.city);
+            let owner = self.state.players.get_mut(c.owner).unwrap();
+            owner.detach_wonder(plot);
+            owner.refresh_specialties(site.city);
         }
         Some(site)
     }
@@ -677,11 +669,9 @@ impl WorldMut<'_> {
         let venue = crate::works::Venue::Wonder(kind);
         city.venues.retain(|&v| v != venue);
         city.wonder_districts.retain(|&(_, p)| p != plot);
-        self.state
-            .players
-            .get_mut(city.owner)
-            .unwrap()
-            .refresh_specialties(id);
+        let owner = self.state.players.get_mut(city.owner).unwrap();
+        owner.detach_wonder(plot);
+        owner.refresh_specialties(id);
         self.deltas.push(Delta::CityBuildingsChanged {
             id,
             owner: city.owner,
@@ -698,11 +688,9 @@ impl WorldMut<'_> {
             && !c.wonder_districts.iter().any(|&(_, p)| p == plot)
         {
             c.wonder_districts.push((c.districts.len(), plot));
-            self.state
-                .players
-                .get_mut(c.owner)
-                .unwrap()
-                .refresh_specialties(city_id);
+            let owner = self.state.players.get_mut(c.owner).unwrap();
+            owner.attach_wonder(plot);
+            owner.refresh_specialties(city_id);
         }
         self.state.wonders_built[kind.index()] = WonderStatus::Standing(city_id);
         self.state.board.wonder[plot.index()] = kind;
