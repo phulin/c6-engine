@@ -126,6 +126,8 @@ pub(crate) fn plan(
             // Changes that affect blockers or eye height also emit a
             // SightGeometryChanged or SightOriginChanged delta.
             Delta::PlotChanged { .. }
+            | Delta::TribeFounded { .. }
+            | Delta::SightImprovementChanged { .. }
             | Delta::DistrictChanged { .. }
             | Delta::UnitChanged { .. }
             | Delta::OrderChanged { .. }
@@ -220,6 +222,21 @@ pub(crate) fn plan(
         }
     }
     true
+}
+
+/// UnitMoved looks up the first tribe at each neighboring outpost. A
+/// camp may exist before it receives a tribe on barbarian activation.
+pub(crate) fn camp_at(s: &GameState, plot: PlotId, future: &[Change]) -> Option<c6_core::TribeId> {
+    if !geometry::improvement_before(plot, future)
+        .map_or_else(|| s.board().has_camp(plot), |site| site.camp)
+    {
+        return None;
+    }
+    let id = crate::world::barbarians::interaction::tribe(s, plot)?;
+    (!future
+        .iter()
+        .any(|c| matches!(c.projection, Projection::TribeFounded(new) if new == id)))
+    .then_some(id)
 }
 
 /// The next ownership transition records the territory seen now, even
@@ -423,6 +440,8 @@ pub(crate) fn stage(
                 | Delta::PlotOwnerChanged { .. }
                 | Delta::AllianceSightChanged { .. }
                 | Delta::SharedSightChanged { .. }
+                | Delta::TribeFounded { .. }
+                | Delta::SightImprovementChanged { .. }
                 | Delta::SightGeometryChanged { .. }
                 | Delta::SightOriginChanged { .. }
                 | Delta::SpyPlaced { .. }
@@ -468,15 +487,28 @@ pub(crate) fn stage(
             Delta::SpyPlaced {
                 owner, from, to, ..
             } => (UnitId::NONE, owner, from, to),
-            Delta::SightGeometryChanged { plot, .. } | Delta::SightOriginChanged { plot, .. } => {
+            Delta::TribeFounded { .. }
+            | Delta::SightImprovementChanged { .. }
+            | Delta::SightGeometryChanged { .. }
+            | Delta::SightOriginChanged { .. } => {
                 let future = &entries[index + 1..];
                 let projection = match step {
-                    Delta::SightGeometryChanged { before, .. } => Projection::Terrain {
+                    Delta::TribeFounded { tribe } => Projection::TribeFounded(tribe),
+                    Delta::SightImprovementChanged {
+                        plot,
+                        before,
+                        after,
+                    } => Projection::Improvement {
+                        plot,
+                        before,
+                        after,
+                    },
+                    Delta::SightGeometryChanged { before, plot } => Projection::Terrain {
                         plot,
                         before,
                         after: terrain_at(s.board(), plot, future),
                     },
-                    Delta::SightOriginChanged { before, .. } => Projection::District {
+                    Delta::SightOriginChanged { before, plot } => Projection::District {
                         plot,
                         before,
                         after: geometry::district_at(s.board(), s.districts(), plot, future),
@@ -647,7 +679,9 @@ pub(crate) fn publish(
     rt.unit_sight
         .resize(world.state().units().slot_count(), None);
     for (index, ch) in changes.iter().enumerate() {
-        if let Projection::Terrain { plot, .. } | Projection::District { plot, .. } = ch.projection
+        if let Projection::Improvement { plot, .. }
+        | Projection::Terrain { plot, .. }
+        | Projection::District { plot, .. } = ch.projection
         {
             for i in targets.iter_ones() {
                 let viewer = PlayerId::from_index(i);
@@ -660,6 +694,9 @@ pub(crate) fn publish(
                     world.update_player_sight(viewer, |p, _, _| {
                         let m = &mut p.remembered[plot.index()];
                         match ch.projection {
+                            Projection::Improvement { after, .. } => {
+                                geometry::remember_improvement(m, after)
+                            }
                             Projection::Terrain { after, .. } => geometry::remembered(m, after),
                             Projection::District { after, .. } => {
                                 geometry::remember_district(rules, m, after)
@@ -769,6 +806,11 @@ pub(crate) fn publish(
                             }) {
                                 geometry::remembered(&mut memory, t);
                             }
+                            if let Some(site) =
+                                geometry::improvement_before(plot, &changes[index + 1..])
+                            {
+                                geometry::remember_improvement(&mut memory, site);
+                            }
                             let mut district = b.district(plot);
                             if let Some(before) =
                                 changes[index + 1..]
@@ -842,7 +884,9 @@ pub(crate) fn publish(
             if ch.id.is_some() {
                 rt.scratch.introductions.arrival(src.owner, src.plot);
             }
-            rt.scratch.introductions.finish_step(rules, world);
+            rt.scratch
+                .introductions
+                .finish_step(rules, world, &changes[index + 1..]);
         }
     }
 }

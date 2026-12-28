@@ -86,6 +86,31 @@ pub enum ResearchCompletion {
     },
 }
 
+/// Improvements are stored in separate board layers but form one
+/// improvement-type check for a scouting unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SightImprovement {
+    pub kind: c6_core::ImprovementKind,
+    pub pillaged: bool,
+    pub camp: bool,
+    pub goody: bool,
+}
+
+impl SightImprovement {
+    pub fn read(b: &crate::Board, p: PlotId) -> Self {
+        Self {
+            kind: b.improvement(p).unwrap_or(c6_core::ImprovementKind::NONE),
+            pillaged: b.is_improvement_pillaged(p),
+            camp: b.has_camp(p),
+            goody: b.has_goody(p),
+        }
+    }
+
+    pub fn present(self) -> bool {
+        self.kind.is_some() || self.camp || self.goody
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SightTerrain {
     pub terrain: c6_rules::Terrain,
@@ -201,6 +226,9 @@ pub enum Delta {
     PolicyRngAccessed,
     TradeRoutesChanged,
     CampsChanged,
+    TribeFounded {
+        tribe: c6_core::TribeId,
+    },
     RegionsChanged,
     RaidCooldownChanged {
         target: PlayerId,
@@ -339,6 +367,11 @@ pub enum Delta {
         index: u16,
         from: Option<PlotId>,
         to: Option<PlotId>,
+    },
+    SightImprovementChanged {
+        plot: PlotId,
+        before: SightImprovement,
+        after: SightImprovement,
     },
     /// Terrain or features changed the height of a sight ray.
     SightGeometryChanged {
@@ -499,6 +532,8 @@ impl DeltaLog {
             | Delta::UnitRemoved { .. }
             | Delta::SpyPlaced { .. }
             | Delta::SightOriginChanged { .. }
+            | Delta::TribeFounded { .. }
+            | Delta::SightImprovementChanged { .. }
             | Delta::SightGeometryChanged { .. }
             | Delta::PlotSightChanged { .. }
             | Delta::PlotOwnerChanged { .. }
@@ -520,6 +555,22 @@ impl DeltaLog {
             | Delta::FullRebuild => self.dirty.set(DirtyMask::VISIBILITY | DirtyMask::AMENITIES),
         }
         self.entries.push(delta);
+    }
+
+    pub(crate) fn improvement_change(
+        &mut self,
+        b: &crate::Board,
+        plot: PlotId,
+        before: SightImprovement,
+    ) {
+        let after = SightImprovement::read(b, plot);
+        if before != after {
+            self.push(Delta::SightImprovementChanged {
+                plot,
+                before,
+                after,
+            });
+        }
     }
 
     /// Preserve the sequence of border and independent improvement sight

@@ -2,7 +2,7 @@
 //! Here publication can be deferred across forced relocation and removal.
 use super::*;
 use crate::{SimRuntime, movement::placement, world::spawn_unit};
-use c6_core::PlotId;
+use c6_core::{CityId, ImprovementKind, PlotId, TribeId};
 use c6_rules::{
     Terrain,
     barbarians::{ClanKind, TribeKind, TribeName},
@@ -16,8 +16,21 @@ fn publish(sim: &mut Simulator) {
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }
 
-#[test]
-fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
+struct Frontier {
+    state: GameState,
+    payer: PlayerId,
+    trader: PlayerId,
+    barb: PlayerId,
+    city: CityId,
+    at: PlotId,
+    farm: PlotId,
+    one: TribeId,
+    two: TribeId,
+    builder: UnitId,
+    scout: UnitId,
+}
+
+fn frontier() -> Frontier {
     let (r, i) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -85,6 +98,39 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
     });
     let mut runtime = SimRuntime::rebuild(w.state());
     visibility::refresh_all(r, &mut w, &mut runtime);
+    Frontier {
+        state: s,
+        payer,
+        trader,
+        barb,
+        city,
+        at,
+        farm,
+        one,
+        two,
+        builder,
+        scout,
+    }
+}
+
+#[test]
+fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
+    let (r, i) = stock_rules();
+    let Frontier {
+        state: s,
+        payer,
+        trader,
+        barb,
+        city,
+        at,
+        farm,
+        one,
+        two,
+        builder,
+        scout,
+    } = frontier();
+    let mut log = DeltaLog::new();
+    let mut runtime = SimRuntime::rebuild(&s);
     // A claim following the sight cannot change who was throttled or
     // redirect a messenger to a city the scout did not see.
     let mut transferred = s.clone();
@@ -144,4 +190,111 @@ fn a_departed_courier_throttles_the_next_clan_without_leaving_a_delivery_job() {
         let report = sim.state().tribes()[two.index()].report.unwrap();
         assert_eq!((report.city, report.owner), (city, payer));
     }
+}
+
+#[test]
+fn only_improvements_present_on_reveal_trigger_a_report_even_when_pillaged() {
+    let (_, i) = stock_rules();
+    let Frontier {
+        state,
+        payer,
+        barb,
+        city,
+        at,
+        farm,
+        one,
+        scout,
+        ..
+    } = frontier();
+    for split in [false, true] {
+        for built in [false, true] {
+            let mut sim = Simulator::from_snapshot(state.clone()).with_runtime_verification(true);
+            let mut w = sim.state.world_mut(&mut sim.deltas);
+            w.set_improvement(farm, ImprovementKind::NONE);
+            if built {
+                w.set_improvement(farm, i.farm);
+                w.set_improvement_pillaged(farm, true);
+            }
+            w.move_unit(scout, at);
+            if split {
+                publish(&mut sim);
+            }
+            let mut w = sim.state.world_mut(&mut sim.deltas);
+            // Lose sight before the site changes again.
+            w.move_unit(scout, PlotId::new(109));
+            w.set_improvement(farm, if built { ImprovementKind::NONE } else { i.farm });
+            publish(&mut sim);
+            let s = sim.state();
+            let report = s.tribes()[one.index()].report;
+            assert_eq!(report.map(|r| r.city), built.then_some(city));
+            assert_eq!(
+                s.raid_allowed_turn(payer),
+                if built { s.turn() + 9 } else { 0 }
+            );
+            let p = s.players().get(barb).unwrap();
+            assert!(!p.visible.contains(farm.index()));
+            let memory = p.remembered[farm.index()];
+            assert_eq!(memory.improvement.is_some(), built);
+            assert_eq!(memory.improvement_pillaged, built);
+        }
+    }
+}
+
+#[test]
+fn building_under_continuous_observation_changes_memory_without_another_reveal() {
+    let (_, i) = stock_rules();
+    let Frontier {
+        state,
+        payer,
+        barb,
+        at,
+        farm,
+        one,
+        scout,
+        ..
+    } = frontier();
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_improvement(farm, ImprovementKind::NONE);
+    w.move_unit(scout, at);
+    w.set_improvement(farm, i.farm);
+    w.move_unit(scout, PlotId::new(109));
+    w.set_improvement_pillaged(farm, true);
+    publish(&mut sim);
+    let s = sim.state();
+    assert!(s.tribes()[one.index()].report.is_none());
+    assert_eq!(s.raid_allowed_turn(payer), 0);
+    let memory = s.players().get(barb).unwrap().remembered[farm.index()];
+    assert_eq!(memory.improvement, i.farm);
+    assert!(!memory.improvement_pillaged);
+}
+
+#[test]
+fn arrivals_before_a_camp_or_its_first_tribe_receive_no_retroactive_credit() {
+    let (r, i) = stock_rules();
+    let Frontier { state, trader, .. } = frontier();
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let site = PlotId::new(170);
+    let unit = spawn_unit(r, &mut w, trader, i.trader, PlotId::new(169), None);
+    w.place_camp(site, 1);
+    w.move_unit(unit, PlotId::new(171));
+    let id = w
+        .start_tribe(
+            site,
+            TribeName {
+                kind: TribeKind::Clan(ClanKind::Open),
+                number: 4,
+            },
+        )
+        .unwrap();
+    publish(&mut sim);
+    assert!(sim.state().tribes()[id.index()].incite_targets.is_empty());
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.move_unit(unit, PlotId::new(169));
+    publish(&mut sim);
+    assert_eq!(
+        sim.state().tribes()[id.index()].incite_targets,
+        [(trader, 1)]
+    );
 }

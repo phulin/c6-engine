@@ -88,7 +88,13 @@ pub(super) fn observe(
                     _ => None,
                 })
                 .unwrap_or_else(|| s.board().has_structure(plot) || s.city_at_plot(plot).is_some());
-            if district || s.board().improvement(plot).is_some() {
+            // OnCitySpotted checks type, even for a pillaged site. A later
+            // removal or construction cannot affect this reveal.
+            if district
+                || geometry::improvement_before(plot, future)
+                    .unwrap_or_else(|| c6_state::delta::SightImprovement::read(s.board(), plot))
+                    .present()
+            {
                 reports.observe(s, id, plot, owner);
             }
         }

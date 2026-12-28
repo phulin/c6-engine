@@ -442,7 +442,7 @@ mod tests {
             .unwrap();
         w.set_turn(182);
         assert!(bribe(w.state()).is_none());
-        interaction::arrival(&mut w, actor, PlotId::new(104));
+        interaction::arrival(&mut w, actor, PlotId::new(104), &[]);
         w.set_turn(201);
         clans::advance(r, &mut w, BARB, first);
         bribe(w.state()).unwrap().apply(r, &mut w);

@@ -1,5 +1,5 @@
 //! Building, district and wonder mutations with board and city membership updates.
-use super::{Base, Delta, District, WonderStatus, WorldMut};
+use super::{Base, Delta, District, SightImprovement, WonderStatus, WorldMut};
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
@@ -146,6 +146,7 @@ impl WorldMut<'_> {
     ) {
         let i = plot.index();
         let b = &mut self.state.board;
+        let site = SightImprovement::read(b, plot);
         b.record_mountain_transition(plot, kind.is_some().then_some(kind));
         let before = b.sight_owners(plot);
         b.assign_improvement(
@@ -157,8 +158,15 @@ impl WorldMut<'_> {
             },
         );
         b.improvement[i] = kind;
+        b.improvement_pillaged.remove(i);
+        if kind.is_some() {
+            self.deltas.improvement_change(b, plot, site);
+        }
         self.deltas.plot_sight(plot, before, b.sight_owners(plot));
-        self.state.board.improvement_pillaged.remove(i);
+        // SetImprovementType releases the old owner's sight before destruction.
+        if kind.is_none() {
+            self.deltas.improvement_change(b, plot, site);
+        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
@@ -182,6 +190,7 @@ impl WorldMut<'_> {
 
     fn change_improvement_damage(&mut self, rules: &CompiledRules, plot: PlotId, pillaged: bool) {
         let i = plot.index();
+        let site = SightImprovement::read(&self.state.board, plot);
         let active = self.state.board.improvement(plot).filter(|_| !pillaged);
         self.state.board.record_mountain_transition(plot, active);
         if pillaged {
@@ -192,6 +201,8 @@ impl WorldMut<'_> {
         } else {
             self.state.board.improvement_pillaged.remove(i);
         }
+        self.deltas
+            .improvement_change(&self.state.board, plot, site);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
@@ -533,9 +544,11 @@ impl WorldMut<'_> {
             b.city_owner[i] = CityId::NONE;
             b.district[i] = DistrictId::NONE;
             b.wonder[i] = WonderKind::NONE;
+            let site = SightImprovement::read(b, p);
             b.improvement[i] = ImprovementKind::NONE;
             b.improvement_owner[i] = PlayerId::NONE;
             b.improvement_pillaged.remove(i);
+            self.deltas.improvement_change(b, p, site);
         }
         place(self);
         let city = self.state.cities.get_mut(id).unwrap();
@@ -550,12 +563,14 @@ impl WorldMut<'_> {
             }
             b.district[i] = district;
             b.wonder[i] = wonder;
+            let site = SightImprovement::read(b, p);
             b.improvement[i] = improvement;
             b.improvement_owner[i] = builder;
-            self.deltas.plot_sight(p, before, b.sight_owners(p));
             if pillaged {
                 b.improvement_pillaged.insert(i);
             }
+            self.deltas.improvement_change(b, p, site);
+            self.deltas.plot_sight(p, before, b.sight_owners(p));
             self.deltas.push(Delta::PlotChanged { plot: p });
         }
         self.deltas.push(Delta::CityTerritoryChanged { id, owner });

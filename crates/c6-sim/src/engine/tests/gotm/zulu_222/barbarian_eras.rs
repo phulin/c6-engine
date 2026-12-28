@@ -603,6 +603,11 @@ fn gotm_222_clan_replacement_sight() {
         let mut w = game.state.world_mut(&mut game.deltas);
         w.move_unit(guard, PlotId::new(1461));
         w.move_unit(guard, camp);
+        // The foreign arrival precedes removal. The Trader leaves sight
+        // before conversion and the replacement unit arrives afterwards.
+        w.move_unit(trader, target);
+        w.move_unit(trader, PlotId::new(1463));
+        w.remove_unit(trader);
         w.remove_camp(r, camp);
         let new_guard = ownership::change(r, &mut w, guard, actor, Transfer::Clan).unwrap();
         assert!(w.state().units().get(guard).is_none());
@@ -611,6 +616,14 @@ fn gotm_222_clan_replacement_sight() {
         game.publish_sight();
         game.runtime.sync_spatial(&game.state, &mut game.deltas);
         game.runtime.verify_matches_rebuild(game.state()).unwrap();
+        assert_eq!(
+            game.state().tribes()[first.index()].incite_targets,
+            [(other, 2)]
+        );
+        let p = game.state().players().get(other).unwrap();
+        assert!(!p.visible.contains(camp.index()));
+        assert!(p.remembered[camp.index()].has_camp());
+        assert!(!game.state().players().get(actor).unwrap().remembered[camp.index()].has_camp());
         assert_eq!(
             game.state().tribes()[second.index()].incite_targets,
             [(actor, 3), (other, 2)]

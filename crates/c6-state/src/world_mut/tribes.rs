@@ -61,8 +61,11 @@ impl WorldMut<'_> {
 
     pub fn place_camp(&mut self, plot: PlotId, turn: u32) {
         if !self.state.board.camps.contains(plot.index()) {
-            self.state.board.camps.insert(plot.index());
             self.set_improvement(plot, c6_core::ImprovementKind::NONE);
+            let site = SightImprovement::read(&self.state.board, plot);
+            self.state.board.camps.insert(plot.index());
+            self.deltas
+                .improvement_change(&self.state.board, plot, site);
             self.state.camps.push(BarbarianCamp {
                 plot,
                 spawned_turn: turn,
@@ -79,19 +82,25 @@ impl WorldMut<'_> {
 
     pub fn place_village(&mut self, plot: PlotId) {
         self.state.board.meteor_sites.retain(|&p| p != plot);
-        self.state.board.villages.insert(plot.index());
         // A meteor can replace a player-built improvement beyond the
         // border. Its owner's sight contribution must disappear as well.
         if self.state.board.improvement(plot).is_some() {
             self.set_improvement(plot, c6_core::ImprovementKind::NONE);
         }
+        let site = SightImprovement::read(&self.state.board, plot);
+        self.state.board.villages.insert(plot.index());
+        self.deltas
+            .improvement_change(&self.state.board, plot, site);
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
     pub fn take_goody(&mut self, plot: PlotId) -> bool {
+        let site = SightImprovement::read(&self.state.board, plot);
         if self.state.board.villages.remove(plot.index()) {
             self.state.board.meteor_sites.retain(|&p| p != plot);
             self.state.board.clear_improvement(plot);
+            self.deltas
+                .improvement_change(&self.state.board, plot, site);
             self.deltas.push(Delta::PlotChanged { plot });
             true
         } else {
@@ -116,10 +125,13 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_camp(&mut self, rules: &c6_rules::CompiledRules, plot: PlotId) -> bool {
+        let site = SightImprovement::read(&self.state.board, plot);
         if !self.state.board.camps.remove(plot.index()) {
             return false;
         }
         self.state.board.clear_improvement(plot);
+        self.deltas
+            .improvement_change(&self.state.board, plot, site);
         // XP2 OnImprovementDestroyed checks the primary layer even for annexation.
         let occupant = self
             .state
@@ -207,6 +219,7 @@ impl WorldMut<'_> {
             expedition: None,
         });
         site.tribe = Some(tribe);
+        self.deltas.push(Delta::TribeFounded { tribe });
         self.deltas.push(Delta::CampsChanged);
         self.deltas.push(Delta::TribeChanged { tribe });
         Some(tribe)

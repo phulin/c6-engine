@@ -2,7 +2,7 @@
 //! Project only the sources in reach of an edit. Rewind must remove
 //! exactly the footprints that forward publication will add.
 use super::*;
-use c6_state::delta::SightTerrain;
+use c6_state::delta::{SightImprovement, SightTerrain};
 
 pub(crate) fn terrain_at(b: &Board, plot: PlotId, future: &[Delta]) -> SightTerrain {
     future
@@ -20,6 +20,24 @@ pub(super) fn remembered(m: &mut RememberedPlot, t: SightTerrain) {
     m.feature = t.feature;
 }
 
+pub(super) fn improvement_before(plot: PlotId, future: &[Change]) -> Option<SightImprovement> {
+    future.iter().find_map(|ch| match ch.projection {
+        Projection::Improvement {
+            plot: p, before, ..
+        } if p == plot => Some(before),
+        _ => None,
+    })
+}
+
+pub(super) fn remember_improvement(m: &mut RememberedPlot, site: SightImprovement) {
+    m.improvement = site.kind;
+    m.improvement_pillaged = site.pillaged;
+    m.navigation &= !RememberedPlot::BARBARIAN_CAMP;
+    if site.camp {
+        m.navigation |= RememberedPlot::BARBARIAN_CAMP;
+    }
+}
+
 pub(super) type Footprint = Box<[(usize, bool)]>;
 
 #[derive(Clone, Debug, Default)]
@@ -35,6 +53,12 @@ pub(super) enum Projection {
         plot: PlotId,
         before: Option<SightDistrict>,
         after: Option<SightDistrict>,
+    },
+    TribeFounded(c6_core::TribeId),
+    Improvement {
+        plot: PlotId,
+        before: SightImprovement,
+        after: SightImprovement,
     },
     Terrain {
         plot: PlotId,

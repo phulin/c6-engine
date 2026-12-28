@@ -31,7 +31,7 @@ mod war_history;
 use crate::air::Base;
 use crate::{
     board::RememberedPlot,
-    delta::{Delta, DeltaLog},
+    delta::{Delta, DeltaLog, SightImprovement},
     entities::{BarbarianCamp, City, District, Phase, Player, Religion, TradeRoute, Victory},
     game::{GameState, WonderStatus},
 };
@@ -305,7 +305,7 @@ impl<'a> WorldMut<'a> {
         debug_assert_eq!(id, inserted);
         for p in territory {
             let before = self.state.board.sight_owners(p);
-            self.state.board.annex(p, owner);
+            self.state.board.annex(p, owner, self.deltas);
             self.deltas
                 .plot_sight(p, before, self.state.board.sight_owners(p));
             self.state.board.city_owner[p.index()] = id;
@@ -388,7 +388,7 @@ impl<'a> WorldMut<'a> {
         };
         let owner = city.owner;
         let before = self.state.board.sight_owners(plot);
-        self.state.board.annex(plot, owner);
+        self.state.board.annex(plot, owner, self.deltas);
         self.deltas
             .plot_sight(plot, before, self.state.board.sight_owners(plot));
         self.state.board.city_owner[plot.index()] = city_id;
@@ -545,7 +545,9 @@ impl<'a> WorldMut<'a> {
             if b.improvement_owner(p) == Some(old_owner) {
                 b.assign_improvement(p, new_owner);
             } else if b.improvement(p).is_some() {
+                let site = SightImprovement::read(b, p);
                 b.clear_improvement(p);
+                self.deltas.improvement_change(b, p, site);
             }
             let after = if rebuilding && p != plot {
                 [PlayerId::NONE; 2]
@@ -606,8 +608,10 @@ impl<'a> WorldMut<'a> {
                 self.deltas
                     .plot_sight(p, self.state.board.sight_owners(p), [PlayerId::NONE; 2]);
                 self.state.board.owner[p.index()] = PlayerId::NONE;
+                let site = SightImprovement::read(&self.state.board, p);
                 self.state.board.clear_improvement(p);
                 self.state.board.villages.remove(p.index());
+                self.deltas.improvement_change(&self.state.board, p, site);
                 self.state.board.city_owner[p.index()] = CityId::NONE;
                 let wonder = self.state.board.wonder[p.index()];
                 if wonder.is_some() {

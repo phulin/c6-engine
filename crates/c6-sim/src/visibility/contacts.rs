@@ -146,10 +146,15 @@ impl Batch {
         if self.arrival.is_none() {
             self.reconcile(w.state(), targets);
         }
-        self.finish_step(r, w);
+        self.finish_step(r, w, &[]);
     }
 
-    pub(super) fn finish_step(&mut self, r: &CompiledRules, w: &mut WorldMut<'_>) {
+    pub(super) fn finish_step(
+        &mut self,
+        r: &CompiledRules,
+        w: &mut WorldMut<'_>,
+        future: &[units::Change],
+    ) {
         let arrival = self.arrival.take();
         self.events.sort_by_key(|m| m.order);
         for event in self.events.drain(..) {
@@ -161,7 +166,7 @@ impl Batch {
             && let Some(p) = w.state().players().get(owner).filter(|p| p.alive)
         {
             let human = p.human_difficulty.is_some();
-            crate::world::barbarians::interaction::arrival(w, owner, plot);
+            crate::world::barbarians::interaction::arrival(w, owner, plot, future);
             for i in 0..w.state().players().slot_count() {
                 let viewer = PlayerId::from_index(i);
                 if viewer != owner

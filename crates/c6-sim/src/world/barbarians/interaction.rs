@@ -15,7 +15,12 @@ pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
 
 /// UnitMoved follows placement (including initial placement), independently
 /// of whether the barbarians gained sight of the arriving unit.
-pub(crate) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
+pub(crate) fn arrival(
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: PlotId,
+    future: &[crate::visibility::units::Change],
+) {
     let s = w.state();
     if s.clan_claim_counter().is_none()
         || s.players()
@@ -27,8 +32,7 @@ pub(crate) fn arrival(w: &mut WorldMut<'_>, owner: PlayerId, plot: PlotId) {
     let neighbors = s.board().geometry().neighbors_raw(plot);
     for p in neighbors {
         if p.is_some()
-            && w.state().board().has_camp(p)
-            && let Some(id) = tribe(w.state(), p)
+            && let Some(id) = crate::visibility::units::camp_at(w.state(), p, future)
         {
             w.edit_tribe(id, |t| t.add_incite_target(owner));
         }
