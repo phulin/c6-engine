@@ -135,6 +135,11 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     );
     let scout = s.units().get(t.scout).unwrap();
     assert_eq!((scout.kind, scout.plot), (ids.scout, PlotId::new(126)));
+    for u in [guard, scout] {
+        assert!(u.movement.is_zero());
+        assert!(!u.movement_start.is_zero());
+        assert_eq!(u.fortified_turns, 0);
+    }
     run(&mut s, 13);
     assert_eq!(s.units().len(), 2);
     assert_eq!(s.rng().gameplay, draws);
@@ -144,7 +149,9 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     } else {
         ids.warrior
     };
-    assert_eq!(s.units().get(UnitId::new(2)).unwrap().kind, kind);
+    let reinforcement = s.units().get(UnitId::new(2)).unwrap();
+    assert_eq!(reinforcement.kind, kind);
+    assert!(reinforcement.movement.is_zero());
     assert_eq!(s.rng().gameplay, draws);
     assert_eq!(s.units().len(), 3);
     assert_eq!(

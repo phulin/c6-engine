@@ -320,17 +320,23 @@ impl MinorSeat {
                 return Some(cmd);
             }
             self.activation.done.push(unit);
-            if u.plot == camp {
-                if let Some(order) = rest(v, u) {
-                    return Some(Command::Movement(order));
-                }
-                continue;
-            }
-            if let Some(cmd) = q
-                .ordered_route(unit, camp)
-                .and_then(|p| super::super::movement(v, u, p))
-            {
+            // ExecuteCampDefense with no victim calls ExecuteMoveToPlot
+            // with saveMoves=false, including when already on the camp.
+            let order = if u.plot == camp {
+                (u.standing_order != c6_state::StandingOrder::Fortify && v.can_fortify(unit))
+                    .then_some(Command::Movement(MovementOrder::FortifyUnit { unit }))
+            } else {
+                q.ordered_route(unit, camp)
+                    .and_then(|p| super::super::movement(v, u, p))
+            };
+            if let Some(cmd) = order {
+                self.activation.queue(PendingStep::FinishMoves {
+                    unit: PendingActor::for_unit(v, &self.operations, unit),
+                });
                 return Some(cmd);
+            }
+            if v.can_finish_moves(unit) {
+                return Some(Command::Movement(MovementOrder::FinishMoves { unit }));
             }
         }
         self.activation.progress = Progress::Combat(CampPass::Complete);

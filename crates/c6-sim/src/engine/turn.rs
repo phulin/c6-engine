@@ -876,6 +876,9 @@ impl Simulator {
 
     pub(super) fn continue_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
         let player_kind = self.state.players().get(actor).unwrap().kind;
+        // Unit readiness precedes the AI controller activation. Restoring
+        // new outpost recruits here would give them a second movement budget.
+        self.activate_units(actor, events);
         if player_kind == PlayerKind::Barbarian {
             crate::world::barbarians::activate(
                 &self.rules,
@@ -886,6 +889,7 @@ impl Simulator {
                 actor,
                 events,
             );
+            self.publish_unit_arrivals();
         }
 
         let human = self
@@ -895,7 +899,6 @@ impl Simulator {
             .unwrap()
             .human_difficulty
             .is_some();
-        self.activate_units(actor, events);
 
         if !self.state.trade_routes().is_empty() {
             economy::trade::settle_routes(

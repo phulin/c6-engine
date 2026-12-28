@@ -46,7 +46,9 @@ fn camp_order_survives_a_checkpoint_and_precedes_civilian_capture() {
     let mut ai = NpcDriver::new();
     for expected in [
         MovementOrder::FortifyUnit { unit: first },
+        MovementOrder::FinishMoves { unit: first },
         MovementOrder::FortifyUnit { unit: second },
+        MovementOrder::FinishMoves { unit: second },
         MovementOrder::MoveUnit {
             unit: field,
             to: plot(10),
@@ -55,6 +57,11 @@ fn camp_order_survives_a_checkpoint_and_precedes_civilian_capture() {
         let cmd = replay(&sim, &mut ai);
         assert_eq!(cmd, Command::Movement(expected));
         sim.execute(C, cmd).unwrap();
+    }
+    for id in [first, second] {
+        let guard = sim.state().units().get(id).unwrap();
+        assert_eq!(guard.fortified_turns, 1);
+        assert!(guard.movement.is_zero());
     }
 }
 

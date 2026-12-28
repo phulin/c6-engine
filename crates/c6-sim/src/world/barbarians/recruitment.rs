@@ -153,6 +153,9 @@ impl Activation<'_> {
                     &recruit,
                 )
             })?;
+        // AI Control::OnUnitCreated finishes moves for recruits created
+        // during their owner's active turn. Keep the full start allowance.
+        recruit.movement = c6_core::MovementPoints::ZERO;
         let id = self
             .state
             .world_mut(self.deltas)
