@@ -294,6 +294,23 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
     }
 }
 
+fn major_counts(sim: &Simulator) -> (usize, usize) {
+    let state = sim.state();
+    let spy = Some(sim.stock_ids().spy);
+    state
+        .players()
+        .iter()
+        .filter(|(_, p)| p.kind == PlayerKind::Major)
+        .fold((0, 0), |(units, cities), (_, p)| {
+            // Arena samples PlayerUnits::GetSize. The treasury scan visits
+            // every occupied slot, including delayed deaths until DoEndTurn.
+            (
+                units + p.disband_candidates(state, spy).count(),
+                cities + p.cities.len(),
+            )
+        })
+}
+
 #[derive(Default)]
 struct Report {
     major: usize,
@@ -395,14 +412,7 @@ impl Report {
                 self.npc += 1;
             }
             let boundary = c.boundaries[o.half];
-            let counts = sim
-                .state()
-                .players()
-                .iter()
-                .filter(|(_, p)| p.kind == PlayerKind::Major)
-                .fold((0, 0), |(u, b), (_, p)| {
-                    (u + p.units.len(), b + p.cities.len())
-                });
+            let counts = major_counts(&sim);
             if counts != c.counts[o.half] {
                 return Err(format!(
                     "half={} major units/cities native={:?} sim={counts:?}",
@@ -478,6 +488,61 @@ fn main() -> std::process::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capital_founders_count_until_the_round_sweep_but_cannot_act() {
+        let mut sim = duel();
+        let mut npc = NpcDriver::new();
+        let ids = sim.stock_ids();
+        let opening = [
+            (ids.pottery, ids.scout, (37, 16)),
+            (ids.animal_husbandry, ids.warrior, (9, 10)),
+        ];
+        assert_eq!(major_counts(&sim), (4, 0));
+        for (i, (tech, production, (x, y))) in opening.into_iter().enumerate() {
+            let actor = PlayerId::new(i as u32);
+            let p = sim.state().players().get(actor).unwrap();
+            let settler = p.units[0];
+            let unit = p.units[1];
+            let name = p.name.clone();
+            let destination = sim.state().board().geometry().plot_at(x, y).unwrap();
+            sim.execute(
+                actor,
+                Command::Progression(ProgressionOrder::ChooseTech { tech }),
+            )
+            .unwrap();
+            sim.execute(actor, Command::Unit(UnitOrder::FoundCity { settler, name }))
+                .unwrap();
+            let p = sim.state().players().get(actor).unwrap();
+            assert_eq!(p.units, [unit]);
+            assert!(sim.state().units().get(settler).is_none());
+            assert_eq!(major_counts(&sim), (4, i + 1));
+            let city = p.cities[0];
+            sim.execute(
+                actor,
+                Command::City(CityOrder::SetProduction {
+                    city,
+                    item: ProductionItem::Unit(production),
+                }),
+            )
+            .unwrap();
+            sim.execute(
+                actor,
+                Command::Movement(MovementOrder::MoveTo { unit, destination }),
+            )
+            .unwrap();
+            sim.execute(actor, Command::EndTurn).unwrap();
+            if i == 0 {
+                assert_eq!(major_counts(&sim), (4, 1));
+            }
+        }
+        while sim.state().active_player() != PlayerId::new(0) {
+            let decision = npc.decide(&sim);
+            sim.execute_decision(sim.state().active_player(), decision)
+                .unwrap();
+        }
+        assert_eq!(major_counts(&sim), (2, 2));
+    }
 
     #[test]
     fn hotseat_opens_at_native_checkpoint() {
