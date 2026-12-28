@@ -2,6 +2,7 @@
 """Stage the README Duel in a private Linux XP2 arena clone and capture its opening.
 
 Usage: python3 scripts/native/launch_duel.py --work ../c6-replay --all-dlc --tag first
+Add --trace-identities for identity_replay.py. This can be combined with --trace-opening.
 Use --prepare-only for admission without running the game. Reuse the same
 directory with a fresh tag for another capture. Keep the directory private,
 including the clone's captures/ store which backs links in artifacts/<tag>/.
@@ -122,7 +123,41 @@ def opening_trace(arena):
     return result
 
 
-def stage(work, siblings, all_dlc, trace_opening=False):
+def identity_readback(benchmark):
+    # Read the resolved configuration after LinuxPost under the startup lock.
+    # Keep the tested capture format, including nonparticipating hidden slots.
+    declarations = """    void *(*ctx_lookup)(void), *(*get_config)(void*), *(*get_slot)(void*,unsigned);
+    unsigned (*get_civ)(void*);
+    const char *(*get_civ_name)(void*,bool);
+    CORE(ctx_lookup,"_ZN8GameCore7Context7Globals10GetContextEv");
+    CORE(get_config,"_ZN8GameCore7Context8Instance16GetConfigurationEv");
+    CORE(get_slot,"_ZNK8GameCore13Configuration4Game8Instance22GetPlayerConfigurationEj");
+    CORE(get_civ,"_ZNK8GameCore13Configuration6Player8Instance21GetCivilizationTypeIDEv");
+    CORE(get_civ_name,"_ZNK8GameCore13Configuration6Player8Instance23GetCivilizationTypeNameEb");
+"""
+    readback = r"""
+        if(success){ lock(control); void *ctx=ctx_lookup();
+        void *configuration=ctx?get_config(ctx):NULL;
+        for(unsigned slot=0;configuration&&slot<64;++slot){
+            void *pc=get_slot(configuration,slot);
+            if(pc){
+                const char *name=get_civ_name(pc,false);
+                fprintf(stderr,"C6_DUEL_CIV %u %u %s\n",slot,get_civ(pc),name?name:"none");
+            }
+        }
+unlock(control); } """
+    hook = "def native_startup_overlay(text):\n"
+    if benchmark.count(hook) != 1:
+        raise ValueError("unexpected arena startup hook")
+    shutdown = '    CORE(shutdown,"_ZN8GameCore7Exports7Context12ShutdownGameEv");'
+    output = 'FILE *out=success?fopen(path,"wx"):NULL;'
+    for anchor, replacement in ((shutdown, shutdown + "\n" + declarations),
+                                (output, readback + output)):
+        hook += f"    text = replace_once(text, {anchor!r}, {replacement!r})\n"
+    return benchmark.replace("def native_startup_overlay(text):\n", hook)
+
+
+def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False):
     arena = work
     reuse = arena.exists()
     if reuse:
@@ -163,6 +198,8 @@ def stage(work, siblings, all_dlc, trace_opening=False):
     content = private / 'native/linux/new_game_content.c'
     content.write_text(select_content(content.read_text(), """ + repr(ids) + """))
 """)
+    if trace_identities:
+        benchmark = identity_readback(benchmark)
     files = {helper: source, runner: benchmark}
     if trace_opening:
         files.update(opening_trace(arena))
@@ -194,6 +231,8 @@ def main():
     parser.add_argument("--trace-rng", action="store_true")
     parser.add_argument("--trace-opening", action="store_true",
                         help="trace synchronous RNG from native preparation through play in a fresh clone")
+    parser.add_argument("--trace-identities", action="store_true",
+                        help="record resolved civilization names after LinuxPost in a fresh clone")
     args = parser.parse_args()
     if args.trace_opening:
         args.trace_rng = True
@@ -202,7 +241,8 @@ def main():
     siblings = Path(__file__).resolve().parents[3]
     if args.work.is_symlink() or args.work.resolve().parent != siblings:
         parser.error("choose a new sibling directory beside c6-native-arena for native host discovery")
-    arena = stage(args.work.resolve(), siblings, args.all_dlc, args.trace_opening)
+    arena = stage(args.work.resolve(), siblings, args.all_dlc, args.trace_opening,
+                  args.trace_identities)
     tools = arena / "target/build-tools"
     local = siblings / "c6-native-arena/target/build-tools"
     if args.build_cache == "ccache" and not tools.exists() and local.is_dir():

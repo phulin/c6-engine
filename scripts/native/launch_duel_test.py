@@ -1,9 +1,14 @@
 """Local checks using the pinned Linux fixture, without launching the game."""
 import ast
+import json
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from identity_replay import compare, participants
+from map_replay import OPTIONS
 
 from launch_duel import duel_overlay, packages, select_content, stage
 
@@ -71,10 +76,53 @@ class DuelTest(unittest.TestCase):
         self.assertEqual(trace.replace("||!state_of(object).sync", ""), original)
         subprocess.run(["cc", "-fsyntax-only", "native/rng_trace.c"], cwd=arena, check=True)
 
+    def test_identity_capture_is_opt_in(self):
+        arena = stage(self.arena.with_name("identities"), SIBLINGS, True,
+                      trace_opening=True, trace_identities=True)
+        source = (arena / "tools/benchmark.py").read_text()
+        self.assertEqual(source.count("C6_DUEL_CIV"), 1)
+        self.assertNotIn("C6_DUEL_CIV", (self.arena / "tools/benchmark.py").read_text())
+        compile(source, "benchmark.py", "exec")
+        with self.assertRaisesRegex(ValueError, "configuration changed"):
+            stage(arena, SIBLINGS, True, trace_opening=True)
+
     def test_reuse_checks_selection(self):
         self.assertEqual(stage(self.arena, SIBLINGS, True), self.arena)
         with self.assertRaisesRegex(ValueError, "configuration changed"):
             stage(self.arena, SIBLINGS, False)
+
+
+class IdentityTest(unittest.TestCase):
+    def setUp(self):
+        scenario = dict(map_script="Pangaea.lua", map_size="MAPSIZE_DUEL", ruleset="RULESET_EXPANSION_2",
+                        speed="GAMESPEED_STANDARD", handicap="DIFFICULTY_PRINCE", era="ERA_ANCIENT",
+                        start_turn=0, sync_seed=1, map_seed=1, city_states=2,
+                        slots=[dict(owner=0, team=0, leader="LEADER_TRAJAN"),
+                               dict(owner=1, team=1, leader="LEADER_QIN")],
+                        map_parameters=dict.fromkeys(OPTIONS, 2))
+        self.runtime = {"configuration": {"new_game_fixture": {"scenario": scenario}},
+                        "stderr": "\n".join(f"C6_DUEL_CIV {i} 0 CIVILIZATION_{name}"
+                                            for i, name in enumerate(
+                                                ["ROME", "CHINA", "AYUTTHAYA", "ZANZIBAR", "PALENQUE"]))}
+
+    @patch("identity_replay.subprocess.check_output")
+    def test_default_draw_and_seat_order(self, run):
+        run.return_value = json.dumps({"city_states": ["Ayutthaya", "Zanzibar"]})
+        self.assertTrue(compare(self.runtime))
+        self.assertEqual(json.loads(run.call_args.kwargs["input"])["seats"], [])
+        run.return_value = json.dumps({"city_states": ["Zanzibar", "Ayutthaya"]})
+        self.assertFalse(compare(self.runtime))
+        run.return_value = json.dumps({"city_states": ["Ayutthaya", "Zanzibar"]})
+        self.runtime["stderr"] = self.runtime["stderr"].replace("ROME", "AMERICA")
+        self.assertFalse(compare(self.runtime))
+
+    def test_incomplete_or_duplicate(self):
+        self.runtime["stderr"] += "\nC6_DUEL_CIV 3 0 CIVILIZATION_ZANZIBAR"
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            participants(self.runtime)
+        self.runtime["stderr"] = ""
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            participants(self.runtime)
 
 
 if __name__ == "__main__":
