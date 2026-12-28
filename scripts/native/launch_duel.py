@@ -161,16 +161,17 @@ def order_trace(source, opening):
     """Log bounded submissions after the arena's existing success checks.
 
     C6_DUEL_ORDER seq half owner kind name actor ox oy x y actual_x actual_y
+    Policy orders use actor for the zero-based native slot.
     Coordinates are native, with -1 for absent fields. A move's physical
     endpoint may differ from the target. With opening tracing, C6_DUEL_RNG
     gives [before, after) row offsets per sequence. C6_DUEL_BOUNDARY gives
     the offset after controller updates for the indicated half.
     """
     logger = ("""extern unsigned duel_rng_count(void);
-""" if opening else """static unsigned duel_rng_count(void) { return 0; }
+""" if opening else """unsigned duel_rng_count(void) { return 0; }
 """) + r"""
 static unsigned duel_seq, duel_half;
-static void duel_order(unsigned before, int owner, const char *kind, const char *name,
+void duel_order(unsigned before, int owner, const char *kind, const char *name,
                        long long actor, int ox, int oy, int x, int y, int ax, int ay) {
     if(owner != 0 && owner != 1) return;
     fprintf(stderr,"C6_DUEL_ORDER %u %u %d %s %s %lld %d %d %d %d %d %d\n",
@@ -218,6 +219,27 @@ static void duel_order(unsigned before, int owner, const char *kind, const char 
             raise ValueError(f"unexpected arena decision hook for {anchor}")
         source = source.replace(anchor, before if after is None else before + anchor + after)
     return source
+
+
+def government_order_trace(source):
+    """Log executed commands only, including choices made during finish()."""
+    declarations = """extern unsigned duel_rng_count(void);
+extern void duel_order(unsigned, int, const char *, const char *, long long,
+                       int, int, int, int, int, int);
+"""
+    for command, check, kind, slot in (
+        ("command(owner,1,g,-1);", "if(gp.current(culture)!=g)return 298;",
+         "government", "-1"),
+        ("command(owner,0,q,slots[s]);", "if(gp.policy(culture,slots[s])!=q){free(a);return 298;}",
+         "policy", "slots[s]"),
+    ):
+        anchor = command + check
+        if source.count(anchor) != 1:
+            raise ValueError(f"unexpected {kind} command hook")
+        source = source.replace(anchor, "unsigned duel_before=duel_rng_count();" + anchor
+                                + f'duel_order(duel_before,owner,"{kind}",options[selected].name,'
+                                + f'{slot},-1,-1,-1,-1,-1,-1);')
+    return declarations + source
 
 
 def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False,
@@ -275,6 +297,9 @@ def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False,
             files[name] = subprocess.check_output(["git", "show", f"{ARENA}:{name}"],
                                                   cwd=arena, text=True)
         files[name] = order_trace(files[name], trace_opening)
+        name = "native/government_policy.c"
+        files[name] = government_order_trace(subprocess.check_output(
+            ["git", "show", f"{ARENA}:{name}"], cwd=arena, text=True))
     if not reuse:
         for name, data in files.items():
             (arena / name).write_text(data)

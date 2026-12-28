@@ -1,12 +1,15 @@
 //! Replay the bounded native Duel using recorded major orders and live NPCs.
 use c6_ai::NpcDriver;
-use c6_core::{BuildingKind, CivicKind, PlayerId, PlotId, TechKind, UnitId, UnitKind};
-use c6_rules::{Difficulty, Leader};
+use c6_core::{
+    BuildingKind, CivicKind, GovernmentKind, PlayerId, PlotId, PolicyKind, TechKind, UnitId,
+    UnitKind,
+};
+use c6_rules::{Difficulty, Leader, PolicySlotKind};
 use c6_sim::{
     CityOrder, Command, MatchConfig, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator,
     StockSetup, UnitOrder,
 };
-use c6_state::{PlayerKind, ProductionItem};
+use c6_state::{PlayerKind, PolicyPlacement, PolicyPosition, ProductionItem};
 use c6_view::PlayerView;
 
 fn duel() -> Simulator {
@@ -188,6 +191,54 @@ fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String
         "civic" => Ok(Command::Progression(ProgressionOrder::ChooseCivic {
             civic: CivicKind::new(named(r.civics.iter().map(|d| &d.key), "CIVIC_", &o.name)?),
         })),
+        "government" if o.actor == -1 => {
+            Ok(Command::Progression(ProgressionOrder::SetGovernment {
+                government: GovernmentKind::new(named(
+                    r.governments.iter().map(|d| &d.key),
+                    "GOVERNMENT_",
+                    &o.name,
+                )?),
+            }))
+        }
+        "policy" => {
+            let view = PlayerView::from_simulator(sim, p.id).ok_or_else(unsupported)?;
+            // Culture::BuildSlots appends government rows in definition order.
+            // Modified slots are appended or removed separately, so counts alone
+            // cannot identify their native order.
+            if p.government.is_none() {
+                return Err(unsupported());
+            }
+            let gov = r.government(p.government);
+            let counts = [
+                gov.military_slots,
+                gov.economic_slots,
+                gov.diplomatic_slots,
+                gov.wildcard_slots,
+            ];
+            if view.policy_slots() != counts {
+                return Err(unsupported());
+            }
+            use PolicySlotKind::{Diplomatic, Economic, Military, Wildcard};
+            let position = [Military, Economic, Diplomatic, Wildcard]
+                .into_iter()
+                .zip(counts)
+                .flat_map(|(slot, n)| (0..n).map(move |index| PolicyPosition { slot, index }))
+                .nth(o.actor.try_into().map_err(|_| unsupported())?)
+                .ok_or_else(unsupported)?;
+            let policy = PolicyKind::new(named(
+                r.policies.iter().map(|d| &d.key),
+                "POLICY_",
+                &o.name,
+            )?);
+            let mut placements = view.policy_placements();
+            if placements.iter().any(|card| card.position == position) {
+                return Err(unsupported());
+            }
+            placements.push(PolicyPlacement { position, policy });
+            Ok(Command::Progression(ProgressionOrder::SetPolicySlots {
+                placements,
+            }))
+        }
         "end_turn" if o.name == "end_turn" => Ok(Command::EndTurn),
         _ => Err(unsupported()),
     }
@@ -386,6 +437,60 @@ mod tests {
         assert!(command(&sim, &units, &order).is_err());
         order.actor = 131073;
         assert!(command(&sim, &units, &order).is_err());
+    }
+
+    #[test]
+    fn chiefdom_orders_use_native_slot_indices_and_preserve_validation() {
+        let mut sim = duel();
+        let ids = sim.stock_ids();
+        let units = Roster::default();
+        let mut o = Order {
+            half: 0,
+            owner: 0,
+            kind: "government".into(),
+            name: "GOVERNMENT_CHIEFDOM".into(),
+            actor: -1,
+            origin: [-1, -1],
+            target: [-1, -1],
+            actual: [-1, -1],
+            before: 919,
+            after: 919,
+        };
+        assert_eq!(
+            command(&sim, &units, &o),
+            Ok(Command::Progression(ProgressionOrder::SetGovernment {
+                government: ids.chiefdom
+            }))
+        );
+        o.kind = "policy".into();
+        for (actor, name, slot, policy) in [
+            (
+                0,
+                "POLICY_DISCIPLINE",
+                PolicySlotKind::Military,
+                ids.discipline,
+            ),
+            (1, "POLICY_GOD_KING", PolicySlotKind::Economic, ids.god_king),
+        ] {
+            o.actor = actor;
+            o.name = name.into();
+            let cmd = command(&sim, &units, &o).unwrap();
+            assert_eq!(
+                cmd,
+                Command::Progression(ProgressionOrder::SetPolicySlots {
+                    placements: vec![PolicyPlacement {
+                        position: PolicyPosition { slot, index: 0 },
+                        policy
+                    }]
+                })
+            );
+            // The opening player has yet to complete Code of Laws.
+            assert!(sim.execute(PlayerId::new(0), cmd).is_err());
+        }
+        for invalid in [-1, 2] {
+            o.actor = invalid;
+            assert!(command(&sim, &units, &o).is_err());
+        }
     }
 
     #[test]
