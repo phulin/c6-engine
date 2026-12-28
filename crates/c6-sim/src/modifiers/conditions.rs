@@ -121,6 +121,31 @@ pub fn predicate_matches(
                 })
             }),
         Predicate::Not(p) => !predicate_matches(rules, state, ctx, p),
+        Predicate::HasNationalPark => ctx
+            .city
+            .is_some_and(|city| crate::progression::parks::has_tourism(rules, state, city)),
+        Predicate::AdjacentFeature(_)
+        | Predicate::AdjacentTerrain(_)
+        | Predicate::AdjacentNaturalWonder
+        | Predicate::AdjacentOwnedWonder => ctx.plot.is_some_and(|plot| {
+            let b = state.board();
+            b.geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .any(|n| match pred {
+                    Predicate::AdjacentFeature(f) => b.feature(n) == *f,
+                    Predicate::AdjacentTerrain(t) => b.terrain(n) == *t,
+                    Predicate::AdjacentNaturalWonder => b.natural_wonder(n).is_some(),
+                    Predicate::AdjacentOwnedWonder => {
+                        b.owner(plot) == b.owner(n)
+                            && state
+                                .completed_wonder_at(n)
+                                .is_some_and(|k| !b.wonder_pillaged(k))
+                    }
+                    _ => unreachable!(),
+                })
+        }),
         Predicate::AppealAtLeast(n) => ctx
             .plot
             .is_some_and(|p| crate::progression::parks::appeal(rules, state, p) >= *n),

@@ -103,6 +103,7 @@ pub enum Leader {
     Hammurabi,
     Joao,
     Ambiorix,
+    BullMoose,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,7 +156,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -204,6 +205,7 @@ impl Leader {
         Self::Hammurabi,
         Self::Joao,
         Self::Ambiorix,
+        Self::BullMoose,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -233,6 +235,14 @@ impl Leader {
                 StartBias::None,
                 &[
                     Unlock::Unit(unit("american_rough_rider"), Some(unit("cuirassier"))),
+                    Unlock::Unit(unit("american_p51"), Some(unit("fighter"))),
+                    Unlock::Building(building("film_studio"), Some(building("broadcast_center"))),
+                ],
+            ),
+            Self::BullMoose => (
+                Civilization::America,
+                StartBias::None,
+                &[
                     Unlock::Unit(unit("american_p51"), Some(unit("fighter"))),
                     Unlock::Building(building("film_studio"), Some(building("broadcast_center"))),
                 ],

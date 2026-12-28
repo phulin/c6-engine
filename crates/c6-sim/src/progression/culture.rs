@@ -83,14 +83,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         let plot = park.plots[3];
         let host = park.city;
         if s.cities().get(host).is_some_and(|c| c.owner == actor) {
-            let mut value = park
-                .plots
-                .iter()
-                .map(|&p| super::parks::appeal(r, s, p))
-                .sum::<i32>();
-            if value > 0 {
-                value *= (100 + bonus(r, s, park.founder, Channel::ParkTourismPercent)) / 100;
-            }
+            let value = super::parks::tourism(r, s, park, super::parks::appeal);
             add(&mut by_city, host, value);
             if record {
                 parks.push((plot, value));

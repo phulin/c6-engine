@@ -160,4 +160,9 @@ pub enum Predicate {
     ProducingDistrictType(DistrictKind),
     ReplacingImprovement(c6_core::ImprovementKind),
     CombatInFriendlyTerritory,
+    HasNationalPark,
+    AdjacentFeature(Feature),
+    AdjacentTerrain(Terrain),
+    AdjacentNaturalWonder,
+    AdjacentOwnedWonder,
 }

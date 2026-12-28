@@ -25,6 +25,61 @@ pub(crate) fn forestry(state: &GameState, plot: PlotId) -> bool {
 }
 
 pub fn appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
+    let base = base_appeal(rules, state, plot);
+    let b = state.board();
+    if state.parks().is_empty() || (b.terrain(plot).is_water() && b.natural_wonder(plot).is_none())
+    {
+        return base;
+    }
+    let Some(city) = b.city_owner(plot).and_then(|id| state.cities().get(id)) else {
+        return base;
+    };
+    base + crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::City,
+        c6_rules::Channel::Appeal,
+        &crate::modifiers::EvalContext::for_city(city.owner, city.id),
+    )
+}
+
+// CityHasNationalPark tests positive park tourism. Evaluate before adding
+// this city's conditional Appeal so the requirement cannot grant itself.
+pub(crate) fn has_tourism(rules: &CompiledRules, state: &GameState, city: CityId) -> bool {
+    state
+        .parks()
+        .iter()
+        .filter(|park| park.city == city)
+        .map(|park| tourism(rules, state, park, base_appeal))
+        .sum::<i32>()
+        > 0
+}
+
+pub(super) fn tourism(
+    rules: &CompiledRules,
+    state: &GameState,
+    park: &Park,
+    score: fn(&CompiledRules, &GameState, PlotId) -> i32,
+) -> i32 {
+    let value = park
+        .plots
+        .iter()
+        .map(|&p| score(rules, state, p))
+        .sum::<i32>();
+    if value <= 0 {
+        return value;
+    }
+    let bonus = crate::modifiers::sum_i32(
+        rules,
+        state,
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::ParkTourismPercent,
+        &crate::modifiers::EvalContext::for_player(park.founder),
+    );
+    value * ((100 + bonus) / 100)
+}
+
+fn base_appeal(rules: &CompiledRules, state: &GameState, plot: PlotId) -> i32 {
     let b = state.board();
     let mut extra = b
         .city_owner(plot)
@@ -256,3 +311,6 @@ pub(crate) fn settle(world: &mut WorldMut<'_>, owner: PlayerId) {
         }
     }
 }
+
+#[cfg(test)]
+mod bull_moose;

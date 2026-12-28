@@ -545,7 +545,24 @@ pub(crate) fn populate(
             PerTerritoryTerrain(T::Mountain, food),
         )],
         Leader::QinShiHuang => vec![player(BuilderCharges, 1), player(WonderChargePercent, 15)],
-        Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5)],
+        Leader::TeddyRoosevelt => vec![combat(HomeContinent, 5), city(Appeal, HasNationalPark, 1)],
+        Leader::BullMoose => vec![
+            city(Appeal, HasNationalPark, 1),
+            plot(
+                All(vec![
+                    AppealAtLeast(4),
+                    Any(vec![AdjacentFeature(F::Woods), AdjacentOwnedWonder]),
+                ]),
+                Y::whole(0, 0, 0, 0, 2, 0),
+            ),
+            plot(
+                All(vec![
+                    AppealAtLeast(4),
+                    Any(vec![AdjacentNaturalWonder, AdjacentTerrain(T::Mountain)]),
+                ]),
+                Y::whole(0, 0, 0, 2, 0, 0),
+            ),
+        ],
         Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
         Leader::Cleopatra => vec![
             player(AllianceTradePoints, 1),
