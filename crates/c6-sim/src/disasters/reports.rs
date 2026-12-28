@@ -67,6 +67,52 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
     cities
 }
 
+/// A flood's summary is anchored on the first bank, but discovery
+/// of any floodplain on this river is enough to receive it.
+pub(super) fn flood(
+    s: &GameState,
+    events: &mut Vec<GameEvent>,
+    event: Occurrence,
+    banks: &[PlotId],
+    prevention: Option<PlotId>,
+) {
+    for (recipient, player) in s.players().iter() {
+        if player.alive
+            && player.kind == PlayerKind::Major
+            && banks.iter().any(|p| player.discovered.contains(p.index()))
+        {
+            events.push(GameEvent::FloodNotice {
+                recipient,
+                event,
+                prevention,
+            });
+        }
+    }
+}
+
+/// XP2 reports only the first avoided bank and checks that plot alone.
+pub(super) fn avoidance(
+    s: &GameState,
+    events: &mut Vec<GameEvent>,
+    plot: PlotId,
+    owner: PlayerId,
+    severity: c6_rules::disasters::Severity,
+) {
+    for (recipient, player) in s.players().iter() {
+        if player.alive
+            && player.kind == PlayerKind::Major
+            && player.discovered.contains(plot.index())
+        {
+            events.push(GameEvent::FloodAvoided {
+                recipient,
+                plot,
+                owner,
+                severity,
+            });
+        }
+    }
+}
+
 /// A compiled one-off notification. The anchor needs to have been
 /// revealed, even when a different tile contributed all the casualties.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

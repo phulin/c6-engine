@@ -224,7 +224,7 @@ fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<
     let mut ticket = roll(w, total);
     for choice in choices {
         if ticket < choice.weight {
-            let result = apply(r, w, choice);
+            let result = resolve_at(r, w, choice.event, choice.site, events);
             events.push(GameEvent::Disaster(result));
             return;
         }
@@ -279,11 +279,12 @@ fn protector(r: &CompiledRules, s: &GameState, plots: &[PlotId]) -> Option<PlotI
         .or_else(|| {
             plots.iter().copied().find(|&p| {
                 b.wonder(p)
-                    .is_some_and(|k| r.wonders[k.index()].prevents_floods)
+                    .is_some_and(|k| r.wonders[k.index()].prevents_floods && !b.wonder_pillaged(k))
             })
         })
 }
 
+#[cfg(test)]
 fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurrence {
     apply_at(r, w, choice.event, choice.site)
 }
@@ -325,11 +326,22 @@ pub(super) fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, us
     (plots, split)
 }
 
+#[cfg(test)]
 pub(crate) fn apply_at(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     event: Event,
     site: usize,
+) -> Occurrence {
+    resolve_at(r, w, event, site, &mut Vec::new())
+}
+
+pub(crate) fn resolve_at(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    event: Event,
+    site: usize,
+    events: &mut Vec<GameEvent>,
 ) -> Occurrence {
     let s = w.state();
     let sites = &s.climate().disasters;
@@ -375,7 +387,26 @@ pub(crate) fn apply_at(
             }
         }
         if river.is_some() {
-            damage::resolve(r, w, event, &targets, &mut record, &mut impact);
+            // Avoidance suppresses every damage draw on these banks, but
+            // never removes a plot from the subsequent fertility pass.
+            let mut exposed = Vec::with_capacity(targets.len());
+            let mut notified = false;
+            for &bank in &targets {
+                let s = w.state();
+                if let Some(owner) = s.board().owner(bank).and_then(|id| s.players().get(id))
+                    && owner.alive
+                    && owner.kind == c6_state::PlayerKind::Major
+                    && r.leader(owner.leader).is_some_and(|l| l.avoids_floods)
+                {
+                    if !notified {
+                        super::reports::avoidance(s, events, bank, owner.id, event.severity);
+                        notified = true;
+                    }
+                } else {
+                    exposed.push(bank);
+                }
+            }
+            damage::resolve(r, w, event, &exposed, &mut record, &mut impact);
         } else {
             for ring in [&targets[..split], &targets[split..]] {
                 if !ring.is_empty() {
@@ -393,6 +424,9 @@ pub(crate) fn apply_at(
         (eruption_yields(w, event, &targets[..split])
             + eruption_yields(w, event, &targets[split..])) as i32
     };
+    if river.is_some() {
+        super::reports::flood(w.state(), events, record, &targets, prevention);
+    }
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
         crate::progression::ages::record_with_rules(
             r,

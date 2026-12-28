@@ -166,6 +166,17 @@ impl From<CombatError> for CommandError {
 pub enum GameEvent {
     Disaster(c6_state::disasters::Occurrence),
     DisasterNotice(crate::DisasterNotice),
+    FloodNotice {
+        recipient: PlayerId,
+        event: c6_state::disasters::Occurrence,
+        prevention: Option<PlotId>,
+    },
+    FloodAvoided {
+        recipient: PlayerId,
+        plot: PlotId,
+        owner: PlayerId,
+        severity: c6_rules::disasters::Severity,
+    },
     /// Ordered steps during one turn, including returns to earlier centers.
     StormMoved {
         storm: usize,

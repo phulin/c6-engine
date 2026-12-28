@@ -86,16 +86,6 @@ pub(super) fn resolve(
             continue;
         }
         for &p in targets {
-            let s = w.state();
-            if event.source == Source::River
-                && s.board()
-                    .owner(p)
-                    .and_then(|id| s.players().get(id))
-                    .and_then(|p| r.leader(p.leader))
-                    .is_some_and(|l| l.avoids_floods)
-            {
-                continue;
-            }
             if w.gameplay_rng().below(100) < chance {
                 apply(r, w, p, kind, event.damage, record, impact);
             }

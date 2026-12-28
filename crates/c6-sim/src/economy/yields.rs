@@ -105,8 +105,9 @@ fn tile<const NATURAL: bool>(
     // Great Bath counts all historical floods of the plot's river, including
     // events before construction and floods mitigated by a Dam.
     if !NATURAL
-        && b.feature(plot) == c6_rules::Feature::Floodplains
-        && let Some(floodplain) = b.floodplain(plot)
+        // GetRiverInstanceForFloodplain uses the first registered
+        // river at a confluence, independent of the current feature.
+        && let Some(floodplain) = b.floodplain_rivers(plot).iter().min_by_key(|f| f.river)
         && let Some(river) = disasters.river(floodplain.river)
         && let Some(city) = b.city_owner(plot)
         && rules

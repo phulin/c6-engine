@@ -475,3 +475,6 @@ fn gotm_228_historical_drought_locations() {
     }
     assert_eq!(w.state().climate().disasters.locations.len(), 12);
 }
+
+#[path = "climate/rivers.rs"]
+mod rivers;
