@@ -8,7 +8,7 @@ use crate::{
     runtime::SimRuntime,
 };
 use c6_core::{BitMask64, CityId, PlayerId, PlotId, ResourceKind, Yields};
-use c6_rules::{CompiledRules, StockIds};
+use c6_rules::{CompiledRules, GreatPersonClass, StockIds};
 use c6_state::{
     Delta, DeltaLog, GameState, PlayerKind, ProductionItem, ProductionOrder, disasters::Reactor,
 };
@@ -118,6 +118,8 @@ pub struct CityActivation {
 /// Balances retain 1/6400 units. The tax bill is in display hundredths.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct OpeningSettlement {
+    /// Raw contribution of the preceding Great Person earnings at payment.
+    pub unused_faith_q8: i64,
     /// Local contributions to the lifetime tourism ledger during DoCulture.
     /// Separate additions on one plot round independently. Does not include
     /// international influence or the subsequent era change.
@@ -134,6 +136,60 @@ pub struct OpeningSettlement {
     pub active_policies: Vec<c6_core::PolicyKind>,
 }
 
+/// Great Person balances retain 1/6400 units, including project awards.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct PersonAccount {
+    /// Accumulated points, excluding free recruitment credit.
+    pub balance_precise: i64,
+    /// This activation's earnings, independent of the accumulated balance.
+    pub earned_precise: i64,
+    /// Only an existing public offer below the recruitment threshold can
+    /// be priced without predicting who wins a claim.
+    pub patronage: Option<Patronage>,
+}
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct Patronage {
+    pub person: c6_rules::great_people::IndividualId,
+    /// Whole currency, as in the live Great People panel.
+    pub gold: i32,
+    pub faith: i32,
+    pub affordable_gold: bool,
+    pub affordable_faith: bool,
+}
+
+fn person_accounts(
+    r: &CompiledRules,
+    state: &GameState,
+    p: &c6_state::Player,
+) -> [PersonAccount; GreatPersonClass::COUNT] {
+    use c6_state::income::CENT;
+    let mut accounts = GreatPersonClass::ALL.map(|class| {
+        let i = class as usize;
+        PersonAccount {
+            balance_precise: i64::from(p.gp_points[i]) * CENT
+                + i64::from(p.gp_fractions.balance[i]),
+            earned_precise: i64::from(p.gp_earned[i]) * CENT + i64::from(p.gp_fractions.earned[i]),
+            patronage: None,
+        }
+    });
+    for choice in progression::great_people::choices(r, state, p.id) {
+        if !choice.can_recruit
+            && let (Some(gold), Some(faith)) = (choice.gold_cost, choice.faith_cost)
+            && let Some(def) = choice.person.definition()
+        {
+            accounts[def.class as usize].patronage = Some(Patronage {
+                person: choice.person,
+                gold,
+                faith,
+                affordable_gold: p.gold >= i64::from(gold) * 100,
+                affordable_faith: p.faith >= i64::from(faith) * 100,
+            });
+        }
+    }
+    accounts
+}
+
 /// One activation at today's turn date. Stock is capped before
 /// collection and unit maintenance precedes production. All city queues,
 /// population and assignments advance in order. An explicit power order
@@ -146,6 +202,11 @@ pub struct OpeningSettlement {
 /// resource types and random rewards make the forecast unavailable.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct PowerForecast {
+    /// Owner accounts at dispatch, before any claims or replacement draws.
+    /// Indexed by GreatPersonClass, including exhausted classes.
+    pub great_people: [PersonAccount; GreatPersonClass::COUNT],
+    /// Raw Faith contribution from these earnings at the closing rate.
+    pub closing_unused_faith_q8: i64,
     pub opening: OpeningSettlement,
     /// Light-years credited before city production, with the selected queue active.
     pub opening_expedition_speed: u16,
@@ -342,6 +403,7 @@ fn project(
     );
     let p = w.state().players().get(actor)?;
     let mut opening = OpeningSettlement {
+        unused_faith_q8: statement.unused_faith_q8,
         tourism_credits: statement.tourism.locations,
         international_tourism: statement.tourism.international,
         tax: statement.tax,
@@ -371,7 +433,12 @@ fn project(
         }
     }
     progression::religion::project_pressure(r, &mut w, actor)?;
-    progression::great_people::record_earnings(r, &mut w, actor)?;
+    progression::great_people::accrue(
+        r,
+        &mut w,
+        actor,
+        progression::great_people::Settlement::Forecast,
+    );
     crate::diplomacy::weariness::settle(&mut w, actor);
     // Espionage runs after treasury and before city production. A lost post
     // diverts even a future arrival immediately. Never check the actual
@@ -496,6 +563,8 @@ fn project(
     };
     Some((
         PowerForecast {
+            great_people: person_accounts(r, s, p),
+            closing_unused_faith_q8: budget.unused_faith_q8,
             opening,
             opening_expedition_speed,
             expedition_speed: progression::space::speed(r, s, actor),

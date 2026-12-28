@@ -59,6 +59,7 @@ pub(crate) enum Scope {
 }
 
 pub(crate) struct Statement {
+    pub unused_faith_q8: i64,
     pub gross: economy::IncomeQ8,
     pub tourism: progression::culture::Forecast,
     pub tax: economy::treasury::GoldBudget,
@@ -150,6 +151,7 @@ pub(crate) fn opening_income(
         opening.total.faith * c6_state::income::TICK,
     ));
     Statement {
+        unused_faith_q8: opening.unused_faith_q8,
         tourism,
         gross: economy::IncomeQ8 {
             science,

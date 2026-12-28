@@ -104,6 +104,9 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
     w.add_envoys(actor, minor, 3);
     gp::initialize(r, &mut w);
     w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    // Back out exactly one regular deposit from the saved balance.
+    // This controls the prior stock, irrespective of earlier projects.
+    w.change_person_points_precise(actor, Prophet, (185_686 - 30 * 256) * 25);
     let mut p = w.player_mut(actor).unwrap();
     p.gp_earned_mut()[Prophet as usize] = 4000;
     let mut fractions = p.gp_fractions;
@@ -123,12 +126,32 @@ fn gotm_218_payment_keeps_old_earnings_but_forecast_refreshes_next_faith_rate() 
         gp::unused_faith_q8(r, w.state(), w.state().players().get(actor).unwrap()),
         40 * 256 + 1
     );
+    assert_eq!(prior.opening.unused_faith_q8, 40 * 256 + 1);
+    assert_eq!(prior.closing_unused_faith_q8, 30 * 256);
+    let prophet = prior.great_people[Prophet as usize];
+    assert_eq!(prophet.balance_precise, 185_686 * 25);
+    assert_eq!(prophet.earned_precise, 30 * 6400);
+    assert_eq!(prophet.patronage, None);
     gp::settle_great_people(r, i, &mut w, actor);
+    let live = w.state().players().get(actor).unwrap();
+    assert_eq!(
+        i64::from(live.gp_points[Prophet as usize]) * 64
+            + i64::from(live.gp_fractions.balance[Prophet as usize]),
+        prophet.balance_precise
+    );
     assert_eq!(
         gp::unused_faith_q8(r, w.state(), w.state().players().get(actor).unwrap()),
         30 * 256
     );
     let current = predict(w.state());
+    assert_eq!(
+        current.opening.unused_faith_q8,
+        prior.closing_unused_faith_q8
+    );
+    assert_eq!(
+        current.great_people[Prophet as usize].balance_precise,
+        prophet.balance_precise + 30 * 6400
+    );
     assert_eq!(
         prior.opening_income_q8.faith - current.opening_income_q8.faith,
         10 * 256 + 1
@@ -285,4 +308,119 @@ fn gotm_218_returning_spy_changes_the_closing_bill_only() {
         home
     );
     assert_eq!(predict(w.state()).unwrap().opening.tax.units, 400);
+}
+
+// The saved Scientist balance and current offer determine the quote.
+// The project and its preceding balance are controlled timing inputs.
+#[test]
+fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing() {
+    use c6_rules::GreatPersonClass::Scientist;
+    use c6_state::{ProductionItem, ProductionOrder, great_people::Offer};
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut state = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(actor);
+    w.set_turn(147);
+    let city = lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(3464),
+        String::new(),
+    );
+    let plot = PlotId::new(3632);
+    w.claim_plot_for_city(city, plot);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.campus,
+            plot,
+        },
+    );
+    w.add_city_building(city, i.library);
+    let person = c6_rules::great_people::individuals()
+        .find(|(_, d)| d.key == "dmitri_mendeleev")
+        .unwrap()
+        .0;
+    w.edit_great_people(|g| {
+        g.initialized = true;
+        g.current[Scientist as usize] = Some(Offer {
+            person,
+            cost: 545,
+            claimant: None,
+            passed: Default::default(),
+        });
+    });
+    w.player_mut(actor).unwrap().set_faith_precise(996_093 * 25);
+    let item = ProductionItem::Project(
+        r.projects
+            .iter()
+            .find(|p| p.key == "campus_research_grants")
+            .unwrap()
+            .kind,
+    );
+    let cost = economy::city_production_cost_hundredths(
+        r,
+        w.state(),
+        w.state().cities().get(city).unwrap(),
+        item,
+    );
+    economy::queue::place_order(
+        r,
+        &mut w,
+        city,
+        ProductionOrder {
+            item,
+            cost,
+            progress: cost - 1,
+            fraction: 0,
+        },
+        true,
+    );
+    let rt = SimRuntime::rebuild(w.state());
+    let predict = |s: &GameState| economy::power::forecast(r, i, s, &rt, actor, None).unwrap();
+    // Campus, Library and a zero-progress project grant 2 + 10.
+    w.change_person_points_precise(actor, Scientist, (107_280 - 12 * 256) * 25);
+    let before = w.state().clone();
+    let result = predict(w.state());
+    assert_eq!(&before, w.state());
+    assert_eq!(result.activation[0].completed, Some(item));
+    let account = result.great_people[Scientist as usize];
+    assert_eq!(account.balance_precise, 107_280 * 25);
+    assert_eq!(account.earned_precise, 12 * 6400);
+    let quote = account.patronage.unwrap();
+    assert_eq!(quote.person, person);
+    assert_eq!((quote.gold, quote.faith), (2090, 1410));
+    assert!(quote.affordable_faith && !quote.affordable_gold);
+    let mut live = before.clone();
+    let mut live_log = DeltaLog::new();
+    let mut write = live.world_mut(&mut live_log);
+    gp::settle_great_people(r, i, &mut write, actor);
+    economy::settle_city_activation(r, &mut write, &rt, city);
+    let choice = gp::choices(r, &live, actor)
+        .find(|c| c.person == person)
+        .unwrap();
+    assert_eq!(
+        (choice.gold_cost, choice.faith_cost),
+        (Some(quote.gold), Some(quote.faith))
+    );
+    // Reaching the threshold via the project would recruit immediately
+    // for a non-human seat. Do not inspect a rival or draw the next offer.
+    w.change_person_points(actor, Scientist, 12600);
+    let funded = predict(w.state());
+    let account = funded.great_people[Scientist as usize];
+    assert_eq!(account.balance_precise, 107_280 * 25 + 126 * 6400);
+    assert_eq!(account.patronage, None);
+    assert_eq!(
+        w.state().great_people().offer(Scientist).unwrap().person,
+        person
+    );
 }

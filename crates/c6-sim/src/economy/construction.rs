@@ -646,7 +646,7 @@ pub(super) fn finish_order(
             );
         }
         ProductionItem::Project(kind) => {
-            projects::finish(rules, world, runtime, city_id, owner, kind);
+            projects::finish(rules, world, runtime, city_id, owner, kind, turn);
         }
     }
     None

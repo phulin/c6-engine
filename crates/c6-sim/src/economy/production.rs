@@ -33,11 +33,19 @@ pub(super) fn award_points(
     w: &mut WorldMut<'_>,
     owner: c6_core::PlayerId,
     activity: &c6_rules::DistrictActivity,
+    settlement: crate::progression::great_people::Settlement,
 ) {
     let progress = super::actions::progress_percent(rules, w.state(), owner) as i32;
     for &(class, base) in &activity.points {
         let points = scaled_value(i32::from(base), activity.points_target_percent, progress);
-        crate::progression::great_people::project_points(rules, w, owner, class, points * 100);
+        crate::progression::great_people::project_points(
+            rules,
+            w,
+            owner,
+            class,
+            points * 100,
+            settlement,
+        );
     }
 }
 

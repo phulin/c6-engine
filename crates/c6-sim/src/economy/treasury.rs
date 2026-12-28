@@ -189,6 +189,7 @@ impl GoldBudget {
 }
 
 pub(crate) struct OpeningBudget {
+    pub unused_faith_q8: i64,
     pub total: economy::IncomeQ8,
     pub gold: GoldBudget,
     pub unit_disc: i32,
@@ -400,14 +401,17 @@ pub(crate) fn budget(
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
     let (incoming, outgoing) = agreements(state, actor);
+    let mut unused_faith_q8 = 0;
     if player.anarchy.is_some() {
         total = Default::default();
     } else {
         total.gold += empire_gold(rules, state, actor, incoming);
-        total.faith += crate::progression::great_people::unused_faith_q8(rules, state, player);
+        unused_faith_q8 = crate::progression::great_people::unused_faith_q8(rules, state, player);
+        total.faith += unused_faith_q8;
         diplomacy::alliances::add_yields(rules, state, actor, &mut total, pct);
     }
     OpeningBudget {
+        unused_faith_q8,
         total,
         unit_disc,
         gold: GoldBudget {

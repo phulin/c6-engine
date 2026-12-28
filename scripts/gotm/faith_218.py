@@ -20,7 +20,7 @@ def job_plots(center, width):
                 row += dy
 
 
-def city_activation(save, core, board, city, rates, specialists):
+def city_activation(save, core, board, city, rates, specialists, assignments):
     width = board["width"]
     # City::Instance v51. Match both packed IDs and the actual center.
     plot, uid = city["plot"], city["id"]
@@ -74,6 +74,7 @@ def city_activation(save, core, board, city, rates, specialists):
             specialists[tile] = n
         else:
             save.require(n == 1, f"single job at {tile}")
+    assignments[plot] = worked
     if plot == 3685:
         save.require(worked == [3686, 3769, 3852, 3853, 3599, 3936], "submitted jobs at 3685")
 
@@ -402,6 +403,8 @@ def bilateral(save, core, pair):
                            2683, 2600, 2601), "route 71 itinerary")
     check(len(routes) == 13 and sorted(uid for uid, row in routes.items() if 0 < row[1] < 8)
           == [66, 71, 72, 74, 77, 82, 87], "active outgoing routes")
+    check({(v[2], v[3]) for v in routes.values() if v[1] == 7} == {(893, 906), (893, 825)},
+          "routes to the two Lavras")
     partners = {row[1] for row in routes.values() if 0 < row[1] < 8}
     check(partners == deals.keys(), "outgoing partners")
     print("Active routes (start, seat, origin, destination, current)", routes)
@@ -604,6 +607,17 @@ def prophet_sources(save, core, pair, local):
                 site, damaged = building(name)
                 if site >= 0 and not damaged:
                     upkeep += cost
+        worship = {1105: 1019, 1442: 1359}
+        check(building("SYNAGOGUE") == (worship.get(plot, -1), False), "Synagogue")
+        if plot in worship:
+            previous, = [c for c in pair["city_entities"] if c["plot"] == plot and c["owner"] == 4]
+            check(previous["BuildingsBuiltByType"]["BUILDING_SYNAGOGUE"] == 1,
+                  "Cree worship building")
+        if plot == 3733:
+            check(building("GOV_FAITH")[0] >= 0 and not building("GOV_FAITH")[1], "Chapel")
+        if plot == 3824:
+            check(building("HALICARNASSUS_MAUSOLEUM")[0] >= 0 and
+                  not building("HALICARNASSUS_MAUSOLEUM")[1], "Mausoleum")
         if plot == 2880:
             save.require(building("MONUMENT") == (plot, True), "pillaged Monument")
         for site in end["sites"]:
@@ -660,6 +674,86 @@ def corporations(save, core, pair):
     print("Eight Industries, no Corporation or Product venue in 51 inventories")
 
 
+def city_faith(save, core, pair, local, assignments, bases):
+    check = save.require
+    tiles = pair["end"]["plots"]
+    # Governor v16. The packed city component follows the localization key.
+    check(struct.unpack_from("<III", core, 3630052) ==
+          (16, 327684, save.type_id("GOVERNOR_THE_CARDINAL")), "Moksha")
+    check(struct.unpack_from("<II", core, 3630098) == (2 << 16, tiles[3464]["oc"]) and
+          struct.unpack_from("<IB", core, 3630256) ==
+          (save.type_id("GOVERNOR_PROMOTION_CARDINAL_BISHOP"), 1), "Bishop posting")
+    for center, site in ((906, 1073), (825, 743)):
+        target, = [c for c in pair["city_entities"] if c["plot"] == center and c["owner"] == 7
+                   and "147" in c.get("Population", {})]
+        key = struct.pack("<IIII", site % 84, site // 84, target["id"], save.type_id("DISTRICT_LAVRA"))
+        start = core.index(key)
+        check(core.count(key) == 1 and tiles[site]["saved_owner"] == 7 and
+              core[start + 36] == 1 and core[start + 422] == 0, "completed Lavra")
+
+    def neighbors(x):
+        return list(job_plots(x, 84))[1:7]
+
+    def coast(x):
+        return tiles[x]["t"] == "TERRAIN_COAST"
+
+    districts = {s["plot"]: s for s in pair["end"]["sites"] if s["complete"] and
+                 s["type"] != "DISTRICT_WONDER" and s["plot"] not in (2796, 1103)}
+    check({s["type"] for s in districts.values() if s["city"] == tiles[3464]["oc"]} ==
+          {"DISTRICT_CITY_CENTER", "DISTRICT_CAMPUS", "DISTRICT_ENCAMPMENT"}, "Bishop districts")
+    check(tiles[3212]["f"] == "FEATURE_DELICATE_ARCH" and
+          [x for x in assignments[3464] if 3212 in neighbors(x)] == [3296], "Arch job")
+    for c in local:
+        center = c["plot"]
+        worked = assignments[center]
+        faith = 2 * any(coast(n) for n in neighbors(center))
+        faith += sum(tiles[n].get("r") == "RESOURCE_TOBACCO" for n in worked)
+        if center == 3824:
+            faith += sum(map(coast, worked))
+        # Chapel, two international destinations, Arch and Bishop.
+        faith += {3733: 5, 893: 2, 3464: 2 + 4}.get(center, 0)
+        for x, site in districts.items():
+            if site["city"] != c["id"] or site["type"] != "DISTRICT_HOLY_SITE":
+                continue
+            ring = neighbors(x)
+            faith += sum(tiles[n]["t"].endswith("_MOUNTAIN") for n in ring)
+            faith += sum(n in districts for n in ring) // 2 + sum(map(coast, ring)) // 2
+            faith += 2 * sum(tiles[n].get("f") == "FEATURE_VESUVIUS" for n in ring)
+            synagogue = x in (1019, 1359)
+            faith += 2 + 4 * (x in (1776, 1019, 1359)) + 5 * synagogue
+            faith += worked.count(x) * (2 + synagogue)
+        check(bases[center] == 256 * faith, f"base Faith at {center}")
+    check(sum(bases.values()) == 144 * 256, "base total")
+    print("All 27 base Faith rates", sum(bases.values()) / 256)
+
+
+def current_offers(save, core, points, classes):
+    check = save.require
+    # Player Religion v20 and GreatPeoplePoints v13.
+    check(struct.unpack_from("<IiiIIii", core, 3154721) ==
+          (20, 996093, 0, save.type_id("BELIEF_LADY_OF_THE_REEDS_AND_MARSHES"), 0, -9999, -9999),
+          "Faith reserve, direct rate, pantheon and holy city")
+    check((points[0]["PROPHET"], points[0]["SCIENTIST"]) == (185686, 107280), "GP reserves")
+    r = save.Reader(core, 3624959 + 252)
+    check(r.read("iiBB") == (0, 0, 0, 0) and r.count() == 6, "free points, refund and bans")
+    check(not any(r.read("Ii")[1] for _ in range(6)) and r.count() == 10, "patronage discounts")
+    rates = dict(r.read("Ii") for _ in range(10))
+    check({k: v for k, v in rates.items() if v} ==
+          {save.type_id("GREAT_PERSON_CLASS_ADMIRAL"): 100}, "Admiral rate")
+    # Present timeline is keyed by class. Empty rows have no individual.
+    r = save.Reader(core, 18234738)
+    check(r.count() == 10, "timeline length")
+    offers = [("ana_nzinga", 240), ("matthew_perry", 1685), ("leonardo_da_vinci", 240),
+              ("zhou_daguan", 240), (None, 2147483647), ("dmitri_mendeleev", 545),
+              ("william_shakespeare", 240), ("hieronymus_bosch", 240), ("dimitrie_cantemir", 545)]
+    for name, (person, price) in zip(classes, offers, strict=True):
+        key, version, uid, role, _, cost, claimant, turn = r.read("5I3i")
+        expected = save.type_id("GREAT_PERSON_INDIVIDUAL_" + person.upper()) if person else 0xffffffff
+        check(key == role == save.type_id("GREAT_PERSON_CLASS_" + name) and version == 5 and
+              uid == expected and (cost, claimant, turn) == (price, -1, -1), f"offer {name}")
+    print("Faith reserve", 996093 / 256, "empty Prophet offer, Mendeleev", offers[5][1])
+
+
 def audit(save, core, pair):
     check = save.require
     check(pair["seat"]["leader"] == "LEADER_GITARJA", "wrong seat")
@@ -709,15 +803,19 @@ def audit(save, core, pair):
             if yields.match(core, m.end())]
     population = 0
     specialists = {}
+    assignments = {}
     for c, hit in zip(local, rows, strict=True):
         check(struct.unpack_from("<I", core, hit.start() - 4)[0] == c["id"], "rate ID")
         row = ticks(hit)
-        population += city_activation(save, core, pair["end"], c, row, specialists)
+        population += city_activation(save, core, pair["end"], c, row, specialists, assignments)
         check(c["Faith"]["147"] == row[-1] // 256, f"Faith at {c['plot']}")
 
     check(specialists == {3817: 2, 3569: 2, 3909: 1, 2059: 1, 1888: 1, 1359: 3},
           "district workers")
     print("Submission population", population, "specialists", specialists)
+    bases = {c["plot"]: ticks(yields.match(core, hit.end()))[-1]
+             for c, hit in zip(local, rows, strict=True)}
+    city_faith(save, core, pair, local, assignments, bases)
     rows = [ticks(hit) for hit in rows]
 
     # The two captured cities have one non-wonder district apiece.
@@ -749,6 +847,7 @@ def audit(save, core, pair):
             check(code == save.type_id("GREAT_PERSON_CLASS_" + name), "class hash")
             values[name] = amount
         points.append(values)
+    current_offers(save, core, points, classes.split())
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
@@ -758,6 +857,8 @@ def audit(save, core, pair):
     identity(save, core, pair)
     base = prophet_sources(save, core, pair, local)
     check(base * 256 + points[2]["PROPHET"] == unused, "earned Prophet points")
+    check(city == 33286 and raj == 3072 and unused == 7680, "submission components")
+    check(pair["graphs"]["FAITHPERTURN"][-1] == [147, 43731 / 256], "opening rate")
     print("Cards", active)
     print("Suzerains", patrons, "per tributary Q8", rates)
     print("City Faith", city / 256, "whole", sum(row[-1] // 256 for row in rows))

@@ -71,20 +71,54 @@ pub fn settle_great_people(
     actor: PlayerId,
 ) {
     initialize(rules, world);
+    accrue(rules, world, actor, Settlement::Live);
+}
+
+/// Forecast the owner's deposits only. Deciding a claim can compare rival
+/// balances and eligibility or recruit a unit and draw a replacement.
+#[derive(Clone, Copy)]
+pub(crate) enum Settlement {
+    Live,
+    Forecast,
+}
+
+impl Settlement {
+    fn credit(
+        self,
+        rules: &CompiledRules,
+        world: &mut WorldMut<'_>,
+        actor: PlayerId,
+        class: Class,
+        amount: i64,
+    ) {
+        match self {
+            Self::Live => change_precise(rules, world, actor, class, amount),
+            Self::Forecast => {
+                world.change_person_points_precise(actor, class, amount);
+            }
+        }
+    }
+}
+
+pub(crate) fn accrue(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    settlement: Settlement,
+) {
     let Some(gains) = record_earnings(rules, world, actor) else {
         return;
     };
     for class in Class::TIMELINE {
         let amount = gains[class as usize];
         if amount > 0 {
-            change_precise(rules, world, actor, class, i64::from(amount) * TICK);
+            settlement.credit(rules, world, actor, class, i64::from(amount) * TICK);
         }
     }
 }
 
-/// Replace last activation's earnings after Faith has been paid. Forecasts
-/// need this ledger for the next rate without reserving or drawing offers.
-pub(crate) fn record_earnings(
+/// Replace last activation's earnings after Faith has been paid.
+fn record_earnings(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -219,6 +253,7 @@ pub(crate) fn project_points(
     actor: PlayerId,
     class: Class,
     points: i32,
+    settlement: Settlement,
 ) {
     let mut ctx = EvalContext::for_player(actor);
     ctx.great_person = Some(class);
@@ -229,7 +264,7 @@ pub(crate) fn project_points(
         let amount = &mut p.gp_earned_mut()[class as usize];
         *amount = amount.saturating_add(points);
     }
-    change_points(rules, w, actor, class, points);
+    settlement.credit(rules, w, actor, class, i64::from(points) * CENT);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
