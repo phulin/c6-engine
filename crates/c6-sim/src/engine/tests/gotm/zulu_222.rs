@@ -1,7 +1,7 @@
 //! GOTM 222. Controlled inputs between observed city and empire samples.
 use super::*;
 use crate::{SimRuntime, economy};
-use c6_rules::Difficulty;
+use c6_rules::{Difficulty, GovernorKind::Pingala, GovernorPromotion::Connoisseur};
 
 #[test]
 #[ignore = "requires C6_GOTM_222 from scripts/gotm/extract.py with city yields"]
@@ -42,7 +42,32 @@ fn gotm_222_opening() {
     let monument = ProductionItem::Building(i.monument);
     let scout = ProductionItem::Unit(i.scout);
     let settler = ProductionItem::Unit(i.settler);
-    for turn in 1..=40 {
+    let campus = ProductionItem::District {
+        kind: i.campus,
+        plot: PlotId::new(1651),
+    };
+    let improve = |w: &mut c6_state::WorldMut<'_>, city, n: u32, kind| {
+        let site = PlotId::new(n);
+        assert_eq!(
+            pair["end"]["plots"][n as usize]["im"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("IMPROVEMENT_")
+                .unwrap()
+                .to_ascii_lowercase(),
+            r.improvement(kind).key
+        );
+        if w.state().board().city_owner(site) != Some(city) {
+            crate::climate::coast::claim(r, w, city, site);
+        }
+        let builder = crate::world::spawn_unit(r, w, actor, i.builder, site, None);
+        assert_eq!(
+            economy::can_build_improvement(r, w.state(), actor, builder, kind),
+            Ok(site)
+        );
+        economy::apply_build_improvement(r, i, w, builder, site, kind);
+    };
+    for turn in 1..=51 {
         w.set_turn(turn);
         let index = (turn - 1) as usize;
         let row = &pair["turns"][index];
@@ -86,12 +111,24 @@ fn gotm_222_opening() {
             );
             gold += income.gold as f64 / 256.;
         }
-        if turn == 40 {
+        if turn == 51 {
             break;
+        }
+        if turn > 37 {
+            w.advance_governors(actor);
         }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
             let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            if turn > 25 {
+                let expected = if id == cities[0] {
+                    (turn == 45).then_some(campus)
+                } else {
+                    (turn == 46).then_some(monument)
+                };
+                assert_eq!(completed, expected, "T{turn} {id:?}");
+                continue;
+            }
             if id == cities[0] {
                 if let Some(item) = completed {
                     let c = w.state().cities().get(id).unwrap();
@@ -146,8 +183,8 @@ fn gotm_222_opening() {
                     // Supply one citizen lock to distinguish tied opening plots.
                     assert_eq!(pair["start"]["plots"][1652]["r"], "RESOURCE_BANANAS");
                     economy::citizens::lock(r, &mut w, id, PlotId::new(1652), 1);
-                    order(&mut w, id, monument);
                 }
+                order(&mut w, id, monument);
             }
             8 => {
                 // The village is recorded. Test the population reward independently
@@ -165,6 +202,15 @@ fn gotm_222_opening() {
                 .unwrap()
                 .active_policies_mut()
                 .push(i.god_king),
+            26 => {
+                assert_eq!(pair["graphs"]["TOTALPANTHEONSFOUNDED"][0][0], turn);
+                let belief = r
+                    .beliefs
+                    .iter()
+                    .find(|d| d.key == "goddess_of_festivals")
+                    .unwrap();
+                w.claim_pantheon(actor, belief.id);
+            }
             30 => {
                 // T30 has two advances in each tree. Only the counts matter
                 // for pricing. The balance change identifies a 55 gold debit.
@@ -184,34 +230,103 @@ fn gotm_222_opening() {
                 economy::reassign_citizens(r, &mut w, cities[1]);
             }
             32 => {
-                // Final ownership and improvements are known, dates are supplied.
-                let site = PlotId::new(1508);
                 assert_eq!(pair["end"]["plots"][1508]["oc"], records[1]["id"]);
-                assert_eq!(pair["end"]["plots"][1508]["im"], "IMPROVEMENT_FARM");
-                let builder = crate::world::spawn_unit(r, &mut w, actor, i.builder, site, None);
-                economy::apply_build_improvement(r, i, &mut w, builder, site, i.farm);
-                economy::citizens::lock(r, &mut w, cities[1], site, 1);
+                improve(&mut w, cities[1], 1508, i.farm);
+                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 1);
             }
-            35 => {
-                let site = PlotId::new(1435);
-                assert_eq!(pair["end"]["plots"][1435]["im"], "IMPROVEMENT_CAMP");
-
-                let builder = crate::world::spawn_unit(r, &mut w, actor, i.builder, site, None);
-                economy::apply_build_improvement(r, i, &mut w, builder, site, i.camp);
-            }
+            35 => improve(&mut w, cities[1], 1435, i.camp),
             37 => {
-                // Isolate one new luxury and removal of God King. Neither
-                // the source of amenities nor the policy choices are saved.
+                assert_eq!(pair["graphs"]["GOVERNORS"][0][0], turn);
                 let mut p = w.player_mut(actor).unwrap();
                 p.active_policies_mut().clear();
                 p.free_luxuries_mut().push((i.silk, 1));
+                p.set_governor_titles(1);
+                w.appoint_governor(actor, Pingala);
+                w.assign_governor(actor, Pingala, cities[0]);
                 economy::reconcile_luxury_amenities(r, &mut w);
             }
-            38 => w
-                .player_mut(actor)
-                .unwrap()
-                .active_policies_mut()
-                .push(i.urban_planning),
+            38 => {
+                let mut p = w.player_mut(actor).unwrap();
+                p.active_policies_mut().push(i.urban_planning);
+                p.insert_tech(i.irrigation);
+                p.insert_tech(i.mining);
+                p.insert_tech(i.writing);
+                p.insert_civic(i.c_craftsmanship);
+                p.insert_civic(i.c_early_empire);
+                // No orders supplied between the Settler and Campus.
+                // Start a separate production check without carried credit.
+                w.edit_city(cities[0], |c| {
+                    c.production_overflow = 0;
+                    c.overflow_fraction = 0;
+                });
+                assert_eq!(records[0]["DistrictsConstructed"]["39"], 2);
+                assert_eq!(pair["cities"][0]["districts"][0]["plot"], 1651);
+                crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(1651));
+                order(&mut w, cities[0], campus);
+            }
+            40 => {
+                w.player_mut(actor)
+                    .unwrap()
+                    .free_luxuries_mut()
+                    .push((i.wine, 1));
+                improve(&mut w, cities[0], 1724, i.quarry);
+            }
+            41 => improve(&mut w, cities[0], 1652, i.plantation),
+            43 => {
+                improve(&mut w, cities[0], 1506, i.plantation);
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1724), 1);
+            }
+            45 => {
+                assert_eq!(row["stats"]["DistrictsConstructed"], 1);
+                w.player_mut(actor).unwrap().free_luxuries_mut().pop();
+                improve(&mut w, cities[0], 1502, i.pasture);
+                economy::reconcile_luxury_amenities(r, &mut w);
+                for n in [1431, 1358, 1650] {
+                    crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(n));
+                }
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1652), 0);
+                for n in [1502, 1358, 1577, 1506] {
+                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 1);
+                }
+            }
+            46 => {
+                assert_eq!(row["stats"]["BuildingsConstructed"], 1);
+                assert_eq!(pair["graphs"]["GOVERNORTITLES"][1][0], turn);
+                w.player_mut(actor).unwrap().set_governor_titles(1);
+                w.promote_governor(actor, Connoisseur);
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 0);
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1650), 1);
+                crate::climate::coast::claim(r, &mut w, cities[1], PlotId::new(1437));
+                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1437), 1);
+            }
+            47 => {
+                for n in [1502, 1358, 1724, 1506] {
+                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
+                }
+                for n in [1504, 1505, 1577, 1652] {
+                    let site = PlotId::new(n);
+                    if w.state().board().city_owner(site).is_none() {
+                        crate::climate::coast::claim(r, &mut w, cities[0], site);
+                    }
+                    economy::citizens::lock(r, &mut w, cities[0], site, 1);
+                }
+            }
+            49 => {
+                w.player_mut(actor)
+                    .unwrap()
+                    .free_luxuries_mut()
+                    .push((i.wine, 1));
+                economy::reconcile_luxury_amenities(r, &mut w);
+            }
+            50 => {
+                improve(&mut w, cities[1], 1437, i.pasture);
+                for n in [1504, 1650] {
+                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
+                }
+                for n in [1502, 1506] {
+                    economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 1);
+                }
+            }
             _ => {}
         }
     }
@@ -352,5 +467,75 @@ fn gotm_222_maize_placement_redistributes_luxuries() {
                     .any(|entry| entry.kind == maize)
             );
         }
+    }
+}
+
+// T109–110 records a two-person decline. Compare a single change
+// with two losses without attributing either sequence to the player.
+#[test]
+fn gotm_222_capital_worker_locks_after_population_loss() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(74, 46, true, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        74 * 46,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
+    let center = PlotId::new(1578);
+    let id = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    let sites: Vec<_> = w
+        .state()
+        .board()
+        .geometry()
+        .city_plots(center)
+        .filter(|&p| p != center)
+        .take(7)
+        .collect();
+    w.edit_city(id, |c| c.population = 7);
+    for &plot in &sites {
+        w.claim_plot_for_city(id, plot);
+        economy::citizens::lock(r, &mut w, id, plot, 1);
+    }
+    for (losses, remaining) in [(&[2u16][..], 6), (&[1, 1][..], 5)] {
+        let mut trial = s.clone();
+        let mut w = trial.world_mut(&mut log);
+        for &loss in losses {
+            crate::progression::religion::benefits::change(r, &mut w, id, |c| c.population -= loss);
+        }
+        let c = w.state().cities().get(id).unwrap();
+        assert_eq!(c.population, 5);
+        assert_eq!(c.locked_plots, sites[7 - remaining..]);
+        assert_eq!(c.worked_plots, c.locked_plots);
+        assert_eq!(
+            economy::city_output_whole(r, w.state(), id)[0],
+            2 + 2 * remaining as i32
+        );
+        economy::reassign_citizens(r, &mut w, id);
+        let c = w.state().cities().get(id).unwrap();
+        assert_eq!(c.locked_plots, sites[2..]);
+        assert_eq!(c.worked_plots, c.locked_plots);
     }
 }

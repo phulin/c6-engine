@@ -362,8 +362,11 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
         }
     }
     if locked.len() > pop {
-        // Lost population lifts locks in city plot order.
-        locked.drain(..locked.len() - pop);
+        // XP2 RemoveAllCitizenWorkers stops after the first occupied
+        // plot, even if a bulk loss leaves a deficit. The next full
+        // reassignment handles any remaining excess locks.
+        let first = count(&locked, locked[0]) as usize;
+        locked.drain(..first.min(locked.len() - pop));
         worked.clone_from(&locked);
     }
     if worked.len() < pop && !slots.is_empty() {
