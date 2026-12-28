@@ -807,6 +807,8 @@ player_fields! {
         gold_mut: gold: i64,
         gp_earned_mut: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         influence_points_mut: influence_points: i32,
+        extracted_resources_mut: extracted_resources: Vec<(ResourceKind, i32)>,
+        unit_demand_mut: unit_demand: Vec<(ResourceKind, i32)>,
         power_fuel_mut: power_fuel: Vec<(ResourceKind, i32)>,
         primary_regions_mut: primary_regions: Vec<u16>,
         promotion_history_mut: promotion_history: Vec<(c6_core::PromotionKind, u32)>,

@@ -296,6 +296,9 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     let after = view(&sim, A);
     assert_eq!(after.player().tech_progress[i.rocketry.index()], rate);
     assert_eq!(after.player().power_fuel, [(i.oil, 2)]);
+    let balance = after.player().resource_rate(i.oil);
+    assert_eq!((balance.extracted, balance.units, balance.power), (0, 1, 2));
+    assert_eq!(balance.net(), -3);
     assert_eq!(after.player().strategic_amount(i.oil), 0);
     assert!(after.research_yields().science > rate);
 }

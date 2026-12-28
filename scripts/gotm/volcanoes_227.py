@@ -7,6 +7,7 @@ import struct
 import sys
 
 from fertility import read
+from fuel_227 import attach_fuel
 from moments import timeline
 from ratings_222 import ratings
 from wonder_losses_222 import foreign_wonders
@@ -167,6 +168,7 @@ def main(reader, finish, data):
         if m["kind"] == "MOMENT_FIND_NATURAL_WONDER_FIRST_IN_WORLD" and m["turn"] < 192
     ]
     placement(core, save, pair, moments, reader)
+    attach_fuel(core, save, pair)
     pair["gaul_moments"] = [row for row in moments if row["seat"] == 0]
     # Check the founded religion containing Divine Inspiration against
     # the independent founding moment for the same player and turn.

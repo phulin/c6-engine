@@ -308,10 +308,22 @@ pub(crate) fn collect(
     actor: PlayerId,
 ) -> [i32; 64] {
     let extracted = increment(rules, world, actor);
+    if let Some(mut p) = world.player_mut(actor) {
+        record_rates(p.extracted_resources_mut(), &extracted);
+    }
     // XP2 Resources::DoTurnActivate allocates even on a turn with no
     // strategic gains. New cities can still lack their share at tax time.
     super::allocate_luxuries(rules, world, actor);
     extracted
+}
+
+pub(super) fn record_rates(rows: &mut Vec<(ResourceKind, i32)>, rates: &[i32; 64]) {
+    rows.clear();
+    for (i, &amount) in rates.iter().enumerate() {
+        if amount != 0 {
+            rows.push((ResourceKind::new(i as u16), amount));
+        }
+    }
 }
 
 fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {

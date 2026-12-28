@@ -20,9 +20,7 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
     let Some(player) = world.state().players().get(actor) else {
         return;
     };
-    if player.kind != c6_state::PlayerKind::Major {
-        return;
-    }
+    let pay = player.kind == c6_state::PlayerKind::Major;
     let held = super::stockpile::reserved(player);
     let count = player.units.len();
     let mut needs_update = false;
@@ -51,6 +49,12 @@ pub(crate) fn military_upkeep(rules: &CompiledRules, world: &mut WorldMut<'_>, a
         let Some(mut player) = world.player_mut(actor) else {
             return;
         };
+        // XP2 samples requests before capping payments. A unit created
+        // during production first contributes at the next activation.
+        super::stockpile::record_rates(player.unit_demand_mut(), &requested);
+        if !pay {
+            return;
+        }
         let mut shortages = BitMask64::EMPTY;
         for (i, (stock, needed)) in player
             .strategic_stock_mut()

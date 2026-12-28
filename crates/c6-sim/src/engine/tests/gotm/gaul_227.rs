@@ -5,6 +5,7 @@ use c6_rules::{CityState, Era};
 use c6_state::WorldMut;
 
 mod districts;
+mod fuel;
 mod grants;
 mod history;
 mod launches;

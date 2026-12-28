@@ -326,6 +326,8 @@ pub struct Player {
     /// Owned resource deductions shared by all production queues. A
     /// resumed project or interrupted non-major can leave lasting holds.
     pub strategic_reservations: Vec<(ResourceKind, i32)>,
+    pub(crate) extracted_resources: Vec<(ResourceKind, i32)>,
+    pub(crate) unit_demand: Vec<(ResourceKind, i32)>,
     /// Resources actually converted by power plants on the last activation.
     pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]
@@ -575,6 +577,8 @@ impl Player {
             district_discounts: None,
             unique_buildings: BitMask128::EMPTY,
             unit_counts: vec![0; unit_count],
+            extracted_resources: Vec::new(),
+            unit_demand: Vec::new(),
             power_fuel: Vec::new(),
             strategic_stock: vec![0; resource_count],
             strategic_reservations: Vec::new(),
@@ -928,6 +932,8 @@ impl City {
 
 mod policies;
 mod power;
+mod resource_rates;
+pub use resource_rates::ResourceRate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {

@@ -67,7 +67,7 @@ fn score(rules: &CompiledRules, state: &GameState, p: &Player, unit: &UnitDef) -
     result
 }
 
-fn eligible(rules: &CompiledRules, state: &GameState, p: &Player, u: &UnitDef) -> bool {
+fn eligible(rules: &CompiledRules, p: &Player, u: &UnitDef) -> bool {
     if !p.has_unit_prerequisites(u)
         || p.unit_obsolete(u)
         || u.flags.unique && !p.unique_units.contains(u.kind.index())
@@ -81,23 +81,10 @@ fn eligible(rules: &CompiledRules, state: &GameState, p: &Player, u: &UnitDef) -
         if stockpile::available(p, resource) <= 0 {
             return false;
         }
-        if u.resource_upkeep > 0 {
-            let units: i32 = p
-                .units
-                .iter()
-                .filter_map(|&id| state.units().get(id))
-                .map(|unit| rules.unit(unit.kind))
-                .filter(|def| def.prereq_resource == Some(resource))
-                .map(|def| i32::from(def.resource_upkeep))
-                .sum();
-            let plants = p
-                .power_fuel
-                .iter()
-                .find(|(r, _)| *r == resource)
-                .map_or(0, |&(_, n)| n);
-            if stockpile::accumulation(rules, state, p)[resource.index()] <= units + plants {
-                return false;
-            }
+        // GetBestUnitWith requires a strictly positive balance from the
+        // target's last activation, independently of its current stock.
+        if u.resource_upkeep > 0 && p.resource_rate(resource).net() <= 0 {
+            return false;
         }
     }
     true
@@ -112,7 +99,7 @@ pub(super) fn choose(
     let mut ranked: Vec<_> = rules
         .units
         .iter()
-        .filter(|u| u.rebel_role == Some(tag) && eligible(rules, state, p, u))
+        .filter(|u| u.rebel_role == Some(tag) && eligible(rules, p, u))
         .map(|u| (u, score(rules, state, p, u)))
         .collect();
     // The rebellion passes the host as the opponent. Prefer counters to
@@ -132,4 +119,80 @@ pub(super) fn choose(
         }
     }
     best
+}
+
+#[test]
+fn partisan_artillery_requires_sampled_surplus_and_available_stock() {
+    use crate::{economy, lifecycle, world};
+    use c6_core::{PlayerId, PlotId, UnitId};
+    use c6_rules::{Terrain, stock_rules};
+    use c6_state::{Board, DeltaLog, PlayerKind};
+    let (r, i) = stock_rules();
+    let board = Board::new(12, 10, true, Terrain::Grassland);
+    let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        120,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        a,
+        UnitId::NONE,
+        PlotId::new(50),
+        String::new(),
+    );
+    let well = PlotId::new(51);
+    w.set_resource(well, i.oil);
+    w.set_improvement(well, r.resource(i.oil).improvement);
+    let gun = r.units.iter().find(|u| u.key == "artillery").unwrap();
+    let tank = r.units.iter().find(|u| u.key == "tank").unwrap().kind;
+    let mut p = w.player_mut(a).unwrap();
+    p.insert_tech(gun.prereq_tech.unwrap());
+    p.insert_tech(r.resource(i.oil).reveal_tech.unwrap());
+    let chosen = |s: &GameState| choose(r, s, s.players().get(a).unwrap(), RecruitTag::Ranged);
+    let rate = |s: &GameState| s.players().get(a).unwrap().resource_rate(i.oil);
+    for q in [52, 53, 54] {
+        let unit = world::spawn_unit(r, &mut w, a, tank, PlotId::new(q), None);
+        if q == 54 {
+            w.edit_unit_grants(unit, |g| g.ignore_resource_maintenance = true);
+        }
+    }
+    stockpile::collect(r, &mut w, a);
+    economy::power::military_upkeep(r, &mut w, a);
+    assert_eq!(rate(w.state()).net(), 1);
+    assert_eq!(chosen(w.state()), Some(gun.kind));
+    // A reservation alters the stock test independently of the rate.
+    w.player_mut(a).unwrap().change_reserved_resource(i.oil, 1);
+    assert_ne!(chosen(w.state()), Some(gun.kind));
+    w.player_mut(a).unwrap().change_reserved_resource(i.oil, -1);
+    world::spawn_unit(r, &mut w, a, tank, PlotId::new(55), None);
+    w.set_improvement_pillaged(well, true);
+    assert_eq!(chosen(w.state()), Some(gun.kind));
+    w.set_improvement_pillaged(well, false);
+    stockpile::collect(r, &mut w, a);
+    economy::power::military_upkeep(r, &mut w, a);
+    assert_eq!(rate(w.state()).net(), 0);
+    assert_ne!(chosen(w.state()), Some(gun.kind));
+    w.set_improvement_pillaged(well, true);
+    stockpile::collect(r, &mut w, a);
+    economy::power::military_upkeep(r, &mut w, a);
+    assert_eq!(rate(w.state()).net(), -3);
+    assert_eq!(
+        w.state().players().get(a).unwrap().strategic_amount(i.oil),
+        0
+    );
+    // Receiving stock after upkeep cannot undo a negative sampled rate.
+    w.player_mut(a).unwrap().strategic_stock_mut()[i.oil.index()] = 10;
+    assert_ne!(chosen(w.state()), Some(gun.kind));
 }
