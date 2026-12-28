@@ -186,6 +186,19 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
         }
         let sim = checkpoint(w.state());
         let s = sim.state();
+        if !visible {
+            // A satellite reveals unexplored territory only. The center
+            // was already charted before the unseen transfer.
+            assert_eq!(market.offer(r, s, ROME, &[]).unwrap().dispatched.gold, 1300);
+            assert!(
+                s.players()
+                    .get(ROME)
+                    .unwrap()
+                    .trading_post_reports
+                    .contains(&(port, row(10)))
+            );
+            continue;
+        }
         assert!(market.offer(r, s, ROME, &[]).is_none());
         assert!(
             !s.players()

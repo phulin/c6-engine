@@ -163,6 +163,7 @@ pub(crate) struct Discoveries {
     wonders: BitMask64,
     geographic_sites: Vec<c6_core::PlotId>,
     continents: [BitMask64; 4],
+    #[cfg(test)]
     pending: Vec<Discovery>,
     new_visible: bool,
 }
@@ -215,6 +216,7 @@ impl Discoveries {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn visit(
         &mut self,
         discovered: &c6_core::BitSet,
@@ -231,6 +233,7 @@ impl Discoveries {
         for plot in self.geographic_sites {
             crate::world::geography::discover(r, w, actor, plot);
         }
+        #[cfg(test)]
         for found in self.pending {
             found.apply(r, w, actor);
         }

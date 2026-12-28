@@ -38,7 +38,9 @@ def check_technologies(core, save):
     start = core.index(prefix) + 4
     hashes = [h for h, _ in struct.iter_unpack("<IB", core[start:start + 77 * 5])]
     save.require(len(set(hashes)) == 77, "unexpected technology vector")
-    for i, key in [(18, "ENGINEERING"), (67, "BUTTRESS"), (26, "CARTOGRAPHY"),
+    for i, key in [(17, "CONSTRUCTION"), (19, "MILITARY_TACTICS"),
+                   (27, "MASS_PRODUCTION"), (42, "RIFLING"),
+                   (18, "ENGINEERING"), (67, "BUTTRESS"), (26, "CARTOGRAPHY"),
                    (36, "SCIENTIFIC_THEORY"), (44, "REPLACEABLE_PARTS"),
                    (51, "ROCKETRY"), (59, "SATELLITES")]:
         save.require(hashes[i] == save.type_id("TECH_" + key), f"unexpected index for {key}")
@@ -69,7 +71,11 @@ def check_structures(core, save):
                                     33: "BUILDING_POWER_PLANT", 50: "BUILDING_PYRAMIDS",
                                     58: "BUILDING_TERRACOTTA_ARMY", 115: "BUILDING_COAL_POWER_PLANT",
                                     116: "BUILDING_FOSSIL_FUEL_POWER_PLANT",
-                                    121: "BUILDING_GREAT_BATH", 124: "BUILDING_UNIVERSITY_SANKORE"}),
+                                    121: "BUILDING_GREAT_BATH", 124: "BUILDING_UNIVERSITY_SANKORE",
+                                    134: "BUILDING_PALGUM"}),
+        (50, "FEATURE_FLOODPLAINS", {13: "FEATURE_PANTANAL", 22: "FEATURE_ULURU",
+                                      23: "FEATURE_DELICATE_ARCH", 24: "FEATURE_EYE_OF_THE_SAHARA",
+                                      25: "FEATURE_LAKE_RETBA"}),
         (59, "IMPROVEMENT_BARBARIAN_CAMP", {22: "IMPROVEMENT_SPHINX"}),
         (36, "DISTRICT_CITY_CENTER", {22: "DISTRICT_SEOWON", 34: "DISTRICT_PRESERVE"}),
     ]:
@@ -103,7 +109,8 @@ def main():
     for path in filter(None, [args.start, args.finish]):
         values = re.findall(rb"\x01\x00\x00\x00((?:CIVILIZATION|LEADER)_[A-Z_]+)\x00",
                             path.read_bytes())
-        for civ, leader in [(b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
+        for civ, leader in [(b"CIVILIZATION_BABYLON", b"LEADER_HAMMURABI"),
+                            (b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
                             (b"CIVILIZATION_EGYPT", b"LEADER_RAMSES"),
                             (b"CIVILIZATION_NORWAY", b"LEADER_HARALD_ALT"),
                             (b"CIVILIZATION_KOREA", b"LEADER_SEJONG"),
@@ -152,6 +159,29 @@ def main():
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        early = [(m["serial"], m["turn"], m["kind"], m["extra"][-1][1], m["score"])
+                 for m in ledger if m["seat"] == 1 and m["turn"] <= 78
+                 and m["kind"].startswith(("MOMENT_BUILDING_CONSTRUCTED", "MOMENT_TECH_RESEARCHED"))]
+        save.require(early == [
+            (99, 26, "MOMENT_BUILDING_CONSTRUCTED_FIRST_UNIQUE", 134, 4),
+            (100, 26, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST", 17, 1),
+            (254, 45, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", 27, 2),
+            (302, 50, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", 19, 2),
+            (564, 78, "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD", 42, 2),
+        ], "unexpected early Babylon technology history")
+        orbit = [(m["seat"], m["kind"], m["extra"][0][1], m["score"])
+                 for m in ledger if m["turn"] == 229 and 2031 <= m["serial"] <= 2038]
+        save.require(orbit == [
+            (1, "MOMENT_FIND_NATURAL_WONDER", 22, 1),
+            (1, "MOMENT_PLAYER_MET_MAJOR", 5, 1),
+            (5, "MOMENT_PLAYER_MET_ALL_MAJORS", 1, 3),
+            (1, "MOMENT_PLAYER_MET_ALL_MAJORS", 3, 3),
+            (3, "MOMENT_PLAYER_MET_ALL_MAJORS", 1, 3),
+            (1, "MOMENT_FIND_NATURAL_WONDER", 23, 1),
+            (1, "MOMENT_FIND_NATURAL_WONDER", 13, 1),
+            (1, "MOMENT_PROJECT_FOUNDED_SATELLITE_LAUNCH_FIRST_IN_WORLD", 1, 4),
+        ], "unexpected T229 satellite survey")
+        print("Babylon early advances and satellite survey", early, orbit)
         pantheons = [(m["turn"], m["seat"], m["extra"][0][1]) for m in ledger
                      if m["kind"].startswith("MOMENT_PANTHEON_FOUNDED")]
         save.require(pantheons == [(9, 0, 19), (10, 1, 1), (21, 6, 14), (22, 2, 18),

@@ -7,19 +7,19 @@ use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
 
-fn survey(
+fn collect(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     observer: PlayerId,
-    plots: impl Iterator<Item = usize>,
+    mut plots: impl Iterator<Item = usize>,
     direct: Option<&BitSet>,
-) {
+    observations: &mut Vec<(usize, Observation)>,
+) -> Option<Discoveries> {
     let mut discoveries = Discoveries::start(w.state(), observer);
     // AddOutgoingVisibility visits each newly visible plot in map order,
     // including units on known terrain. A fog-only reveal sees only land.
     let mut known = w.state().diplomacy().met_mask(observer);
     known.insert(observer.index());
-    let mut observations = Vec::new();
     // Grants and fog surveys have no revealing source, even for humans.
     let humans = w
         .state()
@@ -42,9 +42,8 @@ fn survey(
         })
         .collect();
     let mut changed = false;
-    let mut plots = plots;
     w.update_player_sight(observer, |p, b, districts| {
-        for i in plots.by_ref() {
+        for (order, i) in plots.by_ref().enumerate() {
             let visible = direct.is_some_and(|sight| sight.contains(i));
             if p.visible.contains(i) || (!visible && p.discovered.contains(i)) {
                 continue;
@@ -55,11 +54,14 @@ fn survey(
                 .and_then(|found| found.observe(p.discovered, b, i, visible, None));
             let mut meet = |owner: PlayerId| {
                 if known.insert(owner.index()) {
-                    observations.push(if humans.contains(owner.index()) {
-                        Observation::Meet(owner, observer, plot)
-                    } else {
-                        Observation::Meet(observer, owner, plot)
-                    });
+                    observations.push((
+                        order,
+                        if humans.contains(owner.index()) {
+                            Observation::Meet(owner, observer, plot)
+                        } else {
+                            Observation::Meet(observer, owner, plot)
+                        },
+                    ));
                 }
             };
             p.discovered.insert(i);
@@ -75,7 +77,7 @@ fn survey(
                 }
             }
             if let Some(found) = discovery {
-                observations.push(Observation::Discover(observer, found));
+                observations.push((order, Observation::Discover(observer, found)));
             }
             changed = true;
         }
@@ -83,12 +85,47 @@ fn survey(
     if changed {
         w.mark_map_surveyed(observer);
     }
-    for observation in observations {
-        observation.apply(r, w);
+    discoveries.filter(|_| changed)
+}
+
+/// ChangeVisibilityCount handles the source and direct recipients before
+/// advancing to the next plot. Batch the fog writes per player, then restore
+/// plot order, keeping contacts ahead of discoveries at the same site.
+fn survey<I: Iterator<Item = usize>>(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    plots: impl Fn() -> I,
+    direct: Option<&BitSet>,
+) {
+    let recipients = if direct.is_none() {
+        shares_with(r, w.state(), actor)
+    } else {
+        c6_core::BitMask64::EMPTY
+    };
+    let mut observations = Vec::new();
+    let mut discoveries = Vec::new();
+    for viewer in std::iter::once(actor).chain(recipients.iter_ones().map(PlayerId::from_index)) {
+        if let Some(found) = collect(r, w, viewer, plots(), direct, &mut observations) {
+            discoveries.push((viewer, found));
+        }
     }
-    if changed && let Some(found) = discoveries {
-        found.finish(r, w, observer);
+    if recipients.0 != 0 {
+        observations.sort_by_key(|&(order, _)| order);
     }
+    for (_, event) in observations {
+        event.apply(r, w);
+    }
+    for (viewer, found) in discoveries {
+        found.finish(r, w, viewer);
+    }
+}
+
+/// RevealAllPlots uses a zero visibility change. Previously explored fog
+/// retains its last report, and the survey never detects units.
+pub(crate) fn survey_world(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    let count = w.state().board().plot_count();
+    survey(r, w, actor, || 0..count, None);
 }
 
 /// AddOutgoingVisibility copies the donor's combined map once. Only the
@@ -116,7 +153,7 @@ pub(crate) fn grant_map(
     });
     let mut known = units::placement_discoveries(r, s, log, donor).into_owned();
     known.union_with(&direct);
-    survey(r, w, observer, known.iter_ones(), Some(&direct));
+    survey(r, w, observer, || known.iter_ones(), Some(&direct));
 }
 
 /// Multiple concurrent agreements use the same sight link. A renewal
@@ -142,7 +179,6 @@ pub(crate) fn reveal_capital(
     actor: PlayerId,
     center: PlotId,
 ) {
-    let targets = shares_with(r, w.state(), actor);
     let plots = w.state().board().geometry().neighborhood(center, 1);
     let mut ring = [0; 7];
     let mut len = 0;
@@ -150,13 +186,5 @@ pub(crate) fn reveal_capital(
         ring[len] = plot.index();
         len += 1;
     }
-    for i in std::iter::once(actor.index()).chain(targets.iter_ones()) {
-        survey(
-            r,
-            w,
-            PlayerId::from_index(i),
-            ring[..len].iter().copied(),
-            None,
-        );
-    }
+    survey(r, w, actor, || ring[..len].iter().copied(), None);
 }

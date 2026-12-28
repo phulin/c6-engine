@@ -70,7 +70,9 @@ fn launches_require_individual_technologies_and_reward_discovery_and_culture() {
         assert!(economy::can_produce(r, w.state(), city, item).is_err());
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.space.space_stage, i as u8 + 1);
-        assert_eq!(p.ages.era_score, 4 * (i + 1) as u32);
+        // The launch introduces the only other major under fog.
+        assert!(w.state().diplomacy().has_met(A, B));
+        assert_eq!(p.ages.era_score, 5 + 4 * (i + 1) as u32);
         assert_eq!(p.discovered.count_ones(), 192);
         assert_eq!(p.visible, before);
         assert_eq!(p.remembered[plot(19).index()].terrain, Terrain::Tundra);
@@ -177,6 +179,7 @@ fn world_first_is_per_mission_and_counts_eliminated_rivals() {
     let (_, ()) = scenario(&[PlayerKind::Major; 2], |w| {
         let a = spaceport(w, A, 3);
         let b = spaceport(w, B, 18);
+        w.set_met(A, B); // Isolate project awards from first contact.
         let rt = SimRuntime::rebuild(w.state());
         let score = |w: &WorldMut<'_>, id| w.state().players().get(id).unwrap().ages.era_score;
         economy::complete_item(r, w, &rt, a, Project(ids.earth_satellite));
@@ -364,4 +367,53 @@ fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
             }
         },
     );
+}
+
+#[test]
+fn satellite_shares_new_territory_contacts_but_keeps_old_fog_and_hidden_units() {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 4], |w| {
+        let city = spaceport(w, A, 3);
+        found(w, B, 10);
+        found(w, C, 18);
+        let fourth = PlayerId::new(3);
+        spawn(w, fourth, i.warrior, 22);
+        w.set_met(A, B);
+        w.add_deal(Deal {
+            from: A,
+            to: B,
+            active: true,
+            expires: 30,
+            terms: Terms {
+                alliance: Some(c6_rules::Alliance::Military),
+                ..Default::default()
+            },
+        });
+        w.set_alliance_points(A, B, 320);
+        // A remembers the old terrain. B surveys this plot for the first time.
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(plot(14).index());
+            p.remembered[plot(14).index()].terrain = Terrain::Grassland;
+        });
+        w.set_terrain(plot(14), Terrain::Tundra, false);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, Project(i.earth_satellite));
+        for (who, terrain) in [(A, Terrain::Grassland), (B, Terrain::Tundra)] {
+            let p = w.state().players().get(who).unwrap();
+            assert!(w.state().diplomacy().has_met(who, C));
+            assert!(!w.state().diplomacy().has_met(who, fourth));
+            assert_eq!(p.discovered.count_ones(), 192);
+            assert!(!p.visible.contains(plot(18).index()));
+            assert_eq!(p.remembered[plot(14).index()].terrain, terrain);
+        }
+        assert!(
+            !w.state()
+                .players()
+                .get(C)
+                .unwrap()
+                .discovered
+                .contains(plot(14).index())
+        );
+    });
 }
