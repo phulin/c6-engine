@@ -19,6 +19,23 @@ pub struct Node {
     pub prereqs: BitMask128,
 }
 
+impl Node {
+    /// All prerequisites are required for a direct selection. This also
+    /// suffices to reveal a hidden node, even before a later boost.
+    pub fn available(self, known: BitMask128, repeatable: bool) -> bool {
+        (!known.contains(self.index as usize) || repeatable) && known.is_superset(self.prereqs)
+    }
+}
+
+/// State of the affected tree at OnTechAdded / OnCivicCompleted. A later
+/// boost in the same command may complete another node before the NPC acts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    pub completion: crate::delta::ResearchCompletion,
+    #[serde(with = "words")]
+    pub known: BitMask128,
+}
+
 impl GameState {
     pub fn research(&self) -> Option<&Research> {
         self.research.as_ref()

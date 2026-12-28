@@ -300,7 +300,7 @@ pub struct Player {
     pub tech_boosts: BitMask128,
     pub nalanda_reward: NalandaReward,
     /// Minor discoveries in grant order since last deactivation.
-    pub research_reports: Vec<crate::delta::ResearchCompletion>,
+    pub research_reports: Vec<crate::research::Report>,
     pub repeated_techs: u32,
     pub repeated_civics: u32,
     pub current_tech: Option<TechKind>,

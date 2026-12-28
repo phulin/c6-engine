@@ -71,7 +71,7 @@ fn aggregate(rows: &mut [Entry], known: BitMask128, tech: bool) {
 
 fn better(incumbent: Entry, other: Entry, tech: bool) -> bool {
     if tech {
-        if incumbent.next == other.next && (incumbent.turns <= 0 || other.turns <= 0) {
+        if incumbent.next == other.next && (incumbent.turns.signum() != other.turns.signum()) {
             return other.turns > incumbent.turns;
         }
         if incumbent.leaf != other.leaf {
@@ -82,7 +82,7 @@ fn better(incumbent: Entry, other: Entry, tech: bool) -> bool {
                 return true;
             }
         }
-    } else if incumbent.turns <= 0 || other.turns <= 0 {
+    } else if incumbent.turns.signum() != other.turns.signum() {
         return other.turns > incumbent.turns;
     }
     other.full > incumbent.full
@@ -256,11 +256,11 @@ impl MinorSeat {
                         continue;
                     }
                 }
-                if let Some(order) = self.queue_tech(v, rng, candidate, legal) {
+                if let Some(order) = self.queue_tech(v, rng, candidate, legal, None) {
                     return Some(order);
                 }
             } else {
-                return self.queue_civic(v, rng, candidate);
+                return self.queue_civic(v, rng, candidate, None);
             }
         }
         None

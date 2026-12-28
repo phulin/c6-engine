@@ -405,7 +405,14 @@ impl PlayerEdit<'_> {
                 crate::PlayerKind::CityState | crate::PlayerKind::FreeCities
             )
         {
-            self.player.research_reports.push(item);
+            let known = match item {
+                ResearchCompletion::Technology { .. } => self.techs,
+                ResearchCompletion::Civic { .. } => self.civics,
+            };
+            self.player.research_reports.push(crate::research::Report {
+                completion: item,
+                known,
+            });
         }
         self.log.push(Delta::ResearchCompleted(item));
     }

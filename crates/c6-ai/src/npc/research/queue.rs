@@ -2,6 +2,7 @@
 //! carry their original first prerequisite through the completion. A fresh
 //! tree would replace it with a newly unlocked node and change the vote.
 use super::*;
+use c6_sim::{ResearchMode, ResearchSelection};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -9,6 +10,8 @@ struct Bid<K> {
     goal: K,
     first: K,
     value: i32,
+    scored: bool,
+    leaf: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,10 +24,15 @@ pub(in crate::npc) struct Pending {
 
 impl Pending {
     pub(in crate::npc) fn prior_tech_proposals(&self) -> impl Iterator<Item = TechKind> + '_ {
-        self.techs.iter().map(|(bid, _)| bid.goal)
+        self.techs
+            .iter()
+            .filter(|(bid, _)| bid.scored)
+            .map(|(bid, _)| bid.goal)
     }
     pub(super) fn record(&mut self, v: &PlayerView<'_>, rows: &[Entry], science: bool) {
-        let unresolved = rows.iter().filter(|e| e.turns > 0);
+        // Ownership, the first step and depth cutoff are cached until
+        // Evaluate runs again. A completion does not mark a bid owned.
+        let unresolved = rows.iter().filter(|e| e.turns != 0);
         if science {
             self.techs.clear();
             self.techs.extend(unresolved.map(|e| {
@@ -33,6 +41,8 @@ impl Pending {
                         goal: v.rules().techs[e.id].kind,
                         first: v.rules().techs[e.next].kind,
                         value: e.full,
+                        scored: e.turns > 0,
+                        leaf: e.leaf,
                     },
                     e.solo,
                 )
@@ -43,6 +53,8 @@ impl Pending {
                 goal: v.rules().civics[e.id].kind,
                 first: v.rules().civics[e.next].kind,
                 value: e.full,
+                scored: e.turns > 0,
+                leaf: e.leaf,
             }));
         }
     }
@@ -65,11 +77,9 @@ impl MinorSeat {
             .get(self.activation.research_reports_read)
         {
             self.activation.research_reports_read += 1;
-            match report {
+            let known = report.known;
+            match report.completion {
                 ResearchCompletion::Technology { tech: done, .. } => {
-                    self.pending_research.techs.retain(|(bid, _)| {
-                        !p.has_tech(bid.goal) || v.rules().tech(bid.goal).repeatable
-                    });
                     let mut rows = v
                         .rules()
                         .techs
@@ -88,34 +98,43 @@ impl MinorSeat {
                             leaf: false,
                         })
                         .collect::<Vec<_>>();
-                    for goal in self.pending_research.prior_tech_proposals() {
-                        rows[goal.index()].turns = 1;
-                    }
                     for &(bid, solo) in &self.pending_research.techs {
                         let row = &mut rows[bid.goal.index()];
+                        row.turns = if bid.scored { 1 } else { -1 };
                         row.solo = solo;
                         row.next = bid.first.index();
                     }
-                    aggregate(&mut rows, p.techs, true);
+                    aggregate(&mut rows, known, true);
                     for (bid, _) in &mut self.pending_research.techs {
                         let row = &mut rows[bid.goal.index()];
-                        bid.value += row.full - row.solo;
-                        if self.preferences.favors(v, bid.goal) {
-                            bid.value = bid.value * 3 >> 1;
+                        row.leaf = bid.leaf;
+                        if bid.scored {
+                            bid.value += row.full - row.solo;
+                            if self.preferences.favors(v, bid.goal) {
+                                bid.value = bid.value * 3 >> 1;
+                            }
                         }
                         row.full = bid.value;
                     }
                     let candidate = best_after(&mut rows, true, done.index());
-                    let mut legal = v.available_techs();
+                    let mut legal = v
+                        .rules()
+                        .techs
+                        .iter()
+                        .filter(|d| {
+                            v.technology_node(d.kind)
+                                .is_some_and(|n| n.available(known, d.repeatable))
+                        })
+                        .map(|d| d.kind)
+                        .collect::<Vec<_>>();
                     legal.sort_by_key(|&t| v.rules().tech(t).collection_index);
-                    if let Some(order) = self.queue_tech(v, rng, candidate, legal) {
+                    if let Some(order) =
+                        self.queue_tech(v, rng, candidate, legal, Some((known, done)))
+                    {
                         return Some(order);
                     }
                 }
                 ResearchCompletion::Civic { civic: done, .. } => {
-                    self.pending_research.civics.retain(|bid| {
-                        !p.has_civic(bid.goal) || v.rules().civic(bid.goal).repeatable
-                    });
                     let mut rows = self
                         .pending_research
                         .civics
@@ -125,15 +144,18 @@ impl MinorSeat {
                             next: bid.first.index(),
                             index: v.rules().civic(bid.goal).collection_index,
                             prereqs: BitMask128::EMPTY,
-                            turns: 1,
+                            turns: if bid.scored { 1 } else { -1 },
                             solo: 0,
                             full: bid.value,
                             leaf: false,
                         })
                         .collect::<Vec<_>>();
-                    if let Some(order) =
-                        self.queue_civic(v, rng, best_after(&mut rows, false, done.index()))
-                    {
+                    if let Some(order) = self.queue_civic(
+                        v,
+                        rng,
+                        best_after(&mut rows, false, done.index()),
+                        Some((known, done)),
+                    ) {
                         return Some(order);
                     }
                 }
@@ -148,15 +170,20 @@ impl MinorSeat {
         rng: &mut c6_sim::DecisionDraws,
         candidate: Option<Entry>,
         mut legal: Vec<TechKind>,
+        completion: Option<(BitMask128, TechKind)>,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
+        let known = completion.map_or(p.techs, |c| c.0);
         let tech = if let Some(e) =
             candidate.filter(|e| e.turns > 0 && legal.contains(&v.rules().techs[e.next].kind))
         {
             self.research_target = Some(v.rules().techs[e.id].kind);
             v.rules().techs[e.next].kind
-        } else if self.research_target.is_none_or(|t| p.has_tech(t)) {
-            legal.retain(|&t| !p.has_tech(t));
+        } else if self
+            .research_target
+            .is_none_or(|t| known.contains(t.index()))
+        {
+            legal.retain(|&t| !known.contains(t.index()));
             if legal.is_empty() {
                 return None;
             }
@@ -165,6 +192,19 @@ impl MinorSeat {
         } else {
             return None;
         };
+        // SetResearchingTech is exclusive, then the setter pops the
+        // finished front. A later grant can consume this choice too.
+        if completion.is_some_and(|(_, done)| {
+            done == tech || (!known.contains(tech.index()) && p.has_tech(tech))
+        }) {
+            return p
+                .current_tech
+                .is_some()
+                .then_some(ProgressionOrder::QueueTech {
+                    selection: ResearchSelection::Path(Vec::new()),
+                    mode: ResearchMode::Exclusive,
+                });
+        }
         (p.current_tech != Some(tech) || p.tech_queue().nth(1).is_some())
             .then_some(ProgressionOrder::ChooseTech { tech })
     }
@@ -173,13 +213,25 @@ impl MinorSeat {
         v: &PlayerView<'_>,
         rng: &mut c6_sim::DecisionDraws,
         candidate: Option<Entry>,
+        completion: Option<(BitMask128, CivicKind)>,
     ) -> Option<ProgressionOrder> {
-        let mut legal = v.available_civics();
+        let p = v.player();
+        let known = completion.map_or(p.civics, |c| c.0);
+        let mut legal = v
+            .rules()
+            .civics
+            .iter()
+            .filter(|d| {
+                v.civic_node(d.kind)
+                    .is_some_and(|n| n.available(known, d.repeatable))
+            })
+            .map(|d| d.kind)
+            .collect::<Vec<_>>();
         let civic =
             if let Some(e) = candidate.filter(|e| legal.contains(&v.rules().civics[e.next].kind)) {
                 v.rules().civics[e.next].kind
             } else {
-                legal.retain(|&c| !v.player().has_civic(c));
+                legal.retain(|&c| !known.contains(c.index()));
                 if legal.is_empty() {
                     return None;
                 }
@@ -188,27 +240,21 @@ impl MinorSeat {
             };
         // CultureAi pushes behind the surviving queue, whereas Research
         // always selects a technology exclusively.
-        let p = v.player();
         if p.current_civic.is_none() {
+            // Without a surviving predecessor the queued vote has
+            // already been popped if a later grant completed it.
+            if completion.is_some_and(|(_, done)| {
+                civic == done || (!known.contains(civic.index()) && p.has_civic(civic))
+            }) {
+                return None;
+            }
             return Some(ProgressionOrder::ChooseCivic { civic });
-        }
-        use c6_sim::{ResearchMode, ResearchSelection};
-        if p.civic_queue().any(|c| c == civic) {
-            // Scalar append deduplicates. PushBack retains a repeated bid.
-            // Owned entries in a stale tail would be skipped on advancement.
-            let path = p
-                .civic_queue()
-                .filter(|&c| !p.has_civic(c) || v.rules().civic(c).repeatable)
-                .chain([civic])
-                .collect();
-            return Some(ProgressionOrder::QueueCivic {
-                selection: ResearchSelection::Path(path),
-                mode: ResearchMode::Exclusive,
-            });
         }
         Some(ProgressionOrder::QueueCivic {
             selection: ResearchSelection::Single(civic),
-            mode: ResearchMode::Append,
+            mode: ResearchMode::CivicCompletion {
+                report: self.activation.research_reports_read - 1,
+            },
         })
     }
 }
@@ -230,6 +276,8 @@ mod tests {
     use c6_rules::{Terrain, stock_rules};
     use c6_sim::{Command, Simulator, lifecycle};
     use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+
+    mod chains;
 
     fn minor() -> (Simulator, PlayerId) {
         let (r, ids) = stock_rules();
@@ -393,7 +441,16 @@ mod tests {
                 (ids.mining, ids.mining, priority),
                 (ids.animal_husbandry, ids.animal_husbandry, 2),
             ] {
-                pending.techs.push((Bid { goal, first, value }, value));
+                pending.techs.push((
+                    Bid {
+                        goal,
+                        first,
+                        value,
+                        scored: true,
+                        leaf: false,
+                    },
+                    value,
+                ));
             }
             // Both observers now see the same legal tree. Writing's high
             // bid was for the just-finished Pottery step and loses.

@@ -259,7 +259,10 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
         });
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(
-            p.research_reports,
+            p.research_reports
+                .iter()
+                .map(|r| r.completion)
+                .collect::<Vec<_>>(),
             [
                 ResearchCompletion::Civic {
                     player: actor,
