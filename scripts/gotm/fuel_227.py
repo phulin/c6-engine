@@ -99,6 +99,8 @@ def attach_coast(core, save, pair, phase):
 
     from governors_227 import postings
     postings(core, save, pair, centers)
+    from imports_227 import imports
+    imports(core, save, pair, centers)
 
     rows = pair["lowlands"] = []
     r = save.Reader(core, 3203987)

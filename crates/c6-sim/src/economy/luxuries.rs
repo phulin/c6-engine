@@ -113,17 +113,14 @@ pub(super) fn gather(r: &CompiledRules, s: &GameState, p: &Player, bonus: bool) 
             .iter()
             .filter(|(_, m)| m.kind == PlayerKind::CityState && m.alive)
         {
-            let copies =
-                i32::from(s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id))
-                    + i32::from(copies_from(
-                        s,
-                        p,
-                        minor,
-                        c6_rules::GovernorPromotion::Affluence,
-                    ));
-            if copies > 0 {
-                domestic(r, s, minor, false, |k, n| {
-                    supply[k.index()].imported += n * copies
+            // Influence transfers every non-accumulating resource to the
+            // suzerain. Affluence is an independent luxury-only transfer.
+            let patron = s.effective_envoys(p.id, id) >= 3 && s.suzerain(id) == Some(p.id);
+            let copy = copies_from(s, p, minor, c6_rules::GovernorPromotion::Affluence);
+            if patron || copy {
+                domestic(r, s, minor, bonus && patron, |k, n| {
+                    let extra = copy && r.resource(k).class == ResourceClass::Luxury;
+                    supply[k.index()].imported += n * (i32::from(patron) + i32::from(extra));
                 });
             }
         }
