@@ -655,6 +655,13 @@ impl PlayerEdit<'_> {
             self.policies_changed();
         }
     }
+    pub fn set_additional_policy_slots(&mut self, slots: Vec<c6_rules::PolicySlotKind>) {
+        if self.player.additional_policy_slots != slots {
+            self.player.additional_policy_slots = slots;
+            self.policies_changed();
+        }
+    }
+
     pub fn set_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
         // Clearing a slot retracts its card, even when it moves to another slot.
         let cards = &self.player.active_policies;

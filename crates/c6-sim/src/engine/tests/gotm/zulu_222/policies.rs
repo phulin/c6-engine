@@ -80,7 +80,7 @@ fn enacted_cards_survive_expiry_and_are_counted_once() {
 }
 
 #[test]
-#[ignore = "requires GOTM 222 pair and ratings with policy vectors"]
+#[ignore = "requires GOTM 222 pair, ratings and moments"]
 fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     let read = |k| -> Value {
         serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
@@ -107,10 +107,53 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
             .iter()
             .all(|v| v["key"].is_null())
     );
-    w.set_turn(211);
+    assert_eq!(start["adopted"], 1);
+    assert_eq!(start["used"], serde_json::json!({"chiefdom":0}));
+    let saved = &data["policies"];
+    let moments = read("C6_GOTM_222_MOMENTS");
+    let adopt = |w: &mut c6_state::WorldMut<'_>, tier: u8, turn: u32| {
+        let key = saved["last"][usize::from(tier - 1)].as_str().unwrap();
+        let gov = r.governments.iter().find(|g| g.key == key).unwrap();
+        let prefix = format!("MOMENT_GOVERNMENT_ENACTED_TIER_{tier}_FIRST");
+        let mut records = moments
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|v| v["kind"].as_str().unwrap().starts_with(&prefix));
+        let first = records.next().unwrap();
+        if first["seat"] != 0 {
+            w.remember_moment(
+                PlayerId::new(num(&first["seat"])),
+                c6_state::MomentKey::GovernmentTier(tier),
+            );
+        }
+        let row = std::iter::once(first)
+            .chain(records)
+            .find(|v| v["seat"] == 0)
+            .unwrap();
+        assert_eq!(row["turn"], turn);
+        assert_eq!(row["extra"][0][1], saved["used"][key]);
+        w.set_turn(turn);
+        let mut p = w.player_mut(actor).unwrap();
+        let score = p.ages.era_score;
+        p.insert_civic(gov.prereq_civic.unwrap());
+        p.set_policy_unlocked_this_turn(true);
+        government::can_adopt_government(r, w.state(), actor, gov.kind).unwrap();
+        government::adopt(r, w, actor, gov.kind);
+        let p = w.state().players().get(actor).unwrap();
+        assert_eq!(p.ages.era_score - score, num(&row["score"]));
+        assert_eq!(p.last_governments[usize::from(tier - 1)], gov.kind);
+    };
+    adopt(&mut w, 1, 50);
+    adopt(&mut w, 2, 121);
+    w.set_turn(189);
     // Supply only the hosts and wonders that determine the four extra slots.
     let mut target = None;
     for (n, sites) in [(2180, &[2106][..]), (1346, &[1198, 1419]), (2602, &[2528])] {
+        if n == 1346 {
+            adopt(&mut w, 3, 208);
+            w.set_turn(209);
+        }
         let owner = if n == 2602 { former } else { actor };
         let city = lifecycle::apply_found_city(
             r,
@@ -133,10 +176,12 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
                 .trim_start_matches("BUILDING_")
                 .to_lowercase();
             let kind = r.wonders.iter().find(|d| d.key == key).unwrap().kind;
+            let layout = government::Layout::before(r, w.state(), owner);
             w.complete_wonder(kind, city, PlotId::new(site));
+            layout.rebuild(r, &mut w);
         }
     }
-    let saved = &data["policies"];
+    w.set_turn(211);
     let policy = |v: &Value| {
         let key = match v.as_str().unwrap() {
             "gov_classical_republic" => "republican_legacy",
@@ -145,13 +190,9 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         r.policies.iter().find(|d| d.key == key).unwrap()
     };
     let mut p = w.player_mut(actor).unwrap();
-    p.set_government(
-        r.governments
-            .iter()
-            .find(|g| g.key == "fascism")
-            .unwrap()
-            .kind,
-    );
+    assert_eq!(p.government_changed_on, Some(num(&saved["adopted"])));
+    assert_eq!(p.governments_used.count(), 4);
+    assert_eq!(p.last_governments[3], c6_core::GovernmentKind::NONE);
     p.insert_government_legacy(i.classical_republic);
     p.insert_government_legacy(i.merchant_republic);
     assert_eq!(
@@ -227,15 +268,13 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
     assert!(government::needs_cards(r, &s, p));
     assert_eq!(government::policy_unlock_cost(r, &s, actor), 0);
     assert!(p.policy_unlocked_this_turn && p.last_policy_change.is_none());
-    // Compare classes only. The pre-transfer order is unknown.
-    for entry in government::placements(r, &s, p) {
-        assert!(
-            cards
-                .iter()
-                .any(|a| a.policy == entry.policy && a.position.slot == entry.position.slot)
-        );
-        assert!(p.has_enacted_policy(entry.policy));
-    }
+    assert_eq!(saved["grants"], serde_json::json!([4, 1, 0, 2]));
+    assert_eq!(
+        p.additional_policy_slots(),
+        [Wildcard, Military, Economic, Diplomatic]
+    );
+    assert_eq!(government::placements(r, &s, p), cards);
+    assert!(cards.iter().all(|entry| p.has_enacted_policy(entry.policy)));
     let center = s.board().district(at).unwrap();
     let rating = |s: &GameState| {
         combat::district_ratings(r, s, &SimRuntime::rebuild(s), center)
@@ -269,4 +308,49 @@ fn gotm_222_potala_retains_eleven_cards_and_opens_a_diplomatic_slot() {
         MovementPoints::from_whole(clear)
     );
     assert_eq!(s.players().get(actor).unwrap().policies_enacted(), 38);
+}
+
+#[test]
+fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        80,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let city = lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(34),
+        String::new(),
+    );
+    let wonder = r.wonders.iter().find(|d| d.key == "alhambra").unwrap().kind;
+    w.complete_wonder(wonder, city, PlotId::new(35));
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_civic(i.c_code_of_laws);
+    let survey = r.policies.iter().find(|d| d.key == "survey").unwrap().kind;
+    *p.active_policies_mut() = vec![i.discipline, i.god_king, survey];
+    let layout = government::Layout::before_resolution(r, w.state(), actor);
+    layout.rebuild(r, &mut w);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(p.additional_policy_slots(), [Military]);
+    assert_eq!(p.active_policies, [i.discipline, i.god_king]);
 }

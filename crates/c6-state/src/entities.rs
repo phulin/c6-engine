@@ -281,6 +281,8 @@ pub struct Player {
     pub emergencies_joined: u32,
     pub competition_rewards: crate::congress::CompetitionRewards,
     pub(crate) enacted_policies: BitMask192,
+    /// SetModifiedPolicySlot appends each grant before Congress and replacements.
+    pub(crate) additional_policy_slots: Vec<c6_rules::PolicySlotKind>,
     pub active_policies: Vec<PolicyKind>,
     pub(crate) transferred_specialties: Vec<(CityId, c6_rules::ModifierSource, u8)>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
@@ -540,6 +542,7 @@ impl Player {
             emergencies_joined: 0,
             competition_rewards: Default::default(),
             enacted_policies: BitMask192::default(),
+            additional_policy_slots: Vec::new(),
             active_policies: Vec::new(),
             transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),

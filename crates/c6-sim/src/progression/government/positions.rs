@@ -60,7 +60,8 @@ pub(crate) fn prepare(
     if p.government.is_none() {
         return Err("no government");
     }
-    let limits = policy_slots(r, s, p);
+    let plan = SlotPlan::new(r, s, p);
+    let limits = plan.counts();
     let size = match loadout {
         Loadout::Auto(a) => a.len(),
         Loadout::Explicit(a) => a.len(),
@@ -72,7 +73,8 @@ pub(crate) fn prepare(
         Loadout::Auto(cards) => automatic(r, limits, cards)?,
         Loadout::Explicit(cards) => cards.to_vec(),
     };
-    next.sort_unstable_by_key(|p| (p.position.slot as u8, p.position.index));
+    let order = plan.positions(&plan.grants(p.additional_policy_slots()));
+    next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
     for (i, &PolicyPlacement { policy, position }) in next.iter().enumerate() {
         let def = r.policies.get(policy.index()).ok_or("unknown policy")?;
         if !eligible(r, s, p, def) {

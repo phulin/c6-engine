@@ -1,6 +1,10 @@
 use super::{Player, PolicyKind};
 
 impl Player {
+    pub fn additional_policy_slots(&self) -> &[c6_rules::PolicySlotKind] {
+        &self.additional_policy_slots
+    }
+
     #[inline]
     pub fn policy_positions(&self) -> &[crate::PolicyPosition] {
         &self.policy_positions

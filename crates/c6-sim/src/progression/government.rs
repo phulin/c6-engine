@@ -2,9 +2,7 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
-use c6_state::{
-    Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, PolicyPosition, WorldMut,
-};
+use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, WorldMut};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
 pub use positions::{placements, validate_policies};
@@ -79,72 +77,11 @@ pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
 }
 
 pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
-    slot_counts(rules, state, p).1
+    SlotPlan::new(rules, state, p).counts()
 }
 
-// RemoveModifiedPolicySlot clears cards of the original class. BuildSlots
-// applies replacements after wonder and Congress changes, including losses.
-fn slot_counts(rules: &CompiledRules, state: &GameState, p: &Player) -> ([u8; 4], [u8; 4]) {
-    let actor = p.id;
-    if p.government.is_none() {
-        return ([0; 4], [0; 4]);
-    }
-    let gov = rules.government(p.government);
-    let bonus = |channel| {
-        crate::modifiers::sum_i32(
-            rules,
-            state,
-            c6_rules::TargetKind::Player,
-            channel,
-            &crate::modifiers::EvalContext::for_player(actor),
-        )
-        .clamp(0, 255) as u8
-    };
-    let military_slots = gov
-        .military_slots
-        .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
-    let wildcard_slots = gov
-        .wildcard_slots
-        .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
-        .saturating_add_signed(
-            match crate::diplomacy::congress::major_effects(state, actor)
-                .and_then(|c| c.outcome(c6_state::congress::Target::Government(p.government)))
-            {
-                Some(true) => 1,
-                Some(false) => -1,
-                None => 0,
-            },
-        );
-    let economic_slots = gov
-        .economic_slots
-        .saturating_add(bonus(c6_rules::Channel::EconomicSlots));
-    let diplomatic_slots = gov
-        .diplomatic_slots
-        .saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
-    let original = [
-        military_slots,
-        economic_slots,
-        diplomatic_slots,
-        wildcard_slots,
-    ];
-    let military = military_slots.min(bonus(c6_rules::Channel::MilitaryToWildcard));
-    let diplomatic = if bonus(c6_rules::Channel::AllDiplomaticToWildcard) > 0 {
-        diplomatic_slots
-    } else {
-        0
-    };
-    (
-        original,
-        [
-            military_slots - military,
-            economic_slots,
-            diplomatic_slots - diplomatic,
-            wildcard_slots
-                .saturating_add(military)
-                .saturating_add(diplomatic),
-        ],
-    )
-}
+mod slots;
+use slots::SlotPlan;
 
 /// Gold in hundredths. XP2 escalates and truncates each speed parameter
 /// separately, then rounds the final price down to a multiple of five.
@@ -321,12 +258,13 @@ fn enact(
 pub(crate) struct Layout {
     actor: PlayerId,
     previous: Vec<(Slot, PolicyKind)>,
-    wonder_slots: Option<[u8; 4]>,
+    wonder_slots: Option<Vec<Slot>>,
 }
 impl Layout {
     pub(crate) fn before(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
         let mut layout = Self::before_resolution(r, s, actor);
-        layout.wonder_slots = Some(slot_counts(r, s, s.players().get(actor).unwrap()).0);
+        let p = s.players().get(actor).unwrap();
+        layout.wonder_slots = Some(SlotPlan::new(r, s, p).grants(p.additional_policy_slots()));
         layout
     }
     pub(crate) fn before_resolution(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
@@ -346,39 +284,44 @@ impl Layout {
         // least one opening even when every previous card would still fit.
         let s = w.state();
         let p = s.players().get(actor).unwrap();
-        let (original, slots) = slot_counts(r, s, p);
-        let total = capacity(slots);
+        let plan = SlotPlan::new(r, s, p);
+        let previous_grants = wonder_slots
+            .as_deref()
+            .unwrap_or(p.additional_policy_slots());
+        let grants = plan.after_transfer(r, previous_grants);
+        let positions = plan.positions(&grants);
         let mut cards = Vec::new();
-        let mut lost_slot = false;
-        for (slot, n) in slots.into_iter().enumerate() {
-            // RemoveModifiedPolicySlot clears the entire affected class
-            // before copying the other classes back into the same government.
-            if wonder_slots.is_some_and(|old| old[slot] > original[slot]) {
-                lost_slot = true;
+        let mut lost = [false; 4];
+        if let Some(before) = &wonder_slots {
+            // RemoveModifiedPolicySlot retracts the entire original class.
+            for &slot in before {
+                lost[slot as usize] = before.iter().filter(|&&k| k == slot).count()
+                    > grants.iter().filter(|&&k| k == slot).count();
+            }
+        }
+        let lost_slot = lost.contains(&true);
+        for position in positions.iter().copied() {
+            if positions.len() - cards.len() < 2 {
+                break;
+            }
+            if lost[position.slot as usize] {
                 continue;
             }
-            for (index, &(kind, card)) in previous
+            if let Some(&(_, card)) = previous
                 .iter()
-                .filter(|(kind, _)| *kind as usize == slot)
-                .take(n as usize)
-                .enumerate()
+                .filter(|(kind, _)| *kind == position.slot)
+                .nth(position.index as usize)
+                && eligible(r, s, p, r.policy(card))
             {
-                if total - cards.len() < 2 {
-                    break;
-                }
-                if eligible(r, s, p, r.policy(card)) {
-                    cards.push(PolicyPlacement {
-                        position: PolicyPosition {
-                            slot: kind,
-                            index: index as u8,
-                        },
-                        policy: card,
-                    });
-                }
+                cards.push(PolicyPlacement {
+                    position,
+                    policy: card,
+                });
             }
         }
         {
             let mut p = w.player_mut(actor).unwrap();
+            p.set_additional_policy_slots(grants);
             if !lost_slot {
                 // SetModifiedPolicySlot retracts cards before restoring them.
                 p.set_policy_slots(&[]);

@@ -41,6 +41,28 @@ def policies(core, save, offset, government):
     check = save.require
     check(struct.unpack_from("<I", core, offset - 234)[0] ==
           save.type_id("GOVERNMENT_" + government), "government")
+    # v45 Culture stores last adoption, usage flags and one last government
+    # per tier. Moment extras use the index into the usage vector.
+    version, current, pending, anarchy, turn = struct.unpack_from("<iIiii", core, offset - 238)
+    check(version == 45 and pending == anarchy == -1, "government header")
+    history = save.Reader(core, offset - 213)
+    check(history.count() == 13, "government unlock count")
+    unlock = [history.read("IB") for _ in range(13)]
+    check(history.count() == 13, "government usage count")
+    usage = [history.read("Ii") for _ in range(13)]
+    check(unlock == [(h, 0) for h, _ in usage] and len(dict(usage)) == 13,
+          "government unlocks")
+    governments = {save.type_id("GOVERNMENT_" + k.upper()): k for k in
+                   ("chiefdom", "classical_republic", "merchant_republic", "fascism")}
+    used = {governments[h]: n for n, (h, v) in enumerate(usage) if v}
+    check(all(v in (0, 1) for _, v in usage) and governments[current] in used,
+          "government usage")
+    check(history.count() == 4, "tier count")
+    last = []
+    for i in range(1, 5):
+        tier, h = history.read("II")
+        check(tier == save.type_id(f"Tier{i}"), "tier key")
+        last.append(None if h == 0xffffffff else governments[h])
     keys = """
         discipline survey god_king urban_planning maneuver corvee conscription
         colonization inspiration charismatic_leader diplomatic_league limes
@@ -73,7 +95,16 @@ def policies(core, save, offset, government):
         slots.append(dict(key=None if h == 0xffffffff else names[h], slot=slot))
     check(sorted(active) == sorted(s["key"] for s in slots if s["key"]), "active flags")
     check(set(active) <= set(enacted) and not purchased and not banned, "policy history")
-    return dict(enacted=enacted, slots=slots, unlocked=unlocked)
+    count, capacity = reader.read("ii")
+    check(count == capacity and count in (0, 4), "modified slot count")
+    grants = []
+    for _ in range(count):
+        card, slot = reader.read("ii")
+        check(card == -1 and slot in (0, 1, 2, 4), "modified slot")
+        grants.append(slot)
+    check(reader.read("ii") == (0, 0), "removed slots")
+    return dict(enacted=enacted, slots=slots, unlocked=unlocked, grants=grants,
+                adopted=turn, used=used, last=last)
 
 
 def opening(core, pair, save):
