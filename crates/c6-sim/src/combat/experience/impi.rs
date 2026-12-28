@@ -80,6 +80,11 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
         .insert_civic(r.flanking_civic.unwrap());
     for (rank, bonus) in [(Single, 0), (Corps, 15), (Army, 22)] {
         w.edit_unit(unit, |u| u.formation = rank);
+        let u = w.state().units().get(unit).unwrap();
+        assert_eq!(
+            weapon_strength(r, w.state(), u, AttackMode::Melee),
+            base + bonus
+        );
         assert_eq!(strength(w.state(), true), base + bonus + flank);
         assert_eq!(strength(w.state(), false), base + bonus + 2);
     }
@@ -89,4 +94,117 @@ fn check_unit(key: &str, base: i32, flank: i32, xp: u16) {
 fn impi_flanking_and_experience_stack_with_shaka_formations() {
     check_unit("zulu_impi", 45, 4, 5);
     check_unit("spearman", 25, 2, 4);
+}
+
+#[test]
+fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bombard() {
+    use crate::{economy::construction::grant_formation, lifecycle};
+    let (r, i) = stock_rules();
+    let artillery = r.units.iter().find(|u| u.key == "artillery").unwrap().kind;
+    for (kind, rank, melee, ranged, bombard) in [
+        (i.crossbowman, Corps, 45, 55, 0),
+        (i.crossbowman, Army, 52, 62, 0),
+        (artillery, Corps, 75, 0, 90),
+        (artillery, Army, 82, 0, 97),
+    ] {
+        let mut s = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(10, 8, false, Terrain::Grassland),
+            r.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let [owner, rival] = [0, 1].map(|_| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                PlayerKind::Major,
+                80,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                i.chiefdom,
+            ))
+        });
+        traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+        let center = PlotId::new(42);
+        let target_plot = PlotId::new(47);
+        let city =
+            lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, center, String::new());
+        let target = lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            rival,
+            UnitId::NONE,
+            target_plot,
+            String::new(),
+        );
+        let unit = grant_formation(r, &mut w, city, kind, rank).unwrap();
+        history::snapshot(r, &mut w, owner);
+        let p = w.state().players().get(owner).unwrap();
+        assert_eq!(i32::from(p.highest_melee_strength), melee);
+        assert_eq!(p.land_military_strength, melee.max(ranged));
+        if ranged > 0 {
+            assert_eq!(city_strike_strength(r, w.state(), city), ranged);
+        }
+        let defense = |s: &GameState| {
+            let (rating, bonus) =
+                city_defense_profile(r, s, &SimRuntime::rebuild(s), city).unwrap();
+            rating - bonus
+        };
+        assert_eq!(defense(w.state()), melee);
+        w.move_unit(unit, PlotId::new(45));
+        assert_eq!(defense(w.state()), melee - 10);
+        w.set_war(owner, rival, true);
+        let encoded = serde_json::to_vec(w.state()).unwrap();
+        let mut restored: GameState = serde_json::from_slice(&encoded).unwrap();
+        let mut log = DeltaLog::new();
+        let mut w = restored.world_mut(&mut log);
+        let u = w.state().units().get(unit).unwrap();
+        assert_eq!(weapon_strength(r, w.state(), u, AttackMode::Ranged), ranged);
+        assert_eq!(
+            weapon_strength(r, w.state(), u, AttackMode::Bombard),
+            bombard
+        );
+        if rank == Corps && ranged > 0 {
+            // A Musketman's 55 melee matches the Corps' ranged weapon.
+            // A 50-strength weapon would earn an extra point of XP.
+            let guard = world::spawn_unit(r, &mut w, rival, i.musketman, PlotId::new(48), None);
+            let s = w.state();
+            assert_eq!(
+                versus_unit(
+                    r,
+                    s,
+                    s.units().get(unit).unwrap(),
+                    s.units().get(guard).unwrap(),
+                    AttackMode::Ranged,
+                    true,
+                    false
+                ),
+                3
+            );
+        }
+        let rt = SimRuntime::rebuild(w.state());
+        let plan = AttackPlan {
+            priority: false,
+            defense: Default::default(),
+            attacker: unit,
+            mode: if bombard > 0 {
+                AttackMode::Bombard
+            } else {
+                AttackMode::Ranged
+            },
+            target: CombatTarget::City(target),
+            target_plot,
+        };
+        let forecast = forecast_attack(r, w.state(), &rt, plan);
+        let expected = if bombard > 0 { bombard } else { ranged - 17 };
+        assert_eq!(forecast.attacker_strength, expected);
+        let live = apply_unit_attack(r, &mut w, &rt, plan);
+        assert_eq!(live.attacker_strength, expected);
+    }
 }

@@ -168,3 +168,42 @@ fn gotm_222_historic_moments() {
         assert_eq!(score(turn + 1) - score(turn), total as f64, "T{turn}");
     }
 }
+
+#[test]
+#[ignore = "requires C6_GOTM_222 and C6_GOTM_222_RATINGS from extract.py and ratings_222.py"]
+fn gotm_222_trained_weapon_peaks() {
+    use c6_rules::AttackMode::*;
+    let read = |k| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let peaks = read("C6_GOTM_222_RATINGS");
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut s = opening(&pair, Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut matches = Vec::new();
+    let mut plot = pair["cities"].as_array().unwrap().iter();
+    // Vary rank independently for each recorded siege type. Positions
+    // are supplied and do not affect the intrinsic weapons.
+    for key in ["trebuchet", "bombard", "artillery"] {
+        let name = format!("UNIT_{}", key.to_uppercase());
+        assert!(num(&pair["totals"]["UnitsTrainedByType"][name]) > 0);
+        let kind = r.units.iter().find(|d| d.key == key).unwrap().kind;
+        let at = PlotId::new(num(&plot.next().unwrap()["plot"]));
+        let id = crate::world::spawn_unit(r, &mut w, actor, kind, at, None);
+        for rank in [Single, Corps, Army] {
+            w.edit_unit(id, |u| u.formation = rank);
+            let s = w.state();
+            let unit = s.units().get(id).unwrap();
+            let rating = |method| crate::combat::weapon_strength(r, s, unit, method);
+            if peaks["bombard"] == rating(Bombard) {
+                assert!(rating(Melee) <= num(&peaks["melee"]) as i32);
+                assert!(rating(Ranged) <= num(&peaks["ranged"]) as i32);
+                matches.push((key, rank, rating(Bombard), rating(Melee)));
+            }
+        }
+    }
+    assert_eq!(matches, [("artillery", Army, 97, 82)]);
+}

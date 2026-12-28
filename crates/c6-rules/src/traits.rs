@@ -761,7 +761,9 @@ pub(crate) fn populate(
             crate::RuleFlag::AutomaticTheme,
             Always,
         )],
-        Leader::Shaka => vec![combat(
+        Leader::Shaka => vec![effect(
+            Unit,
+            FormationStrength,
             All(vec![
                 UnitDomain(crate::Domain::Land),
                 Any(vec![
@@ -769,7 +771,7 @@ pub(crate) fn populate(
                     Formation(crate::MilitaryFormation::Army),
                 ]),
             ]),
-            5,
+            Add(5),
         )],
         _ => vec![],
     };

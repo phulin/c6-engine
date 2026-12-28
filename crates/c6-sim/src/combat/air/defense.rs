@@ -64,7 +64,7 @@ pub(crate) fn combat_base(rules: &CompiledRules, state: &GameState, u: &Unit) ->
     if base == 0 {
         return 0;
     }
-    base + strength::formation_bonus(u.formation)
+    base + strength::formation_bonus(u.formation) + strength::rank_modifier(rules, state, u)
 }
 
 pub(in crate::combat) fn target(

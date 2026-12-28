@@ -261,6 +261,8 @@ pub enum Channel {
     FavorPerWildcard,
     // Changes city output while training any unit, before queue multipliers.
     CityUnitProductionPercent,
+    // Intrinsic melee and ranged ratings of corps and armies.
+    FormationStrength,
 }
 }
 

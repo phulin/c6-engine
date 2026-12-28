@@ -172,6 +172,15 @@ pub(super) fn formation_bonus(formation: c6_rules::MilitaryFormation) -> i32 {
     }
 }
 
+/// GetCombat and GetRangedCombat include the owner's modified rank
+/// strength. GetBombardCombat and GetAntiAirCombat use only stock ranks.
+pub(super) fn rank_modifier(r: &CompiledRules, s: &GameState, u: &Unit) -> i32 {
+    if u.formation == c6_rules::MilitaryFormation::Single {
+        return 0;
+    }
+    modifiers::unit_bonus(r, s, u, Channel::FormationStrength)
+}
+
 pub(super) fn embarked_strength(state: &GameState, unit: &Unit) -> i32 {
     let era = state
         .players()
@@ -400,6 +409,12 @@ pub(super) fn observed_strength_q8(
     if base <= 0 {
         return 0;
     }
+
+    let base = if anti_air || (attacking && method == AttackMode::Bombard) {
+        base
+    } else {
+        base + rank_modifier(rules, state, unit)
+    };
 
     // The district overload of GetDefenseStrengthModifier returns after
     // wounds and fuel for vulnerable transports. GetCombat(false) already
