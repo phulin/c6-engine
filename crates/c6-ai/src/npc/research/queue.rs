@@ -417,7 +417,8 @@ mod tests {
                     &v,
                     Goal::Civic(ids.c_military_tradition),
                     59,
-                    &Previews::default()
+                    &Previews::default(),
+                    &Preferences::default()
                 ),
                 expected
             );
@@ -456,7 +457,13 @@ mod tests {
             let stream = |t| crate::npc::value::income(income, discount, t);
             let expected = (stream(horizon) - stream(turn)).clamp(0, 50 * 256) * 10;
             (
-                scores.solo(&v, Goal::Tech(tech), 2, &Previews::default()),
+                scores.solo(
+                    &v,
+                    Goal::Tech(tech),
+                    2,
+                    &Previews::default(),
+                    &Preferences::default(),
+                ),
                 expected,
             )
         });

@@ -182,7 +182,7 @@ impl MinorSeat {
                 // one as a leaf can displace a real prerequisite chain.
                 let turns = if prereqs.is_some() { turns } else { 0 };
                 let solo = if turns > 0 {
-                    scores.solo(v, goal, turns, &self.previews)
+                    scores.solo(v, goal, turns, &self.previews, &self.preferences)
                 } else {
                     0
                 };

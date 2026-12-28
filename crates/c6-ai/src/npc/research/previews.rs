@@ -156,7 +156,7 @@ impl Previews {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{effects::Effects, preferences::Preferences};
+    use super::super::{Goal, Research, Scores, effects::Effects, preferences::Preferences};
     use super::*;
     use c6_core::{PlayerId, PlotId, UnitId};
     use c6_rules::{Terrain, stock_rules};
@@ -164,6 +164,10 @@ mod tests {
     use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 
     fn fixture(island: bool, test: impl FnOnce(&PlayerView<'_>)) {
+        npc_fixture(PlayerKind::CityState, island, test);
+    }
+
+    fn npc_fixture(kind: PlayerKind, island: bool, test: impl FnOnce(&PlayerView<'_>)) {
         let (r, ids) = stock_rules();
         let mut s = GameState::new(
             7,
@@ -177,13 +181,17 @@ mod tests {
         let me = w.add_player(Player::new(
             PlayerId::NONE,
             "Minor".into(),
-            PlayerKind::CityState,
+            kind,
             144,
             r.techs.len(),
             r.civics.len(),
             r.units.len(),
             r.resources.len(),
-            ids.chiefdom,
+            if kind == PlayerKind::FreeCities {
+                GovernmentKind::NONE
+            } else {
+                ids.chiefdom
+            },
         ));
         let center = PlotId::new(78);
         if island {
@@ -197,6 +205,28 @@ mod tests {
         let view = PlayerView::new(r, ids, &s, &runtime, me).unwrap();
         test(&view);
     }
+    #[test]
+    fn free_cities_keep_both_research_tracks_but_value_envoy_grants_at_zero() {
+        let mut bids = Vec::new();
+        for kind in [PlayerKind::FreeCities, PlayerKind::CityState] {
+            npc_fixture(kind, false, |v| {
+                let ids = v.stock_ids();
+                assert!(v.available_civics().contains(&ids.c_code_of_laws));
+                assert!(v.available_techs().contains(&ids.mining));
+                let (research, cities) = Research::forecasts(v);
+                let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
+                let bid =
+                    |goal| scores.solo(v, goal, 1, &Previews::default(), &Preferences::default());
+                assert!(bid(Goal::Tech(ids.mining)) > 0);
+                bids.push(bid(Goal::Civic(ids.c_mysticism)));
+            });
+        }
+        // Mysticism grants one envoy. Chiefdom supplies a 100-point
+        // threshold, halved and discounted one turn before truncation.
+        assert!(bids[0] > 0);
+        assert_eq!(bids[1] - bids[0], 49 * ONE);
+    }
+
     #[test]
     fn naval_preferences_take_effect_on_the_following_activation_only() {
         fixture(false, |v| assert_eq!(v.settled_island_status(), None));
@@ -225,6 +255,18 @@ mod tests {
             ];
             expected.sort();
             assert_eq!(preferred, expected);
+            let (research, cities) = Research::forecasts(v);
+            let scores = Scores::new(v, &[], research, &cities, Default::default(), 0);
+            let bid = |tech, prefs: &Preferences| {
+                scores.solo(v, Goal::Tech(tech), 1, &Previews::default(), prefs)
+            };
+            assert_eq!(bid(ids.sailing, &cold), bid(ids.sailing, &prefs));
+            let stream =
+                |base| value::income(base * ONE, 512, 100) - value::income(base * ONE, 512, 1);
+            assert_eq!(
+                bid(ids.shipbuilding, &cold) - bid(ids.shipbuilding, &prefs),
+                stream(15) - stream(10)
+            );
         });
     }
     #[test]

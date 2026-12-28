@@ -110,7 +110,14 @@ impl<'a> Scores<'a> {
         }
         score
     }
-    pub fn solo(&self, v: &PlayerView<'_>, goal: Goal, turns: i32, previews: &Previews) -> i32 {
+    pub fn solo(
+        &self,
+        v: &PlayerView<'_>,
+        goal: Goal,
+        turns: i32,
+        previews: &Previews,
+        preferences: &Preferences,
+    ) -> i32 {
         let tech = matches!(goal, Goal::Tech(_));
         if turns > self.horizon || !tech && turns == self.horizon {
             return -9999 * ONE;
@@ -125,7 +132,9 @@ impl<'a> Scores<'a> {
                     base += 1
                 }
                 if d.allows_embark {
-                    base += 5
+                    // ValueManager rewards favored EmbarkAll independently
+                    // of the later multiplier on the full prerequisite chain.
+                    base += if preferences.favors(v, t) { 10 } else { 5 }
                 }
                 base *= 1 + (era - d.era as i32).max(0);
                 self.stream(base * ONE, turns)
@@ -147,8 +156,11 @@ impl<'a> Scores<'a> {
                         / ONE
                         * ONE;
                 }
-                if d.envoy_grant != 0 {
-                    let government = r.government(v.player().government);
+                // GrantInfluenceTokenEffect uses the player's live threshold.
+                // It starts at zero until a government supplies one.
+                if d.envoy_grant != 0
+                    && let Some(government) = r.governments.get(v.player().government.index())
+                {
                     let threshold = v
                         .game_speed()
                         .adjust(i32::from(government.influence_threshold));
