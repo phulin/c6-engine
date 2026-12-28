@@ -35,6 +35,47 @@ def ratings(core, stats, save, *, activated=False):
     return candidates[0]
 
 
+def policies(core, save, offset, government):
+    # Five player Culture policy vectors precede the live slot table.
+    # Distinct enactments have no associated date or ordering.
+    check = save.require
+    check(struct.unpack_from("<I", core, offset - 234)[0] ==
+          save.type_id("GOVERNMENT_" + government), "government")
+    keys = """
+        discipline survey god_king urban_planning maneuver corvee conscription
+        colonization inspiration charismatic_leader diplomatic_league limes
+        natural_philosophy feudal_contract serfdom retainers professional_army
+        trade_confederation merchant_confederation aesthetics colonial_offices
+        logistics rationalism liberalism colonial_taxes raj public_works
+        national_identity military_research lightning_warfare third_alternative
+        five_year_plan sports_media gov_classical_republic limitanei praetorium
+        wisselbanken force_modernization gov_merchant_republic
+    """.split()
+    names = {save.type_id("POLICY_" + k.upper()): k for k in keys}
+    reader = save.Reader(core, offset)
+    types = None
+    flags = []
+    for _ in range(5):
+        check(reader.count() == 140, "policy vector length")
+        rows = [reader.read("IB") for _ in range(140)]
+        ids = [h for h, _ in rows]
+        check(len(set(ids)) == 140 and (types is None or ids == types), "policy IDs")
+        check(all(b in (0, 1) and (not b or h in names) for h, b in rows), "policy flag")
+        types = ids
+        flags.append([names[h] for h, b in rows if b])
+    unlocked, purchased, enacted, active, banned = flags
+    count, capacity = reader.read("ii")
+    check(count == capacity and count in (2, 12), "policy slot count")
+    slots = []
+    for _ in range(count):
+        h, slot = reader.read("Ii")
+        check(slot in (0, 1, 2, 4), "unknown slot")
+        slots.append(dict(key=None if h == 0xffffffff else names[h], slot=slot))
+    check(sorted(active) == sorted(s["key"] for s in slots if s["key"]), "active flags")
+    check(set(active) <= set(enacted) and not purchased and not banned, "policy history")
+    return dict(enacted=enacted, slots=slots, unlocked=unlocked)
+
+
 def opening(core, pair, save):
     # The opening has its own v28 unit table bounds.
     stats = ratings(core, pair["turns"][0]["stats"], save, activated=True)
@@ -54,6 +95,7 @@ def opening(core, pair, save):
         save.require(owner == damage == 0 and rank == slot - 1, "opening unit")
         rows.append(dict(kind=kinds[kind].lower(), plot=x + 74*y))
     save.require(len(rows) == 2, "opening roster")
+    stats["policies"] = policies(core, save, 1246396, "CHIEFDOM")
     stats["units"] = rows
     return stats
 
@@ -121,5 +163,6 @@ if __name__ == "__main__":
         first, first_seat = save.game_core(args.start)
         save.require(first_seat == seat, "opening seat mismatch")
         result["opening"] = opening(first, pair, save)
+    result["policies"] = policies(raw, save, 2313457, "FASCISM")
     result["combat"] = roster(raw, pair, save, save.vocabulary(args.reader))
     print(json.dumps(result, indent=2))

@@ -175,8 +175,20 @@ fn capacity(slots: [u8; 4]) -> usize {
     slots.into_iter().map(usize::from).sum()
 }
 
-/// FillCivicSlot only blocks when every slot can be filled. Reserve the
-/// dedicated slots first so flexible cards never displace required ones.
+// FillCivicSlot counts unlocked definitions, even if they have since
+// expired or are restricted to another government or age. CanPolicyBeSlotted
+// and the choice list have additional checks.
+fn unlocked(s: &GameState, p: &Player, def: &c6_rules::PolicyDef) -> bool {
+    use c6_rules::PolicyRestriction::*;
+    match def.restriction {
+        Removed => false,
+        Legacy(gov) => p.government_legacies.contains(gov.index()),
+        DarkAge(..) if s.world_era() == s.start_era() => false,
+        _ => def.prereq_civic.is_none_or(|c| p.has_civic(c)),
+    }
+}
+
+/// Reserve the dedicated slots before assigning wildcards.
 pub(crate) fn needs_cards(rules: &CompiledRules, s: &GameState, p: &Player) -> bool {
     let slots = policy_slots(rules, s, p);
     let total = capacity(slots);
@@ -185,7 +197,7 @@ pub(crate) fn needs_cards(rules: &CompiledRules, s: &GameState, p: &Player) -> b
     }
     let mut available = [0usize; 4];
     for def in &rules.policies {
-        if eligible(rules, s, p, def) {
+        if unlocked(s, p, def) {
             available[(def.slot as usize).min(3)] += 1;
         }
     }

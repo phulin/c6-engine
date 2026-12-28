@@ -648,6 +648,13 @@ impl PlayerEdit<'_> {
         }
         self.policies_changed();
     }
+    /// SlotPolicy records a first enactment. Rebuilding slots after a
+    /// government or wonder change only restores previous placements.
+    pub fn enact_policy(&mut self, policy: PolicyKind) {
+        if self.player.enacted_policies.insert(policy.index()) {
+            self.policies_changed();
+        }
+    }
     pub fn set_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
         // Clearing a slot retracts its card, even when it moves to another slot.
         let cards = &self.player.active_policies;

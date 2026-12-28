@@ -294,15 +294,17 @@ impl Simulator {
                 );
                 for assignment in &policies {
                     let kind = assignment.policy;
-                    if !old.contains(assignment)
-                        && gossip::current(
-                            &self.rules,
-                            world.state(),
-                            actor,
-                            None,
-                            self.rules.policy(kind).prereq_civic,
-                        )
-                    {
+                    if old.contains(assignment) {
+                        continue;
+                    }
+                    world.player_mut(actor).unwrap().enact_policy(kind);
+                    if gossip::current(
+                        &self.rules,
+                        world.state(),
+                        actor,
+                        None,
+                        self.rules.policy(kind).prereq_civic,
+                    ) {
                         gossip::notify(&mut world, Gossip::Policy(kind), actor, None);
                     }
                 }

@@ -279,6 +279,7 @@ pub struct Player {
     /// Includes targetless scored competitions, counted on activation.
     pub emergencies_joined: u32,
     pub competition_rewards: crate::congress::CompetitionRewards,
+    pub(crate) enacted_policies: BitMask192,
     pub active_policies: Vec<PolicyKind>,
     pub(crate) transferred_specialties: Vec<(CityId, c6_rules::ModifierSource, u8)>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
@@ -536,6 +537,7 @@ impl Player {
             new_favor: 0,
             emergencies_joined: 0,
             competition_rewards: Default::default(),
+            enacted_policies: BitMask192::default(),
             active_policies: Vec::new(),
             transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),
@@ -675,20 +677,6 @@ impl Player {
     #[inline]
     pub fn has_civic(&self, civic: CivicKind) -> bool {
         self.civics.contains(civic.index())
-    }
-
-    #[inline]
-    pub fn policy_positions(&self) -> &[crate::PolicyPosition] {
-        &self.policy_positions
-    }
-
-    pub fn has_policy(&self, policy: PolicyKind) -> bool {
-        self.active_policies.contains(&policy)
-    }
-
-    #[inline]
-    pub fn unit_built_count(&self, kind: UnitKind) -> u16 {
-        self.unit_counts.get(kind.index()).copied().unwrap_or(0)
     }
 
     #[inline]
@@ -930,6 +918,7 @@ impl City {
     }
 }
 
+mod policies;
 mod power;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -61,3 +61,10 @@ impl Unit {
         self.xp >= self.xp_for_next_level()
     }
 }
+
+impl super::Player {
+    #[inline]
+    pub fn unit_built_count(&self, kind: c6_core::UnitKind) -> u16 {
+        self.unit_counts.get(kind.index()).copied().unwrap_or(0)
+    }
+}
