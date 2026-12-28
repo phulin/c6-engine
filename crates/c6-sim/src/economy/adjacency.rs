@@ -72,6 +72,7 @@ pub fn district_adjacency_yields(
     let mut districts = 0;
     let mut bonus = 0;
     let mut features = 0;
+    let mut farms = 0;
     let mut mines = 0;
     let mut mills = 0;
     for n in b
@@ -128,6 +129,19 @@ pub fn district_adjacency_yields(
                     b.feature(n) == Feature::Rainforest
                         && !leader.is_some_and(|l| l.replaces_rainforest_science),
                 );
+            }
+            Campus => {
+                if let Some((farm, plantation)) = def.science_improvements {
+                    bonus += 2 * (pools + i32::from(landmark.is_some_and(|s| s.barrier_reef)));
+                    // Static named improvements may be foreign. Pillaged
+                    // copies contribute nothing to either row.
+                    if let Some(k) = b.improvement(n)
+                        && !b.is_improvement_pillaged(n)
+                    {
+                        farms += i32::from(k == farm);
+                        bonus += 2 * i32::from(k == plantation);
+                    }
+                }
             }
             HolySite => {
                 bonus += i32::from(b.terrain(n) == Terrain::Mountain)
@@ -196,12 +210,12 @@ pub fn district_adjacency_yields(
         }
     }
     bonus += match role {
-        Campus if unique => 4 - districts,
+        Campus if unique && def.science_improvements.is_none() => 4 - districts,
         TheaterSquare if unique => districts,
         _ if full => districts,
         _ => districts / 2,
     };
-    bonus += features / 2 + mines / 2 + mills / 2;
+    bonus += farms / 2 + features / 2 + mines / 2 + mills / 2;
     match role {
         Campus => y.science += bonus * 100,
         HolySite => y.faith += bonus * 100,

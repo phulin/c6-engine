@@ -25,6 +25,9 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
         .find(|i| i.key == "seastead")
         .unwrap()
         .kind;
+    if let Some(d) = r.districts.iter_mut().find(|d| d.key == "observatory") {
+        d.science_improvements = Some((ids.farm, ids.plantation));
+    }
     for imp in &mut r.improvements {
         match imp.key.as_str() {
             "farm" => {

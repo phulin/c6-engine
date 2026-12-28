@@ -17,14 +17,20 @@ fn load() -> GameState {
     opening(&pair, Leader::MansaMusa)
 }
 
-fn found(w: &mut WorldMut<'_>, owner: PlayerId, center: u32) -> CityId {
+pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId, center: u32) -> CityId {
     let (r, i) = stock_rules();
     let plot = PlotId::new(center);
     let u = spawn_unit(r, w, owner, i.settler, plot, None);
     crate::lifecycle::apply_found_city(r, i, w, owner, u, plot, String::new())
 }
 
-fn band(w: &mut WorldMut<'_>, plot: PlotId, name: &str, level: i32, sales: i32) -> UnitId {
+pub(super) fn band(
+    w: &mut WorldMut<'_>,
+    plot: PlotId,
+    name: &str,
+    level: i32,
+    sales: i32,
+) -> UnitId {
     let (r, _) = stock_rules();
     let owner = PlayerId::new(0);
     let kind = r

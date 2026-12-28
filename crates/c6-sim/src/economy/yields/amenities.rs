@@ -69,6 +69,23 @@ pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId)
         result.projects += i32::from(activity.amenities);
     }
     let b = state.board();
+    if state
+        .players()
+        .get(city.owner)
+        .and_then(|p| rules.leader(p.leader))
+        .is_some_and(|l| l.adjacent_luxury_amenities)
+    {
+        // Growth::GetAmenitiesFromLuxuries reads raw resources on ring one,
+        // including duplicates and plots outside this city's territory.
+        result.luxuries += b
+            .geometry()
+            .neighbors_raw(city.plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter_map(|p| b.resource(p))
+            .filter(|&k| rules.resource(k).class == c6_rules::ResourceClass::Luxury)
+            .count() as i32;
+    }
     for d in city
         .districts
         .iter()

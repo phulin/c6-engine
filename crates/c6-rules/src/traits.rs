@@ -82,6 +82,7 @@ pub(crate) fn populate(
     let gold = Y::whole(0, 0, 1, 0, 0, 0);
     let food = Y::whole(1, 0, 0, 0, 0, 0);
     def.civilization_abilities = match def.civilization {
+        C::Maya => vec![plot(Improvement(ids.farm), gold)],
         C::Norway => {
             use crate::AbilityTags as Tags;
             vec![
@@ -735,13 +736,35 @@ pub(crate) fn populate(
             combat(RecentTerritorialWar, 5),
             effect(Unit, MovementAllowance, RecentTerritorialWar, Add(2)),
         ],
-        Leader::LadySixSky => vec![combat(
-            All(vec![
-                AbilityTags(crate::AbilityTags::MILITARY),
-                UnitNearCapital(6),
-            ]),
-            5,
-        )],
+        Leader::LadySixSky => {
+            let yields = |predicate, n| {
+                effect(
+                    City,
+                    LocalYieldPercent,
+                    predicate,
+                    AddYields(Y {
+                        food: n,
+                        production: n,
+                        gold: n,
+                        science: n,
+                        culture: n,
+                        faith: n,
+                    }),
+                )
+            };
+            vec![
+                ModifierDef::grant(FoundUnit(ids.builder), CityCapitalDistance(1, 6)),
+                yields(CityCapitalDistance(1, 6), 10),
+                yields(CityCapitalDistance(7, 999), -15),
+                combat(
+                    All(vec![
+                        AbilityTags(crate::AbilityTags::MILITARY),
+                        UnitNearCapital(6),
+                    ]),
+                    5,
+                ),
+            ]
+        }
         Leader::LadyTrieu => {
             use crate::AbilityTags as Tags;
             let eligible = AbilityTags(Tags::GENERAL.or(Tags::SUPPORT).or(Tags::LAND_CIVILIAN));

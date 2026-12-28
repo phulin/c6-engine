@@ -90,6 +90,9 @@ pub struct DistrictDef {
     pub name: String,
     pub specialty: bool,
     pub defensible: bool,
+    /// Replaces standard Campus terrain rows with +1 per pair of the
+    /// first improvement and +2 per adjacent copy of the second.
+    pub science_improvements: Option<(c6_core::ImprovementKind, c6_core::ImprovementKind)>,
     /// Production per adjacent quarry and revealed strategic, replacing
     /// the standard Industrial Zone adjacency rows.
     pub quarry_strategic_production: Option<u8>,

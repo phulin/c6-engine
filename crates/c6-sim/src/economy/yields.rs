@@ -274,7 +274,13 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     };
     let b = state.board();
     // Water housing: Fresh Water 5, Coast 3, None 2.
-    let water = if b.has_fresh_water(city.plot)
+    let leader = state
+        .players()
+        .get(city.owner)
+        .and_then(|p| rules.leader(p.leader));
+    let water = if leader.is_some_and(|l| l.ignores_water_housing) {
+        200
+    } else if b.has_fresh_water(city.plot)
         || state.has_city_state_bonus(city.owner, c6_rules::CityState::MohenjoDaro)
     {
         500
@@ -346,6 +352,13 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
             let def = rules.improvement(imp);
             if b.geometry().distance(city.plot, p) <= CITY_WORK_RADIUS {
                 hundredths += def.housing_hundredths;
+            }
+            // Improvement modifiers are whole housing, separate from
+            // the radius-limited, pooled half housing of ordinary farms.
+            if let Some((kind, amount)) = leader.and_then(|l| l.improvement_housing)
+                && imp == kind
+            {
+                hundredths += 100 * amount;
             }
             if def.housing_civic.is_some_and(|c| {
                 state

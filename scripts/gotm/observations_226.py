@@ -271,6 +271,24 @@ def check_survivors(core, save, shows):
         for kind in ("LIBRARY", "UNIVERSITY", "RESEARCH_LAB"):
             entry = struct.pack("<Ih", save.type_id("BUILDING_" + kind), plot)
             save.require((entry in core) == (plot != 2536), "unexpected Observatory building")
+    # Adjacent district rows. The Wonder is internal and the unfinished
+    # Spaceport does not contribute to the usual pair-of-districts row.
+    for plot, city, kind in [
+        (3115, 65536, "CITY_CENTER"), (3450, 131073, "CITY_CENTER"),
+        (2780, 196610, "CITY_CENTER"), (2615, 327684, "CITY_CENTER"),
+        (2361, 393221, "CITY_CENTER"), (2521, 524295, "CITY_CENTER"),
+        (2450, 655369, "CITY_CENTER"), (3448, 131073, "ENCAMPMENT"),
+        (2528, 393221, "WONDER"), (2444, 393221, "THEATER"),
+        (2612, 196610, "ENTERTAINMENT_COMPLEX"), (2698, 196610, "SPACEPORT"),
+        (2863, 196610, "ENCAMPMENT"), (2864, 196610, "INDUSTRIAL_ZONE"),
+        (2437, 524295, "ENTERTAINMENT_COMPLEX"), (2535, 655369, "DIPLOMATIC_QUARTER"),
+        (2451, 655369, "THEATER"),
+    ]:
+        district = struct.pack("<IIII", plot % 84, plot // 84, city,
+                               save.type_id("DISTRICT_" + kind))
+        pos = core.index(district)
+        save.require(core.count(district) == 1 and core[pos + 36] == int(plot != 2698)
+                     and core[pos + 422] == 0, "unexpected Maya district neighbor")
     # Whole empire totals include ordinary tourism as well as concerts.
     for offset in (4261677, 7440442):
         values = struct.unpack_from("<8I", core, offset + 4)
@@ -515,6 +533,11 @@ def main():
             (1150, 138, "MOMENT_UNIT_CREATED_FIRST_UNIQUE", 43, -9999, -9999, 4),
         ], "unexpected Norwegian unique moments")
         print("Norwegian unique moments", norway)
+        observatory = [(m["serial"], m["turn"], m["extra"][0][1],
+                        m["y"] * 84 + m["x"], m["score"]) for m in ledger
+                       if m["seat"] == 6 and m["kind"] == "MOMENT_DISTRICT_CONSTRUCTED_FIRST_UNIQUE"]
+        save.require(observatory == [(558, 77, 30, 3365, 4)], "unexpected first Observatory")
+        print("First Observatory", observatory)
         korea = [m for m in ledger if m["seat"] == 5]
         firsts = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
                    m["x"], m["y"], m["score"]) for m in korea

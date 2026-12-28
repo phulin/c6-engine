@@ -294,7 +294,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"observatory"=>31,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             } - 1,
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
@@ -321,6 +321,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             },
             requires_forest: key == "mbanza",
             repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
+            science_improvements:None,
             quarry_strategic_production: (key=="oppidum").then_some(2),
             completion_tech: (key=="oppidum").then(|| unlock(Tech("apprenticeship")).0.unwrap()),
             pricing,
@@ -368,6 +369,9 @@ pub(crate) fn install(r: &mut Ruleset) {
     district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
     district("oppidum", "Oppidum", Tech("iron_working"), DistrictRole::IndustrialZone, PlunderKind::None, true, true, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
     district("thanh", "Thành", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, false, true, false, true, 27, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
+    if r.content.maya_gran_colombia {
+        district("observatory", "Observatory", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
+    }
     // Suguba covers every unit (including civilians), building and district.
     // Both currencies add this city discount to the government bonus.
     let suguba = r.districts.iter_mut().find(|d| d.key == "suguba").unwrap();

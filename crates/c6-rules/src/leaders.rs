@@ -145,6 +145,9 @@ pub struct LeaderDef {
     pub district_tech_unlock: Option<(DistrictKind, c6_core::TechKind)>,
     pub move_capital_project: Option<c6_core::ProjectKind>,
     pub civilization: Civilization,
+    pub ignores_water_housing: bool,
+    pub adjacent_luxury_amenities: bool,
+    pub improvement_housing: Option<(c6_core::ImprovementKind, i32)>,
     pub avoids_floods: bool,
     pub divine_wind: bool,
     /// Dynamic bonuses replacing the stock half-adjacency rows.
@@ -676,6 +679,9 @@ impl Leader {
                     .unwrap()
                     .kind
             }),
+            ignores_water_housing: civilization == Civilization::Maya,
+            adjacent_luxury_amenities: civilization == Civilization::Maya,
+            improvement_housing: (civilization == Civilization::Maya).then_some((ids.farm, 1)),
             avoids_floods: civilization == Civilization::Egypt,
             divine_wind: self == Self::Hojo,
             full_district_adjacency: civilization == Civilization::Japan,
@@ -695,6 +701,10 @@ impl Leader {
             abilities: vec![],
             civilization_abilities: vec![],
         };
+        if civilization == Civilization::Maya && r.content.maya_gran_colombia {
+            def.unlocks
+                .push(Unlock::District(district("observatory"), Some(ids.campus)));
+        }
         crate::traits::populate(&mut def, ids, building, unit);
         def
     }
