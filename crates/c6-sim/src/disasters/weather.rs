@@ -13,6 +13,8 @@ use c6_state::{
     GameState, WorldMut,
     disasters::{Drought, Occurrence, Storm},
 };
+#[cfg(test)]
+pub(crate) use placement::{footprint, wind_options};
 
 pub(super) fn candidates(r: &CompiledRules, s: &GameState) -> impl Iterator<Item = (Weather, u32)> {
     let intensity = s.climate().disasters.intensity;
@@ -121,6 +123,7 @@ pub(crate) fn start_at(
             c.disasters.storms.push(Storm {
                 history,
                 active: true,
+                turn_end_plots: vec![center],
                 affected: vec![],
                 name,
             })
@@ -133,6 +136,15 @@ pub(crate) fn start_at(
 }
 
 pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+    resume_with_wind(r, w, events, placement::wind);
+}
+
+pub(crate) fn resume_with_wind(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+    mut wind: impl FnMut(&mut WorldMut<'_>, PlotId, bool) -> Option<c6_core::Direction>,
+) {
     let turn = w.state().turn();
     let phase = w.state().climate().phase;
     let d = &w.state().climate().disasters;
@@ -162,7 +174,8 @@ pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
         w.edit_climate(|c| affected = std::mem::take(&mut c.disasters.storms[i].affected));
         let last = turn + 1 >= record.end_turn;
         let mut points = 8;
-        while let Some(dir) = placement::wind(w, record.current, false) {
+        let mut steps = Vec::with_capacity(points);
+        while let Some(dir) = wind(w, record.current, false) {
             let b = w.state().board();
             let next = b.geometry().neighbor(record.current, dir).unwrap();
             let cost = if event.terrain(b.terrain(next)) { 1 } else { 2 };
@@ -171,6 +184,7 @@ pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
                 break;
             }
             points -= cost;
+            steps.push(next);
             record.current = next;
             effects(
                 r,
@@ -182,13 +196,19 @@ pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<G
                 if last { 50 } else { 100 },
             );
         }
-        record.direction = placement::wind(w, record.current, true);
+        record.direction = wind(w, record.current, true);
         w.edit_climate(|c| {
             c.disasters.history[index] = record;
+            c.disasters.storms[i].turn_end_plots.push(record.current);
             c.disasters.storms[i].active = !last;
             c.disasters.storms[i].affected = affected;
         });
         events.push(GameEvent::Disaster(record));
+        events.push(GameEvent::StormMoved {
+            storm: i,
+            steps,
+            endpoint: record.current,
+        });
     }
 }
 

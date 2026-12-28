@@ -487,6 +487,36 @@ def attach_climate(save, core, pair, extra):
         climate[key] = r.read("64i")[:8]
     climate["worst"], climate["average"] = r.read("ii")
 
+    # Each archived storm has a center per turn and a separate ordered
+    # list of first hits on the movement turns. Join to cumulative damage.
+    storms = climate["storms"] = []
+    keys = {code("RANDOM_EVENT_" + name): (source, severity)
+            for name, source, severity in (
+                ("BLIZZARD_SIGNIFICANT", "blizzard", 1),
+                ("BLIZZARD_CRIPPLING", "blizzard", 2),
+                ("DUST_STORM_GRADIENT", "dust", 1),
+                ("DUST_STORM_HABOOB", "dust", 2),
+                ("HURRICANE_CAT_4", "hurricane", 1))}
+    storm = save.Reader(core, 31372465)
+    for m in re.compile(b"|".join(re.escape(struct.pack("<iI", 4, k)) for k in keys)
+                        ).finditer(core, 31377498, 31386876):
+        history = save.Reader(core, m.start() + 4)
+        key, = history.read("I")
+        source, severity = keys[key]
+        require(history.read("iii") == (-1, -1, -1), "unexpected storm feature")
+        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
+        require(end == turn + 3 and storm.read("iIiB5i") ==
+                (28, key, severity, 0, turn, plot, current, direction, 3), "mismatched storm")
+        centers = storm.read("3i")
+        affected = storm.read("i" * storm.count(len(pair["start"]["plots"])))
+        require(centers[0] == plot and centers[-1] == current
+                and len(set(affected)) == len(affected) and storm.string() == history.string(),
+                "unexpected storm path")
+        storms.append(dict(turn=turn, source=source, severity=severity, centers=centers,
+                           direction=direction, affected=affected, tiles=tiles, pop=pop,
+                           units=units, gains=gains))
+    require(len(storms) == 17 and storm.offset == 31375768, "bad storm sequence")
+
     # The drought vector stores the damage traversal. HistoricalEvent
     # supplies aggregate losses but no individual farm locations.
     keys = [code("RANDOM_EVENT_DROUGHT_" + k) for k in ("MAJOR", "EXTREME")]

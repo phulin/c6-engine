@@ -1,4 +1,6 @@
 //! Imported world samples and local payments use different clocks.
+#[path = "climate/storms.rs"]
+mod storms;
 use super::*;
 use c6_core::{RouteTier, Yields};
 use c6_rules::disasters::{Severity, Source};

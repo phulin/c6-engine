@@ -108,18 +108,25 @@ pub(super) fn choose(w: &mut WorldMut<'_>, event: Weather) -> Option<PlotId> {
     (!starts.is_empty()).then(|| starts[roll(w, starts.len() as u32) as usize])
 }
 
-pub(super) fn wind(w: &mut WorldMut<'_>, p: PlotId, preview: bool) -> Option<Direction> {
-    let g = w.state().board().geometry();
+pub(crate) fn wind_options(
+    b: &Board,
+    p: PlotId,
+    preview: bool,
+) -> impl Iterator<Item = (Direction, u32)> + Clone + use<> {
+    let g = b.geometry();
     let latitude = 180 * (i32::from(g.coord(p).y) * 100 / i32::from(g.height())) / 100 - 90;
     let neighbors = g.neighbors_raw(p);
-    let possible =
-        || winds(latitude).filter(|&(dir, _)| preview || neighbors[dir as usize] != PlotId::NONE);
-    let total = possible().map(|(_, weight)| weight).sum();
+    winds(latitude).filter(move |&(dir, _)| preview || neighbors[dir as usize] != PlotId::NONE)
+}
+
+pub(super) fn wind(w: &mut WorldMut<'_>, p: PlotId, preview: bool) -> Option<Direction> {
+    let possible = wind_options(w.state().board(), p, preview);
+    let total = possible.clone().map(|(_, weight)| weight).sum();
     if total == 0 {
         return None;
     }
     let mut pick = roll(w, total);
-    for (direction, weight) in possible() {
+    for (direction, weight) in possible {
         if pick < weight {
             return Some(direction);
         }
@@ -128,7 +135,7 @@ pub(super) fn wind(w: &mut WorldMut<'_>, p: PlotId, preview: bool) -> Option<Dir
     None
 }
 
-pub(super) fn footprint(b: &Board, center: PlotId, hexes: u8) -> Vec<PlotId> {
+pub(crate) fn footprint(b: &Board, center: PlotId, hexes: u8) -> Vec<PlotId> {
     let g = b.geometry();
     let mut plots = vec![center];
     let ring = g.neighbors_raw(center);

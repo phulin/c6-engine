@@ -6,7 +6,10 @@ mod one_off;
 #[cfg(test)]
 pub(crate) use one_off::{resume as resume_fires, spread_fire};
 #[cfg(test)]
-pub(crate) use weather::{resume as resume_weather, start_at as start_weather_at};
+pub(crate) use weather::{
+    footprint, resume as resume_weather, resume_with_wind, start_at as start_weather_at,
+    wind_options,
+};
 mod weather;
 use crate::economy::queue::prioritize_repair;
 use c6_core::{DistrictId, PlotId};

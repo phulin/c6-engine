@@ -165,6 +165,12 @@ impl From<CombatError> for CommandError {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GameEvent {
     Disaster(c6_state::disasters::Occurrence),
+    /// Ordered steps during one turn, including returns to earlier centers.
+    StormMoved {
+        storm: usize,
+        steps: Vec<PlotId>,
+        endpoint: PlotId,
+    },
     ClimatePhaseChanged {
         phase: u8,
     },

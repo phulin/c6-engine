@@ -651,6 +651,7 @@ fn hurricane_wakes_a_fortified_guard_while_a_wounded_spy_heals_then_leaves_the_s
         c.disasters.storms.push(Storm {
             history,
             active: true,
+            turn_end_plots: vec![plot],
             affected: vec![],
             name: None,
         });

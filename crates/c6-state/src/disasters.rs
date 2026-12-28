@@ -83,6 +83,9 @@ pub struct Storm {
     pub name: Option<(c6_core::PlayerId, u8)>,
     pub history: usize,
     pub active: bool,
+    /// Center on formation and after each movement turn, including expiry.
+    pub turn_end_plots: Vec<PlotId>,
+    /// First hits in traversal order, beginning with the first move.
     pub affected: Vec<PlotId>,
 }
 

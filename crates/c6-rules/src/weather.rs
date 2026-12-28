@@ -80,7 +80,7 @@ pub const DROUGHTS:[Weather;2]=[
 ];
 
 /// Both bands contribute their rows at shared boundaries.
-pub fn winds(latitude: i32) -> impl Iterator<Item = (Direction, u32)> {
+pub fn winds(latitude: i32) -> impl Iterator<Item = (Direction, u32)> + Clone {
     use Direction::*;
     #[rustfmt::skip]
     const BANDS:&[(i32,i32,&[(Direction,u32)])]=&[
