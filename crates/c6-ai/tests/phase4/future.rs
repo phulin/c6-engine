@@ -305,3 +305,94 @@ fn seasteads_and_mitigation_award_diplomatic_victory_points() {
     assert_eq!(p.diplomatic_victory_points, 2);
     assert_eq!(p.envoys_available, initial + 3);
 }
+
+#[test]
+fn buttress_replaces_the_two_direct_shipbuilding_edges() {
+    let (r, i) = stock_rules();
+    let tech = |key: &str| r.techs.iter().find(|t| t.key == key).unwrap().kind;
+    let buttress = tech("buttress");
+    assert!(r.tech(buttress).prereqs.contains(i.shipbuilding.index()));
+    for (key, count) in [("cartography", 1), ("mass_production", 3)] {
+        let target = tech(key);
+        let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 15);
+            // Isolate the direct edges from the ordinary transitive path.
+            // The other player has Shipbuilding in place of Buttress.
+            for kind in [tech("education"), tech("military_tactics")] {
+                for actor in [A, B] {
+                    w.player_mut(actor).unwrap().insert_tech(kind);
+                }
+            }
+            w.player_mut(A).unwrap().insert_tech(buttress);
+            w.player_mut(B).unwrap().insert_tech(i.shipbuilding);
+        });
+        for actor in [A, B] {
+            let view = PlayerView::from_simulator(&sim, actor).unwrap();
+            let edges = view.technology_node(target).unwrap().prereqs;
+            assert_eq!(edges.count(), count);
+            assert!(edges.contains(buttress.index()));
+            assert!(!edges.contains(i.shipbuilding.index()));
+            assert_eq!(view.available_techs().contains(&target), actor == A);
+        }
+        assert!(
+            sim.validate(
+                A,
+                &Command::Progression(ProgressionOrder::ChooseTech { tech: target })
+            )
+            .is_ok()
+        );
+    }
+}
+
+#[test]
+fn future_civic_replaces_both_information_era_defaults_across_restore() {
+    let (r, _) = stock_rules();
+    let future = r.civics.iter().find(|d| d.repeatable).unwrap();
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 15);
+        for key in ["globalization", "social_media"] {
+            let civic = r.civics.iter().find(|d| d.key == key).unwrap().kind;
+            w.player_mut(A).unwrap().insert_civic(civic);
+        }
+    });
+    let mut state = sim.snapshot();
+    let (tree, node) = (0..128)
+        .find_map(|seed| {
+            let tree = layout(seed).research()?.clone();
+            let node = *tree
+                .civics
+                .iter()
+                .find(|n| n.index as usize == future.kind.index() && n.prereqs.count() > 1)?;
+            Some((tree, node))
+        })
+        .unwrap();
+    state.world_mut(&mut DeltaLog::new()).set_research(tree);
+    let sim = Simulator::from_snapshot(state);
+    assert!(
+        PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .civic_node(future.kind)
+            .is_none()
+    );
+    let mut state = sim.snapshot();
+    for (position, index) in node.prereqs.iter_ones().enumerate() {
+        let parent = &r.civics[index];
+        assert_eq!(parent.era, Era::Future);
+        state
+            .world_mut(&mut DeltaLog::new())
+            .player_mut(B)
+            .unwrap()
+            .insert_civic(parent.kind);
+        let restored = Simulator::from_snapshot(
+            bincode::deserialize(&bincode::serialize(&state).unwrap()).unwrap(),
+        );
+        let view = PlayerView::from_simulator(&restored, B).unwrap();
+        assert_eq!(view.civic_node(future.kind), Some(node));
+        assert_eq!(
+            view.available_civics().contains(&future.kind),
+            position + 1 == node.prereqs.count() as usize
+        );
+    }
+}

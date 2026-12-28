@@ -412,3 +412,57 @@ fn last_qin_charge_finishes_pyramids_and_both_builders_get_the_live_bonus() {
         0
     );
 }
+
+#[test]
+fn heroic_transition_retires_elite_forces_at_culture_and_keeps_earned_promotions() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    settle_qin(&mut w);
+    w.set_world_era(Era::Industrial);
+    w.edit_age(QIN, |a| a.age = Age::Dark);
+    let p = w.state().players().get(QIN).unwrap();
+    let unit = *p
+        .units
+        .iter()
+        .find(|&&id| w.state().units().get(id).unwrap().kind == i.warrior)
+        .unwrap();
+    let card = r.policies.iter().find(|d| d.key == "elite_forces").unwrap();
+    assert!(government::eligible(r, w.state(), p, card));
+    let golden = ages::thresholds(p).1;
+    let xp = |s: &GameState| experience::multiplier_q8(r, s, s.units().get(unit).unwrap(), true);
+    let base = xp(w.state());
+    choices::grant(r, &mut w, unit, i.battlecry);
+    w.player_mut(QIN)
+        .unwrap()
+        .active_policies_mut()
+        .push(card.kind);
+    w.edit_age(QIN, |a| a.era_score = golden);
+    ages::advance(&mut w, Era::Modern);
+    let p = w.state().players().get(QIN).unwrap();
+    assert_eq!(p.ages.age, Age::Heroic);
+    assert!(!government::eligible(r, w.state(), p, card));
+    assert_eq!(xp(w.state()), base + 256);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let dedication = c6_rules::Dedication::ALL
+        .into_iter()
+        .find(|d| d.offered(Era::Modern))
+        .unwrap();
+    sim.execute(
+        ROME,
+        Command::Progression(ProgressionOrder::ChooseDedication { dedication }),
+    )
+    .unwrap();
+    sim.execute(ROME, Command::EndTurn).unwrap();
+    let s = sim.state();
+    assert!(!s.players().get(QIN).unwrap().has_policy(card.kind));
+    assert_eq!(xp(s), base);
+    assert!(
+        s.units()
+            .get(unit)
+            .unwrap()
+            .promotions
+            .contains(i.battlecry.index())
+    );
+}

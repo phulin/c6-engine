@@ -668,3 +668,59 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         assert!(sim.validate(A, &play).is_err());
     }
 }
+
+#[test]
+fn dark_age_cards_follow_inclusive_world_era_windows() {
+    use c6_rules::{Age, Era::*};
+    let r = stock_rules().0;
+    let windows = [
+        ("monasticism", Classical, Medieval),
+        ("twilight_valor", Classical, Renaissance),
+        ("inquisition", Classical, Renaissance),
+        ("isolationism", Classical, Industrial),
+        ("letters_of_marque", Renaissance, Modern),
+        ("robber_barons", Industrial, Atomic),
+        ("elite_forces", Industrial, Future),
+        ("collectivism", Modern, Atomic),
+        ("rogue_state", Atomic, Future),
+        ("flower_power", Atomic, Future),
+        ("cyber_warfare", Information, Future),
+        ("automated_workforce", Information, Future),
+        ("disinformation_campaign", Information, Future),
+    ];
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 2);
+        found(w, B, 17);
+    });
+    for era in [
+        Ancient,
+        Classical,
+        Medieval,
+        Renaissance,
+        Industrial,
+        Modern,
+        Atomic,
+        Information,
+        Future,
+    ] {
+        for age in [Age::Normal, Age::Dark, Age::Golden, Age::Heroic] {
+            let mut s = sim.snapshot();
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.set_world_era(era);
+            w.edit_age(A, |p| p.age = age);
+            let sim = Simulator::from_snapshot(s);
+            let available = PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .available_policies();
+            for (key, first, last) in windows {
+                let card = r.policies.iter().find(|d| d.key == key).unwrap();
+                assert_eq!(
+                    available.contains(&card.kind),
+                    age == Age::Dark && (first..=last).contains(&era),
+                    "{key} {age:?} {era:?}"
+                );
+            }
+        }
+    }
+}

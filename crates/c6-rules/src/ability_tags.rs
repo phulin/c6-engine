@@ -55,7 +55,6 @@ impl AbilityTags {
         use UnitClass::*;
         match key {
             "warrior_monk" => Self::MONK,
-            "military_engineer" => Self::SUPPORT.or(Self::LAND_CIVILIAN),
             "great_engineer" | "great_admiral" | "great_prophet" | "spy" => Self::default(),
             "inquisitor" => Self::LAND_CIVILIAN.or(Self::RELIGIOUS_ALL),
             "norwegian_longship" => Self::NAVAL_MELEE.or(Self::NAVAL_RAIDER),

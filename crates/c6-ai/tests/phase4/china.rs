@@ -418,3 +418,69 @@ fn no_fallback_to_another_era_and_pyramids_charge_grant_precedes_contributor_exh
         .1;
     assert_eq!(free.charges, 5);
 }
+
+#[test]
+fn crouching_tiger_coexists_with_crossbows_and_retains_volley_as_a_field_cannon() {
+    let (r, i) = stock_rules();
+    let tiger = r
+        .units
+        .iter()
+        .find(|d| d.key == "chinese_crouching_tiger")
+        .unwrap();
+    let successor = r.unit(tiger.upgrade_to.unwrap());
+    assert_eq!(successor.key, "field_cannon");
+    assert_eq!((tiger.melee, tiger.ranged, tiger.range), (30, 50, 1));
+    let (sim, (home, rome, archer, unit)) = scenario(&[PlayerKind::Major; 2], |w| {
+        qin(w);
+        w.player_mut(B).unwrap().set_leader(Some(Leader::Trajan));
+        let home = found(w, A, 2);
+        let rome = found(w, B, 17);
+        w.player_mut(A)
+            .unwrap()
+            .unique_units_mut()
+            .insert(tiger.kind.index());
+        assert!(economy::can_produce(r, w.state(), home, Item::Unit(tiger.kind)).is_err());
+        for actor in [A, B] {
+            let mut p = w.player_mut(actor).unwrap();
+            p.insert_tech(i.machinery);
+            p.set_gold(100000);
+        }
+        let archer = spawn(w, A, i.archer, 1);
+        let unit = spawn(w, A, tiger.kind, 3);
+        w.edit_unit(unit, |u| {
+            u.xp = u.xp_for_next_level();
+            u.level = 1;
+            u.promotions.insert(i.volley.index());
+        });
+        (home, rome, archer, unit)
+    });
+    for city in [home, rome] {
+        assert!(economy::can_produce(r, sim.state(), city, Item::Unit(i.crossbowman)).is_ok());
+        assert_eq!(
+            economy::can_produce(r, sim.state(), city, Item::Unit(tiger.kind)).is_ok(),
+            city == home
+        );
+    }
+    assert_eq!(
+        economy::actions::prepare_upgrade(r, sim.state(), A, archer)
+            .unwrap()
+            .next_kind,
+        i.crossbowman
+    );
+    let mut sim = edit(&sim, |w| {
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(successor.prereq_tech.unwrap());
+    });
+    sim.execute(A, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+        .unwrap();
+    let veteran = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.kind == successor.kind)
+        .unwrap()
+        .1;
+    assert_eq!(veteran.level, 1);
+    assert!(veteran.promotions.contains(i.volley.index()));
+}
