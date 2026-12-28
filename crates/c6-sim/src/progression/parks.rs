@@ -55,7 +55,7 @@ pub(crate) fn has_tourism(rules: &CompiledRules, state: &GameState, city: CityId
         > 0
 }
 
-pub(super) fn tourism(
+pub(crate) fn tourism(
     rules: &CompiledRules,
     state: &GameState,
     park: &Park,
@@ -194,20 +194,61 @@ pub fn prepare(
     }
     let plots = site(state, north)?;
     let b = state.board();
-    let city = b.city_owner(north)?;
-    if !plots.contains(&u.plot)
-        || plots.iter().any(|&p| {
-            b.city_owner(p) != Some(city)
-                || b.owner(p) != Some(actor)
-                || state.in_park(p)
-                || b.has_structure(p)
-                || b.improvement(p).is_some()
-                || state.fallout(p) > 0
-                || (b.terrain(p).is_water() && b.natural_wonder(p).is_none())
-                || appeal(rules, state, p) < 2
-        })
-    {
+    if !plots.contains(&u.plot) {
         return None;
+    }
+    let city = b.city_owner(north)?;
+    let owner = state.cities().get(city)?;
+    if owner.owner != actor {
+        return None;
+    }
+    // XP2 GetPossibleParks selects non-overlapping diamonds before looking
+    // at the unit. Only diamonds of this city can intersect one another.
+    let score = |tiles: [PlotId; 4]| {
+        if tiles.iter().all(|&q| b.is_impassable(q)) {
+            return None;
+        }
+        let mut sum = 0;
+        for q in tiles {
+            if b.city_owner(q) != Some(city)
+                || b.owner(q) != Some(actor)
+                || state.in_park(q)
+                || b.has_structure(q)
+                || b.improvement(q).is_some()
+            {
+                return None;
+            }
+            let value = appeal(rules, state, q);
+            if value < 2 && b.terrain(q) != Terrain::Mountain && b.natural_wonder(q).is_none() {
+                return None;
+            }
+            sum += value;
+        }
+        Some(sum)
+    };
+    let requested = (std::cmp::Reverse(score(plots)?), plots[3]);
+    let mut earlier = Vec::new();
+    for &tip in &owner.territory {
+        if tip != north
+            && let Some(candidate) = site(state, tip)
+            && let Some(value) = score(candidate)
+        {
+            let rank = (std::cmp::Reverse(value), candidate[3]);
+            if rank < requested {
+                earlier.push((rank, candidate));
+            }
+        }
+    }
+    earlier.sort_unstable_by_key(|&(rank, _)| rank);
+    let mut taken = Vec::new();
+    for (_, candidate) in earlier {
+        if candidate.iter().any(|q| taken.contains(q)) {
+            continue;
+        }
+        if candidate.iter().any(|q| plots.contains(q)) {
+            return None;
+        }
+        taken.extend(candidate);
     }
     Some(Park {
         founder: actor,

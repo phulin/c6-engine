@@ -10,8 +10,12 @@ fn num(v: &Value) -> u32 {
 }
 
 fn opening(pair: &Value, leader: Leader) -> GameState {
+    load_map(pair, "start", leader)
+}
+
+fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
     let (r, ids) = stock_rules();
-    let map = &pair["start"];
+    let map = &pair[snapshot];
     let width = num(&map["width"]);
     let height = num(&map["height"]);
     let plots = map["plots"].as_array().unwrap();
@@ -48,6 +52,7 @@ fn opening(pair: &Value, leader: Leader) -> GameState {
             None if p["lk"] == true => Feature::Lake,
             None => Feature::None,
             Some("FEATURE_FOREST") => Feature::Woods,
+            Some("FEATURE_BURNING_JUNGLE") => Feature::BurningRainforest,
             Some("FEATURE_JUNGLE") => Feature::Rainforest,
             Some("FEATURE_MARSH") => Feature::Marsh,
             Some("FEATURE_ICE") => Feature::Ice,
@@ -242,3 +247,5 @@ fn gotm_ordered_foundings() {
         }
     }
 }
+
+mod parks_228;

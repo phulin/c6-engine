@@ -139,88 +139,50 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     assert_eq!((y.0 - base.0, y.1 - base.1), (0, 200));
 }
 
-/// Replay the invariant mountain subset, independent of improvements,
-/// districts and neighboring features. See scripts/gotm/228.md.
 #[test]
-#[ignore = "requires the prepared Game of the Month 228 save pair"]
-fn gotm_228_mountain_appeal() {
-    let path = std::env::var("C6_GOTM_228").unwrap();
-    let d: serde_json::Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+fn candidates_need_passage_and_ignore_fallout() {
     let (r, ids) = stock_rules();
-    assert_eq!(d["seat"]["leader"], "LEADER_T_ROOSEVELT");
-    assert_eq!(d["end"]["turn"], 203);
-    let width: u16 = d["end"]["width"].as_u64().unwrap().try_into().unwrap();
-    let (mut g, p) = america(
-        width,
-        d["end"]["height"].as_u64().unwrap().try_into().unwrap(),
-        d["end"]["wrap"].as_bool().unwrap(),
-    );
+    let (mut game, actor, home, _) = two_cities();
     let mut log = DeltaLog::new();
-    let mut w = g.world_mut(&mut log);
-    let mut cities = vec![];
-    for c in d["cities"].as_array().unwrap() {
-        let city = apply_found_city(
-            r,
-            ids,
-            &mut w,
-            p,
-            UnitId::NONE,
-            PlotId::new(c["plot"].as_u64().unwrap().try_into().unwrap()),
-            "Test".into(),
-        );
-        cities.push((c["id"].clone(), city));
+    let mut w = game.world_mut(&mut log);
+    let north = PlotId::new(132);
+    for q in site(w.state(), north).unwrap() {
+        w.transfer_territory(home, q);
+        w.set_terrain(q, Terrain::Mountain, false);
     }
-    let ps = d["end"]["plots"].as_array().unwrap();
-    let mut mountains = vec![];
-    for (i, t) in ps.iter().enumerate().filter(|(_, t)| t["o"] == 0) {
-        let q = PlotId::new(i as _);
-        let city = cities.iter().find(|(id, _)| *id == t["oc"]).unwrap().1;
-        w.transfer_territory(city, q);
-        if t["t"].as_str().unwrap().ends_with("_MOUNTAIN") {
-            w.set_terrain(q, Terrain::Mountain, false);
-            mountains.push((q, t["saved_appeal"].as_i64().unwrap() as i32));
+    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, north, None);
+    assert!(prepare(r, w.state(), actor, unit, north).is_none());
+    w.set_terrain(north, Terrain::Plains, false);
+    w.set_fallout(north, 5);
+    assert!(prepare(r, w.state(), actor, unit, north).is_some());
+}
+
+#[test]
+fn rejected_overlap_cannot_block_a_third_park() {
+    let (r, ids) = stock_rules();
+    let (mut game, actor, home, _) = two_cities();
+    let mut log = DeltaLog::new();
+    let mut w = game.world_mut(&mut log);
+    w.edit_city(home, |c| c.engineers.appeal = 2);
+    let [a, b, c] = [164, 165, 166].map(PlotId::new);
+    for north in [a, b, c] {
+        for q in site(w.state(), north).unwrap() {
+            w.transfer_territory(home, q);
         }
     }
-    let tower = d["cities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|c| c["wonders"].as_array().unwrap())
-        .find(|k| k["type"] == "BUILDING_EIFFEL_TOWER")
-        .unwrap();
-    let e = PlotId::new(tower["plot"].as_u64().unwrap().try_into().unwrap());
-    w.complete_wonder(
-        r.wonders
-            .iter()
-            .find(|k| k.key == "eiffel_tower")
+    // The first two parks share a middle tile, as do the last two.
+    w.set_terrain(a, Terrain::Mountain, false);
+    w.set_terrain(site(w.state(), a).unwrap()[3], Terrain::Mountain, false);
+    let score = |north| {
+        site(w.state(), north)
             .unwrap()
-            .kind,
-        w.state().board().city_owner(e).unwrap(),
-        e,
-    );
-    // First entries of the nine saved south-west-east-north park vectors.
-    for base in [2917, 3163, 3658, 2997, 3334, 3327, 3751, 3822, 3669] {
-        let plots = site(w.state(), PlotId::new(base + 2 * u32::from(width))).unwrap();
-        assert_eq!(plots[3].index(), base as usize);
-        let city = w.state().board().city_owner(plots[3]).unwrap();
-        assert!(
-            plots
-                .iter()
-                .all(|&q| w.state().board().city_owner(q) == Some(city))
-        );
-        w.create_park(Park {
-            founder: p,
-            city,
-            plots,
-        });
-    }
-
-    assert_eq!(mountains.len(), 68);
-    let mut hosts = 0;
-    for (plot, expected) in mountains {
-        let actual = appeal(r, w.state(), plot);
-        assert_eq!(actual, expected, "mountain {plot:?}");
-        hosts += usize::from(actual == 7);
-    }
-    assert_eq!(hosts, 39);
+            .into_iter()
+            .map(|q| appeal(r, w.state(), q))
+            .sum::<i32>()
+    };
+    assert!(score(a) > score(b) && score(b) > score(c));
+    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, b, None);
+    assert!(prepare(r, w.state(), actor, unit, b).is_none());
+    w.move_unit(unit, c);
+    assert!(prepare(r, w.state(), actor, unit, c).is_some());
 }
