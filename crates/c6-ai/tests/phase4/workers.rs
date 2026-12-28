@@ -1,6 +1,5 @@
 use super::*;
 use c6_ai::NpcDriver;
-use c6_core::Rng;
 
 fn town(x: u32, setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, UnitId) {
     scenario(
@@ -18,12 +17,12 @@ fn town(x: u32, setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, Un
 
 fn step(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
     for _ in 0..12 {
-        let v = PlayerView::from_simulator(sim, C).unwrap();
-        let cmd = ai.choose_command(&v, &mut Rng::from_seed(19));
+        let decision = ai.decide(sim);
+        let cmd = decision.command().clone();
         if cmd == Command::EndTurn {
             return cmd;
         }
-        sim.execute(C, cmd.clone()).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         if matches!(cmd, Command::Movement(MovementOrder::SkipUnit { .. })) {
             continue;
         }
@@ -198,11 +197,18 @@ fn after_clearing(sim: &mut Simulator, ai: &mut NpcDriver, builder: UnitId) -> C
         match command {
             Command::Movement(
                 MovementOrder::FortifyUnit { unit }
+                | MovementOrder::FinishMoves { unit }
                 | MovementOrder::MoveVia { unit, .. }
                 | MovementOrder::MoveUnit { unit, .. },
             ) if unit != builder => {
                 let recruit = sim.state().units().get(unit).unwrap();
                 assert!(sim.rules().unit(recruit.kind).is_combat());
+                if matches!(
+                    command,
+                    Command::Movement(MovementOrder::FinishMoves { .. })
+                ) {
+                    assert!(recruit.movement.is_zero());
+                }
             }
             _ => return command,
         }
@@ -391,14 +397,11 @@ fn city_state_worker_reservations_survive_other_minor_seats() {
     let d = PlayerId::new(3);
     let mut other = resume(&sim, d, &[second], |_| {});
     for _ in 0..12 {
-        let cmd = ai.choose_command(
-            &PlayerView::from_simulator(&other, d).unwrap(),
-            &mut Rng::from_seed(19),
-        );
-        if cmd == Command::EndTurn {
+        let decision = ai.decide(&other);
+        if decision.command() == &Command::EndTurn {
             break;
         }
-        other.execute(d, cmd).unwrap();
+        other.execute_decision(d, decision).unwrap();
     }
     assert!(!other.state().board().is_improvement_pillaged(plot(17)));
     let mut again = resume(&other, C, &[first], |w| {

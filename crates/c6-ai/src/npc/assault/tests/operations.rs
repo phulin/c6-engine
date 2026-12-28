@@ -38,15 +38,14 @@ fn duel_assault_orders_resume_from_the_first_deployment_for_each_minor() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, mut sim, id) = war(&start, actor);
-        let mut rng = sim.state().rng().policy;
         let mut saved = None;
         for _ in 0..90 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            if let Some((ref mut restored, ref mut other_rng)) = saved {
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            if let Some(ref mut restored) = saved {
                 let restored: &mut NpcDriver = restored;
-                assert_eq!(cmd, restored.choose_from_simulator(&sim, other_rng));
+                assert_eq!(decision, restored.decide(&sim));
                 assert_eq!(npc.state(), restored.state());
-                assert_eq!(rng, *other_rng);
             }
             if let Some(f) = force(&npc, actor) {
                 assert_eq!(f.proposal.target, id);
@@ -71,16 +70,13 @@ fn duel_assault_orders_resume_from_the_first_deployment_for_each_minor() {
                     && matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}|MovementOrder::MoveTo{unit,..}) if f.units.contains(unit))
                 {
                     let bytes = bincode::serialize(npc.state()).unwrap();
-                    saved = Some((
-                        NpcDriver::from_state(bincode::deserialize(&bytes).unwrap()),
-                        rng,
-                    ));
+                    saved = Some(NpcDriver::from_state(bincode::deserialize(&bytes).unwrap()));
                 }
             }
             if cmd == Command::EndTurn {
                 break;
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(
             saved.is_some(),
@@ -238,9 +234,9 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
         let mut rt = c6_sim::SimRuntime::rebuild(w.state());
         c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
     });
-    let mut rng = sim.state().rng().policy;
     for _ in 0..65 {
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         if let Command::Combat(c6_sim::CombatOrder::Attack { plot, attacker, .. }) = &cmd
             && *plot == goal
         {
@@ -248,14 +244,14 @@ fn ready_army_reaches_the_center_and_uses_the_normal_attack_command() {
             assert_eq!(team.stage, AssaultStage::Attack);
             assert!(team.units.contains(attacker));
             let before = sim.state().cities().get(id).unwrap().hp;
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             assert!(sim.state().cities().get(id).unwrap().hp < before);
             return;
         }
         if cmd == Command::EndTurn {
             break;
         }
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
     }
     panic!("no attack from {:?}", force(&npc, actor));
 }
@@ -325,12 +321,12 @@ fn siege_requires_both_a_ranged_and_a_siege_role_and_counts_a_catapult_once() {
 fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns() {
     let actor = PlayerId::new(2);
     let (mut npc, mut sim, _) = war(&duel(), actor);
-    let mut rng = sim.state().rng().policy;
     for _ in 0..65 {
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         let deploying=force(&npc,actor).is_some_and(|f|matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}|MovementOrder::MoveTo{unit,..}) if f.units.contains(unit)));
         assert_ne!(cmd, Command::EndTurn);
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         if deploying {
             break;
         }
@@ -338,7 +334,7 @@ fn interrupted_march_loses_its_orders_on_peace_and_expires_after_fifteen_turns()
     let team = force(&npc, actor).unwrap();
     let peace = edit(&sim, |w| w.set_war(actor, ROME, false));
     let mut stopped = npc.clone();
-    stopped.choose_from_simulator(&peace, &mut rng);
+    stopped.decide(&peace);
     assert!(force(&stopped, actor).is_none());
     // The opening planner uses full allowance even for a spent unit.
     // Keep every member beyond its forecast of the two-hex arrival ring.

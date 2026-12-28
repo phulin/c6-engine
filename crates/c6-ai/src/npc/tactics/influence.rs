@@ -252,8 +252,8 @@ mod tests {
             };
             a.review = Review::Field;
             a.queue(step);
-            let mut rng = Rng::from_seed(9);
-            let cmd = driver.choose_command(&v, &mut rng);
+            let decision = driver.decide_from_view(&v);
+            let cmd = decision.command().clone();
             assert_eq!(cmd, Command::Movement(expected));
             let a = &driver.state().seats[BARB.index()].activation;
             assert_eq!(a.review, Review::Field);
@@ -262,10 +262,10 @@ mod tests {
                 bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
             );
             let mut branch = Simulator::from_snapshot(sim.snapshot());
-            branch.execute(BARB, cmd).unwrap();
+            branch.execute_decision(BARB, decision).unwrap();
             let after = PlayerView::from_simulator(&branch, BARB).unwrap();
             assert!(matches!(
-                restored.choose_command(&after, &mut rng),
+                restored.decide_from_view(&after).command(),
                 Command::Raid(RaidOrder::DeliverScoutReport { .. })
             ));
             assert!(matches!(

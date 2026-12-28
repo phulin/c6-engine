@@ -15,7 +15,7 @@ fn finish(unit: UnitId) -> Command {
 fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
     let actor = sim.state().active_player();
     let mut driver = NpcDriver::new();
-    let mut rng = sim.state().rng().policy;
+    let rng = sim.state().rng().policy;
     let mut orders = Vec::new();
     for _ in 0..80 {
         let saved = MatchSnapshot {
@@ -28,24 +28,22 @@ fn replay_activation(sim: &mut Simulator) -> Vec<Command> {
         assert!(saved == restored);
         let mut branch = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
         let mut copy = NpcDriver::from_state(restored.npc_ai);
-        let mut stream = restored.policy_rng;
-        let cmd = driver.choose_command(&PlayerView::from_simulator(sim, actor).unwrap(), &mut rng);
-        assert_eq!(
-            cmd,
-            copy.choose_command(
-                &PlayerView::from_simulator(&branch, actor).unwrap(),
-                &mut stream
-            )
-        );
+        let decision = driver.decide(sim);
+        let replay = copy.decide(&branch);
+        assert_eq!(decision, replay);
         assert_eq!(driver.state(), copy.state());
-        assert_eq!(rng, stream);
+        assert_eq!(rng, restored.policy_rng);
+        let cmd = decision.command().clone();
         sim.validate(actor, &cmd).unwrap();
         if cmd == Command::EndTurn {
             return orders;
         }
         orders.push(cmd.clone());
-        let events = sim.execute(actor, cmd.clone()).unwrap().events;
-        assert_eq!(events, branch.execute(actor, cmd).unwrap().events);
+        let events = sim.execute_decision(actor, decision).unwrap().events;
+        assert_eq!(
+            events,
+            branch.execute_decision(actor, replay).unwrap().events
+        );
         assert_eq!(sim.state(), branch.state());
     }
     panic!("uncompleted activation {orders:?}")

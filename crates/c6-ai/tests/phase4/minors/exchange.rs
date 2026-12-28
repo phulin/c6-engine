@@ -269,7 +269,7 @@ fn religious_group_stages_ranged_partner_then_releases_the_supported_guard() {
         let mut ai = NpcDriver::new();
         let Some(field) = field else {
             assert_ne!(
-                npc_order(&sim, &mut ai),
+                *ai.decide(&sim).command(),
                 Command::Movement(MovementOrder::MoveUnit {
                     unit: guard,
                     to: plot(9)

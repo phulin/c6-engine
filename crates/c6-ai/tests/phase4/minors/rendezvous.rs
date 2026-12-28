@@ -88,27 +88,27 @@ fn independent_advance_uses_the_furthest_member_and_abandons_a_transferred_targe
     assert_eq!(rally(&ai), Some(plot(8)));
     let mut replay = restore(&ai);
     let mut interrupted = restore(&ai);
-    let next = npc_order(&sim, &mut ai);
-    assert_eq!(next, npc_order(&sim, &mut replay));
-    sim.validate(C, &next).unwrap();
+    let next = ai.decide(&sim);
+    assert_eq!(next, replay.decide(&sim));
+    sim.validate_decision(C, &next).unwrap();
     let mut state = sim.snapshot();
     state
         .world_mut(&mut DeltaLog::new())
         .transfer_city(target, B);
     let sim = Simulator::from_snapshot(state);
-    let next = npc_order(&sim, &mut interrupted);
-    sim.validate(C, &next).unwrap();
+    let next = interrupted.decide(&sim);
+    sim.validate_decision(C, &next).unwrap();
     assert_eq!(rally(&interrupted), None);
 }
 
 fn checkpoint_order(sim: &Simulator, ai: &mut NpcDriver) -> Command {
     let mut resumed = restore(ai);
     let copy = Simulator::from_snapshot(sim.snapshot());
-    let cmd = npc_order(sim, ai);
-    assert_eq!(cmd, npc_order(&copy, &mut resumed));
+    let decision = ai.decide(sim);
+    assert_eq!(decision, resumed.decide(&copy));
     assert_eq!(ai.state(), resumed.state());
-    sim.validate(C, &cmd).unwrap();
-    cmd
+    sim.validate_decision(C, &decision).unwrap();
+    decision.command().clone()
 }
 
 #[test]

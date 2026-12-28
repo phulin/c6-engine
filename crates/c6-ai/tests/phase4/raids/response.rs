@@ -11,18 +11,21 @@ fn report(owner: PlayerId, city: CityId, x: u32) -> ScoutReport {
 }
 
 fn replay(sim: &Simulator, driver: &mut NpcDriver) -> Command {
+    let decision = replay_decision(sim, driver);
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
+}
+
+fn replay_decision(sim: &Simulator, driver: &mut NpcDriver) -> c6_sim::Decision {
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
     );
-    let cmd = choose(sim, driver);
+    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
     let cold = resume(sim.snapshot());
-    assert_eq!(
-        cmd,
-        restored.choose_from_simulator(&cold, &mut Rng::from_seed(12))
-    );
+    assert_eq!(decision, restored.decide(&cold));
     assert_eq!(driver.state(), restored.state());
-    sim.validate(C, &cmd).unwrap();
-    cmd
+    sim.validate_decision(C, &decision).unwrap();
+    decision
 }
 
 #[test]
@@ -133,13 +136,14 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
             },
         );
         let mut driver = NpcDriver::new();
-        let mut rng = sim.state().rng().policy;
-        let first = driver.choose_from_simulator(&sim, &mut rng);
+
+        let decision = driver.decide(&sim);
+        let first = decision.command().clone();
         assert!(
             matches!(first, Command::Progression(_) | Command::City(_)),
             "{first:?}"
         );
-        sim.execute(C, first).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
@@ -158,20 +162,20 @@ fn only_a_declaration_involving_the_minor_recollects_targets_before_its_city_tre
         let mut copy = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
         );
-        let mut seed = rng;
+
         let mut strikes = 0;
         for _ in 0..36 {
-            let cmd = driver.choose_from_simulator(&sim, &mut rng);
+            let decision = driver.decide(&sim);
+            let cmd = decision.command().clone();
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            assert_eq!(cmd, copy.choose_command(&v, &mut seed));
-            assert_eq!(rng, seed);
+            assert_eq!(decision, copy.decide_from_view(&v));
             assert_eq!(driver.state(), copy.state());
             if cmd == Command::EndTurn {
                 break;
             }
             strikes +=
                 usize::from(cmd == Command::Combat(CombatOrder::CityStrike { city, target }));
-            sim.execute(C, cmd).unwrap();
+            sim.execute_decision(C, decision).unwrap();
         }
         assert_eq!(
             strikes,
@@ -342,9 +346,10 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
             },
         );
         let mut ai = NpcDriver::new();
-        let cmd = ai.choose_from_simulator(&sim, &mut Rng::from_seed(12));
+        let decision = ai.decide(&sim);
+        let cmd = decision.command().clone();
         assert_ne!(cmd, Command::EndTurn);
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         let mut state = sim.snapshot();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
@@ -368,12 +373,13 @@ fn declaration_refreshes_existing_minor_planners_without_adding_a_new_source() {
         sim.validate(C, &shot).unwrap();
         let mut fired = false;
         for _ in 0..36 {
-            let cmd = replay(&sim, &mut ai);
+            let decision = replay_decision(&sim, &mut ai);
+            let cmd = decision.command().clone();
             if cmd == Command::EndTurn {
                 break;
             }
             fired |= cmd == shot;
-            sim.execute(C, cmd).unwrap();
+            sim.execute_decision(C, decision).unwrap();
         }
         assert_eq!(
             fired,

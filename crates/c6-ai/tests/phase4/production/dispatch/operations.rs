@@ -335,10 +335,13 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
         let mut rng = sim.state().rng().policy;
         let mut npc = NpcDriver::new();
         let mut policies = [HeuristicPolicy::new(), HeuristicPolicy::new()];
-        let mut send = |sim: &mut Simulator, cmd: Command| {
+        let mut send = |sim: &mut Simulator, cmd: c6_sim::Decision| {
             let actor = sim.state().active_player();
-            sim.execute(actor, cmd.clone()).unwrap();
-            replay.execute(actor, cmd).unwrap();
+            let start = sim.state().rng().gameplay.call_count();
+            let draws = cmd.draws().len() as u32;
+            let events = sim.execute_decision(actor, cmd.clone()).unwrap().events;
+            assert!(sim.state().rng().gameplay.call_count() >= start + draws);
+            assert_eq!(events, replay.execute_decision(actor, cmd).unwrap().events);
             assert!(sim.state() == replay.state());
         };
         for round in 0..4 {
@@ -350,7 +353,7 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
             if round == 0 {
                 send(
                     &mut sim,
-                    Command::City(CityOrder::SetProduction { city, item }),
+                    Command::City(CityOrder::SetProduction { city, item }).into(),
                 );
             }
             let turn = sim.state().turn();
@@ -361,11 +364,11 @@ fn seeded_duel_first_construction_and_repair_each_run_four_activations_and_repla
                 }
                 let v = PlayerView::from_simulator(&sim, actor).unwrap();
                 let cmd = if actor == A && v.iter_obligations().next().is_none() {
-                    Command::EndTurn
+                    Command::EndTurn.into()
                 } else if actor == A || actor == B {
-                    policies[actor.index()].choose_command(&v, &mut rng)
+                    policies[actor.index()].choose_command(&v, &mut rng).into()
                 } else {
-                    npc.choose_from_simulator(&sim, &mut rng)
+                    npc.decide(&sim)
                 };
                 send(&mut sim, cmd);
             }

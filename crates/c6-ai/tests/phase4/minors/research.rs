@@ -2,7 +2,6 @@ use super::npc_order;
 use crate::*;
 use PlayerKind::*;
 use c6_ai::NpcDriver;
-use c6_core::Rng;
 
 fn restore(driver: &NpcDriver) -> NpcDriver {
     NpcDriver::from_state(
@@ -39,8 +38,9 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         p.tech_progress_mut()[ids.writing.index()] = 4900;
     });
     let mut driver = NpcDriver::new();
-    let mut rng = Rng::from_seed(61);
-    let first = driver.choose_command(&PlayerView::from_simulator(&sim, C).unwrap(), &mut rng);
+    let policy = sim.state().rng().policy;
+    let decision = driver.decide(&sim);
+    let first = decision.command().clone();
     assert_eq!(
         first,
         Command::Progression(ProgressionOrder::ChooseTech { tech: ids.pottery })
@@ -49,11 +49,12 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         driver.state().seats[C.index()].research_target,
         Some(ids.writing)
     );
-    sim.execute(C, first).unwrap();
+    sim.execute_decision(C, decision).unwrap();
     let mut cold = restore(&driver);
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let second = driver.choose_command(&view, &mut rng);
-    assert_eq!(second, cold.choose_command(&view, &mut rng));
+    let decision = driver.decide_from_view(&view);
+    let second = decision.command().clone();
+    assert_eq!(decision, cold.decide_from_view(&view));
     assert_eq!(
         second,
         Command::Progression(ProgressionOrder::ChooseCivic {
@@ -61,8 +62,8 @@ fn tech_goal_survives_selecting_a_prerequisite_then_choosing_a_civic() {
         })
     );
     assert_eq!(driver.state(), cold.state());
-    assert_eq!(rng, Rng::from_seed(61));
-    sim.execute(C, second).unwrap();
+    sim.execute_decision(C, decision).unwrap();
+    assert_eq!(sim.state().rng().policy, policy);
 }
 
 #[test]

@@ -218,9 +218,10 @@ fn recruitment_uses_boldness_available_tags_and_first_weaker_replacement() {
     }
     let mut driver = NpcDriver::new();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let command = driver.choose_command(&view, &mut Rng::from_seed(1));
+    let decision = driver.decide_from_view(&view);
+    let command = decision.command().clone();
     assert_eq!(command, request(vec![units[2], units[1], units[4]]));
-    sim.execute(C, command).unwrap();
+    sim.execute_decision(C, decision).unwrap();
     // Recruitment replaces the first weaker warrior. GetMyUnits reads
     // the resulting controller in player order, not slot order.
     assert_eq!(
@@ -290,7 +291,9 @@ fn resume(mut state: GameState) -> Simulator {
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
     let v = PlayerView::from_simulator(sim, C).unwrap();
-    ai.choose_command(&v, &mut Rng::from_seed(12))
+    let decision = ai.decide_from_view(&v);
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
 }
 
 #[test]

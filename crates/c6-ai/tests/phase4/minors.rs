@@ -161,11 +161,13 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
                 .unwrap()
                 .is_visible(plot(3))
         );
-        let cmd = npc_order(&sim, &mut ai);
+        let decision = ai.decide(&sim);
+        let cmd = decision.command().clone();
         if survive {
             assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
-            sim.execute(C, cmd).unwrap();
-            let cmd = npc_order(&sim, &mut ai);
+            sim.execute_decision(C, decision).unwrap();
+            let decision = ai.decide(&sim);
+            let cmd = decision.command().clone();
             assert_eq!(
                 cmd,
                 Command::Raid(RaidOrder::MusterRaid {
@@ -173,7 +175,7 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
                     recruits: vec![guard, extra, ranged]
                 })
             );
-            sim.execute(C, cmd).unwrap();
+            sim.execute_decision(C, decision).unwrap();
             assert!(sim.state().tribes()[0].muster.is_none());
             assert!(sim.state().tribes()[0].delivered.is_empty());
         } else {
@@ -192,7 +194,9 @@ fn barbarian_report_must_reach_home_before_guard_raids() {
 
 fn npc_order(sim: &Simulator, ai: &mut c6_ai::NpcDriver) -> Command {
     let view = PlayerView::from_simulator(sim, C).unwrap();
-    ai.choose_command(&view, &mut c6_core::Rng::from_seed(12))
+    let decision = ai.decide_from_view(&view);
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
 }
 
 const BARBS: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian];

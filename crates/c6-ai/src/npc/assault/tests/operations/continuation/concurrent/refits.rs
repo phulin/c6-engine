@@ -231,12 +231,12 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             let mut rt = c6_sim::SimRuntime::rebuild(w.state());
             c6_sim::visibility::refresh_all(peace.rules(), w, &mut rt);
         });
-        let mut rng = sim.state().rng().policy;
         let mut log = Vec::new();
         loop {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             assert_ne!(cmd, Command::EndTurn, "{log:?}");
-            sim.execute(actor, cmd.clone()).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if cmd == (Command::Unit(UnitOrder::UpgradeUnit { unit: old })) {
                 break;
             }
@@ -251,11 +251,7 @@ fn upgrade_successors_stay_processed_until_the_next_activation_after_reload() {
             .unwrap()
             .0;
         let mut copy = resume(&npc);
-        let mut seed = rng;
-        assert_eq!(
-            npc.choose_from_simulator(&sim, &mut rng),
-            copy.choose_from_simulator(&sim, &mut seed)
-        );
+        assert_eq!(npc.decide(&sim), copy.decide(&sim));
         assert_eq!(npc.state(), copy.state());
         assert!(!copy.state.seat_mut(actor).activation.available(id));
         let next = edit(&sim, |w| w.set_turn(sim.state().turn() + 1));

@@ -230,7 +230,7 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         (actor, a, b, worker, to)
     });
     let mut ai = NpcDriver::new();
-    let mut rng = sim.state().rng().policy;
+    let rng = sim.state().rng().policy;
     let mut killed = false;
     let mut continued = false;
     for _ in 0..64 {
@@ -244,23 +244,21 @@ fn duel_barbarian_guard_kill_and_captive_orders_replay_from_each_snapshot() {
         assert!(save == restored);
         let mut other = Simulator::from_snapshot(restored.state).with_runtime_verification(true);
         let mut copy = NpcDriver::from_state(restored.npc_ai);
-        let mut replay_rng = restored.policy_rng;
-        let cmd = ai.choose_command(&PlayerView::from_simulator(&sim, actor).unwrap(), &mut rng);
-        assert_eq!(
-            cmd,
-            copy.choose_command(
-                &PlayerView::from_simulator(&other, actor).unwrap(),
-                &mut replay_rng
-            )
-        );
-        assert_eq!(rng, replay_rng);
+        let decision = ai.decide(&sim);
+        let replay = copy.decide(&other);
+        assert_eq!(decision, replay);
         assert_eq!(ai.state(), copy.state());
+        assert_eq!(rng, restored.policy_rng);
+        let cmd = decision.command().clone();
         sim.validate(actor, &cmd).unwrap();
         if cmd == Command::EndTurn {
             break;
         }
-        let events = sim.execute(actor, cmd.clone()).unwrap().events;
-        assert_eq!(events, other.execute(actor, cmd.clone()).unwrap().events);
+        let events = sim.execute_decision(actor, decision).unwrap().events;
+        assert_eq!(
+            events,
+            other.execute_decision(actor, replay).unwrap().events
+        );
         assert_eq!(sim.state(), other.state());
         if killed {
             continued = true;
@@ -389,16 +387,15 @@ fn stacked_noncombatants_leave_a_pillage_target_and_both_resolve_on_entry() {
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert_eq!(v.visible_field_target(plot(9)), None);
     let mut ai = NpcDriver::new();
-    let mut rng = sim.state().rng().policy;
-    let order = ai.choose_command(&v, &mut rng);
+    let order = ai.decide(&sim);
     assert_eq!(
-        order,
-        Command::Movement(MovementOrder::MoveUnit {
+        order.command(),
+        &Command::Movement(MovementOrder::MoveUnit {
             unit: a,
             to: plot(9)
         })
     );
-    sim.execute(C, order).unwrap();
+    sim.execute_decision(C, order).unwrap();
     let s = sim.state();
     assert!(s.units().get(ram).is_none() && s.units().get(worker).is_none());
     let capture = s.barbarian_captures().first().unwrap();

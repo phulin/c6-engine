@@ -43,13 +43,12 @@ fn lost_objective_redirects_locked_units_from_the_previous_target_on_both_seats(
             (spare, old.proposal.plot, old.proposal.operation)
         );
         let mut restored = resume(&npc);
-        let mut rng = live.state().rng().policy;
-        let mut replay = rng;
         let mut live = live;
         let mut moved = false;
         for _ in 0..95 {
-            let cmd = npc.choose_from_simulator(&live, &mut rng);
-            assert_eq!(cmd, restored.choose_from_simulator(&live, &mut replay));
+            let decision = npc.decide(&live);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, restored.decide(&live));
             assert_eq!(npc.state(), restored.state());
             let f = force(&npc, actor).unwrap();
             assert_eq!(
@@ -61,7 +60,7 @@ fn lost_objective_redirects_locked_units_from_the_previous_target_on_both_seats(
                 break;
             }
             moved |= matches!(&cmd,Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if f.units.contains(unit));
-            live.execute(actor, cmd).unwrap();
+            live.execute_decision(actor, decision).unwrap();
         }
         assert!(moved);
     }
@@ -94,7 +93,7 @@ fn same_enemy_and_definition_can_start_a_second_disjoint_team() {
         assert!(teams.iter().all(|f| !f.units.is_empty()));
         assert!(teams[0].units.iter().all(|id| !teams[1].units.contains(id)));
         let peace = edit(&live, |w| w.set_war(actor, ROME, false));
-        npc.choose_from_simulator(&peace, &mut peace.state().rng().policy.clone());
+        npc.decide(&peace);
         assert!(force(&npc, actor).is_none());
         assert!(
             npc.state().seats[actor.index()]
@@ -139,12 +138,7 @@ fn delayed_sighting_rechecks_the_breach_without_leaking_an_unseen_forecast() {
             })
         });
         let mut replay = resume(&npc);
-        let mut rng = seen.state().rng().policy;
-        let mut other = rng;
-        assert_eq!(
-            npc.choose_from_simulator(&seen, &mut rng),
-            replay.choose_from_simulator(&seen, &mut other)
-        );
+        assert_eq!(npc.decide(&seen), replay.decide(&seen));
         assert!(force(&npc, actor).is_none());
         assert_eq!(npc.state(), replay.state());
     }
@@ -169,10 +163,10 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
             support.kind = ids.battering_ram;
             ram = w.spawn_unit(support);
         });
-        let mut rng = sim.state().rng().policy;
         let mut paired = false;
         for _ in 0..85 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             if let Command::Movement(MovementOrder::Escort { guard, charge }) = cmd
                 && charge == ram
             {
@@ -187,7 +181,7 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
             if cmd == Command::EndTurn {
                 break;
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if paired {
                 break;
             }
@@ -202,7 +196,7 @@ fn siege_links_its_own_ram_and_keeps_the_team_after_the_wall_falls() {
         let f = force(&npc, actor).unwrap();
         assert!(f.proposal.operation.siege() && f.units.contains(&ram));
         let lost = edit(&later, |w| w.set_war(actor, ROME, false));
-        npc.choose_from_simulator(&lost, &mut rng);
+        npc.decide(&lost);
         assert!(force(&npc, actor).is_none());
     }
 }
@@ -230,23 +224,19 @@ fn assault_protects_a_wounded_veteran_before_marching_and_replays_the_followup()
                 u.xp = 150;
             });
         });
-        let mut rng = sim.state().rng().policy;
         let mut promoted = false;
         for _ in 0..90 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             if cmd == Command::EndTurn {
                 break;
             }
             let promotion = matches!(cmd,Command::Unit(c6_sim::UnitOrder::PromoteUnit{unit,..}) if unit==veteran);
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if promotion {
                 assert!(force(&npc, actor).unwrap().units.contains(&veteran));
                 let mut other = resume(&npc);
-                let mut seed = rng;
-                assert_eq!(
-                    npc.choose_from_simulator(&sim, &mut rng),
-                    other.choose_from_simulator(&sim, &mut seed)
-                );
+                assert_eq!(npc.decide(&sim), other.decide(&sim));
                 assert_eq!(npc.state(), other.state());
                 promoted = true;
                 break;
@@ -344,12 +334,12 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
                 vis.visible.insert(p.index());
             });
         });
-        let mut rng = sim.state().rng().policy;
         for _ in 0..90 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             assert_ne!(cmd, Command::EndTurn);
             let arrived = matches!(cmd,Command::Movement(MovementOrder::MoveUnit{to,..}|MovementOrder::MoveVia{destination:to,..}) if to==p);
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if arrived {
                 break;
             }
@@ -361,9 +351,9 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
         let mut restored = resume(&npc);
         let mut interrupted = resume(&npc);
         let mut recalled = resume(&npc);
-        let mut seed = rng;
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
-        assert_eq!(cmd, restored.choose_from_simulator(&sim, &mut seed));
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
+        assert_eq!(decision, restored.decide(&sim));
         assert!(
             matches!(cmd,Command::Movement(MovementOrder::Escort{charge,..}) if charge==ram),
             "{actor:?} {cmd:?}"
@@ -405,7 +395,7 @@ fn operation_escort_continuation_checks_both_members_after_a_saved_move() {
         assert!(seat.activation.available(ram));
         assert!(!seat.activation.available(guard));
         assert!(force(&interrupted, actor).is_none());
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
     }
 }
 
@@ -434,16 +424,14 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
             ram = w.spawn_unit(support);
             w.link_escort(guard, ram);
         });
-        let mut rng = sim.state().rng().policy;
         let mut separated = false;
         let mut paired = false;
         for _ in 0..85 {
             let mut copy = resume(&npc);
-            let mut seed = rng;
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, copy.choose_from_simulator(&sim, &mut seed));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, copy.decide(&sim));
             assert_eq!(npc.state(), copy.state());
-            assert_eq!(rng, seed);
             match cmd {
                 Command::Movement(MovementOrder::BreakEscort { unit }) => {
                     assert!(!separated);
@@ -459,7 +447,7 @@ fn siege_recruits_linked_partners_in_id_order_then_forms_the_team_after_restore(
                 Command::EndTurn => break,
                 _ => {}
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(
             separated && paired,

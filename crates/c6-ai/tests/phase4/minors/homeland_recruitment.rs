@@ -2,39 +2,29 @@ use super::{field::tactical, npc_order};
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::NpcOperation, npc::TacticalOrder};
-use c6_core::Rng;
 use c6_rules::{CityState as Identity, Leader};
 use c6_sim::{BuilderAction, DiplomacyOrder};
 
-pub(super) fn replay(
-    sim: &mut Simulator,
-    ai: &mut NpcDriver,
-    actor: PlayerId,
-    mut rng: Rng,
-) -> Vec<Command> {
-    let snapshot = bincode::serialize(&(sim.state(), ai.state(), rng)).unwrap();
-    let (state, seat, mut other_rng) = bincode::deserialize(&snapshot).unwrap();
+pub(super) fn replay(sim: &mut Simulator, ai: &mut NpcDriver, actor: PlayerId) -> Vec<Command> {
+    let policy = sim.state().rng().policy;
+    let snapshot = bincode::serialize(&(sim.state(), ai.state())).unwrap();
+    let (state, seat) = bincode::deserialize(&snapshot).unwrap();
     let mut copy = Simulator::from_snapshot(state).with_runtime_verification(true);
     let mut restored = NpcDriver::from_state(seat);
     let mut issued = Vec::new();
     for _ in 0..32 {
-        let command = ai.choose_command(&PlayerView::from_simulator(sim, actor).unwrap(), &mut rng);
-        assert_eq!(
-            command,
-            restored.choose_command(
-                &PlayerView::from_simulator(&copy, actor).unwrap(),
-                &mut other_rng
-            )
-        );
-        assert_eq!(rng, other_rng);
+        let decision = ai.decide(sim);
+        let other = restored.decide(&copy);
+        assert_eq!(decision, other);
         assert_eq!(ai.state(), restored.state());
-        if command == Command::EndTurn {
+        if decision.command() == &Command::EndTurn {
             return issued;
         }
-        copy.execute(actor, command.clone()).unwrap();
-        sim.execute(actor, command.clone()).unwrap();
+        issued.push(decision.command().clone());
+        copy.execute_decision(actor, other).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         assert_eq!(sim.state(), copy.state());
-        issued.push(command);
+        assert_eq!(sim.state().rng().policy, policy);
     }
     panic!("unfinished activation {issued:?}");
 }
@@ -46,7 +36,7 @@ fn duel_opening_replays_both_city_states_after_founding() {
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let mut ai = NpcDriver::new();
-    let mut rng = sim.state().rng().policy;
+
     let mut seen = vec![];
     for (actor, p) in sim
         .state()
@@ -60,13 +50,13 @@ fn duel_opening_replays_both_city_states_after_founding() {
             .world_mut(&mut DeltaLog::new())
             .set_active_player(actor);
         let mut active = Simulator::from_snapshot(state);
-        let cmd = ai.choose_command(
-            &PlayerView::from_simulator(&active, actor).unwrap(),
-            &mut rng,
-        );
-        assert!(matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. })));
-        active.execute(actor, cmd).unwrap();
-        let commands = replay(&mut active, &mut ai, actor, rng);
+        let decision = ai.decide(&active);
+        assert!(matches!(
+            decision.command(),
+            Command::Unit(UnitOrder::FoundCity { .. })
+        ));
+        active.execute_decision(actor, decision).unwrap();
+        let commands = replay(&mut active, &mut ai, actor);
         assert!(commands.len() >= 3, "{commands:?}");
         assert!(
             commands
@@ -106,7 +96,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
     }
     assert!(detached);
     let mut copy = Simulator::from_snapshot(sim.snapshot());
-    let issued = replay(&mut copy, &mut ai.clone(), C, Rng::from_seed(12));
+    let issued = replay(&mut copy, &mut ai.clone(), C);
     assert_eq!(
         issued,
         [
@@ -129,7 +119,7 @@ fn homeland_recruits_builder_out_of_garrison_then_rechecks_repair_on_arrival() {
     w.set_improvement_pillaged(plot(11), true);
     let mut sim = Simulator::from_snapshot(state);
     assert_eq!(
-        replay(&mut sim, &mut ai, C, Rng::from_seed(12)),
+        replay(&mut sim, &mut ai, C),
         [Command::Unit(UnitOrder::BuilderAction {
             builder,
             action: BuilderAction::RepairImprovement
@@ -170,7 +160,7 @@ fn new_patron_returns_exhausted_troops_before_fresh_recruitment() {
     let first = npc_order(&sim, &mut ai);
     sim.execute(C, first).unwrap();
     assert!(ai.state().seats[C.index()].operations.is_empty());
-    replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    replay(&mut sim, &mut ai, C);
     let mut state = sim.snapshot();
     let mut w = state.world_mut(&mut log);
     w.set_turn(sim.state().turn() + 1);
@@ -249,11 +239,11 @@ fn homeland_freezes_worker_recruits_before_detaching_the_first_escort() {
     let replacement = spawn(&mut w, C, i.builder, 10);
     assert_ne!(replacement, builder);
     let mut sim = Simulator::from_snapshot(state);
-    assert!(replay(&mut sim, &mut ai, C, Rng::from_seed(12)).is_empty());
+    assert!(replay(&mut sim, &mut ai, C).is_empty());
     let mut state = sim.snapshot();
     state.world_mut(&mut log).set_turn(sim.state().turn() + 1);
     let mut sim = Simulator::from_snapshot(state);
-    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    let issued = replay(&mut sim, &mut ai, C);
     assert!(
         issued.contains(&Command::Unit(UnitOrder::ImproveTile {
             builder: replacement,
@@ -296,7 +286,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
     let mut rt = SimRuntime::rebuild(w.state());
     c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
     let mut sim = Simulator::from_snapshot(state);
-    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(
         sim.state().units().get(unit).unwrap().plot,
         plot(9),
@@ -318,7 +308,7 @@ fn new_builder_can_join_homeland_but_has_no_refuge_plan_until_next_activation() 
         u.standing_order = c6_state::StandingOrder::None;
     });
     let mut sim = Simulator::from_snapshot(state);
-    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    let issued = replay(&mut sim, &mut ai, C);
     assert!(
         issued.contains(&Command::Movement(MovementOrder::MoveUnit {
             unit,
@@ -361,7 +351,7 @@ fn patrol_uses_opening_reach_after_displacement_until_a_declaration_refreshes_it
         let mut rt = SimRuntime::rebuild(w.state());
         c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
         let mut sim = Simulator::from_snapshot(state);
-        let issued = replay(&mut sim, &mut ai.clone(), C, Rng::from_seed(12));
+        let issued = replay(&mut sim, &mut ai.clone(), C);
         let to = issued
             .iter()
             .find_map(|cmd| match cmd {
@@ -396,19 +386,20 @@ fn patrol_does_not_admit_a_replacement_mid_draw() {
         (spawn(w, C, i.warrior, 9), spawn(w, C, i.archer, 13))
     });
     let mut ai = NpcDriver::new();
-    let cmd = tactical(&mut sim, &mut ai);
+    let decision = super::field::tactical_decision(&mut sim, &mut ai);
+    let cmd = decision.command().clone();
     assert!(
         matches!(cmd,Command::Movement(MovementOrder::MoveUnit {unit,..}| MovementOrder::MoveVia{unit,..}) if unit==first),
         "{cmd:?}"
     );
-    sim.execute(C, cmd).unwrap();
+    sim.execute_decision(C, decision).unwrap();
     let mut state = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.remove_unit(later);
     let replacement = spawn(&mut w, C, i.archer, 13);
     let mut sim = Simulator::from_snapshot(state);
-    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(12));
+    let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(
         sim.state().units().get(replacement).unwrap().plot,
         plot(13),

@@ -121,7 +121,7 @@ fn safe_reserve_heals_before_another_unit_wanders() {
     assert_eq!(cmd, Command::Movement(MovementOrder::FortifyUnit { unit }));
     sim.execute(C, cmd).unwrap();
     assert!(matches!(
-        npc_order(&sim, &mut ai),
+        ai.decide(&sim).command(),
         Command::Movement(MovementOrder::MoveUnit { .. } | MovementOrder::MoveVia { .. })
     ));
 }
@@ -158,40 +158,28 @@ fn wounded_naval_team_releases_a_ship_outside_friendly_waters() {
 }
 
 fn replay(s: MatchSnapshot, actor: PlayerId) -> (MatchSnapshot, Vec<Command>) {
-    let mut live = MatchRunner::from_snapshot(s.clone(), vec![], true);
-    let mut rng = s.policy_rng;
+    let policy = s.policy_rng;
+    let mut live = MatchRunner::from_snapshot(s, vec![], true);
     let mut commands = Vec::new();
     for _ in 0..64 {
-        let mut save = live.snapshot();
-        save.policy_rng = rng;
+        let save = live.snapshot();
+        assert_eq!(save.policy_rng, policy);
         let mut copy = MatchRunner::from_snapshot(
             bincode::deserialize(&bincode::serialize(&save).unwrap()).unwrap(),
             vec![],
             true,
         );
-        let mut rng2 = copy.snapshot().policy_rng;
-        let cmd = live.npc_driver.choose_command(
-            &PlayerView::from_simulator(&live.sim, actor).unwrap(),
-            &mut rng,
-        );
-        assert_eq!(
-            cmd,
-            copy.npc_driver.choose_command(
-                &PlayerView::from_simulator(&copy.sim, actor).unwrap(),
-                &mut rng2
-            )
-        );
-        assert_eq!(rng, rng2);
+        let decision = live.npc_driver.decide(&live.sim);
+        let restored = copy.npc_driver.decide(&copy.sim);
+        assert_eq!(decision, restored);
         assert_eq!(live.npc_driver.state(), copy.npc_driver.state());
-        if cmd == Command::EndTurn {
-            let mut result = live.snapshot();
-            result.policy_rng = rng;
-            return (result, commands);
+        if decision.command() == &Command::EndTurn {
+            return (live.snapshot(), commands);
         }
-        live.sim.execute(actor, cmd.clone()).unwrap();
-        copy.sim.execute(actor, cmd.clone()).unwrap();
+        commands.push(decision.command().clone());
+        live.sim.execute_decision(actor, decision).unwrap();
+        copy.sim.execute_decision(actor, restored).unwrap();
         assert_eq!(live.sim.state(), copy.sim.state());
-        commands.push(cmd);
     }
     panic!("unfinished {commands:?}")
 }

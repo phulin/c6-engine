@@ -50,7 +50,7 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
             victims
         });
         let mut ai = NpcDriver::new();
-        let mut rng = sim.state().rng().policy;
+
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         ai.observe_major(&v);
         let mut state = sim.snapshot();
@@ -86,15 +86,16 @@ fn threatened_first_approach_replans_the_shared_entry_after_capture() {
         let mut commands = Vec::new();
         for _ in 0..36 {
             let mut copy = restore(&ai);
-            let mut other_rng = rng;
-            let cmd = ai.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, copy.choose_from_simulator(&sim, &mut other_rng));
+
+            let decision = ai.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, copy.decide(&sim));
             assert_eq!(ai.state(), copy.state());
             if cmd == Command::EndTurn {
                 break;
             }
-            commands.push(cmd.clone());
-            sim.execute(C, cmd).unwrap();
+            commands.push(cmd);
+            sim.execute_decision(C, decision).unwrap();
         }
         let taken = victims
             .iter()

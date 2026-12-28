@@ -1,6 +1,6 @@
 use super::*;
 use c6_ai::NpcDriver;
-use c6_core::Rng;
+
 use c6_state::{ProductionItem, ProductionOrder};
 
 const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState];
@@ -33,10 +33,9 @@ fn activate(w: &mut WorldMut<'_>, capacity: u8) {
 }
 
 fn choose(sim: &Simulator, ai: &mut NpcDriver) -> Command {
-    ai.choose_command(
-        &PlayerView::from_simulator(sim, C).unwrap(),
-        &mut Rng::from_seed(14),
-    )
+    let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
 }
 
 fn edit(sim: &Simulator, elapsed: u32, update: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {

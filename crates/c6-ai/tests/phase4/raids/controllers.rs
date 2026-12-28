@@ -298,7 +298,7 @@ fn arrival_releases_the_pair_even_if_the_camp_still_exists_after_a_cold_restart(
     sim.execute(C, expected.clone()).unwrap();
     let sim = resume(sim.snapshot());
     assert!(sim.state().barbarian_captures().is_empty());
-    assert_ne!(choose(&sim, &mut NpcDriver::new()), expected);
+    assert_ne!(NpcDriver::new().decide(&sim).command(), &expected);
     let v = PlayerView::from_simulator(&sim, C).unwrap();
     assert!(matches!(
         TacticalOrder::for_unit(&v, &[], guard),

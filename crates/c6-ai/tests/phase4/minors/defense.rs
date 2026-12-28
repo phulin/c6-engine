@@ -184,22 +184,24 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         let mut rt = SimRuntime::rebuild(w.state());
         c6_sim::visibility::refresh_all(stock_rules().0, &mut w, &mut rt);
         let mut live = restore(s);
-        let mut rng = live.snapshot().policy_rng;
+        let policy = live.snapshot().policy_rng;
         let turn = live.sim.state().turn();
         for _ in 0..32 {
-            let view = PlayerView::from_simulator(&live.sim, actor).unwrap();
-            let cmd = live.npc_driver.choose_command(&view, &mut rng);
-            assert_ne!(cmd, Command::EndTurn);
-            let engaged = matches!(cmd, Command::Movement(_) | Command::Combat(_));
-            live.sim.execute(actor, cmd).unwrap();
+            let decision = live.npc_driver.decide(&live.sim);
+            assert_ne!(decision.command(), &Command::EndTurn);
+            let engaged = matches!(
+                decision.command(),
+                Command::Movement(_) | Command::Combat(_)
+            );
+            live.sim.execute_decision(actor, decision).unwrap();
             if engaged {
                 break;
             }
         }
         let old = roster(&live.npc_driver, actor);
         assert!(old.len() >= 2, "{old:?}");
-        let mut save = live.snapshot();
-        save.policy_rng = rng;
+        let save = live.snapshot();
+        assert_eq!(save.policy_rng, policy);
         let mut live = MatchRunner::from_snapshot(save.clone(), vec![], true);
         let mut copy = restore(save);
         let mut commands = Vec::new();

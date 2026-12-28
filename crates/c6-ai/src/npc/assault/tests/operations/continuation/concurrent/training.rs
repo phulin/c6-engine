@@ -39,8 +39,8 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
         }
         seat.development.assaults.sort_by_key(|r| r.slot);
         let winner = seat.development.assaults[1].slot;
-        let mut rng = sim.state().rng().policy;
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         assert_eq!(
             cmd,
             Command::City(CityOrder::SetProduction {
@@ -48,7 +48,7 @@ fn winning_controller_alone_receives_the_queued_unit_before_recruitment() {
                 item: ProductionItem::Unit(kind)
             })
         );
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         assert!(
             npc.state().seats[actor.index()]
                 .development
@@ -181,22 +181,21 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
             c6_sim::visibility::refresh_all(rules, w, &mut rt);
         });
         let mut npc = NpcDriver::new();
-        let mut rng = sim.state().rng().policy;
-        let mut checkpoint: Option<(NpcDriver, Rng)> = None;
+        let mut checkpoint: Option<NpcDriver> = None;
         let mut finished = false;
         for _ in 0..96 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            if let Some((copy, seed)) = &mut checkpoint {
-                assert_eq!(cmd, copy.choose_from_simulator(&sim, seed));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            if let Some(copy) = &mut checkpoint {
+                assert_eq!(decision, copy.decide(&sim));
                 assert_eq!(npc.state(), copy.state());
-                assert_eq!(rng, *seed);
             }
             if cmd == Command::EndTurn {
                 finished = true;
                 break;
             }
             let field = matches!(cmd, Command::Combat(_) | Command::Movement(_));
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if field && checkpoint.is_none() {
                 let seat = &npc.state().seats[actor.index()];
                 assert!(seat.observations.iter().any(|s| s.owner() == barb));
@@ -212,7 +211,7 @@ fn both_minor_seats_resume_mixed_raid_defense_after_a_loss_and_enemy_relocation(
                         _ => None,
                     })
                     .unwrap();
-                checkpoint = Some((resume(&npc), rng));
+                checkpoint = Some(resume(&npc));
                 sim = edit(&sim, |w| {
                     w.remove_unit(casualty);
                     if w.state().units().get(intruder).is_some() {
@@ -264,8 +263,8 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
             kind,
             bid: 100000 * 256,
         });
-        let mut rng = sim.state().rng().policy;
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         assert_eq!(
             cmd,
             Command::City(CityOrder::PurchaseGold {
@@ -273,11 +272,10 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
                 item: ProductionItem::Unit(kind)
             })
         );
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         let mut cold = resume(&npc);
-        let mut cold_rng = rng;
-        let next = npc.choose_from_simulator(&sim, &mut rng);
-        assert_eq!(next, cold.choose_from_simulator(&sim, &mut cold_rng));
+        let decision = npc.decide(&sim);
+        assert_eq!(decision, cold.decide(&sim));
         assert_eq!(npc.state(), cold.state());
         assert!(
             !npc.state().seats[actor.index()]
@@ -289,7 +287,7 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
                 .iter()
                 .all(|f| f.slot != slot || f.request.is_none())
         );
-        sim.execute(actor, next).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
     }
 }
 
@@ -345,13 +343,13 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
             .assaults
             .sort_by_key(|r| std::cmp::Reverse(r.slot));
         let winner = seat.development.assaults[0].slot;
-        let mut rng = sim.state().rng().policy;
-        let first = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let first = decision.command().clone();
         assert_eq!(
             first,
             Command::City(CityOrder::CancelProduction { city, index: 1 })
         );
-        sim.execute(actor, first).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         // The second receiver disappears before Clear finishes.
         sim = edit(&sim, |w| {
             w.transfer_city(other, QIN);
@@ -359,19 +357,18 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
         let saved = crate::MatchSnapshot {
             state: sim.snapshot(),
             npc_ai: npc.state().clone(),
-            policy_rng: rng,
+            policy_rng: sim.state().rng().policy,
         };
         let copy: crate::MatchSnapshot =
             bincode::deserialize(&bincode::serialize(&saved).unwrap()).unwrap();
         let mut restored = NpcDriver::from_state(copy.npc_ai);
         let mut replay = Simulator::from_snapshot(copy.state).with_runtime_verification(true);
-        let mut seed = copy.policy_rng;
         let mut ended = false;
         for n in 0..128 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, restored.choose_from_simulator(&replay, &mut seed));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, restored.decide(&replay));
             assert_eq!(npc.state(), restored.state());
-            assert_eq!(seed, rng);
             if n == 0 {
                 assert_eq!(
                     cmd,
@@ -396,8 +393,8 @@ fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_tu
                 ended = true;
                 break;
             }
-            sim.execute(actor, cmd.clone()).unwrap();
-            replay.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision.clone()).unwrap();
+            replay.execute_decision(actor, decision).unwrap();
         }
         assert!(ended);
         assert_eq!(sim.state(), replay.state());
@@ -449,12 +446,12 @@ fn lost_training_window_releases_the_request_before_the_defense_pass() {
         kind,
         bid: 100000 * 256,
     });
-    let mut rng = sim.state().rng().policy;
     let mut queued = false;
     for _ in 0..3 {
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         queued = matches!(cmd, Command::City(CityOrder::SetProduction { .. }));
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         if queued {
             break;
         }
@@ -543,17 +540,16 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
                 f.units.push(slingers[0]);
             }
         }
-        let mut rng = sim.state().rng().policy;
-        let first = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let first = decision.command().clone();
         assert_eq!(
             first,
             Command::Unit(UnitOrder::Delete { unit: slingers[1] })
         );
-        sim.execute(actor, first).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         let mut cold = resume(&npc);
-        let mut seed = rng;
-        let next = npc.choose_from_simulator(&sim, &mut rng);
-        assert_eq!(next, cold.choose_from_simulator(&sim, &mut seed));
+        let decision = npc.decide(&sim);
+        assert_eq!(decision, cold.decide(&sim));
         assert_eq!(npc.state(), cold.state());
         assert!(force(&npc, actor).unwrap().units.contains(&slingers[0]));
         assert!(
@@ -562,6 +558,6 @@ fn earlier_upgrade_tree_leaves_claimed_units_for_the_later_assault() {
                 .refits
                 .is_empty()
         );
-        sim.execute(actor, next).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
     }
 }

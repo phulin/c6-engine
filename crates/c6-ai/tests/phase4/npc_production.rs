@@ -26,10 +26,9 @@ fn minor(setup: impl FnOnce(&mut WorldMut<'_>, CityId)) -> (Simulator, CityId) {
 }
 
 fn next(sim: &Simulator, driver: &mut NpcDriver) -> Command {
-    driver.choose_command(
-        &PlayerView::from_simulator(sim, C).unwrap(),
-        &mut c6_core::Rng::from_seed(235),
-    )
+    let decision = driver.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
 }
 // Let CityBuild submit the development trees. At the next activation
 // simulate a completed default build, preserving the observed sites.
@@ -37,13 +36,10 @@ fn submitted(sim: &Simulator, actor: PlayerId) -> (Simulator, NpcDriver) {
     let mut prior = Simulator::from_snapshot(sim.snapshot());
     let mut ai = NpcDriver::new();
     for _ in 0..16 {
-        let cmd = ai.choose_command(
-            &PlayerView::from_simulator(&prior, actor).unwrap(),
-            &mut c6_core::Rng::from_seed(235),
-        );
-        match cmd {
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&prior, actor).unwrap());
+        match decision.command() {
             Command::City(CityOrder::SetProduction { .. } | CityOrder::SetCitizenFocus { .. }) => {
-                prior.execute(actor, cmd).unwrap();
+                prior.execute_decision(actor, decision).unwrap();
             }
             Command::City(CityOrder::PurchaseGold { .. }) => {
                 panic!("new contracts are not available to Economic")
@@ -426,22 +422,19 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
         },
     );
     let mut driver = NpcDriver::new();
-    let mut rng = c6_core::Rng::from_seed(235);
+
     let mut choose = |sim: &Simulator, actor: PlayerId| {
         let v = PlayerView::from_simulator(sim, actor).unwrap();
         let mut cloned = driver.clone();
         let bytes = bincode::serialize(driver.state()).unwrap();
         let mut restored = NpcDriver::from_state(bincode::deserialize(&bytes).unwrap());
-        let (mut clone_rng, mut restored_rng) = (rng, rng);
-        let command = driver.choose_command(&v, &mut rng);
-        assert_eq!(command, cloned.choose_command(&v, &mut clone_rng));
-        assert_eq!(command, restored.choose_command(&v, &mut restored_rng));
+        let decision = driver.decide_from_view(&v);
+        assert_eq!(decision, cloned.decide_from_view(&v));
+        assert_eq!(decision, restored.decide_from_view(&v));
         assert_eq!(driver.state(), cloned.state());
         assert_eq!(driver.state(), restored.state());
-        assert_eq!(rng, clone_rng);
-        assert_eq!(rng, restored_rng);
         driver = restored;
-        command
+        decision
     };
     let switch = |sim: &mut Simulator, actor| {
         let mut state = sim.snapshot();
@@ -452,7 +445,8 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     };
     // Suspend the threatened city in RemoveAll, then interrupt the
     // peaceful city immediately after it queues its default build.
-    let command = choose(&sim, C);
+    let decision = choose(&sim, C);
+    let command = decision.command().clone();
     assert_eq!(
         command,
         Command::City(CityOrder::CancelProduction {
@@ -460,13 +454,14 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
             index: 1
         })
     );
-    sim.execute(C, command).unwrap();
+    sim.execute_decision(C, decision).unwrap();
     switch(&mut sim, D);
-    let command = choose(&sim, D);
+    let decision = choose(&sim, D);
+    let command = decision.command().clone();
     assert!(
         matches!(command, Command::City(CityOrder::SetProduction {city,..}) if city==worker_city)
     );
-    sim.execute(D, command).unwrap();
+    sim.execute_decision(D, decision).unwrap();
     let mut bought = false;
     let mut refilled = Vec::new();
     let mut cancelled = vec![(capital, 1)];
@@ -475,7 +470,8 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
     for actor in [C, D] {
         switch(&mut sim, actor);
         for _ in 0..32 {
-            let command = choose(&sim, actor);
+            let decision = choose(&sim, actor);
+            let command = decision.command().clone();
             match &command {
                 Command::City(CityOrder::CancelProduction { city, index }) => {
                     if *city == capital {
@@ -509,12 +505,12 @@ fn economic_cursor_survives_interleaved_minor_purchases_refills_strikes_and_end_
                 }
                 Command::EndTurn => {
                     ended.push(actor);
-                    assert_eq!(choose(&sim, actor), Command::EndTurn);
+                    assert_eq!(choose(&sim, actor), Command::EndTurn.into());
                     break;
                 }
                 _ => {}
             }
-            sim.execute(actor, command).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
     }
     assert_eq!(

@@ -5,12 +5,21 @@ use c6_ai::NpcDriver;
 use c6_rules::MilitaryFormation;
 
 pub(super) fn tactical(sim: &mut Simulator, ai: &mut NpcDriver) -> Command {
+    let decision = tactical_decision(sim, ai);
+    assert!(decision.draws().is_empty(), "{decision:?}");
+    decision.command().clone()
+}
+
+pub(super) fn tactical_decision(sim: &mut Simulator, ai: &mut NpcDriver) -> c6_sim::Decision {
     for _ in 0..16 {
-        let cmd = npc_order(sim, ai);
-        if !matches!(cmd, Command::Progression(_) | Command::City(_)) {
-            return cmd;
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(sim, C).unwrap());
+        if !matches!(
+            decision.command(),
+            Command::Progression(_) | Command::City(_)
+        ) {
+            return decision;
         }
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
     }
     panic!("outstanding research or production command");
 }
@@ -136,7 +145,8 @@ fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
             (spawn(w, C, ids.warrior, 10), spawn(w, C, ids.warrior, 11))
         });
         let mut ai = NpcDriver::new();
-        let cmd = tactical(&mut sim, &mut ai);
+        let decision = tactical_decision(&mut sim, &mut ai);
+        let cmd = decision.command().clone();
         if merge {
             assert_eq!(
                 cmd,
@@ -151,7 +161,7 @@ fn merge_unlocked_singles_and_wander_in_slot_order_including_the_defender() {
                 "{cmd:?}"
             );
         }
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         assert_eq!(
             sim.state().units().get(guard).unwrap().plot == plot(10),
             merge

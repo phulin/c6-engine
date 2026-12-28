@@ -146,15 +146,15 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         let p = sim.state().players().get(actor).unwrap();
         assert_eq!(p.current_tech, Some(ids.mining));
         assert_eq!(p.current_civic, Some(ids.c_foreign_trade));
-        let mut rng = sim.state().rng().policy;
-        let first = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let first = decision.command().clone();
         assert!(matches!(
             first,
             Command::Progression(ProgressionOrder::ChooseTech { .. })
         ));
         let slots = npc.state.seat_mut(actor).controllers.refits.clone();
         assert_eq!(slots.len(), 2);
-        sim.execute(actor, first).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         assert_eq!(
             sim.state()
                 .players()
@@ -167,26 +167,20 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
         let checkpoint = crate::MatchSnapshot {
             state: sim.snapshot(),
             npc_ai: npc.state().clone(),
-            policy_rng: rng,
+            policy_rng: sim.state().rng().policy,
         };
         let mut replay = crate::MatchRunner::from_snapshot(
             bincode::deserialize(&bincode::serialize(&checkpoint).unwrap()).unwrap(),
             Vec::new(),
             true,
         );
-        let mut seed = rng;
         let mut log = vec![];
         let mut upgrades = vec![];
         loop {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(
-                cmd,
-                replay
-                    .npc_driver
-                    .choose_from_simulator(&replay.sim, &mut seed)
-            );
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, replay.npc_driver.decide(&replay.sim));
             assert_eq!(npc.state(), replay.npc_driver.state());
-            assert_eq!(rng, seed);
             if let Command::Unit(UnitOrder::UpgradeUnit { unit }) = cmd {
                 assert!(
                     log.iter()
@@ -198,10 +192,10 @@ fn copied_progress_finishes_at_activation_then_requeues_and_refits_before_recrui
                 assert!(assault.units.is_empty());
                 upgrades.push(unit);
             }
-            let live = sim.execute(actor, cmd.clone()).unwrap();
+            let live = sim.execute_decision(actor, decision.clone()).unwrap();
             assert_eq!(
                 live.events,
-                replay.sim.execute(actor, cmd.clone()).unwrap().events
+                replay.sim.execute_decision(actor, decision).unwrap().events
             );
             assert_eq!(sim.state(), replay.sim.state());
             if log.is_empty() {
@@ -274,19 +268,20 @@ fn boosted_off_queue_civic_precedes_tech_even_with_both_fronts_intact() {
                 }
             ]
         );
-        let mut rng = sim.state().rng().policy;
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         assert!(matches!(
             cmd,
             Command::Progression(ProgressionOrder::QueueCivic { .. })
         ));
-        sim.execute(actor, cmd).unwrap();
-        let cmd = npc.choose_from_simulator(&sim, &mut rng);
+        sim.execute_decision(actor, decision).unwrap();
+        let decision = npc.decide(&sim);
+        let cmd = decision.command().clone();
         assert!(matches!(
             cmd,
             Command::Progression(ProgressionOrder::ChooseTech { .. })
         ));
-        sim.execute(actor, cmd).unwrap();
+        sim.execute_decision(actor, decision).unwrap();
         assert_eq!(npc.state.seat_mut(actor).controllers.refits.len(), 2);
     }
 }

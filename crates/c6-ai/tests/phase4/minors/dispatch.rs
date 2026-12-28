@@ -1,7 +1,6 @@
 use crate::*;
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::ActivationPhase};
-use c6_core::Rng;
 
 #[test]
 fn phase_cursor_and_rng_survive_every_city_state_order() {
@@ -15,17 +14,15 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
         spawn(w, C, ids.warrior, 11);
     });
     let mut driver = NpcDriver::new();
-    let mut rng = Rng::from_seed(61);
     let mut seen = Vec::new();
     for _ in 0..40 {
         let mut restored = NpcDriver::from_state(
             serde_json::from_slice(&serde_json::to_vec(driver.state()).unwrap()).unwrap(),
         );
-        let mut branch_rng = rng;
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        let cmd = driver.choose_command(&view, &mut rng);
-        assert_eq!(restored.choose_command(&view, &mut branch_rng), cmd);
-        assert_eq!(rng, branch_rng);
+        let decision = driver.decide_from_view(&view);
+        let cmd = decision.command().clone();
+        assert_eq!(restored.decide_from_view(&view), decision);
         assert_eq!(driver.state(), restored.state());
         let phase = driver.state().seats[C.index()].activation.phase();
         assert!(
@@ -44,7 +41,7 @@ fn phase_cursor_and_rng_survive_every_city_state_order() {
             }
             return;
         }
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
     }
     panic!("activation failed to finish: {seen:?}")
 }
@@ -60,13 +57,13 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
         city
     });
     let mut driver = NpcDriver::new();
-    let mut rng = Rng::from_seed(29);
     for _ in 0..20 {
         let view = PlayerView::from_simulator(&sim, C).unwrap();
-        let cmd = driver.choose_command(&view, &mut rng);
+        let decision = driver.decide_from_view(&view);
+        let cmd = decision.command().clone();
         let finished = matches!(cmd, Command::Movement(MovementOrder::FinishMoves { .. }));
         assert_ne!(cmd, Command::EndTurn);
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         if finished {
             break;
         }
@@ -85,9 +82,10 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
         }));
     let mut sim = Simulator::from_snapshot(state);
     let mut driver = NpcDriver::from_state(driver.state().clone());
-    let before = rng;
+    let before = sim.state().rng().gameplay;
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    let cmd = driver.choose_command(&view, &mut rng);
+    let decision = driver.decide_from_view(&view);
+    let cmd = decision.command().clone();
     assert_eq!(
         cmd,
         Command::City(CityOrder::ResolveCapture {
@@ -95,15 +93,15 @@ fn capture_decision_preempts_wander_completion_without_restarting_research() {
             disposition: Choice::Keep
         })
     );
-    assert_eq!(rng, before);
+    assert!(decision.draws().is_empty());
     assert_eq!(
         driver.state().seats[C.index()].activation.phase(),
         ActivationPhase::Movement
     );
-    sim.execute(C, cmd).unwrap();
+    sim.execute_decision(C, decision).unwrap();
     let view = PlayerView::from_simulator(&sim, C).unwrap();
-    assert_eq!(driver.choose_command(&view, &mut rng), Command::EndTurn);
-    assert_eq!(rng, before);
+    assert_eq!(driver.decide_from_view(&view), Command::EndTurn.into());
+    assert_eq!(sim.state().rng().gameplay, before);
 }
 
 #[test]
@@ -130,7 +128,6 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
     other.world_mut(&mut DeltaLog::new()).set_active_player(d);
     let mut games = [sim, Simulator::from_snapshot(other)];
     let mut driver = NpcDriver::new();
-    let mut rng = Rng::from_seed(73);
     let mut acted = [false; 2];
     let mut finished = [false; 2];
     for _ in 0..24 {
@@ -140,11 +137,10 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
             }
             let v = PlayerView::from_simulator(&games[i], seat).unwrap();
             let mut cold = driver.clone();
-            let mut branch_rng = rng;
-            let cmd = driver.choose_command(&v, &mut rng);
-            assert_eq!(cold.choose_command(&v, &mut branch_rng), cmd);
+            let decision = driver.decide_from_view(&v);
+            let cmd = decision.command().clone();
+            assert_eq!(cold.decide_from_view(&v), decision);
             assert_eq!(cold.state(), driver.state());
-            assert_eq!(branch_rng, rng);
             if cmd == Command::EndTurn {
                 finished[i] = true;
                 continue;
@@ -166,7 +162,7 @@ fn interleaved_seats_cannot_borrow_each_others_targets_or_phase() {
                 }
                 _ => {}
             }
-            games[i].execute(seat, cmd).unwrap();
+            games[i].execute_decision(seat, decision).unwrap();
         }
         if finished == [true; 2] {
             break;

@@ -84,17 +84,16 @@ fn whole_tree_deploys_before_the_other_trees_recovery_and_resumes_after_a_loss()
         // Allocation order is independent of the storage order.
         npc.state.seat_mut(actor).operations.reverse();
         let first = teams(&npc, actor)[0].clone();
-        let mut rng = sim.state().rng().policy;
         let mut checkpoint = None;
         let mut promoted = false;
         let mut moved = Vec::new();
         for _ in 0..120 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            if let Some((ref mut replay, ref mut seed)) = checkpoint {
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            if let Some(ref mut replay) = checkpoint {
                 let replay: &mut NpcDriver = replay;
-                assert_eq!(cmd, replay.choose_from_simulator(&sim, seed));
+                assert_eq!(decision, replay.decide(&sim));
                 assert_eq!(npc.state(), replay.state());
-                assert_eq!(rng, *seed);
             }
             if cmd == Command::EndTurn {
                 break;
@@ -104,7 +103,7 @@ fn whole_tree_deploys_before_the_other_trees_recovery_and_resumes_after_a_loss()
                 assert!(!promoted);
                 if checkpoint.is_none() {
                     casualty = first.units.iter().copied().find(|&other| other != id);
-                    checkpoint = Some((resume(&npc), rng));
+                    checkpoint = Some(resume(&npc));
                 }
                 moved.push(id);
             }
@@ -113,7 +112,7 @@ fn whole_tree_deploys_before_the_other_trees_recovery_and_resumes_after_a_loss()
                 assert!(!promoted);
                 promoted = true;
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if let Some(dead) = casualty {
                 sim = edit(&sim, |w| {
                     w.remove_unit(dead);
@@ -160,10 +159,10 @@ fn second_controller_keeps_its_guard_when_the_first_recruits_a_linked_support() 
                 f.units.push(ram);
             }
         }
-        let mut rng = sim.state().rng().policy;
         let mut separated = false;
         for _ in 0..100 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             if cmd == Command::EndTurn {
                 break;
             }
@@ -178,7 +177,7 @@ fn second_controller_keeps_its_guard_when_the_first_recruits_a_linked_support() 
             if mover(&cmd).is_some_and(|id| id == guard || id == ram) {
                 assert!(separated);
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(separated);
         assert!(sim.state().units().get(guard).unwrap().escort.is_none());
@@ -190,17 +189,17 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
     let start = duel();
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, sim, _) = concurrent(&start, actor);
-        let mut rng = sim.state().rng().policy;
         let mut sim = sim;
         let before = teams(&npc, actor)
             .into_iter()
             .flat_map(|f| f.units.iter().copied())
             .collect::<Vec<_>>();
         for _ in 0..80 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             assert_ne!(cmd, Command::EndTurn);
             let moved = mover(&cmd).is_some_and(|id| before.contains(&id));
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if moved {
                 break;
             }
@@ -232,7 +231,6 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
                 .all(|id| !before.contains(id) && !borrowed.contains(id))
         );
         let mut copy = resume(&npc);
-        let mut seed = rng;
         // ChangeOwner spends replacement movement. Begin the provider's
         // following activation with its returned cohort ready to act.
         let mut sim = edit(&returned, |w| {
@@ -248,8 +246,9 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
         });
         let mut moved = false;
         for _ in 0..120 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, copy.choose_from_simulator(&sim, &mut seed));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, copy.decide(&sim));
             assert_eq!(npc.state(), copy.state());
             if cmd == Command::EndTurn {
                 break;
@@ -262,7 +261,7 @@ fn levy_replaces_both_rosters_and_only_returned_ids_can_march_again() {
                     .flat_map(|f| &f.units)
                     .all(|id| !borrowed.contains(id) && !before.contains(id))
             );
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(moved, "{actor:?} {:?}", teams(&npc, actor));
     }
@@ -274,13 +273,13 @@ fn visible_transfer_discards_only_the_interrupted_march() {
     for actor in [PlayerId::new(2), PlayerId::new(3)] {
         let (mut npc, mut sim, veteran) = awaiting_recovery(&start, actor);
         let first = teams(&npc, actor)[0].clone();
-        let mut rng = sim.state().rng().policy;
         let mut ordered = None;
         for _ in 0..80 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
             assert_ne!(cmd, Command::EndTurn);
             ordered = mover(&cmd).filter(|id| first.units.contains(id));
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
             if ordered.is_some() {
                 break;
             }
@@ -293,11 +292,11 @@ fn visible_transfer_discards_only_the_interrupted_march() {
             });
         });
         let mut copy = resume(&npc);
-        let mut seed = rng;
         let mut promoted = false;
         for _ in 0..100 {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, copy.choose_from_simulator(&sim, &mut seed));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, copy.decide(&sim));
             assert_eq!(npc.state(), copy.state());
             assert!(
                 teams(&npc, actor)
@@ -324,7 +323,7 @@ fn visible_transfer_discards_only_the_interrupted_march() {
             }
             promoted |=
                 matches!(cmd,Command::Unit(UnitOrder::PromoteUnit{unit,..}) if unit==veteran);
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(promoted);
         assert_eq!(teams(&npc, actor).len(), 1);
@@ -420,13 +419,12 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
             let mut rt = c6_sim::SimRuntime::rebuild(w.state());
             c6_sim::visibility::refresh_all(sim.rules(), w, &mut rt);
         });
-        let mut rng = sim.state().rng().policy;
         let mut attacked = false;
         for _ in 0..125 {
             let mut replay = resume(&npc);
-            let mut other = rng;
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            assert_eq!(cmd, replay.choose_from_simulator(&sim, &mut other));
+            let decision = npc.decide(&sim);
+            let cmd = decision.command().clone();
+            assert_eq!(decision, replay.decide(&sim));
             assert_eq!(npc.state(), replay.state());
             if cmd == Command::EndTurn {
                 break;
@@ -437,7 +435,7 @@ fn attack_pass_revalidates_after_a_visible_march_to_a_second_objective() {
                 assert!(first.units.contains(&attacker));
                 attacked = true;
             }
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, decision).unwrap();
         }
         assert!(attacked, "{actor:?} {:?}", teams(&npc, actor));
     }

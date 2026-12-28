@@ -7,7 +7,7 @@ use c6_rules::{
     great_people::{actions::Legacy, individuals},
 };
 use c6_sim::{
-    MatchConfig,
+    Decision, MatchConfig,
     progression::great_people::{self, Order::Recruit},
 };
 use c6_state::{Phase, ProductionItem};
@@ -123,13 +123,14 @@ struct Flight {
     site: PlotId,
     npc: NpcDriver,
     rng: c6_core::Rng,
-    orders: Vec<(PlayerId, Command)>,
+    orders: Vec<(PlayerId, Decision)>,
 }
 impl Flight {
-    fn send(&mut self, cmd: Command) {
+    fn send(&mut self, order: impl Into<Decision>) {
+        let cmd = order.into();
         let actor = self.sim.state().active_player();
         self.sim
-            .execute(actor, cmd.clone())
+            .execute_decision(actor, cmd.clone())
             .unwrap_or_else(|e| panic!("turn {} {actor:?} {cmd:?} {e:?}", self.sim.state().turn()));
         self.orders.push((actor, cmd));
     }
@@ -147,11 +148,13 @@ impl Flight {
             }
             let v = PlayerView::from_simulator(&self.sim, actor).unwrap();
             let cmd = if actor == A && v.iter_obligations().next().is_none() {
-                Command::EndTurn
+                Command::EndTurn.into()
             } else if actor == A || actor == B {
-                policies[actor.index()].choose_command(&v, &mut self.rng)
+                policies[actor.index()]
+                    .choose_command(&v, &mut self.rng)
+                    .into()
             } else {
-                self.npc.choose_from_simulator(&self.sim, &mut self.rng)
+                self.npc.decide(&self.sim)
             };
             self.send(cmd);
         }
@@ -331,8 +334,9 @@ fn seeded_duel_launches_from_scratch_then_replays_to_science_victory() {
     assert!(victory.turn < 500);
     let mut replay = Simulator::from_snapshot(bincode::deserialize(&snapshot).unwrap())
         .with_runtime_verification(true);
+    assert!(f.orders.iter().any(|(_, d)| !d.draws().is_empty()));
     for (actor, cmd) in f.orders {
-        replay.execute(actor, cmd).unwrap();
+        replay.execute_decision(actor, cmd).unwrap();
     }
     assert!(replay.state() == f.sim.state());
 }

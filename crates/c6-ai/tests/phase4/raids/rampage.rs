@@ -283,7 +283,7 @@ fn a_survivor_does_not_retarget_a_replacement_between_rampage_orders() {
     let mut cold = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
-    assert_ne!(choose(&replacement, &mut cold), shot);
+    assert_ne!(cold.decide(&replacement).command(), &shot);
     assert_eq!(choose(&sim, &mut ai), shot);
     sim.execute(C, shot).unwrap();
 }

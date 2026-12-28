@@ -300,8 +300,7 @@ fn returned_archer_cannot_inherit_the_providers_interrupted_activation() {
         plot: plot(7),
     });
     sim.validate(C, &attack).unwrap();
-    let commands =
-        super::homeland_recruitment::replay(&mut sim, &mut ai, C, c6_core::Rng::from_seed(12));
+    let commands = super::homeland_recruitment::replay(&mut sim, &mut ai, C);
     assert!(!commands.contains(&attack), "{commands:?}");
 }
 

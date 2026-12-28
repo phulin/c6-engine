@@ -1,7 +1,6 @@
 use super::{homeland_recruitment::replay, *};
 use PlayerKind::*;
 use c6_ai::{NpcDriver, npc::NpcOperation::*};
-use c6_core::Rng;
 use c6_rules::MilitaryFormation;
 
 const PLAYERS: &[PlayerKind] = &[Major, Major, CityState];
@@ -70,7 +69,7 @@ fn last_waiting_defender_can_capture_only_with_field_recruitment() {
             }
             (last, spawn(w, A, i.builder, 8))
         });
-        let issued = replay(&mut sim, &mut NpcDriver::new(), C, Rng::from_seed(11));
+        let issued = replay(&mut sim, &mut NpcDriver::new(), C);
         assert_eq!(
             issued.contains(&Command::Movement(MovementOrder::MoveUnit {
                 unit: last,
@@ -127,7 +126,7 @@ fn field_attack_beyond_home_ring_follows_suzerain_and_stops_on_allegiance_change
         s.world_mut(&mut DeltaLog::new()).set_active_player(C);
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let mut ai = NpcDriver::new();
-        let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(19));
+        let issued = replay(&mut sim, &mut ai, C);
         assert_eq!(defenders(&ai), [defender]);
         assert_eq!(
             issued.contains(&Command::Combat(CombatOrder::Attack {
@@ -162,7 +161,7 @@ fn a_reachable_responder_releases_the_archer_even_without_a_profitable_attack() 
             (archer, target)
         });
         let mut ai = NpcDriver::new();
-        let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(11));
+        let issued = replay(&mut sim, &mut ai, C);
         assert_eq!(defenders(&ai), [archer]);
         assert_eq!(
             sim.state().units().get(target).is_none(),
@@ -204,7 +203,7 @@ fn two_waiting_archers_release_only_the_second_at_the_same_anchor() {
         (first, last)
     });
     let mut ai = NpcDriver::new();
-    let issued = replay(&mut sim, &mut ai, C, Rng::from_seed(11));
+    let issued = replay(&mut sim, &mut ai, C);
     assert_eq!(defenders(&ai), [first, last]);
     let attackers = issued
         .iter()

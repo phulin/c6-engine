@@ -6,12 +6,13 @@ const MINOR: &[PlayerKind] = &[PlayerKind::Major, PlayerKind::Major, PlayerKind:
 
 fn ready(s: &mut Simulator, ai: &mut NpcDriver) -> Command {
     loop {
-        let cmd = npc_order(s, ai);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(s, C).unwrap());
+        let cmd = decision.command().clone();
         match cmd {
             Command::Progression(_)
             | Command::City(CityOrder::SetProduction { .. } | CityOrder::CancelProduction { .. }) =>
             {
-                s.execute(C, cmd).unwrap();
+                s.execute_decision(C, decision).unwrap();
             }
             _ => return cmd,
         }

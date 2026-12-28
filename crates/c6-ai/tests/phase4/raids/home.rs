@@ -235,7 +235,7 @@ fn capture_guard_survives_relocation_without_rebinding_to_a_colocated_warrior() 
     );
     s.world_mut(&mut log).transfer_unit(guard, B);
     assert!(s.barbarian_captures().is_empty());
-    let _ = choose(&resume(s), &mut ai);
+    ai.decide(&resume(s));
     assert!(ai.state().seats[C.index()].captives.is_empty());
 }
 
@@ -371,10 +371,11 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             (scout, horse)
         });
         let mut driver = NpcDriver::new();
-        let mut rng = Rng::from_seed(17);
+
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert_eq!(view.is_visible(plot(site_x)), site_x == 12);
-        let cmd = driver.choose_command(&view, &mut rng);
+        let decision = driver.decide_from_view(&view);
+        let cmd = decision.command().clone();
         assert_eq!(
             cmd,
             Command::Movement(MovementOrder::MoveUnit {
@@ -382,21 +383,15 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
                 to: plot(11)
             })
         );
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         let mut cold = restore(&driver);
         let copy = Simulator::from_snapshot(sim.snapshot());
-        let mut other_rng = rng;
+
         let view = PlayerView::from_simulator(&sim, C).unwrap();
         assert!(view.is_visible(plot(site_x)));
-        let reaction = driver.choose_command(&view, &mut rng);
-        assert_eq!(
-            reaction,
-            cold.choose_command(
-                &PlayerView::from_simulator(&copy, C).unwrap(),
-                &mut other_rng
-            )
-        );
-        assert_eq!(rng, other_rng);
+        let decision = driver.decide_from_view(&view);
+        assert_eq!(decision, cold.decide(&copy));
+        let reaction = decision.command().clone();
         assert_eq!(driver.state(), cold.state());
         if civilian {
             // RevealedPlot updates district knowledge. This sighting cannot
@@ -408,7 +403,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
                     to: plot(10)
                 })
             );
-            sim.execute(C, reaction).unwrap();
+            sim.execute_decision(C, decision).unwrap();
             assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(13));
             continue;
         } else {
@@ -417,7 +412,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
                 "{site_x} {civilian} {reaction:?}"
             );
         }
-        sim.execute(C, reaction).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         assert_eq!(sim.state().units().get(horse).unwrap().plot, plot(site_x));
     }
 }

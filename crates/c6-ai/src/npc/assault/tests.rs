@@ -107,11 +107,11 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
         let cold = observe(&mut NpcDriver::new(), &war);
         assert!(!cold.connected(key));
         assert!(cold.proposal().is_none());
-        let mut rng = war.state().rng().policy;
         // Compare independent evaluator bids from the same pre-order knowledge.
         // A live tree reserves its target until it exits.
         let mut bids = npc.clone();
-        let cmd = npc.choose_from_simulator(&war, &mut rng);
+        let decision = npc.decide(&war);
+
         let proposal = npc.state().seats[actor.index()]
             .city_targets
             .proposal()
@@ -121,7 +121,7 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
         let checkpoint = crate::MatchSnapshot {
             state: war.snapshot(),
             npc_ai: npc.state().clone(),
-            policy_rng: rng,
+            policy_rng: war.state().rng().policy,
         };
         let bytes = bincode::serialize(&checkpoint).unwrap();
         let mut restored = crate::MatchRunner::from_snapshot(
@@ -131,17 +131,11 @@ fn both_duel_minors_retain_peacetime_paths_and_rank_war_assaults_across_restore(
         );
         let mut live = war;
         for step in [&mut live, &mut restored.sim] {
-            step.execute(actor, cmd.clone()).unwrap();
+            step.execute_decision(actor, decision.clone()).unwrap();
         }
         assert_eq!(live.state(), restored.sim.state());
-        let mut other_rng = rng;
         if live.state().active_player() == actor {
-            assert_eq!(
-                npc.choose_from_simulator(&live, &mut rng),
-                restored
-                    .npc_driver
-                    .choose_from_simulator(&restored.sim, &mut other_rng)
-            );
+            assert_eq!(npc.decide(&live), restored.npc_driver.decide(&restored.sim));
             assert_eq!(npc.state(), restored.npc_driver.state());
         }
         let walls = edit(&live, |w| {

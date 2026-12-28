@@ -681,11 +681,12 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
             (settler, guards)
         });
         let mut ai = NpcDriver::new();
-        let mut rng = c6_core::Rng::from_seed(12);
+
         let mut ended = false;
         for index in 0..128 {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let cmd = ai.choose_command(&v, &mut rng);
+            let decision = ai.decide_from_view(&v);
+            let cmd = decision.command().clone();
             if index == 0 {
                 assert!(
                     matches!(cmd,Command::Unit(UnitOrder::FoundCity{settler:id,..}) if id==settler)
@@ -707,9 +708,9 @@ fn opening_priorities_issue_one_hold_per_starting_guard_and_finish_within_budget
                 );
             }
             if index <= guards.len() {
-                assert_eq!(rng, c6_core::Rng::from_seed(12));
+                assert!(decision.draws().is_empty());
             }
-            sim.execute(C, cmd).unwrap();
+            sim.execute_decision(C, decision).unwrap();
         }
         assert!(ended);
     }
@@ -734,7 +735,8 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
     });
     let mut ai = NpcDriver::new();
     for index in 0..128 {
-        let cmd = npc_order(&sim, &mut ai);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());
+        let cmd = decision.command().clone();
         match index {
             0 => assert!(matches!(cmd, Command::Unit(UnitOrder::FoundCity { .. }))),
             1 => assert!(
@@ -751,7 +753,7 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
                 "{cmd:?}"
             ),
         }
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
     }
     let mut next = sim.snapshot();
     let mut log = DeltaLog::new();
@@ -760,11 +762,12 @@ fn opening_promotes_recon_before_holds_and_defers_city_work_until_next_activatio
     w.edit_unit(builder, |u| u.standing_order = StandingOrder::None);
     let mut sim = Simulator::from_snapshot(next);
     for _ in 0..128 {
-        let cmd = npc_order(&sim, &mut ai);
+        let decision = ai.decide_from_view(&PlayerView::from_simulator(&sim, C).unwrap());
+        let cmd = decision.command().clone();
         assert_ne!(cmd, Command::EndTurn);
         let built =
             matches!(cmd,Command::Unit(UnitOrder::ImproveTile{builder:id,..}) if id==builder);
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
         if built {
             return;
         }
