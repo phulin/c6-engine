@@ -46,6 +46,16 @@ class Audit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incomplete"):
             self.decode()
 
+    def test_city_state_patrol_divergence(self):
+        player, = self.decode()
+        native = [player] * 3 + [dict(player, units=[["warrior", 461, 100, 0, 0, 1, 0]])]
+        sim = native[:3] + [dict(player, units=[["warrior", 414, 100, 0, 0, 1, 0]])]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertFalse(compare("after", native, sim[:2]))
+            self.assertFalse(compare("after", native, sim))
+        self.assertIn("seat 3 sim units", output.getvalue())
+
     def test_reports_and_differences(self):
         native = self.decode()
         frame = dict(phase="after", players=native)

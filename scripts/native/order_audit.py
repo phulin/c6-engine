@@ -1,4 +1,4 @@
-"""Check major units and map knowledge against both ends of a Duel order replay.
+"""Check major and city-state units and map knowledge against both ends of a Duel order replay.
 
 Pass the arena run directory and order_replay stdout. RNG divergences do
 not invalidate this independent comparison. A partial replay cannot pass.
@@ -27,6 +27,9 @@ def compare(phase, native, sim):
     if sim is None:
         print(f"missing or out-of-order {phase} report")
         return False
+    if len(sim) != len(native):
+        print(phase, "expected seats", len(native), "reported", len(sim))
+        return False
     for seat, (expected, actual) in enumerate(zip(native, sim, strict=True)):
         if expected["units"] != actual["units"]:
             print("  seat", seat, "sim units", actual["units"])
@@ -46,7 +49,7 @@ def audit(run, lines):
     frames = iter(reports(lines))
     ok = True
     for phase in ("before", "after"):
-        native = snapshot_players(read, read(f"{phase}-map--1-0.bin"), types, range(2), max_hp, phase)
+        native = snapshot_players(read, read(f"{phase}-map--1-0.bin"), types, range(4), max_hp, phase)
         frame = next(frames, None)
         if not frame or frame["phase"] != phase:
             return compare(phase, native, None)
