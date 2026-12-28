@@ -416,3 +416,58 @@ fn pending_holy_coordinates_survive_resettlement_but_the_site_must_still_exist_t
     );
     assert_eq!(city.pressure_q8(religion), 0);
 }
+
+#[test]
+fn overlapping_prophet_activations_reserve_neither_the_identity_nor_the_beliefs() {
+    let (mut sim, [(_, a), (_, b)]) = start();
+    for (actor, prophet) in [(A, a), (B, b)] {
+        sim = checkpoint(&sim, |w| w.set_active_player(actor));
+        sim.execute(
+            actor,
+            Command::Religion(ReligionOrder::ActivateProphet { prophet }),
+        )
+        .unwrap();
+        assert_eq!(
+            sim.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .religion_progress
+                .unspent_beliefs,
+            2
+        );
+        assert!(sim.state().religions().is_empty());
+    }
+    let define = |kind| {
+        Command::Religion(ReligionOrder::DefineReligion {
+            kind,
+            custom_name: None,
+        })
+    };
+    let ids = stock_rules().1;
+    sim.execute(B, define(Buddhism)).unwrap();
+    sim.execute(B, select(ids.belief_work_ethic)).unwrap();
+    sim.execute(B, select(ids.belief_tithe)).unwrap();
+    sim = checkpoint(&sim, |w| w.set_active_player(A));
+    assert!(sim.execute(A, define(Buddhism)).is_err());
+    sim.execute(A, define(Catholicism)).unwrap();
+    for (taken, free) in [
+        (ids.belief_work_ethic, ids.belief_choral_music),
+        (ids.belief_tithe, belief("pilgrimage")),
+    ] {
+        let before = sim.snapshot();
+        assert!(sim.execute(A, select(taken)).is_err());
+        assert_eq!(sim.state(), &before);
+        sim.execute(A, select(free)).unwrap();
+    }
+    assert_eq!(sim.state().religions().len(), 2);
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(A)
+            .unwrap()
+            .religion_progress
+            .unspent_beliefs,
+        0
+    );
+}

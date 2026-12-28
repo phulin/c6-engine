@@ -361,3 +361,87 @@ fn captured_holy_city_reuses_a_slot_and_relays_the_winning_vote() {
     let v = s.pending_victory().unwrap();
     assert_eq!((v.kind, v.winner), (VictoryKind::Religion, A));
 }
+
+#[test]
+fn warrior_monks_bomb_belongs_to_the_founder_even_after_losing_the_local_vote() {
+    let (r, i) = stock_rules();
+    for builder in [A, B] {
+        let (sim, (city, faith)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let a = found(w, A, 3);
+            let b = found(w, B, 7);
+            let ours = register(w, A, a);
+            let theirs = register(w, B, b);
+            w.edit_religion(ours, |rel| rel.follower_belief = belief("warrior_monks"));
+            let (city, victim, site, faith) = if builder == A {
+                (a, b, 4, theirs)
+            } else {
+                (b, a, 6, ours)
+            };
+            w.edit_city(city, |c| c.found_religion(faith));
+            w.claim_plot_for_city(victim, plot(5));
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                w,
+                &rt,
+                city,
+                ProductionItem::District {
+                    kind: i.holy_site,
+                    plot: plot(site),
+                },
+            );
+            (city, faith)
+        });
+        let sim = reload(&sim);
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().majority_religion(),
+            Some(faith)
+        );
+        assert_eq!(sim.state().board().owner(plot(5)), Some(A));
+    }
+}
+
+#[test]
+fn combat_beliefs_check_the_attackers_own_tile_and_follow_reconversion() {
+    let (r, i) = stock_rules();
+    for (key, home, bonus) in [("defender_of_faith", true, 5), ("just_war", false, 10)] {
+        let (sim, (unit, city, ours, theirs)) = scenario(&[PlayerKind::Major; 2], |w| {
+            let a = found(w, A, 3);
+            let b = found(w, B, 7);
+            w.claim_plot_for_city(b, plot(5));
+            let ours = register(w, A, a);
+            let theirs = register(w, B, b);
+            w.edit_religion(ours, |rel| rel.enhancer = Some(belief(key)));
+            w.edit_city(b, |c| c.found_religion(ours));
+            (
+                spawn(w, A, i.warrior, if home { 4 } else { 5 }),
+                if home { a } else { b },
+                ours,
+                theirs,
+            )
+        });
+        let (from, to) = if home { (4, 5) } else { (5, 4) };
+        let strength = |sim: &Simulator| {
+            c6_sim::combat::evaluate_unit_strength(
+                r,
+                sim.state(),
+                sim.runtime(),
+                unit,
+                true,
+                AttackMode::Melee,
+                None,
+                plot(from),
+                plot(to),
+            )
+        };
+        let before = strength(&sim);
+        let mut s = sim.snapshot();
+        for (faith, expected) in [(theirs, before - bonus), (ours, before)] {
+            s.world_mut(&mut DeltaLog::new())
+                .edit_city(city, |c| c.found_religion(faith));
+            let sim = Simulator::from_snapshot(s);
+            assert_eq!(strength(&sim), expected, "{key}");
+            s = sim.snapshot();
+        }
+    }
+}

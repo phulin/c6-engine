@@ -591,3 +591,34 @@ fn joplins_third_work_follows_its_new_owner_through_a_checkpoint() {
     let (y, t) = c6_sim::progression::works::owner_output(stock_rules().0, state, c);
     assert_eq!((y.culture, t), (400, 4));
 }
+
+#[test]
+fn babylon_writing_keeps_its_origin_but_printing_follows_the_new_owner() {
+    let (r, i) = stock_rules();
+    let (mut sim, (a, b, work)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, B, 17);
+        w.set_met(A, B);
+        w.player_mut(B).unwrap().insert_tech(i.printing);
+        (a, b, authored(w, slot(a, i.palace, 0), "valmiki", 1))
+    });
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A).unwrap().work_tourism(a),
+        Some(4)
+    );
+    sim.execute(A, propose(B, works(&[work]))).unwrap();
+    let mut sim = reload(&sim, B, 1);
+    sim.execute(B, accept(A)).unwrap();
+    let sim = reload(&sim, A, 2);
+    assert_eq!(
+        PlayerView::from_simulator(&sim, A).unwrap().work_tourism(a),
+        Some(0)
+    );
+    let v = PlayerView::from_simulator(&sim, B).unwrap();
+    let city = v.own_city(b).unwrap();
+    assert_eq!(city.works[0].identity(), Some(work));
+    assert_eq!(city.works[0].authorship.unwrap().origin, A);
+    let (y, t) = c6_sim::progression::works::owner_output(r, sim.state(), city);
+    assert_eq!((y.culture, t), (400, 8));
+    assert_eq!(v.city_tourism(b), Some(8));
+}

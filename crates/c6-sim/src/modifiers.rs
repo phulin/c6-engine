@@ -272,6 +272,18 @@ pub(crate) fn active(
     m: &CompiledModifier,
 ) -> bool {
     let active = match m.source {
+        // Warrior Monks attaches its Holy Site trigger to the founder. The
+        // unit purchase remains local to cities following that religion.
+        ModifierSource::Belief(id, c6_rules::BeliefKind::Follower)
+            if m.def.target == TargetKind::Player =>
+        {
+            state
+                .players()
+                .get(ctx.player)
+                .and_then(|p| p.religion)
+                .and_then(|rid| state.religions().get(rid))
+                .is_some_and(|r| r.follower_belief == id)
+        }
         ModifierSource::Building(_) if m.def.target == TargetKind::Plot => plots::source(
             state,
             ctx,

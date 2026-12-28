@@ -677,9 +677,17 @@ pub fn predicate_matches(
         Predicate::MilitaryUnit => ctx
             .target_unit_kind
             .is_some_and(|k| rules.unit(k).formation != c6_rules::FormationClass::Civilian),
-        Predicate::NoSpecialtyDistrict => {
-            !predicate_matches(rules, state, ctx, &Predicate::SpecialtyDistricts(1))
-        }
+        // City Patron Goddess sets MustBeFunctioning=false on its inverse
+        // requirement. Pillaging the first district cannot restore the bonus.
+        Predicate::NoSpecialtyDistrict => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                !c.districts
+                    .iter()
+                    .filter_map(|&id| state.districts().get(id))
+                    .any(|d| d.completed && rules.district(d.kind).specialty)
+            }),
         Predicate::RiverHolySite => {
             ctx.city
                 .and_then(|id| state.cities().get(id))
@@ -709,16 +717,24 @@ pub fn predicate_matches(
             kind.is_some_and(|k| rules.district(k).role == *role)
         }),
         Predicate::FollowsFoundedReligion | Predicate::ForeignCityFollowingReligion => ctx
-            .combat
-            .filter(|c| {
-                c.observer.is_none_or(|id| {
-                    state
-                        .players()
-                        .get(id)
-                        .is_some_and(|p| p.visible.contains(c.defender_plot.index()))
+            // UnitNearReligiousCity follows the subject's position, including
+            // a projected defender. CLASS_RELIGIOUS excludes Inquisitors.
+            .plot
+            .filter(|plot| {
+                ctx.target_unit_kind.is_some_and(|kind| {
+                    let def = rules.unit(kind);
+                    def.formation != c6_rules::FormationClass::Support
+                        && (def.religious_strength == 0 || def.flags.requires_inquisition)
+                }) && ctx.combat.is_some_and(|c| {
+                    c.observer.is_none_or(|id| {
+                        state
+                            .players()
+                            .get(id)
+                            .is_some_and(|p| p.visible.contains(plot.index()))
+                    })
                 })
             })
-            .and_then(|c| state.board().city_owner(c.defender_plot))
+            .and_then(|plot| state.board().city_owner(plot))
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| {
                 (c.owner == ctx.player) == matches!(pred, Predicate::FollowsFoundedReligion)

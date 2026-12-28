@@ -442,12 +442,11 @@ impl RuleFlag {
             | DisablePersonPoints
             | ShareAllianceSight
             | GoldenAgeQuests
+            | HolySiteBomb
             | DistrictCultureBombOwned
             | ImprovementCultureBombOwned
             | ProtectReligiousTourism => TargetKind::Player,
-            JesuitEducation | FaithUnit | HolySiteBomb | ProphetSite | DoubleNavalTraining => {
-                TargetKind::City
-            }
+            JesuitEducation | FaithUnit | ProphetSite | DoubleNavalTraining => TargetKind::City,
             _ => TargetKind::Unit,
         }
     }
