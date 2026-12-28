@@ -1,0 +1,60 @@
+"""Offline checks for Duel snapshot decoding and order replay comparison."""
+from contextlib import redirect_stdout
+import io
+import json
+import struct
+import unittest
+
+from order_audit import compare, reports, snapshot_players
+
+
+class Audit(unittest.TestCase):
+    def setUp(self):
+        n = 44 * 26
+        self.data = (struct.pack("<IIIIBI", 1, 6, 1, 0, 1, n)
+                     + bytes([1, 1]) + bytes(n - 2)
+                     + struct.pack("<6I", 5, 0x11351026, 0, n, 44, n)
+                     + struct.pack("<hh", 0, 2) + bytes(2 * n - 4))
+        unit = bytearray(93)
+        struct.pack_into("<II4s", unit, 0, 28, 131073, b"kind")
+        struct.pack_into("<ii", unit, 28, 11, 14)
+        struct.pack_into("<I", unit, 40, 1)
+        struct.pack_into("<7i", unit, 65, 25, 0, 0, 256, 1, 0, 0)
+        self.blobs = {"after-unit-1-131073.bin": bytes(unit)}
+        self.rows = [
+            dict(kind="unit", owner=63),
+            dict(kind="unit", owner=1, id=131073, file="after-unit-1-131073.bin"),
+            dict(kind="roster_end", component="unit", owner=1, records=1, complete=True),
+        ]
+
+    def decode(self):
+        self.blobs["after-components.jsonl"] = "\n".join(map(json.dumps, self.rows)).encode()
+        return snapshot_players(self.blobs.__getitem__, self.data, {b"kind": "UNIT_WARRIOR"},
+                                [1], 100, "after")
+
+    def test_damaged_survivor_and_obscured_memory(self):
+        self.assertEqual(self.decode(), [dict(units=[["warrior", 627, 75, 0, 256, 1, 0]],
+                                              visible=[1], discovered=[0, 1])])
+
+    def test_wrong_phase(self):
+        self.rows[1]["file"] = "before-unit-1-131073.bin"
+        with self.assertRaisesRegex(ValueError, "unexpected unit record"):
+            self.decode()
+
+    def test_unfinished_roster(self):
+        self.rows.pop()
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            self.decode()
+
+    def test_reports_and_differences(self):
+        native = self.decode()
+        frame = dict(phase="after", players=native)
+        sim, = reports(["C6_FRAME {}", "C6_AUDIT " + json.dumps(frame)])
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(compare("after", native, sim["players"]))
+            for field, value in (("units", []), ("visible", [0]), ("discovered", [1, 2])):
+                self.assertFalse(compare("after", native, [dict(native[0], **{field: value})]))
+
+
+if __name__ == "__main__":
+    unittest.main()

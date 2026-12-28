@@ -99,10 +99,8 @@ def decode(data, types):
     return plots, starts
 
 
-def opening_players(read, data, types, count, max_hp):
-    # Barbarians follow the minors in the simulator. Native Free Cities (62)
-    # have no corresponding player at this point.
-    players = {owner: {"units": []} for owner in [*range(count), 63]}
+def snapshot_players(read, data, types, owners, max_hp, phase):
+    players = {owner: {"units": []} for owner in owners}
     # Map v4 contains player-keyed v6 visibility records. The revealed byte
     # array precedes five visibility layers. Layer 0 counts ordinary sight
     # sources, including overlaps between the warrior and settler.
@@ -118,30 +116,34 @@ def opening_players(read, data, types, count, max_hp):
         sight = struct.unpack_from(f"<{n}h", data, i+n+24)
         player["visible"] = [p for p, v in enumerate(sight) if v > 0]
     complete = set()
-    for line in read("before-components.jsonl").splitlines():
+    for line in read(f"{phase}-components.jsonl").splitlines():
         row = json.loads(line)
         owner = row.get("owner")
-        if row["kind"] == "roster_end" and row["component"] == "unit" and owner in players:
-            if row["complete"] and row["records"] == len(players[owner]["units"]):
-                complete.add(owner)
+        if owner not in players:
+            continue
+        if row["kind"] == "roster_end" and row["component"] == "unit":
+            if owner in complete or not row["complete"] or row["records"] != len(players[owner]["units"]):
+                raise ValueError(f"invalid unit roster for {owner}")
+            complete.add(owner)
         if row["kind"] != "unit":
             continue
+        if owner in complete or row["file"] != f"{phase}-unit-{owner}-{row['id']}.bin":
+            raise ValueError(f"unexpected unit record for {owner}")
         unit = read(row["file"])
         if (struct.unpack_from("<II", unit) != (28, row["id"])
                 or struct.unpack_from("<I", unit, 40)[0] != owner):
-            raise ValueError(f"unexpected opening unit header in {row['file']}")
+            raise ValueError(f"unexpected unit header in {row['file']}")
         kind = types[unit[8:12]].removeprefix("UNIT_").lower()
         x, y = struct.unpack_from("<ii", unit, 28)
         # XP2 Unit::Instance v28. Moves are stored in Q8.
         damage, fortify, _, moves, attacks, _, charges = struct.unpack_from("<7i", unit, 65)
         players[owner]["units"].append([kind, x+y*44, max_hp-damage, fortify, moves, attacks, charges])
     if complete != set(players):
-        raise ValueError("incomplete opening unit rosters")
+        raise ValueError("incomplete unit rosters")
     return list(players.values())
 
 
-def compare(run, args):
-    run = run.resolve()
+def snapshot_reader(run):
     files = json.loads((run / "snapshots/index.json").read_text())["entries"]
     blobs = {f["native_file"]: f["sha256"] for f in files}
 
@@ -154,14 +156,27 @@ def compare(run, args):
             raise ValueError(f"capture digest mismatch for {key}")
         return data
 
+    return read
+
+
+def unit_parameters(db):
+    types = {struct.pack("<I", h & 0xffffffff): k for k, h in db.execute("SELECT Type, Hash FROM Types")}
+    max_hp = int(db.execute("SELECT Value FROM GlobalParameters WHERE Name='COMBAT_MAX_HIT_POINTS'").fetchone()[0])
+    types[b"\xff"*4] = ""
+    return types, max_hp
+
+
+def compare(run, args):
+    run = run.resolve()
+    read = snapshot_reader(run)
     with sqlite3.connect((run / "rules/gameplay.sqlite").as_uri() + "?mode=ro", uri=True) as db:
         inputs = setup(run, db, args)
-        types = {struct.pack("<I", h & 0xffffffff): k for k, h in db.execute("SELECT Type, Hash FROM Types")}
-        max_hp = int(db.execute("SELECT Value FROM GlobalParameters WHERE Name='COMBAT_MAX_HIT_POINTS'").fetchone()[0])
-    types[b"\xff"*4] = ""
+        types, max_hp = unit_parameters(db)
     data = read("before-map--1-0.bin")
     native, starts = decode(data, types)
-    players = opening_players(read, data, types, 2+inputs["city_states"], max_hp)
+    # Barbarians follow the minors. Native Free Cities (62) are absent.
+    owners = [*range(2+inputs["city_states"]), 63]
+    players = snapshot_players(read, data, types, owners, max_hp, "before")
     settlers = {owner: unit[1] for owner, p in enumerate(players)
                 for unit in p["units"] if unit[0] == "settler"}
     if not {0, 1}.issubset(settlers) or not set(settlers.values()).issubset(starts):
