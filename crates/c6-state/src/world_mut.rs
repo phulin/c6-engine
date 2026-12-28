@@ -207,7 +207,7 @@ impl<'a> WorldMut<'a> {
         &mut self,
         player: PlayerId,
         points: u32,
-        dedication: Option<c6_rules::Dedication>,
+        quest: Option<crate::EraQuest>,
     ) {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
@@ -216,11 +216,14 @@ impl<'a> WorldMut<'a> {
         let points = total - p.ages.era_score;
         if points > 0 {
             p.ages.era_score = total;
+            if let Some(source) = quest {
+                p.ages.quest_scores.add(source, points);
+            }
             self.deltas.push(Delta::EraScoreAwarded {
                 player,
                 points,
                 total,
-                dedication,
+                dedication: quest.map(crate::EraQuest::dedication),
             });
         }
     }

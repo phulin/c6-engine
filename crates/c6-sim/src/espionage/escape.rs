@@ -157,13 +157,7 @@ pub(super) fn resolve(
             Escape::Work(work) => heist::deliver(rules, world, actor, work),
         };
         if promote && matches!(loot, Escape::Tech(_) | Escape::Work(_)) {
-            progression::ages::quests::award(
-                rules,
-                world,
-                actor,
-                c6_rules::Dedication::BodyguardOfLies,
-                1,
-            );
+            progression::ages::quests::award(rules, world, actor, c6_state::EraQuest::SpyMission);
         }
         if promote {
             super::spy_report(world, station.owner, mission, Some(actor));

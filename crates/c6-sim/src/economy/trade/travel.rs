@@ -262,8 +262,7 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
                 rules,
                 world,
                 route.owner,
-                c6_rules::Dedication::ReformTheCoinage,
-                1,
+                c6_state::EraQuest::TradeRoute,
             );
         }
     } else {

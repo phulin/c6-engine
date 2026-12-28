@@ -131,6 +131,31 @@ fn construction_quests_filter_by_yield_slots_prerequisite_era_and_domain() {
         dedicate(w, Age::Normal, &[WishYouWereHere]);
         ages::quests::artifact_extracted(r, w, A);
         assert_eq!(score(w), 7);
+        use c6_state::EraQuest;
+        let scores = w.state().players().get(A).unwrap().ages.scores();
+        assert_eq!(scores.moments(), 1);
+        for source in [
+            EraQuest::ScienceBuilding,
+            EraQuest::CultureBuilding,
+            EraQuest::IndustrialBuilding,
+            EraQuest::AerodromeBuilding,
+            EraQuest::GreatPerson,
+            EraQuest::Artifact,
+        ] {
+            assert_eq!(scores.quests.points(source), 1, "{source:?}");
+        }
+        ages::advance(w, Classical);
+        let first = w.state().players().get(A).unwrap().ages;
+        assert_eq!(first.previous_scores[0], scores);
+        assert!(!first.dedications.contains(WishYouWereHere as usize));
+        ages::quests::artifact_extracted(r, w, A);
+        assert_eq!(score(w), 7);
+        ages::record(w, A, ages::Moment::Veteran);
+        ages::advance(w, Medieval);
+        let a = w.state().players().get(A).unwrap().ages;
+        assert_eq!(a.previous_scores[1], scores);
+        assert_eq!(a.previous_scores[0].moments(), 2);
+        assert_eq!(a.scores().quests, scores.quests);
     });
 }
 
@@ -467,6 +492,20 @@ fn combat_quests_count_formation_and_attacking_robot() {
         )
         .unwrap();
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, points);
+        use c6_state::EraQuest;
+        let scores = sim.state().players().get(A).unwrap().ages.scores();
+        assert_eq!(
+            scores.quests.points(EraQuest::CorpsKilled),
+            u32::from(formation == Corps)
+        );
+        assert_eq!(
+            scores.quests.points(EraQuest::ArmyKilled),
+            2 * u32::from(formation == Army)
+        );
+        assert_eq!(
+            scores.quests.points(EraQuest::RobotKill),
+            u32::from(choice == AutomatonWarfare)
+        );
     }
 }
 

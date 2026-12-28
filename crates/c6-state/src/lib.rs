@@ -13,6 +13,8 @@ pub mod delta;
 pub mod diplomacy;
 pub mod disasters;
 pub mod entities;
+mod era_scores;
+pub use era_scores::{EraQuest, EraScores, QuestScores};
 pub mod espionage;
 pub mod game;
 mod government;

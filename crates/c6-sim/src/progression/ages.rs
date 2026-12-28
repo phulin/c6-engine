@@ -145,14 +145,14 @@ pub(crate) fn record_with_rules(
         return;
     }
     let quest = match moment {
-        Moment::Eureka => Some((Dedication::FreeInquiry, 1)),
-        Moment::Inspiration => Some((Dedication::PenBrushAndVoice, 1)),
-        Moment::SpecialtyDistrict => Some((Dedication::Monumentality, 1)),
-        Moment::Conversion => Some((Dedication::ExodusOfTheEvangelists, 2)),
+        Moment::Eureka => Some(c6_state::EraQuest::Eureka),
+        Moment::Inspiration => Some(c6_state::EraQuest::Inspiration),
+        Moment::SpecialtyDistrict => Some(c6_state::EraQuest::SpecialtyDistrict),
+        Moment::Conversion => Some(c6_state::EraQuest::Conversion),
         _ => None,
     };
-    if let Some((dedication, points)) = quest {
-        return quests::award(rules, world, actor, dedication, points);
+    if let Some(source) = quest {
+        return quests::award(rules, world, actor, source);
     }
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
@@ -346,7 +346,7 @@ pub(crate) fn record_with_rules(
         world.edit_age(actor, |p| p.has_created_park = true);
     }
     if matches!(moment, Moment::GreatPerson(_)) {
-        quests::award(rules, world, actor, Dedication::SkyAndStars, 1);
+        quests::award(rules, world, actor, c6_state::EraQuest::GreatPerson);
     }
 }
 
@@ -434,6 +434,21 @@ fn advance_with_rules(
     if era <= world.state().world_era() {
         return Vec::new();
     }
+    // XP2 snapshots all player slots before expiring dedications or firing
+    // golden age grants. Only living majors receive a new threshold.
+    for index in 0..world.state().players().slot_count() {
+        let id = PlayerId::new(index as u32);
+        if world
+            .state()
+            .players()
+            .get(id)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+        {
+            world.edit_age(id, |a| {
+                a.previous_scores = [a.scores(), a.previous_scores[0]]
+            });
+        }
+    }
     let ages: Vec<_> = world
         .state()
         .players()
@@ -464,7 +479,7 @@ fn advance_with_rules(
             // are zero in stock XP2 beyond the initial Ancient adjustment.
             p.era_start_shift = cities.saturating_sub(1) as i32;
             p.age = age;
-            p.era_start_score = p.era_score;
+            p.era_start_score = p.previous_scores[0].total;
             p.age_threshold_adjustment += match age {
                 Age::Dark => -5,
                 Age::Golden | Age::Heroic => 5,

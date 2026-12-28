@@ -444,8 +444,7 @@ fn reward(
             rules,
             world,
             actor,
-            c6_rules::Dedication::BodyguardOfLies,
-            1,
+            c6_state::EraQuest::SpyMission,
         );
     }
     match m {

@@ -3,10 +3,12 @@ use super::*;
 mod artemis;
 mod controls;
 mod formations;
+mod scores;
 use crate::progression::great_people as gp;
 use crate::{SimRuntime, economy};
 use c6_rules::GreatPersonClass::{Merchant, Scientist};
 use c6_rules::{Difficulty, GovernorKind::Pingala, GovernorPromotion::Connoisseur};
+use c6_state::EraQuest;
 
 #[test]
 #[ignore = "requires C6_GOTM_222 from scripts/gotm/extract.py with city yields"]
@@ -96,6 +98,12 @@ fn gotm_222_opening() {
     let mut differences = Vec::new();
     for turn in 1..=87 {
         w.set_turn(turn);
+        if turn == 48 {
+            w.edit_age(actor, |a| {
+                a.age = Age::Normal;
+                a.dedications.insert(Dedication::FreeInquiry as usize);
+            });
+        }
         gp::begin_round(r, &mut w);
         let index = (turn - 1) as usize;
         let row = &pair["turns"][index];
@@ -237,7 +245,14 @@ fn gotm_222_opening() {
             assert_eq!(offer.claimant, Some(actor));
             let order = gp::Order::Recruit(offer.person);
             gp::validate(r, w.state(), actor, order).unwrap();
+            let before = w.state().players().get(actor).unwrap().ages.scores();
             gp::apply(r, &mut w, actor, order);
+            let after = w.state().players().get(actor).unwrap().ages.scores();
+            assert_eq!(after.moments(), before.moments() + 1);
+            assert_eq!(
+                after.quests.points(EraQuest::Eureka),
+                before.quests.points(EraQuest::Eureka) + 1
+            );
             let past = w.state().great_people().past.last().unwrap();
             assert_eq!(
                 (past.turn, past.cost, past.person.definition().unwrap().key),
@@ -262,6 +277,11 @@ fn gotm_222_opening() {
             let action = gp::actions::prepare(i, r, trial.state(), &rt, actor, unit).unwrap();
             action.apply(r, i, &mut trial, &rt, actor, &mut Vec::new());
             let p = trial.state().players().get(actor).unwrap();
+            // Activating immediately would exceed T67's one non-moment point.
+            assert_eq!(
+                p.ages.quest_scores.points(EraQuest::Eureka),
+                after.quests.points(EraQuest::Eureka) + 2
+            );
             assert!(p.tech_boosts.contains(i.mathematics.index()));
             assert_eq!(
                 r.techs
@@ -289,13 +309,22 @@ fn gotm_222_opening() {
         }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
-            let prior = w.state().players().get(actor).unwrap().ages.era_score;
+            let prior = w.state().players().get(actor).unwrap().ages.scores();
             let completed = economy::settle_city_activation(r, &mut w, &rt, id);
-            if turn == 82 && id == cities[2] {
+            let after = w.state().players().get(actor).unwrap().ages.scores();
+            if turn == 77 && id == cities[0] {
+                assert_eq!(after.quests.points(EraQuest::ScienceBuilding), 1);
+                assert_eq!(after.total - prior.total, 1);
+            }
+            if turn == 85 && id == cities[1] {
                 assert_eq!(
-                    w.state().players().get(actor).unwrap().ages.era_score - prior,
-                    3
+                    after.quests.points(EraQuest::Eureka),
+                    prior.quests.points(EraQuest::Eureka) + 1
                 );
+                assert_eq!(after.total - prior.total, 1);
+            }
+            if turn == 82 && id == cities[2] {
+                assert_eq!(after.moments() - prior.moments(), 3);
             }
             // Test a possible expenditure of 140 of 145 production.
             // Three more Scouts fit the recorded total, but neither

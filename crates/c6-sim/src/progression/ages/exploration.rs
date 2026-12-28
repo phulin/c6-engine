@@ -100,7 +100,7 @@ pub(crate) struct Discovery {
 impl Discovery {
     pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
         let quest = |w: &mut WorldMut<'_>| {
-            super::quests::award(r, w, actor, c6_rules::Dedication::HicSuntDracones, 3)
+            super::quests::award(r, w, actor, c6_state::EraQuest::MapDiscovery)
         };
         if let Some(id) = self.continent {
             let key = MomentKey::DiscoveredContinent(id);

@@ -5,7 +5,7 @@ use c6_rules::{
     BuildingDef, CompiledRules, Dedication, DistrictRole, Domain, Era, MilitaryFormation, RuleFlag,
     UnitClass,
 };
-use c6_state::{GameState, PlayerKind, WorldMut};
+use c6_state::{EraQuest, GameState, PlayerKind, WorldMut};
 
 pub(super) fn active(
     rules: &CompiledRules,
@@ -31,17 +31,21 @@ pub(crate) fn award(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
-    d: Dedication,
-    score: u32,
+    source: EraQuest,
 ) {
-    if score != 0 && active(rules, world.state(), actor, d) {
-        world.award_era_score(actor, score, Some(d));
+    if active(rules, world.state(), actor, source.dedication()) {
+        let score = match source {
+            EraQuest::MapDiscovery => 3,
+            EraQuest::Conversion | EraQuest::ArmyKilled => 2,
+            _ => 1,
+        };
+        world.award_era_score(actor, score, Some(source));
     }
 }
 
 /// Apply only to an extraction, never to a transferred or stolen artifact.
 pub fn artifact_extracted(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
-    award(rules, world, actor, Dedication::WishYouWereHere, 1);
+    award(rules, world, actor, EraQuest::Artifact);
 }
 
 pub(crate) fn building(
@@ -51,13 +55,13 @@ pub(crate) fn building(
     def: &BuildingDef,
 ) {
     if def.yields.science != 0 {
-        award(rules, world, actor, Dedication::FreeInquiry, 1);
+        award(rules, world, actor, EraQuest::ScienceBuilding);
     }
     if def.work_slots != 0 {
-        award(rules, world, actor, Dedication::PenBrushAndVoice, 1);
+        award(rules, world, actor, EraQuest::CultureBuilding);
     }
     if rules.district(def.district).role == DistrictRole::Aerodrome {
-        award(rules, world, actor, Dedication::SkyAndStars, 1);
+        award(rules, world, actor, EraQuest::AerodromeBuilding);
     }
     if def
         .prereq_tech
@@ -66,7 +70,7 @@ pub(crate) fn building(
             .prereq_civic
             .is_some_and(|k| rules.civic(k).era >= Era::Industrial)
     {
-        award(rules, world, actor, Dedication::HeartbeatOfSteam, 1);
+        award(rules, world, actor, EraQuest::IndustrialBuilding);
     }
 }
 
@@ -92,16 +96,15 @@ pub(crate) fn kill(
     let robot = attacker
         .and_then(|id| s.units().get(id))
         .is_some_and(|u| rules.unit(u.kind).promotion_class == UnitClass::GiantDeathRobot);
-    let score = match victim.formation {
-        MilitaryFormation::Single => 0,
-        MilitaryFormation::Corps => 1,
-        MilitaryFormation::Army => 2,
-    };
-    award(rules, world, victor, Dedication::ToArms, score);
+    match victim.formation {
+        MilitaryFormation::Single => (),
+        MilitaryFormation::Corps => award(rules, world, victor, EraQuest::CorpsKilled),
+        MilitaryFormation::Army => award(rules, world, victor, EraQuest::ArmyKilled),
+    }
     if naval {
-        award(rules, world, victor, Dedication::HicSuntDracones, 1);
+        award(rules, world, victor, EraQuest::NavalKill);
     }
     if robot {
-        award(rules, world, victor, Dedication::AutomatonWarfare, 1);
+        award(rules, world, victor, EraQuest::RobotKill);
     }
 }

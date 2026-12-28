@@ -156,21 +156,7 @@ impl ProductionOrder {
 
 pub use crate::orders::StandingOrder;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AgeProgress {
-    pub age: c6_rules::Age,
-    pub era_score: u32,
-    pub era_start_score: u32,
-    /// Historic moments survive the destruction of the park and its city.
-    pub has_created_park: bool,
-    /// Accumulated shift from all past Dark and Golden Ages.
-    pub age_threshold_adjustment: i16,
-    /// World era and noncapital city shifts at the start of this era.
-    pub era_start_shift: i32,
-    pub dedications: crate::government::Dedications,
-    pub dedication_choices: u8,
-}
+pub use crate::era_scores::AgeProgress;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
