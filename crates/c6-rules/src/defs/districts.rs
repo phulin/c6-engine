@@ -87,6 +87,10 @@ pub struct DistrictDef {
     pub name: String,
     pub specialty: bool,
     pub defensible: bool,
+    /// Production per adjacent quarry and revealed strategic, replacing
+    /// the standard Industrial Zone adjacency rows.
+    pub quarry_strategic_production: Option<u8>,
+    pub completion_tech: Option<TechKind>,
     #[serde(default)]
     pub city_strength: i16,
     #[serde(default)]

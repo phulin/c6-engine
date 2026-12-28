@@ -48,6 +48,8 @@ pub fn district_adjacency_yields(
     let full = leader.is_some_and(|l| {
         l.full_district_adjacency || (role == HolySite && l.full_holy_site_adjacency)
     });
+    let pair_improvement = leader.and_then(|l| l.district_pair_improvement);
+    let quarry_strategic = def.quarry_strategic_production.map(i32::from);
     let mut districts = 0;
     let mut bonus = 0;
     let mut features = 0;
@@ -59,6 +61,10 @@ pub fn district_adjacency_yields(
         .into_iter()
         .filter_map(PlotId::into_option)
     {
+        // Dynamic improvement rows count even pillaged or foreign mines.
+        if pair_improvement.is_some() && pair_improvement == b.improvement(n) {
+            districts += 1;
+        }
         // OtherDistrictAdjacent requires the same owner. Named district
         // bonuses only check completion and pillage, even across borders.
         if let Some(d) = b.district(n).and_then(|id| state.districts().get(id))
@@ -66,7 +72,12 @@ pub fn district_adjacency_yields(
         {
             // The dynamic district replacement checks completion even
             // when pillaged. The named and ordinary rows require operation.
-            districts += i32::from(owner.is_some() && b.owner(n) == owner && (full || !d.pillaged));
+            districts += i32::from(
+                pair_improvement.is_none()
+                    && owner.is_some()
+                    && b.owner(n) == owner
+                    && (full || !d.pillaged),
+            );
             if !d.pillaged {
                 let adj = rules.district(d.kind);
                 bonus += match (role, adj.role) {
@@ -74,6 +85,7 @@ pub fn district_adjacency_yields(
                     (CommercialHub, Harbor) if !unique => 2,
                     (CommercialHub, HolySite) if unique => 2,
                     (Harbor, Center) => 2,
+                    (IndustrialZone, _) if quarry_strategic.is_some() => 0,
                     (IndustrialZone, Aqueduct | Dam | Canal) if !unique || !adj.unique => 2,
                     (IndustrialZone, CommercialHub) if unique && !adj.unique => 2,
                     (TheaterSquare, Center) if unique => 1,
@@ -124,14 +136,16 @@ pub fn district_adjacency_yields(
             }
             IndustrialZone | Harbor => {
                 if role == IndustrialZone
-                    && !unique
+                    && (!unique || quarry_strategic.is_some())
                     && let Some(imp) = b.improvement(n)
                     && !b.is_improvement_pillaged(n)
                 {
                     let tile = rules.improvement(imp);
-                    mines += i32::from(tile.mine);
-                    mills += i32::from(tile.lumber_mill);
-                    bonus += i32::from(tile.quarry);
+                    if quarry_strategic.is_none() {
+                        mines += i32::from(tile.mine);
+                        mills += i32::from(tile.lumber_mill);
+                    }
+                    bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
                 let revealed = if b.owner(n) == owner || p.visible.contains(n.index()) {
@@ -145,11 +159,17 @@ pub fn district_adjacency_yields(
                 };
                 if let Some(id) = revealed {
                     let class = rules.resource(id).class;
-                    bonus += i32::from(match role {
-                        Harbor => b.terrain(n).is_water() && class != ResourceClass::Artifact,
-                        _ if unique => class != ResourceClass::Artifact,
-                        _ => class == ResourceClass::Strategic,
-                    });
+                    bonus += match role {
+                        Harbor => {
+                            i32::from(b.terrain(n).is_water() && class != ResourceClass::Artifact)
+                        }
+                        _ if class == ResourceClass::Strategic => quarry_strategic.unwrap_or(1),
+                        _ => i32::from(
+                            unique
+                                && quarry_strategic.is_none()
+                                && class != ResourceClass::Artifact,
+                        ),
+                    };
                 }
             }
             _ => {}

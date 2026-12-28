@@ -274,7 +274,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             appeal: match key{
                 "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
                 "water_entertainment_complex"|"water_street_carnival"|"canal"|"dam"|"preserve"=>1,
-                "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"=>-1,
+                "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"|"oppidum"=>-1,
                 _=>0,
             },
             appeal_housing:match key{
@@ -290,7 +290,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"preserve"=>35,"diplomatic_quarter"=>36,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"oppidum"=>33,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             },
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
@@ -317,6 +317,8 @@ pub(crate) fn install(r: &mut Ruleset) {
             },
             requires_forest: key == "mbanza",
             repeatable: matches!(key, "neighborhood" | "mbanza" | "canal" | "dam"),
+            quarry_strategic_production: (key=="oppidum").then_some(2),
+            completion_tech: (key=="oppidum").then(|| unlock(Tech("apprenticeship")).0.unwrap()),
             pricing,
             kind: DistrictKind::new(r.districts.len() as u16), key:key.into(), name:name.into(),
             free_embark: matches!(role,DistrictRole::Center|DistrictRole::Harbor) || matches!(key,"royal_navy_dockyard"|"cothon"),
@@ -360,6 +362,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
     }
     district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
+    district("oppidum", "Oppidum", Tech("iron_working"), DistrictRole::IndustrialZone, PlunderKind::None, true, true, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
     // Suguba covers every unit (including civilians), building and district.
     // Both currencies add this city discount to the government bonus.
     let suguba = r.districts.iter_mut().find(|d| d.key == "suguba").unwrap();

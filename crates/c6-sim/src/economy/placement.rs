@@ -262,12 +262,15 @@ fn district_site<const FORECAST: bool>(
         return Err("permanent improvement");
     }
     clearable::<FORECAST>(rules, state, player, feature_mask(def), plot)?;
+    let no_adjacent_city = matches!(def.role, DistrictRole::Encampment | DistrictRole::Preserve)
+        || def.specialty
+            && rules
+                .leader(player.leader)
+                .is_some_and(|l| l.specialty_away_from_centers);
+    if no_adjacent_city && neighbors().any(|n| state.city_at_plot(n).is_some()) {
+        return Err("district cannot be adjacent to city center");
+    }
     match def.role {
-        DistrictRole::Encampment | DistrictRole::Preserve
-            if neighbors().any(|n| state.city_at_plot(n).is_some()) =>
-        {
-            Err("district cannot be adjacent to city center")
-        }
         DistrictRole::Aqueduct
             if !b.geometry().is_adjacent(city.plot, plot)
                 || !neighbors().any(|n| {

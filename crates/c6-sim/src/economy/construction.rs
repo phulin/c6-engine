@@ -612,6 +612,9 @@ pub(super) fn finish_district(
     }
     if original {
         super::site_supply_changed(rules, world, plot);
+        if let Some(tech) = rules.district(kind).completion_tech {
+            crate::progression::grant_technology(rules, world, owner, tech);
+        }
         crate::traits::district_completed(rules, world, owner, city_id, kind, plot);
     }
     let d = rules.district(kind);

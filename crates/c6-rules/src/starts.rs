@@ -67,6 +67,11 @@ impl Start {
             ],
             Portugal => vec![(1, Flat(Coast))],
             Babylon | France | Sumeria | Khmer => vec![(3, River)],
+            Gaul => [
+                "copper", "diamonds", "jade", "mercury", "salt", "silver", "iron",
+            ]
+            .map(|k| (2, resource(k)))
+            .to_vec(),
             Germany => vec![(5, River)],
             Greece | Korea => vec![
                 (3, Hill(Desert)),

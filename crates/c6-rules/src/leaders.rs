@@ -49,6 +49,7 @@ pub enum Civilization {
     Macedon,
     Babylon,
     Portugal,
+    Gaul,
 }
 
 #[repr(u8)]
@@ -101,6 +102,7 @@ pub enum Leader {
     Alexander,
     Hammurabi,
     Joao,
+    Ambiorix,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -135,6 +137,9 @@ pub struct LeaderDef {
     #[serde(default)]
     pub full_district_adjacency: bool,
     pub full_holy_site_adjacency: bool,
+    /// Improvement replacing the generic pair-of-districts adjacency rows.
+    pub district_pair_improvement: Option<c6_core::ImprovementKind>,
+    pub specialty_away_from_centers: bool,
     #[serde(default)]
     pub replaces_rainforest_science: bool,
     /// Replacement civic for corps and army formation in one domain.
@@ -150,7 +155,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 48] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -198,6 +203,7 @@ impl Leader {
         Self::Alexander,
         Self::Hammurabi,
         Self::Joao,
+        Self::Ambiorix,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -570,6 +576,14 @@ impl Leader {
                     Unlock::Building(building("prasat"), Some(building("temple"))),
                 ],
             ),
+            Self::Ambiorix => (
+                Civilization::Gaul,
+                StartBias::None,
+                &[Unlock::District(
+                    district("oppidum"),
+                    Some(ids.industrial_zone),
+                )],
+            ),
             Self::EleanorFrance => (
                 Civilization::France,
                 StartBias::River,
@@ -611,6 +625,8 @@ impl Leader {
             divine_wind: self == Self::Hojo,
             full_district_adjacency: civilization == Civilization::Japan,
             full_holy_site_adjacency: self == Leader::Jadwiga,
+            district_pair_improvement: (civilization == Civilization::Gaul).then_some(ids.mine),
+            specialty_away_from_centers: civilization == Civilization::Gaul,
             replaces_rainforest_science: civilization == Civilization::Brazil,
             citizen_names: if civilization == Civilization::France {
                 42
