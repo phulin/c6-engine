@@ -10,6 +10,14 @@ impl<'a> PlayerView<'a> {
         self.player.espionage.missions()
     }
 
+    /// The Ancient draw has VISIBILITY_FULL (Open) in RandomAgendasInEra.
+    pub fn opening_agenda(&self, other: PlayerId) -> Option<c6_rules::OpeningAgenda> {
+        if other != self.actor && self.diplomatic_visibility(other)? < 2 {
+            return None;
+        }
+        self.state.players().get(other)?.opening_agenda
+    }
+
     pub fn diplomatic_sources(&self, other: PlayerId) -> Option<Visibility> {
         (self.has_met(other) && self.player.alive && self.state.players().get(other)?.alive).then(
             || c6_sim::diplomacy::intelligence::sources(self.rules, self.state, self.actor, other),
@@ -238,4 +246,36 @@ impl PlayerView<'_> {
                 .collect(),
         })
     }
+}
+
+#[test]
+fn opening_agenda_requires_contact_and_open_visibility() {
+    use c6_rules::{Leader, OpeningAgenda};
+    use c6_sim::Simulator;
+    use c6_state::diplomacy::{DiplomaticMission, Representation};
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let [a, b] = [0, 1].map(PlayerId::new);
+    let mut state = sim.snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let observe = |s: &c6_state::GameState, target| {
+        let sim = Simulator::from_snapshot(s.clone());
+        PlayerView::from_simulator(&sim, a)
+            .unwrap()
+            .opening_agenda(target)
+    };
+    assert_eq!(observe(w.state(), a), Some(OpeningAgenda::FunLoving));
+    assert_eq!(observe(w.state(), b), None);
+    w.set_met(a, b);
+    w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
+    assert_eq!(observe(w.state(), b), None);
+    w.player_mut(a)
+        .unwrap()
+        .insert_tech(sim.stock_ids().printing);
+    assert_eq!(observe(w.state(), b), Some(OpeningAgenda::Sympathizer));
+    w.set_representation(a, b, Representation::None);
+    assert_eq!(observe(w.state(), b), None);
 }

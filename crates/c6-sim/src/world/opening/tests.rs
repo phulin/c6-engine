@@ -165,3 +165,26 @@ fn starting_gold_scales_before_any_turn_income() {
         assert!(w.state().players().iter().all(|(_, p)| p.gold == gold));
     }
 }
+
+#[test]
+fn agenda_retries_exclusive_pairs_without_removing_slots() {
+    use c6_rules::{HistoricalAgenda::*, OpeningAgenda::*};
+    for (history, excluded, allowed) in [
+        (OptimusPrinceps, 18, WonderAdvocate),
+        (WonderObsessed, 13, Expansionist),
+    ] {
+        let mut rolls = [excluded, excluded, 31 - excluded].into_iter();
+        let choice = draw_agenda(history, |bound| {
+            assert_eq!(bound, 20);
+            rolls.next().unwrap()
+        });
+        assert_eq!(choice, allowed);
+        assert_eq!(rolls.next(), None);
+        let mut attempts = 0;
+        let fallback = draw_agenda(history, |_| {
+            attempts += 1;
+            excluded
+        });
+        assert_eq!((fallback, attempts), (CityStateProtector, 5));
+    }
+}

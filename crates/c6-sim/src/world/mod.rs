@@ -230,6 +230,9 @@ pub(crate) fn generate_seats(
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
     let roster = minors.resolve(cfg.city_states as usize, world.gameplay_rng())?;
+    // InitializeGameInstance builds both trees before player setup. The
+    // first Great Person timeline follows later, at DoBeginTurn.
+    crate::progression::research::initialize(rules, &mut world);
 
     world.edit_climate(|c| {
         c.map_size = stock.map(|(size, _)| size);
@@ -463,7 +466,6 @@ pub(crate) fn generate_seats(
         }
     }
 
-    crate::progression::research::initialize(rules, &mut world);
     Ok(state)
 }
 

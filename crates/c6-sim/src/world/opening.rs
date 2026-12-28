@@ -32,6 +32,25 @@ pub struct StockSetup<'a> {
     pub seats: &'a [SeatDifficulty],
 }
 
+// XP2 chooses from the full weighted pool and retries exclusions up to
+// four times. The fifth rejection enters the RandomAgendas fallback:
+// the first candidate (City State Protector) has Agendas index 2, whose
+// RandomAgendas row is also City State Protector. Both histories allow it.
+fn draw_agenda(
+    history: c6_rules::HistoricalAgenda,
+    mut pick: impl FnMut(usize) -> usize,
+) -> c6_rules::OpeningAgenda {
+    use c6_rules::OpeningAgenda;
+    let pool = OpeningAgenda::ANCIENT;
+    for _ in 0..5 {
+        let agenda = pool[pick(pool.len())];
+        if agenda.allowed(history) {
+            return agenda;
+        }
+    }
+    OpeningAgenda::CityStateProtector
+}
+
 pub(super) fn participants(
     r: &CompiledRules,
     ids: StockIds,
@@ -102,6 +121,17 @@ pub(super) fn participants(
         player.founding_grants = grants;
         let range = if minor.is_some() { 1 } else { 2 };
         let start = player.start_plot;
+        let leader = if minor.is_some() {
+            None
+        } else {
+            r.leader(setup.leaders.get(index).copied())
+        };
+        if era == Era::Ancient
+            && let Some(history) = leader.and_then(|d| d.leader.historical_agenda())
+        {
+            player.opening_agenda =
+                Some(draw_agenda(history, |len| w.gameplay_rng().draw_index(len)));
+        }
         let owner = w.add_player(player);
         if human {
             w.player_mut(owner)
@@ -112,11 +142,6 @@ pub(super) fn participants(
                 .unwrap()
                 .set_computer_difficulty(Some(difficulty));
         }
-        let leader = if minor.is_some() {
-            None
-        } else {
-            r.leader(setup.leaders.get(index).copied())
-        };
         if let Some(def) = leader {
             crate::traits::initialize(r, w, owner, def);
         }

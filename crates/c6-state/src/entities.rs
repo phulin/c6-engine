@@ -313,6 +313,7 @@ pub struct Player {
     pub culture_overflow: i32,
     #[serde(default)]
     pub leader: Option<c6_rules::Leader>,
+    pub opening_agenda: Option<c6_rules::OpeningAgenda>,
     pub city_state: Option<c6_rules::CityState>,
     #[serde(default)]
     pub unique_units: BitMask192,
@@ -554,6 +555,7 @@ impl Player {
             civic_progress: vec![0; civic_count],
             culture_overflow: 0,
             leader: None,
+            opening_agenda: None,
             city_state: None,
             unique_units: BitMask192::default(),
             unique_districts: BitMask64::EMPTY,

@@ -3,6 +3,8 @@
 
 mod ability_tags;
 pub use ability_tags::AbilityTags;
+mod agendas;
+pub use agendas::{HistoricalAgenda, OpeningAgenda};
 pub mod archaeology;
 pub mod barbarians;
 mod beliefs;
