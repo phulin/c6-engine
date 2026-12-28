@@ -230,3 +230,139 @@ fn captured_oracle_grants_general_points_even_without_base_points() {
         assert_eq!(points(&mut w), 300);
     }
 }
+
+/// GOTM 222, seat 3's T175 capital and a subset of nearby city samples.
+/// The pressure modifiers are controlled inputs. The save supplies no
+/// dominance, emergency history or itemized building damage.
+#[test]
+fn captured_capital_pressure_and_surviving_buildings() {
+    use crate::{
+        diplomacy::loyalty::{captured_identity_pressure_q8, identity_pressure_q8},
+        economy,
+    };
+    use c6_state::{
+        ProductionItem,
+        congress::{EmergencyKey, EmergencyKind, EmergencyReward, Entrant},
+    };
+    let (r, ids) = stock_rules();
+    let board = Board::new(74, 46, true, Terrain::Grassland);
+    let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [owner, defender] = [0, 1].map(|_| {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            74 * 46,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ))
+    });
+    traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Shaka)).unwrap());
+    let mut found = |player, index, pop| {
+        let plot = PlotId::new(index);
+        let settler = world::spawn_unit(r, &mut w, player, ids.settler, plot, None);
+        let id = lifecycle::apply_found_city(r, ids, &mut w, player, settler, plot, String::new());
+        w.edit_city(id, |c| c.population = pop);
+        id
+    };
+    found(owner, 1578, 14);
+    found(owner, 1084, 5);
+    let city = found(defender, 1235, 13);
+    found(defender, 1454, 8);
+    found(defender, 1680, 10);
+    found(defender, 864, 11);
+    w.set_turn(175);
+    w.set_met(owner, defender);
+    w.set_war(owner, defender, true);
+    for (kind, site) in [
+        (ids.encampment, 1307),
+        (ids.holy_site, 1383),
+        (ids.campus, 1163),
+        (ids.theater_square, 1087),
+    ] {
+        let plot = PlotId::new(site);
+        w.claim_plot_for_city(city, plot);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District { kind, plot },
+        );
+    }
+    for key in [
+        "monument",
+        "shrine",
+        "barracks",
+        "water_mill",
+        "temple",
+        "meeting_house",
+        "library",
+        "armory",
+        "amphitheater",
+        "museum_art",
+        "medieval_walls",
+        "ancient_walls",
+        "university",
+        "military_academy",
+        "renaissance_walls",
+    ] {
+        let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+        economy::create_building(r, &mut w, city, k);
+    }
+    let preview =
+        |s: &GameState| captured_identity_pressure_q8(r, s, s.cities().get(city).unwrap(), owner);
+    // The old capital contributes 26 citizens to the hypothetical owner.
+    // Plot 1084 adds 5 * 153 ticks against 3652 foreign ticks. Dominance
+    // raises just that source to 956 ticks while the plot is still foreign.
+    assert_eq!(preview(w.state()), 2640);
+    w.player_mut(owner)
+        .unwrap()
+        .tourism_mut()
+        .dominant_over
+        .insert(defender.index());
+    assert_eq!(preview(w.state()), 2760);
+    let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
+    let rt = SimRuntime::rebuild(w.state());
+    assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!((c.population, c.loyalty_q8()), (9, 50 * 256));
+    assert_eq!(c.buildings.iter_ones().count(), 12);
+    assert_eq!(c.pillaged_buildings.iter_ones().count(), 2);
+    for k in [ids.monument, ids.water_mill] {
+        assert!(c.has_building(k) && !c.has_operating_building(k));
+    }
+    for k in [
+        ids.palace,
+        ids.ancient_walls,
+        ids.medieval_walls,
+        ids.renaissance_walls,
+    ] {
+        assert!(!c.has_building(k));
+    }
+
+    // Defeat in a nuclear emergency leaves both nearby Dark Age Zulu
+    // cities with negative strength. The distant capital is out of range.
+    w.player_mut(owner).unwrap().ages_mut().age = c6_rules::Age::Dark;
+    w.edit_congress(|g| {
+        g.emergency_rewards.push(EmergencyReward {
+            key: EmergencyKey {
+                kind: EmergencyKind::Nuclear,
+                target: defender,
+            },
+            members: vec![Entrant {
+                player: owner,
+                score: 1,
+            }],
+            success: false,
+        })
+    });
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(identity_pressure_q8(r, w.state(), c), -20 * 256);
+}

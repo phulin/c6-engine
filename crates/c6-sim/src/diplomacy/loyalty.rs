@@ -265,7 +265,9 @@ fn pressure_for_owner(
             + i32::from(p.capital == id) * ONE
             + project;
         let mut raw = i64::from(strength) * i64::from(source.population);
-        if other != owner {
+        // The preview reassigns the target only for grouping sources.
+        // Dominance still checks the actual owner of the destination plot.
+        if other != city.owner {
             ctx.plot = Some(city.plot);
             let bonus = sum_i32(
                 rules,
@@ -275,6 +277,11 @@ fn pressure_for_owner(
                 &ctx,
             );
             raw = raw * i64::from(100 + bonus) / 100;
+        }
+        // A failed nuclear emergency can outweigh a Dark Age city's
+        // pressure. XP2 discards nonpositive sources before distance.
+        if raw <= 0 {
+            continue;
         }
         let factor = (10 - dist) * 256 / 10;
         raw = raw * i64::from(factor) / 256;
