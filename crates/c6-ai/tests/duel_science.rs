@@ -293,7 +293,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         // Start a newly unlocked launch even if Rome is training a trader
         // or building campus infrastructure. Keep an active launch intact.
         let home = v.own_city(capital)?;
-        if !(home.terrestrial_lasers > 0 && home.powered_by_project(r))
+        // Keep Logistics and its district construction or repair running
+        // while the existing stations need power.
+        if !(home.terrestrial_lasers > 0
+            && (home.powered_by_project(r)
+                || v.city_power(capital).is_some_and(|power| power.missing > 0)))
             && home
                 .queue
                 .first()
@@ -519,6 +523,14 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
         {
             1010
         }
+        RepairDistrict(id)
+            if needs_power
+                && v.own_district(id)
+                    .is_some_and(|d| d.kind == i.industrial_zone) =>
+        {
+            1005
+        }
+        District { kind, .. } if needs_power && kind == i.industrial_zone => 1005,
         Project(k) if r.project(k).space.is_some() && rome => 1000,
         District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
         // Use Oxford's two free advances before committing to the space race.
