@@ -131,6 +131,10 @@ fn breathtaking_yields_require_appropriate_neighbors_and_persona() {
     w.complete_wonder(r.wonders[0].kind, home, a);
     assert_eq!(bonuses(w.state()), (200, 0));
     w.set_wonder_pillaged(a, true);
+    // The building needs repair, but the internal district is intact.
+    assert_eq!(w.state().operating_wonder_city(r.wonders[0].kind), None);
+    assert_eq!(bonuses(w.state()), (200, 0));
+    w.destroy_wonder(a);
     assert_eq!(bonuses(w.state()), (0, 0));
     w.set_natural_wonder(b, NaturalWonderKind::new(0));
     let y = bonuses(w.state());
