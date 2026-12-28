@@ -106,12 +106,16 @@ discovered plots. RNG drift still fails the command even if these fields agree.
 
 Add `--combat` to `--rounds` to compare the opening Duel's unit attacks in
 order against the final run's userdata CombatLog.csv. Each check uses owner,
-local unit slot, type, base strength, modifier and actual damage received by
+local unit or district slot, type, base strength, modifier and actual damage received by
 each participant. Strength comes from the pre-command forecast. Damage and
 target plot come from the resolved event. The native log omits coordinates,
 so this check uses the preceding snapshot for a defender yet to act and
 the last actual unit order for an earlier major. This assumes no intervening
-displacement. Earlier NPC defenders and non-unit exchanges are unsupported.
+displacement. For unit attacks on city centers the target comes from the
+surviving district in that round's snapshot. The check also compares each
+major and minor center's garrison damage, outer defense damage and last hit
+turn after every round. Earlier NPC unit defenders, captured centers and
+other district exchanges are unsupported.
 
 ## Replay recorded CIVVIS controls
 

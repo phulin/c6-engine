@@ -5,7 +5,10 @@ use serde_json::json;
 /// Mirror map_replay's native sight layers and Unit v28 fields for majors and city-states.
 pub(super) fn report(sim: &Simulator, phase: &str) {
     let players = seats(sim);
-    println!("C6_AUDIT {}", json!({"phase":phase,"players":players}));
+    println!(
+        "C6_AUDIT {}",
+        json!({"phase":phase,"players":players,"centers":super::combat::centers(sim)})
+    );
 }
 
 fn seats(sim: &Simulator) -> Vec<serde_json::Value> {
