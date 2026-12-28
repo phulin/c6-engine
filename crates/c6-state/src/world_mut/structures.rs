@@ -159,6 +159,7 @@ impl WorldMut<'_> {
         );
         b.improvement[i] = kind;
         b.improvement_pillaged.remove(i);
+        b.annexed_power.retain(|&p| p != plot);
         if kind.is_some() {
             self.deltas.improvement_change(b, plot, site);
         }
@@ -198,11 +199,28 @@ impl WorldMut<'_> {
                 self.pillage_incident(rules, plot);
             }
             self.state.board.improvement_pillaged.insert(i);
+            self.state.board.annexed_power.retain(|&p| p != plot);
         } else {
             self.state.board.improvement_pillaged.remove(i);
         }
         self.deltas
             .improvement_change(&self.state.board, plot, site);
+        self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    /// OnPlotAnnexed destroys the old improvement modifier owner and
+    /// attaches one set for the receiving city, even on a damaged tile.
+    pub fn reattach_improvement_power(&mut self, plot: PlotId) {
+        let board = &mut self.state.board;
+        let extra = board.is_improvement_pillaged(plot);
+        if board.annexed_power.contains(&plot) == extra {
+            return;
+        }
+        if extra {
+            board.annexed_power.push(plot);
+        } else {
+            board.annexed_power.retain(|&p| p != plot);
+        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

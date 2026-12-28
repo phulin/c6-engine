@@ -82,6 +82,49 @@ def check_maya_postings(core, save, ids):
                      "unexpected Maya policy attachment")
 
 
+def check_maya_labs(core, save, centers, citizens):
+    # CityHexspace starts with the free center and visits clockwise rings.
+    # The Power header contains whole units. Its source lists use Q8.
+    coal = save.type_id("RESOURCE_COAL")
+    lab = save.type_id("BUILDING_RESEARCH_LAB")
+    for slot, site, index, jobs, pct_offset, pct, power, free, temporary, demand, solar in [
+        (0, 2947, 12, 0, 855, 40, 18431938, 2, 4, 8, [(3201, 1)]),
+        (1, 3365, 14, 3, 861, 50, 18455813, 0, 11, 11, []),
+        (2, 2867, 21, 0, 849, 50, 18479319, 4, 4, 8, [(2866, 2)]),
+        (4, 2614, 5, 3, 837, 25, 18526223, 0, 0, 8, []),
+        (5, 2529, 18, 0, 837, 25, 18549597, 4, 0, 3, [(2363, 1), (2359, 1)]),
+        (7, 2353, 12, 1, 826, 25, 18596312, 2, 0, 3, [(2772, 1)]),
+    ]:
+        offset = citizens[slot]
+        table = struct.unpack_from("<76i", core, offset)
+        save.require(table[index + 1] == jobs and table[38] == 37 and not any(table[39:]),
+                     "unexpected workers or locks")
+        save.require(struct.unpack_from("<Ii", core, offset - pct_offset) ==
+                     (save.type_id("YIELD_SCIENCE"), pct), "unexpected Maya Science percent")
+        save.require(struct.pack("<Ih", lab, site) in core[offset:offset + 19000], "missing Lab")
+        save.require(struct.unpack_from("<3i", core, power + 12) == (free, temporary, demand),
+                     "unexpected Maya power")
+        r = save.Reader(core, power + 32)
+        sources = [r.read("6i") for _ in range(r.count())]
+        save.require(sources == [(10, n * 512, 1, n, p % 84, p // 84) for p, n in solar],
+                     "unexpected Solar Farm sources")
+        deliveries = [r.read("5I") for _ in range(r.count())]
+        host = 131073 if slot == 1 else 196610
+        save.require([d for d in deliveries if d[1]] ==
+                     ([(10, temporary * 256, coal, 131078, host)] if temporary else []),
+                     "unexpected coal delivery")
+        loads = [r.read("4I") for _ in range(r.count())]
+        save.require((10, 768, lab, 0xffffffff) in loads and
+                     sum(d[1] for d in loads) == demand * 256, "unexpected building loads")
+        generated = [r.read("8I") for _ in range(r.count())]
+        expected = {1: [(11, 3, 131073, 3702)], 2: [(4, 1, 196610, 2864), (4, 1, 65536, 2864)]}
+        save.require([d for d in generated if d[1]] ==
+                     [(10, n * 256, coal, fuel * 256, 131078, target, q % 84, q // 84)
+                      for n, fuel, target, q in expected.get(slot, [])], "unexpected generation")
+        print("Maya center, Observatory, specialists, Science %, free, temporary, demand",
+              centers[slot], site, jobs, pct, free, temporary, demand)
+
+
 def check_maya_growth(core, save):
     # Slot order of the Maya city centers. Slot 10 has a recycled ID.
     centers = [3115, 3450, 2780, 2944, 2615, 2361, 2525, 2521, 2186, 2450,
@@ -134,6 +177,7 @@ def check_maya_growth(core, save):
     save.require(core.count(struct.pack("<II", types[0], science), 18400000, 18760000) == 5,
                  "unexpected other Maya Library effects")
     check_maya_postings(core, save, ids)
+    check_maya_labs(core, save, centers, citizens)
     for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612),
                           ("PALACE", 3115), ("POTALA_PALACE", 2860)]:
         save.require(struct.pack("<Ih", save.type_id("BUILDING_" + key), location) in core,

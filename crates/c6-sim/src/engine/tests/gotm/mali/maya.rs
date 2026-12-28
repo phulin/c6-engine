@@ -10,6 +10,8 @@ use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
 use c6_state::{MomentKey, WorldMut};
 
+mod labs;
+
 fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
     let (r, i) = stock_rules();
     let kind = r
@@ -325,6 +327,12 @@ fn gotm_226_maya_observatories() {
             "{site}"
         );
     }
+    labs::check(
+        &pair,
+        w.state().clone(),
+        owner,
+        [capital, second, third, fifth, sixth, eighth],
+    );
     // Supplied loss, not a recorded action. Raw adjacency drops
     // immediately but the high-adjacency requirement remains attached.
     let plantation = PlotId::new(2950);

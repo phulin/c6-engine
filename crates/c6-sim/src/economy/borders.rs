@@ -130,6 +130,16 @@ pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
     crate::world::activate_annexed_plot(r, w, p);
     super::reassign_citizens(r, w, city);
     w.report_city_plot(city, p, CityPlotChange::Acquired);
+    // Culture::AnnexPlot signals after the recipient's worker pass and
+    // before the donor's. First generation can precede fuel dispatch.
+    if w.state()
+        .board()
+        .improvement(p)
+        .is_some_and(|k| r.improvement(k).renewable_power > 0)
+    {
+        w.reattach_improvement_power(p);
+        super::power::free_source_changed(r, w, city);
+    }
     if let Some((other, previous)) = former {
         super::citizens::reassign_after_change(r, w, other, p, previous);
         w.report_city_plot(other, p, CityPlotChange::Released);

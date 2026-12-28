@@ -162,6 +162,9 @@ pub struct Board {
     /// Independent sight sources beyond the builder's borders.
     outside_improvements: Vec<PlotId>,
     pub(crate) improvement_pillaged: BitSet,
+    /// Extra free-power attachment from annexing a damaged improvement.
+    /// A repair adds the ordinary attachment without retracting this one.
+    pub(crate) annexed_power: Vec<PlotId>,
     /// Inland centers granted sea access by a completed canal. The
     /// grant survives subsequent damage or destruction of the crossing.
     pub(crate) canal_centers: Vec<PlotId>,
@@ -224,6 +227,7 @@ impl Board {
             improvement_order: Vec::new(),
             outside_improvements: Vec::new(),
             improvement_pillaged: BitSet::new(n),
+            annexed_power: Vec::new(),
             canal_centers: Vec::new(),
             wonder_sites: Vec::new(),
             damaged_wonders: Vec::new(),
@@ -396,6 +400,11 @@ impl Board {
         self.record_mountain_transition(p, None);
         self.improvement[p.index()] = ImprovementKind::NONE;
         self.improvement_pillaged.remove(p.index());
+        self.annexed_power.retain(|&q| q != p);
+    }
+
+    pub fn improvement_power_sources(&self, p: PlotId) -> i32 {
+        i32::from(!self.is_improvement_pillaged(p)) + i32::from(self.annexed_power.contains(&p))
     }
 
     #[inline]

@@ -183,11 +183,11 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
         .territory
         .iter()
         .copied()
-        .filter(|&p| board.city_owner(p) == Some(city) && !board.is_improvement_pillaged(p))
-        .filter_map(|p| board.improvement(p))
-        .map(|k| i32::from(rules.improvement(k).renewable_power))
-        .filter(|&power| power > 0)
-        .map(|power| power + bonus)
+        .filter(|&p| board.city_owner(p) == Some(city))
+        .filter_map(|p| {
+            let power = rules.improvement(board.improvement(p)?).renewable_power;
+            (power > 0).then(|| (i32::from(power) + bonus) * board.improvement_power_sources(p))
+        })
         .sum::<i32>();
     let local = renewable
         + crate::modifiers::sum_i32(
