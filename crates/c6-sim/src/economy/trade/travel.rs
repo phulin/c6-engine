@@ -71,9 +71,7 @@ pub(crate) fn annex(
         })
         .min_by_key(|&(_, distance)| distance);
     if let Some((id, _)) = closest {
-        crate::climate::coast::claim(rules, world, id, plot);
-        crate::world::activate_annexed_plot(rules, world, plot);
-        crate::economy::reassign_citizens(rules, world, id);
+        crate::economy::borders::annex(rules, world, id, plot);
     }
 }
 

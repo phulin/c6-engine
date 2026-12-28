@@ -384,9 +384,7 @@ impl Activation {
                             .distance(plot, s.cities().get(id).unwrap().plot)
                     });
                     if let Some(id) = closest {
-                        crate::climate::coast::claim(r, w, id, plot);
-                        crate::world::activate_annexed_plot(r, w, plot);
-                        crate::economy::reassign_citizens(r, w, id);
+                        crate::economy::borders::annex(r, w, id, plot);
                     }
                 }
                 Gold(n) => w

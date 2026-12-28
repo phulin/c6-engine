@@ -370,7 +370,30 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let view = PlayerView::from_simulator(&sim, A).unwrap();
     assert!(view.iter_swappable_plots(b).any(|tile| tile == p));
     assert!(!view.iter_swappable_plots(a).any(|tile| tile == p));
-    sim.execute(A, swap(b, p)).unwrap();
+    use c6_state::delta::CityPlotChange::{Acquired, ImprovementWorked, Released, Workers};
+    let changes = |events: Vec<GameEvent>| {
+        events
+            .into_iter()
+            .filter_map(|event| match event {
+                GameEvent::CityPlot(report) if report.plot == p => {
+                    Some((report.city, report.change))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let events = sim.execute(A, swap(b, p)).unwrap().events;
+    // The old city's only worker here was locked. Its ordinary worker
+    // snapshot was zero, so no separate stop signal follows the swap.
+    assert_eq!(
+        changes(events),
+        [
+            (b, Workers(1)),
+            (b, ImprovementWorked(true)),
+            (b, Acquired),
+            (a, Released),
+        ]
+    );
     let s = sim.state();
     assert_eq!(s.players().get(A).unwrap().gold, gold);
     assert_eq!(s.board().owner(p), Some(A));
@@ -383,7 +406,19 @@ fn swap_moves_both_territorial_indexes_releases_locks_and_preserves_improvements
     let new = s.cities().get(b).unwrap();
     assert!(new.territory.contains(&p));
     assert_eq!(new.worked_plots, [p]);
-    sim.execute(A, swap(a, p)).unwrap();
+    let events = sim.execute(A, swap(a, p)).unwrap().events;
+    // The returning tile now has an ordinary worker in the former city.
+    assert_eq!(
+        changes(events),
+        [
+            (a, Workers(1)),
+            (a, ImprovementWorked(true)),
+            (a, Acquired),
+            (b, Workers(0)),
+            (b, ImprovementWorked(false)),
+            (b, Released),
+        ]
+    );
     assert_eq!(sim.state().board().city_owner(p), Some(a));
 }
 

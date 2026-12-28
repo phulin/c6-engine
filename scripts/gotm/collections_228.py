@@ -63,6 +63,21 @@ def attach_culture(save, core, pair):
                 "worker count disagrees with population")
         c["jobs"] = jobs
 
+        # City Culture v17 follows Citizens. Tourism modifiers use two
+        # single-byte flags between three leading and two trailing integers.
+        culture = offset + 381
+        version, ticks, acquired, bonus = save.Reader(core, culture).read("4i")
+        require(version == 17 and ticks >= 0, "unexpected city Culture")
+        tourism = save.Reader(core, culture + 36).count()
+        extra, people, levels, preview, _, _, frozen, gold_version = save.Reader(
+            core, culture + 40 + 22 * tourism).read("6iBi")
+        require(extra == people == frozen == 0 and gold_version == 11,
+                "unexpected city Culture tail")
+        require(preview == -1 or (0 <= preview < len(pair["end"]["plots"]) and
+                "saved_owner" not in pair["end"]["plots"][preview]), "claimed preview")
+        c["border"] = dict(ticks=ticks, acquired=acquired, bonus=bonus,
+                           levels=levels, preview=None if preview == -1 else preview)
+
         # Growth v23 follows the citizen component. The capital has an
         # additional 132 bytes between the job vectors and Growth.
         growth = offset + (5731 if c["capital"] else 5599)

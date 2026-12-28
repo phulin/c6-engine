@@ -96,7 +96,6 @@ pub struct ManagedPlot {
 }
 
 pub struct PlotSwap {
-    source: CityId,
     destination: CityId,
     plot: PlotId,
 }
@@ -146,19 +145,12 @@ pub fn swap(
             return None;
         }
     }
-    adjacent.then_some(PlotSwap {
-        source,
-        destination,
-        plot,
-    })
+    adjacent.then_some(PlotSwap { destination, plot })
 }
 
 impl PlotSwap {
     pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
-        crate::climate::coast::claim(r, w, self.destination, self.plot);
-        crate::world::activate_annexed_plot(r, w, self.plot);
-        reassign_citizens(r, w, self.destination);
-        reassign_citizens(r, w, self.source);
+        super::borders::annex(r, w, self.destination, self.plot);
     }
 }
 
@@ -225,11 +217,38 @@ pub fn next_lock(
 }
 
 pub(crate) fn lock(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, plot: PlotId, n: u8) {
+    let Some(c) = w.state().cities().get(id) else {
+        return;
+    };
+    let before = count(&c.worked_plots, plot);
+    let free = ordinary(c, plot);
+    // ForceWorkerToPlot publishes the changed lock before redistributing
+    // ordinary jobs. This can briefly exceed the final worker capacity.
+    report_workers(w, id, plot, before, free + n);
     w.edit_city(id, |c| {
         c.locked_plots.retain(|&p| p != plot);
         c.locked_plots.extend(std::iter::repeat_n(plot, n as usize));
     });
-    reassign_citizens(r, w, id);
+    reassign_after_change(r, w, id, plot, free);
+}
+
+pub(super) fn ordinary(c: &City, plot: PlotId) -> u8 {
+    count(&c.worked_plots, plot).saturating_sub(count(&c.locked_plots, plot))
+}
+
+fn report_workers(w: &mut WorldMut<'_>, id: CityId, plot: PlotId, before: u8, after: u8) {
+    use c6_state::delta::CityPlotChange;
+    if before == after {
+        return;
+    }
+    w.report_city_plot(id, plot, CityPlotChange::Workers(after));
+    let s = w.state();
+    if (before == 0 || after == 0)
+        && s.board().improvement(plot).is_some()
+        && s.board().improvement_owner(plot) == s.cities().get(id).map(|c| c.owner)
+    {
+        w.report_city_plot(id, plot, CityPlotChange::ImprovementWorked(after > 0));
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -308,7 +327,17 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
 }
 
 pub fn reassign_citizens(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
-    assign(r, w, id, None);
+    assign(r, w, id, None, None);
+}
+
+pub(super) fn reassign_after_change(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    plot: PlotId,
+    previous: u8,
+) {
+    assign(r, w, id, None, Some((plot, previous)));
 }
 
 pub(crate) fn population_changed(
@@ -326,12 +355,18 @@ pub(crate) fn population_changed(
     let idle = usize::from(previous).saturating_sub(c.worked_plots.len());
     let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
     if available != Some(0) {
-        assign(r, w, id, available);
+        assign(r, w, id, available, None);
     }
 }
 
 /// None reallocates all workers. Some(n) fills up to n additional jobs.
-fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
+fn assign(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    additional: Option<usize>,
+    changed: Option<(PlotId, u8)>,
+) {
     let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
@@ -394,11 +429,34 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, additional: Optio
         let needed = (-(opening.surplus_q8(c.population) >> 8)).max(0) as i32;
         allocate(&mut worked, &slots, available, needed);
     }
+    // TryAssignAllWorkers reports each new job in allocation order.
+    // ReallocateCitizens snapshots only ordinary workers, then compares
+    // against total workers (including locks) in city index order.
+    let mut reports = Vec::new();
+    if keep {
+        for (i, &p) in worked.iter().enumerate().skip(c.worked_plots.len()) {
+            let before = count(&worked[..i], p);
+            reports.push((p, before, before + 1));
+        }
+    } else if changed.is_some() || c.worked_plots != worked || !c.locked_plots.is_empty() {
+        for p in s.board().geometry().city_plots(c.plot).skip(1) {
+            let before = changed
+                .filter(|&(q, _)| p == q)
+                .map_or_else(|| ordinary(c, p), |(_, n)| n);
+            let after = count(&worked, p);
+            if before != after {
+                reports.push((p, before, after));
+            }
+        }
+    }
     if c.worked_plots != worked || c.locked_plots != locked {
         w.edit_city(id, |c| {
             c.worked_plots = worked;
             c.locked_plots = locked;
         });
+    }
+    for (p, before, after) in reports {
+        report_workers(w, id, p, before, after);
     }
 }
 

@@ -120,11 +120,11 @@ impl Simulator {
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
         let mut report = self.execute_order(actor, command, cursor)?;
-        // Turn advances and forced relocations can activate a village for
-        // another player. Keep its private reward out of the caller's report.
-        report.events.retain(|event| {
-            !matches!(event,
-            GameEvent::VillageReward(reward) if reward.player != actor)
+        // A transfer or turn advance can update cities and villages of other seats.
+        report.events.retain(|event| match event {
+            GameEvent::VillageReward(reward) => reward.player == actor,
+            GameEvent::CityPlot(report) => report.player == actor,
+            _ => true,
         });
         Ok(report)
     }

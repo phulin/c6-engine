@@ -129,6 +129,12 @@ impl Simulator {
         }
         self.reconciled = self.state.pending_capture().is_none();
 
+        if self.deltas.dirty().has(DirtyMask::CITY_PLOT) {
+            events.extend(self.deltas.entries().iter().filter_map(|d| match d {
+                c6_state::Delta::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
+                _ => None,
+            }));
+        }
         income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
         // 6. Victory check.
         if let Some(v) = lifecycle::action_victory(&self.state, lost_major) {

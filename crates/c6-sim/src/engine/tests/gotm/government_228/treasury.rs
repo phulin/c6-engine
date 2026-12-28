@@ -152,14 +152,23 @@ fn gotm_228_opening_gold() {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
     };
     w.set_treasury_precise(actor, gold(1), 0);
-    for q in [2826, 2828, 3080] {
-        let key = d["start"]["plots"][q]["r"].as_str().unwrap();
+    let center = PlotId::new(2912);
+    let vicinity: Vec<_> = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(center, 4)
+        .collect();
+    for q in vicinity {
+        let Some(key) = d["start"]["plots"][q.index()]["r"].as_str() else {
+            continue;
+        };
         let res = r
             .resources
             .iter()
             .find(|k| k.key.eq_ignore_ascii_case(&key[9..]))
             .unwrap();
-        w.set_resource(PlotId::new(q as u32), res.kind);
+        w.set_resource(q, res.kind);
     }
     let capital = &d["cities"][0];
     let history = report(&d, capital);
@@ -173,61 +182,123 @@ fn gotm_228_opening_gold() {
         PlotId::new(num(&capital["plot"])),
         String::new(),
     );
-    // Reconstruct the jobs from the opening terrain and city samples.
-    // The first civic and simultaneous +1 Faith and Gold suggest God King.
-    for turn in 3..=12 {
+    // One compatible source of the two isolated +1 steps. First
+    // meetings and envoy assignments are absent from the history.
+    let envoy = |w: &mut c6_state::WorldMut<'_>, kind| {
+        let minor = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+        w.set_met(actor, minor);
+        w.add_envoys(actor, minor, 1);
+    };
+    for turn in 3..=22 {
         w.set_turn(turn as u32);
         let t = turn.to_string();
-        let population = num(&history["Population"][&t]) as u16;
-        if turn == 9 {
-            w.claim_plot_for_city(city, PlotId::new(2826));
-        }
-        // The Stone between the mountains supplies the same Food and
-        // Production as Cocoa, plus two Science in place of three Gold.
-        if turn == 12 {
-            w.claim_plot_for_city(city, PlotId::new(3080));
-        }
-        w.edit_city(city, |c| {
-            assert_eq!(c.population, population);
-            c.worked_plots = vec![PlotId::new(if turn == 12 { 3080 } else { 2828 })];
-            if population == 2 {
-                c.worked_plots.push(PlotId::new(2826));
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(c.population, history["Population"][&t]);
+        assert_eq!(
+            c.culture_border_count,
+            [6, 11, 17].into_iter().filter(|&n| turn > n).count() as u16
+        );
+        for (when, q) in [(6, 2826), (11, 3080), (17, 2745)] {
+            let plot = PlotId::new(q);
+            if turn == when {
+                assert_eq!(c.next_culture_plot, Some(plot));
             }
-        });
+            assert_eq!(c.territory.contains(&plot), turn > when);
+        }
+        if turn == 12 {
+            assert_eq!(
+                c.culture_stored * 64 + i32::from(c.culture_fraction),
+                147 * 25
+            );
+            assert_eq!(c.worked_plots, [PlotId::new(2826), PlotId::new(3080)]);
+        }
+        if turn == 6 {
+            envoy(&mut w, c6_rules::CityState::Taruga);
+        }
+        if turn == 17 {
+            envoy(&mut w, c6_rules::CityState::Jerusalem);
+        }
         if turn == 10 {
             assert_eq!(d["turns"][turn - 1]["stats"]["CivicsAcquired"], 1);
             let mut p = w.player_mut(actor).unwrap();
             p.insert_civic(ids.c_code_of_laws);
             p.active_policies_mut().push(ids.god_king);
         }
-        assert_eq!(
-            w.state().players().get(actor).unwrap().gold_precise(),
-            gold(turn)
-        );
         let b = economy::treasury::budget(r, ids, w.state(), actor, |_, y| {
+            for (key, graph, ticks) in [
+                ("Culture", "CULTURE", y.income.culture),
+                ("Science", "SCIENCEPERTURN", y.income.science),
+            ] {
+                assert_eq!(ticks / 256, history[key][&t], "{key} t{t}");
+                assert_eq!(
+                    ticks,
+                    (d["graphs"][graph][turn - 1][1].as_f64().unwrap() * 256.) as i64,
+                    "{graph} t{t}"
+                );
+            }
             assert_eq!(y.income.gold / 256, history["Gold"][&t]);
             assert_eq!(y.income.faith / 256, history["Faith"][&t]);
             assert_eq!(y.food_q8 / 256, history["Food"][&t]);
             assert_eq!(y.production_q8 / 256, history["Production"][&t]);
         });
-        economy::treasury::settle_precise(
-            r,
-            &mut w,
-            actor,
-            b.net_precise(),
-            b.unit_disc,
-            &mut Vec::new(),
-        );
-        assert_eq!(
-            w.state().players().get(actor).unwrap().gold_precise(),
-            gold(turn + 1)
-        );
+        if turn <= 12 {
+            assert_eq!(
+                w.state().players().get(actor).unwrap().gold_precise(),
+                gold(turn)
+            );
+            economy::treasury::settle_precise(
+                r,
+                &mut w,
+                actor,
+                b.net_precise(),
+                b.unit_disc,
+                &mut Vec::new(),
+            );
+            assert_eq!(
+                w.state().players().get(actor).unwrap().gold_precise(),
+                gold(turn + 1)
+            );
+        }
         growth::capital(&d, &mut w, city, turn);
     }
+    use c6_state::delta::CityPlotChange::{Acquired, Workers};
+    let plots: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|e| match e {
+            c6_state::Delta::CityPlot(v) if v.city == city => Some((v.plot, v.change)),
+            _ => None,
+        })
+        .collect();
+    let claims: Vec<_> = plots
+        .iter()
+        .filter_map(|&(p, change)| (change == Acquired).then_some(p))
+        .collect();
+    assert_eq!(&claims[6..], &[2826, 3080, 2745].map(PlotId::new));
+    let stone = PlotId::new(3080);
+    let cocoa = PlotId::new(2828);
+    let index = plots.iter().position(|&v| v == (stone, Acquired)).unwrap();
     assert_eq!(
-        w.state().cities().get(city).unwrap().population,
-        history["Population"]["13"]
+        &plots[index - 3..=index],
+        &[
+            (cocoa, Workers(0)),
+            (PlotId::new(2826), Workers(1)),
+            (stone, Workers(1)),
+            (stone, Acquired)
+        ]
     );
+    assert!(plots[index + 1..].contains(&(cocoa, Workers(1))));
     let rewards: Vec<_> = log
         .entries()
         .iter()

@@ -408,6 +408,7 @@ pub enum GameEvent {
     },
     /// Only published to the command issuer for their own village.
     VillageReward(c6_state::delta::VillageReward),
+    CityPlot(c6_state::delta::CityPlotReport),
     VillageClaimed {
         player: PlayerId,
         plot: PlotId,

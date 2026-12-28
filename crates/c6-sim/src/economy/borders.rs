@@ -9,7 +9,7 @@ use c6_state::{GameState, PlayerKind, WorldMut};
 const RANGE: i32 = 5;
 const MINOR_START: i32 = 5;
 
-fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
+pub(crate) fn candidates(r: &CompiledRules, s: &GameState, city: CityId) -> Vec<PlotId> {
     let mut ties = Vec::new();
     let Some(c) = s.cities().get(city) else {
         return ties;
@@ -115,10 +115,25 @@ fn pick(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) -> Option<PlotId>
     (!ties.is_empty()).then(|| ties[w.gameplay_rng().draw_index(ties.len())])
 }
 
-fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+/// Culture::AnnexPlot resets jobs before reporting each acquisition, even
+/// within a ring. The former city acts after the new one. Territory transfer
+/// drops the old plot from the worker indexes, so keep its previous count.
+pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: PlotId) {
+    use c6_state::delta::CityPlotChange;
+    let s = w.state();
+    let former = s
+        .board()
+        .city_owner(p)
+        .and_then(|id| s.cities().get(id))
+        .map(|c| (c.id, super::citizens::ordinary(c, p)));
     crate::climate::coast::claim(r, w, city, p);
     crate::world::activate_annexed_plot(r, w, p);
     super::reassign_citizens(r, w, city);
+    w.report_city_plot(city, p, CityPlotChange::Acquired);
+    if let Some((other, previous)) = former {
+        super::citizens::reassign_after_change(r, w, other, p, previous);
+        w.report_city_plot(other, p, CityPlotChange::Released);
+    }
 }
 
 pub(crate) fn acquire(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, count: u32) {
@@ -202,15 +217,10 @@ pub(crate) fn founding(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
     // civilization with zero starting tiles takes eligible neighbors.
     for p in ring {
         let board = w.state().board();
-        let old = board.city_owner(p);
         if board.owner(p).is_some() && (board.owner(p) != Some(owner) || board.has_structure(p)) {
             continue;
         }
-        crate::climate::coast::claim(r, w, city, p);
-        crate::world::activate_annexed_plot(r, w, p);
-        if let Some(other) = old {
-            super::reassign_citizens(r, w, other);
-        }
+        annex(r, w, city, p);
     }
     let s = w.state();
     let c = s.cities().get(city).unwrap();

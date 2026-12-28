@@ -460,9 +460,7 @@ impl Simulator {
                 if let Some(mut p) = world.player_mut(actor) {
                     p.change_gold(-cost);
                 }
-                crate::climate::coast::claim(&self.rules, &mut world, city, plot);
-                crate::world::activate_annexed_plot(&self.rules, &mut world, plot);
-                economy::reassign_citizens(&self.rules, &mut world, city);
+                economy::borders::annex(&self.rules, &mut world, city, plot);
                 progression::boosts::improvement(&self.rules, &mut world, plot, false);
             }
             Plan::PurchaseGold { city, item, cost } => {

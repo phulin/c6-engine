@@ -26,20 +26,27 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
         let hut = PlotId::new(q);
         let before = w.state().cities().get(city).unwrap();
         assert_eq!((before.population, before.food_stored), (1, 1200));
-        // Neither the unit nor rolls are saved. At T8 without minor
-        // contacts the last of five eligible categories is Survivors.
+        // Neither the unit nor rolls are saved. Contact makes
+        // Diplomacy eligible. Survivors is fifth of six at T8.
         w.place_village(hut);
         let unit = crate::world::spawn_unit(r, w, PlayerId::new(0), ids.warrior, hut, None);
         *w.gameplay_rng() = (0..1000)
             .map(c6_core::StockRng::from_seed)
             .find(|rng| {
                 let mut rolls = *rng;
-                rolls.below(4000) >= 3200 && rolls.below(75) < 40
+                (3200..4000).contains(&rolls.below(4800)) && rolls.below(75) < 40
             })
             .unwrap();
         assert!(crate::movement::villages::enter(r, w, hut, unit));
         let after = w.state().cities().get(city).unwrap();
         assert_eq!((after.population, after.food_stored), (2, 1200));
+        // A single inferred lock keeps the three-Food tile through
+        // the next expansion. The remaining jobs stay automatic.
+        let bananas = PlotId::new(2826);
+        let n =
+            economy::citizens::next_lock(r, w.state(), PlayerId::new(0), city, bananas).unwrap();
+        assert_eq!(n, 1);
+        economy::citizens::lock(r, w, city, bananas, n);
     }
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, e["Population"][(turn + 1).to_string()]);
@@ -177,4 +184,85 @@ pub(super) fn balances(d: &Value, s: &GameState) {
             c.population + u16::from(stored + forecast.change_q8 >= threshold)
         );
     }
+}
+
+pub(super) fn borders(d: &Value, s: &GameState) {
+    let r = stock_rules().0;
+    let mut trial = s.clone();
+    let mut log = DeltaLog::new();
+    let mut w = trial.world_mut(&mut log);
+    // Only the fact of ownership matters to the influence contest. Exclude
+    // all other players' land with a single foreign city as a blocker.
+    let blocker = s.city_at_plot(PlotId::new(2395)).unwrap().0;
+    for (i, plot) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        let q = PlotId::new(i as u32);
+        if plot["saved_owner"].as_u64().is_some_and(|o| o != 0) {
+            if s.board().owner(q).is_none() {
+                w.claim_plot_for_city(blocker, q);
+            }
+        } else if plot["saved_owner"].is_null()
+            && let Some(key) = plot["r"].as_str()
+        {
+            let res = r
+                .resources
+                .iter()
+                .find(|v| v.key.eq_ignore_ascii_case(&key[9..]))
+                .unwrap();
+            w.set_resource(q, res.kind);
+        }
+    }
+    let rows = d["cities"].as_array().unwrap();
+    for row in rows {
+        let center = num(&row["plot"]);
+        let (id, c) = s.city_at_plot(PlotId::new(center)).unwrap();
+        let meter = &row["border"];
+        assert_eq!(c.plots_acquired, meter["acquired"], "{center}");
+        assert_eq!(
+            modifiers::sum_i32(
+                r,
+                s,
+                TargetKind::City,
+                Channel::BorderGrowthPercent,
+                &EvalContext::for_city(c.owner, id)
+            ),
+            meter["bonus"]
+        );
+        let preview = meter["preview"].as_u64().map(|q| PlotId::new(q as u32));
+        let choices = economy::borders::candidates(r, w.state(), id);
+        assert!(
+            preview.map_or(choices.is_empty(), |q| choices.contains(&q)),
+            "{center}: {preview:?} vs {choices:?}"
+        );
+        let stored = num(&meter["ticks"]) * 25;
+        w.edit_city(id, |city| {
+            city.culture_stored = (stored / 64) as i32;
+            city.culture_fraction = (stored % 64) as u8;
+            city.culture_border_count = num(&meter["levels"]) as u16;
+            city.next_culture_plot = preview;
+            city.queue.clear();
+        });
+    }
+    // Hypothetical next activation. Two cities will both fill their
+    // meters. The earlier city takes their shared cached volcano.
+    let shared = PlotId::new(2407);
+    let rt = SimRuntime::rebuild(w.state());
+    let mut claimed = Vec::new();
+    for center in [2741, 2578] {
+        let (id, city) = w.state().city_at_plot(PlotId::new(center)).unwrap();
+        assert_eq!(city.next_culture_plot, Some(shared));
+        assert_eq!(economy::border_turns(r, w.state(), id), Some(1));
+        let levels = city.culture_border_count;
+        let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
+        let calls = w.state().rng().gameplay.call_count();
+        economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+        assert_eq!(
+            w.state().rng().gameplay.call_count() - calls,
+            if center == 2741 { 1 } else { 2 }
+        );
+        let updated = w.state().cities().get(id).unwrap();
+        assert_eq!(updated.culture_border_count, levels + 1);
+        claimed.push(*updated.territory.last().unwrap());
+    }
+    assert_eq!(claimed[0], shared);
+    assert_ne!(claimed[1], shared);
 }

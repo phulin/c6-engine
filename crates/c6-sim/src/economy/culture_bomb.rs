@@ -72,8 +72,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             continue;
         }
         let Some(previous) = b.owner(p) else {
-            crate::climate::coast::claim(r, w, city, p);
-            crate::world::activate_annexed_plot(r, w, p);
+            super::borders::annex(r, w, city, p);
             continue;
         };
         if !capture {
@@ -102,10 +101,12 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
         } else if improvement.is_some() {
             w.set_improvement(p, ImprovementKind::NONE);
         }
-        crate::climate::coast::claim(r, w, city, p);
-        crate::world::activate_annexed_plot(r, w, p);
+        super::borders::annex(r, w, city, p);
         if let Some(site) = improvement {
             site.restore(r, w, false);
+            if w.state().board().improvement(p).is_some() {
+                super::reassign_citizens(r, w, city);
+            }
         }
         // XP2 checks the founder flag, but exports the current majority,
         // which can be foreign or unaffiliated.
@@ -143,7 +144,5 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
         }
         history.tiles_culture_bombed += 1;
         w.set_diplomatic_history(owner, previous, history);
-        super::reassign_citizens(r, w, loser);
     }
-    super::reassign_citizens(r, w, city);
 }

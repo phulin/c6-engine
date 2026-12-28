@@ -5,6 +5,24 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
+/// Private city reports in plot processing order. Worker counts include
+/// locks. An owned improvement receives a separate start/stop signal at zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CityPlotChange {
+    Acquired,
+    Released,
+    Workers(u8),
+    ImprovementWorked(bool),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityPlotReport {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub plot: PlotId,
+    pub change: CityPlotChange,
+}
+
 /// Component receiving XP2's goody notification. A raid can trigger it
 /// from another plot, and annexation has no activating unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,6 +343,7 @@ pub enum Delta {
         player: PlayerId,
         plot: PlotId,
     },
+    CityPlot(CityPlotReport),
     VillageReward(VillageReward),
     VillageClaimed {
         player: PlayerId,
@@ -334,7 +353,7 @@ pub enum Delta {
     QuestsChanged,
 }
 
-/// Batch-level gates for sight, luxury distribution and site reward reporting.
+/// Batch-level gates for sight, luxury distribution and command reports.
 /// Spatial and arrival consumers advance directly through the delta stream.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DirtyMask(u32);
@@ -343,6 +362,7 @@ impl DirtyMask {
     pub const EMPTY: Self = Self(0);
     pub const VISIBILITY: u32 = 1 << 1;
     pub const AMENITIES: u32 = 1 << 3;
+    pub const CITY_PLOT: u32 = 1 << 6;
     pub const SITE_REWARD: u32 = 1 << 5;
 
     #[inline]
@@ -392,6 +412,7 @@ impl DeltaLog {
             | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
+            Delta::CityPlot(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageReward(_)
@@ -584,7 +605,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dirty_mask_gates_only_visibility_amenities_and_site_rewards() {
+    fn dirty_mask_gates_visibility_amenities_and_reports() {
         let mut log = DeltaLog::new();
         let player = PlayerId::new(0);
         let plot = PlotId::new(2);
@@ -608,6 +629,14 @@ mod tests {
         assert!(log.dirty().has(DirtyMask::SITE_REWARD));
         log.clear();
         assert_eq!(log.dirty(), DirtyMask::EMPTY);
+        log.push(Delta::CityPlot(CityPlotReport {
+            player,
+            city: CityId::new(0),
+            plot,
+            change: CityPlotChange::Acquired,
+        }));
+        assert_eq!(log.dirty(), DirtyMask(DirtyMask::CITY_PLOT));
+        log.clear();
         log.push(Delta::FullRebuild);
         assert_eq!(
             log.dirty(),

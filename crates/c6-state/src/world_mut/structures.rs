@@ -6,6 +6,23 @@ use c6_core::{
 use c6_rules::CompiledRules;
 
 impl WorldMut<'_> {
+    pub fn report_city_plot(
+        &mut self,
+        city: CityId,
+        plot: PlotId,
+        change: crate::delta::CityPlotChange,
+    ) {
+        if let Some(c) = self.state.cities.get(city) {
+            self.deltas
+                .push(Delta::CityPlot(crate::delta::CityPlotReport {
+                    player: c.owner,
+                    city,
+                    plot,
+                    change,
+                }));
+        }
+    }
+
     /// Rules::Cities::MarkAdjacentCitiesNavigable applies to existing
     /// cities of any owner. Repair only restores the canal's own domain.
     pub fn mark_adjacent_cities_navigable(&mut self, canal: PlotId) {
