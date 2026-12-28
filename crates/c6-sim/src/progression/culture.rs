@@ -390,15 +390,20 @@ fn citizens(p: &Player) -> i64 {
 /// ComputeTouristsFrom prorates oversubscribed demand, flooring each share.
 fn allocated(s: &GameState, source: &Player, actor: PlayerId, desired: i64) -> i32 {
     let supply = citizens(source);
-    if desired == 0 || supply == 0 {
+    if desired == 0 {
         return 0;
     }
-    // Include the new demand in the denominator before committing the flow.
-    let total = desired
-        + rivals(s, source.id)
-            .filter(|p| p.id != actor)
-            .map(|p| demand(s, p, source.id))
-            .sum::<i64>();
+    // A concert can reach an unmet major. GetTheoreticalTouristsFrom
+    // counts only destinations known to the source, even on this credit.
+    let total = rivals(s, source.id)
+        .map(|p| {
+            if p.id == actor {
+                desired
+            } else {
+                demand(s, p, source.id)
+            }
+        })
+        .sum::<i64>();
     if supply < total {
         (desired * supply / total) as i32
     } else {
@@ -511,9 +516,12 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
             .get(actor)
             .is_some_and(|p| !p.tourism.locations.is_empty())
     {
+        // DistributeTourists includes all living majors. GetTouristsTo
+        // separately filters by contact for dominance and victory.
+        let at_locations = visitor_count(s, actor, false) as i32;
         let mut p = world.player_mut(actor).unwrap();
         let progress = p.tourism_mut();
-        locations::distribute(&mut progress.locations, visitors as i32);
+        locations::distribute(&mut progress.locations, at_locations);
         progress.dominant_over = mask;
     }
 }
@@ -558,14 +566,26 @@ pub fn domestic_tourists(state: &GameState, player: PlayerId) -> i64 {
 }
 
 pub fn visiting_tourists(state: &GameState, player: PlayerId) -> i64 {
+    visitor_count(state, player, true)
+}
+
+fn visitor_count(state: &GameState, player: PlayerId, known_only: bool) -> i64 {
     let Some(p) = state.players().get(player) else {
         return 0;
     };
     if p.tourism.from.is_empty() {
         return 0;
     }
-    rivals(state, player)
-        .filter_map(|r| p.tourism.from.get(r.id.index()))
+    state
+        .players()
+        .iter()
+        .filter(|(id, other)| {
+            *id != player
+                && other.alive
+                && other.kind == PlayerKind::Major
+                && (!known_only || state.diplomacy().has_met(player, *id))
+        })
+        .filter_map(|(id, _)| p.tourism.from.get(id.index()))
         .map(|t| i64::from(t.visitors))
         .sum()
 }

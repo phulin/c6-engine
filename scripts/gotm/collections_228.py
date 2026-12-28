@@ -284,13 +284,64 @@ def attach(save, core, pair):
     require(len(occupied) == 73, "unexpected collection size")
     r = save.Reader(core, 3795487)
     locations = {}
+    counts = pair["location_visitors"] = {}
     for _ in range(r.count(97)):
         plot, lifetime, visitors = r.read("iii")
         require(plot not in locations and 0 <= visitors <= 1, "bad location")
         locations[plot] = lifetime
-        r.read("ii" * visitors)
+        source, count = r.read("ii") if visitors else (-1, 0)
+        require(source == -1 and count >= visitors, "bad visitor count")
+        counts[plot] = count
     require(len(locations) == 97, "unexpected location count")
     pair["tourism_lifetime"] = locations
+    majors = pair["major_culture"] = []
+    for owner, offset in enumerate((3794591, 6463790, 8371135, 10391479,
+                                    11765848, 14348156, 16421988, 18746670)):
+        r = save.Reader(core, offset)
+        require(r.count() == 64, "bad tourism vector")
+        tourism = r.read("i" * 64)
+        require(r.count() == 64, "bad dominance vector")
+        dominant = r.read("B" * 64)
+        require(r.count() == 64, "bad dominance timers")
+        r.read("i" * 64)
+        r.read("i" * 6)
+        lifetime, domestic, last_domestic, last_visitors = r.read("iiii")
+        require(r.count() == 64, "bad visitor vector")
+        visitors = r.read("i" * 64)
+        require(not any(tourism[8:] + visitors[8:]) and
+                not tourism[owner] and not visitors[owner], "bad major indices")
+        majors.append(dict(tourism_q8=tourism[:8], lifetime_q8=lifetime,
+                           domestic=domestic, last_domestic=last_domestic,
+                           last_visitors=last_visitors, visitors=visitors[:8],
+                           dominant=dominant[:8]))
+
+    district = save.Reader(core, 11746540)
+    version, _, x, y, city, kind = district.read("iiiiiI")
+    require((version, city, kind) == (15, 655367, code("DISTRICT_THEATER"))
+            and core[11746584] == 1, "bad theater")
+    building, site = save.Reader(core, 11597076).read("Ih")
+    flag, damaged = save.Reader(core, 11597894).read("IB")
+    require(building == flag == code("BUILDING_AMPHITHEATER") and not damaged
+            and site == y * pair["end"]["width"] + x, "bad concert venue")
+    pair["concert_venue"] = site
+
+    # Unit version 28. The two offsets identify the unit type and the
+    # RockBand component after the variable length name and promotion data.
+    bands = pair["bands"] = []
+    for unit, level_offset in ((3824319, 3552), (3835851, 3566), (3847409, 3617),
+                               (3899552, 3624), (3916994, 3591), (4015371, 3613),
+                               (4033134, 3609)):
+        r = save.Reader(core, unit - 8)
+        version, uid, kind = r.read("iiI")
+        require(version == 28 and kind == code("UNIT_ROCK_BAND"), "bad band")
+        r = save.Reader(core, unit + level_offset)
+        level, sales = r.read("ii")
+        r.read("i" * 9)
+        require(r.count() == 6, "bad band yields")
+        r.read("Ii" * 6)
+        played = r.read("i" * r.count(8))
+        require(r.count() == 36 and len(set(played)) == len(played), "bad band history")
+        bands.append(dict(uid=uid, level=level, sales=sales, played=played))
 
 
 if __name__ == "__main__":

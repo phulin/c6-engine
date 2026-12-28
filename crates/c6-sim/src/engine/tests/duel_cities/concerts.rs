@@ -549,3 +549,36 @@ fn extra_bank_slots_are_not_in_the_native_relic_building_collection() {
     );
     assert!(relic_slot(r, w.state(), CHINA, c.plot).is_none());
 }
+
+#[test]
+fn concert_checks_actual_building_sites_for_eligibility_and_value() {
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let plot = tourism::theater(&mut s.world_mut(&mut log), host);
+    let unit = concert_at(&mut s, plot);
+    let mut w = s.world_mut(&mut log);
+    w.set_open_borders(CHINA, ROME, true);
+    let mut sim = ready(s);
+    replay(&mut sim, name(unit));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    let value = |s: &GameState| prepare(r, s, ROME, unit).map(|v| v.base_tourism);
+    assert_eq!(value(w.state()), Some(250));
+    let broadcast = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "broadcast_center")
+        .unwrap()
+        .kind;
+    economy::create_building(r, &mut w, host, broadcast);
+    w.pillage_building(host, broadcast);
+    assert_eq!(value(w.state()), Some(1000));
+    w.edit_city(host, |c| {
+        c.building_plots.retain(|&(k, _)| k != ids.amphitheater)
+    });
+    assert_eq!(value(w.state()), None);
+    w.add_city_building(host, broadcast);
+    assert_eq!(value(w.state()), Some(750));
+}

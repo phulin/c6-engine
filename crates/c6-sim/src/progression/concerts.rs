@@ -162,21 +162,18 @@ fn venue(
     let mut base = 0;
     let mut valid = false;
     let mut venues = [None; 5];
-    if let Some(d) = district.filter(|d| d.completed) {
-        let def = r.district(d.kind);
-        venues[0] = def.venue;
-        for i in c.buildings.iter_ones() {
-            let building = &r.buildings[i];
-            // A placed but unfinished building has no building bit. A
-            // pillaged one still contributes if another venue qualifies.
-            if c.building_plot(building.kind).map_or_else(
-                || building.district == d.kind || Some(building.district) == def.replaces,
-                |site| site == plot,
-            ) {
-                base += building.concert_tourism;
-                valid |= building.concert_tourism > 0 && !c.pillaged_buildings.contains(i);
-            }
+    // Both venue validation and valuation query GetBuildingsAtLocation.
+    // An unplaced building cannot pay on a matching district. A damaged
+    // one still adds value if a different building qualifies the venue.
+    for &(kind, site) in &c.building_plots {
+        if site == plot && c.has_building(kind) {
+            let value = r.building(kind).concert_tourism;
+            base += value;
+            valid |= value > 0 && !c.pillaged_buildings.contains(kind.index());
         }
+    }
+    if let Some(d) = district.filter(|d| d.completed) {
+        venues[0] = r.district(d.kind).venue;
     }
     if s.completed_wonder_at(plot).is_some() && district.is_none_or(|d| !d.pillaged) {
         venues[1] = Some(Venue::Wonder);

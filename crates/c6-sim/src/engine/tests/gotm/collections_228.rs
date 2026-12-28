@@ -246,3 +246,104 @@ fn tange_adjacency_alone_does_not_create_a_tourist_location() {
 
 #[path = "government_228.rs"]
 mod government_228;
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_tourists_and_concert_history() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    // No cities during the recomputation, so there is no new tourism.
+    let mut state = load_map(&d, "end", Leader::BullMoose);
+    let (r, ids) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(203);
+    let rows = d["major_culture"].as_array().unwrap();
+    assert_eq!(w.state().starting_majors(), 8);
+    for (i, row) in rows.iter().enumerate() {
+        let actor = PlayerId::new(i as _);
+        for j in 0..i {
+            w.set_met(actor, PlayerId::new(j as _));
+        }
+        let mut p = w.player_mut(actor).unwrap();
+        p.set_lifetime_culture_precise(i64::from(num(&row["lifetime_q8"])) * 25);
+        p.tourism_mut().from.resize(8, Default::default());
+        for j in 0..8 {
+            let ticks = num(&row["tourism_q8"][j]);
+            p.cumulative_tourism_mut()[j] = i64::from(ticks / 256);
+            p.tourism_mut().from[j].fraction_q8 = ticks as u8;
+        }
+    }
+    for i in 0..8 {
+        culture::settle_tourism(r, &mut w, PlayerId::new(i));
+    }
+    let s = w.state();
+    for (i, row) in rows.iter().enumerate() {
+        let actor = PlayerId::new(i as _);
+        let p = s.players().get(actor).unwrap();
+        for j in 0..8 {
+            assert_eq!(p.tourism.from[j].visitors as u32, num(&row["visitors"][j]));
+        }
+        assert_eq!(
+            culture::domestic_tourists(s, actor),
+            i64::from(num(&row["domestic"]))
+        );
+    }
+    let actor = PlayerId::new(0);
+    assert_eq!(culture::visiting_tourists(s, actor), 197);
+    assert_eq!(culture::domestic_tourists(s, PlayerId::new(7)), 189);
+    assert_eq!(culture::evaluate_culture_victory(s).unwrap().winner, actor);
+
+    // Restore the Amphitheater at the first shared venue. Supply open
+    // borders and fresh movement to isolate the per-band exclusion.
+    let owner = PlayerId::new(4);
+    let host = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(1247),
+        String::new(),
+    );
+    let plot = PlotId::new(num(&d["concert_venue"]));
+    w.transfer_territory(host, plot);
+    let center = w.state().cities().get(host).unwrap().districts[0];
+    let mut theater = *w.state().districts().get(center).unwrap();
+    theater.kind = ids.theater_square;
+    theater.plot = plot;
+    w.insert_district(theater);
+    crate::economy::create_building(r, &mut w, host, ids.amphitheater);
+    w.set_open_borders(owner, actor, true);
+    let kind = r
+        .units
+        .iter()
+        .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
+        .unwrap()
+        .kind;
+    let unit = spawn_unit(r, &mut w, actor, kind, plot, None);
+    let mut played = 0;
+    let mut repeats = 0;
+    for row in d["bands"].as_array().unwrap() {
+        let history: Vec<_> = row["played"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| PlotId::new(num(p)))
+            .collect();
+        played += history.len();
+        let repeat = history.contains(&plot);
+        repeats += usize::from(repeat);
+        let mut p = w.player_mut(actor).unwrap();
+        p.tourism_mut().bands = vec![c6_state::works::Band {
+            unit,
+            name: String::from("Test"),
+            level: num(&row["level"]) as i32,
+            sales: num(&row["sales"]) as i32,
+            played: history,
+        }];
+        let plan = crate::progression::concerts::prepare(r, w.state(), actor, unit);
+        assert_eq!(plan.map(|v| v.base_tourism), (!repeat).then_some(250));
+    }
+    assert_eq!((played, repeats), (22, 3));
+}

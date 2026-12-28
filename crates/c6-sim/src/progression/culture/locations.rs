@@ -284,3 +284,77 @@ fn a_large_ledger_repartitions_tied_places_on_each_distribution() {
     assert_eq!((rows[0].plot, rows[0].visitors), (PlotId::new(0), 1));
     assert!(rows[1..].iter().all(|row| row.visitors == 0));
 }
+
+#[test]
+fn concert_spillover_from_an_unmet_major_counts_only_at_attractions() {
+    let mut s = crate::Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[c6_rules::Leader::Trajan, c6_rules::Leader::QinShiHuang],
+    )
+    .snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let source = PlayerId::new(1);
+    assert!(!w.state().diplomacy().has_met(actor, source));
+    w.player_mut(source).unwrap().set_lifetime_culture(10_000);
+    w.player_mut(actor)
+        .unwrap()
+        .tourism_mut()
+        .locations
+        .push(TourismLocation {
+            plot: PlotId::new(0),
+            lifetime: 100,
+            visitors: 0,
+        });
+    let visits = |s: &GameState| s.players().get(actor).unwrap().tourism.locations[0].visitors;
+    // A 50% Goes to 11 share of 1600. The source does not include
+    // the unknown destination in its denominator until contact.
+    credit(&mut w, actor, source, 800 * 256);
+    assert_eq!(visits(w.state()), 0);
+    let r = c6_rules::stock_rules().0;
+    settle_tourism(r, &mut w, actor);
+    assert_eq!(visits(w.state()), 2);
+    assert_eq!(visiting_tourists(w.state(), actor), 0);
+    w.set_met(actor, source);
+    settle_tourism(r, &mut w, actor);
+    assert_eq!(visits(w.state()), 1);
+    assert_eq!(visiting_tourists(w.state(), actor), 1);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_attraction_visitors() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: serde_json::Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let mut rows: Vec<_> = d["tourism_lifetime"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(plot, value)| TourismLocation {
+            plot: PlotId::new(plot.parse().unwrap()),
+            lifetime: value.as_i64().unwrap() as i32,
+            visitors: 0,
+        })
+        .collect();
+    let last = d["major_culture"][0]["last_visitors"].as_i64().unwrap() as i32;
+    assert_eq!(last, 190);
+    distribute(&mut rows, last);
+    // The save only preserves the resulting order, so compare tied
+    // locations as a group at the allocation cutoff.
+    let mut actual: Vec<_> = rows.iter().map(|v| (v.lifetime, v.visitors)).collect();
+    let mut observed: Vec<_> = rows
+        .iter()
+        .map(|v| {
+            (
+                v.lifetime,
+                d["location_visitors"][v.plot.raw().to_string()]
+                    .as_i64()
+                    .unwrap() as i32,
+            )
+        })
+        .collect();
+    actual.sort_unstable();
+    observed.sort_unstable();
+    assert_eq!(actual, observed);
+}
