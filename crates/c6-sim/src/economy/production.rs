@@ -332,7 +332,7 @@ pub(super) enum CityTurn {
     Forecast { funded: Option<ProductionItem> },
 }
 
-pub(super) enum Credit {
+pub(super) enum Credit<'a> {
     Yield(i32),
     /// GrantProductionInCity supplies whole production without overflow.
     Grant(i32),
@@ -341,6 +341,7 @@ pub(super) enum Credit {
         turn: CityTurn,
         production_q8: i64,
         overflow_cap_q8: i64,
+        receipt: &'a mut Option<crate::GameEvent>,
     },
     /// DistrictProduction uses a fixed-point fraction of the locked cost
     /// and explicitly limits new overflow to zero.
@@ -356,7 +357,7 @@ pub(super) fn invest(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
     id: CityId,
-    gain: Credit,
+    gain: Credit<'_>,
 ) -> Option<ProductionItem> {
     use super::successors::{Progress, update_front};
     let replacement = match update_front(rules, w, id) {
@@ -455,6 +456,20 @@ pub(super) fn invest(
                 } if target == item
             )
     };
+    if let Credit::Turn {
+        turn: CityTurn::Live,
+        receipt,
+        ..
+    } = gain
+    {
+        *receipt = Some(crate::GameEvent::ProductionCredited {
+            city: id,
+            item,
+            added: credit,
+            progress: progress + credit,
+            cost_hundredths: cost,
+        });
+    }
     if (progress == 0 || replacement.is_some())
         && (progress + credit > 0 || matches!(item, ProductionItem::Project(_)))
     {

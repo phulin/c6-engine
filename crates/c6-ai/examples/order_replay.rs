@@ -29,6 +29,8 @@ fn duel() -> Simulator {
 }
 #[path = "order_replay/audit.rs"]
 mod audit;
+#[path = "order_replay/builds.rs"]
+mod builds;
 #[path = "order_replay/camps.rs"]
 mod camps;
 #[path = "order_replay/capture.rs"]
@@ -49,6 +51,7 @@ fn frame(sim: &Simulator) {
     research_frame(sim, "start");
     if id == PlayerId::new(0) {
         camps::report(sim);
+        builds::round(sim);
     }
 }
 
@@ -365,6 +368,7 @@ impl Report {
                 .execute(actor, cmd)
                 .map_err(|e| format!("rejected {e:?}, obligations {:?}", sim.obligations(actor)))?;
             exchange.after(&result.events);
+            builds::credits(&sim, &result.events);
             self.major += 1;
             if let Some(unit) = moved {
                 let pos = sim.state().units().get(unit).map(|u| xy(&sim, u.plot));
@@ -409,6 +413,7 @@ impl Report {
                     .execute_decision(actor, d)
                     .map_err(|e| format!("NPC rejected {e:?}"))?;
                 exchange.after(&result.events);
+                builds::credits(&sim, &result.events);
                 self.npc += 1;
             }
             let boundary = c.boundaries[o.half];

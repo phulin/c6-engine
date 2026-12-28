@@ -322,6 +322,41 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
 }
 
 #[test]
+fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
+    let (_, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let item = ProductionItem::Building(ids.monument);
+    let mut log = DeltaLog::new();
+    s.world_mut(&mut log).edit_city(city, |c| {
+        c.queue.push(ProductionOrder {
+            item,
+            cost: 6000,
+            progress: 5900,
+            fraction: 0,
+        });
+        c.production_overflow = 200;
+    });
+    let mut sim = Simulator::from_snapshot(s);
+    let mut events = vec![];
+    sim.finish_activation(ROME, &mut events);
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(c.has_building(ids.monument));
+    // The previous overflow is credited but cannot overflow a second time.
+    let added = (i64::from(c.production_overflow) + 300) * 64 + i64::from(c.overflow_fraction);
+    let receipt = crate::GameEvent::ProductionCredited {
+        city,
+        item,
+        added,
+        progress: 5900 * 64 + added,
+        cost_hundredths: 6000,
+    };
+    let done = crate::GameEvent::ProductionCompleted { city, item };
+    let positions = [receipt, done].map(|event| events.iter().position(|e| *e == event).unwrap());
+    assert!(positions[0] < positions[1]);
+}
+
+#[test]
 fn activation_refreshes_luxuries_before_production_and_growth() {
     let (r, ids) = stock_rules();
     let mut s = duel();

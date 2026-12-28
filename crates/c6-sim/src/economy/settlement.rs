@@ -115,6 +115,7 @@ pub(crate) fn finish_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
 }
 
 pub(crate) struct CityStep {
+    pub receipt: Option<crate::GameEvent>,
     pub completed: Option<ProductionItem>,
     pub food_change_q8: i64,
     pub output: super::OpeningYields,
@@ -145,6 +146,7 @@ fn production_and_growth(
                 .saturating_add(std::mem::take(&mut c.production_salvage));
         });
     }
+    let mut receipt = None;
     let completed_item = apply_production(
         rules,
         world,
@@ -152,6 +154,7 @@ fn production_and_growth(
         city_id,
         Credit::Turn {
             turn,
+            receipt: &mut receipt,
             production_q8: opening.production_q8,
             overflow_cap_q8: opening.overflow_cap_q8,
         },
@@ -193,6 +196,7 @@ fn production_and_growth(
         growth
     };
     Some(CityStep {
+        receipt,
         completed: completed_item,
         food_change_q8,
         output,
@@ -451,7 +455,7 @@ pub(super) fn apply_production(
     world: &mut WorldMut<'_>,
     runtime: &SimRuntime,
     city_id: CityId,
-    gain: Credit,
+    gain: Credit<'_>,
 ) -> Option<ProductionItem> {
     // AddProgress checks the building before *every* credit, including
     // unit commands and instant production. If it pops the order, the next

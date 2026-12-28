@@ -131,3 +131,23 @@ python3 scripts/native/civvis_upgrade.py
 
 These check paid production across queue edits, opening Settler and Warrior
 sight, Chiefdom policy changes and unit upgrades. They launch no original game.
+
+## Compare city production
+
+Use the final capture's userdata logs and any earlier snapshots in ascending
+order. For example, for the two-capital opening run
+
+```sh
+c=../c6-replay-found/artifacts
+C6_AUDIT_BUILDS=1 cargo run -q -p c6-ai --example order_replay -- "$c/capitals-a/runtime.json" > replay.log
+python3 -B scripts/native/build_replay.py replay.log "$c"/capitals-t{8,9,12,16,17} "$c"/capitals-a
+```
+
+For the scout replay, use the same capture list as `order_audit.py --rounds`
+above and generate the log with `policies-a/runtime.json`. The final
+City_BuildQueue.csv checks ordered credits, costs, completion and overflow
+at the log's one-decimal precision. Each snapshot checks the queue, all unit
+and building progress including suspended work, overflow at full Q8
+precision and commissioned buildings. Earlier orders must match the final
+prefix. This supports the opening Duel with at most one city per seat and
+one queued unit or building per city.

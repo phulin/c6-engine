@@ -783,8 +783,7 @@ impl Simulator {
             self.publish_claim(events);
             let mut world = self.state.world_mut(&mut self.deltas);
             progression::activate_era(&self.rules, &mut world, actor);
-            // Forced rebases and improvement captures follow the player's
-            // era activation and precede the individual cities' turns.
+            // Rebase and capture improvements after era changes, before cities.
             crate::combat::air::opening(&self.rules, &mut world, actor);
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
 
@@ -806,11 +805,11 @@ impl Simulator {
                     continue;
                 };
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
+                events.extend(step.receipt.take());
                 if let Some(item) = step.completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                     self.publish_unit_arrivals();
-                    // Arrival and discovery rewards can change amenities
-                    // or unlock new plot yields before loyalty is evaluated.
+                    // Arrivals can change amenities and plot yields before loyalty.
                     step.output = economy::opening_yields(
                         &mut modifiers::YieldBatch::new(&self.rules, &self.state),
                         cid,

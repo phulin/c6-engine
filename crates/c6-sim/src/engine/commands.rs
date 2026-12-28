@@ -447,6 +447,16 @@ pub enum GameEvent {
         player: PlayerId,
         event: c6_state::governors::GovernorEvent,
     },
+    /// Activation credit including carried production and item multipliers.
+    /// Both amounts are in 1/6400 production. Progress includes this
+    /// credit before a completion clears the account and caps overflow.
+    ProductionCredited {
+        city: CityId,
+        item: ProductionItem,
+        added: i64,
+        progress: i64,
+        cost_hundredths: i32,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
