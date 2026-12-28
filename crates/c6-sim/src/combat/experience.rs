@@ -227,11 +227,10 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
             .adjust(strength * modifiers::unit_bonus(r, s, victor, channel) / 100)
     };
     let faith = reward(Channel::KillFaithPercent);
-    let gold = if r.unit(victim.kind).domain == c6_rules::Domain::Sea {
-        reward(Channel::NavalKillGoldPercent)
-    } else {
-        0
-    };
+    let mut gold = reward(Channel::KillGoldPercent);
+    if r.unit(victim.kind).domain == c6_rules::Domain::Sea {
+        gold += reward(Channel::NavalKillGoldPercent);
+    }
     let points = modifiers::unit_bonus(r, s, victor, Channel::GeneralPointsOnKill);
     if heal > 0 && victor.hp > 0 {
         w.edit_unit(winner, |u| {

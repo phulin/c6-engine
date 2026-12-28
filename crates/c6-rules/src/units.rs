@@ -319,6 +319,13 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
             });
         }
+        if unit.key=="mali_mandekalu_cavalry" {
+            let channel = crate::Channel::KillGoldPercent;
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel,
+                predicate:crate::Predicate::Always,op:channel.scalar(100),
+            });
+        }
         if unit.key=="english_redcoat" {
             unit.flags.free_disembark=true;
             unit.modifiers.push(crate::ModifierDef {

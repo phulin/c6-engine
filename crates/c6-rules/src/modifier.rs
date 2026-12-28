@@ -254,6 +254,7 @@ pub enum Channel {
     LoyaltyGrowthPercent,
     ClearTerrainStartMovement,
     DistrictPlacementGoldPerAppeal,
+    KillGoldPercent,
 }
 }
 
@@ -336,6 +337,7 @@ impl Channel {
             | ProjectChargePercent
             | DistrictChargePercent
             | WonderChargePercent
+            | KillGoldPercent
             | KillFaithPercent
             | WoundPenaltyDiscount
             | InfluencePercent

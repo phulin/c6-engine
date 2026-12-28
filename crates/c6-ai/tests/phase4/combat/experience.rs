@@ -331,3 +331,5 @@ fn post_combat_grants_truncate_formation_strength_before_speed_scaling() {
         );
     }
 }
+
+mod mandekalu;
