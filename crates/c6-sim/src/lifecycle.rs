@@ -152,7 +152,7 @@ pub(crate) fn create_city(
         first_city_at_founding,
         name,
         plot,
-        population,
+        population: 0,
         food_stored: 0,
         food_fraction: 0,
         growth_notices: Default::default(),
@@ -224,6 +224,9 @@ pub(crate) fn create_city(
     }
     if world.state().board().improvement(plot).is_some() {
         world.set_improvement(plot, c6_core::ImprovementKind::NONE);
+        // SetDistrictType destroys the old extractor before completing
+        // its replacement, even if the resulting supply is identical.
+        economy::site_supply_changed(rules, world, plot);
     }
     crate::combat::air::annexed(rules, world, plot);
 
@@ -250,6 +253,11 @@ pub(crate) fn create_city(
         outer_max_hp: 0,
     });
 
+    // Placement::Set completes the City Center before ChangePopulation.
+    // OnDistrictConstructed can connect even a bonus resource and rank
+    // this city for luxury allocation while demand is still zero.
+    economy::site_supply_changed(rules, world, plot);
+    world.edit_city(city_id, |c| c.population = population);
     crate::progression::archaeology::district_completed(rules, world, actor, plot);
     crate::progression::boosts::population(rules, world, city_id);
     world.report_city_population(city_id);
