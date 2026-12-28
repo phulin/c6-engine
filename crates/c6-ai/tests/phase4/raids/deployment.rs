@@ -208,11 +208,12 @@ fn distant_scout_prefers_the_lower_plot_index_at_equal_hex_distance() {
             to: plot(10)
         })
     );
-    let json = serde_json::to_value(ai.state()).unwrap();
-    assert_eq!(
-        json["seats"][C.index()]["routes"][0]["goal"],
-        serde_json::to_value(plot(5)).unwrap()
-    );
+    // Regional goals remain private. Check the whole reachable prefix of
+    // the westbound route, including the end of the first movement budget.
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut q = view.spatial_queries();
+    assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(8)));
+    assert!(q.take_path_to(scout, plot(4)).is_none());
 }
 
 #[test]

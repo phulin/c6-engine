@@ -136,15 +136,14 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
     assert_eq!(announced, Some(61));
-    // Qin clears a camp before earning Bronze Working.
+    // Qin clears a camp but does not reach three barbarian kills before the transition.
     assert_eq!(
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (18, B, "military_tradition".to_owned()),
-            (32, B, "bronze_working".to_owned()),
-            (36, B, "early_empire".to_owned()),
-            (52, B, "mercenaries".to_owned()),
+            (22, B, "military_tradition".to_owned()),
+            (35, B, "early_empire".to_owned()),
+            (43, B, "mercenaries".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");

@@ -635,9 +635,12 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
         matches!(first,Command::Movement(MovementOrder::MoveUnit{unit,..}) if unit==scout),
         "{first:?}"
     );
-    let json = serde_json::to_value(ai.state()).unwrap();
-    let plots = &json["seats"][C.index()]["routes"][0]["plots"];
-    assert!(plots.as_array().unwrap().len() > 6);
+    // Only discovered stops for the current turn are published. The
+    // next activation must independently choose the same exploration line.
+    let mut q = view.spatial_queries();
+    let next = q.barbarian_scout_regional_stop(scout).unwrap();
+    assert_eq!(next, plot(7));
+    assert!(q.take_path_to(scout, plot(18)).is_none());
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
     );
@@ -646,7 +649,6 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.set_turn(2);
-    let next = serde_json::from_value(plots[3].clone()).unwrap();
     w.move_unit(scout, next);
     let mut rt = SimRuntime::rebuild(w.state());
     c6_sim::visibility::refresh_all(r, &mut w, &mut rt);
@@ -656,7 +658,7 @@ fn scouting_route_survives_a_checkpoint_and_new_activation() {
     let second = ai.choose_command(&view, &mut rng);
     assert_eq!(second, restored.choose_command(&view, &mut copy));
     assert!(
-        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,to}) if unit==scout && serde_json::to_value(to).unwrap()==plots[4])
+        matches!(second,Command::Movement(MovementOrder::MoveUnit{unit,to}) if unit==scout && to == plot(8))
     );
 }
 
