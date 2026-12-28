@@ -1,6 +1,7 @@
 //! The award timeline and building counters are observations. Balances,
 //! activation sites, movement and the cause of each pair are inputs.
 use super::*;
+mod coal;
 use crate::progression::great_people as gp;
 use c6_core::{CityId, MovementPoints};
 use c6_rules::great_people::individuals;
@@ -324,10 +325,12 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         })
         .unwrap();
     assert_eq!(m["extra"][0][1], r.unit(kind("ironclad")).collection_index);
+    coal::industry(&pair, &mut w, city);
     w.set_turn(159);
     let first = grant_formation(r, &mut w, city, kind("ironclad"), Single).unwrap();
     w.move_unit(first, PlotId::new(3514));
     assert_eq!(count(w.state(), "ironclad"), 1);
+    coal::dispatch(&pair, &mut w, 159);
     gp::initialize(r, &mut w);
     assert_eq!(pair["awards"][4][1], 0);
     assert_eq!(pair["awards"][4][2], "yi_sun_sin");
@@ -342,6 +345,48 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
     assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
     assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
     assert_eq!(totals["UNIT_GREAT_ADMIRAL"], 4);
+
+    // The first fleet's unit type is recorded. Supply the two hulls
+    // and the issuer. Sweep the delayed slot before the next upkeep.
+    use crate::combat::formations;
+    let fleet = pair["gaul_moments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["kind"] == "MOMENT_FORMATION_FLEET_FIRST_IN_WORLD")
+        .unwrap();
+    assert_eq!(fleet["turn"], 160);
+    assert_eq!(fleet["extra"][0][1], r.unit(i.ironclad).collection_index);
+    let second = w
+        .state()
+        .units()
+        .iter()
+        .find(|(id, u)| *id != first && u.kind == i.ironclad)
+        .unwrap()
+        .0;
+    let unlock = r
+        .civics
+        .iter()
+        .find(|d| d.unlocks_formation == Some(c6_rules::MilitaryFormation::Corps))
+        .unwrap();
+    w.player_mut(A).unwrap().insert_civic(unlock.kind);
+    w.edit_unit(first, |u| u.movement = MovementPoints::ONE);
+    let merge = formations::prepare(r, w.state(), A, first, second).unwrap();
+    let before = w.state().players().get(A).unwrap().ages.era_score;
+    assert_eq!(
+        formations::begin_merge(r, &mut w, merge),
+        Default::default()
+    );
+    formations::finish_merge(&mut w, merge);
+    let owner = w.state().players().get(A).unwrap();
+    assert_eq!(fleet["score"], owner.ages.era_score - before);
+    let mut pass = owner.unit_turn_end();
+    while pass.next_instance(w.state()).is_some() {}
+    w.finish_unit_turn(pass);
+    for t in 160..=166 {
+        w.set_turn(t);
+        coal::dispatch(&pair, &mut w, t);
+    }
 
     // One possible path to both Field Cannons. Upgrades contribute to the
     // ranged peak but neither one increments the construction counter.

@@ -211,6 +211,13 @@ pub(crate) fn free_source_changed(r: &CompiledRules, w: &mut WorldMut<'_>, city:
         return;
     };
     if !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0) {
+        first_power(w, city);
+    }
+}
+
+fn first_power(w: &mut WorldMut<'_>, city: c6_core::CityId) {
+    let c = w.state().cities().get(city).unwrap();
+    if !c.ever_generated_power {
         gossip::notify(w, Gossip::Power(city), c.owner, None);
         w.edit_city(city, |c| c.ever_generated_power = true);
     }
@@ -453,36 +460,31 @@ pub(crate) fn dispatch(
         }
         super::allocate_luxuries(rules, world, actor);
     }
-    // Climate::ConsumeResource normalizes each destination's conversion
-    // separately before truncation. Reused power is never billed twice.
-    for d in &deliveries {
+    // RecalculatePower sees free sources before any fuel conversion.
+    for load in &loads {
+        if load.free > 0 {
+            first_power(world, load.city);
+        }
+    }
+    // ChangeTemporaryPower reports each recipient immediately. Preserve
+    // delivery order for tied gossip reports, including surplus recipients.
+    // Climate::ConsumeResource bills each fresh conversion separately.
+    for (index, d) in deliveries.iter().enumerate() {
         if d.units > 0 {
             consume(rules, world, actor, d.fuel, d.units, Usage::Power);
         }
-    }
-    if !deliveries.is_empty() {
-        crate::progression::ages::record_with_rules(
-            rules,
-            world,
-            actor,
-            crate::progression::ages::Moment::First(c6_state::MomentKey::ResourcePower),
-        );
+        first_power(world, d.city);
+        if index == 0 {
+            crate::progression::ages::record_with_rules(
+                rules,
+                world,
+                actor,
+                crate::progression::ages::Moment::First(c6_state::MomentKey::ResourcePower),
+            );
+        }
     }
     for load in loads {
-        let first = (load.free > 0 || load.supplied > 0)
-            && !world
-                .state()
-                .cities()
-                .get(load.city)
-                .unwrap()
-                .ever_generated_power;
-        if first {
-            gossip::notify(world, Gossip::Power(load.city), actor, None);
-        }
-        world.edit_city(load.city, |c| {
-            c.ever_generated_power |= first;
-            load.apply(c);
-        });
+        world.edit_city(load.city, |c| load.apply(c));
     }
     deliveries
 }

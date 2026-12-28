@@ -246,3 +246,48 @@ fn dispatch_scores_only_actual_consumption_once_across_all_fuels() {
 
 #[path = "dispatch/operations.rs"]
 mod operations;
+
+#[test]
+fn first_power_reports_follow_station_priority_and_surplus_before_city_order() {
+    use c6_state::intelligence::{Contact, Gossip, Source};
+    let (r, ids) = stock_rules();
+    let (sim, capital) = setup(|w, capital| {
+        let second = found(w, A, 8);
+        station(w, capital, 3, ids.coal_plant);
+        station(w, second, 7, ids.oil_plant);
+        w.set_met(B, A);
+        w.edit_intelligence(|intel| {
+            intel.record(
+                B,
+                A,
+                Contact {
+                    since: 1,
+                    level: 2,
+                    source: Some(Source::Mission),
+                    citizen: None,
+                },
+            )
+        });
+        let mut p = w.player_mut(A).unwrap();
+        p.strategic_stock_mut()[ids.coal.index()] = 1;
+        p.strategic_stock_mut()[ids.oil.index()] = 2;
+        economy::power::settle(r, w, A);
+        assert_eq!(
+            w.state().players().get(A).unwrap().power_fuel,
+            [(ids.oil, 1)]
+        );
+        economy::power::settle(r, w, A);
+    });
+    let s = sim.state();
+    let second = s.players().get(A).unwrap().cities[1];
+    let recipients: Vec<_> = s
+        .intelligence()
+        .pending
+        .iter()
+        .filter_map(|item| match item.kind {
+            Gossip::Power(city) => Some(city),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(recipients, [second, capital]);
+}
