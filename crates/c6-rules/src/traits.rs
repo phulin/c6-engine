@@ -412,7 +412,7 @@ pub(crate) fn populate(
             // adjacency, including the faith read by Kenzo Tange.
             adjacent(D::Center, PerAdjacentTerrain(T::Desert, food + faith)),
             plot(Improvement(ids.mine), Y::whole(0, -1, 4, 0, 0, 0)),
-            city(UnitProductionPercent, Always, -30),
+            city(CityUnitProductionPercent, Always, -30),
             city(NonWonderProductionPercent, Always, -30),
         ],
         C::Ottomans => vec![

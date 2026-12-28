@@ -612,6 +612,23 @@ pub(super) fn forecast_output(
     )
 }
 
+fn unit_production_percent(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &EvalContext,
+    order: Option<c6_state::ProductionItem>,
+) -> i32 {
+    // AddProductionSpecificYield rounds the city-wide unit factor back
+    // to percentage points. DoBuilds omits these for the overflow cap.
+    if order.and_then(c6_state::ProductionItem::unit).is_some() {
+        let bonus =
+            modifiers::production_bonus_q8(rules, state, Channel::CityUnitProductionPercent, ctx);
+        (bonus * 100 + 128) >> 8
+    } else {
+        0
+    }
+}
+
 fn opening_for_item(
     batch: &mut modifiers::YieldBatch<'_>,
     city_id: CityId,
@@ -735,8 +752,8 @@ pub(super) fn opening_for_workers(
             );
     }
 
-    let (envoys, kilwa) =
-        batch.envoy_yields(city, item.or_else(|| city.active_order().map(|o| o.item)));
+    let order = item.or_else(|| city.active_order().map(|o| o.item));
+    let (envoys, kilwa) = batch.envoy_yields(city, order);
     let production = y.production;
     y += envoys;
     let extra = modifiers::sum_yields(
@@ -756,10 +773,11 @@ pub(super) fn opening_for_workers(
         ticks(production) + i64::from(routes.production),
         extra.production + non_food_pct,
     );
+    let unit_pct = unit_production_percent(rules, state, &ctx, order);
     let extra = extra + kilwa;
     let production_q8 = rate(
         ticks(y.production) + i64::from(routes.production),
-        extra.production + non_food_pct,
+        extra.production + non_food_pct + unit_pct,
     );
     // XP2 divides once for the whole population. Project credits and
     // transport efficiency already carry ticks. Sum before applying rates.

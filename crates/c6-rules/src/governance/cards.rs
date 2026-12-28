@@ -522,7 +522,7 @@ pub(super) fn attach(r: &mut Ruleset) {
                 unit("rock_band"),
                 AddPercent(100),
             ),
-            m(City, UnitProductionPercent, Always, AddPercent(-100)),
+            m(City, CityUnitProductionPercent, Always, AddPercent(-100)),
             m(Unit, PeaceConcertPercent, unit("rock_band"), AddPercent(50)),
         ],
     );

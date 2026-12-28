@@ -214,9 +214,11 @@ pub fn building_output(
     // modifies both the building yield and its post-policy envoy grant.
     use crate::economy::envoys::Schedule;
     let schedule = Schedule::new(r, s, c.owner);
-    let production = Schedule::production_category(c.active_order().map(|o| o.item));
+    let order = c.active_order().map(|o| o.item);
+    let production = Schedule::production_category(order);
     y += schedule.building(r, b, production);
-    let local = local + schedule.percent(c, production);
+    let mut local = local + schedule.percent(c, production);
+    local.production += super::unit_production_percent(r, s, &ctx, order);
     let mut income = super::IncomeQ8::flat(y);
     income.modify(local, pct);
     y.food = (super::rate(super::ticks(y.food), local.food) * 100 / 256) as i32;

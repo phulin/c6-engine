@@ -41,7 +41,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
         .as_array()
         .unwrap()
         .iter()
-        .take(3)
+        .take(4)
         .map(|city| {
             pair["city_entities"]
                 .as_array()
@@ -63,21 +63,23 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
                 .map(|&id| w.state().cities().get(id).unwrap().population)
                 .collect::<Vec<_>>();
             assert_eq!(row["population"], serde_json::json!(pops), "T{turn}");
-            for (&id, entity) in cities.iter().zip(&entities) {
-                let y = economy::city_yields(r, w.state(), id);
-                let key = turn.to_string();
-                for (name, amount) in [
-                    ("Food", y.food),
-                    ("Culture", y.culture),
-                    ("Faith", y.faith),
-                    ("Science", y.science),
-                ] {
-                    assert_eq!(
-                        entity[name][&key],
-                        amount / 100,
-                        "T{turn} {} {name}",
-                        entity["plot"]
-                    );
+            for (n, (&id, entity)) in cities.iter().zip(&entities).enumerate() {
+                let values = economy::city_output_whole(r, w.state(), id);
+                let names = ["Food", "Production", "Gold", "Science", "Culture", "Faith"];
+                for (name, amount) in names.into_iter().zip(values) {
+                    let sampled = match name {
+                        "Production" => turn >= 59,
+                        "Gold" => (n == 1 && turn >= 50) || (n > 1 && turn >= 59),
+                        _ => true,
+                    };
+                    if sampled {
+                        assert_eq!(
+                            entity[name][turn.to_string()],
+                            amount,
+                            "T{turn} {} {name}",
+                            entity["plot"]
+                        );
+                    }
                 }
             }
             let income =
@@ -98,21 +100,26 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             // Internal control checks. The save has no per-turn worker log.
             let capital = cities[0];
             let c = w.state().cities().get(capital).unwrap();
-            assert_eq!(economy::city_housing(r, w.state(), capital), 6);
+            assert_eq!(
+                economy::city_housing(r, w.state(), capital),
+                if turn >= 59 { 7 } else { 6 }
+            );
             assert_eq!(
                 economy::city_yields(r, w.state(), capital).food,
                 600 + 100 * i32::from(c.population)
             );
-            assert_eq!(
-                c.food_stored,
-                match turn {
-                    3..=5 => (turn - 3) * 500,
-                    6..=11 => (turn - 6) * 400,
-                    12..=22 => (turn - 12) * 300,
-                    23..=38 => (turn - 23) * 200,
-                    _ => (turn - 39) * 200,
-                } as i32
-            );
+            if turn <= 59 {
+                assert_eq!(
+                    c.food_stored,
+                    match turn {
+                        3..=5 => (turn - 3) * 500,
+                        6..=11 => (turn - 6) * 400,
+                        12..=22 => (turn - 12) * 300,
+                        23..=38 => (turn - 23) * 200,
+                        _ => (turn - 39) * 200,
+                    } as i32
+                );
+            }
             if matches!(turn, 10 | 21 | 23) {
                 let mut worked = c.worked_plots.clone();
                 worked.sort();
@@ -127,12 +134,12 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
                 );
             }
             if turn >= 13 {
-                assert_eq!(economy::city_housing(r, w.state(), cities[1]), 5);
+                assert_eq!(
+                    economy::city_housing(r, w.state(), cities[1]),
+                    if turn >= 65 { 6 } else { 5 }
+                );
             }
             if turn >= 50 {
-                let city = cities[1];
-                let y = economy::city_output_whole(r, w.state(), city);
-                assert_eq!(entities[1]["Gold"][turn.to_string()], y[2], "T{turn}");
                 assert_eq!(
                     w.state()
                         .players()
@@ -158,12 +165,18 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             assert_eq!(w.state().cities().get(capital).unwrap().food_stored, 3000);
             ready_settler(&mut w, capital);
         }
+        if turn == 64 {
+            republic::suguba(&pair, &mut w, cities[1]);
+        }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
             let completed = economy::settle_city_activation(r, &mut w, &rt, id);
             if turn == 38 && id == cities[0] {
                 assert_eq!(completed, Some(ProductionItem::Unit(i.settler)));
             }
+        }
+        if turn >= 58 {
+            republic::orders(&pair, &mut w, turn, &cities);
         }
         if turn == 49 {
             iron_and_luxury(&pair, &mut w, cities[1], entities[1]);
@@ -224,7 +237,7 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
             crate::climate::coast::claim(r, &mut w, cities[1], sugar);
             economy::reassign_citizens(r, &mut w, cities[1]);
         }
-        if matches!(turn, 2 | 12 | 45) {
+        if matches!(turn, 2 | 12 | 45 | 66) {
             let entry = &pair["cities"][cities.len()];
             assert_eq!(entry["founded"], turn);
             let site = PlotId::new(num(&entry["plot"]));
@@ -250,6 +263,9 @@ fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
                 String::new(),
             ));
             economy::reconcile_luxury_amenities(r, &mut w);
+            if turn == 66 {
+                republic::honey(&pair, &mut w, site);
+            }
         }
     }
     (pair, s, cities)
@@ -277,8 +293,12 @@ fn gotm_226_growth() {
 }
 
 pub(super) fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId) {
-    let (r, i) = stock_rules();
-    let item = ProductionItem::Unit(i.settler);
+    order(w, city, ProductionItem::Unit(stock_rules().1.settler));
+    w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
+}
+
+fn order(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId, item: ProductionItem) {
+    let (r, _) = stock_rules();
     economy::can_produce(r, w.state(), city, item).unwrap();
     let cost = economy::city_production_cost_hundredths(
         r,
@@ -301,13 +321,10 @@ pub(super) fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityI
     w.edit_city(city, |c| {
         c.production_overflow = 0;
         c.overflow_fraction = 0;
-        c.queue[0].progress = cost - 100;
     });
 }
 
-#[test]
-fn gotm_226_settler_payment_sequence() {
-    use c6_state::Delta;
+fn synthetic_capital() -> (GameState, c6_core::CityId) {
     let (r, i) = stock_rules();
     let board = Board::new(10, 10, false, Terrain::Grassland);
     let mut base = GameState::new(1, 1, 500, board, r.wonders.len());
@@ -331,6 +348,16 @@ fn gotm_226_settler_payment_sequence() {
     let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, site, None);
     let city =
         crate::lifecycle::apply_found_city(r, i, &mut w, actor, settler, site, String::new());
+    (base, city)
+}
+
+#[test]
+fn gotm_226_settler_payment_sequence() {
+    use c6_state::Delta;
+    let (r, i) = stock_rules();
+    let (mut base, city) = synthetic_capital();
+    let mut log = DeltaLog::new();
+    let mut w = base.world_mut(&mut log);
     let item = ProductionItem::Unit(i.settler);
     assert!(economy::can_produce(r, w.state(), city, item).is_err());
     w.edit_city(city, |c| {
@@ -375,43 +402,7 @@ fn gotm_226_settler_payment_sequence() {
     }
 }
 
-#[test]
-#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
-fn gotm_226_iron_luxury_and_governor() {
-    // T59 changes capital rates. Project only food and population up
-    // to the last sample before the fourth city appears.
-    let (pair, mut s, cities) = controlled_growth(58);
-    let (r, _) = stock_rules();
-    let mut log = DeltaLog::new();
-    let mut w = s.world_mut(&mut log);
-    for turn in 59..=66 {
-        for &id in &cities {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::settle_city_activation(r, &mut w, &rt, id);
-        }
-        w.set_turn(turn);
-        let row = &pair["turns"][(turn - 1) as usize];
-        for (index, &id) in cities.iter().enumerate() {
-            let city = w.state().cities().get(id).unwrap();
-            let entity = pair["city_entities"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|e| e["uid"] == pair["cities"][index]["uid"])
-                .unwrap();
-            assert_eq!(
-                row["population"][index], city.population,
-                "T{turn} city {index}"
-            );
-            let food = economy::city_yields(r, w.state(), id).food;
-            assert_eq!(
-                entity["Food"][turn.to_string()],
-                food / 100,
-                "T{turn} city {index}"
-            );
-        }
-    }
-}
+mod republic;
 
 fn iron_and_luxury(
     pair: &Value,
@@ -419,7 +410,6 @@ fn iron_and_luxury(
     city: c6_core::CityId,
     entity: &Value,
 ) {
-    use c6_state::diplomacy::{Deal, Terms};
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     // Only the technology count survives. Supply the prerequisites.
@@ -481,19 +471,7 @@ fn iron_and_luxury(
 
     // Supply the same luxury off tile. Neither the trade nor its partner
     // is recorded. No payment or treasury history is inferred.
-    let mut terms = Terms::default();
-    terms
-        .request
-        .resources
-        .push((w.state().board().resource(sugar).unwrap(), 1));
-    w.add_deal(Deal {
-        from: actor,
-        to: PlayerId::new(1),
-        terms,
-        active: true,
-        expires: 79,
-    });
-    economy::reconcile_resource_changes(r, w);
+    republic::import(w, sugar);
     assert_eq!(economy::city_net_amenities(r, w.state(), city), 0);
     let imported = economy::city_output_whole(r, w.state(), city);
     assert_eq!(&planted[3..], &imported[3..]);

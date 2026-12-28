@@ -259,6 +259,8 @@ pub enum Channel {
     TrainedCulturePercent,
     AllDiplomaticToWildcard,
     FavorPerWildcard,
+    // Changes city output while training any unit, before queue multipliers.
+    CityUnitProductionPercent,
 }
 }
 
@@ -269,6 +271,7 @@ impl Channel {
         match self {
             YieldPercent
             | UnitProductionPercent
+            | CityUnitProductionPercent
             | BuildingProductionPercent
             | RiverCrossingBuildingProductionPercent
             | RiverCrossingDistrictProductionPercent
