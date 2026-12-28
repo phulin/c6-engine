@@ -138,7 +138,9 @@ fn tesla_extends_generation_and_both_buildings_but_coal_copies_only_local_adjace
     assert_eq!(boosted.cities[1], extended.cities[1]);
     assert!(boosted.cities[0].yields.production > extended.cities[0].yields.production);
     let original = economy::building_output(r, w.state(), home, i.coal_plant).unwrap();
-    assert_eq!(original.production, (adj + 200) * 120 / 100);
+    // Two local adjacency plus two from Tesla. GameAttribute adds
+    // floor(1024 * 20 / 100) = 204 ticks before display in hundredths.
+    assert_eq!((adj, original.production), (200, 479));
     policy(&mut w, "third_alternative");
     let grant = economy::building_output(r, w.state(), home, i.coal_plant).unwrap();
     assert_eq!((grant.gold, grant.culture), (479, 215));
