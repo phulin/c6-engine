@@ -223,14 +223,18 @@ pub(crate) fn allowance_in(
         def.base_movement as u32
     };
     let mut ctx = EvalContext::for_unit(u.owner, unit_id, plot);
-    let owner = view
+    let (owner, feature) = view
         .observer()
         .and_then(|id| state.players().get(id))
         .filter(|p| !p.visible.contains(plot.index()))
         .map_or_else(
-            || state.board().owner(plot),
-            |p| p.remembered[plot.index()].owner(),
+            || (state.board().owner(plot), state.board().feature(plot)),
+            |p| {
+                let m = p.remembered[plot.index()];
+                (m.owner(), m.feature)
+            },
         );
+    ctx.unit_ground = Some((feature.vegetation(), owner == Some(u.owner)));
     let territory = borders::territory_of(state, u.owner, owner);
     ctx.friendly_territory = Some(territory == borders::Territory::Friendly);
     ctx.enemy_territory = Some(territory == borders::Territory::Enemy);

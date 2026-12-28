@@ -657,6 +657,19 @@ pub(crate) fn populate(
             combat(RecentTerritorialWar, 5),
             effect(Unit, MovementAllowance, RecentTerritorialWar, Add(2)),
         ],
+        Leader::LadyTrieu => {
+            use crate::AbilityTags as Tags;
+            let eligible = AbilityTags(Tags::GENERAL.or(Tags::SUPPORT).or(Tags::LAND_CIVILIAN));
+            let site = |owned| All(vec![eligible.clone(), UnitOnVegetation { owned }]);
+            vec![
+                combat(site(true), 10),
+                combat(site(false), 5),
+                effect(Unit, TheologicalStrength, site(true), Add(10)),
+                effect(Unit, TheologicalStrength, site(false), Add(5)),
+                effect(Unit, MovementAllowance, site(true), Add(2)),
+                effect(Unit, MovementAllowance, site(false), Add(1)),
+            ]
+        }
         Leader::Ambiorix => vec![
             city(TrainedCulturePercent, Always, 20),
             effect(

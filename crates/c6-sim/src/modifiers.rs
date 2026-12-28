@@ -22,6 +22,8 @@ pub struct EvalContext {
     pub plot: Option<PlotId>,
     /// Hypothetical turn start for movement planning, including remembered borders.
     pub friendly_territory: Option<bool>,
+    /// Override (vegetation present, owned by unit) for planned activations.
+    pub unit_ground: Option<(bool, bool)>,
     /// Restrict local unit auras when evaluating a proposed tactical position.
     pub aura_observer: Option<PlayerId>,
     pub enemy_territory: Option<bool>,
@@ -67,6 +69,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
@@ -86,6 +89,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
@@ -105,6 +109,7 @@ impl EvalContext {
             unit: Some(unit),
             plot: Some(plot),
             friendly_territory: None,
+            unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
             adjacency: 0,
@@ -187,57 +192,8 @@ fn source_is_active(state: &GameState, ctx: &EvalContext, source: ModifierSource
     }
 }
 
-/// Evaluate all three navigation refill rows together. Source eligibility
-/// never depends on the hypothetical territory. Keep per-row evaluation
-/// for compound predicates that can observe one of the two overrides.
-pub(crate) fn movement_bonuses(
-    rules: &CompiledRules,
-    state: &GameState,
-    u: &c6_state::Unit,
-) -> [i32; 3] {
-    fn depends_on_territory(pred: &Predicate) -> bool {
-        match pred {
-            Predicate::FriendlyTerritory | Predicate::EnemyTerritory => true,
-            Predicate::All(list) | Predicate::Any(list) => list.iter().any(depends_on_territory),
-            Predicate::Not(inner) => depends_on_territory(inner),
-            _ => false,
-        }
-    }
-    let target = TargetKind::Unit;
-    let channel = Channel::MovementAllowance;
-    let leader = state.players().get(u.owner).and_then(|p| p.leader);
-    let mut ctx = EvalContext::for_unit(u.owner, u.id, u.plot);
-    let mut total = [state.unit_grants(u.id).movement(); 3];
-    let shared = rules
-        .modifiers
-        .candidates(target, channel, Some(&u.promotions));
-    for m in shared
-        .iter()
-        .chain(rules.modifiers.traits(leader, target, channel))
-    {
-        let ModifierOp::Add(n) = m.def.op else {
-            continue;
-        };
-        if !source_is_active(state, &ctx, m.source) {
-            continue;
-        }
-        if depends_on_territory(&m.def.predicate) {
-            for (i, v) in total.iter_mut().enumerate() {
-                ctx.friendly_territory = Some(i == 1);
-                ctx.enemy_territory = Some(i == 2);
-                if predicate_matches(rules, state, &ctx, &m.def.predicate) {
-                    *v = v.saturating_add(n);
-                }
-            }
-        } else if predicate_matches(rules, state, &ctx, &m.def.predicate) {
-            for v in &mut total {
-                *v = v.saturating_add(n);
-            }
-        }
-    }
-    total
-}
-
+mod movement;
+pub(crate) use movement::{MovementSite, movement_bonuses};
 mod conditions;
 pub use conditions::predicate_matches;
 #[inline]
@@ -963,8 +919,7 @@ mod tests {
             let channel = Channel::MovementAllowance;
             for (i, actual) in movement_bonuses(&rules, s, u).into_iter().enumerate() {
                 let mut ctx = EvalContext::for_unit(owner, uid, u.plot);
-                ctx.friendly_territory = Some(i == 1);
-                ctx.enemy_territory = Some(i == 2);
+                MovementSite::ROWS[i].apply(&mut ctx);
                 let expected = rules
                     .modifiers
                     .slice(target, channel)

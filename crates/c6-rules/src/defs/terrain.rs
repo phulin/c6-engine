@@ -78,6 +78,10 @@ impl Feature {
         }
     }
 
+    pub const fn vegetation(self) -> bool {
+        matches!(self, Self::Woods | Self::Rainforest | Self::Marsh)
+    }
+
     pub const fn fire_affected(self) -> bool {
         matches!(
             self,

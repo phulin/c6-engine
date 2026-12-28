@@ -7,6 +7,7 @@ use c6_state::{GameState, Unit};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct Site {
     pub owner: Option<PlayerId>,
+    pub vegetation: bool,
     pub adjacent: bool,
     pub adjacent_damage: bool,
     pub fortified: bool,
@@ -18,6 +19,7 @@ pub(super) struct Site {
 impl Site {
     pub fn new(
         owner: Option<PlayerId>,
+        feature: c6_rules::Feature,
         improvement: Option<&ImprovementDef>,
         district: Option<&DistrictDef>,
         active: bool,
@@ -28,6 +30,7 @@ impl Site {
             .is_some_and(|d| d.role == DistrictRole::Center || active && d.defensible && garrison);
         Self {
             owner,
+            vegetation: feature.vegetation(),
             fortified,
             defensible,
             adjacent_damage: improvement.is_some_and(|d| d.adjacent_movement_damage > 0),
@@ -58,6 +61,7 @@ impl Site {
         });
         Self::new(
             b.owner(p),
+            b.feature(p),
             imp,
             district.map(|d| r.district(d.kind)),
             active.is_some(),

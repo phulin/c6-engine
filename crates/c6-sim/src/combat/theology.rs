@@ -195,6 +195,15 @@ pub(super) fn strength(
     };
     let mut ctx = modifiers::EvalContext::for_unit(unit.owner, unit.id, plot);
     ctx.aura_observer = observer;
+    ctx.unit_ground = Some(memory.map_or_else(
+        || {
+            (
+                state.board().feature(defender_plot).vegetation(),
+                state.board().owner(defender_plot) == Some(unit.owner),
+            )
+        },
+        |m| (m.feature.vegetation(), m.owner() == Some(unit.owner)),
+    ));
     ctx.friendly_territory = Some(
         memory.map_or_else(|| state.board().owner(defender_plot), |m| m.owner())
             == Some(unit.owner),

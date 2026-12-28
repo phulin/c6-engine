@@ -7,11 +7,18 @@ impl Navigation {
     }
 
     pub(in crate::movement) fn territory(&self, p: PlotId) -> usize {
-        match self.sites[p.index()].owner {
-            Some(id) if self.friendly.contains(id.index()) => 1,
-            Some(_) => 2,
-            _ => 0,
-        }
+        use crate::modifiers::MovementSite::*;
+        let site = self.sites[p.index()];
+        let row = match (site.owner, site.vegetation) {
+            (None, false) => Neutral,
+            (None, true) => NeutralVegetation,
+            (Some(id), true) if Some(id) == self.actor => OwnedVegetation,
+            (Some(id), true) if self.friendly.contains(id.index()) => FriendlyVegetation,
+            (Some(id), false) if self.friendly.contains(id.index()) => Friendly,
+            (_, true) => ForeignVegetation,
+            (_, false) => Foreign,
+        };
+        row as usize
     }
 
     /// A simulator observation has already reconciled terrain. Plain
@@ -272,6 +279,7 @@ fn project(
                 tile,
                 Site::new(
                     m.owner(),
+                    m.feature,
                     imp,
                     m.district_kind
                         .is_some()

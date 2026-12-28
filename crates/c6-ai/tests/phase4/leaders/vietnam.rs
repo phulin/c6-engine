@@ -11,6 +11,8 @@ fn vietnam(w: &mut WorldMut<'_>, seat: PlayerId) {
     let leader = Leader::LadyTrieu;
     let mut p = w.player_mut(seat).unwrap();
     p.set_leader(Some(leader));
+    p.unique_units_mut()
+        .insert(r.leader(Some(leader)).unwrap().unit(i.crossbowman).index());
     p.unique_districts_mut().insert(
         r.leader(Some(leader))
             .unwrap()
@@ -108,7 +110,38 @@ fn gotm218_specialty_woods_survive_transfer_to_indonesia() {
                     > 0
             );
         }
+        // Exercise the preserved district feature with a controlled unit.
+        // The archive does not locate individual combatants at capture.
+        let voi = r
+            .leader(Some(Leader::LadyTrieu))
+            .unwrap()
+            .unit(i.crossbowman);
+        let elephant = spawn_at(&mut w, C, voi, plot);
+        let check = |state: &GameState, moves, bonus| {
+            assert_eq!(
+                c6_sim::movement::max_movement(r, state, elephant),
+                MovementPoints::from_whole(moves)
+            );
+            let rt = SimRuntime::rebuild(state);
+            let rating = |attacking, target| {
+                c6_sim::combat::evaluate_unit_strength(
+                    r,
+                    state,
+                    &rt,
+                    elephant,
+                    attacking,
+                    AttackMode::Ranged,
+                    None,
+                    if attacking { plot } else { home },
+                    target,
+                )
+            };
+            assert_eq!(rating(true, home), 40);
+            assert_eq!(rating(false, plot), 35 + 3 + bonus);
+        };
+        check(w.state(), 5, 10);
         w.transfer_city(city, A);
+        check(w.state(), 4, 5);
         let b = w.state().board();
         assert_eq!(b.feature(plot), Feature::Woods);
         assert_eq!(b.owner(plot), Some(A));
@@ -237,5 +270,167 @@ fn thanh_on_open_ground_uses_no_population_slot_and_converts_adjacency_at_flight
         let adjacent = w.state().board().district(plot(4)).unwrap();
         w.edit_district(adjacent, |d| d.pillaged = true);
         assert_eq!(tourism(w), before);
+    });
+}
+
+#[test]
+fn vegetation_checks_exact_ownership_ability_tags_and_refill_sites() {
+    use c6_sim::movement::{NavView, max_movement, route};
+    let (r, i) = stock_rules();
+    let (sim, unit) = scenario(&[PlayerKind::Major; 2], |w| {
+        vietnam(w, A);
+        found(w, A, 2);
+        found(w, B, 14);
+        super::super::pacts::agreement(w, A, B, Some(c6_rules::Alliance::Economic));
+        for (x, feature, kind, extra) in [
+            (3, Feature::Rainforest, i.builder, 2),
+            (5, Feature::Woods, i.battering_ram, 1),
+            (6, Feature::BurntWoods, i.warrior, 0),
+            (7, Feature::BurningRainforest, i.warrior, 0),
+            (8, Feature::Woods, i.great_prophet, 0),
+            (9, Feature::Floodplains, i.warrior, 0),
+            (10, Feature::Marsh, i.warrior, 1),
+            (13, Feature::Rainforest, i.scout, 1),
+        ] {
+            w.set_feature(plot(x), feature);
+            let u = spawn(w, A, kind, x);
+            assert_eq!(
+                max_movement(r, w.state(), u),
+                MovementPoints::from_whole(u32::from(r.unit(kind).base_movement) + extra),
+                "{x}"
+            );
+        }
+        let u = spawn(w, A, i.warrior, 1);
+        w.set_feature(plot(1), Feature::Marsh);
+        w.edit_unit(u, |v| v.movement = MovementPoints::ZERO);
+        u
+    });
+    for view in [NavView::Actual, NavView::Observed(A)] {
+        let mut rt = SimRuntime::rebuild(sim.state());
+        let path = route(r, sim.state(), &mut rt, unit, plot(0), view, 192).unwrap();
+        let step = path.last().unwrap();
+        assert_eq!(
+            (step.turn, step.remaining),
+            (1, MovementPoints::from_whole(3))
+        );
+    }
+}
+
+#[test]
+fn voi_chien_replaces_crossbow_and_can_move_after_one_shot() {
+    let (r, i) = stock_rules();
+    let voi = r
+        .leader(Some(Leader::LadyTrieu))
+        .unwrap()
+        .unit(i.crossbowman);
+    assert_ne!(voi, i.crossbowman);
+    let def = r.unit(voi);
+    assert_eq!(
+        (
+            def.base_movement,
+            def.sight,
+            def.range,
+            def.cost,
+            def.maintenance
+        ),
+        (3, 3, 2, 200, 3)
+    );
+    assert_eq!(def.upgrade_to, r.unit(i.crossbowman).upgrade_to);
+    assert!(!def.flags.exerts_zoc);
+    let (mut sim, attacker) = scenario(&[PlayerKind::Major; 2], |w| {
+        vietnam(w, A);
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        w.set_war(A, B, true);
+        w.player_mut(A)
+            .unwrap()
+            .insert_tech(def.prereq_tech.unwrap());
+        economy::can_produce(r, w.state(), city, ProductionItem::Unit(voi)).unwrap();
+        assert!(
+            economy::can_produce(r, w.state(), city, ProductionItem::Unit(i.crossbowman)).is_err()
+        );
+        w.set_feature(plot(10), Feature::Rainforest);
+        w.set_feature(plot(7), Feature::Marsh);
+        spawn(w, B, i.warrior, 10);
+        spawn(w, A, voi, 8)
+    });
+    let forecast = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .iter_legal_attacks(attacker)
+        .next()
+        .unwrap()
+        .forecast;
+    assert_eq!(forecast.attacker_strength, 45);
+    sim.execute(
+        A,
+        Command::Combat(CombatOrder::Attack {
+            attacker,
+            plot: plot(10),
+            mode: AttackMode::Ranged,
+        }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(attacker).unwrap();
+    assert_eq!(
+        (u.attacks_remaining, u.movement),
+        (0, MovementPoints::from_whole(3))
+    );
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: attacker,
+            to: plot(7),
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        sim.state().units().get(attacker).unwrap().movement,
+        MovementPoints::ONE
+    );
+    assert_eq!(
+        c6_sim::movement::max_movement(r, sim.state(), attacker),
+        MovementPoints::from_whole(4)
+    );
+}
+
+#[test]
+fn religious_and_military_proposals_use_the_target_while_movement_uses_the_origin() {
+    let (r, i) = stock_rules();
+    scenario(&[PlayerKind::Major; 2], |w| {
+        vietnam(w, A);
+        found(w, A, 2);
+        found(w, B, 16);
+        let origin = plot(4);
+        w.set_feature(plot(3), Feature::Marsh);
+        let apostle = spawn_at(w, A, i.apostle, origin);
+        let warrior = spawn_at(w, A, i.warrior, origin);
+        for (u, mode, base) in [
+            (
+                apostle,
+                AttackMode::Theological,
+                i32::from(r.unit(i.apostle).religious_strength),
+            ),
+            (warrior, AttackMode::Melee, 20),
+        ] {
+            for (target, bonus) in [(plot(3), 10), (plot(5), 0)] {
+                let state = w.state();
+                let rating = c6_sim::combat::evaluate_unit_strength(
+                    r,
+                    state,
+                    &SimRuntime::rebuild(state),
+                    u,
+                    true,
+                    mode,
+                    None,
+                    origin,
+                    target,
+                );
+                assert_eq!(rating, base + bonus);
+                assert_eq!(
+                    c6_sim::movement::max_movement(r, state, u),
+                    state.units().get(u).unwrap().movement
+                );
+            }
+        }
     });
 }

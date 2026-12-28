@@ -302,6 +302,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(144, "babylonian_sabum_kibittum", "Sabum Kibittum", Land, LandCombat, Melee, Start, 35, 3, 3, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(145, "portuguese_nau", "Nau", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 2, 55, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean, unique, free_promotion]);
     unit!(141, "gaul_gaesatae", "Gaesatae", Land, LandCombat, Melee, Start, 60, 2, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
+    unit!(142, "vietnamese_voi_chien", "Voi Chiến", Land, LandCombat, Ranged, Tech("machinery"), 200, 3, 3, 3, 35, 40, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
@@ -319,6 +320,9 @@ pub(crate) fn install(r: &mut Ruleset) {
                 target:crate::TargetKind::Unit,channel:crate::Channel::HealingAura,
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
             });
+        }
+        if unit.key=="vietnamese_voi_chien" {
+            unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::MoveAfterAttack, crate::Predicate::Always));
         }
         if unit.key=="zulu_impi" {
             for (channel, percent) in [
@@ -436,7 +440,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 136);
+        assert_eq!(r.units.len(), 137);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

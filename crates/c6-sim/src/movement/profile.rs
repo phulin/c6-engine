@@ -1,7 +1,7 @@
 //! Inputs to the directed edge evaluator. Live steps and searches use the same
 //! terrain, border, stacking, escort and cost rules.
 use super::{MoveError, StepCost, infrastructure};
-use crate::modifiers;
+use crate::modifiers::{self, MovementSite};
 use c6_core::{MovementPoints as Mp, PlotId, RouteTier};
 use c6_rules::{CompiledRules, Domain, Feature, RuleFlag, Terrain, UnitDef};
 use c6_state::{GameState, Unit};
@@ -582,8 +582,8 @@ pub(super) struct UnitMoveProfile {
     pub escort: Escorts,
     pub formations: u8,
     pub zoc: bool,
-    // Rows are neutral, friendly and enemy territory. Columns are land and embarked.
-    allowances: [[[Mp; 2]; 3]; CAPACITY],
+    // MovementSite rows, with separate land and embarked columns.
+    allowances: [[[Mp; 2]; MovementSite::COUNT]; CAPACITY],
     clear_start: [i32; CAPACITY],
     path_base: [Mp; 2],
     exemptions: Exemptions,
@@ -604,7 +604,7 @@ impl UnitMoveProfile {
         let mut zoc = !lead.ignores_zoc;
         let mut clear_start = [0; CAPACITY];
         let mut path_base = [Mp::MAX; 2];
-        let mut allowances = [[[Mp::MAX; 2]; 3]; CAPACITY];
+        let mut allowances = [[[Mp::MAX; 2]; MovementSite::COUNT]; CAPACITY];
         let mut escort = [None; CAPACITY - 1];
 
         for (index, id) in std::iter::once(u.id)
@@ -733,7 +733,7 @@ impl UnitMoveProfile {
     }
     pub fn maximum(&self) -> Mp {
         let clear = |territory| self.commanded(territory, false, true, [0; CAPACITY]);
-        let land = clear(0).max(clear(1)).max(clear(2));
+        let land = (0..MovementSite::COUNT).map(clear).max().unwrap();
         if (self.lead.domain == Domain::Land && self.lead.can_embark) || self.naval_lead() {
             land.max(self.allowance(0, true))
                 .max(self.allowance(1, true).max(self.allowance(2, true)))

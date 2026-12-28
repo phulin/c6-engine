@@ -583,7 +583,10 @@ impl Leader {
             Self::LadyTrieu => (
                 Civilization::Vietnam,
                 StartBias::Jungle,
-                &[Unlock::District(district("thanh"), Some(ids.encampment))],
+                &[
+                    Unlock::District(district("thanh"), Some(ids.encampment)),
+                    Unlock::Unit(unit("vietnamese_voi_chien"), Some(ids.crossbowman)),
+                ],
             ),
             Self::Gitarja => (
                 Civilization::Indonesia,

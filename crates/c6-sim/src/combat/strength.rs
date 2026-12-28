@@ -551,6 +551,7 @@ pub(super) fn observed_strength_q8(
         });
     let eval_ctx = EvalContext {
         friendly_territory: None,
+        unit_ground: None,
         aura_observer: observer,
         enemy_territory: None,
         adjacency: 0,

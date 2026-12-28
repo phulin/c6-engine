@@ -524,6 +524,9 @@ pub fn predicate_matches(
                     flags.can_found_city
                 }
             }),
+        Predicate::UnitOnVegetation { owned } => {
+            movement::unit_ground(state, ctx) == Some((true, *owned))
+        }
         Predicate::FriendlyTerritory => ctx.friendly_territory.unwrap_or_else(|| {
             ctx.plot
                 .is_some_and(|p| state.board().owner(p) == Some(ctx.player))
@@ -932,26 +935,7 @@ pub fn predicate_matches(
         Predicate::CombatVsDomain(d) => ctx.combat.is_some_and(|c| c.opponent_domain == Some(*d)),
         Predicate::CombatVsFortified => ctx.combat.is_some_and(|c| c.opponent_fortified),
         Predicate::CombatVsWounded => ctx.combat.is_some_and(|c| c.opponent_is_wounded),
-        Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| {
-            let b = state.board();
-            let (hills, feature) = c
-                .observer
-                .and_then(|id| state.players().get(id))
-                .map_or_else(
-                    || (b.is_hills(c.defender_plot), b.feature(c.defender_plot)),
-                    |observer| {
-                        let m = observer.remembered[c.defender_plot.index()];
-                        (m.hills, m.feature)
-                    },
-                );
-            hills
-                || matches!(
-                    feature,
-                    c6_rules::Feature::Woods
-                        | c6_rules::Feature::Rainforest
-                        | c6_rules::Feature::Marsh
-                )
-        }),
+        Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| movement::rough(state, c)),
         Predicate::CombatOnDistrictOrCity
         | Predicate::DefenderOnDistrict
         | Predicate::DefenderOnDefensibleDistrict => {

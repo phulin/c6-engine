@@ -92,6 +92,11 @@ pub enum Predicate {
     AdjacencyAtLeast(i32),
     WonderEraAtMost(Era),
     FriendlyTerritory,
+    /// The subject plot (activation tile or combat target) has woods,
+    /// rainforest or marsh. Ownership excludes allies and city-states.
+    UnitOnVegetation {
+        owned: bool,
+    },
     SpreadsReligion,
     Formation(crate::MilitaryFormation),
     CityLoyalty {
