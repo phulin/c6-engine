@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 285;
+pub const SNAPSHOT_VERSION: u32 = 286;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -196,6 +196,7 @@ pub struct GameState {
     pub(crate) free_city_research: FreeCityResearch,
     pub(crate) history: Vec<(PlayerId, MomentKey)>,
     pub(crate) active_player: PlayerId,
+    pub(crate) revived_this_turn: BitMask64,
     pub(crate) phase: Phase,
     #[serde(default)]
     pub(crate) pending_capture: Option<PendingCapture>,
@@ -330,6 +331,7 @@ impl GameState {
             history: Vec::new(),
             created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),
+            revived_this_turn: BitMask64::EMPTY,
             phase: Phase::Decisions,
             pending_capture: None,
             victory: None,
@@ -465,6 +467,13 @@ impl GameState {
     #[inline]
     pub fn active_player(&self) -> PlayerId {
         self.active_player
+    }
+
+    /// A restored player is alive immediately but has already completed
+    /// its activation for this world turn.
+    #[inline]
+    pub fn revived_this_turn(&self, player: PlayerId) -> bool {
+        self.revived_this_turn.contains(player.index())
     }
 
     #[inline]

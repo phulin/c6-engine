@@ -38,6 +38,9 @@ impl WorldMut<'_> {
             return;
         }
         self.register_return(id);
+        // Player::Processor::SetPlayerRevived completes this seat's turn.
+        self.state.revived_this_turn.insert(id.index());
+        self.deltas.push(Delta::PhaseChanged);
         self.player_mut(id).unwrap().set_alive(true);
     }
 
@@ -54,7 +57,6 @@ impl WorldMut<'_> {
         let returned = &mut self.state.victory_order.returned;
         returned.retain(|&t| t != team);
         returned.push(team);
-        self.deltas.push(Delta::PhaseChanged);
     }
 
     /// The first satisfied requirement removes the competing listeners.

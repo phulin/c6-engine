@@ -49,6 +49,39 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
+def dominance(save, core):
+    # Player::Culture vectors in 771432, in major seat order.
+    rows = []
+    for seat, offset in enumerate((3151506, 6627362, 7276663, 8091830,
+                                   8766716, 9499282, 10381977, 11477357)):
+        reader = save.Reader(core, offset)
+
+        def vector(kind):
+            save.require(reader.count() == 64, "culture vector length")
+            return reader.read(kind * 64)
+
+        tourism = vector("i")
+        flags = vector("B")
+        timers = vector("i")
+        reader.read("i" * 6)
+        lifetime, domestic, _, visitors = reader.read("iiii")
+        sources = vector("i")
+        save.require(not any(tourism[8:] + sources[8:]) and not tourism[seat]
+                     and not sources[seat], "major tourism indices")
+        save.require(tuple(v // (256 * 200 * 8) for v in tourism) == sources,
+                     "visitor thresholds")
+        save.require(sum(sources) == visitors, "visiting tourists")
+        rows.append((lifetime, domestic, sources[:8]))
+        if seat == 0:
+            save.require(flags[:8] == (0,) + (1,) * 7 and timers[:8] == (-1,) + (0,) * 7,
+                         "Indonesia dominance")
+    for seat, (lifetime, domestic, _) in enumerate(rows):
+        departures = sum(sources[seat] for _, _, sources in rows)
+        save.require(lifetime // (256 * 100) - departures == domestic, "domestic tourists")
+    print("Indonesia visitors", sum(rows[0][2]), "by source", rows[0][2],
+          "domestic by seat", [row[1] for row in rows])
+
+
 def identity(save, core, pair):
     # Submission-specific City::CulturalIdentity v14. No accumulated
     # identities in these cities. The loyalty level is a definition hash.
@@ -61,6 +94,9 @@ def identity(save, core, pair):
         start = core.index(header)
         owner, founder, _, liberator, uid, pop, capital = struct.unpack_from("<6i?", core, start + 16)
         save.require(owner == city["owner"] and uid == city["id"], "identity city ID")
+        if plot in (1882, 2332):
+            expected = (3, 3, 0, True) if plot == 1882 else (3, 0, -1, False)
+            save.require((owner, founder, liberator, capital) == expected, "seat 3 transfers")
         levels = {save.type_id(f"LOYALTY_LEVEL_{i}"): i for i in range(4)}
         records = []
         for m in re.finditer(struct.pack("<I", 14), core[start+22000:start+24500]):
@@ -227,6 +263,7 @@ def audit(save, core, pair):
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
+    dominance(save, core)
     identity(save, core, pair)
     base = prophet_sources(save, core, pair, local)
     check(base * 256 + points[2]["PROPHET"] == unused, "earned Prophet points")

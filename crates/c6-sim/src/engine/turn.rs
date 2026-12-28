@@ -410,46 +410,37 @@ impl Simulator {
     }
 
     pub(super) fn advance_roster(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        // Advance roster to next living player; wrap turn counter when looping back.
-        let total = self.state.players().slot_count();
-        let mut next = None;
-        let mut wrapped = false;
-        for step in 1..=total {
-            let raw = (actor.index() + step) % total;
-            if actor.index() + step >= total {
-                wrapped = true;
-            }
-            let pid = PlayerId::from_index(raw);
-            if self.state.players().get(pid).is_some_and(|p| p.alive) {
-                next = Some(pid);
-                break;
-            }
-        }
-
-        let Some(next_player) = next else {
-            let mut world = self.state.world_mut(&mut self.deltas);
-            world.set_phase(Phase::Finished);
-            return;
-        };
-
-        if wrapped {
-            self.finish_world_turn(events);
-            if self.state.phase() == Phase::Finished {
-                return;
-            }
-            self.begin_world_turn(events);
-            if self.state.phase() == Phase::Finished {
-                return;
-            }
-            if !self.state.congress().agenda.is_empty() {
-                self.continue_session(events);
-                return;
-            }
-            // Round effects can remove the seat chosen before the wrap.
-            self.start_first_living(events);
+        // A revived seat participates in global end-of-turn effects but
+        // cannot activate until Player::Processor::BeginTurn resets the roster.
+        let next = (actor.index() + 1..self.state.players().slot_count())
+            .map(PlayerId::from_index)
+            .find(|&id| {
+                self.state.players().get(id).is_some_and(|p| p.alive)
+                    && !self.state.revived_this_turn(id)
+            });
+        if let Some(next_player) = next {
+            self.start_roster_player(next_player, events);
             return;
         }
-        self.start_roster_player(next_player, events);
+        if !self.state.players().iter().any(|(_, p)| p.alive) {
+            self.state
+                .world_mut(&mut self.deltas)
+                .set_phase(Phase::Finished);
+            return;
+        }
+        self.finish_world_turn(events);
+        if self.state.phase() == Phase::Finished {
+            return;
+        }
+        self.begin_world_turn(events);
+        if self.state.phase() == Phase::Finished {
+            return;
+        }
+        if !self.state.congress().agenda.is_empty() {
+            self.continue_session(events);
+            return;
+        }
+        self.start_first_living(events);
     }
 
     pub(super) fn continue_session(&mut self, events: &mut Vec<GameEvent>) {
