@@ -316,6 +316,14 @@ fn ship_capture_can_fail_placement_after_the_old_embark_grant_expires() {
     assert_eq!(w.state().units().slot_count(), slots + 1);
     assert!(w.state().units().get(old).is_none());
     assert_eq!(w.state().units().get(unit).unwrap().plot, TO);
+    assert!(!log.entries().iter().any(|d| matches!(
+        d,
+        Delta::UnitSpawned {
+            owner: ROME,
+            plot: TO,
+            ..
+        }
+    )));
 }
 
 #[test]
@@ -366,4 +374,40 @@ fn recovering_a_minors_founder_does_not_revive_it_and_the_new_owner_can_settle()
     assert!(!s.players().get(MINOR).unwrap().alive);
     assert!(s.units().get(guard).unwrap().escort.is_none());
     assert!(s.units().get(founder).is_none() && s.captured_from(founder).is_none());
+}
+
+#[test]
+fn handover_refreshes_the_remaining_escort_and_finishes_the_replacement() {
+    use movement::ownership::{self, Source};
+    let (r, i) = stock_rules();
+    for capture in [false, true] {
+        let mut s = field();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let guard = spawn_unit(r, &mut w, QIN, i.warrior, TO, None);
+        let builder = spawn_unit(r, &mut w, QIN, i.builder, TO, None);
+        w.link_escort(guard, builder);
+        w.edit_unit(guard, |u| u.movement = MovementPoints::ONE);
+        w.record_capture(builder, MINOR);
+        w.player_mut(MINOR).unwrap().insert_tech(i.sailing);
+        let new = if capture {
+            let captor = spawn_unit(r, &mut w, ROME, i.warrior, TO, None);
+            movement::capture::replace(r, &mut w, captor, builder)
+        } else {
+            ownership::change(r, &mut w, builder, ROME, Source::GreatPerson)
+        }
+        .unwrap();
+        let sim = restore(&s);
+        let s = sim.state();
+        let survivor = s.units().get(guard).unwrap();
+        assert!(survivor.escort.is_none() && survivor.has_moved);
+        assert_eq!(survivor.movement, MovementPoints::ONE);
+        let replacement = s.units().get(new).unwrap();
+        assert!(replacement.has_moved && replacement.movement.is_zero());
+        assert_eq!(
+            s.captured_from(new),
+            Some(if capture { QIN } else { MINOR })
+        );
+        assert_eq!(movement::can_embark(r, s, new), !capture);
+    }
 }

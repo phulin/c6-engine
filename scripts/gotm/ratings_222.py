@@ -327,12 +327,16 @@ def roster(core, pair, save, names):
         moved = core[at + 37]
         check(moved in (0, 1), "formation moved")
         if key == "BUILDER":
+            original = struct.unpack_from("<i", core, i + 48)[0]
+            embarked, can_embark = struct.unpack_from("<BB", core, at + 32)
+            check(embarked == 0 and can_embark == 1, "builder embarkation")
             # The v28 operation timer precedes the build charge pool.
             timer, charges = struct.unpack_from("<ii", core, i + 89)
             version, _, visible = struct.unpack_from("<iii", core, i + 358)
             check(version == 1 and 0 <= visible <= 37 and timer == 0, "builder sight and timer")
             check(charges >= 0 and moves >= 0, "builder balances")
-            builders.append(dict(slot=slot, plot=None if x == -9999 else x + 74*y,
+            builders.append(dict(slot=slot, original=original, can_embark=bool(can_embark),
+                                 plot=None if x == -9999 else x + 74*y,
                                  formation_plot=fx + 74*fy, moves_q8=moves,
                                  moved=bool(moved), charges=charges, visible=visible))
         if key in {"ARTILLERY", "GREAT_GENERAL", "OBSERVATION_BALLOON", "SUPPLY_CONVOY", "TANK"}:

@@ -1,6 +1,6 @@
 //! Stock improvement sites, action validation and build charge resolution.
 use crate::economy::{actions, culture_bomb, placement, reassign_citizens, routes};
-use c6_core::{EntityId, ImprovementKind, MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{EntityId, ImprovementKind, PlayerId, PlotId, UnitId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{GameState, WorldMut};
 
@@ -476,24 +476,6 @@ pub(in crate::economy) enum LastCharge {
     KeepMoves,
 }
 
-/// Unit::FinishMoves spends the worker's points alone. SyncMovesRemaining
-/// records the shortfall on the formation, including the guard that may
-/// keep that formation when the worker leaves it later in the turn.
-pub(crate) fn finish_builder_moves(world: &mut WorldMut<'_>, id: UnitId) {
-    let spent = !world.state().units().get(id).unwrap().movement.is_zero();
-    world.edit_unit(id, |u| {
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
-        u.has_moved |= spent;
-    });
-    // BuildRoute can start with no movement. FinishMoves then does nothing.
-    if spent {
-        for other in world.state().escort_group(id).others(id) {
-            world.edit_unit(other, |u| u.has_moved = true);
-        }
-    }
-}
-
 /// DelayedDestroy splits the retiring member before removing placement.
 /// Refresh the survivors against their current allowances without charging
 /// movement or marking them moved on behalf of the departing worker.
@@ -522,6 +504,6 @@ pub(in crate::economy) fn spend_charge(
     } else if remaining == 0 && matches!(last, LastCharge::KeepMoves) {
         world.edit_unit(builder_id, |u| u.acted_this_turn = true);
     } else {
-        finish_builder_moves(world, builder_id);
+        crate::movement::finish_unit_moves(world, builder_id);
     }
 }

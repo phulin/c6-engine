@@ -1,7 +1,7 @@
 //! Resolve primary-layer occupants in reverse arrival order. Ordinary movement
 //! places the group before capture. Combat and coastal raids attempt it first.
 use crate::runtime::SimRuntime;
-use c6_core::{CityId, MovementPoints, PlotId, UnitId};
+use c6_core::{CityId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, WorldMut};
 
@@ -60,27 +60,37 @@ fn replace_as(
     captive: UnitId,
     convert: Option<c6_core::UnitKind>,
 ) -> Option<UnitId> {
+    let previous = w.state().units().get(captive)?;
+    if previous.escort.is_some() {
+        super::change_escort(r, w, captive, None);
+    }
     let previous = crate::lifecycle::destroy_unit(r, w, captive)?;
     let actor = w.state().units().get(captor).expect("validated captor");
     let (owner, tribe) = (actor.owner, actor.tribe);
-    let id = crate::world::spawn_unit(
+    let replacement = crate::world::fresh_unit(
         r,
-        w,
+        w.state(),
         owner,
         convert.unwrap_or(previous.kind),
         previous.plot,
         tribe,
     );
+    // InitUnit starts off-map. An invalid replacement consumes an ID
+    // but never arrives, reveals terrain or triggers neighboring camps.
+    let s = w.state();
+    let valid = super::profile::Member::resolve_from(r, s, &replacement, Some(previous.owner))
+        .is_ok_and(|member| super::placement::initial(r, s, &replacement, &member));
+    let id = if valid {
+        w.spawn_placed(r, replacement)
+    } else {
+        w.spawn_unplaced(replacement)
+    };
     // Player::Units::Create dispatches OnUnitCreated even if placement
     // later fails. TryCaptureUnit deliberately overwrites original ownership
     // with the immediate predecessor, including recovery from barbarians.
     crate::progression::unit_created(r, w, id);
     w.record_capture(id, previous.owner);
-    let s = w.state();
-    let u = s.units().get(id).unwrap();
-    if !super::profile::Member::resolve(r, s, u)
-        .is_ok_and(|member| super::placement::initial(r, s, u, &member))
-    {
+    if !valid {
         crate::lifecycle::destroy_unit(r, w, id);
         return None;
     }
@@ -109,9 +119,8 @@ fn replace_as(
         };
         u.embarked = previous.embarked;
         u.religion = previous.religion;
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
     });
+    super::finish_unit_moves(w, id);
     Some(id)
 }
 

@@ -879,7 +879,7 @@ pub fn apply_builder_action(
         plan.action,
         BuilderAction::RepairImprovement | BuilderAction::RemoveImprovement
     ) {
-        super::finish_builder_moves(world, plan.builder);
+        crate::movement::finish_unit_moves(world, plan.builder);
         return None;
     }
     // Both XP2 RemoveFeature and HarvestResource settle yields before

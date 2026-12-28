@@ -178,7 +178,7 @@ impl BuildRoute {
             climate::consume(r, w, actor, resource, 1, Usage::Route);
         }
         super::allocate_luxuries(r, w, actor);
-        super::finish_builder_moves(w, self.unit);
+        crate::movement::finish_unit_moves(w, self.unit);
     }
 }
 

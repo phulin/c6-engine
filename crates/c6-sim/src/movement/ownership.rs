@@ -4,7 +4,7 @@ use super::{
     placement,
     profile::{Member, TileNav},
 };
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{Unit, WorldMut};
 
@@ -53,6 +53,7 @@ pub(crate) fn change(
     let pos = crate::combat::air::position(r, s, old);
     // Killing a carrier also removes paired aircraft. The caller may
     // encounter their IDs later in the frozen list of eligible units.
+    super::change_escort(r, w, id, None);
     let old = crate::lifecycle::destroy_unit(r, w, id)?;
     let mut replacement = crate::world::fresh_unit(r, w.state(), recipient, old.kind, pos, None);
     let location = destination(r, w, &replacement, original, source);
@@ -92,8 +93,7 @@ pub(crate) fn change(
     w.edit_unit(new, |u| {
         u.level = old.level;
         u.xp = old.xp;
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
     });
+    super::finish_unit_moves(w, new);
     Some(new)
 }

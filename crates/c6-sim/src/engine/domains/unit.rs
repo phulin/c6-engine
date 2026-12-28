@@ -398,7 +398,7 @@ impl Simulator {
             Plan::RepairRoute(unit, plot) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 world.set_route_pillaged(plot, false);
-                economy::finish_builder_moves(&mut world, unit);
+                crate::movement::finish_unit_moves(&mut world, unit);
             }
             Plan::BuilderAction(plan) => {
                 use c6_state::delta::{BuilderChange, BuilderReport};

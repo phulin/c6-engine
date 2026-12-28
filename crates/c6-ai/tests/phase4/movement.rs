@@ -424,10 +424,12 @@ fn captured_builders_keep_charges_and_gain_live_embark_access_from_the_previous_
     assert_eq!(sim.state().captured_from(id), Some(B));
     let captive = sim.state().units().get(id).unwrap();
     assert_eq!(captive.charges, 1);
-    assert!(captive.movement.is_zero());
+    assert!(captive.movement.is_zero() && captive.has_moved);
     let mut s = sim.snapshot();
+    // Supply a fresh activation, including the formation's first step.
     s.world_mut(&mut DeltaLog::new()).edit_unit(id, |u| {
         u.movement = u.movement_start;
+        u.has_moved = false;
         u.acted_this_turn = false;
     });
     let before = Simulator::from_snapshot(s.clone());

@@ -5,6 +5,23 @@ use c6_core::{MovementPoints as Mp, PlayerId, UnitId};
 use c6_rules::{CompiledRules, Domain, FormationClass as Class};
 use c6_state::{GameState, Unit};
 
+/// FinishMoves spends only this member's points. A nonzero debit
+/// synchronizes the formation's moved flag even on a fresh replacement.
+pub(crate) fn finish_unit_moves(world: &mut c6_state::WorldMut<'_>, id: UnitId) {
+    let spent = !world.state().units().get(id).unwrap().movement.is_zero();
+    world.edit_unit(id, |u| {
+        u.movement = Mp::ZERO;
+        u.acted_this_turn = true;
+        u.has_moved |= spent;
+    });
+    // BuildRoute can start with no movement. FinishMoves then does nothing.
+    if spent {
+        for other in world.state().escort_group(id).others(id) {
+            world.edit_unit(other, |u| u.has_moved = true);
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Budget {
     lowest: Mp,

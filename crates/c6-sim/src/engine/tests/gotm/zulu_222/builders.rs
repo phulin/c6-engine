@@ -139,3 +139,47 @@ fn gotm_222_final_builder_operations() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with original owners"]
+fn gotm_222_final_builder_captures() {
+    use crate::{movement, world::spawn_unit};
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let rows = ratings["builders"].as_array().unwrap();
+    assert_eq!(rows.iter().filter(|v| v["original"] != 0).count(), 3);
+    // Supply a capture at the final plot with the final charge balance.
+    // The save doesn't timestamp these units or identify their captors.
+    for (slot, seat, site, charges) in [(14, 4, 2384, 2), (27, 2, 2181, 4), (45, 4, 1958, 2)] {
+        let saved = rows.iter().find(|v| v["slot"] == slot).unwrap();
+        assert_eq!(saved["original"], seat);
+        assert_eq!(saved["plot"], site);
+        assert_eq!(saved["charges"], charges);
+        let previous = PlayerId::new(seat);
+        let plot = PlotId::new(site);
+        let mut state = load_map(&pair, "end", Leader::Shaka);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_war(actor, previous, true);
+        // Isolate the inherited grant by giving Sailing to the previous owner alone.
+        w.player_mut(previous).unwrap().insert_tech(i.sailing);
+        let old = spawn_unit(r, &mut w, previous, i.builder, plot, None);
+        w.edit_unit(old, |u| u.charges = charges);
+        let guard = spawn_unit(r, &mut w, actor, i.warrior, plot, None);
+        let id = movement::capture::replace(r, &mut w, guard, old).unwrap();
+        let sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let s = sim.state();
+        let u = s.units().get(id).unwrap();
+        assert_eq!(s.captured_from(id), Some(previous));
+        assert_eq!(saved["can_embark"], movement::can_embark(r, s, id));
+        assert_eq!(u.charges, charges);
+        assert_eq!(saved["moved"], u.has_moved);
+        assert_eq!(u.movement, MovementPoints::from_q8(num(&saved["moves_q8"])));
+        assert!(u.acted_this_turn && u.escort.is_none());
+    }
+}
