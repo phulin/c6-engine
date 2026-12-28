@@ -10,8 +10,9 @@ use c6_rules::{
     Leader, ProjectYield,
 };
 use c6_sim::{
-    CityOrder, Command, DiplomacyOrder, MovementOrder, Obligation, ProgressionOrder as PolicyOrder,
-    ReligionOrder, Simulator, UnitOrder, progression::great_people::Order,
+    CityOrder, CombatOrder, Command, DiplomacyOrder, MovementOrder, Obligation,
+    ProgressionOrder as PolicyOrder, ReligionOrder, Simulator, UnitOrder,
+    progression::great_people::Order,
 };
 use c6_state::{
     PlayerKind,
@@ -597,6 +598,43 @@ fn mission(
 ) -> Option<Command> {
     let p = v.player();
     let kind = v.stock_ids().missionary;
+    // Reinforce the Holy Site and clear raiders before sending out missionaries.
+    let warrior = v.stock_ids().warrior;
+    let site = v
+        .own_city(p.capital)?
+        .districts
+        .iter()
+        .filter_map(|&id| v.own_district(id))
+        .find(|d| d.kind == v.stock_ids().holy_site)?
+        .plot;
+    let mut guards = 0;
+    for (attacker, u) in v
+        .owned_units()
+        .filter(|(_, u)| u.kind == warrior && v.distance(u.plot, site) <= 2)
+    {
+        guards += 1;
+        if let Some(a) = v
+            .iter_legal_attacks(attacker)
+            .filter(|a| a.forecast.attacker_damage < i32::from(u.hp))
+            .min_by_key(|a| (v.distance(a.target_plot, site), a.target_hp))
+        {
+            return Some(Command::Combat(CombatOrder::Attack {
+                attacker,
+                mode: a.mode,
+                plot: a.target_plot,
+            }));
+        }
+    }
+    let item = Unit(warrior);
+    if guards < 2
+        && v.gold_purchase_cost(p.capital, item)
+            .is_some_and(|price| price <= p.gold)
+    {
+        return Some(Command::City(CityOrder::PurchaseGold {
+            city: p.capital,
+            item,
+        }));
+    }
     if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == kind) {
         if u.movement.is_zero() || u.moved_into_zoc {
             return None;
