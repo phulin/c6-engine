@@ -248,13 +248,7 @@ pub(crate) fn reveal(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, c
         {
             continue;
         }
-        w.update_player_sight(id, |p, board, _| {
-            for index in p.discovered.iter_ones() {
-                if board.resource(PlotId::from_index(index)) == Some(resource) {
-                    p.remembered[index].resource = resource;
-                }
-            }
-        });
+        crate::visibility::reveal_resource(w, id, r.resource(resource));
     }
 }
 

@@ -109,7 +109,18 @@ impl WorldMut<'_> {
     }
 
     pub fn set_resource(&mut self, plot: PlotId, resource: ResourceKind) {
-        self.state.board.resource[plot.index()] = resource;
+        let i = plot.index();
+        if resource.is_none() && self.state.board.resource[i].is_some() {
+            // Resource::Builder::UpdateRevealedAt also updates fogged tiles.
+            // This is a resource-layer change, not a new sight report.
+            for (player, p) in self.state.players.iter_mut() {
+                if p.alive && p.discovered.contains(i) && p.remembered[i].resource.is_some() {
+                    p.remembered[i].resource = ResourceKind::NONE;
+                    self.deltas.push(Delta::FogUpdated { player });
+                }
+            }
+        }
+        self.state.board.resource[i] = resource;
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

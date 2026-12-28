@@ -548,6 +548,13 @@ fn set_science(
     p.set_tech_progress_precise(tech.index(), 0);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
+    for resource in rules
+        .resources
+        .iter()
+        .filter(|res| res.reveal_tech == Some(tech))
+    {
+        crate::visibility::reveal_resource(world, actor, resource);
+    }
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);

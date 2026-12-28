@@ -485,6 +485,7 @@ impl Activation {
                     w.player_mut(actor)
                         .unwrap()
                         .insert_revealed_resource(ids.oil);
+                    crate::visibility::reveal_resource(w, actor, r.resource(ids.oil));
                     crate::progression::boosts::resource_revealed(r, w, actor, ids.oil);
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {

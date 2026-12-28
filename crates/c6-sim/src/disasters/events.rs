@@ -488,3 +488,6 @@ fn disaster_expected_turns_count_only_rounds_after_the_opening() {
         );
     }
 }
+
+#[cfg(test)]
+mod gotm_218;

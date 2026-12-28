@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 
-def ownership(core, save, pair):
+def ownership_graphs(core, save):
     """Keep signed city events for every seat, including non-major recipients."""
     r = save.Reader(core, core.index(save.SUMMARY) + len(save.SUMMARY))
     save.require(r.read("I") == (3,), "unsupported graph format")
@@ -17,7 +17,8 @@ def ownership(core, save, pair):
         r.string()
         r.read("iBi")
         n = r.count()
-        if key not in ("TOTALCITIESCAPTURED", "TOTALCITIESLOST", "TOTALCITIESDESTROYED"):
+        if key not in ("TOTALCITIESCAPTURED", "TOTALCITIESLOST", "TOTALCITIESDESTROYED",
+                       "TOTALDISTRICTSBUILT"):
             r.read(f"{12 * n}s")
             continue
         events = []
@@ -28,6 +29,11 @@ def ownership(core, save, pair):
         graphs[key] = sorted(events, key=lambda e: (e["turn"], e["seat"]))
     save.require(r.read("40s")[0] == bytes(8) + save.SUMMARY * 2, "graph boundary")
 
+    return graphs
+
+
+def ownership(core, save, pair):
+    graphs = ownership_graphs(core, save)
     # The graphs contain no plot IDs. Show all same-seat intervals ending
     # on each positive loss turn. A liberation is a negative loss and may
     # have no corresponding major-player city object.

@@ -1,7 +1,7 @@
 mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
-use c6_core::{BuildingKind, EntityId, MovementPoints, PlayerId, ResourceKind, UnitId, UnitKind};
+use c6_core::{BuildingKind, MovementPoints, PlayerId, ResourceKind, UnitId, UnitKind};
 use c6_rules::{CompiledRules, WorkKind};
 use c6_state::{
     City, GameState, StandingOrder, WorldMut,
@@ -105,18 +105,6 @@ pub(crate) fn extract(
         .owner(plot)
         .filter(|&owner| owner != actor && !w.state().is_at_war(actor, owner));
     w.set_resource(plot, ResourceKind::NONE);
-    for index in 0..w.state().players().slot_count() {
-        let id = PlayerId::from_index(index);
-        if w.state().players().get(id).is_some_and(|p| {
-            p.alive
-                && p.discovered.contains(plot.index())
-                && [def.antiquity, def.shipwreck].contains(&p.remembered[plot.index()].resource)
-        }) {
-            w.update_player_sight(id, |p, _, _| {
-                p.remembered[plot.index()].resource = ResourceKind::NONE
-            });
-        }
-    }
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * 5;
     let counts = &w.state().archaeology().created[start..start + 5];

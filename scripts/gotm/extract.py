@@ -21,6 +21,7 @@ def main():
         sys.path.insert(0, str(args.archive.resolve() / "tools/gotm_archive"))
         import save
         from intervals import city_entities, prepare
+        from military import ownership_graphs
         from plots import identify_lakes, read_map
         from replay import neighbors
         from series import history
@@ -29,12 +30,17 @@ def main():
             core, seat = save.game_core(path)
             board = read_map(core, types)
             identify_lakes(board, neighbors)
-            return seat, dict(history(core, save), entities=city_entities(core)), board
+            summary = dict(history(core, save), entities=city_entities(core))
+            if path == args.finish:
+                summary["ownership"] = ownership_graphs(core, save)
+            return seat, summary, board
 
     types = vocabulary(args.reader)
     finish = load(args.finish, types)
     opening = load(args.start, types)
     pair = prepare(opening, finish)
+    if args.archive:
+        pair["ownership"] = finish[1]["ownership"]
     pair["opening_totals"] = opening[1]["totals"]
     pair["conquests"] = finish[1]["stats"].get("CitiesConquered", {})
     pair["totals"] = finish[1]["totals"]

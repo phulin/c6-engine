@@ -69,7 +69,7 @@ fn gotm_218_observed_scores() {
         .iter()
         .find(|row| row["stats"]["CitiesConquered"].is_number())
         .unwrap();
-    let mut district_history_complete = true;
+    let losses = district_departures(&d);
     for (index, row) in rows.iter().enumerate() {
         let turn = number(&row["turn"]);
         assert_eq!(turn as usize, index + 1);
@@ -122,7 +122,9 @@ fn gotm_218_observed_scores() {
                 .map(number)
                 .sum::<u32>()
         );
-        if district_history_complete {
+        // The last two city snapshots are identical. The T146 score
+        // was frozen before those final conquests and growth.
+        if turn != 146 {
             // The graph includes restored specialties but omits centers,
             // wonder sites and the captured Aqueduct. Per-city building
             // stocks include inherited buildings and exclude wonders.
@@ -137,7 +139,7 @@ fn gotm_218_observed_scores() {
                         assert_eq!(n.fract(), 0.0);
                         n as u32
                     })
-                    .sum()
+                    .sum::<u32>()
             };
             let wonders = number(&row["WondersConstructed"]);
             let buildings = number(&row["BuildingsConstructed"]) + wonders;
@@ -148,7 +150,12 @@ fn gotm_218_observed_scores() {
             let score = ScoreBreakdown {
                 cities: live.cities,
                 population: live.population,
-                specialty_districts: count("TOTALDISTRICTSBUILT"),
+                specialty_districts: count("TOTALDISTRICTSBUILT")
+                    - losses
+                        .iter()
+                        .filter(|(t, _)| *t < turn)
+                        .map(|(_, n)| *n)
+                        .sum::<u32>(),
                 buildings,
                 wonders,
                 great_people: number(&row["people"]),
@@ -159,16 +166,75 @@ fn gotm_218_observed_scores() {
             };
             assert_eq!(score.total(), number(&row["score"]) as i32, "turn {turn}");
             scores += 1;
-            // A conquest without a matching successor population record
-            // can credit districts that no longer belong to this player.
-            if let Some(taken) = row["stats"]["CitiesConquered"].as_u64() {
-                let observed = cities
-                    .iter()
-                    .filter(|c| c["founded"].is_null() && c["appeared"] == turn)
-                    .count();
-                district_history_complete = observed == taken as usize;
+        } else {
+            assert_eq!(row["score"], 1144);
+            for key in [
+                "population",
+                "roster",
+                "BuildingsConstructed",
+                "WondersConstructed",
+            ] {
+                assert_eq!(row[key], rows[index + 1][key]);
             }
         }
     }
-    assert_eq!((observations, scores), (1057, 111));
+    assert_eq!((observations, scores), (1057, 146));
+}
+
+// Use the receiving seats' own district credits, independent of score.
+// See scripts/gotm/218.md for the interval matches and two razings.
+fn district_departures(d: &Value) -> [(u32, u32); 9] {
+    let event = |key: &str, turn: u32, seat: u32| {
+        d["ownership"][key]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["turn"] == turn && e["seat"] == seat)
+            .unwrap()["count"]
+            .as_i64()
+            .unwrap()
+    };
+    let districts = |turn, seat| u32::try_from(event("TOTALDISTRICTSBUILT", turn, seat)).unwrap();
+    let entities = d["city_entities"].as_array().unwrap();
+    let city = |uid: u32| entities.iter().find(|c| c["uid"] == uid).unwrap();
+    let gifted = city(63);
+    assert_eq!(event("TOTALCITIESLOST", 111, 11), 1);
+    assert_eq!(gifted["owner"], 3);
+    assert_eq!(gifted["plot"], 1978);
+    assert_eq!(gifted["Population"], serde_json::json!({"112":6,"113":6}));
+    assert_eq!(gifted["DistrictsConstructed"]["112"], districts(111, 3) + 1);
+    assert_eq!(gifted["BuildingsConstructed"]["112"], 3);
+    assert_eq!(districts(111, 0), districts(111, 3));
+    assert_eq!(districts(113, 62), districts(111, 3));
+    for (turn, seat, plot) in [(114, 11, 1978usize), (135, 3, 1882), (140, 15, 3304)] {
+        assert_eq!(event("TOTALCITIESLOST", turn, seat), -1);
+        assert_eq!(d["end"]["plots"][plot]["saved_owner"], seat);
+    }
+    // The last 3510 record ends the turn a Free City is captured
+    // and razed. Count both handoffs, including the brief recapture.
+    assert_eq!(city(83)["plot"], 3510);
+    assert_eq!(city(83)["DistrictsConstructed"]["131"], 2);
+    assert_eq!(event("TOTALCITIESLOST", 131, 62), 1);
+    assert_eq!(event("TOTALCITIESDESTROYED", 131, 62), 1);
+    let razed = city(28);
+    assert_eq!(event("TOTALCITIESDESTROYED", 136, 2), 1);
+    assert_eq!(razed["owner"], 2);
+    assert_eq!(razed["plot"], 2455);
+    assert_eq!(razed["BuildingsBuiltByType"]["BUILDING_LIGHTHOUSE"], 1);
+    assert_eq!(razed["BuildingsBuiltByType"]["BUILDING_ARMORY"], 1);
+    let specialties = number(&razed["DistrictsConstructed"]["136"])
+        - 1
+        - number(&razed["WondersConstructed"]["136"]);
+    assert_eq!(specialties, 2);
+    [
+        (111, districts(111, 3)),
+        (114, districts(114, 11)),
+        (125, districts(125, 62)),
+        (128, districts(128, 62)),
+        (129, districts(129, 62)),
+        (131, districts(131, 62)),
+        (131, number(&city(83)["DistrictsConstructed"]["131"]) - 1),
+        (136, specialties),
+        (140, districts(140, 15)),
+    ]
 }

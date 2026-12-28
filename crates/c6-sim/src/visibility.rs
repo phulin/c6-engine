@@ -125,6 +125,22 @@ pub fn snapshot_plot_for_player(
 mod survey;
 pub(crate) use survey::{grant_map, grant_pair, reveal_capital};
 
+/// Resources::RevealResourceOnVisibleTiles updates the resource layer
+/// throughout explored territory, even outside current sight.
+pub(crate) fn reveal_resource(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    resource: &c6_rules::ResourceDef,
+) {
+    w.update_player_sight(actor, |p, board, _| {
+        for i in p.discovered.iter_ones() {
+            if board.resource(PlotId::from_index(i)) == Some(resource.kind) {
+                p.remembered[i].resource = resource.kind;
+            }
+        }
+    });
+}
+
 /// Orbit reveals the terrain once. It does not keep foreign units visible.
 pub(crate) fn survey_world(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let mut discoveries = Discoveries::start(world.state(), actor);
