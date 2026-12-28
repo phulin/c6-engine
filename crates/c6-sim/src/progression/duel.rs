@@ -18,8 +18,7 @@ fn duel() -> GameState {
         .iter()
         .filter_map(|(_, p)| p.city_state)
         .collect();
-    assert_eq!(minors.len(), 2);
-    assert!(minors.contains(&CityState::MohenjoDaro) && minors.contains(&CityState::Bologna));
+    assert_eq!(minors, [CityState::Ayutthaya, CityState::Zanzibar]);
     s
 }
 

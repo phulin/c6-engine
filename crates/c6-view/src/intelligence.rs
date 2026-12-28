@@ -267,7 +267,7 @@ fn opening_agenda_requires_contact_and_open_visibility() {
             .unwrap()
             .opening_agenda(target)
     };
-    assert_eq!(observe(w.state(), a), Some(OpeningAgenda::FunLoving));
+    assert_eq!(observe(w.state(), a), Some(OpeningAgenda::StandingArmy));
     assert_eq!(observe(w.state(), b), None);
     w.set_met(a, b);
     w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
