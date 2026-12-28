@@ -139,10 +139,9 @@ pub fn predicate_matches(
                     Predicate::AdjacentTerrain(t) => b.terrain(n) == *t,
                     Predicate::AdjacentNaturalWonder => b.natural_wonder(n).is_some(),
                     Predicate::AdjacentOwnedWonder => {
-                        b.owner(plot) == b.owner(n)
-                            && state
-                                .completed_wonder_at(n)
-                                .is_some_and(|k| !b.wonder_pillaged(k))
+                        // PlotAdjacentToWonder tests damage on the internal
+                        // district, which survives pillage of the building.
+                        b.owner(plot) == b.owner(n) && state.completed_wonder_at(n).is_some()
                     }
                     _ => unreachable!(),
                 })

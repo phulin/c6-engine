@@ -399,27 +399,36 @@ fn gotm_228_studio_power_and_festivals() {
     let routes = d["routes"].as_array().unwrap();
     // Restore just the districts paying route Culture. Player 8 is
     // the trade city-state at 1736, with no Theater Square.
-    let minor = w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::CityState,
-        w.state().board().plot_count(),
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        ids.chiefdom,
-    ));
-    assert_eq!(minor, PlayerId::new(8));
-    w.player_mut(minor)
-        .unwrap()
-        .set_city_state(Some(c6_rules::CityState::BandarBrunei));
+    use c6_rules::CityState;
+    for index in 8..=15 {
+        let minor = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+        assert_eq!(minor, PlayerId::new(index));
+        let kind = match index {
+            8 => CityState::BandarBrunei,
+            13 => CityState::Taruga,
+            15 => CityState::VaticanCity,
+            _ => continue,
+        };
+        w.player_mut(minor).unwrap().set_city_state(Some(kind));
+    }
     for (owner, q, t) in [
         (6, 2395, Some(2394)),
         (6, 2560, Some(2643)),
         (4, 1247, Some(1162)),
         (8, 1736, None),
         (7, 2220, None),
+        (13, 2237, None),
+        (15, 3568, None),
     ] {
         assert_eq!(d["end"]["plots"][q as usize]["saved_owner"], owner);
         let destination = crate::lifecycle::apply_found_city(
@@ -440,12 +449,42 @@ fn gotm_228_studio_power_and_festivals() {
         }
     }
 
-    let mut checked = 0;
-    for c in d["cities"]
+    use c6_rules::great_people::actions::Legacy;
+    assert_eq!(d["leonardo_turn"], 168);
+    let mausoleum = d["city_entities"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|c| c["power"].is_object())
+        .find(|e| e["plot"] == 3750 && e["owner"] == 0)
+        .unwrap();
+    assert_eq!(mausoleum["WondersConstructed"]["155"], 1);
+    // Restore Groves before sampling any city. The Preserve at 4001
+    // benefits the neighboring city's citizen working 4085.
+    let grove = r.buildings.iter().find(|v| v.key == "grove").unwrap().kind;
+    for city in d["cities"].as_array().unwrap() {
+        assert_eq!(city["workshop_culture"], 6);
+        if city["buildings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k == "BUILDING_GROVE")
+        {
+            let (id, _) = w
+                .state()
+                .city_at_plot(PlotId::new(num(&city["plot"])))
+                .unwrap();
+            economy::create_building(r, &mut w, id, grove);
+        }
+    }
+    // Supply both permanent grants. The save establishes their sum,
+    // without identifying the Industrial Zone used for either activation.
+    w.retire_person(actor, Legacy::WorkshopCulture);
+    w.retire_person(actor, Legacy::AdditionalWorkshopCulture);
+    let mut checked = 0;
+    for c in
+        d["cities"].as_array().unwrap().iter().filter(|c| {
+            c["power"].is_object() || matches!(num(&c["plot"]), 2916 | 3662 | 4169 | 4009)
+        })
     {
         let e = d["city_entities"]
             .as_array()
@@ -468,7 +507,7 @@ fn gotm_228_studio_power_and_festivals() {
         assert_eq!(workers.len(), num(&c["pop"]) as usize);
         w.edit_city(id, |city| city.worked_plots = workers);
 
-        for (key, load) in c["power"]["loads"].as_object().unwrap() {
+        for (key, load) in c["power"]["loads"].as_object().into_iter().flatten() {
             let key = key.strip_prefix("BUILDING_").unwrap().to_ascii_lowercase();
             let b = r.buildings.iter().find(|b| b.key == key).unwrap();
             assert_eq!(u32::from(b.power_demand), num(load));
@@ -476,28 +515,24 @@ fn gotm_228_studio_power_and_festivals() {
                 economy::create_building(r, &mut w, id, b.kind);
             }
         }
-        economy::create_building(r, &mut w, id, ids.monument);
-        if c["buildings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|k| k == "BUILDING_GROVE")
-        {
-            economy::create_building(
-                r,
-                &mut w,
-                id,
-                r.buildings.iter().find(|v| v.key == "grove").unwrap().kind,
+        for (key, kind) in [
+            ("BUILDING_MONUMENT", ids.monument),
+            ("BUILDING_WORKSHOP", ids.workshop),
+        ] {
+            if c["buildings"].as_array().unwrap().iter().any(|k| k == key) {
+                economy::create_building(r, &mut w, id, kind);
+            }
+        }
+        w.edit_city(id, |city| city.luxury_amenities = 12);
+        if c["power"].is_object() {
+            w.edit_city(id, |city| {
+                city.power_supplied = num(&c["power"]["delivered"]) as u16
+            });
+            assert_eq!(
+                economy::power::fully_powered(r, w.state(), w.state().cities().get(id).unwrap()),
+                c["plot"] == 3586
             );
         }
-        w.edit_city(id, |city| {
-            city.luxury_amenities = 12;
-            city.power_supplied = num(&c["power"]["delivered"]) as u16;
-        });
-        assert_eq!(
-            economy::power::fully_powered(r, w.state(), w.state().cities().get(id).unwrap()),
-            c["plot"] == 3586
-        );
         let mut count = 0;
         for route in routes.iter().filter(|row| row["path"][0] == c["plot"]) {
             count += 1;
@@ -528,6 +563,9 @@ fn gotm_228_studio_power_and_festivals() {
         }
         let (expected, trade_culture) = match num(&c["plot"]) {
             2741 => (3, 900),
+            3662 => (1, 300),
+            4009 => (2, 200),
+            4169 => (0, 0),
             2578 => (2, 500),
             2905 => (2, 300), // One domestic and one international route.
             _ => (1, 200),
@@ -545,30 +583,101 @@ fn gotm_228_studio_power_and_festivals() {
                 Venue::Building(r.archaeology.unwrap().museum)
             ));
             assert_eq!(ticks, if c["plot"] == 2741 { 5858 } else { 3416 });
-            assert_eq!(output(w.state()), if c["plot"] == 2741 { 86 } else { 121 });
+            assert_eq!(output(w.state()), if c["plot"] == 2741 { 93 } else { 121 });
             w.edit_city(id, |city| {
                 city.project_yields_q8[c6_rules::ProjectYield::Culture as usize] = ticks as i32
             });
         }
         let saved = num(&e["Culture"]["203"]) as i32;
+        assert_eq!(output(w.state()), saved, "{center:?}");
+        if c["plot"] == 4169 {
+            let worked = PlotId::new(4085);
+            assert_eq!(w.state().board().city_owner(worked), Some(id));
+            assert_eq!(
+                economy::plot_yields(r, w.state(), worked, Some(actor)).culture,
+                400
+            );
+            let source = w.state().city_at_plot(PlotId::new(3750)).unwrap().0;
+            w.pillage_building(source, grove);
+            assert_eq!(
+                economy::plot_yields(r, w.state(), worked, Some(actor)).culture,
+                200
+            );
+            assert_eq!(output(w.state()), 21);
+            w.add_city_building(source, grove);
+        }
         if c["plot"] == 2741 {
-            // The final workers and supply leave seven whole Culture unexplained.
-            assert_eq!(saved - output(w.state()), 7);
-            w.edit_city(id, |city| city.power_supplied = city.required_power(r));
-            assert_eq!(saved - output(w.state()), 2);
-        } else {
-            assert_eq!(output(w.state()), saved, "{center:?}");
-            if c["plot"] == 3586 {
-                w.player_mut(actor).unwrap().set_government(ids.chiefdom);
-                assert_eq!(output(w.state()), num(&e["Culture"]["202"]) as i32);
-                w.player_mut(actor)
+            assert_eq!(
+                (num(&e["Population"]["202"]), num(&e["Population"]["203"])),
+                (14, 13)
+            );
+            // The incoming domestic route is added later, with 2905.
+            for origin in [2237, 2560] {
+                let route = routes.iter().find(|row| row["path"][0] == origin).unwrap();
+                let path: Vec<_> = route["path"]
+                    .as_array()
                     .unwrap()
-                    .set_government(ids.digital_democracy);
+                    .iter()
+                    .map(|q| PlotId::new(num(q)))
+                    .collect();
+                assert_eq!(path.last(), Some(&center));
+                let (from, city) = w.state().city_at_plot(path[0]).unwrap();
+                let owner = city.owner;
+                let trader_unit = spawn_unit(
+                    r,
+                    &mut w,
+                    owner,
+                    ids.trader,
+                    path[num(&route["position"]) as usize],
+                    None,
+                );
+                w.add_trade_route(c6_state::TradeRoute {
+                    origin: from,
+                    destination: id,
+                    owner,
+                    trader_unit,
+                    path,
+                    started_turn: num(&route["start"]),
+                    turns_remaining: 0,
+                });
             }
+            assert_eq!(trade(w.state()), 900);
+            w.pillage_building(id, ids.workshop);
+            assert_eq!(output(w.state()), 113);
+            w.edit_city(id, |city| city.power_supplied = city.required_power(r));
+            assert_eq!(output(w.state()), 118);
+            w.edit_city(id, |city| city.power_supplied = 0);
+            w.add_city_building(id, ids.workshop);
+        }
+        if matches!(num(&c["plot"]), 3586 | 4169 | 4009) {
+            w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+            assert_eq!(
+                output(w.state()),
+                num(&e["Culture"]["202"]) as i32,
+                "{center:?}"
+            );
+            w.player_mut(actor)
+                .unwrap()
+                .set_government(ids.digital_democracy);
         }
         checked += 1;
     }
-    assert_eq!(checked, 5);
+    assert_eq!(checked, 9);
+    let id = w.state().city_at_plot(PlotId::new(2741)).unwrap().0;
+    assert_eq!(
+        economy::trade::city_trade_route_yields(r, w.state(), id).culture,
+        900
+    );
+    assert_eq!(economy::city_yields(r, w.state(), id).culture / 100, 120);
+
+    // Isolate the Bull Moose bonus on the worked pasture west of Petra.
+    let plot = PlotId::new(3149);
+    let culture = |s: &GameState| economy::plot_yields(r, s, plot, Some(actor)).culture;
+    assert_eq!(culture(w.state()), 200);
+    w.set_wonder_pillaged(PlotId::new(3150), true);
+    assert_eq!(culture(w.state()), 200);
+    w.destroy_wonder(PlotId::new(3150));
+    assert_eq!(culture(w.state()), 0);
 }
 
 #[test]
@@ -602,4 +711,34 @@ fn disinformation_credits_operating_broadcast_centers_only() {
         diplomacy::award_favor(r, &mut w);
         assert_eq!(favor(w.state()) - start, 3 * base + expected);
     }
+}
+
+#[test]
+fn bull_moose_checks_wonder_completion_even_when_the_building_needs_repair() {
+    let (r, _) = stock_rules();
+    let (mut state, actor, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let plot = PlotId::new(41);
+    let subject = PlotId::new(40);
+    let kind = r.wonders.iter().find(|v| v.key == "petra").unwrap().kind;
+    let mut ctx = EvalContext::for_city(actor, city);
+    ctx.plot = Some(subject);
+    let adjacent = |s: &GameState| {
+        modifiers::predicate_matches(r, s, &ctx, &c6_rules::Predicate::AdjacentOwnedWonder)
+    };
+    w.place_wonder_site(c6_state::WonderSite {
+        kind,
+        city,
+        plot,
+        connections: [None; 2],
+    });
+    assert!(!adjacent(w.state()));
+    w.complete_wonder(kind, city, plot);
+    assert!(adjacent(w.state()));
+    w.set_wonder_pillaged(plot, true);
+    assert_eq!(w.state().operating_wonder_city(kind), None);
+    assert!(adjacent(w.state()));
+    w.destroy_wonder(plot);
+    assert!(!adjacent(w.state()));
 }

@@ -129,6 +129,8 @@ def attach_routes(save, core, pair):
         (16391721, 131073, 2560, "CITY_CENTER"), (16396570, 131073, 2643, "THEATER"),
         (11743495, 655367, 1247, "CITY_CENTER"), (11746540, 655367, 1162, "THEATER"),
         (20845252, 65536, 1736, "CITY_CENTER"),
+        (24002950, 65536, 2237, "CITY_CENTER"),
+        (25291280, 65536, 3568, "CITY_CENTER"),
         (18724764, 524295, 2220, "CITY_CENTER"),
     ]:
         r = save.Reader(core, offset)
@@ -185,7 +187,34 @@ def attach_festivals(save, core, pair):
     save.require(sum("festival_q8" in c for c in cities.values()) == 2, "Festival count")
 
 
+def attach_workshops(save, core, pair):
+    """Check the Great Person record and the city's ordinary building changes."""
+    r = save.Reader(core, 31364358)
+    version, person, cls, _, cost, owner, turn = r.read("iIIIiii")
+    save.require((version, person, cls, cost, owner, turn) ==
+                 (5, code("GREAT_PERSON_INDIVIDUAL_LEONARDO_DA_VINCI"),
+                  code("GREAT_PERSON_CLASS_ENGINEER"), 240, 0, 168), "bad engineer record")
+    pair["leonardo_turn"] = turn
+    # After the ordinary changes come 15 city-state changes, an empty vector and the
+    # GreatWorkBuildings vector. Three cities have no venues.
+    starts = dict(OFFSETS)
+    starts.update({2916: 3474536, 4169: 3660132, 3991: 3729441})
+    for city in pair["cities"]:
+        plot = city["plot"]
+        end = starts[plot] - 8 - 12 * 15
+        count = 5 if plot == 4090 else 4
+        r = save.Reader(core, end - 4 - 12 * count)
+        save.require(r.count() == count, "unexpected building changes")
+        changes = [r.read("IIi") for _ in range(count)]
+        save.require(r.count() == 15, "unexpected city-state changes")
+        culture = [n for b, y, n in changes if b == code("BUILDING_WORKSHOP")
+                   and y == code("YIELD_CULTURE")]
+        save.require(culture == [6], "unexpected Workshop yield")
+        city["workshop_culture"] = culture[0]
+
+
 def attach(save, core, pair):
+    attach_workshops(save, core, pair)
     attach_routes(save, core, pair)
     attach_festivals(save, core, pair)
     attach_power(save, core, pair)
