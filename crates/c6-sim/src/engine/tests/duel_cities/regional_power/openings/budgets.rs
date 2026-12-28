@@ -241,7 +241,7 @@ fn tax_uses_todays_imports_and_outgoing_payment_then_only_future_items_survive()
 }
 
 #[test]
-fn restoration_reactivates_faith_after_zero_science_and_taxable_upkeep() {
+fn restoration_keeps_god_king_slotted_without_faith_after_taxable_upkeep() {
     let (r, i) = stock_rules();
     let mut s = duel();
     let home = capital(&s, CHINA);
@@ -270,8 +270,12 @@ fn restoration_reactivates_faith_after_zero_science_and_taxable_upkeep() {
     assert_eq!(expected.opening_income_q8.gold, 0);
     assert_eq!(expected.opening_income_q8.science, 0);
     assert!(expected.opening_income_q8.culture > 0);
-    assert!(expected.opening_income_q8.faith > 0);
+    assert_eq!(expected.opening_income_q8.faith, 0);
     assert_eq!(expected.opening.active_policies, [i.god_king]);
+    let player = sim.state().players().get(CHINA).unwrap();
+    assert_eq!(player.government, i.chiefdom);
+    assert!(player.has_policy(i.god_king));
+    assert!(!player.has_policy_effects(i.god_king));
     assert!(expected.gold_budget.income > 0);
 }
 

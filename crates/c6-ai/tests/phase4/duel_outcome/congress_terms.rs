@@ -89,7 +89,7 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         .iter()
         .find(|d| d.key == "future_counter_diplomatic")
         .unwrap();
-    for support in [true, false] {
+    for (rebuild, support) in [(false, true), (true, true), (true, false)] {
         let mut s = duel();
         let mut log = DeltaLog::new();
         let mut w = s.world_mut(&mut log);
@@ -98,6 +98,10 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         w.set_met(A, B);
         let gov = Target::Government(ids.autocracy);
         w.edit_congress(|c| {
+            if !rebuild {
+                c.agenda = vec![Issue::DiplomaticVictory];
+                return;
+            }
             c.resolutions.push(Resolution {
                 target: gov,
                 support: true,
@@ -116,14 +120,22 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
             },
             policy,
         };
-        p.set_policy_slots(&[slot(0, counter.kind), slot(1, ids.discipline)]);
+        let mut cards = vec![slot(0, counter.kind)];
+        if rebuild {
+            cards.push(slot(1, ids.discipline));
+        }
+        p.set_policy_slots(&cards);
         let mut sim = restore(&s);
-        sim.execute(A, ballot(gov, support)).unwrap();
+        if rebuild {
+            sim.execute(A, ballot(gov, support)).unwrap();
+        }
         sim.execute(A, choice(Target::Player(B), false, 3)).unwrap();
-        sim.execute(B, ballot(gov, support)).unwrap();
+        if rebuild {
+            sim.execute(B, ballot(gov, support)).unwrap();
+        }
         assert_eq!(
-            sim.state().players().get(A).unwrap().active_policies.len(),
-            2
+            sim.state().players().get(A).unwrap().active_policies,
+            cards.iter().map(|a| a.policy).collect::<Vec<_>>()
         );
         let mut replay = restore(sim.state());
         let cmd = ballot(Target::Player(B), false);
@@ -132,8 +144,14 @@ fn repeated_ideology_rebuilds_twice_and_refunds_use_cards_remaining_after_enactm
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.active_policies.contains(&counter.kind), support);
         assert!(!p.active_policies.contains(&ids.discipline));
-        assert_eq!(p.diplomatic_favor, if support { 85 } else { 70 });
-        assert_eq!((points(&sim, A), points(&sim, B)), (2, 0));
+        // Congress removes the previous resolution before applying this
+        // agenda. BuildSlots can restore the card without enacting it.
+        assert_eq!(p.has_policy_effects(counter.kind), !rebuild);
+        assert_eq!(p.diplomatic_favor, if rebuild { 70 } else { 85 });
+        assert_eq!(
+            (points(&sim, A), points(&sim, B)),
+            if rebuild { (2, 0) } else { (1, -1) }
+        );
     }
 }
 
