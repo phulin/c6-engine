@@ -3,6 +3,8 @@ use super::*;
 use crate::SimRuntime;
 use c6_core::CityId;
 use c6_state::WorldMut;
+#[path = "growth/hubs.rs"]
+mod hubs;
 #[path = "growth/iron.rs"]
 mod iron;
 
@@ -495,13 +497,9 @@ pub(super) fn second_city(
                 assert!(third.worked_plots.contains(&PlotId::new(plot)));
             }
         }
-        if turn == 49 {
-            target = Some(trade_envoy(w));
-            iron::mine(d, w, second);
-            continue;
-        }
         if turn == 50 {
             plaza(d, w, capital, target.unwrap());
+            hubs::advance(d, w.state(), capital, second, trader);
             break;
         }
         if turn <= 29 {
@@ -543,6 +541,10 @@ pub(super) fn second_city(
             assert_eq!((c.food_stored, c.food_fraction), (2300, 0));
         }
         economy::trade::settle_routes(r, w, actor);
+        if turn == 49 {
+            target = Some(trade_envoy(w));
+            iron::mine(d, w, second);
+        }
         if turn == 28 {
             let route = economy::trade::prepare_route(r, w.state(), actor, trader, second).unwrap();
             economy::trade::apply_establish_route(r, ids, w, route);

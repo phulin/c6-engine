@@ -37,6 +37,12 @@ pub enum BuilderChange {
         previous: u8,
         remaining: u8,
     },
+    RemoveFeature {
+        plot: PlotId,
+    },
+    HarvestResource {
+        plot: PlotId,
+    },
 }
 
 /// Private city reports in plot processing order. Worker counts include

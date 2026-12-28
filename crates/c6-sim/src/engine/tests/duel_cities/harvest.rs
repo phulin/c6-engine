@@ -99,6 +99,14 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
                 .events
                 .contains(&GameEvent::ProductionCompleted { city, item })
         );
+        let index = report
+            .events
+            .iter()
+            .position(|event| matches!(event, GameEvent::ProductionCompleted { .. }))
+            .unwrap();
+        assert!(
+            matches!(report.events[..index].last(), Some(GameEvent::Builder(row)) if row.unit == builder)
+        );
         let changes: Vec<_> = report
             .events
             .iter()
@@ -107,10 +115,15 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
                 _ => None,
             })
             .collect();
-        use c6_state::delta::BuilderChange::Charges;
+        use c6_state::delta::BuilderChange::{self, Charges};
         assert_eq!(
             changes,
             [
+                if action == RemoveFeature {
+                    BuilderChange::RemoveFeature { plot: site }
+                } else {
+                    BuilderChange::HarvestResource { plot: site }
+                },
                 Charges {
                     previous: 1,
                     remaining: 2

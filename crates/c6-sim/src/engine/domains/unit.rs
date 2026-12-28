@@ -404,6 +404,26 @@ impl Simulator {
                 });
             }
             Plan::BuilderAction(plan) => {
+                use c6_state::delta::{BuilderChange, BuilderReport};
+                // XP2 reports the operation before clearing the site. A
+                // harvest may complete production in this same command.
+                let plot = plan.plot;
+                let operation = match plan.action {
+                    crate::BuilderAction::RemoveFeature => {
+                        Some(BuilderChange::RemoveFeature { plot })
+                    }
+                    crate::BuilderAction::HarvestResource => {
+                        Some(BuilderChange::HarvestResource { plot })
+                    }
+                    _ => None,
+                };
+                if let Some(change) = operation {
+                    events.push(GameEvent::Builder(BuilderReport {
+                        player: actor,
+                        unit: plan.builder,
+                        change,
+                    }));
+                }
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let city = plan.city;
                 if let Some(item) = economy::actions::apply_builder_action(
