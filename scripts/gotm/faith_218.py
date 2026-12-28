@@ -7,7 +7,21 @@ import struct
 import sys
 
 
-def city_activation(save, core, width, city, rates):
+def job_plots(center, width):
+    # CityHexspace starts each ring at its northeast corner.
+    yield center
+    y, x = divmod(center, width)
+    for radius in range(1, 4):
+        q, row = x - y // 2, y + radius
+        for dx, dy in ((1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1), (1, 0)):
+            for _ in range(radius):
+                yield row * width + (q + row // 2) % width
+                q += dx
+                row += dy
+
+
+def city_activation(save, core, board, city, rates, specialists):
+    width = board["width"]
     # City::Instance v51. Match both packed IDs and the actual center.
     plot, uid = city["plot"], city["id"]
     x, y = plot % width, plot // width
@@ -30,20 +44,48 @@ def city_activation(save, core, width, city, rates):
     save.require(workers[0] == 1 and sum(workers) == population + 1 and not any(locks),
                  f"citizen count at {plot}")
 
+    # In 771432 the capital has a longer intervening building component.
+    growth = pos + (5577 if plot == 3733 else 5445)
+    version, stored, other = struct.unpack_from("<iii", core, growth)
+    save.require(version == 23, f"growth component at {plot}")
+    notices = tuple(None if t == -(1 << 31) else t
+                    for t in struct.unpack_from("<4i", core, growth + 77))
+    save.require(all(t is None or 0 <= t <= 147 for t in notices), "growth notice bounds")
+    save.require((147 in notices) == (plot in (3350, 2880)), "turn 147 notices")
+    expected = {
+        3350: (147, 145, 118, 140),
+        3685: (None, 122, None, 143),
+        2880: (147, None, None, None),
+        2214: (None, None, None, None),
+        3733: (None, None, None, None),
+        3008: (None, 140, None, 140),
+        3464: (None, 141, None, 141),
+    }
+    if plot in expected:
+        save.require(notices == expected[plot], f"growth notices at {plot}")
+    sites = {s["plot"] for s in board["sites"] if s["city"] == uid and s["complete"]}
+    worked = []
+    for tile, n in zip(job_plots(plot, width), workers, strict=True):
+        if tile == plot or not n:
+            continue
+        save.require(n > 0 and board["plots"][tile]["oc"] == uid, f"job at {tile}")
+        worked.extend([tile] * n)
+        if tile in sites:
+            specialists[tile] = n
+        else:
+            save.require(n == 1, f"single job at {tile}")
+    if plot == 3685:
+        save.require(worked == [3686, 3769, 3852, 3853, 3599, 3936], "submitted jobs at 3685")
+
     history = [city[k]["147"] for k in "Food Production Gold Science Culture Faith".split()]
     if history != [v // 256 for v in rates] or population != city["Population"]["147"]:
-        # In 771432 the capital has a longer intervening building component.
-        growth = pos + (5577 if plot == 3733 else 5445)
-        version, stored, other = struct.unpack_from("<iii", core, growth)
-        save.require(version == 23, f"growth component at {plot}")
         if plot in (2214, 2880):
             housing, amenities = struct.unpack_from("<i4xi", core, growth + 28)
             save.require((housing, amenities) == (1, 1), f"civic modifiers at {plot}")
             print(plot, "civic Housing", housing, "civic Amenities", amenities)
-        starvation = struct.unpack_from("<i", core, growth + 77)[0]
         print(plot, "population", city["Population"]["147"], "->", population,
               "stored Food", stored / 256, "other growth Q8", other,
-              "starvation notice", starvation == 147,
+              "starvation, focus, housing, amenities", notices,
               "workers", [i for i, n in enumerate(workers) for _ in range(n)],
               "yields", history, "->", [v / 256 for v in rates])
     return population
@@ -77,10 +119,14 @@ def submitted_upkeep(save, core, pair, buildings):
               "unit slot, formation or levy")
         slots.add(slot)
         units += (unit_cost[kind] * (3 if formation == 1 else 2) + 1) // 2
+        if slot == 18:
+            x, y = struct.unpack_from("<ii", core, start + 24)
+            check(kind == save.type_id("UNIT_BUILDER") and x + y * 84 == 3600,
+                  "Builder on Plains Hills")
         if kind == save.type_id("UNIT_SPY"):
             x, y = struct.unpack_from("<ii", core, start + 24)
             posts.append((slot, x + y * pair["end"]["width"]))
-    check(len(slots) == count == 74 and units == 133, "unit inventory")
+    check(18 in slots and len(slots) == count == 74 and units == 133, "unit inventory")
     check(posts == [(53, 2543)] and any(c["owner"] == 2 and c["plot"] == 2543
           and "147" in c.get("Population", {}) for c in pair["city_entities"]), "Spy post")
 
@@ -284,6 +330,9 @@ def dominance(save, core, pair):
                 locations[plot] = amount, count
             save.require(len(locations) == 144 and sum(v[0] for v in locations.values()) == 5212
                          and sum(v[1] for v in locations.values()) == visitors, "tourism totals")
+            hill = pair["end"]["plots"][3600]
+            save.require(locations[3600] == (0, 0) and hill["t"] == "TERRAIN_PLAINS_HILLS"
+                         and not hill.get("im"), "former Tourism site on the hill")
             save.require(locations[3048] == (8, 0), "Pyramids lifetime and visitors")
             print("Tourism locations", len(locations), "Pyramids", locations[3048])
             save.require(flags[:8] == (0,) + (1,) * 7 and timers[:8] == (-1,) + (0,) * 7,
@@ -376,6 +425,15 @@ def prophet_sources(save, core, pair, local):
         return values
     free = flags(3155127, 54)
     tech = flags(3165532, 77)
+    check(tech[save.type_id("TECH_MASS_PRODUCTION")] and end["plots"][3685]["ri"],
+          "Kampung housing and river at 3685")
+    for plot, improvement in ((3599, "FARM"), (3686, "ALCAZAR"), (3852, "FISHING_BOATS"),
+                              (3769, "KAMPUNG"), (3853, "KAMPUNG"), (3936, "KAMPUNG")):
+        tile = end["plots"][plot]
+        check(tile["oc"] == end["plots"][3685]["oc"] and not tile["p"]
+              and tile["im"] == "IMPROVEMENT_" + improvement, f"active site {plot}")
+    check(end["plots"][3599]["r"] == "RESOURCE_WHEAT" and
+          end["plots"][3852]["r"] == "RESOURCE_FISH", "3685 resources")
     check(sum(free.values()) == free[save.type_id("RESOURCE_OIL")] == 1, "free Oil")
     boosts = flags(3165921, 77)
     refining = save.type_id("TECH_REFINING")
@@ -478,13 +536,16 @@ def audit(save, core, pair):
     rows = [m for m in yields.finditer(core, 3651388, 6063749 + 52)
             if yields.match(core, m.end())]
     population = 0
+    specialists = {}
     for c, hit in zip(local, rows, strict=True):
         check(struct.unpack_from("<I", core, hit.start() - 4)[0] == c["id"], "rate ID")
         row = ticks(hit)
-        population += city_activation(save, core, pair["end"]["width"], c, row)
+        population += city_activation(save, core, pair["end"], c, row, specialists)
         check(c["Faith"]["147"] == row[-1] // 256, f"Faith at {c['plot']}")
 
-    print("Submission population", population)
+    check(specialists == {3817: 2, 3569: 2, 3909: 1, 2059: 1, 1888: 1, 1359: 3},
+          "district workers")
+    print("Submission population", population, "specialists", specialists)
     rows = [ticks(hit) for hit in rows]
 
     # The two captured cities have one non-wonder district apiece.

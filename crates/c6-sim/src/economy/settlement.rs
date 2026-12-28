@@ -207,7 +207,8 @@ fn production_and_growth(
     } else {
         opening
     };
-    let food_change_q8 = turn_food_q8(rules, world.state(), c, growth);
+    let housing = housing_growth_percent(city_housing(rules, world.state(), city_id), c.population);
+    let food_change_q8 = turn_food_q8(rules, world.state(), c, growth, housing);
     let changed = change_food(rules, world, city_id, food_change_q8 * TICK);
 
     // City::Culture reads the post-growth population, assignments and
@@ -220,6 +221,35 @@ fn production_and_growth(
     } else {
         growth
     };
+    // DoCityGrowth keeps the applied rate for food warnings, even if the
+    // city just lost a citizen. Housing and amenities use the new population.
+    let c = world.state().cities().get(city_id)?;
+    let housing = if changed {
+        housing_growth_percent(city_housing(rules, world.state(), city_id), c.population)
+    } else {
+        housing
+    };
+    let mut notices = c.growth_notices;
+    let turn = world.state().turn();
+    let warn = |last: &mut Option<u32>| {
+        if last.is_none_or(|t| turn.saturating_sub(t) >= 10) {
+            *last = Some(turn);
+        }
+    };
+    if food_change_q8 < 0 {
+        warn(&mut notices.starvation);
+    } else if food_change_q8 == 0 && !c.citizen_focus.masks().0.food {
+        warn(&mut notices.food_focus);
+    }
+    if housing < 100 {
+        warn(&mut notices.housing);
+    }
+    if output.amenities < 0 {
+        warn(&mut notices.amenities);
+    }
+    if notices != c.growth_notices {
+        world.edit_city(city_id, |c| c.growth_notices = notices);
+    }
     Some(CityStep {
         receipt,
         completed: completed_item,
@@ -599,10 +629,11 @@ fn turn_food_q8(
     state: &GameState,
     c: &c6_state::City,
     opening: super::OpeningYields,
+    housing: i32,
 ) -> i64 {
     let surplus = opening.surplus_q8(c.population);
     if surplus > 0 {
-        surplus * i64::from(growth_q8(rules, state, c, opening.amenities)) >> 8
+        surplus * i64::from(growth_q8(rules, state, c, opening.amenities, housing)) >> 8
     } else {
         surplus
     }
@@ -627,7 +658,8 @@ pub fn growth_forecast(
 ) -> Option<GrowthForecast> {
     let c = state.cities().get(id)?;
     let opening = super::opening_yields(&mut modifiers::YieldBatch::new(rules, state), id);
-    let change = turn_food_q8(rules, state, c, opening);
+    let housing = housing_growth_percent(city_housing(rules, state, id), c.population);
+    let change = turn_food_q8(rules, state, c, opening, housing);
     let stored = i64::from(c.food_stored) * CENT + i64::from(c.food_fraction);
     let turns = |amount: i64| {
         let ratio = amount * 256 / (change.abs() * TICK);
@@ -645,7 +677,13 @@ pub fn growth_forecast(
     })
 }
 
-fn growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City, net: i32) -> i32 {
+fn growth_q8(
+    rules: &CompiledRules,
+    state: &GameState,
+    c: &c6_state::City,
+    net: i32,
+    housing: i32,
+) -> i32 {
     let ctx = EvalContext::for_city(c.owner, c.id);
     let (happiness, _) = amenity_modifiers(net);
     let migration = match state
@@ -667,7 +705,6 @@ fn growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City, net: 
             })
             .sum::<i32>();
     let base = (256 + happiness * 256 / 100 + migration * 256 / 100 + era + other).max(0);
-    let housing = housing_growth_percent(city_housing(rules, state, c.id), c.population);
     let loyalty = 100
         + modifiers::sum_i32(
             rules,

@@ -107,6 +107,8 @@ pub struct CityActivation {
     pub housing: i32,
     pub food_stored: i32,
     pub food_fraction: u8,
+    /// Owner warning history after growth and before any transfer.
+    pub growth_notices: c6_state::entities::GrowthNotices,
     /// Jobs at the end of this city's activation, including repeated specialists.
     pub worked_plots: Vec<PlotId>,
 }
@@ -447,6 +449,7 @@ fn project(
             housing: economy::city_housing(r, s, city),
             food_stored: c.food_stored,
             food_fraction: c.food_fraction,
+            growth_notices: c.growth_notices,
             worked_plots: c.worked_plots.clone(),
         });
     }

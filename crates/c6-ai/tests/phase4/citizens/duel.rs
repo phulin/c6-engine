@@ -254,6 +254,17 @@ fn qin_specialist_starvation_charges_the_full_deficit_only_below_zero() {
         assert_eq!(f.turns_until_starvation, Some(1));
         replay(&mut test, A, Command::EndTurn);
         let c = test.state().cities().get(city).unwrap();
+        let owner = PlayerView::from_simulator(&test, B).unwrap();
+        assert_eq!(
+            owner.own_city(city).unwrap().growth_notices.starvation,
+            Some(test.state().turn())
+        );
+        assert!(
+            PlayerView::from_simulator(&test, A)
+                .unwrap()
+                .own_city(city)
+                .is_none()
+        );
         let pop = if delta < 0 { 2 } else { 3 };
         assert_eq!(c.population, pop);
         assert_eq!(c.locked_plots, vec![p; pop as usize]);

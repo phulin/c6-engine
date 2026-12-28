@@ -135,6 +135,7 @@ pub fn apply_found_city(
         population,
         food_stored: 0,
         food_fraction: 0,
+        growth_notices: Default::default(),
         culture_stored: 0,
         culture_fraction: 0,
         culture_border_count: 0,

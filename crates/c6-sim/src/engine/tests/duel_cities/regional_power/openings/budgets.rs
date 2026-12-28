@@ -37,6 +37,7 @@ fn check(sim: &mut Simulator) -> PowerForecast {
             (a.food_stored, a.food_fraction, a.population),
             (c.food_stored, c.food_fraction, c.population)
         );
+        assert_eq!(a.growth_notices, c.growth_notices);
         assert_eq!(a.worked_plots, c.worked_plots);
         assert_eq!(power::CityPower::current(r, after, c.id).unwrap(), *power);
     }

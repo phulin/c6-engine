@@ -1,6 +1,9 @@
 //! Authoritative domain entities (Player, City, District, Unit, TradeRoute, Camp).
 //! Flat, compact, zero `BTreeMap`s or `#[serde(skip)]` fields.
 
+mod growth;
+pub use growth::GrowthNotices;
+
 use crate::board::RememberedPlot;
 use c6_core::{
     BeliefId, BitMask64, BitMask128, BitMask192, BitSet, BuildingKind, CityId, CivicKind,
@@ -769,6 +772,7 @@ pub struct City {
     pub food_stored: i32,
     /// Remainder in 1/64 of a hundredth, preserving Q8 growth between turns.
     pub food_fraction: u8,
+    pub growth_notices: GrowthNotices,
     /// Culture stored toward next border tile in hundredths.
     pub culture_stored: i32,
     /// Remainder in 1/64 of a hundredth, preserving Q8 border growth.
