@@ -96,7 +96,8 @@ def check_tourism(core, save):
     # Major Culture component. The counted location table follows the
     # tourism, dominance, timer and visitor arrays, each with 64 entries.
     for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102}),
-                             (7440442, {1772: 182, 1941: 60, 1860: 40})]:
+                             (7440442, {1772: 182, 1941: 60, 1860: 40, 1194: 226, 1440: 226, 680: 90,
+                                        1856: 0, 1940: 0, 2111: 0})]:
         for delta in (0, 260, 328, 628):
             save.require(struct.unpack_from("<I", core, offset + delta) == (64,),
                          "unexpected culture table")
@@ -111,6 +112,39 @@ def check_tourism(core, save):
             locations[plot] = lifetime
         save.require(expected.items() <= locations.items(), "unexpected lifetime tourism")
         print("Lifetime tourism", expected)
+
+
+def check_borsippa(core, save):
+    import fertility
+
+    # Citizens v2 has two counted 37-plot vectors. Index zero is free.
+    r = save.Reader(core, 7171706)
+    save.require(r.read("ii") == (2, 37), "unexpected citizen table")
+    jobs = [(index, n) for index, n in enumerate(r.read("37i")) if n]
+    save.require(jobs == [(0, 1), (1, 1), (3, 2), (8, 1), (15, 1),
+                          (16, 1), (19, 1), (20, 1), (31, 1)], "unexpected workers")
+    save.require(r.count() == 37 and not any(r.read("37i")), "unexpected locks")
+    for _ in range(2):
+        save.require(r.count() == 6 and not any(r.read("IB" * 6)[1::2]), "unexpected focus")
+    save.require(r.read("ii") == (0, 9), "unexpected population")
+    growth = struct.unpack_from("<11iB22i", core, 7177177)
+    save.require(growth[0] == 23 and growth[19] == 2, "unexpected improvement amenities")
+    extra = fertility.read(save, core, range(84 * 54))
+    save.require({q: extra[q] for q in (1858, 1942, 1774)} ==
+                 {1858: [2, 0, 0, 0, 0, 0], 1942: [1, 0, 0, 0, 0, 0],
+                  1774: [1, 0, 0, 0, 0, 0]}, "unexpected flood yields")
+    # Buildings. Only the operating buildings use these changes.
+    r = save.Reader(core, 7190740 + 138 * 6)
+    save.require(r.count() == 0, "unexpected building percentage")
+    ordinary = set(r.read("IIi") for _ in range(r.count()))
+    envoys = set(r.read("IIi") for _ in range(r.count()))
+    academy = save.type_id("BUILDING_MILITARY_ACADEMY")
+    gold = save.type_id("YIELD_GOLD")
+    save.require({(academy, gold, 4), (academy, save.type_id("YIELD_CULTURE"), 2)}
+                 <= ordinary, "unexpected Academy yields")
+    for key, n in (("MARKET", 4), ("BANK", 8), ("STOCK_EXCHANGE", 6)):
+        save.require((save.type_id("BUILDING_" + key), gold, n) in envoys, "unexpected trade grants")
+    print("Borsippa workers", jobs, "improvement amenities", growth[19])
 
 
 def check_rail(core, save):
@@ -180,6 +214,7 @@ def main():
     check_structures(core, save)
     check_rail(core, save)
     check_tourism(core, save)
+    check_borsippa(core, save)
     check_beliefs(core, save)
     save.require(struct.unpack_from("<IiiiiIIIIII", core, 3784048) ==
                  (save.type_id("RELIGION_ORTHODOXY"), 4, 25, 53, 8, 0, 4,
@@ -192,6 +227,11 @@ def main():
     # District::Instance v15, ending at the final activation only.
     for plot, district, city, last in [(1985, "SEOWON", 131073, -100),
                                        (2154, "CITY_CENTER", 131073, 70),
+                                       (1774, "COMMERCIAL_HUB", 393221, -100),
+                                       (1859, "DAM", 393221, -100),
+                                       (2027, "ENCAMPMENT", 393221, -100),
+                                       (680, "WATER_ENTERTAINMENT_COMPLEX", 458758, -100),
+                                       (1771, "WATER_ENTERTAINMENT_COMPLEX", 393221, -100),
                                        (1857, "AQUEDUCT", 393221, -100),
                                        (1772, "WONDER", 393221, -100),
                                        (1773, "CANAL", 393221, -100)]:
@@ -204,7 +244,12 @@ def main():
     # City building plot arrays use six bytes per entry. The wonder
     # moment itself points to the city center.
     for start, buildings in [(7070376, [(69, "OXFORD_UNIVERSITY", 1443)]),
-                           (7188382, [(126, "PANAMA_CANAL", 1772)]),
+                           (7211757, [(99, "FERRIS_WHEEL", 680)]),
+                           (7094098, [(25, "FACTORY", 1607)]),
+                           (7141368, [(55, "COLOSSEUM", 1779)]),
+                           (7188382, [(126, "PANAMA_CANAL", 1772), (10, "MARKET", 1774),
+                                      (21, "BANK", 1774), (27, "STOCK_EXCHANGE", 1774),
+                                      (28, "MILITARY_ACADEMY", 2027)]),
                            (13989134, [(48, "STONEHENGE", 897), (13, "STAVE_CHURCH", 1064),
                                       (41, "MEETING_HOUSE", 1064)]),
                            (14012584, [(13, "STAVE_CHURCH", 899), (41, "MEETING_HOUSE", 899)]),

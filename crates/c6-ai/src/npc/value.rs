@@ -244,13 +244,12 @@ pub(super) fn improvement(
             flow += appeal * ONE / 2;
         }
         flow += appeal * (d.science_from_appeal_percent * ONE / 100);
-        // MinorCivPseudoYields gives -200% Tourism, clamped to -100%
-        // by GrandStrategic. Free Cities lack that trait.
-        if d.appeal_tourism && v.player().kind == c6_state::PlayerKind::FreeCities {
-            let early = (c6_rules::Era::Modern as i32 - v.player().era as i32).max(0);
-            let tourism = appeal * (100 + v.worker_improvement_tourism_percent(plot)?) / 100;
-            flow += tourism * ((10 - early) * ONE / 10);
-        }
+    }
+    // MinorCivPseudoYields suppresses tourism in city-states. Free Cities
+    // value all improvement tourism sources with the same era weighting.
+    if v.player().kind == c6_state::PlayerKind::FreeCities {
+        let early = (c6_rules::Era::Modern as i32 - v.player().era as i32).max(0);
+        flow += v.worker_improvement_tourism(plot, kind)? * ((10 - early) * ONE / 10);
     }
     Some(
         income(flow, discount, end) - income(flow, discount, start)
@@ -388,6 +387,37 @@ mod appeal_tests {
                 value(science.kind),
                 3 * ONE + normalize(science.yields) + appeal * ONE / 2
             );
+
+            // Forecasts use the current plot even before Flight. A Colossal
+            // Head contributes its developed Faith until pillage.
+            let head = r
+                .improvements
+                .iter()
+                .find(|d| d.city_state == Some(c6_rules::CityState::LaVenta))
+                .unwrap();
+            let mut w = s.world_mut(&mut log);
+            w.set_improvement(site, head.kind);
+            let rt = SimRuntime::rebuild(w.state());
+            let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
+            let base = 3 * ONE + normalize(head.yields);
+            assert_eq!(
+                improvement(&v, site, head.kind, 0, 0, 2, 0),
+                Some(base + 2 * tourism * factor)
+            );
+            let mut w = s.world_mut(&mut log);
+            w.set_improvement_pillaged(site, true);
+            let rt = SimRuntime::rebuild(w.state());
+            let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
+            assert_eq!(improvement(&v, site, head.kind, 0, 0, 2, 0), Some(base));
+            let mut w = s.world_mut(&mut log);
+            w.set_improvement(site, science.kind);
+            let rt = SimRuntime::rebuild(w.state());
+            let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
+            assert_eq!(
+                v.worker_improvement_tourism(site, ids.plantation),
+                Some(2 * factor)
+            );
+            assert_eq!(v.worker_improvement_tourism(site, ids.mine), Some(0));
         }
     }
 }

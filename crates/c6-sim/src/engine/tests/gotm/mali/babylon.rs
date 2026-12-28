@@ -546,3 +546,258 @@ fn gotm_226_mali_coast_location_totals() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
+    use crate::progression::culture;
+    use c6_core::Yields;
+    use c6_rules::{CityState, Era};
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let entity = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["owner"] == 1 && c["plot"] == 1858)
+        .unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    crate::traits::initialize(r, &mut w, actor, r.leader(Some(Leader::Hammurabi)).unwrap());
+    let mut found = |q| {
+        let plot = PlotId::new(q);
+        let u = spawn_unit(r, &mut w, actor, i.settler, plot, None);
+        crate::lifecycle::apply_found_city(r, i, &mut w, actor, u, plot, String::new())
+    };
+    let factory = found(1523);
+    let first_park = found(849);
+    let games = found(1612);
+    let city = found(1858);
+    w.set_turn(228);
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_computer_difficulty(Some(Difficulty::Deity));
+    p.set_era(Era::Future);
+    for t in r.techs.iter().filter(|t| t.era <= Era::Information) {
+        p.insert_tech(t.kind);
+    }
+    p.insert_civic(r.civics.iter().find(|c| c.key == "feudalism").unwrap().kind);
+    p.active_policies_mut().push(
+        r.policies
+            .iter()
+            .find(|p| p.key == "third_alternative")
+            .unwrap()
+            .kind,
+    );
+    // Surviving market, bank and stock exchange adjustments are +4/+8/+6.
+    // Supply representative Trade tokens without asserting diplomatic history.
+    for (name, n) in [(CityState::Cahokia, 3), (CityState::Zanzibar, 6)] {
+        let minor = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(minor).unwrap().set_city_state(Some(name));
+        w.set_met(actor, minor);
+        w.add_envoys(actor, minor, n);
+    }
+    for (host, q, key) in [
+        (factory, 1607, "industrial_zone"),
+        (city, 2027, "encampment"),
+        (city, 1774, "commercial_hub"),
+        (city, 1859, "dam"),
+        (city, 1857, "aqueduct"),
+        (city, 1773, "canal"),
+        (first_park, 680, "water_entertainment_complex"),
+    ] {
+        let plot = PlotId::new(q);
+        w.transfer_territory(host, plot);
+        let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            host,
+            ProductionItem::District { kind, plot },
+        );
+    }
+    for (host, q, index) in [(games, 1779, 55), (city, 1772, 126)] {
+        let plot = PlotId::new(q);
+        w.transfer_territory(host, plot);
+        let kind = r
+            .wonders
+            .iter()
+            .find(|d| d.collection_index == index)
+            .unwrap()
+            .kind;
+        w.complete_wonder(kind, host, plot);
+    }
+    w.add_city_building(factory, i.factory);
+    w.edit_city(factory, |c| c.power_supplied = 2);
+    for index in [2, 6, 10, 15, 19, 22, 28] {
+        let k = r
+            .buildings
+            .iter()
+            .find(|d| d.collection_index == index)
+            .unwrap()
+            .kind;
+        w.add_city_building(city, k);
+    }
+    for (q, n) in [(1858, 2), (1942, 1), (1774, 1)] {
+        w.add_fertility(PlotId::new(q), Yields::whole(n, 0, 0, 0, 0, 0));
+    }
+    let solar = r
+        .improvements
+        .iter()
+        .find(|d| d.key == "solar_farm")
+        .unwrap()
+        .kind;
+    for (q, k) in [
+        (1942, i.farm),
+        (1943, solar),
+        (2028, solar),
+        (1856, i.plantation),
+        (1940, i.plantation),
+        (2111, i.plantation),
+    ] {
+        let plot = PlotId::new(q);
+        w.transfer_territory(city, plot);
+        let tile = &pair["end"]["plots"][q as usize];
+        assert_eq!(
+            tile["im"],
+            format!("IMPROVEMENT_{}", r.improvement(k).key.to_uppercase())
+        );
+        if let Some(key) = tile["r"].as_str() {
+            let res = r
+                .resources
+                .iter()
+                .find(|d| d.key.eq_ignore_ascii_case(&key[9..]))
+                .unwrap();
+            w.set_resource(plot, res.kind);
+        }
+        if q != 2111 {
+            w.set_improvement(plot, k);
+        }
+    }
+    // Before the submitted turn the assignment dates are inferred. The
+    // city gets one representative luxury throughout this reconstruction.
+    let building = |j| {
+        r.buildings
+            .iter()
+            .find(|d| d.collection_index == j)
+            .unwrap()
+            .kind
+    };
+    w.edit_city(city, |c| {
+        c.population = 8;
+        c.luxury_amenities = 1;
+    });
+    for turn in 228..=243 {
+        w.set_turn(turn);
+        match turn {
+            230 => {
+                // The earlier Water Park at 680 took Babylon's free Ferris Wheel.
+                let kind = r.building(building(99)).district;
+                let plot = PlotId::new(1771);
+                w.transfer_territory(city, plot);
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    &mut w,
+                    &rt,
+                    city,
+                    ProductionItem::District { kind, plot },
+                );
+                assert!(
+                    w.state()
+                        .cities()
+                        .get(first_park)
+                        .unwrap()
+                        .has_building(building(99))
+                );
+                assert!(
+                    !w.state()
+                        .cities()
+                        .get(city)
+                        .unwrap()
+                        .has_building(building(99))
+                );
+                w.add_city_building(city, building(21));
+            }
+            231 | 235 => {
+                let q = PlotId::new(if turn == 231 { 1941 } else { 1860 });
+                w.transfer_territory(city, q);
+                w.set_improvement(q, i.ski_resort);
+            }
+            236 => w.set_improvement(PlotId::new(2111), i.plantation),
+            240 => w.add_city_building(city, building(27)),
+            241 => w.edit_city(city, |c| c.population = 9),
+            243 => w.transfer_territory(city, PlotId::new(1855)),
+            _ => {}
+        }
+        economy::reassign_citizens(r, &mut w, city);
+        let actual = economy::city_output_whole(r, w.state(), city);
+        let observed = ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
+            .map(|k| num(&entity[k][turn.to_string()]) as i32);
+        assert_eq!(
+            actual,
+            observed,
+            "T{turn} {:?}",
+            w.state().cities().get(city).unwrap().worked_plots
+        );
+        assert_eq!(
+            entity["Tourism"][turn.to_string()],
+            culture::city_tourism_per_turn(r, w.state(), city).unwrap()
+        );
+    }
+    let c = w.state().cities().get(city).unwrap();
+    let mut worked = c.worked_plots.clone();
+    worked.sort_unstable();
+    assert_eq!(
+        worked,
+        [1774, 1774, 1855, 1856, 1940, 1942, 1943, 2028, 2111].map(PlotId::new)
+    );
+    assert_eq!(economy::power::free_power(r, w.state(), c), 4);
+    // A controlled disruption removes one unit of worked Gold and the
+    // powered +7 Gold. This is independent of the saved turn sequence.
+    w.edit_city(city, |c| c.luxury_amenities = 2);
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
+    let happy = economy::city_output_whole(r, w.state(), city);
+    assert_eq!(happy, [23, 52, 157, 4, 13, 0]);
+    w.set_improvement_pillaged(PlotId::new(2028), true);
+    assert_eq!(economy::city_output_whole(r, w.state(), city)[2], 140);
+    culture::settle_tourism(r, &mut w, actor);
+    for (q, n) in [
+        (1856, 0),
+        (1940, 0),
+        (2111, 0),
+        (1941, 5),
+        (1860, 5),
+        (1772, 7),
+    ] {
+        assert_eq!(
+            w.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .tourism
+                .locations
+                .iter()
+                .find(|l| l.plot == PlotId::new(q))
+                .unwrap()
+                .lifetime,
+            n
+        );
+    }
+}

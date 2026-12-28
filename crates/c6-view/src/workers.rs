@@ -191,6 +191,26 @@ impl PlayerView<'_> {
         )
     }
 
+    /// ValueManager reads the installed plot before the proposed job, even
+    /// before Flight. The Mine is the sole zero-scaling stock tourism row.
+    pub fn worker_improvement_tourism(&self, p: PlotId, k: ImprovementKind) -> Option<i32> {
+        if !self.visible_site(p) {
+            return None;
+        }
+        let d = self.rules.improvements.get(k.index())?;
+        if k == self.stock_ids.mine
+            || !(d.appeal_tourism
+                || d.unconditional_culture_tourism
+                || d.culture_tourism_tech.is_some()
+                || d.faith_tourism_tech.is_some()
+                || d.food_tourism_tech.is_some())
+        {
+            return Some(0);
+        }
+        let source = progression::culture::improvement_tourism_source(self.rules, self.state, p, k);
+        Some(source * (100 + self.worker_improvement_tourism_percent(p)?) / 100)
+    }
+
     pub fn improvement_base_yields(&self, p: PlotId, k: ImprovementKind) -> Option<Yields> {
         if !self.visible_site(p) {
             return None;

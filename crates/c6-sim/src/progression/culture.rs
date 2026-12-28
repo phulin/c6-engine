@@ -188,6 +188,34 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
     total
 }
 
+/// GetTourismFromImprovementOnPlot reads the current plot, even when a
+/// worker is valuing a different improvement. The caller controls unlocks,
+/// the improvement-specific scaling and the city's additional percentage.
+pub fn improvement_tourism_source(
+    r: &CompiledRules,
+    s: &GameState,
+    plot: c6_core::PlotId,
+    kind: c6_core::ImprovementKind,
+) -> i32 {
+    let def = r.improvement(kind);
+    if def.appeal_tourism {
+        return super::parks::appeal(r, s, plot);
+    }
+    let Some(actor) = s.board().owner(plot) else {
+        return 0;
+    };
+    let y = crate::economy::yields::developed_yields(r, s, plot, actor);
+    if def.food_tourism_tech.is_some() {
+        y.food / 100
+    } else if def.faith_tourism_tech.is_some() {
+        y.faith / 100
+    } else if def.culture_tourism_tech.is_some() || def.unconditional_culture_tourism {
+        y.culture / 100
+    } else {
+        0
+    }
+}
+
 fn tile_tourism(
     r: &CompiledRules,
     s: &GameState,
@@ -211,31 +239,20 @@ fn tile_tourism(
             continue;
         };
         let def = r.improvement(kind);
-        let value = if def.appeal_tourism {
-            // The resort reads signed Appeal, including the pillage penalty.
-            let extra = if def.seaside_resort {
-                local(Channel::ResortTourismPercent)
-            } else {
-                0
-            };
-            super::parks::appeal(r, s, plot) * (100 + extra) / 100
-        } else {
-            let food = def.food_tourism_tech.is_some_and(|t| player.has_tech(t));
-            let culture = def.unconditional_culture_tourism
-                || def.culture_tourism_tech.is_some_and(|t| player.has_tech(t));
-            let faith = def.faith_tourism_tech.is_some_and(|t| player.has_tech(t));
-            if !(food || culture || faith) {
-                continue;
-            }
-            let y = crate::economy::yields::developed_yields(r, s, plot, player.id);
-            (if food {
-                y.food
-            } else if faith {
-                y.faith
-            } else {
-                y.culture
-            }) / 100
-        };
+        if !def.appeal_tourism
+            && !def.unconditional_culture_tourism
+            && !def
+                .food_tourism_tech
+                .or(def.culture_tourism_tech)
+                .or(def.faith_tourism_tech)
+                .is_some_and(|tech| player.has_tech(tech))
+        {
+            continue;
+        }
+        let mut value = improvement_tourism_source(r, s, plot, kind);
+        if def.seaside_resort {
+            value = value * (100 + local(Channel::ResortTourismPercent)) / 100;
+        }
         let factor = *multiplier
             .get_or_insert_with(|| 100 + local(Channel::ImprovementTourismPercent).max(0));
         let value = value * factor / 100;
