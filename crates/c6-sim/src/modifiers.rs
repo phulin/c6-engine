@@ -259,7 +259,19 @@ pub(crate) fn active(
         }
         _ => source_is_active(state, ctx, m.source),
     };
-    active && predicate_matches(rules, state, ctx, &m.def.predicate)
+    if !active {
+        return false;
+    }
+    if let Predicate::SpecialtyDistricts(n) = m.def.predicate
+        && let Some(city) = ctx.city
+        && state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.retained_specialty_requirement(city, m.source, n))
+    {
+        return true;
+    }
+    predicate_matches(rules, state, ctx, &m.def.predicate)
 }
 
 #[inline]

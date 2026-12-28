@@ -293,6 +293,7 @@ pub struct Player {
     pub emergencies_joined: u32,
     pub competition_rewards: crate::congress::CompetitionRewards,
     pub active_policies: Vec<PolicyKind>,
+    pub(crate) transferred_specialties: Vec<(CityId, c6_rules::ModifierSource, u8)>,
     pub(crate) policy_positions: Vec<crate::PolicyPosition>,
     pub policy_unlocked_this_turn: bool,
     pub last_policy_change: Option<u32>,
@@ -540,6 +541,7 @@ impl Player {
             emergencies_joined: 0,
             competition_rewards: Default::default(),
             active_policies: Vec::new(),
+            transferred_specialties: Vec::new(),
             policy_positions: Vec::new(),
             policy_unlocked_this_turn: false,
             last_policy_change: None,
@@ -784,13 +786,11 @@ pub struct City {
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,
-    /// Local generation at dispatch, including unused power. Only the
-    /// remaining supplied load came from temporary fuel conversions.
+    /// Local generation at dispatch, including unused power before fuel conversions.
     pub free_power_at_dispatch: u16,
     #[serde(default)]
     pub terrestrial_lasers: u16,
-    /// Unconditional science VP per activation from this city's expedition
-    /// and orbital laser completion modifiers.
+    /// Science VP per activation from this city's expedition and orbital lasers.
     pub orbital_speed: u16,
     /// City garrison HP (`0..=200`).
     pub hp: i16,

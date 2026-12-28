@@ -4,6 +4,7 @@ use super::production::{CityTurn, Credit};
 use super::{
     amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, reassign_citizens,
 };
+use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
 use c6_core::{CityId, PlayerId, PlotId};
@@ -36,8 +37,9 @@ pub fn border_culture_cost_at_speed(k: u16, speed: c6_rules::GameSpeed) -> i32 {
     speed.adjust(whole) * 100
 }
 
-/// Settle one city's start-of-turn economy in exact Civ VI order:
-/// (a) Production -> (b) Growth -> (c) Border Expansion -> (d) Citizens -> (e) Combat Restore.
+/// Activate a single city, including any resulting transfer. For a full
+/// empire turn the engine defers all transfers until every city has
+/// finished, so the same borders apply to each pressure calculation.
 pub fn settle_city_activation(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -49,7 +51,21 @@ pub fn settle_city_activation(
         city_id,
     );
     let step = settle_opening(rules, world, runtime, city_id, opening)?;
-    finish_city(rules, world, city_id);
+    // The caller's spatial index predates production. A newly completed
+    // unit can already supply martial law during this activation.
+    let refreshed = step
+        .completed
+        .is_some()
+        .then(|| SimRuntime::rebuild(world.state()));
+    if let Some(target) = finish_city(
+        rules,
+        world,
+        refreshed.as_ref().unwrap_or(runtime),
+        city_id,
+        step.output,
+    ) {
+        crate::lifecycle::ownership::rebel(rules, world, city_id, target);
+    }
     step.completed
 }
 
@@ -99,8 +115,16 @@ pub(super) fn through_borders(
     Some(step)
 }
 
-/// City::TurnManager finishes after cultural identity, before pending transfers.
-pub(crate) fn finish_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city_id: CityId) {
+/// Cultural identity sees live post-growth jobs. The loyalty band it
+/// selects already applies when citizens are reassigned.
+pub(crate) fn finish_city(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    runtime: &SimRuntime,
+    city_id: CityId,
+    output: super::OpeningYields,
+) -> Option<Rebellion> {
+    let transfer = loyalty::settle(rules, world, runtime, city_id, output);
     reassign_citizens(rules, world, city_id);
     crate::combat::strikes::restore(world, city_id);
     if world
@@ -112,6 +136,7 @@ pub(crate) fn finish_city(rules: &CompiledRules, world: &mut WorldMut<'_>, city_
         world.edit_city(city_id, |c| c.used_project_charge = false);
     }
     super::power::free_source_changed(rules, world, city_id);
+    transfer
 }
 
 pub(crate) struct CityStep {

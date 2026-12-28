@@ -400,11 +400,10 @@ fn project(
         if !loyalty::can_project(r, state, w.state(), city, &spatial, step.output) {
             return None;
         }
-        let transfer = loyalty::settle(r, &mut w, &spatial, city, step.output);
+        let transfer = economy::finish_city(r, &mut w, &spatial, city, step.output);
         if let Some(target) = transfer {
             rebellions.push((city, target));
         }
-        economy::finish_city(r, &mut w, city);
         let s = w.state();
         let c = s.cities().get(city)?;
         activation.push(CityActivation {

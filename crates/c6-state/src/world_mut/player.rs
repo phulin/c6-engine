@@ -555,8 +555,36 @@ impl PlayerEdit<'_> {
         self.player.repeated_civics += 1;
         self.research_changed();
     }
+    pub fn retain_specialty_requirement(
+        &mut self,
+        city: CityId,
+        source: c6_rules::ModifierSource,
+        threshold: u8,
+    ) {
+        if !self
+            .player
+            .retained_specialty_requirement(city, source, threshold)
+        {
+            self.player
+                .transferred_specialties
+                .push((city, source, threshold));
+            self.policies_changed();
+        }
+    }
+
+    fn detach_specialty_policies(&mut self, keep: impl Fn(PolicyKind) -> bool) {
+        self.player.transferred_specialties.retain(|&(_, source, _)| {
+            !matches!(source, c6_rules::ModifierSource::Policy(card) if !keep(card))
+        });
+    }
+
     pub fn set_government(&mut self, gov: GovernmentKind) {
         if self.player.government != gov {
+            self.player
+                .transferred_specialties
+                .retain(|&(_, source, _)| {
+                    !matches!(source, c6_rules::ModifierSource::Government(_))
+                });
             self.player.government = gov;
             if gov.is_some() {
                 self.player.governments_used.insert(gov.index());
@@ -571,6 +599,7 @@ impl PlayerEdit<'_> {
         pending: Option<crate::Anarchy>,
     ) {
         self.set_government(gov);
+        self.detach_specialty_policies(|_| false);
         self.player.government_changed_on = Some(turn);
         self.player.anarchy = pending;
         self.player.active_policies.clear();
@@ -593,13 +622,31 @@ impl PlayerEdit<'_> {
         self.player.government_review = value;
     }
     pub fn remove_policy(&mut self, i: usize) {
-        self.player.active_policies.remove(i);
+        let removed = self.player.active_policies.remove(i);
+        self.detach_specialty_policies(|k| k != removed);
         if !self.player.policy_positions.is_empty() {
             self.player.policy_positions.remove(i);
         }
         self.policies_changed();
     }
     pub fn set_policy_slots(&mut self, assignments: &[crate::PolicyPlacement]) {
+        // Clearing a slot retracts its card, even when it moves to another slot.
+        let cards = &self.player.active_policies;
+        let positions = &self.player.policy_positions;
+        self.player
+            .transferred_specialties
+            .retain(|&(_, source, _)| {
+                let c6_rules::ModifierSource::Policy(card) = source else {
+                    return true;
+                };
+                let old = cards
+                    .iter()
+                    .position(|&k| k == card)
+                    .and_then(|i| positions.get(i));
+                assignments
+                    .iter()
+                    .any(|a| a.policy == card && old.is_none_or(|&pos| pos == a.position))
+            });
         self.policies_changed();
         self.player.active_policies.clear();
         self.player.policy_positions.clear();
@@ -610,6 +657,7 @@ impl PlayerEdit<'_> {
     }
     /// Unpositioned scenario grants use automatic placement on the next rebuild.
     pub fn active_policies_mut(&mut self) -> &mut Vec<PolicyKind> {
+        self.detach_specialty_policies(|_| false);
         self.player.policy_positions.clear();
         self.policies_changed();
         &mut self.player.active_policies

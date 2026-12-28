@@ -36,6 +36,10 @@ def city_activation(save, core, width, city, rates):
         growth = pos + (5577 if plot == 3733 else 5445)
         version, stored, other = struct.unpack_from("<iii", core, growth)
         save.require(version == 23, f"growth component at {plot}")
+        if plot in (2214, 2880):
+            housing, amenities = struct.unpack_from("<i4xi", core, growth + 28)
+            save.require((housing, amenities) == (1, 1), f"civic modifiers at {plot}")
+            print(plot, "civic Housing", housing, "civic Amenities", amenities)
         starvation = struct.unpack_from("<i", core, growth + 77)[0]
         print(plot, "population", city["Population"]["147"], "->", population,
               "stored Food", stored / 256, "other growth Q8", other,
@@ -45,9 +49,99 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
+def identity(save, core, pair):
+    # Submission-specific City::CulturalIdentity v14. No accumulated
+    # identities in these cities. The loyalty level is a definition hash.
+    width = pair["end"]["width"]
+    for plot in (2543, 1882, 1969, 3464, 3636, 2880, 2214):
+        city, = [c for c in pair["city_entities"]
+                 if c["plot"] == plot and "147" in c.get("Population", {})]
+        header = struct.pack("<IIII", 51, city["id"], plot % width, plot // width)
+        save.require(core.count(header) == 1, "identity city header")
+        start = core.index(header)
+        owner, founder, _, _, uid, pop, capital = struct.unpack_from("<6i?", core, start + 16)
+        save.require(owner == city["owner"] and uid == city["id"], "identity city ID")
+        levels = {save.type_id(f"LOYALTY_LEVEL_{i}"): i for i in range(4)}
+        records = []
+        for m in re.finditer(struct.pack("<I", 14), core[start+22000:start+24500]):
+            row = struct.unpack_from("<15iIi", core, start + 22000 + m.start())
+            if row[3] == 0 and row[15] in levels:
+                records.append(row)
+        row, = records
+        print(plot, "population", pop, "capital", capital, "extra pressure", row[16] / 256)
+        if plot in (2880, 2214):
+            save.require(founder == row[12] == 2 and core[start + 58] == 1, "occupation")
+            save.require(row[1] - row[2] == 50 * 256, "capture loyalty")
+            if plot == 2880:
+                # Districts v4 keeps the owner's packed IDs in city order.
+                ids = []
+                for tile, kind in [(2880, "CITY_CENTER"), (3048, "WONDER"), (2796, "HARBOR")]:
+                    key = struct.pack("<IIII", tile % width, tile // width, uid,
+                                      save.type_id("DISTRICT_" + kind))
+                    version, district = struct.unpack_from("<II", core, core.index(key) - 8)
+                    save.require(version == 15 and core.count(key) == 1, "district identity")
+                    ids.append(district)
+                order = struct.pack("<5I", 4, 3, *ids)
+                save.require(core.count(order, start, start + 2700) == 1, "district order")
+            print(plot, "loyalty", row[1] / 256, "change", row[2] / 256,
+                  "modifiers", row[14] / 256, "level", levels[row[15]])
+    # DiplomaticRelations v16, 64 seats. Symmetric entries hold a value
+    # followed by the turn. Pair (0,2) is three entries from the end.
+    start = core.index(struct.pack("<III", 16, 64, 2016)) + 147221
+    for offset, label in [(0, "grievances"), (4 + 2016 * 8, "holder")]:
+        save.require(struct.unpack_from("<I", core, start + offset)[0] == 2016, label)
+        value, turn = struct.unpack_from("<ii", core, start + offset + 4 + 2013 * 8)
+        print("Seats 0 and 2", label, value, "turn", turn)
+
+
+def prophet_sources(save, core, pair, local):
+    from great_people import timeline
+
+    prophets = {"john_the_baptist", "laozi", "zoroaster", "songtsan_gampo", "o_no_yasumaro"}
+    claims = [row for row in timeline(core, save) if row[2] in prophets]
+    end = pair["end"]
+    save.require((end["width"], end["height"]) == (84, 54) and len(claims) == 5,
+                 "Standard Prophet cap")
+    print("Prophets", claims)
+    totals = [0, 0, 0]
+    for city in local:
+        plot = city["plot"]
+        start = core.index(struct.pack("<IIII", 51, city["id"], plot % 84, plot // 84))
+        # Buildings v10, sorted hash arrays of int16 plot IDs and bool damage.
+        marker = struct.pack("<iII", 10, 138, save.type_id("BUILDING_MONUMENT"))
+        base = core.index(marker, start + 19000, start + 20000) + 8
+        damage = base + 138 * 6 + 4
+        save.require(struct.unpack_from("<I", core, damage - 4)[0] == 138, "building count")
+
+        def building(kind):
+            code = struct.pack("<I", save.type_id("BUILDING_" + kind))
+            loc = core.index(code, base, base + 138 * 6)
+            flag = damage + 5 * ((loc - base) // 6)
+            save.require((loc - base) % 6 == 0 and core[flag:flag+4] == code, kind)
+            return struct.unpack_from("<h", core, loc + 4)[0], bool(core[flag + 4])
+
+        if plot == 2880:
+            save.require(building("MONUMENT") == (plot, True), "pillaged Monument")
+        for site in end["sites"]:
+            if (site["city"] != city["id"] or site["type"] != "DISTRICT_HOLY_SITE"
+                    or not site["complete"]):
+                continue
+            x = site["plot"]
+            key = struct.pack("<IIII", x % 84, x // 84, city["id"], save.type_id(site["type"]))
+            position = core.index(key)
+            save.require(core.count(key) == 1 and core[position + 422] == 0, "Holy Site")
+            totals[0] += 1
+            for i, name in enumerate(("SHRINE", "TEMPLE"), 1):
+                totals[i] += building(name) == (x, False)
+    print("Intact Holy Sites, Shrines, Temples", totals)
+    return sum(totals)
+
+
 def audit(save, core, pair):
     check = save.require
     check(pair["seat"]["leader"] == "LEADER_GITARJA", "wrong seat")
+    check(pair["seat"]["difficulty"] == "DIFFICULTY_DEITY", "wrong difficulty")
+    check(pair["seat"]["size"] == "MAPSIZE_STANDARD", "wrong map size")
     # The local culture component stores policy hashes paired with slot kinds.
     cards = "RAID NAVAL_INFRASTRUCTURE SKYSCRAPERS WISSELBANKEN RAJ GOV_CLASSICAL_REPUBLIC"
     policies = {save.type_id("POLICY_" + key): key for key in cards.split()}
@@ -126,6 +220,9 @@ def audit(save, core, pair):
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
+    identity(save, core, pair)
+    base = prophet_sources(save, core, pair, local)
+    check(base * 256 + points[2]["PROPHET"] == unused, "earned Prophet points")
     print("Cards", active)
     print("Suzerains", patrons, "per tributary Q8", rates)
     print("City Faith", city / 256, "whole", sum(row[-1] // 256 for row in rows))

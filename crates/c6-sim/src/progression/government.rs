@@ -367,6 +367,10 @@ impl Layout {
         }
         {
             let mut p = w.player_mut(actor).unwrap();
+            if !lost_slot {
+                // SetModifiedPolicySlot retracts cards before restoring them.
+                p.set_policy_slots(&[]);
+            }
             p.set_policy_slots(&cards);
             p.set_last_policy_change(None);
             if !lost_slot {

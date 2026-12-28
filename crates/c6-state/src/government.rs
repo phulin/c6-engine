@@ -48,3 +48,23 @@ impl Dedications {
         true
     }
 }
+
+// Transfer can leave an attached requirement met after the last district
+// has silently recovered its old pillage state. Only those attachments
+// need storage. Ordinary district counts always come from the board.
+impl crate::Player {
+    pub fn retained_specialty_requirement(
+        &self,
+        city: c6_core::CityId,
+        source: c6_rules::ModifierSource,
+        threshold: u8,
+    ) -> bool {
+        self.transferred_specialties
+            .contains(&(city, source, threshold))
+    }
+
+    pub(crate) fn refresh_specialties(&mut self, city: c6_core::CityId) {
+        self.transferred_specialties
+            .retain(|&(id, _, _)| id != city);
+    }
+}

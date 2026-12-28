@@ -818,16 +818,11 @@ impl Simulator {
                 }
                 let mut world = self.state.world_mut(&mut self.deltas);
                 income::report_progress(&mut world, events);
-                if let Some(target) = diplomacy::loyalty::settle(
-                    &self.rules,
-                    &mut world,
-                    &self.runtime,
-                    cid,
-                    step.output,
-                ) {
+                if let Some(target) =
+                    economy::finish_city(&self.rules, &mut world, &self.runtime, cid, step.output)
+                {
                     rebellions.push((cid, target));
                 }
-                economy::finish_city(&self.rules, &mut world, cid);
             }
             // Finish every city's pressure calculation before moving any borders.
             for (cid, target) in rebellions {

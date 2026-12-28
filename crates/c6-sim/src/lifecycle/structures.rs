@@ -91,6 +91,48 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         }
     }
     w.discard_transferred_districts(city, &discarded);
+    transferred_requirements(rules, w, city);
+}
+
+// Each restored district fires construction before receiving its old damage.
+// SetPillaged suppresses the pillage signal during transfer. Only the final
+// construction can therefore leave a stale requirement. City religion is restored
+// later, so only the recipient's existing government and cards participate.
+fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
+    use c6_rules::{ModifierSource, Predicate};
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    if c.wonder_districts
+        .iter()
+        .any(|&(before, _)| before == c.districts.len())
+    {
+        return;
+    }
+    let Some(last) = c.districts.last().and_then(|&id| s.districts().get(id)) else {
+        return;
+    };
+    if !last.pillaged || !rules.district(last.kind).specialty {
+        return;
+    }
+    let threshold = 1 + c
+        .districts
+        .iter()
+        .filter_map(|&id| s.districts().get(id))
+        .filter(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
+        .count() as u8;
+    let owner = c.owner;
+    let mut p = w.player_mut(owner).unwrap();
+    let requires = |m: &c6_rules::ModifierDef| matches!(m.predicate, Predicate::SpecialtyDistricts(n) if n == threshold);
+    let government = p.government;
+    if government.is_some() && rules.government(government).modifiers.iter().any(requires) {
+        p.retain_specialty_requirement(city, ModifierSource::Government(government), threshold);
+    }
+    for i in 0..p.active_policies.len() {
+        let card = p.active_policies[i];
+        if rules.policy(card).modifiers.iter().any(requires) {
+            p.retain_specialty_requirement(city, ModifierSource::Policy(card), threshold);
+        }
+    }
 }
 
 fn building(
