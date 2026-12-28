@@ -519,6 +519,7 @@ fn gotm_228_studio_power_and_festivals() {
     // without identifying the Industrial Zone used for either activation.
     w.retire_person(actor, Legacy::WorkshopCulture);
     w.retire_person(actor, Legacy::AdditionalWorkshopCulture);
+    treasury::restore_amenities(&d, &mut w);
     let mut checked = 0;
     for c in d["cities"].as_array().unwrap() {
         let e = d["city_entities"]
@@ -558,7 +559,6 @@ fn gotm_228_studio_power_and_festivals() {
                 economy::create_building(r, &mut w, id, kind);
             }
         }
-        w.edit_city(id, |city| city.luxury_amenities = 12);
         if c["power"].is_object() {
             w.edit_city(id, |city| {
                 city.power_supplied = num(&c["power"]["delivered"]) as u16

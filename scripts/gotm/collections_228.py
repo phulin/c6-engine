@@ -63,6 +63,15 @@ def attach_culture(save, core, pair):
                 "worker count disagrees with population")
         c["jobs"] = jobs
 
+        # Growth v23 follows the citizen component. The capital has an
+        # additional 132 bytes between the job vectors and Growth.
+        growth = offset + (5731 if c["capital"] else 5599)
+        v = save.Reader(core, growth).read("11iB22i")
+        require(v[0] == 23 and v[33] == 0 and all(
+            v[i] == 0 for i in (8, 15, 16, 18, 24, 25, 26, 27, 28, 30, 31, 32)),
+            "unexpected additional growth modifiers")
+        c["amenities"] = dict(civics=v[9], parks=v[17], improvements=v[19])
+
     # Influence stores the suzerain, change count, disable count and levy
     # timer just before the six yield modifiers per tributary.
     def rates(offset):
@@ -329,6 +338,7 @@ def attach_workshops(save, core, pair):
 def attach_progress(save, core, pair):
     import great_people
     people = great_people.timeline(core, save)
+    save.require((159, 0, "john_spilsbury", 545) in people, "unexpected Toys merchant")
     save.require((181, 0, "john_rockefeller", 855) in people, "unexpected merchant")
     save.require((203, 0, "ada_lovelace", 420) in people, "unexpected last recruitment")
     save.require(save.Reader(core, 16420797).read("Ii") == (code("POLICY_WISSELBANKEN"), 2),

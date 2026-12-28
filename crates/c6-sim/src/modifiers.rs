@@ -422,8 +422,22 @@ pub fn sum_i32(
     channel: Channel,
     ctx: &EvalContext,
 ) -> i32 {
+    scalar_contributions(rules, state, target, channel, ctx, |_, _| {})
+}
+
+/// Keep the same evaluation order and saturation for totals and breakdowns.
+#[inline]
+pub(crate) fn scalar_contributions(
+    rules: &CompiledRules,
+    state: &GameState,
+    target: TargetKind,
+    channel: Channel,
+    ctx: &EvalContext,
+    mut record: impl FnMut(&CompiledModifier, i32),
+) -> i32 {
     let mut total = 0i32;
     for m in matching_modifiers(rules, state, target, channel, ctx) {
+        let before = total;
         match m.def.op {
             ModifierOp::HandicapScale { base, origin, step } => {
                 if let Some(d) = state.players().get(ctx.player).and_then(|p| p.difficulty()) {
@@ -510,6 +524,7 @@ pub fn sum_i32(
             ModifierOp::Add(v) | ModifierOp::AddPercent(v) => total = total.saturating_add(v),
             _ => {}
         }
+        record(m, total.wrapping_sub(before));
     }
     total
 }

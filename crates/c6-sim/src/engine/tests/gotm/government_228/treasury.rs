@@ -228,44 +228,128 @@ fn gotm_228_resource_assignments() {
     let actor = PlayerId::new(0);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    // Relative pre-allocation net levels inferred from the changing order of
-    // the four recipients. Only differences matter. The editor supplies the
-    // missing local amenity sources as a single adjustment for this control.
-    for (q, level) in [
-        (2912, 8),
-        (2741, 6),
-        (2905, 5),
-        (2916, 5),
-        (2578, 6),
-        (3329, 8),
-        (3662, 5),
-        (3586, 7),
-        (3657, 2),
-        (3151, 3),
-        (3750, 3),
-        (4169, 1),
-        (4090, 0),
-        (4009, 1),
-        (3991, 2),
-    ] {
-        let (id, city) = w.state().city_at_plot(PlotId::new(q)).unwrap();
-        let net = economy::city_net_amenities(r, w.state(), id) - i32::from(city.luxury_amenities);
-        w.edit_city(id, |c| c.engineers.amenities += (level - net) as i16);
-    }
-    // Supply the recorded available copies without reconstructing deals.
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_government(stock_rules().1.digital_democracy);
+    p.active_policies_mut().push(
+        r.policies
+            .iter()
+            .find(|p| p.key == "sports_media")
+            .unwrap()
+            .kind,
+    );
+    restore_amenities(&d, &mut w);
+}
+
+pub(super) fn restore_amenities(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
     let account = &d["treasury"];
-    let copies = account["luxuries"]
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(key, amounts)| {
-            let k = r.resources.iter().find(|v| v.key == *key).unwrap().kind;
-            (k, (num(&amounts[0]) + num(&amounts[1])) as u8)
-        })
-        .collect();
-    *w.player_mut(actor).unwrap().free_luxuries_mut() = copies;
-    economy::allocate_luxuries(r, &mut w, actor);
-    let s = w.state();
+    let city_rows = d["cities"].as_array().unwrap();
+    for row in city_rows {
+        let id = w
+            .state()
+            .city_at_plot(PlotId::new(num(&row["plot"])))
+            .unwrap()
+            .0;
+        for key in row["buildings"].as_array().unwrap() {
+            let key = key.as_str().unwrap()[9..].to_ascii_lowercase();
+            if let Some(b) = r
+                .buildings
+                .iter()
+                .find(|b| b.key == key && (b.amenities > 0 || b.powered_amenities > 0))
+                && !w.state().cities().get(id).unwrap().has_building(b.kind)
+            {
+                economy::create_building(r, w, id, b.kind);
+            }
+        }
+    }
+    // Only the local deposits, grant and aggregate imports and exports
+    // are required. Use one stand-in counterparty for the saved balances.
+    let mut terms = Terms::default();
+    for (key, amounts) in account["luxuries"].as_object().unwrap() {
+        let k = r.resources.iter().find(|v| v.key == *key).unwrap().kind;
+        let name = format!("RESOURCE_{}", key.to_ascii_uppercase());
+        for (i, plot) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
+            if plot["o"] == 0 && plot["r"] == name {
+                w.set_resource(PlotId::new(i as _), k);
+            }
+        }
+        if key == "toys" {
+            w.player_mut(actor)
+                .unwrap()
+                .free_luxuries_mut()
+                .push((k, 1));
+        }
+        for (i, basket) in [(1, &mut terms.request), (2, &mut terms.give)] {
+            let n = num(&amounts[i]) as u16;
+            if n > 0 {
+                basket.resources.push((k, n));
+            }
+        }
+    }
+    w.add_deal(Deal {
+        from: actor,
+        to: PlayerId::new(1),
+        active: true,
+        expires: 204,
+        terms,
+    });
+    // Recreate the last stored park awards before testing the distribution
+    // at submission. Activation itself refreshes parks after allocation.
+    crate::progression::parks::settle(w, actor);
+    economy::allocate_luxuries(r, w, actor);
+    check_amenities(d, w.state());
+}
+
+pub(super) fn check_amenities(d: &Value, s: &GameState) {
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let account = &d["treasury"];
+    let p = s.players().get(actor).unwrap();
+    for (key, amounts) in account["luxuries"].as_object().unwrap() {
+        let k = r.resources.iter().find(|v| v.key == *key).unwrap().kind;
+        let a = economy::luxuries::supply(r, s, p, k).unwrap();
+        assert_eq!(a.available(), amounts[0], "{key}");
+        assert_eq!(a.imported, amounts[1], "{key}");
+        assert_eq!(a.exported, amounts[2], "{key}");
+    }
+    for row in d["cities"].as_array().unwrap() {
+        let q = num(&row["plot"]);
+        let id = s.city_at_plot(PlotId::new(q)).unwrap().0;
+        let a = economy::city_amenities(r, s, id);
+        let saved = &row["amenities"];
+        assert_eq!(a.civics, saved["civics"], "{q}");
+        assert_eq!(a.improvements, saved["improvements"], "{q}");
+        assert_eq!(a.parks, saved["parks"], "{q}");
+        let local = matches!(q, 2905 | 2578 | 3586);
+        assert_eq!(a.buildings, 2 * i32::from(local || q == 2912), "{q}");
+        assert_eq!(a.districts, i32::from(local), "{q}");
+        let near = |site, range| {
+            s.board()
+                .geometry()
+                .distance(PlotId::new(q), PlotId::new(site))
+                <= range
+        };
+        assert_eq!(a.wonders, 2 * i32::from(near(2660, 6)), "{q}");
+        assert_eq!(
+            a.regional,
+            i32::from(near(2661, 6) || near(3504, 6))
+                + i32::from(near(2661, 6))
+                + 2 * i32::from(near(2904, 9)),
+            "{q}"
+        );
+        assert_eq!(
+            a.net(),
+            if q == 2912 {
+                11
+            } else if matches!(q, 4009 | 4169) {
+                9
+            } else {
+                8
+            },
+            "{q} {a:?}"
+        );
+    }
     let grants = &s.players().get(actor).unwrap().luxury_allocations;
     assert_eq!(grants.len(), 60);
     for (&(id, kind), saved) in grants

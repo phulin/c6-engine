@@ -125,6 +125,19 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 4);
     assert_eq!(parks::amenities(sim.state(), home), 2);
     assert_eq!(parks::amenities(sim.state(), nearby), 1);
+    // CreatePark changes the next award. Current grants wait for activation.
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for city in [home, nearby] {
+        let live = view.city_amenities(city).unwrap();
+        assert_eq!(live.parks, 0);
+        assert_eq!(view.city_net_amenities(city), Some(live.net()));
+        assert!(
+            PlayerView::from_simulator(&sim, B)
+                .unwrap()
+                .city_amenities(city)
+                .is_none()
+        );
+    }
     assert_eq!(player_tourism_per_turn(r, sim.state(), A), base + 10);
     assert!(
         sim.execute(

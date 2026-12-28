@@ -103,11 +103,9 @@ pub(super) fn production(d: &Value, w: &mut c6_state::WorldMut<'_>) {
             row["power"]["delivered"].as_u64().unwrap_or(0)
         );
     }
-    // Dispatch recalculates luxury allocation. Retain the common Ecstatic
-    // control because this reconstruction omits imports and other amenities.
-    for id in w.state().players().get(actor).unwrap().cities.clone() {
-        w.edit_city(id, |c| c.luxury_amenities = 12);
-    }
+    // The fuel debit triggers an allocation while both regional venues
+    // are still unpowered. Their final deliveries are zero as well.
+    treasury::check_amenities(d, w.state());
     let plane = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
     order(w, aerodrome, ProductionItem::Unit(plane));
 }

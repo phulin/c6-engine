@@ -227,6 +227,12 @@ impl PlayerView<'_> {
             .then(|| economy::city_housing(self.rules, self.state, city))
     }
 
+    /// Current grants before the next resource and park updates.
+    pub fn city_amenities(&self, city: CityId) -> Option<economy::CityAmenities> {
+        self.own_city(city)?;
+        Some(economy::city_amenities(self.rules, self.state, city))
+    }
+
     pub fn city_net_amenities(&self, city: CityId) -> Option<i32> {
         self.player
             .cities
