@@ -96,6 +96,7 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         .gold,
         100
     );
+    payments(r, w.state().clone(), pair);
     let computers = ids.computers;
     w.player_mut(actor).unwrap().insert_tech(computers);
     let sampled = |s: &GameState| {
@@ -181,4 +182,73 @@ pub(crate) fn submission(r: &CompiledRules, mut s: GameState, pair: &serde_json:
         (victory.kind, victory.winner, victory.turn),
         (VictoryKind::Culture, actor, 147)
     );
+}
+
+// Hold the seven major routes and four monopolies fixed. Use only the
+// surviving recurring items, without reconstructing earlier exchanges.
+fn payments(r: &CompiledRules, mut s: GameState, pair: &serde_json::Value) {
+    use crate::{economy::treasury, engine};
+    use c6_state::diplomacy::{Deal, Terms};
+    use c6_state::income::TICK;
+    let ids = c6_rules::stock_rules().1;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    w.set_active_player(actor);
+    let graph = pair["graphs"]["TOTALGOLD"]
+        .as_array()
+        .unwrap()
+        .last()
+        .unwrap();
+    assert_eq!(graph[0], 147);
+    let opening = (graph[1].as_f64().unwrap() * 256.) as i64;
+    // Treasury v10 at 3166942. The credited tax reconciles the two
+    // balances exactly. The full inventory at tax time is unknown.
+    assert_eq!(opening + 153877, 670073);
+    w.set_treasury_precise(actor, opening * TICK, 0);
+    let quote = |s: &GameState| treasury::budget(r, ids, s, actor, |_, _| {});
+    let before = quote(w.state());
+    for (turn, payer, gold) in [
+        (120, 3, 4),
+        (125, 7, 53),
+        (126, 7, 10),
+        (126, 5, 2),
+        (131, 1, 16),
+        (134, 5, 2),
+        (135, 3, 4),
+        (141, 3, 2),
+    ] {
+        let mut terms = Terms::default();
+        terms.request.gold_per_turn = gold;
+        w.add_deal(Deal {
+            from: actor,
+            to: PlayerId::new(payer),
+            active: true,
+            expires: turn + 30,
+            terms,
+        });
+    }
+    let payer = PlayerId::new(7);
+    w.set_treasury(payer, 0, 1);
+    assert_eq!(
+        treasury::gold_budget(r, ids, w.state(), payer).outgoing,
+        6300
+    );
+    let after = quote(w.state());
+    assert_eq!(after.gold.incoming, 9300);
+    assert_eq!(after.sample().excluding_trade, before.total.gold * TICK);
+    assert_eq!(after.sample().net - before.sample().net, 93 * 256 * TICK);
+    engine::opening_income(
+        r,
+        ids,
+        &mut w,
+        actor,
+        &mut vec![],
+        &mut vec![],
+        engine::IncomeScope::Live,
+    );
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(p.treasury_income, after.sample());
+    assert_eq!(p.gold_precise(), opening * TICK + after.sample().net);
+    assert_eq!(w.state().players().get(payer).unwrap().gold_precise(), 0);
 }

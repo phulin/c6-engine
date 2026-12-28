@@ -91,7 +91,11 @@ pub(crate) fn opening_income(
     report_progress(world, events);
 
     let tax = opening.gold;
-    let net_precise = opening.net_precise();
+    let sample = opening.sample();
+    let net_precise = sample.net;
+    if scope == Scope::Live {
+        world.player_mut(actor).unwrap().set_treasury_income(sample);
+    }
     let gold = opening.total.gold;
     if opening.gold.siphoned > 0 {
         economy::treasury::apply_siphon_losses(world, cities);

@@ -49,6 +49,54 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
+def treasury(save, core, pair):
+    # Treasury v10. The ex-deal sample precedes the bankruptcy field.
+    # The final two integers are the signed tax result and interest rate.
+    check = save.require
+
+    def account(offset, expected, count):
+        r = save.Reader(core, offset)
+        version, balance, rate, other, penalty, discount, upgrade, weapons, levy, net, interest = (
+            r.read("11i"))
+        check(version == 10 and (balance, other, penalty, net) == expected
+              and not any((rate, discount, upgrade, weapons, levy, interest)), "treasury")
+        check(r.count() == 61, "treasury improvement count")
+        r.read("Ii" * 61)
+        refs = [r.read("ii") for _ in range(r.count())]
+        check(len(refs) == len(set(refs)) == count, "historical Gold item references")
+        return set(refs)
+
+    refs = account(3166942, (670073, 198677, 0, 153877), 40)
+    seven = account(11490657, (0, 42648, 1, -1384), 4)
+    turn, opening = pair["graphs"]["TOTALGOLD"][-1]
+    check(turn == 147 and opening * 256 + 153877 == 670073, "tax credit")
+
+    # A surviving payment is the final item of an active deal. Earlier
+    # surviving items here are resources (80 bytes) or access (76).
+    receipts = {}
+    for m in re.finditer(re.escape(struct.pack("<II", save.type_id("DEAL_ITEM_GOLD"), 5)), core):
+        item, parent, kind, sub, turn, duration, payer, recipient, flags, params, rows, v, gold = (
+            save.Reader(core, m.end()).read("13i"))
+        if payer and recipient:
+            continue
+        check((parent, kind, sub, duration, recipient, flags, params, rows, v) ==
+              (0, 0, 0, 30, 0, 0, 1, 0, 1) and 0 < payer < 8 and turn <= 147 < turn + duration,
+              "recurring Gold item")
+        matches = []
+        for distance, count in [(19, 1), (95, 2), (99, 2), (179, 3)]:
+            deal, a, b, live, x, y, n = save.Reader(core, m.start() - distance).read("3i3Bi")
+            if ((deal, item) in refs and {a, b} == {payer, recipient}
+                    and (live, x, y, n) == (1, 0, 0, count)):
+                matches.append((deal, item))
+        check(len(matches) == 1 and matches[0] not in receipts, "live Gold reference")
+        receipts[matches[0]] = (turn, payer, gold)
+    check(list(receipts.values()) == [(120, 3, 4), (125, 7, 53), (126, 7, 10), (126, 5, 2),
+                                      (131, 1, 16), (134, 5, 2), (135, 3, 4), (141, 3, 2)]
+          and seven.intersection(receipts) == {(1063, 8), (1065, 4)}, "active receipts")
+    print("Gold receipts (turn, payer, amount)", receipts, "total", sum(v[2] for v in receipts.values()))
+    print("Gold Q8 opening, net, balance", int(opening * 256), 153877, 670073)
+
+
 def bilateral(save, core, pair):
     check = save.require
     code = save.type_id
@@ -404,6 +452,7 @@ def audit(save, core, pair):
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
+    treasury(save, core, pair)
     dominance(save, core, pair)
     identity(save, core, pair)
     base = prophet_sources(save, core, pair, local)

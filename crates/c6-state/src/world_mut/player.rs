@@ -842,6 +842,15 @@ impl PlayerEdit<'_> {
         self.player.gold = n;
         self.player.income_fractions.gold = 0;
     }
+    pub fn set_treasury_income(&mut self, sample: crate::income::TreasuryIncome) {
+        if self.player.treasury_income != sample {
+            self.player.treasury_income = sample;
+            self.log.push(Delta::TreasuryChanged {
+                player: self.player.id,
+            });
+        }
+    }
+
     pub fn set_gold_precise(&mut self, n: i64) {
         self.player.gold = n.div_euclid(64);
         self.player.income_fractions.gold = n.rem_euclid(64) as u8;

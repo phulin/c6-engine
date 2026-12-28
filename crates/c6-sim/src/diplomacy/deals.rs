@@ -589,6 +589,48 @@ fn reneged(world: &mut WorldMut<'_>, index: usize) {
     }
 }
 
+// Only items sent by the activating player run DoTurn. A global sweep
+// destroys the rest without unregistering them from the two treasuries.
+fn expire_payment(rules: &CompiledRules, world: &mut WorldMut<'_>, index: usize) {
+    use c6_state::diplomacy::Exchange::*;
+    let actor = world.state().active_player();
+    let deal = &world.state().diplomacy().deals()[index];
+    let Some(other) = deal.partner(actor) else {
+        return;
+    };
+    let (payment, gold, resource) = if actor == deal.from {
+        (&deal.terms.give, GiveGoldPerTurn, GiveResource)
+    } else {
+        (&deal.terms.request, RequestGoldPerTurn, RequestResource)
+    };
+    if payment.gold_per_turn == 0 {
+        return;
+    }
+    // Earlier outgoing luxury revocations already affect city yields.
+    // Later resources and the counterparty's items are still registered.
+    let preceding = deal
+        .terms
+        .exchange_order
+        .iter()
+        .position(|&k| k == gold)
+        .map_or(payment.resources.len(), |end| {
+            deal.terms.exchange_order[..end]
+                .iter()
+                .filter(|&&k| k == resource)
+                .count()
+        });
+    world.edit_deal_payment(index, actor, |p| {
+        p.gold_per_turn = 0;
+        p.resources.drain(..preceding);
+    });
+    if preceding > 0 {
+        for player in [actor, other] {
+            crate::economy::allocate_luxuries(rules, world, player);
+        }
+    }
+    crate::economy::treasury::agreement_changed(rules, world, [actor, other]);
+}
+
 fn expire(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -628,6 +670,7 @@ fn expire(
             || super::agreements::valid_at_settlement(world.state(), d) && (d.active || living());
         let due = (world.state().turn() == expires || war) && (!d.active || manager);
         if !valid || world.state().turn() > expires || due {
+            let active = d.active;
             let luxury = d.active
                 && (!d.terms.give.resources.is_empty() || !d.terms.request.resources.is_empty());
             let give = d.active && d.terms.give.open_borders;
@@ -648,6 +691,12 @@ fn expire(
                 }
                 // War already displaced both parties and closed access.
                 // Repeating the expulsion would move invading units again.
+            }
+            if active
+                && matches!(sweep, Sweep::AfterTax)
+                && (war || world.state().turn() >= expires)
+            {
+                expire_payment(rules, world, i);
             }
             let mut access = [(from, to, give), (to, from, request)];
             // Deal::DoTurn instead revokes the activating player's outgoing

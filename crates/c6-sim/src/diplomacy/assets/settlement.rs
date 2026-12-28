@@ -123,6 +123,9 @@ impl Ledger {
                         ..*d
                     });
                 }
+                if matches!(item, Item::Income(_)) {
+                    crate::economy::treasury::agreement_changed(r, w, [from, to]);
+                }
                 if matches!(item, Item::Resource(..)) {
                     for id in [from, to] {
                         crate::economy::allocate_luxuries(r, w, id);

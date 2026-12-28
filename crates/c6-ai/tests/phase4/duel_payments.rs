@@ -154,6 +154,9 @@ fn equal_reciprocal_items_survive_and_anarchy_blocks_only_the_incoming_yield() {
         amenity_loss: 1
     }));
     assert_eq!(view(&sim, A).player().gold, 0);
+    let tax = view(&sim, A).player().treasury_income;
+    assert_eq!(tax.net, -2 * 6400);
+    assert_eq!(tax.excluding_trade, 0);
     assert_eq!(view(&sim, A).iter_deals().count(), 1);
 }
 
@@ -229,6 +232,10 @@ fn quote_and_tax_round_corps_upkeep_and_only_tax_deducts_siphoned_gold() {
     assert_eq!(v.tradable_gold_per_turn(), (budget.income / 100 - 3) as u32);
     sim.execute(B, Command::EndTurn).unwrap();
     assert_eq!(view(&sim, A).player().gold, 10000 + budget.net());
+    let tax = view(&sim, A).player().treasury_income;
+    assert_eq!(tax.net, view(&sim, A).player().gold_precise() - 10000 * 64);
+    assert_eq!(tax.excluding_trade - tax.net, 5 * 6400);
+    assert_eq!(view(&sim, A).gold_budget().siphoned, 0);
 }
 
 #[test]
@@ -291,4 +298,42 @@ fn shipped_fuel_pays_units_before_plants_and_the_lab_powers_after_science() {
     assert_eq!(after.player().power_fuel, [(i.oil, 2)]);
     assert_eq!(after.player().strategic_amount(i.oil), 0);
     assert!(after.research_yields().science > rate);
+}
+
+#[test]
+fn only_expiring_payer_items_refresh_the_trade_sample_after_tax() {
+    for payer in [A, B] {
+        let sim = if payer == A {
+            setup(recurring(2), Payment::default())
+        } else {
+            setup(Payment::default(), recurring(2))
+        };
+        let party = |s: &Simulator, id| view(s, id).player().treasury_income;
+        let initial = party(&sim, payer);
+        assert_eq!(
+            initial.excluding_trade / 64,
+            view(&sim, payer).gold_budget().income_excluding_trade()
+        );
+        let mut sim = edit(&sim, |w| w.set_turn(30));
+        let a = view(&sim, A).player().gold_precise();
+        let b = party(&sim, B);
+        sim.execute(B, Command::EndTurn).unwrap();
+        assert_eq!(view(&sim, A).iter_deals().count(), 0);
+        let tax = party(&sim, A);
+        assert_eq!(tax.net, view(&sim, A).player().gold_precise() - a);
+        assert_eq!(party(&sim, B).net, b.net);
+        if payer == A {
+            assert_eq!(tax.excluding_trade, tax.net + 2 * 6400);
+        } else {
+            assert_eq!(tax.excluding_trade, tax.net - 2 * 6400);
+            // The first activation was the recipient's. Global removal
+            // leaves the payer's earlier contract sample until its own tax.
+            assert_eq!(party(&sim, B), initial);
+            assert_eq!(
+                initial.excluding_trade / 64,
+                view(&sim, B).gold_budget().income + 200
+            );
+        }
+        assert_eq!(party(&edit(&sim, |_| {}), A), tax);
+    }
 }

@@ -25,6 +25,16 @@ pub struct Fractions {
     pub culture_overflow: u8,
 }
 
+/// The two XP2 treasury samples, in the same 1/6400 units as gold_precise().
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TreasuryIncome {
+    /// Last tax after losses and maintenance, before clamping or bankruptcy.
+    pub net: i64,
+    /// Gross yield minus incoming agreements plus outgoing agreements.
+    /// Refreshed at tax and when a recurring Gold item registers or unregisters.
+    pub excluding_trade: i64,
+}
+
 impl Player {
     pub fn tech_progress_precise(&self, i: usize) -> i64 {
         i64::from(self.tech_progress[i]) * CENT + i64::from(self.income_fractions.tech[i])

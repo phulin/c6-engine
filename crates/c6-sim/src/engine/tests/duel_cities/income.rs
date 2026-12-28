@@ -46,6 +46,8 @@ fn aggregate_project_ticks_before_display_and_bank_them_with_no_selection() {
     sim.finish_activation(ROME, &mut Vec::new());
     let p = sim.state().players().get(CHINA).unwrap();
     assert_eq!(p.faith_precise(), 4 * TICK);
+    assert_eq!(p.treasury_income.net, opening.net_precise());
+    assert_eq!(p.treasury_income.excluding_trade, opening.total.gold * TICK);
     assert_eq!(
         p.science_overflow_precise(),
         (opening.total.science + 1) * TICK

@@ -195,6 +195,17 @@ pub(crate) struct OpeningBudget {
 }
 
 impl OpeningBudget {
+    pub(crate) fn sample(&self) -> c6_state::income::TreasuryIncome {
+        c6_state::income::TreasuryIncome {
+            net: self.net_precise(),
+            excluding_trade: excluding_trade(
+                self.total.gold,
+                self.gold.incoming,
+                self.gold.outgoing,
+            ),
+        }
+    }
+
     pub(crate) fn net_precise(&self) -> i64 {
         self.total.gold * TICK - (self.gold.maintenance + self.gold.siphoned) * CENT
     }
@@ -236,6 +247,63 @@ pub(crate) fn science_rate_q8(rules: &CompiledRules, state: &GameState, actor: P
     let (mut total, pct) = base_income(rules, state, actor, |_, _| {});
     total.modify(pct, 0);
     total.science
+}
+
+fn agreements(state: &GameState, actor: PlayerId) -> (i64, i64) {
+    // Each side registers its own item. Anarchy suppresses incoming yield,
+    // but leaves every outgoing obligation in maintenance.
+    let mut outgoing = 0i64;
+    let mut incoming = 0i64;
+    for d in state.diplomacy().deals().iter().filter(|d| d.active) {
+        let (pay, receive) = if d.from == actor {
+            (&d.terms.give, &d.terms.request)
+        } else if d.to == actor {
+            (&d.terms.request, &d.terms.give)
+        } else {
+            continue;
+        };
+        outgoing += i64::from(pay.gold_per_turn) * 100;
+        incoming += i64::from(receive.gold_per_turn) * 100;
+    }
+    (incoming, outgoing)
+}
+
+fn empire_gold(rules: &CompiledRules, state: &GameState, actor: PlayerId, incoming: i64) -> i64 {
+    let player = state.players().get(actor).unwrap();
+    let envoy = diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
+    (incoming + envoy) * 256 / 100
+        + i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256
+}
+
+fn excluding_trade(gross_q8: i64, incoming: i64, outgoing: i64) -> i64 {
+    gross_q8 * TICK + (outgoing - incoming) * CENT
+}
+
+/// Gold::Enact and the payer's Gold::DoTurn refresh both parties at this
+/// item, before subsequent exchanges. Neither settles a second tax.
+pub(crate) fn agreement_changed(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    parties: [PlayerId; 2],
+) {
+    for actor in parties {
+        let s = world.state();
+        let Some(p) = s.players().get(actor) else {
+            continue;
+        };
+        let (incoming, outgoing) = agreements(s, actor);
+        let gross = if p.anarchy.is_some() {
+            0
+        } else {
+            let (mut total, pct) = base_income(rules, s, actor, |_, _| {});
+            total.gold += empire_gold(rules, s, actor, incoming);
+            total.modify(pct, 0);
+            total.gold
+        };
+        let mut sample = p.treasury_income;
+        sample.excluding_trade = excluding_trade(gross, incoming, outgoing);
+        world.player_mut(actor).unwrap().set_treasury_income(sample);
+    }
 }
 
 /// Trade quotes and turn settlement share the same city, empire and upkeep inputs.
@@ -331,28 +399,11 @@ pub(crate) fn budget(
     );
     let weapons = crate::combat::weapons::maintenance(player) * (100 - weapon_discount);
 
-    // Each side registers its own item. Anarchy suppresses incoming yield,
-    // but leaves every outgoing obligation in maintenance.
-    let mut outgoing = 0i64;
-    let mut incoming = 0i64;
-    for d in state.diplomacy().deals().iter().filter(|d| d.active) {
-        let (pay, receive) = if d.from == actor {
-            (&d.terms.give, &d.terms.request)
-        } else if d.to == actor {
-            (&d.terms.request, &d.terms.give)
-        } else {
-            continue;
-        };
-        outgoing += i64::from(pay.gold_per_turn) * 100;
-        incoming += i64::from(receive.gold_per_turn) * 100;
-    }
+    let (incoming, outgoing) = agreements(state, actor);
     if player.anarchy.is_some() {
         total = Default::default();
     } else {
-        let envoy = diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
-        total.gold += (incoming + envoy) * 256 / 100;
-        total.gold +=
-            i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256;
+        total.gold += empire_gold(rules, state, actor, incoming);
         total.faith += crate::progression::great_people::unused_faith_q8(rules, state, player);
         diplomacy::alliances::add_yields(rules, state, actor, &mut total, pct);
     }
