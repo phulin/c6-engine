@@ -192,9 +192,12 @@ pub(super) fn reinforce_districts(
         let Some(d) = s.districts().get(id) else {
             continue;
         };
+        // IgnoreDefensible uses the current district defenses. A pillaged
+        // Encampment is eligible, but even a based aircraft counts as a garrison.
         if !d.completed
-            || r.district(d.kind).defensible
-            || crate::combat::garrison(r, s, rt, d.plot, false).is_some()
+            || r.district(d.kind).role == c6_rules::DistrictRole::Center
+            || (d.max_hp > 0 && !d.pillaged)
+            || crate::combat::garrison(r, s, rt, d.plot, true).is_some()
         {
             continue;
         }

@@ -35,6 +35,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         if rules.district(d.kind).role == DistrictRole::Center {
             // Transfer creates a new center through Placement::Set.
             // Only its defense damage is copied, unlike the other sites.
+            w.forget_district_grants(id);
             crate::economy::routes::automatic(rules, w, owner, d.plot);
             w.edit_district(id, |d| {
                 d.pillaged = false;

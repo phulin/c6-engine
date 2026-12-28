@@ -384,3 +384,101 @@ fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_wa
         }
     }
 }
+
+#[test]
+fn tupac_checks_live_defenses_and_based_aircraft() {
+    use c6_state::air::Base;
+    let (r, ids) = stock_rules();
+    let (sim, gp) = visit("tupac_amaru", true);
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = w.state().players().get(B).unwrap().capital;
+    let aerodrome = r
+        .districts
+        .iter()
+        .find(|d| d.role == DistrictRole::Aerodrome)
+        .unwrap()
+        .kind;
+    for (kind, x) in [(ids.encampment, 13), (aerodrome, 16)] {
+        w.claim_plot_for_city(city, plot(x));
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District {
+                kind,
+                plot: plot(x),
+            },
+        );
+    }
+    let base = w.state().board().district(plot(16)).unwrap();
+    let plane = spawn(&mut w, B, ids.fighter, 16);
+    w.base_aircraft(plane, Base::Aerodrome(base));
+    let camp = w.state().board().district(plot(13)).unwrap();
+    for pillaged in [false, true] {
+        let mut state = state.clone();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_district(camp, |d| d.pillaged = pillaged);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        activate(&mut sim, gp);
+        let sites: Vec<_> = sim
+            .state()
+            .units()
+            .iter()
+            .filter(|(_, u)| u.owner == A && u.kind == ids.musketman)
+            .map(|(_, u)| u.plot)
+            .collect();
+        assert_eq!(sites.len(), 1 + usize::from(pillaged));
+        assert!(sites.contains(&plot(14)));
+        assert_eq!(sites.contains(&plot(13)), pillaged);
+    }
+}
+
+#[test]
+fn tange_grants_end_on_replacement_of_the_city_center_and_districts() {
+    use c6_sim::diplomacy::deals::Order::{Accept, Offer};
+    use c6_state::diplomacy::{Payment, Terms};
+    let (r, ids) = stock_rules();
+    let (sim, _, gp) = setup("kenzo_tange", None, |w, _| {
+        w.set_met(A, B);
+        let gift = found(w, A, 8);
+        economy::complete_item(
+            r,
+            w,
+            &SimRuntime::rebuild(w.state()),
+            gift,
+            ProductionItem::District {
+                kind: ids.campus,
+                plot: plot(9),
+            },
+        );
+    });
+    let mut state = sim.snapshot();
+    let gift = state.board().city_owner(plot(8)).unwrap();
+    state.world_mut(&mut DeltaLog::new()).move_unit(gp, plot(8));
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    activate(&mut sim, gp);
+    assert_eq!(sim.state().great_people().adjacency_tourism.len(), 2);
+    sim.execute(
+        A,
+        Command::Deal(Offer {
+            to: B,
+            terms: Terms {
+                give: Payment {
+                    cities: vec![gift],
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        }),
+    )
+    .unwrap();
+    let mut sim = restore(&sim, B);
+    sim.execute(B, Command::Deal(Accept { from: A })).unwrap();
+    assert_eq!(sim.state().cities().get(gift).unwrap().owner, B);
+    assert!(sim.state().great_people().adjacency_tourism.is_empty());
+}
