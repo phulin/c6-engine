@@ -294,3 +294,242 @@ fn gotm_226_maya_observatories() {
         200
     );
 }
+
+#[test]
+fn local_luxury_amenities_do_not_change_distribution_priority() {
+    let (r, i) = stock_rules();
+    let owner = PlayerId::new(0);
+    for adjacent in [true, false] {
+        let (mut s, capital) = synthetic_capital();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        if adjacent {
+            maya(&mut w, owner);
+        }
+        let others = [1, 8, 90, 99].map(|q| found(&mut w, owner, q));
+        // Palace offsets two more required amenities. One local source
+        // breaks the tie only for happiness, never for allocation.
+        w.edit_city(capital, |c| c.population = 6);
+        let site = PlotId::new(56);
+        w.set_resource(site, i.silk);
+        w.set_improvement(site, i.plantation);
+        if !adjacent {
+            let bazaar = r
+                .buildings
+                .iter()
+                .find(|b| b.key == "grand_bazaar")
+                .unwrap()
+                .kind;
+            w.add_city_building(capital, bazaar);
+        }
+        for _ in 0..2 {
+            economy::allocate_luxuries(r, &mut w, owner);
+            let a = economy::city_amenities(r, w.state(), capital);
+            assert_eq!((a.luxuries, a.buildings, a.net()), (2, 2, 1));
+            assert_eq!(
+                others.map(|id| w.state().cities().get(id).unwrap().luxury_amenities),
+                [1, 1, 1, 0]
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_maya_luxury_distribution() {
+    use c6_rules::GovernorKind::{Moksha, Reyna, Victor};
+    use c6_state::diplomacy::{Deal, Terms};
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = PlayerId::new(6);
+    maya(&mut w, owner);
+    w.set_turn(243);
+    let centers = [
+        3115, 3450, 2780, 2944, 2615, 2361, 2525, 2521, 2186, 2450, 2021, 1849, 2870, 3455, 3207,
+    ];
+    let cities = centers.map(|q| {
+        let city = found(&mut w, owner, q);
+        let row = pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["plot"] == q)
+            .unwrap();
+        w.edit_city(city, |c| {
+            c.population = num(&row["Population"]["243"]) as u16
+        });
+        city
+    });
+    // Restore only districts and buildings affecting amenities or the
+    // three governor bonuses. The two Dams and Water Park matter in ties.
+    for (n, q, key) in [
+        (0, 3198, "entertainment_complex"),
+        (1, 3620, "dam"),
+        (1, 3701, "government"),
+        (2, 2612, "entertainment_complex"),
+        (7, 2437, "entertainment_complex"),
+        (8, 2016, "water_entertainment_complex"),
+        (9, 2534, "dam"),
+    ] {
+        let kind = r.districts.iter().find(|d| d.key == key).unwrap().kind;
+        let plot = PlotId::new(q);
+        w.transfer_territory(cities[n], plot);
+        complete(&mut w, cities[n], ProductionItem::District { kind, plot });
+    }
+    for (n, key) in [(1, "gov_tall"), (2, "arena")] {
+        w.add_city_building(
+            cities[n],
+            r.buildings.iter().find(|b| b.key == key).unwrap().kind,
+        );
+    }
+    let temple = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "temple_artemis")
+        .unwrap()
+        .kind;
+    w.transfer_territory(cities[1], PlotId::new(3367));
+    w.complete_wonder(temple, cities[1], PlotId::new(3367));
+    for key in ["music_censorship", "civil_prestige"] {
+        w.player_mut(owner)
+            .unwrap()
+            .active_policies_mut()
+            .push(r.policies.iter().find(|p| p.key == key).unwrap().kind);
+    }
+    // Growth records the effects. Use single-title stand-ins.
+    for (g, n) in [(Victor, 2), (Reyna, 5), (Moksha, 6)] {
+        w.assign_governor(owner, g, cities[n]);
+    }
+    for _ in 0..5 {
+        w.advance_governors(owner);
+    }
+    let plots = &pair["end"]["plots"];
+    for (q, p) in plots.as_array().unwrap().iter().enumerate() {
+        if let Some(key) = p["r"].as_str().and_then(|k| k.strip_prefix("RESOURCE_"))
+            && let Some(res) = r.resources.iter().find(|d| {
+                d.key.eq_ignore_ascii_case(key) && d.class == c6_rules::ResourceClass::Luxury
+            })
+        {
+            w.set_resource(PlotId::new(q as u32), res.kind);
+        }
+    }
+    // Farm, Ski Resort and resource improvement ownership in city slot order.
+    let sites: [&[u32]; 12] = [
+        &[3030, 3031, 3032, 3113, 3114, 3117, 3283, 3284, 3285],
+        &[3281, 3366, 3447, 3449, 3452, 3532, 3533, 3535, 3536],
+        &[2611, 2613, 2695, 2778, 2782, 2783, 2865, 2950, 2952],
+        &[2691, 2776, 2859],
+        &[2530, 2532, 2616, 2699, 2700, 2702, 2784],
+        &[2107, 2274, 2276, 2277, 2443, 2445],
+        &[2439, 2526],
+        &[2352, 2354, 2436, 2518, 2519, 2522, 2605, 2687, 2689],
+        &[2017, 2019, 2100, 2185, 2268, 2269, 2270, 2271],
+        &[2282, 2283, 2366, 2619],
+        &[2022],
+        &[1932],
+    ];
+    for (city, sites) in cities.into_iter().zip(sites) {
+        for &q in sites {
+            let p = &plots[q as usize];
+            assert_eq!(p["saved_owner"], 6);
+            let key = p["im"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("IMPROVEMENT_")
+                .unwrap();
+            let imp = r
+                .improvements
+                .iter()
+                .find(|d| d.key.eq_ignore_ascii_case(key))
+                .unwrap()
+                .kind;
+            let plot = PlotId::new(q);
+            w.transfer_territory(city, plot);
+            w.set_improvement(plot, imp);
+            if p["p"] == true {
+                w.set_improvement_pillaged(plot, true);
+            }
+        }
+    }
+    let resource = |key: &str| r.resources.iter().find(|d| d.key == key).unwrap().kind;
+    w.player_mut(owner)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((resource("toys"), 1));
+    // Collapse saved import and export balances into one counterparty.
+    let mut terms = Terms::default();
+    for k in ["diamonds", "dyes", "sugar", "honey"] {
+        terms.request.resources.push((resource(k), 1));
+    }
+    for k in ["coffee", "truffles"] {
+        terms.give.resources.push((resource(k), 1));
+    }
+    w.add_deal(Deal {
+        from: owner,
+        to: PlayerId::new(0),
+        active: true,
+        expires: 244,
+        terms,
+    });
+    economy::allocate_luxuries(r, &mut w, owner);
+    let p = w.state().players().get(owner).unwrap();
+    let expected = [
+        ("cocoa", [1, 4, 8, 9]),
+        ("coffee", [1, 4, 8, 9]),
+        ("diamonds", [1, 4, 7, 8]),
+        ("dyes", [1, 4, 7, 9]),
+        ("sugar", [3, 1, 4, 7]),
+        ("truffles", [3, 9, 8, 5]),
+        ("wine", [3, 9, 8, 5]),
+        ("toys", [1, 4, 7, 2]),
+        ("honey", [6, 11, 13, 1]),
+    ]
+    .into_iter()
+    .flat_map(|(key, ids)| ids.map(|n| (cities[n], resource(key))))
+    .collect::<Vec<_>>();
+    assert_eq!(p.luxury_allocations, expected);
+    for (n, city) in cities.into_iter().enumerate() {
+        let a = economy::city_amenities(r, w.state(), city);
+        assert_eq!(
+            a.improvements,
+            [6, 4, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][n]
+        );
+        assert_eq!(a.governors, if matches!(n, 2 | 5 | 6) { 2 } else { 0 });
+        assert_eq!(a.civics, -i32::from(matches!(n, 0 | 1 | 2 | 4 | 7 | 8 | 9)));
+        assert_eq!(
+            a.luxuries - i32::from(w.state().cities().get(city).unwrap().luxury_amenities),
+            [2, 0, 0, 0, 2, 2, 1, 3, 0, 0, 2, 1, 0, 0, 0][n]
+        );
+        // Remove all farms while retaining ordinary half-housing sources.
+        let before = economy::city_housing(r, w.state(), city);
+        let mut halves = 0;
+        for &q in sites.get(n).copied().unwrap_or_default() {
+            let plot = PlotId::new(q);
+            if w.state().board().improvement(plot) == Some(i.farm) {
+                w.set_improvement_pillaged(plot, true);
+            } else if w
+                .state()
+                .board()
+                .geometry()
+                .distance(plot, PlotId::new(centers[n]))
+                <= 3
+            {
+                let imp = w.state().board().improvement(plot).unwrap();
+                halves += r.improvement(imp).housing_hundredths;
+            }
+        }
+        let farms = [3, 5, 2, 0, 2, 0, 0, 4, 5, 2, 0, 0, 0, 0, 0][n];
+        assert_eq!(
+            before - economy::city_housing(r, w.state(), city),
+            farms + (halves % 100 + 50 * farms) / 100,
+            "{}",
+            centers[n]
+        );
+    }
+}

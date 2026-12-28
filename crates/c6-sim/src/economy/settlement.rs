@@ -2,7 +2,7 @@
 
 use super::production::{CityTurn, Credit};
 use super::{
-    amenity_modifiers, city_housing, city_net_amenities, housing_growth_percent, reassign_citizens,
+    amenity_modifiers, city_amenities, city_housing, housing_growth_percent, reassign_citizens,
 };
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
@@ -317,7 +317,8 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
 
 /// XP2 assigns the luxury with the highest amenity count first, ranking cities by
 /// net amenities between types. Additional copies of ordinary luxuries do
-/// not stack. The prior allocation is excluded from the initial ranking.
+/// not stack. The initial ranking excludes the entire
+/// luxury component, including local sources that never enter the grant list.
 fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, force: bool) {
     let Some(player) = world.state().players().get(pid) else {
         return;
@@ -388,7 +389,8 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
         .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
             let net = if !resources.is_empty() && cities.len() > 1 {
-                city_net_amenities(rules, world.state(), cid) - i32::from(c.luxury_amenities)
+                let amenities = city_amenities(rules, world.state(), cid);
+                amenities.net() - amenities.luxuries
             } else {
                 0
             };

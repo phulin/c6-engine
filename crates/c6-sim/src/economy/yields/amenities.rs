@@ -7,6 +7,7 @@ use c6_rules::{ModifierOp, ModifierSource};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CityAmenities {
     pub required: i32,
+    /// Distributed copies plus adjacent and locally improved luxury bonuses.
     pub luxuries: i32,
     pub parks: i32,
     pub improvements: i32,
@@ -17,6 +18,7 @@ pub struct CityAmenities {
     pub natural_wonders: i32,
     pub projects: i32,
     pub civics: i32,
+    pub governors: i32,
     pub great_people: i32,
     pub starting_era: i32,
     pub other_modifiers: i32,
@@ -36,6 +38,7 @@ impl CityAmenities {
             + self.natural_wonders
             + self.projects
             + self.civics
+            + self.governors
             + self.great_people
             + self.starting_era
             + self.other_modifiers
@@ -176,6 +179,15 @@ pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId)
         Channel::Amenities,
         &ctx,
         |m, amount| match (&m.def.op, m.source) {
+            (ModifierOp::ResourceDiversity(c6_rules::ResourceClass::Luxury, _), _) => {
+                result.luxuries += amount
+            }
+            (ModifierOp::ImprovementAmenities(..), _) => result.improvements += amount,
+            (_, ModifierSource::EmpireBuilding(_))
+                if matches!(m.def.predicate, c6_rules::Predicate::EstablishedTitles(_)) =>
+            {
+                result.governors += amount
+            }
             (ModifierOp::ParkAmenities, _) => result.parks += amount,
             (ModifierOp::BankruptcyAmenities, _) => result.bankruptcy -= amount,
             (_, ModifierSource::Government(_) | ModifierSource::Policy(_)) => {

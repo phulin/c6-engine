@@ -7,6 +7,58 @@ import struct
 import sys
 
 
+def check_maya_growth(core, save):
+    # Slot order of the Maya city centers. Slot 10 has a recycled ID.
+    centers = [3115, 3450, 2780, 2944, 2615, 2361, 2525, 2521, 2186, 2450,
+               2021, 1849, 2870, 3455, 3207]
+    citizens = [18410473, 18434316, 18457883, 18481486, 18504825, 18528213,
+                18551579, 18574987, 18598270, 18621756, 18644925, 18668071,
+                18691204, 18714388, 18737539]
+    ids = {((i + 1 + (i >= 10)) << 16) + i: q for i, q in enumerate(centers)}
+    for i, ((city, q), offset) in enumerate(zip(ids.items(), citizens, strict=True)):
+        district = struct.pack("<4I", q % 84, q // 84, city, save.type_id("DISTRICT_CITY_CENTER"))
+        save.require(core.count(district) == 1, "missing Maya center")
+        jobs = struct.unpack_from("<38i", core, offset)
+        save.require(jobs[:2] == (37, 1), "unexpected Maya citizens")
+        pop = sum(jobs[2:])
+        g = struct.unpack_from("<11iB22i", core, offset + 5467)
+        save.require(g[0] == 23 and g[29:31] == (1, 1), "unexpected Maya Growth flags")
+        save.require(g[5] == [3, 5, 2, 0, 2, 0, 0, 4, 5, 2, 0, 0, 0, 0, 0][i]
+                     and g[19] == [6, 4, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0][i],
+                     "unexpected Maya improvement bonus")
+        save.require((g[7], g[25]) == ((4, 2) if i in (2, 5, 6) else (0, 0))
+                     and g[9] == -int(pop >= 10), "unexpected governor or policy")
+        print("Maya center, population, farm housing, improvement amenities", q, pop, g[5], g[19])
+
+    for key, location in [("TEMPLE_ARTEMIS", 3367), ("GOV_TALL", 3701), ("ARENA", 2612)]:
+        save.require(struct.pack("<Ih", save.type_id("BUILDING_" + key), location) in core,
+                     "missing Maya building")
+    for key, offset, slot in [("CIVIL_PRESTIGE", 18825653, 0), ("MUSIC_CENSORSHIP", 18825661, 2)]:
+        save.require(struct.unpack_from("<Ii", core, offset) == (save.type_id("POLICY_" + key), slot),
+                     "unexpected Maya policy")
+    # Resources stores owned quantities after exports.
+    for offset, name, stock in [
+        (18829972, "COCOA", (13, 0, 0)), (18829992, "COFFEE", (8, 0, 1)),
+        (18830032, "DIAMONDS", (0, 1, 0)), (18830052, "DYES", (0, 1, 0)),
+        (18830312, "SUGAR", (0, 1, 0)), (18830372, "TRUFFLES", (8, 0, 1)),
+        (18830412, "WINE", (2, 0, 0)), (18830492, "TOYS", (1, 0, 0)),
+        (18830812, "HONEY", (0, 1, 0)),
+    ]:
+        save.require(struct.unpack_from("<IIiii", core, offset) ==
+                     (save.type_id("RESOURCE_" + name), 3, *stock), "unexpected Maya balance")
+    r = save.Reader(core, 18831268)
+    save.require(r.count() == 36, "unexpected Maya luxury count")
+    for name, slots in [
+        ("COCOA", [1, 4, 8, 9]), ("COFFEE", [1, 4, 8, 9]), ("DIAMONDS", [1, 4, 7, 8]),
+        ("DYES", [1, 4, 7, 9]), ("SUGAR", [3, 1, 4, 7]), ("TRUFFLES", [3, 9, 8, 5]),
+        ("WINE", [3, 9, 8, 5]), ("TOYS", [1, 4, 7, 2]), ("HONEY", [6, 11, 13, 1]),
+    ]:
+        rows = [r.read("II") for _ in slots]
+        save.require([(ids[c], h) for c, h in rows] ==
+                     [(centers[i], save.type_id("RESOURCE_" + name)) for i in slots],
+                     "unexpected Maya luxury allocation")
+
+
 def check_units(core, save):
     # A counted array of unit hashes and one-byte values. The order is
     # specific to the loaded DLC. Keep gaps for units outside the simulator.
@@ -368,6 +420,7 @@ def main():
     import save
 
     core, seat = save.game_core(args.finish)
+    check_maya_growth(core, save)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
     # Length-prefixed configuration values have a 1 marker before the string.
     # Ignore pool enumerations and localization keys elsewhere in the header.
