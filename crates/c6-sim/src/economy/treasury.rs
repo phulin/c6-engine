@@ -200,6 +200,44 @@ impl OpeningBudget {
     }
 }
 
+fn base_income(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
+) -> (economy::IncomeQ8, c6_core::Yields) {
+    let player = state.players().get(actor).unwrap();
+    let mut batch = modifiers::YieldBatch::new(rules, state);
+    let mut total = economy::IncomeQ8::flat(batch.sum(
+        TargetKind::Player,
+        Channel::YieldFlat,
+        &EvalContext::for_player(actor),
+    ));
+    // TurnManager activates cities in this same order after settling income.
+    for cid in player.cities_in_slot_order() {
+        let opening = economy::opening_yields(&mut batch, cid);
+        record(cid, opening);
+        total += opening.income;
+    }
+    let pct = batch.sum(
+        TargetKind::Player,
+        Channel::LocalYieldPercent,
+        &EvalContext::for_player(actor),
+    );
+    (total, pct)
+}
+
+/// Player::Techs::GetScienceYield samples current city and empire modifiers,
+/// independent of the opening research credit, overflow and treasury costs.
+pub(crate) fn science_rate_q8(rules: &CompiledRules, state: &GameState, actor: PlayerId) -> i64 {
+    if state.players().get(actor).unwrap().anarchy.is_some() {
+        return 0;
+    }
+    let (mut total, pct) = base_income(rules, state, actor, |_, _| {});
+    total.modify(pct, 0);
+    total.science
+}
+
 /// Trade quotes and turn settlement share the same city, empire and upkeep inputs.
 /// Only the opening turn needs to retain individual city yields for later settlement.
 pub(crate) fn budget(
@@ -210,22 +248,13 @@ pub(crate) fn budget(
     mut record: impl FnMut(c6_core::CityId, economy::OpeningYields),
 ) -> OpeningBudget {
     let player = state.players().get(actor).expect("live treasury");
-    let mut batch = modifiers::YieldBatch::new(rules, state);
-    let mut total = economy::IncomeQ8::flat(batch.sum(
-        TargetKind::Player,
-        Channel::YieldFlat,
-        &EvalContext::for_player(actor),
-    ));
     let mut bldg_maint = 0i32;
     let mut district_maint = 0i32;
     let mut damaged_buildings = 0;
     let mut reported_districts = 0;
     let mut siphoned = 0;
-    // TurnManager activates cities in this same order after settling income.
-    for cid in player.cities_in_slot_order() {
-        let opening = economy::opening_yields(&mut batch, cid);
+    let (mut total, pct) = base_income(rules, state, actor, |cid, opening| {
         record(cid, opening);
-        total += opening.income;
         if let Some(c) = state.cities().get(cid) {
             if c.siphoned_gold > 0 {
                 siphoned +=
@@ -266,12 +295,7 @@ pub(crate) fn budget(
                 district_maint += rules.districts[i].maintenance;
             }
         }
-    }
-    let pct = batch.sum(
-        TargetKind::Player,
-        Channel::LocalYieldPercent,
-        &EvalContext::for_player(actor),
-    );
+    });
     let unit_disc = modifiers::sum_i32(
         rules,
         state,

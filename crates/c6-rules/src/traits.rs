@@ -15,6 +15,10 @@ pub(crate) fn populate(
             ForeignContinentUnit(crate::UnitClass::Melee),
             DistrictNavalUnit(def.district(ids.harbor)),
         ],
+        Leader::Sejong => vec![FirstEraTechCulture {
+            minimum: crate::Era::Classical,
+            science_multiplier: 2,
+        }],
         Leader::MansaMusa => vec![GoldenAgeTradeCapacity(1)],
         Leader::Trajan => vec![FoundBuilding(ids.monument)],
         Leader::Kupe => vec![

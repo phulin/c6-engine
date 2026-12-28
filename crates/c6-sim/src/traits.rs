@@ -395,6 +395,32 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::TraderMoved(plot), Grant::AnnexTradePlot(radius)) => {
                 crate::economy::trade::annex(rules, w, owner, plot, radius)
             }
+            (
+                Event::Research(tech),
+                Grant::FirstEraTechCulture {
+                    minimum,
+                    science_multiplier,
+                },
+            ) => {
+                // The eight XP2 TEST_ANY lists partition nonrepeatable technologies
+                // by era. The completed technology is already in the ownership set.
+                let def = rules.tech(tech);
+                let p = w.state().players().get(owner).unwrap();
+                if def.era >= minimum
+                    && !def.repeatable
+                    && !rules.techs.iter().any(|other| {
+                        other.kind != tech
+                            && other.era == def.era
+                            && !other.repeatable
+                            && p.has_tech(other.kind)
+                    })
+                {
+                    // GrantYieldBasedOnCurrentYieldRate truncates only after scaling.
+                    let rate = crate::economy::treasury::science_rate_q8(rules, w.state(), owner);
+                    let culture = (rate * i64::from(science_multiplier) / 256) as i32;
+                    crate::progression::instant_culture(rules, w, owner, culture * 100);
+                }
+            }
             (Event::Research(tech), Grant::CapitalUnit(UnitTrigger::Research(required), kind)) => {
                 if tech == required
                     && let Some(capital) = w

@@ -33,12 +33,23 @@ def check_units(core, save):
     print("Verified", len(units), "of 144 unit indices in", len(arrays), "arrays")
 
 
+def check_technologies(core, save):
+    prefix = struct.pack("<II", 77, save.type_id("TECH_POTTERY"))
+    start = core.index(prefix) + 4
+    hashes = [h for h, _ in struct.iter_unpack("<IB", core[start:start + 77 * 5])]
+    save.require(len(set(hashes)) == 77, "unexpected technology vector")
+    for i, key in [(18, "ENGINEERING"), (67, "BUTTRESS"), (26, "CARTOGRAPHY"),
+                   (36, "SCIENTIFIC_THEORY"), (44, "REPLACEABLE_PARTS"),
+                   (51, "ROCKETRY"), (59, "SATELLITES")]:
+        save.require(hashes[i] == save.type_id("TECH_" + key), f"unexpected index for {key}")
+
+
 def check_structures(core, save):
     # The counted eight-byte entries carry a hash and a value per definition.
     for size, first, expected in [
         (138, "BUILDING_MONUMENT", {33: "BUILDING_POWER_PLANT", 115: "BUILDING_COAL_POWER_PLANT",
                                     116: "BUILDING_FOSSIL_FUEL_POWER_PLANT"}),
-        (36, "DISTRICT_CITY_CENTER", {34: "DISTRICT_PRESERVE"}),
+        (36, "DISTRICT_CITY_CENTER", {22: "DISTRICT_SEOWON", 34: "DISTRICT_PRESERVE"}),
     ]:
         prefix = struct.pack("<II", size, save.type_id(first))
         for match in re.finditer(re.escape(prefix), core):
@@ -71,15 +82,32 @@ def main():
         values = re.findall(rb"\x01\x00\x00\x00((?:CIVILIZATION|LEADER)_[A-Z_]+)\x00",
                             path.read_bytes())
         for civ, leader in [(b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
+                            (b"CIVILIZATION_KOREA", b"LEADER_SEJONG"),
                             (b"CIVILIZATION_NUBIA", b"LEADER_AMANITORE")]:
             save.require(civ in values and leader in values, f"missing participant {leader}")
     if args.start:
-        check_units(save.game_core(args.start)[0], save)
+        start_core = save.game_core(args.start)[0]
+        check_units(start_core, save)
+        check_technologies(start_core, save)
+    check_technologies(core, save)
     check_units(core, save)
     check_structures(core, save)
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        korea = [m for m in ledger if m["seat"] == 5]
+        firsts = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
+                   m["x"], m["y"], m["score"]) for m in korea
+                  if m["kind"].endswith("_FIRST_UNIQUE")]
+        save.require(firsts == [
+            (109, 28, "MOMENT_DISTRICT_CONSTRUCTED_FIRST_UNIQUE", 22, 53, 23, 4),
+            (886, 109, "MOMENT_UNIT_CREATED_FIRST_UNIQUE", 106, -9999, -9999, 4),
+        ], "unexpected Korean unique moments")
+        advances = [(m["turn"], m["extra"][1][1]) for m in korea
+                    if m["kind"].startswith("MOMENT_TECH_RESEARCHED_IN_ERA_FIRST")]
+        save.require(advances == [(40, 18), (60, 67), (81, 26), (125, 36),
+                                  (179, 44), (211, 51), (227, 59)], "unexpected Korean advances")
+        print("Korean unique moments and first technologies", firsts, advances)
         archers = [(m["serial"], m["turn"], m["seat"], m["extra"][0][1], m["score"])
                    for m in ledger if m["kind"] == "MOMENT_UNIT_CREATED_FIRST_UNIQUE"
                    and m["seat"] in (6, 7)]

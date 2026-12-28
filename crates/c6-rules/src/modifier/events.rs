@@ -70,6 +70,10 @@ pub enum Grant {
     ForeignContinentUnit(UnitClass),
     DistrictNavalUnit(c6_core::DistrictKind),
     GoldenAgeTradeCapacity(u8),
+    FirstEraTechCulture {
+        minimum: Era,
+        science_multiplier: u8,
+    },
 }
 
 impl Grant {
@@ -93,7 +97,9 @@ impl Grant {
             TradingPost(PostTrigger::CityAcquired) | CapitalRoad => ModifierHook::CityAcquired,
             TradingPost(PostTrigger::RouteStarted) => ModifierHook::RouteStarted,
             AnnexTradePlot(_) => ModifierHook::TraderMoved,
-            CapitalUnit(UnitTrigger::Research(_), _) => ModifierHook::TechCompleted,
+            FirstEraTechCulture { .. } | CapitalUnit(UnitTrigger::Research(_), _) => {
+                ModifierHook::TechCompleted
+            }
             KillYield { .. } | Heal(CombatTrigger::Kill, _) => ModifierHook::UnitDefeated,
             CampFaith(_) | Heal(CombatTrigger::Camp, _) => ModifierHook::CampCleared,
         }
