@@ -612,12 +612,19 @@ pub(super) fn available_builder<'a>(
     actor: PlayerId,
     id: UnitId,
 ) -> Option<&'a Unit> {
-    state.units().get(id).filter(|u| {
-        u.owner == actor
-            && u.charges > 0
-            && rules.unit(u.kind).build_charges
-            && !u.movement.is_zero()
-    })
+    charged_worker(rules, state, actor, id).filter(|u| !rules.unit(u.kind).great_person)
+}
+
+fn charged_worker<'a>(
+    rules: &CompiledRules,
+    state: &'a GameState,
+    actor: PlayerId,
+    id: UnitId,
+) -> Option<&'a Unit> {
+    state
+        .units()
+        .get(id)
+        .filter(|u| u.owner == actor && u.build_charges(rules) > 0 && !u.movement.is_zero())
 }
 
 /// Validate the site and technology independently of the unit's current position.
@@ -691,7 +698,14 @@ pub fn prepare_builder_action(
     builder: UnitId,
     action: BuilderAction,
 ) -> Result<BuilderPlan, &'static str> {
-    let u = available_builder(rules, state, actor, builder).ok_or("builder unavailable")?;
+    // XP2 Repair accepts a Great Person with build charges. Removal,
+    // decontamination, route repair and production contributions exclude them.
+    let u = if action == BuilderAction::RepairImprovement {
+        charged_worker(rules, state, actor, builder)
+    } else {
+        available_builder(rules, state, actor, builder)
+    }
+    .ok_or("builder unavailable")?;
     let b = state.board();
     let plot = u.plot;
     let mut plan = BuilderPlan {
@@ -738,7 +752,7 @@ pub fn prepare_builder_action(
         return Ok(plan);
     }
     let def = rules.unit(u.kind);
-    if def.great_person || b.owner(plot) != Some(actor) {
+    if b.owner(plot) != Some(actor) {
         return Err("requires a builder on an owned plot");
     }
     if action != BuilderAction::RemoveFeature && def.formation != c6_rules::FormationClass::Civilian

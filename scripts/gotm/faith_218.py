@@ -155,7 +155,19 @@ def builder_production(save, core, pair):
     check(len(built) == 144 and all(t.keys() == built.keys() for t in tables), "unit keys")
     builder = save.type_id("UNIT_BUILDER")
     check(built[builder] == 37 and costs[builder] == 50 + 4 * built[builder], "Builder cost")
-    check(pair["totals"]["UnitsTrainedByType"]["UNIT_BUILDER"] == 55, "summary Builders")
+    summary = pair["totals"]["UnitsTrainedByType"]
+    for unit, counts in (("BUILDER", (55, 37)), ("SETTLER", (7, 3)), ("TRADER", (13, 13)),
+                         ("CARAVEL", (4, 0)), ("INDONESIAN_JONG", (17, 11)),
+                         ("GREAT_MERCHANT", (2, 0))):
+        key = "UNIT_" + unit
+        check((summary[key], built[save.type_id(key)]) == counts, f"{key} credits")
+    # RecycledIDContainer stores current ID bits just before the free list.
+    check(struct.unpack_from("<4I", core, 3167806) == (0x10001, 16, 80, 74),
+          "unit container layout")
+    generation, free, head, tail, *slots = struct.unpack_from("<10I", core, 3598472 - 40)
+    check(generation == sum(summary.values()) << 16 == 168 << 16 and free == 6
+          and slots == [head, 75, 76, 77, 78, tail] and (head, tail) == (17, 79),
+          "unit generation and recycled slots")
     check({k: v for k, v in production.items() if v != 256} == {builder: 254},
           "unit production Q8")
     check(extra[builder] == 2, "player extra charge counter")
@@ -191,6 +203,7 @@ def submitted_upkeep(save, core, pair, buildings):
     count, = struct.unpack_from("<I", core, 3167818)
     slots, posts, builders = set(), [], {}
     units = 0
+    records = {}
     for match in re.compile(struct.pack("<I", 28)).finditer(core, 3167822, 3598000):
         start = match.end()
         slot, _, uid, kind = struct.unpack_from("<4I", core, start - 8)
@@ -200,6 +213,7 @@ def submitted_upkeep(save, core, pair, buildings):
         check(slot not in slots and formation in (-1, 0, 1) and not core[start + 44],
               "unit slot, formation or levy")
         slots.add(slot)
+        records[slot] = (uid >> 16, start)
         units += (unit_cost[kind] * (3 if formation == 1 else 2) + 1) // 2
         if kind == save.type_id("UNIT_BUILDER"):
             x, y = struct.unpack_from("<ii", core, start + 24)
@@ -213,6 +227,26 @@ def submitted_upkeep(save, core, pair, buildings):
         if kind == save.type_id("UNIT_SPY"):
             x, y = struct.unpack_from("<ii", core, start + 24)
             posts.append((slot, x + y * pair["end"]["width"]))
+    # Unit::GreatPerson v1 follows a variable-length prefix. The unit
+    # instance stores the build allowance separately at offset 85.
+    for slot, generation, person, offset in (
+        (21, 145, "TIMUR", 3287718), (69, 149, "HORATIO_NELSON", 3567100),
+        (54, 137, "PIERO_DE_BARDI", 3479861), (61, 95, "IRENE_OF_ATHENS", 3520472),
+    ):
+        number, start = records[slot]
+        version, individual, role, actions = struct.unpack_from("<4I", core, offset)
+        check(number == generation and start < offset < records[slot + 1][1] - 8
+              and version == 1 and individual == save.type_id("GREAT_PERSON_INDIVIDUAL_" + person),
+              f"generation and identity for {person}")
+        if slot in (54, 61):
+            x, y = struct.unpack_from("<ii", core, start + 24)
+            plot = 84 * y + x
+            check(role == save.type_id("GREAT_PERSON_CLASS_MERCHANT") and actions == 1
+                  and struct.unpack_from("<I", core, start + 85)[0] == 1
+                  and plot == (3908 if slot == 54 else 3234)
+                  and pair["end"]["plots"][plot]["im"] == "IMPROVEMENT_INDUSTRY",
+                  f"Merchant charges at {plot}")
+    check(records[70][0] == 148, "seat 6 Builder creation in Indonesian container")
     check(builders == {
         3: (2904, 3), 4: (3379, 5), 14: (2229, 2), 15: (3400, 5), 18: (3600, 2),
         26: (3568, 4), 28: (2650, 4), 29: (3433, 2), 30: (3314, 3), 41: (3647, 5),
@@ -512,6 +546,9 @@ def prophet_sources(save, core, pair, local):
     print("Prophets", claims)
     check = save.require
     check((140, 0, "james_young", 545) in people, "Young recruitment")
+    for turn, person in ((118, "irene_of_athens"), (133, "piero_de_bardi"),
+                         (135, "timur"), (138, "horatio_nelson")):
+        check(any(row[:3] == (turn, 0, person) for row in people), f"{person} recruitment")
     # Resources::m_aFreeResourceVisibility and Techs::m_abHasTech.
     def flags(start, length):
         reader = save.Reader(core, start)
@@ -521,6 +558,7 @@ def prophet_sources(save, core, pair, local):
         return values
     free = flags(3155127, 54)
     tech = flags(3165532, 77)
+    check(not tech[save.type_id("TECH_ECONOMICS")], "Corporations still locked")
     check(tech[save.type_id("TECH_MASS_PRODUCTION")] and end["plots"][3685]["ri"],
           "Kampung housing and river at 3685")
     for plot, improvement in ((3599, "FARM"), (3686, "ALCAZAR"), (3852, "FISHING_BOATS"),

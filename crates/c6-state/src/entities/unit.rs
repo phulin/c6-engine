@@ -20,6 +20,7 @@ pub struct Unit {
     /// The formation may still attack but cannot take another movement step.
     pub moved_into_zoc: bool,
     pub attacks_remaining: u8,
+    /// Great Person actions or works, otherwise the unit’s ordinary charges.
     pub charges: u8,
     pub xp: u16,
     pub level: u8,
@@ -43,6 +44,20 @@ pub struct Unit {
 
 impl Unit {
     pub const MAX_HP: i16 = 100;
+
+    /// A Great Person has a separate build allowance. Repair preserves it
+    /// and spending it retires the individual, so it stays at its initial
+    /// value for the entire lifetime of the unit.
+    pub fn build_charges(&self, rules: &c6_rules::CompiledRules) -> u8 {
+        let def = rules.unit(self.kind);
+        if !def.build_charges {
+            0
+        } else if def.great_person {
+            def.charges
+        } else {
+            self.charges
+        }
+    }
 
     #[inline]
     pub fn has_promotion(&self, kind: c6_core::PromotionKind) -> bool {

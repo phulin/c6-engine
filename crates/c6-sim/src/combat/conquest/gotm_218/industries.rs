@@ -102,6 +102,44 @@ fn gotm_218_final_industries() {
             if matches!(index, 892 | 3908) { 25 } else { 0 }
         );
         assert_eq!(percent(w.state()).faith, previous.faith);
+        // The submission has both sites intact with an unused Merchant.
+        // Damage is a control to expose the XP2 Repair operation.
+        if let Some((key, turn)) = match index {
+            3234 => Some(("irene_of_athens", 118)),
+            3908 => Some(("piero_de_bardi", 133)),
+            _ => None,
+        } {
+            use crate::BuilderAction::{RemoveImprovement, RepairImprovement};
+            use crate::economy::actions::{apply_builder_action, prepare_builder_action};
+            let person = c6_rules::great_people::individuals()
+                .find(|(_, d)| d.key == key)
+                .unwrap()
+                .0;
+            let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
+            let unit = world::spawn_unit(r, &mut w, owner, merchant, p, None);
+            w.edit_great_people(|g| {
+                g.past.push(c6_state::great_people::Past {
+                    person,
+                    turn,
+                    cost: 120,
+                    recipient: Some((owner, unit)),
+                })
+            });
+            let repair =
+                |s: &GameState| prepare_builder_action(r, s, owner, unit, RepairImprovement);
+            assert!(repair(w.state()).is_err());
+            assert!(prepare_builder_action(r, w.state(), owner, unit, RemoveImprovement).is_err());
+            w.damage_improvement_with_rules(r, p);
+            assert_eq!(economy::plot_yields(r, w.state(), p, Some(owner)), base);
+            let rt = SimRuntime::rebuild(w.state());
+            let plan = repair(w.state()).unwrap();
+            apply_builder_action(r, &mut w, &rt, owner, plan);
+            let u = w.state().units().get(unit).unwrap();
+            assert!(u.movement.is_zero());
+            assert_eq!((u.charges, u.build_charges(r)), (1, 1));
+            assert_eq!(w.state().great_people().individual(unit), Some(person));
+            assert!(!w.state().board().is_improvement_pillaged(p));
+        }
         ctx.target_unit_kind = Some(ids.galley);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
@@ -314,6 +352,53 @@ fn gotm_218_industry_foreign_sites() {
             if i == 1153 { 15 } else { 0 }
         );
         w.set_improvement(p, c6_core::ImprovementKind::NONE);
+    }
+}
+
+#[test]
+fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
+    use crate::BuilderAction::{CleanFallout, RemoveImprovement, RepairImprovement};
+    use crate::economy::actions::{apply_builder_action, prepare_builder_action};
+    for (r, ids) in [enabled(), (stock_rules().0.clone(), stock_rules().1)] {
+        let mut s = world_for_pair();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let owner = PlayerId::new(0);
+        let p = PlotId::new(3908);
+        lifecycle::apply_found_city(
+            &r,
+            ids,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(3824),
+            String::new(),
+        );
+        w.set_improvement(p, ids.mine);
+        w.damage_improvement_with_rules(&r, p);
+        let merchant = r.great_people_units[GreatPersonClass::Merchant as usize].unwrap();
+        let unit = world::spawn_unit(&r, &mut w, owner, merchant, p, None);
+        // Crassus has three activations. Even after one is used, Repair
+        // has no HasUsedActionCharges test like new construction does.
+        w.edit_unit(unit, |u| u.charges = 2);
+        let action = |s: &GameState, a| prepare_builder_action(&r, s, owner, unit, a);
+        assert!(action(w.state(), RemoveImprovement).is_err());
+        w.set_fallout(p, 2);
+        assert!(action(w.state(), CleanFallout).is_err());
+        w.set_fallout(p, 0);
+        w.set_route(p, c6_core::RouteTier::Ancient);
+        w.set_route_pillaged(p, true);
+        assert!(economy::routes::repair(&r, w.state(), owner, unit).is_none());
+        let plan = action(w.state(), RepairImprovement);
+        assert_eq!(plan.is_ok(), r.industry.is_some());
+        if let Ok(plan) = plan {
+            let rt = SimRuntime::rebuild(w.state());
+            apply_builder_action(&r, &mut w, &rt, owner, plan);
+            let u = w.state().units().get(unit).unwrap();
+            assert_eq!((u.charges, u.build_charges(&r)), (2, 1));
+            assert!(w.state().board().is_route_pillaged(p));
+            assert!(!w.state().board().is_improvement_pillaged(p));
+        }
     }
 }
 

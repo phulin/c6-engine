@@ -78,8 +78,8 @@ pub(crate) fn change(
     }
     placement::finish_placement(r, w, new);
     w.edit_unit(new, |u| {
-        if old.charges > 0 && r.unit(old.kind).build_charges {
-            u.charges = old.charges;
+        if old.build_charges(r) > 0 && !r.unit(u.kind).great_person {
+            u.charges = old.build_charges(r);
         }
         u.hp = old.hp;
     });

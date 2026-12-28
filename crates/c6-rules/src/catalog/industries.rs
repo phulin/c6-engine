@@ -8,9 +8,15 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     use Predicate::{
         All, Any, CityIndustry, MilitaryUnit, ProducingBuildingIn, UnitEraAtMost, UnitType,
     };
+    let merchant = GreatPersonClass::Merchant.unit(r);
     let Some(industry) = &mut r.industry else {
         return;
     };
+    // Monopolies gives the Great Merchant a single build charge in
+    // addition to the individual’s Great Person activations.
+    let merchant = &mut r.units[merchant.expect("Great Merchant").index()];
+    merchant.build_charges = true;
+    merchant.charges = 1;
     r.improvements[industry.kind.index()].exclusive_builder = Some(ids.builder);
     industry.effects = r
         .resources

@@ -99,8 +99,8 @@ fn replace_as(
     w.edit_unit(id, |u| {
         // Capture restores positive build charges alone. A Mountie's park
         // charges must not become the Eagle Warrior's builder charges.
-        if previous.charges > 0 && r.unit(previous.kind).build_charges {
-            u.charges = previous.charges;
+        if previous.build_charges(r) > 0 && !r.unit(u.kind).great_person {
+            u.charges = previous.build_charges(r);
         }
         u.hp = match convert {
             Some(kind) if r.unit(kind).melee > 0 => c6_state::Unit::MAX_HP / 4,
