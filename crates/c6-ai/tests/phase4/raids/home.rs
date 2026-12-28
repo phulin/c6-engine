@@ -535,29 +535,33 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
     );
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut draws = Vec::new();
-    for (turn, calls, scout) in [(1, 925, 193), (2, 939, 325), (3, 952, 371)] {
+    for (turn, calls, scout) in [(1, 928, 807), (2, 942, 760), (3, 955, 758)] {
         runner
             .run_until_decisions(turn, |_, _, d, _| draws.extend_from_slice(d.draws()))
             .unwrap();
         let s = runner.sim.state();
         assert_eq!(s.rng().gameplay.call_count(), calls);
         let tribe = &s.tribes()[0];
-        assert_eq!(tribe.camp, PlotId::new(234));
+        assert_eq!(tribe.camp, PlotId::new(762));
         assert_eq!(s.units().get(tribe.scout).unwrap().plot, PlotId::new(scout));
         assert!(tribe.report.is_none());
     }
+    // The three barbarian research choices precede the first camp.
     // Both minors patrol twice per round starting on turn two.
     assert_eq!(
         draws,
         [
-            (6, 5),
-            (6, 1),
+            (5, 0),
+            (6, 4),
             (5, 1),
-            (4, 1),
             (6, 2),
-            (7, 4),
-            (7, 0),
-            (5, 3)
+            (6, 2),
+            (5, 4),
+            (5, 4),
+            (9, 0),
+            (8, 5),
+            (9, 8),
+            (7, 4)
         ]
     );
     let s = runner.sim.state();
@@ -583,8 +587,8 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    // The melee scout from 806 and the naval scout from 995 spot
-    // the two capitals on turn seven without moving either settler.
+    // The naval outpost reports Rome before the melee outpost reports Qin.
+    // Neither settler moves before founding its capital.
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut seen = 0;
     let mut reports = Vec::new();
@@ -650,7 +654,7 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         if launched.len() == 2 {
             assert_eq!(
                 launched,
-                [(PlotId::new(806), B, 9, 14), (PlotId::new(995), A, 11, 14)]
+                [(PlotId::new(433), A, 6, 9), (PlotId::new(762), B, 19, 22)]
             );
             return;
         }
