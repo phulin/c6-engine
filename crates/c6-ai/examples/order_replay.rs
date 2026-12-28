@@ -33,6 +33,8 @@ mod audit;
 mod camps;
 #[path = "order_replay/capture.rs"]
 mod capture;
+#[path = "order_replay/combat.rs"]
+mod combat;
 use capture::{Capture, Order};
 use serde_json::json;
 
@@ -293,8 +295,11 @@ impl Report {
                 _ => None,
             };
             println!("  {cmd:?} native draws {:?}", &c.draws[o.before..o.after]);
-            sim.execute(actor, cmd)
+            let exchange = combat::Exchange::before(&sim, &cmd);
+            let result = sim
+                .execute(actor, cmd)
                 .map_err(|e| format!("rejected {e:?}, obligations {:?}", sim.obligations(actor)))?;
+            exchange.after(&result.events);
             self.major += 1;
             if let Some(unit) = moved {
                 let pos = sim.state().units().get(unit).map(|u| xy(&sim, u.plot));
@@ -334,8 +339,11 @@ impl Report {
                 if d.command() == &Command::EndTurn {
                     before_activation(&sim);
                 }
-                sim.execute_decision(actor, d)
+                let exchange = combat::Exchange::before(&sim, d.command());
+                let result = sim
+                    .execute_decision(actor, d)
                     .map_err(|e| format!("NPC rejected {e:?}"))?;
+                exchange.after(&result.events);
                 self.npc += 1;
             }
             let boundary = c.boundaries[o.half];

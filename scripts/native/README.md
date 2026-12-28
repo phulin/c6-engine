@@ -90,6 +90,15 @@ with all four seats after NPC upkeep, at seat zero's activation on turn N+1.
 The audit reports first differences separately for units, visible plots and
 discovered plots. RNG drift still fails the command even if these fields agree.
 
+Add `--combat` to `--rounds` to compare the opening Duel's unit attacks in
+order against the final run's userdata CombatLog.csv. Each check uses owner,
+local unit slot, type, base strength, modifier and actual damage received by
+each participant. Strength comes from the pre-command forecast. Damage and
+target plot come from the resolved event. The native log omits coordinates,
+so this check uses the preceding snapshot for a defender yet to act and
+the last actual unit order for an earlier major. This assumes no intervening
+displacement. Earlier NPC defenders and non-unit exchanges are unsupported.
+
 ## Replay recorded CIVVIS controls
 
 Each adapter reads selected polls from a sibling CIVVIS checkout and runs

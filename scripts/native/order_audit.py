@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
+from order_combat import check_combat
 from map_replay import ROOT, snapshot_players, snapshot_reader, unit_parameters
 
 
@@ -89,7 +90,7 @@ def check_rounds(runs, lines):
     return ok
 
 
-def replay_rounds(runs):
+def replay_rounds(runs, combat=False):
     opening = snapshot_reader(runs[-1])("before-map--1-0.bin")
     for run in runs[:-1]:
         if snapshot_reader(run)("before-map--1-0.bin") != opening:
@@ -107,18 +108,24 @@ def replay_rounds(runs):
         return False
     if result.returncode not in (0, 1):
         raise ValueError(f"replay failed with status {result.returncode}")
-    return check_rounds(runs, lines) and result.returncode == 0
+    ok = check_rounds(runs, lines)
+    if combat:
+        ok &= check_combat(runs, lines)
+    return ok and result.returncode == 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", action="store_true",
                         help="replay once with one capture directory per round in order")
+    parser.add_argument("--combat", action="store_true", help="also compare CombatLog.csv with --rounds")
     parser.add_argument("paths", nargs="+", type=Path)
     args = parser.parse_args()
+    if args.combat and not args.rounds:
+        parser.error("--combat requires --rounds")
     if args.rounds:
         try:
-            passed = replay_rounds([path.resolve() for path in args.paths])
+            passed = replay_rounds([path.resolve() for path in args.paths], args.combat)
         except (KeyError, ValueError, OSError, sqlite3.Error) as error:
             parser.error(str(error))
     elif len(args.paths) == 2:
