@@ -3,7 +3,7 @@ use c6_core::{MovementPoints, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ClanKind};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
-pub(super) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
+pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
     s.camps().iter().find(|c| c.plot == plot)?.tribe
 }
 

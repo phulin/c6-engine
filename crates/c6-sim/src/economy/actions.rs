@@ -341,6 +341,12 @@ pub(super) fn pillage_cost(
     }
     let plot = unit.plot;
     let b = state.board();
+    if let Some(tribe) = unit.tribe.and_then(|id| state.tribes().get(id.index()))
+        && b.owner(plot)
+            .is_some_and(|owner| tribe.protection(owner) > 0)
+    {
+        return Err("clan is bribed");
+    }
     if b.owner(plot)
         .is_some_and(|owner| !state.is_at_war(actor, owner))
     {

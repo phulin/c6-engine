@@ -12,6 +12,14 @@ pub struct Clan {
     pub best_units: [Option<c6_core::UnitKind>; 6],
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClanTransaction {
+    pub player: PlayerId,
+    pub turn: u32,
+    pub deal: c6_rules::barbarians::ClanDeal,
+    pub unit: Option<c6_core::UnitKind>,
+}
+
 /// Stable chronological tribe records. Retired names matter to future draws,
 /// and surviving units still have a tribe after their outpost is destroyed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +27,11 @@ pub struct Tribe {
     pub clan: Option<Clan>,
     /// Successful raids in order. Cooldowns are local to the raiding player.
     pub clan_raids: Vec<(PlayerId, u32)>,
+    pub transactions: Vec<ClanTransaction>,
+    /// Counts down on living tribe activations, independently of deal cooldowns.
+    pub bribes: Vec<(PlayerId, u32)>,
+    /// Stable descending order by sighting count.
+    pub incite_targets: Vec<(PlayerId, u32)>,
     /// Unique private acquisitions in grant order, for dispersal Eurekas.
     pub theft_order: Vec<c6_core::TechKind>,
     pub name: TribeName,
@@ -117,6 +130,21 @@ impl Expedition {
 }
 
 impl Tribe {
+    pub fn protection(&self, player: PlayerId) -> u32 {
+        self.bribes
+            .iter()
+            .find(|v| v.0 == player)
+            .map_or(0, |v| v.1)
+    }
+    pub fn add_incite_target(&mut self, player: PlayerId) {
+        if let Some(entry) = self.incite_targets.iter_mut().find(|v| v.0 == player) {
+            entry.1 += 1;
+            self.incite_targets.sort_by_key(|v| std::cmp::Reverse(v.1));
+        } else {
+            self.incite_targets.push((player, 1));
+        }
+    }
+
     /// Spawn Change takes effect on the first recruitment update. The
     /// ordinary interval resumes when muster ends, even with requests left.
     pub fn recruitment(&self, speed: c6_rules::GameSpeed) -> (u16, [RecruitTag; 4]) {

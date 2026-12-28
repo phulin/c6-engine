@@ -380,3 +380,134 @@ fn clan_root_technology_and_promotion_limits_do_not_grant_extra_credit() {
     let u = sim.state().units().get(unit).unwrap();
     assert_eq!(u.xp, u.xp_for_next_level());
 }
+
+#[test]
+fn clan_transactions_reprice_and_survive_save() {
+    use c6_rules::barbarians::ClanDeal::*;
+    let i = stock_rules().1;
+    let (mut sim, (guard, captive)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            clan(w, 7);
+            spawn(w, A, i.warrior, 6);
+            *w.player_mut(A).unwrap().gold_mut() = 100000;
+            let tribe = c6_core::TribeId::new(0);
+            w.set_clan_seats(vec![(
+                c6_rules::CityState::Hunza,
+                c6_rules::Difficulty::Prince,
+            )]);
+            let guard = spawn(w, C, i.warrior, 3);
+            let captive = spawn(w, C, i.builder, 9);
+            w.edit_unit(guard, |u| u.tribe = Some(tribe));
+            w.edit_unit(captive, |u| {
+                u.tribe = Some(tribe);
+                u.charges = 1;
+            });
+            w.record_capture(captive, A);
+            w.edit_tribe(tribe, |t| t.add_incite_target(B));
+            w.set_met(A, B);
+            (guard, captive)
+        },
+    );
+    let command = |deal| {
+        Command::Combat(CombatOrder::ClanDeal {
+            camp: plot(7),
+            deal,
+        })
+    };
+    let quotes = |s: &Simulator, actor| {
+        PlayerView::from_simulator(s, actor)
+            .unwrap()
+            .clan_offers(plot(7))
+    };
+    assert!(quotes(&sim, B).is_empty());
+    let list = quotes(&sim, A);
+    assert_eq!(
+        list.iter().map(|o| (o.deal, o.gold)).collect::<Vec<_>>(),
+        [(Hire, 143), (Bribe, 100), (Ransom, 150), (Incite(B), 260)]
+    );
+    assert_eq!(list[0].unit, Some(i.archer));
+    assert!(sim.validate(A, &command(Incite(A))).is_err());
+    sim.execute(A, command(Bribe)).unwrap();
+    assert_ne!(
+        sim.state()
+            .board()
+            .owner(sim.state().units().get(guard).unwrap().plot),
+        Some(A)
+    );
+    sim.execute(A, command(Hire)).unwrap();
+    let hired = sim
+        .state()
+        .players()
+        .get(A)
+        .unwrap()
+        .units
+        .last()
+        .copied()
+        .unwrap();
+    let u = sim.state().units().get(hired).unwrap();
+    assert_eq!(u.kind, i.archer);
+    assert!(!u.movement.is_zero());
+    assert_eq!(u.plot, plot(3));
+    sim.execute(A, command(Incite(B))).unwrap();
+    sim.execute(A, command(Ransom)).unwrap();
+    assert!(sim.state().units().get(captive).is_none());
+    let recovered = *sim.state().players().get(A).unwrap().units.last().unwrap();
+    let u = sim.state().units().get(recovered).unwrap();
+    assert_eq!((u.plot, u.kind, u.charges), (plot(2), i.builder, 3));
+    assert!(u.movement.is_zero());
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 34700);
+    let t = &sim.state().tribes()[0];
+    assert_eq!(
+        (
+            t.protection(A),
+            t.rampage_target,
+            t.clan.unwrap().conversion_points
+        ),
+        (20, Some(B), 16)
+    );
+    let saved = serde_json::to_vec(sim.state()).unwrap();
+    let restored = Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
+    assert_eq!(
+        quotes(&restored, A)
+            .iter()
+            .map(|o| (o.deal, o.cooldown))
+            .collect::<Vec<_>>(),
+        [(Hire, 15), (Bribe, 20), (Incite(B), 15)]
+    );
+    for deal in [Hire, Bribe, Incite(B), Ransom] {
+        assert!(restored.validate(A, &command(deal)).is_err());
+    }
+}
+
+#[test]
+fn clan_deals_online_prices_and_funds() {
+    use c6_rules::barbarians::{ClanDeal::*, ClanKind};
+    let speed = c6_rules::GameSpeed::Online;
+    assert_eq!(ClanKind::Naval.incite(1, speed), 80);
+    assert_eq!(ClanKind::Chariot.incite(2, speed), 137);
+    assert_eq!(Hire.interval(ClanKind::Naval, speed), 10);
+    let (sim, _) = scenario_at_speed(&[PlayerKind::Major, PlayerKind::Barbarian], speed, |w| {
+        found(w, A, 2);
+        clan(w, 7);
+        spawn(w, A, stock_rules().1.warrior, 6);
+        *w.player_mut(A).unwrap().gold_mut() = 4999;
+    });
+    let offers = PlayerView::from_simulator(&sim, A)
+        .unwrap()
+        .clan_offers(plot(7));
+    let o = offers.iter().find(|o| o.deal == Bribe).unwrap();
+    assert_eq!((o.gold, o.affordable), (50, false));
+    assert!(
+        sim.validate(
+            A,
+            &Command::Combat(CombatOrder::ClanDeal {
+                camp: plot(7),
+                deal: Bribe
+            })
+        )
+        .is_err()
+    );
+}

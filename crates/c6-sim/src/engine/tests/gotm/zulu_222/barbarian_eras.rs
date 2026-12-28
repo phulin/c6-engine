@@ -221,3 +221,110 @@ fn gotm_222_clan_dispersals_after_theft() {
     }
     assert_eq!(count, 2);
 }
+
+#[test]
+#[ignore = "requires the GOTM 222 pair and clan ledgers"]
+fn gotm_222_clan_bribe() {
+    use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind, TribeName};
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ledger = read("C6_GOTM_222_CLANS");
+    assert_eq!(ledger[0].as_array().unwrap().len(), 0);
+    let tribes = ledger[1].as_array().unwrap();
+    assert_eq!(tribes.len(), 27);
+    assert_eq!(
+        tribes
+            .iter()
+            .flat_map(|t| t["bribes"].as_array().unwrap())
+            .map(|b| num(&b["count"]))
+            .sum::<u32>(),
+        12
+    );
+    let local = num(&pair["seat"]["local_player"]);
+    let paid: Vec<_> = tribes
+        .iter()
+        .flat_map(|t| t["bribes"].as_array().unwrap().iter().map(move |b| (t, b)))
+        .filter(|(_, b)| b["seat"] == local)
+        .collect();
+    assert_eq!(paid.len(), 1);
+    let (tribe, bribe) = paid[0];
+    assert_eq!(tribe["name"], "BARBARIAN_CLAN_MELEE_HILLS_5");
+    assert_eq!(bribe["count"], 1);
+    let turn = num(&bribe["last"]);
+    assert_eq!(turn, 181);
+    let camp = PlotId::new(num(&tribe["x"]) + num(&pair["start"]["width"]) * num(&tribe["y"]));
+    let actor = PlayerId::new(local as _);
+    let mut state = opening(&pair, Leader::Shaka);
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let sample = &pair["turns"][turn as usize - 1];
+    // Recreate the city count at the recorded sites. The four acquired
+    // cities need no previous owners for this price calculation.
+    for c in pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| num(&c["appeared"]) < turn)
+    {
+        w.set_turn(num(&c["appeared"]));
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            actor,
+            UnitId::NONE,
+            PlotId::new(num(&c["plot"])),
+            String::new(),
+        );
+    }
+    assert_eq!(
+        w.state().players().get(actor).unwrap().cities.len(),
+        num(&sample["cities"]) as usize
+    );
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Barbarian,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.set_turn(turn);
+    w.set_clan_claim_counter(0);
+    w.place_camp(camp, turn);
+    let id = w
+        .start_tribe(
+            camp,
+            TribeName {
+                kind: TribeKind::Clan(ClanKind::Hills),
+                number: 5,
+            },
+        )
+        .unwrap();
+    w.update_player_sight(actor, |p, _, _| {
+        p.discovered.insert(camp.index());
+        p.visible.insert(camp.index());
+    });
+    let balance = i64::from(num(&sample["stats"]["Gold"])) * 100;
+    *w.player_mut(actor).unwrap().gold_mut() = balance;
+    let cmd = Command::Combat(CombatOrder::ClanDeal {
+        camp,
+        deal: ClanDeal::Bribe,
+    });
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(actor, cmd.clone()).unwrap();
+    let t = &sim.state().tribes()[id.index()];
+    assert_eq!(t.transactions[0].turn, turn);
+    assert_eq!(t.protection(actor), 20);
+    assert_eq!(
+        sim.state().players().get(actor).unwrap().gold,
+        balance - 55000
+    );
+    assert!(sim.validate(actor, &cmd).is_err());
+}

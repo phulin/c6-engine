@@ -1,7 +1,7 @@
 use crate::combat::strikes::Site;
 use crate::combat::{CombatOutcome, strikes};
 use crate::engine::{CommandError, GameEvent, Simulator};
-use crate::world::barbarians::interaction;
+use crate::world::barbarians::{deals, interaction};
 use crate::{combat, economy};
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::AttackMode;
@@ -27,6 +27,10 @@ pub enum CombatOrder {
     },
     PlunderTradeRoute {
         unit: UnitId,
+    },
+    ClanDeal {
+        camp: PlotId,
+        deal: c6_rules::barbarians::ClanDeal,
     },
     RaidClan {
         unit: UnitId,
@@ -66,6 +70,7 @@ pub(in crate::engine) enum Plan {
     Strike(combat::strikes::StrikePlan),
     Occupation(UnitId, combat::occupation::Action),
     Clan(interaction::Plan),
+    Deal(deals::Plan),
     Pillage(economy::actions::PillagePlan),
     PillageRoute(economy::routes::PillageRoute),
     CoastalRaid(economy::coastal_raid::Plan),
@@ -174,6 +179,11 @@ impl Simulator {
             )
             .map(Plan::CoastalRaid)
             .ok_or_else(|| CommandError::Rule("cannot raid this plot".into())),
+            CombatOrder::ClanDeal { camp, deal } => {
+                deals::prepare(&self.rules, &self.state, actor, *camp, *deal)
+                    .map(Plan::Deal)
+                    .ok_or_else(|| CommandError::Rule("unavailable clan deal".into()))
+            }
             CombatOrder::RaidClan { unit } | CombatOrder::DisperseClan { unit } => {
                 interaction::prepare(
                     &self.rules,
@@ -269,6 +279,9 @@ impl Simulator {
                 action.apply(&self.rules, &mut world, &self.runtime, actor, id, events);
             }
             Plan::CoastalRaid(plan) => {
+                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
+            }
+            Plan::Deal(plan) => {
                 plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
             }
             Plan::Clan(plan) => {

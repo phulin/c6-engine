@@ -2,7 +2,7 @@
 mod clans;
 use crate::Ruleset;
 use c6_core::BitMask128;
-pub use clans::{ClanKind, ClanRules};
+pub use clans::{ClanDeal, ClanKind, ClanRules};
 
 /// Stock GlobalParameters, Technologies and Civics. The XP2 gameplay
 /// updates leave these free research entries and the 50% share unchanged.

@@ -14,7 +14,49 @@ pub enum ClanKind {
     Naval,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClanDeal {
+    Hire,
+    Bribe,
+    Incite(c6_core::PlayerId),
+    Ransom,
+}
+
+impl ClanDeal {
+    pub fn conversion(self) -> i32 {
+        match self {
+            Self::Hire => 5,
+            Self::Bribe => 8,
+            Self::Incite(_) | Self::Ransom => -5,
+        }
+    }
+
+    pub fn interval(self, clan: ClanKind, speed: crate::GameSpeed) -> u32 {
+        speed.adjust(match self {
+            Self::Hire if clan == ClanKind::Naval => 20,
+            Self::Bribe => 20,
+            Self::Hire | Self::Incite(_) => 15,
+            Self::Ransom => 0,
+        }) as u32
+    }
+}
+
 impl ClanKind {
+    pub fn bribe(self, cities: usize, speed: crate::GameSpeed) -> i32 {
+        let base = if self == Self::Naval { 30 } else { 50 };
+        speed.adjust(base + 50 * cities as i32)
+    }
+
+    pub fn incite(self, target_cities: usize, speed: crate::GameSpeed) -> i32 {
+        let base = match self {
+            Self::Open | Self::Forest | Self::Hills => 160,
+            Self::PlainsRiders | Self::JungleRiders | Self::Chariot => 200,
+            Self::Naval => 120,
+        };
+        // The target's bribe has already been adjusted once.
+        speed.adjust(base + self.bribe(target_cities, speed))
+    }
+
     // Shared by all seven stock clans. Raid interval is in raw turns.
     pub const RAID_INTERVAL: u32 = 10;
     pub const RAID_CONVERSION_LOSS: u32 = 10;

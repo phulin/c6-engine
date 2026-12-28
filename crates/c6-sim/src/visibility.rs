@@ -279,10 +279,31 @@ pub(crate) fn scout_discoveries(
     let Some(u) = s.units().get(unit) else {
         return;
     };
+    let clans = s.clan_claim_counter().is_some();
     let Some(id) = u.tribe else {
+        if clans
+            && s.players()
+                .get(u.owner)
+                .is_some_and(|p| p.kind != c6_state::PlayerKind::Barbarian)
+        {
+            let actor = u.owner;
+            let targets: Vec<_> = s
+                .board()
+                .geometry()
+                .neighbors_raw(u.plot)
+                .iter()
+                .copied()
+                .filter(|p| p.is_some() && s.board().has_camp(*p))
+                .filter_map(|p| crate::world::barbarians::interaction::tribe(s, p))
+                .collect();
+            for id in targets {
+                world.edit_tribe(id, |t| t.add_incite_target(actor));
+            }
+        }
         return;
     };
-    if !s.tribes().get(id.index()).is_some_and(|t| t.scout == unit) {
+    let scout = s.tribes().get(id.index()).is_some_and(|t| t.scout == unit);
+    if !scout && !clans {
         return;
     }
     let Some(observer) = s.players().get(u.owner) else {
@@ -294,10 +315,26 @@ pub(crate) fn scout_discoveries(
     if range == 0 {
         return;
     }
+    let mut targets = Vec::new();
     let mut sightings = crate::world::barbarians::raids::Sightings::default();
     let mut reveal = |i: usize| {
         if !observer.visible.contains(i) {
-            sightings.observe(s, id, PlotId::from_index(i));
+            let plot = PlotId::from_index(i);
+            if clans {
+                if let Some(owner) = b.owner(plot) {
+                    targets.push(owner);
+                }
+                for (_, other) in s
+                    .units()
+                    .iter()
+                    .filter(|(_, other)| other.plot == plot && other.owner != u.owner)
+                {
+                    targets.push(other.owner);
+                }
+            }
+            if scout {
+                sightings.observe(s, id, plot);
+            }
         }
     };
     reveal(origin.index());
@@ -324,6 +361,13 @@ pub(crate) fn scout_discoveries(
             },
             &mut reveal,
         );
+    }
+    if !targets.is_empty() {
+        world.edit_tribe(id, |t| {
+            for player in targets {
+                t.add_incite_target(player)
+            }
+        });
     }
     sightings.apply(world, id);
 }

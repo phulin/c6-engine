@@ -295,6 +295,7 @@ pub(crate) fn create_city(
     if settler_id.is_some() {
         crate::movement::borders::center(rules, world, plot);
     }
+    crate::world::barbarians::deals::city_built(rules, world, actor);
     city_id
 }
 

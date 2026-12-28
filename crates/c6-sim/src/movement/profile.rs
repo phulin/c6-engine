@@ -420,6 +420,11 @@ impl Member {
             district_access: f.is_trader || f.spy,
             blocked_by: {
                 let mut mask = c6_core::BitMask64::EMPTY;
+                if let Some(t) = u.tribe.and_then(|id| s.tribes().get(id.index())) {
+                    for &(owner, _) in &t.bribes {
+                        mask.insert(owner.index());
+                    }
+                }
                 if def.promotion_class == c6_rules::UnitClass::RockBand {
                     for (id, _) in s.players().iter() {
                         if id != u.owner

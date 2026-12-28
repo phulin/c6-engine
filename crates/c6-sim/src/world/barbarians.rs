@@ -1,5 +1,6 @@
 //! Barbarian world mechanics. Tactical orders are issued by c6-ai.
 mod clans;
+pub(crate) mod deals;
 pub mod interaction;
 pub(crate) use recruitment::reprisals;
 mod placement;

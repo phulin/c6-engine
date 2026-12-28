@@ -33,7 +33,9 @@ pub mod research;
 pub use religion::{CityFaith, InheritedReligion, ReligionProgress};
 mod sparse;
 mod tribes;
-pub use tribes::{Clan, Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe};
+pub use tribes::{
+    Clan, ClanTransaction, Expedition, ExpeditionProgress, Muster, ScoutReport, Tribe,
+};
 mod victory;
 pub use victory::VictoryOptions;
 pub mod works;

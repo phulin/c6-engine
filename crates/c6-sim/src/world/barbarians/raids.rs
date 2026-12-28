@@ -157,7 +157,7 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
         t.last_delivery = Some(turn);
     });
     if let Some(report) = report {
-        if ready {
+        if ready && w.state().tribes()[id.index()].protection(report.owner) == 0 {
             launch(w, id, report, false);
         } else {
             w.edit_tribe(id, |t| t.delivered.push(report));

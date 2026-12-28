@@ -8,7 +8,7 @@ use c6_core::{EntityId, GovernmentKind, PlayerId, TribeId};
 use c6_rules::{CompiledRules, StockIds};
 use c6_state::{Player, PlayerKind, WorldMut};
 
-fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
+pub(super) fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
     let s = w.state();
     let t = &s.tribes()[id.index()];
     t.alive
@@ -24,6 +24,14 @@ pub(super) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, i
     };
     progress(r, w, barb, id, clan);
     if w.state().clan_claim_counter().is_some() {
+        if !w.state().tribes()[id.index()].bribes.is_empty() {
+            w.edit_tribe(id, |t| {
+                t.bribes.retain_mut(|(_, turns)| {
+                    *turns = turns.saturating_sub(1);
+                    *turns > 0
+                })
+            });
+        }
         live::steal(r, w, barb, id);
     }
 }
