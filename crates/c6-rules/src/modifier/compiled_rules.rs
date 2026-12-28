@@ -6,6 +6,7 @@ use super::*;
 pub struct CompiledRules {
     pub unlocks: crate::UnlockIndex,
     pub rules: Ruleset,
+    pub clans: crate::barbarians::ClanRules,
     pub tribe_roster: crate::barbarians::TribeRoster,
     pub barbarian_research: crate::barbarians::ResearchSharing,
     pub modifiers: CompiledModifiers,
@@ -92,6 +93,7 @@ impl CompiledRules {
                 .iter()
                 .find(|u| u.flags.is_trader)
                 .and_then(|u| u.early_embark),
+            clans: crate::barbarians::ClanRules::compile(&rules),
             tribe_roster: crate::barbarians::TribeRoster::compile(&rules),
             barbarian_research: crate::barbarians::ResearchSharing::compile(&rules),
             rules,

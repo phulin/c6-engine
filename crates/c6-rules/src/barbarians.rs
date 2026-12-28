@@ -1,6 +1,8 @@
-//! Gathering Storm, standard game with Barbarian Clans disabled.
+//! Gathering Storm tribes and optional Barbarian Clans.
+mod clans;
 use crate::Ruleset;
 use c6_core::BitMask128;
+pub use clans::{ClanKind, ClanRules};
 
 /// Stock GlobalParameters, Technologies and Civics. The XP2 gameplay
 /// updates leave these free research entries and the 50% share unchanged.
@@ -47,12 +49,13 @@ use crate::{Difficulty, UnitDef};
 use c6_core::UnitKind;
 use serde::{Deserialize, Serialize};
 
-/// Standard game, with no optional Barbarian Clans mode.
+/// Stock tribes and their alternate definitions in Clans mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TribeKind {
     Naval,
     Cavalry,
     Melee,
+    Clan(ClanKind),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,15 +75,27 @@ impl TribeName {
     pub const NAMES_PER_KIND: u8 = 10;
 
     pub fn ranged_percent(self) -> u32 {
-        if self.kind == TribeKind::Naval && self.number == 2 {
+        if let TribeKind::Clan(k) = self.kind {
+            k.stats().0
+        } else if self.kind == TribeKind::Naval && self.number == 2 {
             100
         } else {
             25
         }
     }
 
+    pub fn attack_boldness(self) -> i32 {
+        if let TribeKind::Clan(k) = self.kind {
+            k.stats().3
+        } else {
+            25
+        }
+    }
+
     pub fn raid_boldness(self) -> i32 {
-        if self.kind == TribeKind::Naval && self.number == 3 {
+        if let TribeKind::Clan(k) = self.kind {
+            k.stats().2
+        } else if self.kind == TribeKind::Naval && self.number == 3 {
             100
         } else {
             10
@@ -104,9 +119,10 @@ pub enum RecruitTag {
     BatteringRam,
     NavalMelee,
     NavalRanged,
+    HeavyChariot,
 }
 
-const TAGS: usize = RecruitTag::NavalRanged as usize + 1;
+const TAGS: usize = RecruitTag::HeavyChariot as usize + 1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecruitTags(u16);
@@ -132,7 +148,8 @@ impl RecruitTags {
             "barbarian_horseman" | "horseman" | "courser" | "cavalry" | "helicopter" => {
                 &[LightCavalry]
             }
-            "heavy_chariot" | "knight" | "cuirassier" | "tank" | "modern_armor" => &[HeavyCavalry],
+            "heavy_chariot" | "tank" | "modern_armor" => &[HeavyCavalry, HeavyChariot],
+            "knight" | "cuirassier" => &[HeavyCavalry],
             "catapult" | "trebuchet" | "bombard" | "artillery" | "rocket_artillery" => &[Siege],
             "battering_ram" => &[BatteringRam],
             "galley" | "caravel" | "ironclad" | "destroyer" => &[NavalMelee],
@@ -218,6 +235,7 @@ impl AttackForce {
 impl TribeKind {
     pub fn interval(self) -> u16 {
         match self {
+            Self::Clan(k) => k.stats().1,
             Self::Naval => 10,
             Self::Cavalry => 25,
             Self::Melee => 15,
@@ -225,7 +243,7 @@ impl TribeKind {
     }
 
     pub fn scout(self) -> RecruitTag {
-        if self == Self::Naval {
+        if matches!(self, Self::Naval | Self::Clan(ClanKind::Naval)) {
             RecruitTag::NavalMelee
         } else {
             RecruitTag::Recon
@@ -235,6 +253,7 @@ impl TribeKind {
     pub fn military(self, ranged: bool) -> RecruitTag {
         use RecruitTag::*;
         match (self, ranged) {
+            (Self::Clan(k), ranged) => k.roles()[usize::from(ranged)].unwrap(),
             (Self::Naval, false) => NavalMelee,
             (Self::Naval, true) => NavalRanged,
             (Self::Cavalry, false) => LightCavalry,
@@ -255,6 +274,7 @@ impl TribeKind {
         };
         let ranged = tier + u8::from(!raid);
         let siege = match self {
+            Self::Clan(k) => return k.force_family().force(difficulty, raid),
             Self::Melee => Siege,
             Self::Cavalry => HeavyCavalry,
             Self::Naval => NavalRanged,
@@ -313,7 +333,7 @@ mod tests {
         let (r, _) = crate::stock_rules();
         assert_eq!(
             r.tribe_roster.0.each_ref().map(Vec::len),
-            [5, 4, 7, 6, 3, 5, 5, 5, 1, 4, 7]
+            [5, 4, 7, 6, 3, 5, 5, 5, 1, 4, 7, 3]
         );
         let best = |tag, techs, civics| {
             r.tribe_roster

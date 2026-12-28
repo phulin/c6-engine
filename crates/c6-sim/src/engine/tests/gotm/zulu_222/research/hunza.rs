@@ -29,6 +29,7 @@ fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: u32) -> TribeId {
         t.clan = Some(Clan {
             conversion_points: points,
             best_units: [Some(i.infantry), unit(58), None, None, unit(54), None],
+            ..Clan::default()
         })
     });
     w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Deity)]);
@@ -101,11 +102,62 @@ fn gotm_222_hunza() {
         g["TOTALBUILDINGSBUILT"],
         serde_json::json!([[182, 512], [201, 256]])
     );
-    // Supply an eligible clan at threshold. The six role choices are
-    // controlled inputs, not a reconstruction of the actual tribe.
+    // Check both shuffles from the saved seed. Five random major
+    // selections (two draws each) are a reconstruction of the RNG offset.
+    let slots = &ratings["minor_slots"];
+    *w.gameplay_rng() = c6_core::StockRng::from_seed(num(&slots["seed"]) as u64);
+    for _ in 0..10 {
+        w.gameplay_rng().advance();
+    }
+    let setup = world::StockSetup {
+        barbarian_clans: true,
+        difficulty: Difficulty::Deity,
+        ..Default::default()
+    };
+    let active = world::resolve_minors(&mut w, setup, 6, 6, true).unwrap();
+    let seats = w.state().clan_seats().to_vec();
+    assert_eq!((active.len(), seats.len()), (6, 42));
+    let names: Vec<_> = active
+        .into_iter()
+        .chain(seats.iter().map(|e| e.0))
+        .map(|c| match c {
+            CityState::Anshan => "BABYLON".into(),
+            CityState::Mitla => "PALENQUE".into(),
+            CityState::BandarBrunei => "JAKARTA".into(),
+            CityState::Venice => "ANTIOCH".into(),
+            CityState::Mogadishu => "LISBON".into(),
+            _ => c.name().replace([' ', '-'], "_").to_uppercase(),
+        })
+        .collect();
+    assert_eq!(serde_json::json!(names), slots["leaders"]);
+    assert_eq!(w.gameplay_rng().call_count(), 106);
+    // Six previously activated seats are confirmed by the two configurations.
+    w.set_clan_seats(seats[6..].to_vec());
+    // Supply a valid open clan at threshold and barbarian technologies.
+    // The actual rolls, type and source of technologies remain unknown.
     w.set_turn(182);
     w.set_world_era(Industrial);
-    reserve(&mut w, plot, 120);
+    w.place_camp(plot, 1);
+    let id = w
+        .start_tribe(
+            plot,
+            TribeName {
+                kind: TribeKind::Clan(c6_rules::barbarians::ClanKind::Open),
+                number: 1,
+            },
+        )
+        .unwrap();
+    w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 120);
+    for index in [r.unit(i.infantry).collection_index, 58, 54] {
+        let tech = r
+            .units
+            .iter()
+            .find(|u| u.collection_index == index)
+            .unwrap()
+            .prereq_tech
+            .unwrap();
+        w.player_mut(barb).unwrap().grant_barbarian_tech(tech);
+    }
     let mut rt = SimRuntime::rebuild(&s);
     world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
     rt.sync_spatial(&s, &mut log);
@@ -114,6 +166,8 @@ fn gotm_222_hunza() {
     let city = w.state().city_at_plot(plot).unwrap().0;
     let owner = w.state().cities().get(city).unwrap().owner;
     let p = w.state().players().get(owner).unwrap();
+    assert_eq!(p.city_state, Some(CityState::Hunza));
+    assert_eq!(w.state().clan_seats(), &seats[7..]);
     assert!(p.government.is_none() && p.units.is_empty());
     assert_eq!(p.techs.count() + p.civics.count(), 0);
     assert_eq!(

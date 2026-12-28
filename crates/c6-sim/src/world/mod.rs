@@ -204,6 +204,30 @@ pub fn generate_at_speed(
     )
 }
 
+pub(crate) fn resolve_minors(
+    world: &mut c6_state::WorldMut<'_>,
+    setup: StockSetup<'_>,
+    majors: u8,
+    count: u8,
+    barbarians: bool,
+) -> Result<Vec<c6_rules::CityState>, CityStateSelectionError> {
+    let (roster, mut candidates) = setup
+        .minors
+        .resolve_slots(count as usize, world.gameplay_rng())?;
+    if setup.barbarian_clans && barbarians {
+        // The last two slots belong to Free Cities and Barbarians.
+        candidates.truncate(62usize.saturating_sub(majors as usize + roster.len()));
+        world.set_clan_claim_counter(0);
+        world.set_clan_seats(
+            candidates
+                .into_iter()
+                .map(|city| (city, setup.difficulty))
+                .collect(),
+        );
+    }
+    Ok(roster)
+}
+
 pub(crate) fn generate_seats(
     rules: &CompiledRules,
     ids: StockIds,
@@ -212,7 +236,6 @@ pub(crate) fn generate_seats(
 ) -> Result<GameState, CityStateSelectionError> {
     let StockSetup {
         leaders,
-        minors,
         options,
         speed,
         ..
@@ -232,7 +255,13 @@ pub(crate) fn generate_seats(
     );
     let mut deltas = DeltaLog::new();
     let mut world = state.world_mut(&mut deltas);
-    let roster = minors.resolve(cfg.city_states as usize, world.gameplay_rng())?;
+    let roster = resolve_minors(
+        &mut world,
+        setup,
+        cfg.major_players,
+        cfg.city_states,
+        cfg.barbarians,
+    )?;
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
     crate::progression::research::initialize(rules, &mut world);

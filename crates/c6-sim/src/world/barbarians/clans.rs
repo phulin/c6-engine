@@ -1,4 +1,5 @@
-//! Conversion for clans with recorded progress and reserved minor seats.
+//! Barbarian Clans activation and conversion.
+pub(super) mod live;
 use crate::{
     lifecycle,
     movement::{ownership, placement},
@@ -18,9 +19,22 @@ fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) ->
 }
 
 pub(super) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
-    let Some(mut clan) = w.state().tribes()[id.index()].clan else {
+    let Some(clan) = w.state().tribes()[id.index()].clan else {
         return;
     };
+    progress(r, w, barb, id, clan);
+    if w.state().clan_claim_counter().is_some() {
+        live::steal(r, w, barb, id);
+    }
+}
+
+fn progress(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    barb: PlayerId,
+    id: TribeId,
+    mut clan: c6_state::Clan,
+) {
     if !eligible(r, w, barb, id) {
         if clan.conversion_points == 0 {
             return;
@@ -59,6 +73,12 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
     let t = &w.state().tribes()[id.index()];
     let plot = t.camp;
     let clan = t.clan.unwrap();
+    let roles = match t.name.kind {
+        c6_rules::barbarians::TribeKind::Clan(k) => k
+            .roles()
+            .map(|tag| tag.and_then(|tag| live::best(r, w.state(), barb, id, tag))),
+        _ => clan.best_units,
+    };
     let (&(identity, difficulty), rest) = w.state().clan_seats().split_first().unwrap();
     w.set_clan_seats(rest.to_vec());
     // SetStartingEra precedes city placement. No normal start package,
@@ -79,7 +99,7 @@ pub(super) fn convert(r: &CompiledRules, ids: StockIds, w: &mut WorldMut<'_>, ba
     p.start_plot = Some(plot);
     p.era = w.state().world_era();
     p.highest_melee_strength = 0;
-    for kind in clan.best_units.into_iter().flatten() {
+    for kind in roles.into_iter().flatten() {
         let u = r.unit(kind);
         p.highest_melee_strength = p.highest_melee_strength.max(u.melee);
         p.highest_ranged_strength = p.highest_ranged_strength.max(u.ranged);
@@ -152,6 +172,7 @@ mod tests {
             t.clan = Some(Clan {
                 conversion_points: 116,
                 best_units: [Some(i.warrior); 6],
+                ..Clan::default()
             })
         });
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
@@ -193,6 +214,7 @@ mod tests {
                 t.clan = Some(Clan {
                     conversion_points: points,
                     best_units: [Some(i.warrior); 6],
+                    ..Clan::default()
                 })
             });
         }
@@ -229,6 +251,7 @@ mod tests {
             t.clan = Some(Clan {
                 conversion_points: 120,
                 best_units: [Some(i.warrior); 6],
+                ..Clan::default()
             })
         });
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);
@@ -278,6 +301,7 @@ mod tests {
             t.clan = Some(Clan {
                 conversion_points: 120,
                 best_units: [Some(i.warrior); 6],
+                ..Clan::default()
             })
         });
         w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Prince)]);

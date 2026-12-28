@@ -16,6 +16,8 @@ pub struct SeatDifficulty {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StockSetup<'a> {
     pub leaders: &'a [Leader],
+    /// Enable Barbarian Clans mode, including candidate city-state seats.
+    pub barbarian_clans: bool,
     pub minors: CityStateSelection<'a>,
     pub options: MapOptions,
     pub teams: Option<&'a [TeamId]>,

@@ -2,11 +2,13 @@ use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::barbarians::{RecruitTag, TribeName};
 use serde::{Deserialize, Serialize};
 
-/// Imported clan state. Role choices are the clan's current best available
-/// melee, ranged, defender, support, siege and scout types, including claims.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clan {
+    pub stolen: c6_core::BitMask128,
+    pub steal_cooldown: u32,
+    pub claims: c6_core::BitMask192,
     pub conversion_points: u32,
+    /// Recorded roles for imported tribes. Live clans derive these at conversion.
     pub best_units: [Option<c6_core::UnitKind>; 6],
 }
 
@@ -199,7 +201,7 @@ impl Tribe {
             .map(|m| m.assault)
             .or_else(|| self.expedition.as_ref().map(|e| e.assault));
         if !self.raided.is_empty() && active != Some(true) {
-            (self.boldness >= 25).then_some(true)
+            (self.boldness >= self.name.attack_boldness()).then_some(true)
         } else if !self.delivered.is_empty() && active != Some(false) {
             (self.boldness >= self.name.raid_boldness()).then_some(false)
         } else {

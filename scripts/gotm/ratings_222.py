@@ -8,6 +8,27 @@ import struct
 import sys
 
 
+def minor_slots(path, save):
+    # Configuration properties are grouped by player, not sorted by seat.
+    data = path.read_bytes()
+
+    def integer(key, kind, end):
+        marker = struct.pack("<4I", save.type_id(key), kind, 0, 0)
+        offset = data.rindex(marker, 0, end)
+        return struct.unpack_from("<I", data, offset + 16)[0]
+
+    seed = integer("GAME_SYNC_RANDOM_SEED", 3, len(data))
+    slots = []
+    for m in re.finditer(rb"LEADER_MINOR_CIV_([A-Z_]+)\0", data):
+        pos = m.start()
+        seat = integer("PLAYER_ID", 2, pos)
+        status = integer("SLOT_STATUS", 2, pos)
+        slots.append((seat, status, m[1].decode()))
+    slots.sort()
+    save.require([seat for seat, _, _ in slots] == list(range(6, 54)), "minor seats")
+    return seed, slots
+
+
 def ratings(core, stats, save, *, activated=False):
     # The v27 prefix serializes the gold contribution immediately after
     # total strength. Use the independent turn history to identify the seat.
@@ -330,6 +351,13 @@ if __name__ == "__main__":
         first, first_seat = save.game_core(args.start)
         save.require(first_seat == seat, "opening seat mismatch")
         result["opening"] = opening(first, pair, save)
+        seed, initial = minor_slots(args.start, save)
+        final_seed, final = minor_slots(args.finish, save)
+        save.require(seed == final_seed and
+                     [s[2] for s in initial] == [s[2] for s in final], "minor order")
+        save.require([s[1] for s in initial] == [1]*6 + [5]*42 and
+                     [s[1] for s in final] == [1]*13 + [5]*35, "minor status")
+        result["minor_slots"] = dict(seed=seed, leaders=[s[2] for s in initial])
     result["policies"] = policies(raw, save, 2313457, "FASCISM")
     result["civics"] = research(raw, save, False)
     result["techs"] = research(raw, save, False, science=True)

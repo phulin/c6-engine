@@ -1,4 +1,4 @@
-//! XP2 outposts without Clans mode. Each tribe gets one activation after
+//! XP2 outposts. Each tribe gets one activation after
 //! shared research. The NPC driver chooses operations in c6-ai.
 use crate::{GameEvent, SimRuntime};
 use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
@@ -10,7 +10,7 @@ use c6_state::{Board, DeltaLog, GameState, WorldMut};
 
 /// Only the two size thresholds are needed. The land area flood stops at
 /// impassable tiles, while the water landmass includes ice.
-fn reaches_size<const N: usize>(
+pub(super) fn reaches_size<const N: usize>(
     b: &Board,
     start: PlotId,
     accepts: impl Fn(PlotId) -> bool,
@@ -57,10 +57,12 @@ pub(super) fn classify(b: &Board, camp: PlotId, ids: StockIds) -> TribeKind {
     TribeKind::Melee
 }
 
-fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> TribeName {
+pub(super) fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> Option<TribeName> {
+    let clan = matches!(kind, TribeKind::Clan(_));
+    let count = if clan { 6 } else { TribeName::NAMES_PER_KIND };
     // Unused names first. Once exhausted, retired names are sampled in
     // historical order, preserving repeated entries and excluding living names.
-    let mut unused = (1u16 << TribeName::NAMES_PER_KIND) - 1;
+    let mut unused = (1u16 << count) - 1;
     let mut living = 0u16;
     let mut retired = 0u32;
     for tribe in w.state().tribes().iter().filter(|t| t.name.kind == kind) {
@@ -92,9 +94,12 @@ fn name_tribe(w: &mut WorldMut<'_>, kind: TribeKind) -> TribeName {
             .name
             .number
     } else {
-        w.gameplay_rng().below(u32::from(TribeName::NAMES_PER_KIND)) as u8 + 1
+        if clan {
+            return None;
+        }
+        w.gameplay_rng().below(u32::from(count)) as u8 + 1
     };
-    TribeName { kind, number }
+    Some(TribeName { kind, number })
 }
 
 struct Activation<'a> {
@@ -116,11 +121,9 @@ impl Activation<'_> {
     }
 
     fn spawn(&mut self, tribe: TribeId, tag: RecruitTag, range: u16) -> Option<UnitId> {
-        let p = self.state.players().get(self.owner)?;
-        let unit = self
-            .rules
-            .tribe_roster
-            .best(self.rules, tag, p.techs, p.civics)?;
+        let unit = self.rules.unit(super::clans::live::best(
+            self.rules, self.state, self.owner, tribe, tag,
+        )?);
         let camp = self.state.tribes()[tribe.index()].camp;
         let board = self.state.board();
         // CreateUnits checks the primary layer and district before asking
@@ -167,13 +170,26 @@ impl Activation<'_> {
     }
 
     fn initialize(&mut self, plot: PlotId, ids: StockIds) {
-        let kind = classify(self.state.board(), plot, ids);
         let mut w = self.state.world_mut(self.deltas);
-        let name = name_tribe(&mut w, kind);
+        let name = if w.state().clan_claim_counter().is_some() {
+            let Some(name) = super::clans::live::choose_name(self.rules, ids, &mut w, plot) else {
+                w.remove_camp(self.rules, plot);
+                return;
+            };
+            name
+        } else {
+            let kind = classify(w.state().board(), plot, ids);
+            name_tribe(&mut w, kind).unwrap()
+        };
+        let kind = name.kind;
+        let defender_tag = match kind {
+            TribeKind::Clan(k) => k.roles()[2].unwrap(),
+            _ => RecruitTag::AntiCavalry,
+        };
         let Some(id) = w.start_tribe(plot, name) else {
             return;
         };
-        let defender = self.spawn(id, RecruitTag::AntiCavalry, 0);
+        let defender = self.spawn(id, defender_tag, 0);
         let scout = self.spawn(id, kind.scout(), 3);
         self.state.world_mut(self.deltas).edit_tribe(id, |t| {
             t.defender = defender.unwrap_or(UnitId::NONE);
@@ -260,11 +276,16 @@ pub(crate) fn activate(
         runtime,
         owner,
     };
-    for i in 0..turn.state.camps().len() {
+    let mut i = 0;
+    while i < turn.state.camps().len() {
         let camp = turn.state.camps()[i];
         if camp.tribe.is_none() {
             turn.initialize(camp.plot, ids);
+            if !turn.state.board().has_camp(camp.plot) {
+                continue;
+            }
         }
+        i += 1;
     }
     if turn.state.board().camp_regions().is_empty() {
         super::super::regions::assign(&mut turn.state.world_mut(turn.deltas), Vec::new());
@@ -285,6 +306,9 @@ pub(crate) fn activate(
         }
         w.place_camp(plot, w.state().turn());
         turn.initialize(plot, ids);
+        if !turn.state.board().has_camp(plot) {
+            continue;
+        }
         announce(&mut turn.state.world_mut(turn.deltas), plot, events);
     }
     turn.runtime.camp_map = Some(map);
@@ -297,6 +321,7 @@ pub(crate) fn activate(
     if !turn.state.clan_seats().is_empty() {
         super::clans::convert(rules, ids, &mut turn.state.world_mut(turn.deltas), owner);
     }
+    super::clans::live::claims(rules, &mut turn.state.world_mut(turn.deltas), owner);
 }
 
 /// Manager::OnCombatOccurred requires two units. Noncombat removals and

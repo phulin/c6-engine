@@ -21,11 +21,20 @@ pub enum CityStateSelectionError {
 }
 
 impl CityStateSelection<'_> {
+    #[cfg(test)]
     pub(super) fn resolve(
         self,
         count: usize,
         rng: &mut StockRng,
     ) -> Result<Vec<CityState>, CityStateSelectionError> {
+        self.resolve_slots(count, rng).map(|(active, _)| active)
+    }
+
+    pub(super) fn resolve_slots(
+        self,
+        count: usize,
+        rng: &mut StockRng,
+    ) -> Result<(Vec<CityState>, Vec<CityState>), CityStateSelectionError> {
         use CityStateSelectionError::*;
         if self.seats.len() > count {
             return Err(TooManySeats);
@@ -52,7 +61,7 @@ impl CityStateSelection<'_> {
         }
         rng.shuffle(&mut candidates);
         let mut available = candidates.into_iter();
-        Ok((0..count)
+        let active = (0..count)
             .filter_map(|i| {
                 self.seats
                     .get(i)
@@ -60,6 +69,14 @@ impl CityStateSelection<'_> {
                     .flatten()
                     .or_else(|| available.next())
             })
-            .collect())
+            .collect();
+        // Only AddCityStates marks the unused suffix SS_CANDIDATE_COMPUTER.
+        // RandomCityStates alone fills configured slots without adding more.
+        let reserved = if count > 0 && self.seats.is_empty() {
+            available.collect()
+        } else {
+            Vec::new()
+        };
+        Ok((active, reserved))
     }
 }
