@@ -320,6 +320,17 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
             });
         }
+        if unit.key=="zulu_impi" {
+            for (channel, percent) in [
+                (crate::Channel::ExperiencePercent, 25),
+                (crate::Channel::FlankingPercent, 100),
+            ] {
+                unit.modifiers.push(crate::ModifierDef {
+                    target: crate::TargetKind::Unit, channel,
+                    predicate: crate::Predicate::Always, op: channel.scalar(percent),
+                });
+            }
+        }
         if unit.key=="mali_mandekalu_cavalry" {
             let channel = crate::Channel::KillGoldPercent;
             unit.modifiers.push(crate::ModifierDef {

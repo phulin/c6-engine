@@ -267,3 +267,6 @@ pub(super) fn kill_points(r: &CompiledRules, w: &mut WorldMut<'_>, winner: UnitI
         great_people::change_points(r, w, owner, class, points * 100);
     }
 }
+
+#[cfg(test)]
+mod impi;
