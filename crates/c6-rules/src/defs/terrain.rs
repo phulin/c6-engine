@@ -126,7 +126,7 @@ impl Feature {
             Self::Woods => Yields::whole(0, 1, 0, 0, 0, 0),
             Self::Rainforest => Yields::whole(1, 0, 0, 0, 0, 0),
             Self::Marsh => Yields::whole(1, 0, 0, 0, 0, 0),
-            Self::Floodplains => Yields::whole(3, 0, 0, 0, 0, 0),
+            Self::Floodplains => Yields::whole(2, 0, 0, 0, 0, 0),
             Self::Oasis => Yields::whole(3, 0, 1, 0, 0, 0),
             Self::Reef => Yields::whole(1, 1, 0, 0, 0, 0),
             // Eruptions roll individual permanent yields.

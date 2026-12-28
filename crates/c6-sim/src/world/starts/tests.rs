@@ -416,3 +416,22 @@ fn spanish_and_hungarian_bias_rows_prefer_a_nearby_geothermal_fissure() {
         assert_eq!(choices[0], near);
     }
 }
+
+#[test]
+fn duel_desert_floodplain_has_two_food_and_seven_start_fertility() {
+    let sim = crate::Simulator::new_stock_with_leaders(
+        crate::MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let (s, r) = (sim.state(), sim.rules());
+    let p = PlotId::new(762);
+    assert_eq!(s.board().terrain(p), Terrain::Desert);
+    assert_eq!(s.board().feature(p), Feature::Floodplains);
+    // XP2 overrides the base game's three food. The river adds one
+    // fertility, fresh water two and the two food contribute four.
+    assert_eq!(
+        fertility::yields(r, s, p),
+        c6_core::Yields::whole(2, 0, 0, 0, 0, 0)
+    );
+    assert_eq!(fertility::base(r, s, p), 7);
+}

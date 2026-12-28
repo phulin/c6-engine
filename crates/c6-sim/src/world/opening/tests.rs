@@ -188,3 +188,56 @@ fn agenda_retries_exclusive_pairs_without_removing_slots() {
         assert_eq!((fallback, attempts), (CityStateProtector, 5));
     }
 }
+
+#[test]
+fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
+    use crate::economy::{
+        self,
+        actions::{self, BuilderAction},
+    };
+    use c6_rules::Feature;
+    let (r, ids) = stock_rules();
+    let mut state = field(GameSpeed::Standard);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let home = at(2, 3);
+    let p = at(3, 3);
+    participants(r, ids, &mut w, StockSetup::default(), 1, &[], &[home]);
+    w.set_terrain(p, Terrain::Desert, false);
+    w.set_feature(p, Feature::Floodplains);
+    w.set_resource(p, ids.wheat);
+    let settler = w.state().players().get(A).unwrap().units[0];
+    let city = apply_found_city(r, ids, &mut w, A, settler, home, "Rome".into());
+    economy::reassign_citizens(r, &mut w, city);
+    assert!(
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .worked_plots
+            .contains(&p)
+    );
+    let food = |w: &WorldMut<'_>| economy::plot_yields(r, w.state(), p, Some(A)).food;
+    assert_eq!(food(&w), 300);
+    let with_plain = economy::city_yields(r, w.state(), city).food;
+    w.set_feature(p, Feature::None);
+    assert_eq!(
+        with_plain - economy::city_yields(r, w.state(), city).food,
+        200
+    );
+    w.set_feature(p, Feature::Floodplains);
+    w.player_mut(A).unwrap().insert_tech(ids.pottery);
+    let builder = spawn_unit(r, &mut w, A, ids.builder, p, None);
+    let plan =
+        actions::prepare_builder_action(r, w.state(), A, builder, BuilderAction::HarvestResource)
+            .unwrap();
+    let runtime = crate::SimRuntime::rebuild(w.state());
+    actions::apply_builder_action(r, &mut w, &runtime, A, plan);
+    assert_eq!(w.state().board().resource(p), None);
+    assert_eq!(w.state().board().feature(p), Feature::Floodplains);
+    assert_eq!(food(&w), 200);
+    for (t, expected) in [(Terrain::Grassland, 200), (Terrain::Plains, 100)] {
+        w.set_terrain(p, t, false);
+        assert_eq!(food(&w), expected);
+    }
+}
