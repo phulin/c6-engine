@@ -276,3 +276,6 @@ fn akkad_retains_full_melee_and_anti_cavalry_wall_damage_after_steel() {
         );
     }
 }
+
+#[path = "urban/native_repairs.rs"]
+mod native_repairs;
