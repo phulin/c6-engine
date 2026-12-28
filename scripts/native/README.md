@@ -51,6 +51,26 @@ construction (919), plus 16 first-impression rolls for the four player slots.
 The checkpoints cannot detect every internal bound change. Subsequent draws
 and complete game state are outside this comparison.
 
+## Replay bounded major orders
+
+Capture in a fresh work directory with the same flags as above plus
+`--trace-identities --trace-orders`. Set `run` to the capture directory.
+
+```sh
+cargo run -q -p c6-ai --example order_replay -- "$run/runtime.json" > "$run/replay.log"
+python3 scripts/native/order_replay_stats.py "$run" "$run/replay.log"
+python3 scripts/native/order_audit.py "$run" "$run/replay.log"
+```
+
+The Rust example submits recorded orders to two human Prince seats and runs
+the simulator's NPCs independently. RNG checkpoint drift returns a nonzero
+exit status but permits further comparisons until an order or roster mismatch.
+Use the original userdata logs for Player_Stats.csv. XP2 takes this sample
+between player income and city processing. The opening comparison uses the
+incoming seat's pre-activation city state and yields, and post-activation
+balances and unlock counts. Changes during player processing can affect this
+comparison. Free Cities and barbarians are excluded from these statistics.
+
 ## Replay recorded CIVVIS controls
 
 Each adapter reads selected polls from a sibling CIVVIS checkout and runs
@@ -60,7 +80,8 @@ a focused ignored Rust test. Use `--civvis PATH` for a different checkout.
 python3 scripts/native/civvis_queue.py
 python3 scripts/native/civvis_sight.py
 python3 scripts/native/civvis_policy.py
+python3 scripts/native/civvis_upgrade.py
 ```
 
 These check paid production across queue edits, opening Settler and Warrior
-sight, and Chiefdom policy changes respectively. They launch no original game.
+sight, Chiefdom policy changes and unit upgrades. They launch no original game.

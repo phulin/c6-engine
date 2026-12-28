@@ -1,0 +1,397 @@
+//! Replay the bounded native Duel using recorded major orders and live NPCs.
+use c6_ai::NpcDriver;
+use c6_core::{BuildingKind, CivicKind, PlayerId, PlotId, TechKind, UnitId, UnitKind};
+use c6_rules::{Difficulty, Leader};
+use c6_sim::{
+    CityOrder, Command, MatchConfig, MovementOrder, ProgressionOrder, SeatDifficulty, Simulator,
+    StockSetup, UnitOrder,
+};
+use c6_state::{PlayerKind, ProductionItem};
+use c6_view::PlayerView;
+
+fn duel() -> Simulator {
+    Simulator::new_stock_with_setup(
+        MatchConfig::default(),
+        StockSetup {
+            leaders: &[Leader::Trajan, Leader::QinShiHuang],
+            difficulty: Difficulty::Prince,
+            seats: &[SeatDifficulty {
+                human: true,
+                difficulty: Some(Difficulty::Prince),
+            }; 2],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+#[path = "order_replay/audit.rs"]
+mod audit;
+#[path = "order_replay/camps.rs"]
+mod camps;
+#[path = "order_replay/capture.rs"]
+mod capture;
+use capture::{Capture, Order};
+use serde_json::json;
+
+fn xy(sim: &Simulator, plot: PlotId) -> [i32; 2] {
+    let c = sim.state().board().geometry().coord(plot);
+    [i32::from(c.x), i32::from(c.y)]
+}
+
+fn frame(sim: &Simulator) {
+    let id = sim.state().active_player();
+    write_frame(sim, id, "C6_FRAME");
+    if id == PlayerId::new(0) {
+        camps::report(sim);
+    }
+}
+
+fn before_activation(sim: &Simulator) {
+    let next = (sim.state().active_player().index() + 1) % 5;
+    if next < 4 {
+        write_frame(sim, PlayerId::new(next as u32), "C6_BEFORE");
+    }
+}
+
+fn write_frame(sim: &Simulator, id: PlayerId, tag: &str) {
+    let s = sim.state();
+
+    let v = PlayerView::from_simulator(sim, id).unwrap();
+    let p = v.player();
+    let units = p
+        .units
+        .iter()
+        .map(|&id| {
+            let u = s.units().get(id).unwrap();
+            json!([
+                id,
+                sim.rules().units[u.kind.index()].name,
+                xy(sim, u.plot),
+                u.movement
+            ])
+        })
+        .collect::<Vec<_>>();
+    let cities=p.cities.iter().map(|&id|{
+let c=s.cities().get(id).unwrap();
+json!({"id":id,"xy":xy(sim,c.plot),"population":c.population,"queue":c.queue,"yields":v.city_yields(id),"food":c.food_stored})
+}).collect::<Vec<_>>();
+    let i = v.income_q8();
+    let owned = (0..s.board().plot_count())
+        .map(|i| PlotId::new(i as u32))
+        .filter(|&plot| s.board().owner(plot) == Some(id))
+        .count();
+    println!(
+        "{tag} {}",
+        json!({"owned":owned,"turn":s.turn(),"owner":id,"units":units,"cities":cities,"gold100":p.gold,"faith100":p.faith,"techs":p.techs.count(),"civics":p.civics.count(),"research":p.current_tech,"civic":p.current_civic,"tech_boosts":p.tech_boosts,"income_q8":[i.science,i.culture,i.gold,i.faith],"draws":s.rng().gameplay.call_count()})
+    );
+}
+
+fn named<'a>(
+    names: impl Iterator<Item = &'a String>,
+    prefix: &str,
+    key: &str,
+) -> Result<u16, String> {
+    let mut matches = names
+        .enumerate()
+        .filter(|(_, name)| format!("{prefix}{}", name.to_ascii_uppercase()) == key);
+    match (matches.next(), matches.next()) {
+        (Some((i, _)), None) => Ok(i as u16),
+        _ => Err(format!("unmapped or ambiguous stock key {key}")),
+    }
+}
+
+// Native IDs use a one-based creation serial and a reusable owner slot.
+// Track creations independently from the orders, including retired settlers.
+#[derive(Default)]
+struct Roster(Vec<UnitId>);
+impl Roster {
+    fn refresh(&mut self, live: &[UnitId]) {
+        for &unit in live {
+            if !self.0.contains(&unit) {
+                self.0.push(unit);
+            }
+        }
+    }
+    fn lookup(&self, p: &c6_state::Player, actor: i64) -> Option<UnitId> {
+        let id = u32::try_from(actor).ok()?;
+        let serial = (id >> 16) as usize;
+        let slot = (id & 0xffff) as usize;
+        let unit = *self.0.get(serial.checked_sub(1)?)?;
+        (p.next_unit_instance(slot) == Some((slot, c6_state::UnitInstance::Unit(unit))))
+            .then_some(unit)
+    }
+}
+
+fn command(sim: &Simulator, units: &Roster, o: &Order) -> Result<Command, String> {
+    let s = sim.state();
+    let r = sim.rules();
+    let p = s.players().get(s.active_player()).unwrap();
+    let target = || {
+        s.board()
+            .geometry()
+            .plot_at(o.target[0].try_into().ok()?, o.target[1].try_into().ok()?)
+    };
+    let unsupported = || format!("unsupported order {o:?}");
+    match o.kind.as_str() {
+        "unit" => {
+            let unit = units.lookup(p, o.actor).ok_or_else(unsupported)?;
+            let u = s
+                .units()
+                .get(unit)
+                .ok_or_else(|| format!("missing {unit:?}"))?;
+            let origin = xy(sim, u.plot);
+            if origin != o.origin || !p.units.contains(&unit) {
+                return Err(format!(
+                    "expected {:?}, simulator {unit:?} at {origin:?}",
+                    o.origin
+                ));
+            }
+            match o.name.as_str() {
+                "found_city" => Ok(Command::Unit(UnitOrder::FoundCity {
+                    settler: unit,
+                    name: p.name.clone(),
+                })),
+                "move" => Ok(Command::Movement(MovementOrder::MoveTo {
+                    unit,
+                    destination: target().ok_or_else(unsupported)?,
+                })),
+                "skip" => Ok(Command::Movement(MovementOrder::SkipUnit { unit })),
+                "fortify" => Ok(Command::Movement(MovementOrder::FortifyUnit { unit })),
+                _ => Err(unsupported()),
+            }
+        }
+        "production" => {
+            let city = p
+                .cities
+                .iter()
+                .copied()
+                .find(|&id| Some(s.cities().get(id).unwrap().plot) == target())
+                .ok_or_else(unsupported)?;
+            let item = if o.name.starts_with("UNIT_") {
+                ProductionItem::Unit(UnitKind::new(named(
+                    r.units.iter().map(|d| &d.key),
+                    "UNIT_",
+                    &o.name,
+                )?))
+            } else {
+                ProductionItem::Building(BuildingKind::new(named(
+                    r.buildings.iter().map(|d| &d.key),
+                    "BUILDING_",
+                    &o.name,
+                )?))
+            };
+            Ok(Command::City(CityOrder::SetProduction { city, item }))
+        }
+        "research" => Ok(Command::Progression(ProgressionOrder::ChooseTech {
+            tech: TechKind::new(named(r.techs.iter().map(|d| &d.key), "TECH_", &o.name)?),
+        })),
+        "civic" => Ok(Command::Progression(ProgressionOrder::ChooseCivic {
+            civic: CivicKind::new(named(r.civics.iter().map(|d| &d.key), "CIVIC_", &o.name)?),
+        })),
+        "end_turn" if o.name == "end_turn" => Ok(Command::EndTurn),
+        _ => Err(unsupported()),
+    }
+}
+
+#[derive(Default)]
+struct Report {
+    major: usize,
+    npc: usize,
+    first: Option<String>,
+}
+
+impl Report {
+    fn checkpoint(&mut self, c: &Capture, sim: &Simulator, index: usize, label: &str) {
+        let actual = sim.state().rng().gameplay;
+        let expected = c.stream[index];
+        if actual != expected {
+            let diff = format!("{label} native={expected:?} sim={actual:?}");
+            println!("RNG divergence {diff}");
+            self.first.get_or_insert(diff);
+        }
+    }
+
+    fn play(&mut self, c: &Capture) -> Result<(), String> {
+        let mut sim = duel();
+        let mut rosters = [Roster::default(), Roster::default()];
+        let mut npc = NpcDriver::new();
+        audit::report(&sim, "before");
+        frame(&sim);
+        for (seq, o) in c.orders.iter().enumerate() {
+            let actor = sim.state().active_player();
+            println!("major seq={seq} {o:?}");
+            if actor != PlayerId::new(o.owner) || sim.state().turn() as usize != o.half / 2 + 1 {
+                return Err(format!(
+                    "unexpected turn {} actor {actor:?}",
+                    sim.state().turn()
+                ));
+            }
+            self.checkpoint(c, &sim, o.before, &format!("before seq={seq}"));
+            let units = &mut rosters[actor.index()];
+            units.refresh(&sim.state().players().get(actor).unwrap().units);
+            let cmd = command(&sim, units, o)?;
+            let v = PlayerView::from_simulator(&sim, actor).unwrap();
+            npc.observe_major(&v);
+            let end = cmd == Command::EndTurn;
+            if end {
+                before_activation(&sim);
+                npc.finish_major(&v);
+            }
+            let moved = match cmd {
+                Command::Movement(MovementOrder::MoveTo { unit, .. }) => Some(unit),
+                _ => None,
+            };
+            println!("  {cmd:?} native draws {:?}", &c.draws[o.before..o.after]);
+            sim.execute(actor, cmd)
+                .map_err(|e| format!("rejected {e:?}, obligations {:?}", sim.obligations(actor)))?;
+            self.major += 1;
+            if let Some(unit) = moved {
+                let pos = sim.state().units().get(unit).map(|u| xy(&sim, u.plot));
+                if pos != Some(o.actual) {
+                    return Err(format!("move expected {:?} got {pos:?}", o.actual));
+                }
+            }
+            if !end {
+                self.checkpoint(c, &sim, o.after, &format!("after seq={seq}"));
+                continue;
+            }
+            // Compare EndTurn only after returning control to a major.
+            let mut steps = 0;
+            let mut last = None;
+            loop {
+                let actor = sim.state().active_player();
+                let kind = sim.state().players().get(actor).unwrap().kind;
+                if kind == PlayerKind::Major {
+                    break;
+                }
+                if steps == 512 {
+                    return Err(format!("NPC stalled {actor:?}"));
+                }
+                steps += 1;
+                if last != Some(actor) {
+                    frame(&sim);
+                    last = Some(actor);
+                }
+                let d = npc.decide(&sim);
+                println!(
+                    "npc {} {actor:?} {:?} rng={} decision draws {:?}",
+                    self.npc,
+                    d.command(),
+                    sim.state().rng().gameplay.call_count(),
+                    d.draws()
+                );
+                if d.command() == &Command::EndTurn {
+                    before_activation(&sim);
+                }
+                sim.execute_decision(actor, d)
+                    .map_err(|e| format!("NPC rejected {e:?}"))?;
+                self.npc += 1;
+            }
+            let boundary = c.boundaries[o.half];
+            let counts = sim
+                .state()
+                .players()
+                .iter()
+                .filter(|(_, p)| p.kind == PlayerKind::Major)
+                .fold((0, 0), |(u, b), (_, p)| {
+                    (u + p.units.len(), b + p.cities.len())
+                });
+            if counts != c.counts[o.half] {
+                return Err(format!(
+                    "half={} major units/cities native={:?} sim={counts:?}",
+                    o.half, c.counts[o.half]
+                ));
+            }
+            println!(
+                "half={} native draws {:?} simulator {:?}",
+                o.half,
+                &c.draws[o.before..boundary],
+                sim.state().rng().gameplay
+            );
+            self.checkpoint(
+                c,
+                &sim,
+                boundary,
+                &format!("half={} after seq={seq}", o.half),
+            );
+            frame(&sim);
+        }
+        audit::report(&sim, "after");
+        Ok(())
+    }
+}
+fn main() -> std::process::ExitCode {
+    let c = capture::read(std::env::args_os().nth(1).expect("path to runtime.json"));
+    let mut report = Report::default();
+    let result = report.play(&c);
+    println!(
+        "executed major={}/{} npc={}",
+        report.major,
+        c.orders.len(),
+        report.npc
+    );
+    if let Some(first) = &report.first {
+        println!("first RNG divergence {first}");
+    }
+    if let Err(e) = &result {
+        println!("command divergence after {} commands {e}", report.major);
+    }
+    if report.first.is_some() || result.is_err() {
+        std::process::ExitCode::FAILURE
+    } else {
+        std::process::ExitCode::SUCCESS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hotseat_opens_at_native_checkpoint() {
+        let sim = duel();
+        for i in 0..2 {
+            let p = sim.state().players().get(PlayerId::new(i)).unwrap();
+            assert_eq!(p.human_difficulty, Some(Difficulty::Prince));
+        }
+        assert_eq!(sim.state().rng().gameplay.call_count(), 919);
+        assert_eq!(sim.state().rng().gameplay.seed(), 1541861808);
+    }
+
+    #[test]
+    fn rejects_wrong_serial_and_origin_even_if_another_unit_can_skip() {
+        let sim = duel();
+        let mut units = Roster::default();
+        let p = sim.state().players().get(PlayerId::new(0)).unwrap();
+        units.refresh(&p.units);
+        let mut order = Order {
+            half: 0,
+            owner: 0,
+            kind: "unit".into(),
+            name: "skip".into(),
+            actor: 65536,
+            origin: [37, 16],
+            target: [37, 16],
+            actual: [-1, -1],
+            before: 919,
+            after: 919,
+        };
+        assert_eq!(
+            command(&sim, &units, &order),
+            Ok(Command::Movement(MovementOrder::SkipUnit {
+                unit: p.units[0]
+            }))
+        );
+        order.actor = 131072;
+        assert!(command(&sim, &units, &order).is_err());
+        order.actor = 131073;
+        assert!(command(&sim, &units, &order).is_err());
+    }
+
+    #[test]
+    fn rejects_ambiguous_or_unknown_rule_keys() {
+        let names = ["builder".to_string(), "builder".to_string()];
+        assert!(named(names.iter(), "UNIT_", "UNIT_BUILDER").is_err());
+        assert!(named(names.iter(), "UNIT_", "UNIT_WARRIOR").is_err());
+    }
+}
