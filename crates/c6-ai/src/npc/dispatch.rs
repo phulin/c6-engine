@@ -96,6 +96,9 @@ impl NpcDriver {
     }
 
     fn dispatch_command(&mut self, v: &PlayerView<'_>, rng: &mut c6_sim::DecisionDraws) -> Command {
+        if v.player().kind == PlayerKind::Barbarian && !v.player().research_reports.is_empty() {
+            return Command::Progression(research::barbarian(v, rng));
+        }
         self.targets.influence.begin_decision();
         // A checkpoint can resume after a change to the observed board
         // even if our last command was a research or production order.

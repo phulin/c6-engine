@@ -264,7 +264,6 @@ pub(crate) fn activate(
     owner: PlayerId,
     events: &mut Vec<GameEvent>,
 ) {
-    super::share_research(rules, &mut state.world_mut(deltas), owner);
     runtime.sync_spatial(state, deltas);
     let mut turn = Activation {
         rules,

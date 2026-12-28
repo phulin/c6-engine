@@ -57,6 +57,7 @@ pub(super) fn run(s: &mut GameState, n: usize) {
     let mut runtime = SimRuntime::rebuild(s);
     let mut deltas = DeltaLog::new();
     for _ in 0..n {
+        super::share_research(r, &mut s.world_mut(&mut deltas), BARB);
         activate(r, ids, s, &mut deltas, &mut runtime, BARB, &mut Vec::new());
         runtime.verify_matches_rebuild(s).unwrap();
     }
@@ -595,6 +596,7 @@ fn notices_only_update_camp_knowledge_for_living_majors_who_revealed_the_site() 
     let mut runtime = SimRuntime::rebuild(&s);
     log.clear();
     let mut events = vec![];
+    super::share_research(r, &mut s.world_mut(&mut log), BARB);
     activate(r, ids, &mut s, &mut log, &mut runtime, BARB, &mut events);
     runtime.verify_matches_rebuild(&s).unwrap();
     assert_eq!(s.camps().len(), 1);

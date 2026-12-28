@@ -394,6 +394,21 @@ impl PlayerEdit<'_> {
         changed
     }
 
+    /// Barbarian::Manager calls SetTech directly. Each OnTechAdded listener
+    /// sees the tree after that grant, before the next definition is visited.
+    pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
+        assert_eq!(self.kind, crate::PlayerKind::Barbarian);
+        if self.insert_tech(tech) {
+            self.player.research_reports.push(crate::research::Report {
+                completion: ResearchCompletion::Technology {
+                    player: self.player.id,
+                    tech,
+                },
+                known: self.player.techs,
+            });
+        }
+    }
+
     pub fn clear_research_reports(&mut self) {
         self.player.research_reports.clear();
     }

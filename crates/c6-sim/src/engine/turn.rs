@@ -861,6 +861,22 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
             }
         } else {
+            crate::world::barbarians::share_research(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
+            if self.awaiting_barbarian_research(actor) {
+                self.settle_after_action(events);
+                return;
+            }
+        }
+        self.continue_activation(actor, events);
+    }
+
+    pub(super) fn continue_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        let player_kind = self.state.players().get(actor).unwrap().kind;
+        if player_kind == PlayerKind::Barbarian {
             crate::world::barbarians::activate(
                 &self.rules,
                 self.stock_ids,

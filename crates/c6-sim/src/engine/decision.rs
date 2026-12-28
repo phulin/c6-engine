@@ -108,8 +108,8 @@ impl Simulator {
         actor: PlayerId,
         decision: &Decision,
     ) -> Result<(), CommandError> {
-        decision.replay(&self.state, actor)?;
-        self.validate(actor, decision.command())
+        let cursor = decision.replay(&self.state, actor)?;
+        self.validate_with_draws(actor, decision.command(), cursor)
     }
 
     /// Validate the receipt and the ordinary command before committing either.

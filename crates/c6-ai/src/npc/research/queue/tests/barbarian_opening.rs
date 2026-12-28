@@ -1,0 +1,84 @@
+use super::*;
+use c6_rules::Leader;
+use c6_sim::{MatchConfig, MovementOrder};
+
+fn opening() -> (Simulator, PlayerId) {
+    let mut s = Simulator::new_stock_with_leaders(
+        MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    )
+    .with_runtime_verification(true);
+    loop {
+        let actor = s.state().active_player();
+        if s.state().players().get(actor).unwrap().kind == PlayerKind::Barbarian {
+            return (s, actor);
+        }
+        s.execute(actor, Command::ForceEndTurn).unwrap();
+    }
+}
+
+#[test]
+fn each_grant_uses_the_tree_at_its_callback_before_camps() {
+    let (mut s, actor) = opening();
+    let ids = s.stock_ids();
+    let p = s.state().players().get(actor).unwrap();
+    assert_eq!(p.research_reports.len(), 3);
+    let mut known = BitMask128::EMPTY;
+    for (report, tech) in
+        p.research_reports
+            .iter()
+            .zip([ids.sailing, ids.bronze_working, ids.shipbuilding])
+    {
+        known.insert(tech.index());
+        assert_eq!(report.known, known);
+    }
+    assert!(s.state().camps().is_empty());
+    let saved = bincode::serialize(s.state()).unwrap();
+    let mut restored = Simulator::from_snapshot(bincode::deserialize(&saved).unwrap())
+        .with_runtime_verification(true);
+    let decision =
+        NpcDriver::new().decide_from_view(&PlayerView::from_simulator(&s, actor).unwrap());
+    assert_eq!(decision.draws(), &[(5, 0), (6, 4), (5, 1)]);
+    s.validate_decision(actor, &decision).unwrap();
+    assert_eq!(saved, bincode::serialize(s.state()).unwrap());
+    let events = s.execute_decision(actor, decision.clone()).unwrap();
+    assert_eq!(
+        events.events,
+        restored
+            .execute_decision(actor, decision.clone())
+            .unwrap()
+            .events
+    );
+    assert_eq!(
+        bincode::serialize(s.state()).unwrap(),
+        bincode::serialize(restored.state()).unwrap()
+    );
+    assert_eq!(s.state().rng().gameplay.call_count(), 925);
+    assert_eq!(s.state().camps().len(), 1);
+    let p = s.state().players().get(actor).unwrap();
+    assert_eq!(p.current_tech, Some(ids.animal_husbandry));
+    assert!(p.research_reports.is_empty());
+    assert!(s.execute_decision(actor, decision).is_err());
+}
+
+#[test]
+fn direct_commands_resume_once_and_rejected_orders_do_not_resume() {
+    let (mut s, actor) = opening();
+    let before = bincode::serialize(s.state()).unwrap();
+    let invalid = Command::Movement(MovementOrder::SkipUnit { unit: UnitId::NONE });
+    assert!(s.validate(actor, &invalid).is_err());
+    assert!(s.execute(actor, invalid).is_err());
+    assert_eq!(before, bincode::serialize(s.state()).unwrap());
+    let mut direct = Simulator::from_snapshot(s.snapshot());
+    direct.execute(actor, Command::EndTurn).unwrap();
+    assert_eq!(direct.state().camps().len(), 1);
+    let command = Command::Progression(ProgressionOrder::QueueCivic {
+        selection: ResearchSelection::Path(Vec::new()),
+        mode: ResearchMode::Exclusive,
+    });
+    s.validate(actor, &command).unwrap();
+    s.execute(actor, command).unwrap();
+    assert_eq!(s.state().camps().len(), 1);
+    s.execute(actor, Command::EndTurn).unwrap();
+    assert_eq!(s.state().rng().gameplay, direct.state().rng().gameplay);
+}

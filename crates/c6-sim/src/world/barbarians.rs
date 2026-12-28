@@ -48,7 +48,14 @@ pub(crate) fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor:
     if (techs, civics) != (p.techs, p.civics)
         && let Some(mut p) = w.player_mut(actor)
     {
-        p.set_techs(techs);
+        let mut grants: Vec<_> = BitMask128(techs.0 & !p.techs.0)
+            .iter_ones()
+            .map(|i| &rules.techs[i])
+            .collect();
+        grants.sort_unstable_by_key(|t| t.collection_index);
+        for grant in grants {
+            p.grant_barbarian_tech(grant.kind);
+        }
         p.set_civics(civics);
     }
 }

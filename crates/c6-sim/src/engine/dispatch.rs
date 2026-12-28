@@ -39,8 +39,68 @@ impl Simulator {
         });
     }
 
+    pub(super) fn awaiting_barbarian_research(&self, actor: PlayerId) -> bool {
+        self.state.active_player() == actor
+            && self.state.players().get(actor).is_some_and(|p| {
+                p.kind == c6_state::PlayerKind::Barbarian && !p.research_reports.is_empty()
+            })
+    }
+
+    fn resume_barbarians(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        self.state
+            .world_mut(&mut self.deltas)
+            .player_mut(actor)
+            .unwrap()
+            .clear_research_reports();
+        self.continue_activation(actor, events);
+    }
+
+    // Direct callers may skip the NPC's choice. Their first unit order
+    // needs validation against refreshed units and newly occupied plots.
+    // Stage only this exceptional path so an invalid order remains atomic.
+    fn direct_barbarian_order(
+        &self,
+        actor: PlayerId,
+        command: &Command,
+        cursor: Option<c6_core::StockRng>,
+    ) -> Option<(Simulator, Vec<GameEvent>)> {
+        use super::ProgressionOrder;
+        if !self.awaiting_barbarian_research(actor)
+            || matches!(
+                command,
+                Command::EndTurn
+                    | Command::ForceEndTurn
+                    | Command::Progression(
+                        ProgressionOrder::ChooseTech { .. } | ProgressionOrder::QueueTech { .. }
+                    )
+            )
+        {
+            return None;
+        }
+        let mut staged = Self::from_parts(self.rules.clone(), self.stock_ids, self.snapshot())
+            .with_runtime_verification(self.verify_runtime);
+        let mut events = Vec::new();
+        if let Some(cursor) = cursor {
+            *staged.state.world_mut(&mut staged.deltas).gameplay_rng() = cursor;
+        }
+        staged.resume_barbarians(actor, &mut events);
+        Some((staged, events))
+    }
+
     /// Validate `command` against `&GameState` without mutating anything.
     pub fn validate(&self, actor: PlayerId, command: &Command) -> Result<(), CommandError> {
+        self.validate_with_draws(actor, command, None)
+    }
+
+    pub(super) fn validate_with_draws(
+        &self,
+        actor: PlayerId,
+        command: &Command,
+        cursor: Option<c6_core::StockRng>,
+    ) -> Result<(), CommandError> {
+        if let Some((staged, _)) = self.direct_barbarian_order(actor, command, cursor) {
+            return staged.prepare(actor, command).map(|_| ());
+        }
         self.prepare(actor, command).map(|_| ())
     }
 
@@ -59,6 +119,13 @@ impl Simulator {
         command: Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
+        if let Some((mut staged, mut events)) = self.direct_barbarian_order(actor, &command, cursor)
+        {
+            events.extend(staged.execute(actor, command)?.events);
+            *self = staged;
+            return Ok(CommandReport { events });
+        }
+        let pending = self.awaiting_barbarian_research(actor);
         let plan = self.prepare(actor, &command)?;
         self.deltas.clear();
         if let Some(cursor) = cursor {
@@ -173,11 +240,18 @@ impl Simulator {
                         }
                     }
                 }
+                if pending {
+                    self.resume_barbarians(actor, &mut events);
+                }
                 self.finish_activation(actor, &mut events);
                 return Ok(CommandReport { events });
             }
         }
 
+        if pending {
+            self.resume_barbarians(actor, &mut events);
+            return Ok(CommandReport { events });
+        }
         // A pure displacement or change of orders cannot alter victory or
         // elimination. Captures, village rewards and cold loads still reconcile.
         if unit_order

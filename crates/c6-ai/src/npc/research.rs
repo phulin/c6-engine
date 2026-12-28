@@ -10,6 +10,7 @@ mod effects;
 mod preferences;
 mod queue;
 pub(super) use queue::Pending;
+pub(super) use queue::barbarian;
 mod previews;
 mod scores;
 pub(super) use preferences::Preferences;
