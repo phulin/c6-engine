@@ -42,7 +42,7 @@ fn each_tree_spends_six_titles_and_a_rejected_promotion_spends_none() {
         assert!(view(&s).can_appoint_governor(governor));
         assert_eq!(
             issue(&mut s, ProgressionOrder::AppointGovernor { governor }),
-            [Appointed(governor)]
+            [BasePromotion(governor), Appointed(governor)]
         );
         assert!(!view(&s).can_appoint_governor(governor));
         let titles: Vec<_> = P::ALL
@@ -132,7 +132,11 @@ fn water_works_counts_completed_districts_including_baths_and_repeated_neighborh
     assert_eq!(view(&s).governor_turns_remaining(governor, city), Some(5));
     assert_eq!(
         issue(&mut s, assign(city)),
-        [Appointed(governor), Assigned(governor, city)]
+        [
+            BasePromotion(governor),
+            Appointed(governor),
+            Assigned(governor, city)
+        ]
     );
     issue(
         &mut s,

@@ -16,6 +16,8 @@ pub enum GovernorEvent {
     Removed(G, CityId),
     Neutralized(G, u8),
     Recovered(G),
+    /// The appointment title is earned before the separate appointment signal.
+    BasePromotion(G),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,12 +73,18 @@ impl Player {
             self.governors.appointments.push(g);
             self.governors.considered = false;
             self.governor_titles = self.governor_titles.saturating_sub(1);
+            self.governors.earned[g as usize] |= 1;
+            // GameSummary counts the base promotion with subsequent promotions.
+            // Only the second signal counts toward the number of governors.
+            log.push(Delta::GovernorChanged {
+                player: self.id,
+                event: GovernorEvent::BasePromotion(g),
+            });
             log.push(Delta::GovernorChanged {
                 player: self.id,
                 event: GovernorEvent::Appointed(g),
             });
         }
-        self.governors.earned[g as usize] |= 1;
     }
     pub fn governor_title_count(&self, g: G) -> u8 {
         (self.governors.earned[g as usize] | u8::from(self.has_governor(g))).count_ones() as u8

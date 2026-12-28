@@ -251,6 +251,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 "T{t}"
             );
         }
+        if t == 95 {
+            chamber_posting(pair, w.state(), cities[3], third);
+        }
         if t == 97 {
             universities::compare(pair, &mut w, &cities);
             break;
@@ -399,8 +402,19 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             76 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][1], serde_json::json!([76, 1.0]));
-                w.assign_governor(A, c6_rules::GovernorKind::Victor, cities[3]);
-                w.player_mut(A).unwrap().insert_civic(i.c_defensive_tactics);
+                assert_eq!(pair["governors"][1]["name"], "BUILDER");
+                assert_eq!(pair["governors"][1]["plot"], records[2]["plot"]);
+                progression::grant_civic(r, &mut w, A, i.c_defensive_tactics);
+                assert!(
+                    w.state()
+                        .players()
+                        .get(A)
+                        .unwrap()
+                        .can_appoint_governor(c6_rules::GovernorKind::Liang)
+                );
+                // Preserve the original fourth-city Chamber control. Only the
+                // hire is dated. The closing posting is tested separately.
+                w.assign_governor(A, c6_rules::GovernorKind::Liang, cities[3]);
                 w.add_city_building(second, i.water_mill);
                 w.transfer_territory(second, PlotId::new(3255));
                 assert_eq!(
@@ -577,6 +591,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 );
             }
             96 => {
+                assert_eq!(pair["governors"][3]["turn"], t);
+                w.appoint_governor(A, c6_rules::GovernorKind::Magnus);
                 assert_eq!(records[4]["founded"], t);
                 cities.push(crate::lifecycle::apply_found_city(
                     r,
@@ -685,5 +701,47 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
             end.total() - start.total(),
             (num(&after["score"]) - num(&before["score"])) as i32
         );
+    }
+}
+
+// Isolate the effect of moving Liang after the T95 report. Hold all
+// other orders and city yields fixed. This does not date any move.
+fn chamber_posting(pair: &Value, state: &GameState, source: CityId, destination: CityId) {
+    use c6_rules::GovernorKind::Liang;
+    let r = stock_rules().0;
+    let observed = report(pair, &pair["cities"][3]);
+    let sample = |s: &GameState| {
+        let mut batch = crate::modifiers::YieldBatch::new(r, s);
+        let y = economy::opening_yields(&mut batch, source).income;
+        (
+            economy::city_net_amenities(r, s, source),
+            y.science,
+            y.culture,
+        )
+    };
+    let (amenities, science, culture) = sample(state);
+    assert_eq!(observed["Science"]["95"], science / 256);
+    assert_eq!(observed["Culture"]["95"], culture / 256);
+    let mut branch = state.clone();
+    let mut log = DeltaLog::new();
+    let mut w = branch.world_mut(&mut log);
+    let target = |s: &GameState| economy::city_net_amenities(r, s, destination);
+    let before = target(state);
+    assert_eq!(
+        w.state().cities().get(destination).unwrap().plot,
+        PlotId::new(num(&pair["governors"][1]["plot"]))
+    );
+    w.assign_governor(A, Liang, destination);
+    let (after, unposted_science, unposted_culture) = sample(w.state());
+    assert_eq!(after, amenities - 2);
+    assert_eq!(economy::amenity_modifiers(amenities).1, 20);
+    assert_eq!(economy::amenity_modifiers(after).1, 10);
+    assert_eq!(
+        (science - unposted_science, culture - unposted_culture),
+        (64, 90)
+    );
+    for tick in 1..=5 {
+        w.advance_governors(A);
+        assert_eq!(target(w.state()), before + if tick == 5 { 2 } else { 0 });
     }
 }

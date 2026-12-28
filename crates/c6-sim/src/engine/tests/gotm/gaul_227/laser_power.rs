@@ -74,7 +74,7 @@ fn gotm_227_harvest_lasers_and_power() {
             .kind,
     );
     p.space_mut().space_stage = 4;
-    p.set_governor_titles(1);
+    p.set_governor_titles(2);
     let techs = num(&pair["turns"][217]["techs"]) as usize;
     assert_eq!(techs, 73);
     p.insert_tech(r.project(i.terrestrial_laser).prereq_tech.unwrap());
@@ -133,12 +133,40 @@ fn gotm_227_harvest_lasers_and_power() {
             .count(),
         6
     );
-    // Supply Magnus and no ordinary credits or opening overflow. Both
-    // removal types have the same yield, so plot order cannot affect this trial.
+    // A move destroys the governor object and its modifiers. This posting's
+    // surviving effect serials precede even the first local launch.
+    let magnus = &pair["governors"][3];
+    assert_eq!(magnus["name"], "RESOURCE_MANAGER");
+    assert_eq!(magnus["plot"], row["plot"]);
+    assert_eq!(magnus["turns"], 5);
+    for effect in [
+        "GROUNDBREAKER_BONUS_HARVEST_YIELDS",
+        "SURPLUS_LOGISTICS_EXTRA_GROWTH",
+        "SURPLUS_LOGISTICS_TRADE_ROUTE_FOOD",
+    ] {
+        assert!(num(&magnus["effects"][effect]) < num(&launches[0][0]));
+    }
     w.assign_governor(A, Magnus, city);
-    for _ in 0..5 {
+    w.promote_governor(A, c6_rules::GovernorPromotion::SurplusLogistics);
+    let route_food = |w: &WorldMut<'_>| economy::trade::route_yields(r, w.state(), host, city).food;
+    let food = route_food(&w);
+    for _ in 0..4 {
         w.advance_governors(A);
     }
+    assert_eq!(route_food(&w), food);
+    for &(unit, action) in &sites {
+        assert_eq!(
+            prepare_builder_action(r, w.state(), A, unit, action)
+                .unwrap()
+                .yields
+                .production,
+            18900
+        );
+    }
+    w.advance_governors(A);
+    assert_eq!(route_food(&w), food + 200);
+    // Supply the removals after establishment with no ordinary credits
+    // or prior investment. Their dates and order are unknown.
     let item = ProductionItem::Project(i.terrestrial_laser);
     let baseline = w.state().players().get(A).unwrap().buildings_constructed;
     for (n, (unit, action)) in sites.into_iter().enumerate() {

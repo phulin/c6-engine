@@ -240,6 +240,9 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 staff(w, fourth, &[3179, 3012, 2926, 2927, 2928, 2843, 2844, 3177]);
             }
             120 => {
+                assert_eq!(pair["governors"][4]["turn"], t);
+                w.player_mut(A).unwrap().set_governor_titles(1);
+                w.appoint_governor(A, c6_rules::GovernorKind::Reyna);
                 assert_eq!(
                     pair["graphs"]["TOTALDISTRICTSBUILT"][9],
                     serde_json::json!([120, 1.0])

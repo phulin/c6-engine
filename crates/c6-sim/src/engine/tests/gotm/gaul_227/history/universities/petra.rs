@@ -129,6 +129,11 @@ pub(super) fn continue_history(
                 });
                 staff(w, fifth, &[3286, 3202, 3288, 3203]);
             }
+            122 => {
+                assert_eq!(pair["governors"][5]["turn"], t);
+                w.player_mut(A).unwrap().set_governor_titles(1);
+                w.appoint_governor(A, c6_rules::GovernorKind::Amani);
+            }
             124 => {
                 assert_eq!(records[4]["building_keys"][4], "BUILDING_WATER_MILL");
                 finish(w, fifth, ProductionItem::Building(i.water_mill));
@@ -147,13 +152,17 @@ pub(super) fn continue_history(
                     .unwrap()
                     .kind;
                 finish(w, capital, ProductionItem::Building(chapel));
-                // Use only the final appointment for the all-governor signal.
-                moment(pair, t, "MOMENT_GOVERNOR_ALL_APPOINTED_FIRST");
-                for g in c6_rules::GovernorKind::ALL {
-                    if !w.state().players().get(A).unwrap().has_governor(g) {
-                        w.appoint_governor(A, g);
-                    }
-                }
+                let m = moment(pair, t, "MOMENT_GOVERNOR_ALL_APPOINTED_FIRST");
+                assert_eq!(m["extra"][0][1], 0); // XP2 Defender collection index.
+                assert_eq!(pair["governors"][6]["turn"], t);
+                use c6_rules::GovernorKind::*;
+                let p = w.state().players().get(A).unwrap();
+                assert_eq!(
+                    p.governors.appointments,
+                    [Pingala, Liang, Moksha, Magnus, Reyna, Amani]
+                );
+                assert!(p.can_appoint_governor(Victor));
+                w.appoint_governor(A, Victor);
                 ages::record(w, A, Moment::GovernorAppointed);
                 let m = moment(
                     pair,

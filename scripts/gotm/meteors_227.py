@@ -30,6 +30,18 @@ def attach_meteors(core, save, pair):
         for _ in range(6 * r.count()):
             r.string()
         r.read("BHHB")
+    # Each active governor object belongs to the corresponding roster entry.
+    governors = {}
+    for offset in (33893686, 33907318, 33912298, 33950210, 33971610, 33984160, 33984202):
+        obj = save.Reader(core, offset)
+        instance, live, v, tag, kind, seat, uid, extra = obj.read("iBB16s4i")
+        check((live, v, kind, seat, extra) == (1, 1, 1, 0, 0), "governor object")
+        if governors:
+            check(tag == governor_tag, "wrong governor object type")
+        governor_tag = tag
+        row, = [g for g in pair["governors"] if g["id"] == uid]
+        check("effects" not in row, "duplicate governor object")
+        governors[instance] = row["effects"] = {}
     production = []
     mods = {}
     aid = {}
@@ -40,6 +52,9 @@ def attach_meteors(core, save, pair):
         active, was, serial = r.read("BBi")
         tracked = r.read("i" * r.count())
         ignored = r.read("i" * r.count())
+        if owner in governors:
+            check(active == was == 1 and names[key] not in governors[owner], "governor effect")
+            governors[owner][names[key]] = serial
         if names[key] in ("TRAIT_EMERGENCY_FAVOR_MODIFIER", "TRAIT_TOURISM_INTO_FAVOR") or (
                 names[key].startswith("AID_REQUEST_") and names[key].endswith("_FAVOR")):
             check(active == was == 1 and subjects == tracked, "inactive Favor modifier")

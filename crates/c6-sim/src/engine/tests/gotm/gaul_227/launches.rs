@@ -300,7 +300,6 @@ fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
 fn gotm_227_project_rates_and_fair() {
     use crate::progression::government;
-    use c6_rules::{GovernorKind::Pingala, GovernorPromotion::*};
     let pair = pair();
     let (r, i) = stock_rules();
     let mut s = opening(&pair, Leader::Ambiorix);
@@ -358,7 +357,6 @@ fn gotm_227_project_rates_and_fair() {
             .unwrap()
             .kind,
     );
-    p.set_governor_titles(4);
     let future = r.techs.iter().find(|d| d.repeatable).unwrap().kind;
     p.insert_tech(future);
     for t in r
@@ -371,14 +369,7 @@ fn gotm_227_project_rates_and_fair() {
     }
     assert_eq!(pair["future_tech"], serde_json::json!([9778, 9840]));
     p.repeat_tech();
-    w.appoint_governor(A, Pingala);
-    w.assign_governor(A, Pingala, cities[0]);
-    for promotion in [Researcher, Grants, SpaceInitiative] {
-        w.promote_governor(A, promotion);
-    }
-    for _ in 0..5 {
-        w.advance_governors(A);
-    }
+    governors::restore(&pair, &mut w, &cities);
     // Supply two removals before 3131 has its Seaport. Earlier card
     // changes and site availability are not in the closing registry.
     let card = r

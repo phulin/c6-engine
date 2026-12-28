@@ -74,6 +74,17 @@ pub(in crate::engine) enum Plan {
 }
 
 impl Simulator {
+    fn appoint_governor(&mut self, actor: PlayerId, governor: GovernorKind) {
+        let mut world = self.state.world_mut(&mut self.deltas);
+        world.appoint_governor(actor, governor);
+        progression::ages::record_with_rules(
+            &self.rules,
+            &mut world,
+            actor,
+            progression::ages::Moment::GovernorAppointed,
+        );
+    }
+
     pub(in crate::engine) fn prepare_progression(
         &self,
         actor: PlayerId,
@@ -196,16 +207,7 @@ impl Simulator {
                 });
                 crate::traits::dedicated(&self.rules, &mut world, actor, d);
             }
-            Plan::AppointGovernor(governor) => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                world.appoint_governor(actor, governor);
-                progression::ages::record_with_rules(
-                    &self.rules,
-                    &mut world,
-                    actor,
-                    progression::ages::Moment::GovernorAppointed,
-                );
-            }
+            Plan::AppointGovernor(governor) => self.appoint_governor(actor, governor),
             Plan::PromoteGovernor { promotion } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let before = Influence::ambassador(world.state(), actor);
@@ -221,22 +223,19 @@ impl Simulator {
                 );
             }
             Plan::AssignGovernor { governor, city } => {
-                let mut world = self.state.world_mut(&mut self.deltas);
-                let appointed = !world
-                    .state()
+                // The combined order completes the appointment and its moment
+                // before removing a previous occupant or assigning the new one.
+                if !self
+                    .state
                     .players()
                     .get(actor)
                     .unwrap()
-                    .has_governor(governor);
-                diplomacy::loyalty::assign_governor(&self.rules, &mut world, actor, governor, city);
-                if appointed {
-                    progression::ages::record_with_rules(
-                        &self.rules,
-                        &mut world,
-                        actor,
-                        progression::ages::Moment::GovernorAppointed,
-                    );
+                    .has_governor(governor)
+                {
+                    self.appoint_governor(actor, governor);
                 }
+                let mut world = self.state.world_mut(&mut self.deltas);
+                diplomacy::loyalty::assign_governor(&self.rules, &mut world, actor, governor, city);
             }
             Plan::QueueTech(edit) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

@@ -64,9 +64,9 @@ def attach_fuel(core, save, pair):
     pair["current_footprints"] = climate.read("64i")[:pair["seat"]["players"]]
     from hazards_227 import attach_hazards
     attach_hazards(core, save, pair, climate)
+    attach_coast(core, save, pair, phase)
     from meteors_227 import attach_meteors
     attach_meteors(core, save, pair)
-    attach_coast(core, save, pair, phase)
 
 
 def attach_coast(core, save, pair, phase):
@@ -96,6 +96,9 @@ def attach_coast(core, save, pair, phase):
         save.require((city, uid) == (assigned, district) and core[m.start() + 24] == 1,
                      "unexpected center")
         centers[owner, city] = q
+
+    from governors_227 import postings
+    postings(core, save, pair, centers)
 
     rows = pair["lowlands"] = []
     r = save.Reader(core, 3203987)
