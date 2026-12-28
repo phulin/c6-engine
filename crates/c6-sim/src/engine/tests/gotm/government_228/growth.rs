@@ -3,6 +3,8 @@ use super::*;
 use crate::SimRuntime;
 use c6_core::CityId;
 use c6_state::WorldMut;
+#[path = "growth/iron.rs"]
+mod iron;
 
 pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize) {
     let (r, ids) = stock_rules();
@@ -430,7 +432,9 @@ pub(super) fn second_city(
 
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, w, &mut rt);
-    for turn in 28..=49 {
+
+    let mut target = None;
+    for turn in 28..=50 {
         w.set_turn(turn);
         let t = turn.to_string();
         let n = if turn <= 41 { 2 } else { 3 };
@@ -492,8 +496,12 @@ pub(super) fn second_city(
             }
         }
         if turn == 49 {
-            let minor = trade_envoy(w);
-            plaza(d, w, capital, minor);
+            target = Some(trade_envoy(w));
+            iron::mine(d, w, second);
+            continue;
+        }
+        if turn == 50 {
+            plaza(d, w, capital, target.unwrap());
             break;
         }
         if turn <= 29 {
@@ -692,8 +700,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
     let actor = PlayerId::new(0);
     let moment = &d["classical"][3];
     w.set_turn(num(&moment[0]));
-    // Hold the jobs fixed after T49. The first trade envoy supplies the
-    // capital Gold step. The second city's worker change is unresolved.
+    // The first trade envoy supplies the capital Gold step.
     let before = economy::city_yields(r, w.state(), capital);
     let e = report(d, &d["cities"][0]);
     assert_eq!(before.gold / 100, e["Gold"]["50"]);
@@ -716,6 +723,8 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
     let total = w.state().players().get(actor).unwrap().ages.era_score;
     assert_eq!(total, score + num(&moment[1]));
     assert_eq!(total, d["turns"][50]["era"]);
+    let mut trial = w.state().clone();
+    iron::educator(d, &mut trial.world_mut(&mut DeltaLog::new()), capital);
     // Isolate the next building increments. The dates and Governor
     // Title constrain their identities without identifying the queues.
     let mut control = w.state().clone();

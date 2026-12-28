@@ -325,6 +325,14 @@ impl Simulator {
                 if player.gold < cost {
                     return Err(CommandError::Rule("insufficient gold".into()));
                 }
+                // CanStart needs at least one offer on the purchasing city's
+                // own border. Start can then target a sister city's border.
+                if economy::purchasable_plots(&self.rules, &self.state, actor, *city)
+                    .next()
+                    .is_none()
+                {
+                    return Err(CommandError::Rule("city has no purchasable plots".into()));
+                }
                 Ok(Plan::PurchasePlot {
                     city: *city,
                     plot: *plot,
@@ -457,11 +465,7 @@ impl Simulator {
             }
             Plan::PurchasePlot { city, plot, cost } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(mut p) = world.player_mut(actor) {
-                    p.change_gold(-cost);
-                }
-                economy::borders::annex(&self.rules, &mut world, city, plot);
-                progression::boosts::improvement(&self.rules, &mut world, plot, false);
+                economy::purchase_plot(&self.rules, &mut world, city, plot, cost);
             }
             Plan::PurchaseGold { city, item, cost } => {
                 {

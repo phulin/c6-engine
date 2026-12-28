@@ -541,6 +541,12 @@ impl<'a> PlayerView<'a> {
         c6_sim::economy::border_turns(self.rules, self.state, city)
     }
 
+    /// Visible choices offered by this city, before checking the treasury.
+    pub fn purchasable_plots(&self, city: CityId) -> impl Iterator<Item = PlotId> + '_ {
+        c6_sim::economy::purchasable_plots(self.rules, self.state, self.actor, city)
+            .filter(|&plot| self.is_visible(plot))
+    }
+
     /// Quote in hundredths of gold for an observed plot next to our territory.
     pub fn plot_purchase_cost(&self, city: CityId, plot: PlotId) -> Option<i64> {
         if plot.index() >= self.plot_count() || !self.is_visible(plot) {

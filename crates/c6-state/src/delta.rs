@@ -47,6 +47,7 @@ pub enum CityPlotChange {
     Released,
     Workers(u8),
     ImprovementWorked(bool),
+    Purchased,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -209,6 +209,8 @@ fn a_third_ring_purchase_can_use_a_sister_city_border_then_swap_back() {
     });
     let tile = plot(6);
     let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert!(!view.purchasable_plots(a).any(|p| p == tile));
+    assert!(view.purchasable_plots(b).any(|p| p == tile));
     assert_eq!(view.plot_purchase_cost(a, tile), Some(7500));
     assert_eq!(view.plot_purchase_cost(b, tile), Some(5000));
     assert_eq!(
@@ -280,4 +282,35 @@ fn border_control_restores_a_stolen_pillaged_mine_without_mining() {
             1
         );
     });
+}
+
+#[test]
+fn enclosed_city_cannot_start_a_purchase_from_a_sister_city_border() {
+    let (mut sim, (a, b)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, A, 8);
+        let other = found(w, B, 18);
+        let ring: Vec<_> = w
+            .state()
+            .board()
+            .geometry()
+            .city_plots(plot(3))
+            .filter(|&p| w.state().board().geometry().distance(plot(3), p) == 2)
+            .collect();
+        for p in ring {
+            w.claim_plot_for_city(if p == plot(5) { b } else { other }, p);
+        }
+        w.player_mut(A).unwrap().set_gold(7500);
+        (a, b)
+    });
+    let tile = plot(6);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.plot_purchase_cost(a, tile), Some(7500));
+    assert_eq!(view.purchasable_plots(a).count(), 0);
+    assert!(view.purchasable_plots(b).any(|p| p == tile));
+    let buy = |city| Command::City(CityOrder::PurchasePlot { city, plot: tile });
+    assert!(sim.execute(A, buy(a)).is_err());
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 7500);
+    sim.execute(A, buy(b)).unwrap();
+    assert_eq!(sim.state().players().get(A).unwrap().gold, 2500);
 }

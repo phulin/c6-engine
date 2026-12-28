@@ -7,7 +7,7 @@ use super::{
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
-use c6_core::{CityId, PlayerId, PlotId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::{GameState, ProductionItem, WorldMut};
 
@@ -781,6 +781,47 @@ fn change_food(
     });
 
     pop_changed
+}
+
+/// City::Gold::GetPurchasablePlots lists only sites bordering this city,
+/// in city index order. Affordability is checked separately at execution.
+pub fn purchasable_plots<'a>(
+    rules: &'a CompiledRules,
+    state: &'a GameState,
+    actor: PlayerId,
+    city: CityId,
+) -> impl Iterator<Item = PlotId> + 'a {
+    let board = state.board();
+    let geometry = board.geometry();
+    state
+        .cities()
+        .get(city)
+        .filter(move |c| c.owner == actor)
+        .into_iter()
+        .flat_map(move |c| geometry.city_plots(c.plot).skip(1))
+        .filter(move |&plot| {
+            board.owner(plot).is_none()
+                && geometry
+                    .neighbors_raw(plot)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .any(|p| board.city_owner(p) == Some(city))
+                && plot_purchase_cost(rules, state, actor, city, plot).is_some()
+        })
+}
+
+pub(crate) fn purchase_plot(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    plot: PlotId,
+    cost: i64,
+) {
+    let owner = world.state().cities().get(city).unwrap().owner;
+    world.player_mut(owner).unwrap().change_gold(-cost);
+    super::borders::annex(rules, world, city, plot);
+    world.report_city_plot(city, plot, c6_state::delta::CityPlotChange::Purchased);
+    crate::progression::boosts::improvement(rules, world, plot, false);
 }
 
 /// City::Gold::GetPlotPurchaseCost, in hundredths of gold.

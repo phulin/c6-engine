@@ -381,7 +381,35 @@ fn gotm_228_opening_gold() {
             })
         );
     }
+    let site = PlotId::new(2488);
+    assert_eq!(
+        changes.next(),
+        Some(Improved {
+            plot: site,
+            improvement: ids.mine
+        })
+    );
+    assert_eq!(
+        changes.next(),
+        Some(Charges {
+            previous: 3,
+            remaining: 2
+        })
+    );
     assert!(changes.next().is_none());
+    use c6_state::delta::CityPlotChange::{ImprovementWorked, Purchased};
+    let reports: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|v| match v {
+            c6_state::Delta::CityPlot(row) if row.plot == site => Some(row.change),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reports,
+        [Acquired, Purchased, Workers(1), ImprovementWorked(true)]
+    );
     let sizes: Vec<_> = log
         .entries()
         .iter()
