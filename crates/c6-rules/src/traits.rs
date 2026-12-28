@@ -136,6 +136,15 @@ pub(crate) fn populate(
             }
             abilities
         }
+        C::Vietnam => {
+            use crate::Feature::{Marsh, Rainforest, Woods};
+            def.specialty_features =
+                (1 << Woods as u8) | (1 << Rainforest as u8) | (1 << Marsh as u8);
+            def.forest_planting_unlock = Some(ids.c_medieval_faires);
+            def.building_feature_yields =
+                vec![(Woods, culture), (Rainforest, science), (Marsh, production)];
+            vec![]
+        }
         C::Indonesia => vec![
             adjacent(D::HolySite, PerAdjacentTerrainPair(T::Coast, faith)),
             adjacent(D::Campus, PerAdjacentTerrainPair(T::Coast, science)),

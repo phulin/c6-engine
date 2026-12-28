@@ -71,7 +71,14 @@ fn clearable<const FORECAST: bool>(
     })
 }
 
-pub(super) fn feature_mask(def: &DistrictDef) -> u16 {
+pub(super) fn feature_mask(rules: &CompiledRules, player: &Player, def: &DistrictDef) -> u16 {
+    if def.specialty
+        && !def.coastal_only
+        && let Some(leader) = rules.leader(player.leader)
+        && leader.specialty_features != 0
+    {
+        return leader.specialty_features;
+    }
     if def.requires_forest {
         (1 << Feature::Woods as u8) | (1 << Feature::Rainforest as u8)
     } else {
@@ -261,7 +268,7 @@ fn district_site<const FORECAST: bool>(
     {
         return Err("permanent improvement");
     }
-    clearable::<FORECAST>(rules, state, player, feature_mask(def), plot)?;
+    clearable::<FORECAST>(rules, state, player, feature_mask(rules, player, def), plot)?;
     let no_adjacent_city = matches!(def.role, DistrictRole::Encampment | DistrictRole::Preserve)
         || def.specialty
             && rules

@@ -661,6 +661,14 @@ pub fn harvest_at(
     Ok(harvest)
 }
 
+pub(crate) fn can_plant_woods(rules: &c6_rules::CompiledRules, player: &c6_state::Player) -> bool {
+    rules.forest_planting.is_some_and(|c| player.has_civic(c))
+        || rules
+            .leader(player.leader)
+            .and_then(|l| l.forest_planting_unlock)
+            .is_some_and(|c| player.has_civic(c))
+}
+
 pub fn prepare_builder_action(
     rules: &CompiledRules,
     state: &GameState,
@@ -745,7 +753,7 @@ pub fn prepare_builder_action(
         {
             return Err("visible resource");
         }
-        if !rules.forest_planting.is_some_and(|c| player.has_civic(c)) {
+        if !can_plant_woods(rules, player) {
             return Err("missing planting civic");
         }
         return Ok(plan);

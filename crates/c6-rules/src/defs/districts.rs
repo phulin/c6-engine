@@ -47,6 +47,9 @@ pub struct AdjacentAppealYield {
 pub struct DistrictDef {
     /// Intrinsic aircraft capacity before district modifiers.
     pub air_slots: u8,
+    /// Culture per adjacent operating district and the technology that
+    /// also makes that culture adjacency contribute tourism.
+    pub adjacent_district_culture: Option<(i32, TechKind)>,
     pub training: Option<crate::training::Training>,
     /// Appeal contributed to each neighboring plot by a completed district.
     #[serde(default)]

@@ -7,7 +7,7 @@ use c6_core::{CityId, PlayerId, PlotId, Yields};
 use c6_rules::{Channel, CompiledRules, TargetKind};
 use c6_state::GameState;
 
-mod buildings;
+pub(super) mod buildings;
 mod districts;
 pub(crate) use districts::adjacency_tourism;
 pub use districts::district_output;
@@ -646,7 +646,7 @@ pub(super) fn opening_for_workers(
     for bi in city.buildings.iter_ones() {
         if !city.pillaged_buildings.contains(bi) {
             if rules.buildings[bi].regional.is_none() {
-                y += buildings::intrinsic(state, city, &rules.buildings[bi]);
+                y += buildings::intrinsic(rules, state, city, &rules.buildings[bi]);
             }
         }
     }

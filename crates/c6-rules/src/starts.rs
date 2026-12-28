@@ -47,6 +47,11 @@ impl Start {
                 (5, resource("horses")),
                 (5, resource("sheep")),
             ],
+            Vietnam => vec![
+                (1, Vegetation(Rainforest)),
+                (1, Vegetation(Woods)),
+                (1, Vegetation(Feature::Marsh)),
+            ],
             Brazil => vec![(2, Vegetation(Rainforest))],
             Canada => vec![
                 (1, Flat(Tundra)),

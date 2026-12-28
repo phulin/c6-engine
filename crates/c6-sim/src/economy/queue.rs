@@ -49,7 +49,11 @@ pub(super) fn reserve_district(
         rules,
         world,
         owner,
-        super::placement::feature_mask(rules.district(kind)),
+        super::placement::feature_mask(
+            rules,
+            world.state().players().get(owner).unwrap(),
+            rules.district(kind),
+        ),
         plot,
     );
     world.set_improvement(plot, ImprovementKind::NONE);

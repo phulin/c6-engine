@@ -240,6 +240,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             (None,Some(def.kind),def.era)
         }
     };
+    let flight = r.techs.iter().find(|t|t.key=="flight").unwrap().kind;
     let mut district = |key:&str,name:&str,req,role,plunder: PlunderKind,specialty,defensible,coastal_only,unique,
                         cost,maintenance,housing,citizen_yields,trade_domestic_yields,trade_intl_yields,gp_class:Option<GreatPersonClass>| {
         use GreatPersonClass as G;
@@ -259,7 +260,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             DistrictRole::Preserve => crate::DistrictCost::Progress,
             DistrictRole::Spaceport | DistrictRole::Center => crate::DistrictCost::Fixed,
             DistrictRole::Government | DistrictRole::DiplomaticQuarter => crate::DistrictCost::UnderAverage(25),
-            _ if specialty => crate::DistrictCost::UnderAverage(40),
+            _ if specialty || key=="thanh" => crate::DistrictCost::UnderAverage(40),
             _ if cost > 0 => crate::DistrictCost::Progress,
             _ => crate::DistrictCost::Fixed,
         };
@@ -271,10 +272,11 @@ pub(crate) fn install(r: &mut Ruleset) {
                 _ => 0,
             },
             training:(key=="royal_navy_dockyard").then_some(crate::training::Training::Dockyard),
+            adjacent_district_culture: (key=="thanh").then_some((2,flight)),
             appeal: match key{
                 "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
                 "water_entertainment_complex"|"water_street_carnival"|"canal"|"dam"|"preserve"=>1,
-                "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"|"oppidum"=>-1,
+                "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"|"oppidum"|"thanh"=>-1,
                 _=>0,
             },
             appeal_housing:match key{
@@ -290,7 +292,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"oppidum"=>33,"preserve"=>35,"diplomatic_quarter"=>36,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             },
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
@@ -363,6 +365,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     }
     district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
     district("oppidum", "Oppidum", Tech("iron_working"), DistrictRole::IndustrialZone, PlunderKind::None, true, true, false, true, 27, 1, 0, Yields::whole(0, 2, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Some(GreatPersonClass::Engineer));
+    district("thanh", "Thành", Tech("bronze_working"), DistrictRole::Encampment, PlunderKind::None, false, true, false, true, 27, 1, 0, Yields::whole(0, 1, 2, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), Yields::whole(0, 1, 0, 0, 0, 0), None);
     // Suguba covers every unit (including civilians), building and district.
     // Both currencies add this city discount to the government bonus.
     let suguba = r.districts.iter_mut().find(|d| d.key == "suguba").unwrap();
@@ -792,7 +795,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     // Old-growth woods gain appeal when the owner unlocks planting.
     r.global_modifiers.push(ModifierDef{
         target:TargetKind::Plot, channel:Channel::Appeal, op:ModifierOp::Add(1),
-        predicate:Predicate::All(vec![Predicate::OldGrowthWoods,Predicate::HasCivic(conservation)]),
+        predicate:Predicate::OldGrowthWoods,
     });
     let preserve=district_id("preserve");
     let exclusions = [

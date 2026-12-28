@@ -126,12 +126,21 @@ pub(crate) fn adjacency_tourism(
         .iter()
         .filter(|&&id| id == d.id)
         .count() as i32;
-    if copies == 0 || d.pillaged {
+    let culture = r
+        .district(d.kind)
+        .adjacent_district_culture
+        .is_some_and(|(_, tech)| {
+            s.players()
+                .get(ctx.player)
+                .is_some_and(|p| p.has_tech(tech))
+        });
+    if (copies == 0 && !culture) || !d.completed || d.pillaged {
         return 0;
     }
     ctx.plot = Some(d.plot);
     let (_, y) = adjacency(r, s, d, ctx);
-    (y.production / 100 + y.culture / 100 + y.science / 100) * copies
+    i32::from(culture) * (y.culture / 100)
+        + (y.production / 100 + y.culture / 100 + y.science / 100) * copies
         + y.gold / 100 * copies / 2
         + y.faith / 100 * copies / 2
 }

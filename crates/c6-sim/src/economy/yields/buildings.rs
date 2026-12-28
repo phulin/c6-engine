@@ -29,10 +29,44 @@ pub(super) fn policy_percent(
     modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx)
 }
 
+// ApplyYieldModifiers reads the building's own plot before policy
+// percentages. Capturing the city changes the bonus, not the feature.
+pub(in crate::economy) fn feature_yields(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    b: &BuildingDef,
+) -> Yields {
+    let Some(leader) = s
+        .players()
+        .get(city.owner)
+        .and_then(|p| r.leader(p.leader))
+        .filter(|l| !l.building_feature_yields.is_empty())
+    else {
+        return Yields::ZERO;
+    };
+    let Some(plot) = city.building_plot(b.kind).or_else(|| {
+        crate::economy::construction::buildings::district(r, s, city, b.kind).map(|d| d.plot)
+    }) else {
+        return Yields::ZERO;
+    };
+    let feature = s.board().feature(plot);
+    leader
+        .building_feature_yields
+        .iter()
+        .find_map(|&(f, y)| (feature == f).then_some(y))
+        .unwrap_or(Yields::ZERO)
+}
+
 // CalculateYieldFromOwnedBuilding adds elapsed world eras before policy
 // percentages. New construction and repairs start in the current era.
-pub(super) fn intrinsic(s: &GameState, city: &c6_state::City, b: &BuildingDef) -> Yields {
-    let mut y = b.yields;
+pub(super) fn intrinsic(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    b: &BuildingDef,
+) -> Yields {
+    let mut y = b.yields + feature_yields(r, s, city, b);
     if b.faith_per_era > 0 && city.has_operating_building(b.kind) {
         let built = city
             .building_eras
@@ -56,7 +90,7 @@ fn base(
     let mut base = ctx
         .city
         .and_then(|id| s.cities().get(id))
-        .map_or(b.yields, |city| intrinsic(s, city, b));
+        .map_or(b.yields, |city| intrinsic(r, s, city, b));
     for m in &b.modifiers {
         if m.channel == YieldFlat
             && m.target == City

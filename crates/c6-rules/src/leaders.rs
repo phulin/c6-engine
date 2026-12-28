@@ -50,6 +50,7 @@ pub enum Civilization {
     Babylon,
     Portugal,
     Gaul,
+    Vietnam,
 }
 
 #[repr(u8)]
@@ -104,6 +105,7 @@ pub enum Leader {
     Joao,
     Ambiorix,
     BullMoose,
+    LadyTrieu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +131,10 @@ pub enum Unlock {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeaderDef {
     pub leader: Leader,
+    /// Required feature mask for population-limited land districts.
+    pub specialty_features: u16,
+    pub forest_planting_unlock: Option<c6_core::CivicKind>,
+    pub building_feature_yields: Vec<(crate::Feature, c6_core::Yields)>,
     pub district_tech_unlock: Option<(DistrictKind, c6_core::TechKind)>,
     pub move_capital_project: Option<c6_core::ProjectKind>,
     pub civilization: Civilization,
@@ -156,7 +162,7 @@ pub struct LeaderDef {
 }
 
 impl Leader {
-    pub const ALL: [Self; 49] = [
+    pub const ALL: [Self; 50] = [
         Self::TeddyRoosevelt,
         Self::Saladin,
         Self::Pedro,
@@ -206,6 +212,7 @@ impl Leader {
         Self::Joao,
         Self::Ambiorix,
         Self::BullMoose,
+        Self::LadyTrieu,
     ];
     fn definition(self, r: &Ruleset, ids: StockIds) -> LeaderDef {
         let unit = |key: &str| {
@@ -573,6 +580,11 @@ impl Leader {
                 StartBias::Coast,
                 &[Unlock::Unit(unit("digger"), Some(unit("infantry")))],
             ),
+            Self::LadyTrieu => (
+                Civilization::Vietnam,
+                StartBias::Jungle,
+                &[Unlock::District(district("thanh"), Some(ids.encampment))],
+            ),
             Self::Gitarja => (
                 Civilization::Indonesia,
                 StartBias::Coast,
@@ -622,6 +634,9 @@ impl Leader {
                 None
             },
             leader: self,
+            specialty_features: 0,
+            forest_planting_unlock: None,
+            building_feature_yields: Vec::new(),
             district_tech_unlock: (self == Leader::QinShiHuang)
                 .then(|| (district("canal"), ids.masonry)),
             move_capital_project: (self == Leader::Dido).then(|| {

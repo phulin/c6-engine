@@ -41,7 +41,12 @@ fn sources(
             {
                 continue;
             }
-            if !entertainment && b.yields == Yields::ZERO && b.plant.is_none() {
+            if !entertainment
+                && b.yields == Yields::ZERO
+                && b.plant.is_none()
+                && (source.id != dest.id
+                    || super::yields::buildings::feature_yields(r, s, source, b) == Yields::ZERO)
+            {
                 continue;
             }
             let district = super::construction::buildings::district(r, s, source, b.kind);
@@ -125,6 +130,7 @@ pub(super) fn output(
             );
     }
     if local {
+        y += super::yields::buildings::feature_yields(r, s, dest, b);
         // Only the host gets GetYieldChange. Its result competes
         // against incoming power plants before applying stacking.
         let owner = s.players().get(dest.owner).unwrap();

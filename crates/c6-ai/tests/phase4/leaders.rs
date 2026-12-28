@@ -377,3 +377,6 @@ mod appeal_rings;
 mod gaul;
 #[path = "leaders/rome.rs"]
 mod rome;
+
+#[path = "leaders/vietnam.rs"]
+mod vietnam;

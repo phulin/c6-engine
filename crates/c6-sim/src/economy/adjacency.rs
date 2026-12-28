@@ -37,6 +37,22 @@ pub fn district_adjacency_yields(
             &ctx,
         );
     }
+    if let Some((amount, _)) = def.adjacent_district_culture {
+        let count = b
+            .geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(|&n| {
+                owner.is_some()
+                    && b.owner(n) == owner
+                    && b.district(n)
+                        .and_then(|id| state.districts().get(id))
+                        .is_some_and(|d| d.completed && !d.pillaged)
+            })
+            .count();
+        y.culture += 100 * amount * count as i32;
+    }
     if !matches!(
         role,
         Campus | HolySite | CommercialHub | Harbor | IndustrialZone | TheaterSquare

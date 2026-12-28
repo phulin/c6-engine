@@ -846,6 +846,10 @@ pub fn predicate_matches(
         Predicate::OldGrowthWoods => ctx.plot.is_some_and(|p| {
             state.board().feature(p) == c6_rules::Feature::Woods
                 && !state.board().has_feature_been_added(p)
+                && state
+                    .players()
+                    .get(ctx.player)
+                    .is_some_and(|player| crate::economy::actions::can_plant_woods(rules, player))
         }),
         Predicate::PassableFeature => ctx.plot.is_some_and(|p| {
             let b = state.board();
