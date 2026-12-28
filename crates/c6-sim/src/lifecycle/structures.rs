@@ -63,7 +63,17 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                 w.set_fallout(d.plot, 0);
             }
             w.edit_district(id, |d| {
+                // Manager::Transfer creates the recipient's district before
+                // SetDamage clamps the old damage to its new capacity. An
+                // Industrial Zone can gain or lose its entire garrison here.
+                let damage = d.max_hp - d.hp;
                 d.kind = kind;
+                d.max_hp = crate::economy::defenses::district_garrison(rules.district(kind));
+                d.hp = (d.max_hp - damage).clamp(0, d.max_hp);
+                if d.max_hp == 0 {
+                    d.outer_hp = 0;
+                    d.outer_max_hp = 0;
+                }
                 // Transfer copies cost, damage and pillage state. Tesla
                 // and Paxton adjusted the original district instance.
                 // Each surviving building attaches once to the new district,

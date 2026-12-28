@@ -28,11 +28,7 @@ pub(super) fn reserve_district(
         super::district_cost::refresh_all(rules, world, owner);
     }
     let construction_cost = super::district_cost::price(rules, world.state(), owner, kind, plot);
-    let hp = if rules.district(kind).defensible {
-        100
-    } else {
-        0
-    };
+    let hp = super::defenses::district_garrison(rules.district(kind));
     // Test the original improvement before clearing it. Returning to a
     // suspended site takes the existing-district path above.
     let mut ctx = crate::modifiers::EvalContext::for_city(owner, city);

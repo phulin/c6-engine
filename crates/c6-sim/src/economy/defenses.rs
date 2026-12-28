@@ -3,6 +3,12 @@ use c6_core::{CityId, PlayerId};
 use c6_rules::CompiledRules;
 use c6_state::{City, GameState, PlayerKind, WorldMut};
 
+/// Every stock defensible district outside the city center has 100 HitPoints.
+/// Garrison capacity belongs to the district definition, even after conversion.
+pub(crate) fn district_garrison(def: &c6_rules::DistrictDef) -> i16 {
+    if def.defensible { 100 } else { 0 }
+}
+
 pub(crate) fn player_capacity(r: &CompiledRules, s: &GameState, owner: PlayerId) -> i16 {
     let p = s.players().get(owner).unwrap();
     r.urban_defenses

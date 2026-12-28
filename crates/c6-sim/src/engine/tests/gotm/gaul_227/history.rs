@@ -74,9 +74,20 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         kind,
         plot: PlotId::new(site),
     };
-    for t in 47..=89usize {
+    let plaza = ProductionItem::District {
+        kind: i.government_plaza,
+        plot: PlotId::new(3508),
+    };
+    let chamber = ProductionItem::Building(
+        r.buildings
+            .iter()
+            .find(|b| b.key == "gov_tall")
+            .unwrap()
+            .kind,
+    );
+    for t in 47..=95usize {
         w.set_turn(t as u32);
-        if t >= 77 {
+        if (77..=89).contains(&t) {
             // Keep the growth ledger independent of the supplied jobs.
             let jobs = match t {
                 77 | 78 => [3504, 3337, 3170, 3507, 3591],
@@ -101,7 +112,20 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 "T{t} city {n}"
             );
             let opening = economy::opening_yields(&mut batch, city);
-            if (77..=89).contains(&t) && city == second {
+            if (89..=94).contains(&t) && city == capital {
+                assert_eq!(
+                    sample["DistrictsConstructed"][t.to_string()],
+                    c.districts.len()
+                );
+            }
+            if t >= 89 {
+                assert_eq!(
+                    sample["BuildingsConstructed"][t.to_string()],
+                    c.buildings.iter_ones().count(),
+                    "T{t} city {n}"
+                );
+            }
+            if t >= 77 && city == second {
                 assert_eq!(
                     sample["DistrictsConstructed"][t.to_string()],
                     c.districts.len() + c.wonder_districts.len(),
@@ -152,14 +176,39 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             let completed = progression::credit_culture_q8(r, &mut w, A, total.culture);
             assert_eq!(completed, (t == 65).then_some(history));
         }
-        if (78..=80).contains(&t) {
+        if matches!(t, 78..=80 | 89..=94) {
             // Supply the capital's reported whole credits as a lower bound.
+            let adjacent = |s: &GameState| {
+                [3424, 3592].map(|site| {
+                    economy::district_adjacency_yields(r, s, kind, PlotId::new(site)).production
+                })
+            };
+            let before = (t == 90).then(|| adjacent(w.state()));
+            let titles = w.state().players().get(A).unwrap().governor_titles;
             let credit = num(&report(pair, &records[0])["Production"][t.to_string()]) as i32 * 100;
             let rt = SimRuntime::rebuild(w.state());
             let built = economy::credit_production(r, &mut w, &rt, capital, credit);
-            assert_eq!(built, (t == 80).then_some(industrial(3424)));
+            assert_eq!(
+                built,
+                match t {
+                    80 => Some(industrial(3424)),
+                    90 => Some(plaza),
+                    94 => Some(chamber),
+                    _ => None,
+                },
+                "T{t}"
+            );
+            if let Some(before) = before {
+                // The named Plaza row applies across city boundaries, even
+                // though Gaul excludes the ordinary district-pair row.
+                assert_eq!(adjacent(w.state()), before.map(|n| n + 100));
+            }
+            assert_eq!(
+                w.state().players().get(A).unwrap().governor_titles,
+                titles + u8::from(matches!(t, 90 | 94))
+            );
         }
-        if (77..=89).contains(&t) {
+        if (77..=92).contains(&t) {
             if t == 89 {
                 let c = w.state().cities().get(second).unwrap();
                 for plot in [PlotId::NONE, PlotId::new(3592)] {
@@ -184,10 +233,14 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 match t {
                     86 => Some(gardens),
                     89 => Some(industrial(3592)),
+                    92 => Some(ProductionItem::Building(i.granary)),
                     _ => None,
                 },
                 "T{t}"
             );
+        }
+        if t >= 91 {
+            w.advance_governors(A);
         }
         economy::allocate_luxuries(r, &mut w, A);
         match t {
@@ -387,6 +440,113 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3597],
                 );
             }
+            88 => {
+                assert!(
+                    records[0]["districts"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|d| d["type"] == "DISTRICT_GOVERNMENT" && d["plot"] == 3508)
+                );
+                w.transfer_territory(capital, PlotId::new(3508));
+                // Supply overflow from the intervening unobserved orders.
+                w.edit_city(capital, |c| {
+                    c.production_overflow = 2400;
+                    c.overflow_fraction = 0;
+                });
+                order(&mut w, capital, plaza);
+                assign(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3597],
+                );
+            }
+            89 => {
+                progression::grant_technology(r, &mut w, A, i.stirrups);
+                order(&mut w, second, ProductionItem::Building(i.granary));
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
+                staff(&mut w, cities[3], &[3179, 3014, 3097, 3012, 3011]);
+                assign(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                );
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(
+                    r,
+                    &mut w,
+                    &rt,
+                    third,
+                    ProductionItem::Building(i.ancient_walls),
+                );
+                assign(&mut w, third, &[3008, 2840, 2839, 2923, 2757]);
+                assert!(
+                    !w.state()
+                        .players()
+                        .get(A)
+                        .unwrap()
+                        .tech_boosts
+                        .contains(i.mathematics.index())
+                );
+            }
+            90 => {
+                assert_eq!(
+                    pair["graphs"]["TOTALDISTRICTSBUILT"][5],
+                    serde_json::json!([90, 1.0])
+                );
+                assert!(
+                    w.state()
+                        .players()
+                        .get(A)
+                        .unwrap()
+                        .tech_boosts
+                        .contains(i.mathematics.index())
+                );
+                // This choice uses the new title. The graphs date the hire,
+                // without identifying the governor or posting.
+                assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
+                w.assign_governor(A, c6_rules::GovernorKind::Victor, cities[3]);
+                progression::grant_technology(r, &mut w, A, i.construction);
+                w.player_mut(A)
+                    .unwrap()
+                    .active_policies_mut()
+                    .push(i.urban_planning);
+                let science = minor(&mut w, CityState::Fez);
+                w.add_envoys(A, science, 1);
+                order(&mut w, capital, chamber);
+                assign(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                );
+            }
+            91 => {
+                progression::grant_technology(r, &mut w, A, i.mathematics);
+                w.player_mut(A).unwrap().insert_civic(i.c_civil_service);
+                let science = minor(&mut w, CityState::Bologna);
+                w.add_envoys(A, science, 1);
+                assert_eq!(pair["end"]["plots"][3597]["im"], "IMPROVEMENT_MINE");
+                w.set_improvement(PlotId::new(3597), i.mine);
+            }
+            92 => {
+                progression::grant_technology(r, &mut w, A, i.shipbuilding);
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
+                assert_eq!(pair["end"]["plots"][3007]["im"], "IMPROVEMENT_MINE");
+                w.set_improvement(PlotId::new(3007), i.mine);
+                assign(&mut w, third, &[3008, 2840, 3007, 2923, 2757]);
+            }
+            94 => {
+                w.player_mut(A).unwrap().insert_civic(i.c_military_training);
+                w.player_mut(A)
+                    .unwrap()
+                    .active_policies_mut()
+                    .retain(|&k| k != i.urban_planning);
+                assign(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                );
+            }
             _ => {}
         }
         // Additional luxury sources are absent from the archive.
@@ -394,6 +554,8 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             for &city in &cities {
                 w.edit_city(city, |c| {
                     c.luxury_amenities += match t {
+                        91.. => 5,
+                        89.. => 4,
                         78.. => 3,
                         74.. => 2,
                         _ => 1,
@@ -402,12 +564,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
         }
     }
-    progression::grant_technology(r, &mut w, A, i.stirrups);
-    assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
-    let sample = report(pair, &records[1]);
-    let observed = ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
-        .map(|k| num(&sample[k]["90"]) as i32);
-    assert_eq!(economy::city_output_whole(r, w.state(), second), observed);
 }
 
 // Separate score comparison after the five intervening reports. Keep

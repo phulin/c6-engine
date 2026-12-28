@@ -240,3 +240,110 @@ fn theater_truncates_alliance_adjacency_before_city_income() {
         assert_eq!(culture(w.state()) - start, i64::from(whole - 1) * 256);
     }
 }
+
+// A separate transfer control. The acquired city in 227 had only a Campus
+// beyond its center when its owner changed.
+#[test]
+fn industrial_replacement_rebuilds_the_garrison_in_both_directions() {
+    use crate::combat::strikes::{self, Site};
+    use crate::lifecycle::{apply_found_city, ownership};
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(12, 10, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [gaul, other] = [13, 21].map(|center| {
+        let owner = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            120,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        apply_found_city(
+            r,
+            i,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(center),
+            String::new(),
+        );
+        owner
+    });
+    let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
+    crate::traits::initialize(r, &mut w, gaul, leader);
+    let city = apply_found_city(
+        r,
+        i,
+        &mut w,
+        other,
+        UnitId::NONE,
+        PlotId::new(78),
+        String::new(),
+    );
+    let [zone, fort] = [(i.industrial_zone, 76), (i.encampment, 80)].map(|(kind, n)| {
+        let plot = PlotId::new(n);
+        w.claim_plot_for_city(city, plot);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District { kind, plot },
+        );
+        w.state().board().district(plot).unwrap()
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::Building(i.ancient_walls),
+    );
+    w.edit_district(fort, |d| d.hp = 63);
+    let initial = *w.state().districts().get(zone).unwrap();
+    assert_eq!(initial.max_hp, 0);
+    ownership::transfer(r, &mut w, city, gaul, 100);
+    strikes::restore(&mut w, city);
+    let d = w.state().districts().get(zone).unwrap();
+    assert_eq!(d.kind, leader.district(i.industrial_zone));
+    assert_eq!(d.construction_cost, initial.construction_cost);
+    assert_eq!(
+        (d.hp, d.max_hp, d.outer_hp, d.outer_max_hp),
+        (100, 100, 100, 100)
+    );
+    assert_eq!(
+        strikes::origin(r, w.state(), gaul, Site::District(zone)),
+        Some((city, initial.plot))
+    );
+    assert_eq!(w.state().districts().get(fort).unwrap().hp, 63);
+    w.edit_district(zone, |d| {
+        d.hp = 42;
+        d.outer_hp = 11;
+    });
+    ownership::transfer(r, &mut w, city, other, 100);
+    strikes::restore(&mut w, city);
+    let d = w.state().districts().get(zone).unwrap();
+    assert_eq!(d.kind, i.industrial_zone);
+    assert_eq!((d.hp, d.max_hp, d.outer_hp, d.outer_max_hp), (0, 0, 0, 0));
+    assert_eq!(
+        strikes::origin(r, w.state(), other, Site::District(zone)),
+        None
+    );
+    assert_eq!(w.state().districts().get(fort).unwrap().hp, 63);
+    ownership::transfer(r, &mut w, city, gaul, 100);
+    let d = w.state().districts().get(zone).unwrap();
+    assert_eq!((d.hp, d.outer_hp), (100, 100));
+}
