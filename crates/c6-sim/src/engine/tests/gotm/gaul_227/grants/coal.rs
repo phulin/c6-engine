@@ -135,3 +135,145 @@ pub(super) fn dispatch(pair: &Value, w: &mut WorldMut<'_>, t: u32) -> Vec<power:
     }
     deliveries
 }
+
+// Supply the later districts and purchases without reconstructing orders.
+// Only consumers and producers are included. The acquired center stands
+// in for the transfer tested separately on this pair.
+pub(super) fn labs(pair: &Value, w: &mut WorldMut<'_>) {
+    let (r, i) = stock_rules();
+    let records = &pair["cities"];
+    let mut cities = w.state().players().get(A).unwrap().cities.clone();
+    for n in 3..8 {
+        cities.push(found(w, &records[n]));
+    }
+    w.set_turn(145);
+    cities.push(crate::lifecycle::apply_found_city(
+        r,
+        i,
+        w,
+        A,
+        UnitId::NONE,
+        PlotId::new(2675),
+        String::new(),
+    ));
+    let zone = r
+        .leader(Some(Leader::Ambiorix))
+        .unwrap()
+        .district(i.industrial_zone);
+    for (n, site) in [3344, 3590, 2670, 3262, 3290, 3879, 3547, 3588, 2759]
+        .into_iter()
+        .enumerate()
+    {
+        districts::complete(w, cities[n], &records[n], i.campus, site);
+    }
+    for (n, site) in [(3, 3093), (4, 3117), (6, 3458), (7, 3753), (8, 2841)] {
+        districts::complete(w, cities[n], &records[n], zone, site);
+    }
+    for (n, site) in [(0, 3173), (2, 3006)] {
+        districts::complete(w, cities[n], &records[n], i.theater_square, site);
+    }
+    // Four more surviving deposits. Completion dates and stock are
+    // unknown. Keep Oil unavailable and do not assume a Tank payment.
+    for (n, site) in [(1, 3676), (4, 3457), (5, 4129), (7, 3754)] {
+        assert_eq!(pair["end"]["plots"][site]["oc"], records[n]["id"]);
+        assert_eq!(pair["end"]["plots"][site]["r"], "RESOURCE_COAL");
+        assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_MINE");
+        let plot = PlotId::new(site as u32);
+        w.transfer_territory(cities[n], plot);
+        w.set_resource(plot, i.coal);
+        w.set_improvement(plot, i.mine);
+    }
+    let broadcast = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "broadcast_center")
+        .unwrap()
+        .kind;
+    for t in 167..=191 {
+        w.set_turn(t);
+        crate::climate::reset_consumption(w, A);
+        let extracted = economy::stockpile::collect(r, w, A);
+        assert_eq!(extracted[i.coal.index()], 15);
+        power::military_upkeep(r, w, A);
+        // The market and lab histories at 2675 are not chronological.
+        // Its Science first rises from 19 to 33 in the 168 report.
+        let mut late = Vec::new();
+        for (n, &city) in cities.iter().enumerate() {
+            let counts = &report(pair, &records[n])["BuildingsConstructed"];
+            let start = num(&counts[t.to_string()]) as usize;
+            let end = num(&counts[(t + 1).to_string()]) as usize;
+            for index in start..end {
+                let b = match records[n]["building_keys"][index].as_str().unwrap() {
+                    "BUILDING_WORKSHOP" => i.workshop,
+                    "BUILDING_FACTORY" => i.factory,
+                    "BUILDING_COAL_POWER_PLANT" => i.coal_plant,
+                    "BUILDING_FOSSIL_FUEL_POWER_PLANT" => i.oil_plant,
+                    "BUILDING_BROADCAST_CENTER" => broadcast,
+                    "BUILDING_RESEARCH_LAB" => i.research_lab,
+                    "BUILDING_MARKET" if n == 8 => i.research_lab,
+                    _ => continue,
+                };
+                if t > 168 {
+                    economy::create_building(r, w, city, b);
+                } else {
+                    late.push((city, b));
+                }
+            }
+        }
+        let deliveries = power::dispatch(r, w, A, Some(extracted));
+        let fuel = match t {
+            167 => 2,
+            168 => 5,
+            169 => 6,
+            170 => 8,
+            171..=173 => 9,
+            174..=181 => 11,
+            182..=186 => 12,
+            187..=189 => 13,
+            190 => 12,
+            _ => 13,
+        };
+        assert_eq!(
+            deliveries.iter().map(|d| d.units).sum::<i32>(),
+            fuel,
+            "dispatch {t}"
+        );
+        let s = w.state();
+        assert_eq!(
+            pair["turns"][t as usize]["stats"]["CO2"],
+            s.climate()
+                .account(A)
+                .unwrap()
+                .co2(r, s.game_speed(), false),
+            "dispatch {t}"
+        );
+        economy::stockpile::trim(r, w, A);
+        for (city, b) in late {
+            economy::create_building(r, w, city, b);
+        }
+        if t == 189 {
+            let m = pair["gaul_moments"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|m| {
+                    m["kind"] == "MOMENT_IMPROVEMENT_CONSTRUCTED_RENEWABLE_ENERGY_FIRST_IN_WORLD"
+                })
+                .unwrap();
+            assert_eq!(m["turn"], t);
+            let plot = num(&m["x"]) + 84 * num(&m["y"]);
+            assert_eq!(
+                pair["end"]["plots"][plot as usize]["im"],
+                "IMPROVEMENT_SOLAR_FARM"
+            );
+            let solar = r
+                .improvements
+                .iter()
+                .find(|d| d.key == "solar_farm")
+                .unwrap()
+                .kind;
+            w.transfer_territory(cities[8], PlotId::new(plot));
+            w.set_improvement(PlotId::new(plot), solar);
+        }
+    }
+}

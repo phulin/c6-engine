@@ -779,6 +779,8 @@ impl SpaceProject {
     }
     pub const LASER_ALUMINUM: i32 = 30;
     pub const LASER_POWER: u16 = 5;
+    /// All three internal rocket buildings cost one Production.
+    pub const ROCKET_COST: i32 = 1;
 
     /// Repeatable stations require a launched expedition.
     pub const fn required_stage(self) -> u8 {

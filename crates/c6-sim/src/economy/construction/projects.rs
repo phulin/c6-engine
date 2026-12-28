@@ -86,6 +86,32 @@ pub(super) fn finish(
     // completion effects, including on repeated advances and free grants.
     world.player_mut(owner).unwrap().record_project(kind);
     let pdef = rules.project(kind);
+    // PostCreateProject completes the internal rocket before signaling
+    // the launch. Its removal leaves no venue, score or building gossip.
+    // Direct project grants without a construction site have no rocket.
+    if pdef.space.is_some()
+        && world.state().cities().get(city_id).is_some_and(|c| {
+            c.districts.iter().any(|&id| {
+                world
+                    .state()
+                    .districts()
+                    .get(id)
+                    .is_some_and(|d| d.completed && d.kind == pdef.district)
+            })
+        })
+    {
+        super::completion_yields(
+            rules,
+            world,
+            city_id,
+            c6_rules::SpaceProject::ROCKET_COST,
+            false,
+        );
+        world
+            .player_mut(owner)
+            .unwrap()
+            .record_building_construction();
+    }
     if rules
         .leader(world.state().players().get(owner).and_then(|p| p.leader))
         .and_then(|l| l.move_capital_project)

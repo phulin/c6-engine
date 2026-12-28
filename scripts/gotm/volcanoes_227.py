@@ -15,6 +15,22 @@ from wonder_losses_222 import foreign_wonders
 def placement(core, save, pair, moments, reader):
     # District v15 uses the owner's serial in the high half and the
     # recycled slot in the low half. Match by plot, packed city and type.
+    # A keyed construction history retains removed plants and internal
+    # rockets. Check the independent live plot array by Monument location.
+    marker = struct.pack("<II", 138, save.type_id("BUILDING_MONUMENT"))
+    locations = {}
+    for m in re.finditer(re.escape(marker), core):
+        start = m.start() + 4
+        rows = dict(struct.iter_unpack("<Ih", core[start:start + 138 * 6]))
+        center = rows[save.type_id("BUILDING_MONUMENT")]
+        if center in {c["plot"] for c in pair["cities"]}:
+            save.require(len(rows) == 138 and center not in locations, "building locations")
+            locations[center] = rows
+    for city in pair["cities"]:
+        rows = locations[city["plot"]]
+        city["live_buildings"] = {k: rows[save.type_id(k)] for k in city["building_keys"]
+                                  if rows[save.type_id(k)] >= 0}
+
     sites = {}
     pair["district_prices"] = {}
     for city in pair["cities"]:
@@ -80,7 +96,8 @@ def placement(core, save, pair, moments, reader):
             save.require(len(counts) == 38, "duplicate project counter")
             pair["project_counts"] = {
                 key: counts[save.type_id("PROJECT_" + key)] for key in (
-                    "ENHANCE_DISTRICT_CAMPUS", "LAUNCH_EARTH_SATELLITE",
+                    "CONVERT_REACTOR_TO_COAL", "CONVERT_REACTOR_TO_URANIUM",
+                    "CONVERT_REACTOR_TO_OIL", "ENHANCE_DISTRICT_CAMPUS", "LAUNCH_EARTH_SATELLITE",
                     "LAUNCH_MOON_LANDING", "LAUNCH_MARS_BASE",
                     "LAUNCH_EXOPLANET_EXPEDITION", "ORBITAL_LASER", "TERRESTRIAL_LASER",
                 )

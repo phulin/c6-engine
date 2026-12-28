@@ -321,3 +321,47 @@ fn fixed_spaceport_price_flat_terrain_and_operating_district_gate() {
     w.edit_district(site, |d| d.pillaged = true);
     assert!(economy::can_produce(r, w.state(), city, project).is_err());
 }
+
+#[test]
+fn internal_rockets_pay_building_grants_each_launch_without_occupying_a_slot() {
+    let (r, i) = stock_rules();
+    scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::CityState],
+        |w| {
+            let id = spaceport(w, A, 3);
+            found(w, B, 18);
+            w.set_met(A, C);
+            w.player_mut(C)
+                .unwrap()
+                .set_city_state(Some(c6_rules::CityState::Ayutthaya));
+            w.add_envoys(A, C, 3);
+            let title = c6_rules::GovernorPromotion::CitadelOfGod;
+            let g = title.governor();
+            w.edit_governors(A, |gov, posts| {
+                gov.earned[g as usize] = 1 | title.bit() | title.prerequisites();
+                posts[g as usize] = id;
+                gov.sites.push((g, id, 5));
+            });
+            w.player_mut(A).unwrap().space_mut().space_stage = 4;
+            let rt = SimRuntime::rebuild(w.state());
+            let p = w.state().players().get(A).unwrap();
+            let before = (
+                p.buildings_constructed,
+                p.culture_overflow_precise(),
+                p.faith_precise(),
+            );
+            let live = w.state().cities().get(id).unwrap().buildings.count();
+            for n in 1..=2 {
+                economy::complete_item(r, w, &rt, id, Project(i.terrestrial_laser));
+                let p = w.state().players().get(A).unwrap();
+                assert_eq!(p.buildings_constructed, before.0 + n);
+                assert_eq!(
+                    p.culture_overflow_precise() - before.1,
+                    i64::from(n) * 25 * 25
+                );
+                assert_eq!(p.faith_precise() - before.2, i64::from(n) * 64 * 25);
+                assert_eq!(w.state().cities().get(id).unwrap().buildings.count(), live);
+            }
+        },
+    );
+}

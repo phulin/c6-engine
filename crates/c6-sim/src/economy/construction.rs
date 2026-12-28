@@ -374,7 +374,7 @@ pub(super) fn finish_building_grant(
 
 // BuildQueue::PostCreateBuilding aggregates all active percentages
 // before applying ScaleByPercentage to the speed-adjusted base cost.
-pub(super) fn completion_culture(
+pub(super) fn completion_yields(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city: CityId,
@@ -398,8 +398,25 @@ pub(super) fn completion_culture(
     if !wonder && s.has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya) {
         percent += 10;
     }
+    let cost = s.game_speed().adjust(base);
+    // Citadel of God uses the same pre-placement event as Culture.
+    // Its 25% grant is exactly representable in hundredths.
+    if !wonder {
+        let faith = modifiers::sum_i32(
+            rules,
+            s,
+            TargetKind::City,
+            Channel::FaithOnBuildingPercent,
+            &EvalContext::for_city(owner, city),
+        );
+        if faith > 0 {
+            world
+                .player_mut(owner)
+                .unwrap()
+                .change_faith(i64::from(cost) * i64::from(faith));
+        }
+    }
     if percent > 0 {
-        let cost = s.game_speed().adjust(base);
         crate::progression::instant_culture_q8(
             rules,
             world,
@@ -431,12 +448,16 @@ pub(crate) fn create_building(
         );
     }
     if new {
-        completion_culture(rules, world, city, d.cost, false);
+        completion_yields(rules, world, city, d.cost, false);
     }
     commission(rules, world, city, kind);
     // PostCreateBuilding also fires for grants, including the new Palace
     // when a capital falls. Repairs bypass this signal.
     if new {
+        world
+            .player_mut(owner)
+            .unwrap()
+            .record_building_construction();
         crate::progression::ages::quests::building(rules, world, owner, d);
         crate::progression::ages::settlement::building(rules, world, city, kind);
     }
@@ -544,20 +565,6 @@ pub(super) fn finish_order(
             let first_build = !city.has_building(kind);
             create_building(rules, world, city_id, kind);
             if first_build {
-                let faith = modifiers::sum_i32(
-                    rules,
-                    world.state(),
-                    TargetKind::City,
-                    Channel::FaithOnBuildingPercent,
-                    &EvalContext::for_city(owner, city_id),
-                );
-                if faith > 0 {
-                    let cost = world.state().game_speed().adjust(bdef.cost);
-                    world
-                        .player_mut(owner)
-                        .unwrap()
-                        .change_faith(i64::from(cost) * i64::from(faith));
-                }
                 if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
                     projects::register(rules, world, city_id, kind);
                 }
@@ -597,6 +604,10 @@ pub(super) fn finish_order(
                 return None;
             }
             super::wonder_construction::finish(rules, world, runtime, city_id, kind, plot, turn);
+            world
+                .player_mut(owner)
+                .unwrap()
+                .record_building_construction();
             let def = rules.wonder(kind);
             if gossip::current(
                 rules,

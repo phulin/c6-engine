@@ -12,6 +12,7 @@ fn gotm_227_launch_history_and_expedition_distance() {
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
+    crate::traits::initialize(r, &mut w, A, r.leader(Some(Leader::Ambiorix)).unwrap());
     let capital = crate::lifecycle::apply_found_city(
         r,
         i,
@@ -56,6 +57,8 @@ fn gotm_227_launch_history_and_expedition_distance() {
         }
     }
     assert_eq!(survey_score, 2);
+    let baseline = w.state().players().get(A).unwrap().buildings_constructed;
+    assert_eq!(baseline, 1); // Palace
     let rt = SimRuntime::rebuild(w.state());
     let counts = &pair["project_counts"];
     for (turn, key, kind, award) in [
@@ -151,4 +154,107 @@ fn gotm_227_launch_history_and_expedition_distance() {
     );
     assert_eq!((distance, speed), (50, 18));
     assert_eq!(w.state().pending_victory().unwrap().turn, 221);
+    let rockets = p.buildings_constructed - baseline;
+    assert_eq!(rockets, 21);
+    assert_eq!(
+        w.state().cities().get(capital).unwrap().buildings.count(),
+        1
+    );
+    conversions(&pair, &mut w, rockets);
+}
+
+// The project counts, city histories and locations identify both hosts
+// and final fuels. The dates and relative order between hosts are inputs.
+fn conversions(pair: &Value, w: &mut WorldMut<'_>, rockets: u32) {
+    let (r, i) = stock_rules();
+    let zone = r
+        .leader(Some(Leader::Ambiorix))
+        .unwrap()
+        .district(i.industrial_zone);
+    let initial = w.state().players().get(A).unwrap().buildings_constructed;
+    for (n, site, source, next) in [
+        (3, 3093, i.coal_plant, Some(i.nuclear_plant)),
+        (8, 2841, i.oil_plant, None),
+    ] {
+        let row = &pair["cities"][n];
+        let id = crate::lifecycle::apply_found_city(
+            r,
+            i,
+            w,
+            A,
+            UnitId::NONE,
+            PlotId::new(num(&row["plot"])),
+            String::new(),
+        );
+        districts::complete(w, id, row, zone, site);
+        for b in [i.workshop, i.factory, source] {
+            w.add_city_building(id, b);
+        }
+        let rt = SimRuntime::rebuild(w.state());
+        for target in next.into_iter().chain([i.coal_plant]) {
+            let def = r.projects.iter().find(|p| {
+                matches!(p.plant, Some(c6_rules::PlantProject::Convert { create, .. }) if create == target)
+            }).unwrap();
+            w.player_mut(A)
+                .unwrap()
+                .insert_tech(def.prereq_tech.unwrap());
+            let item = Project(def.kind);
+            economy::can_produce(r, w.state(), id, item).unwrap();
+            economy::complete_item(r, w, &rt, id, item);
+            let c = w.state().cities().get(id).unwrap();
+            assert_eq!(c.building_plot(target), Some(PlotId::new(site)));
+            assert_eq!(c.buildings.count(), 3);
+        }
+        assert_eq!(row["live_buildings"]["BUILDING_COAL_POWER_PLANT"], site);
+        assert_eq!(
+            w.state()
+                .cities()
+                .get(id)
+                .unwrap()
+                .building_plot(i.coal_plant),
+            Some(PlotId::new(site))
+        );
+    }
+    let p = w.state().players().get(A).unwrap();
+    let conversions = p.buildings_constructed - initial;
+    assert_eq!(conversions, 3);
+    for def in r
+        .projects
+        .iter()
+        .filter(|d| matches!(d.plant, Some(c6_rules::PlantProject::Convert { .. })))
+    {
+        assert_eq!(
+            pair["project_counts"][def.key.to_ascii_uppercase()],
+            p.project_completions(def.kind)
+        );
+    }
+    // Count only still-located original constructions. Their final
+    // replacement plants are included, so each conversion contributes
+    // one more event for the displaced building.
+    let mut located = 0;
+    let mut wonders = 0;
+    for c in pair["cities"].as_array().unwrap() {
+        let live = c["live_buildings"].as_object().unwrap();
+        assert!(live.keys().all(|k| !k.ends_with("_ROCKET")));
+        located += live.len() as u32;
+        wonders += c["wonders"].as_array().unwrap().len() as u32;
+    }
+    let total = pair["graphs"]["TOTALBUILDINGSBUILT"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row[1].as_f64().unwrap() as u32)
+        .sum::<u32>();
+    let ordinary = pair["turns"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|t| t["stats"]["BuildingsConstructed"].as_u64())
+        .sum::<u64>();
+    assert_eq!(ordinary, 199);
+    assert_eq!(pair["turns"][191]["stats"]["BuildingsConstructed"], 1);
+    assert_eq!(pair["turns"][217]["stats"]["BuildingsConstructed"], 14);
+    assert_eq!(ordinary as u32, located + conversions + rockets);
+    assert_eq!((located, wonders, total), (175, 10, 209));
+    assert_eq!(located + wonders + conversions + rockets, total);
 }

@@ -388,6 +388,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         coal::dispatch(&pair, &mut w, t);
     }
 
+    coal::labs(&pair, &mut w);
     // One possible path to both Field Cannons. Upgrades contribute to the
     // ranged peak but neither one increments the construction counter.
     let ballistics = r.techs.iter().find(|d| d.key == "ballistics").unwrap().kind;

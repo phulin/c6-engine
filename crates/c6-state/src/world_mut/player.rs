@@ -142,6 +142,10 @@ impl Player {
 }
 
 impl PlayerEdit<'_> {
+    pub fn record_building_construction(&mut self) {
+        self.player.buildings_constructed = self.player.buildings_constructed.wrapping_add(1);
+    }
+
     pub fn record_project(&mut self, kind: c6_core::ProjectKind) {
         let i = kind.index();
         let counts = &mut self.player.project_counts;
