@@ -225,8 +225,16 @@ pub(super) fn transfer(
     // Transfer restores the internal district under each actual wonder.
     // SetPillaged(false) clears fallout even for a pillaged building.
     for plot in c.territory.clone() {
-        if w.state().board().wonder(plot).is_some() && w.state().fallout(plot) > 0 {
+        let Some(kind) = w.state().board().wonder(plot) else {
+            continue;
+        };
+        if w.state().fallout(plot) > 0 {
             w.set_fallout(plot, 0);
+        }
+        // Both map effects attach on construction before transfer replays
+        // pillage. Neither rolls back the changes on removal.
+        if rules.wonder(kind).bridge {
+            crate::economy::wonders::bridge_approaches(rules, w, plot);
         }
     }
     let c = w.state().cities().get(city).unwrap();

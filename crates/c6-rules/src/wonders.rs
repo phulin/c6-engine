@@ -192,16 +192,10 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
                 effect(Unit, MovementAllowance, naval_combat(), Add(1)),
-                effect(
-                    Unit,
-                    EmbarkedMovement,
-                    AbilityTags(
-                        Tags::LAND_TRAINING
-                            .or(Tags::LAND_CIVILIAN)
-                            .or(Tags::RELIGIOUS),
-                    ),
-                    Add(1),
-                ),
+                // GREATLIGHTHOUSE_ADD_EMBARKED_ABILITY_TEXT_ONLY has no
+                // ability modifiers. The separate owner effect increases
+                // GetBaseMoves for every unit using embarked movement.
+                player(EmbarkedMovement, 1),
                 gp(G::Admiral, 1),
             ],
             "colossus" => vec![route(), gp(G::Admiral, 1)],

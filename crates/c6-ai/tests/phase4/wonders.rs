@@ -884,8 +884,8 @@ fn great_lighthouse_helps_naval_and_embarked_units_but_not_admirals() {
         MovementPoints::from_whole(r.unit(i.galley).base_movement as u32 + 1)
     );
     assert_eq!(movement(worker), MovementPoints::from_whole(3));
-    for (id, allowance) in embarked.into_iter().zip([2, 2, 3, 2, 3]) {
-        assert_eq!(movement(id), MovementPoints::from_whole(allowance));
+    for id in embarked {
+        assert_eq!(movement(id), MovementPoints::from_whole(3));
     }
     assert_eq!(
         movement(admiral),

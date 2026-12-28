@@ -1,4 +1,4 @@
-//! Construction-only grants. Capturing an existing wonder never repeats them.
+//! Construction rewards and effects that reattach on acquisition or repair.
 use crate::progression;
 use c6_core::{CityId, EntityId, PlayerId, PlotId, WonderKind};
 use c6_rules::{CompiledRules, WonderReward::*};
@@ -191,7 +191,7 @@ fn grant_research(
 
 // Roads include the bridge itself and passable approaches of any owner.
 // Only cliffs facing the bridge on an axis with two land ends disappear.
-fn bridge_approaches(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
+pub(crate) fn bridge_approaches(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
     use c6_core::{Direction, RouteTier};
     let ring = w.state().board().geometry().neighbors_raw(plot);
     for p in ring
@@ -200,7 +200,9 @@ fn bridge_approaches(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
         .chain([plot])
     {
         let b = w.state().board();
-        if (b.is_passable_land(p) || crate::movement::infrastructure::dual_domain(r, w.state(), p))
+        if (p == plot
+            || b.is_passable_land(p)
+            || crate::movement::infrastructure::dual_domain(r, w.state(), p))
             && b.route_tier(p) < RouteTier::Modern
         {
             w.set_route(p, RouteTier::Modern);
@@ -305,6 +307,9 @@ pub(crate) fn set_damage(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId, 
     w.set_wonder_pillaged_with_rules(r, plot, damaged);
     change_existing(r, w, owner, kind, !damaged);
     if !damaged {
+        if r.wonder(kind).bridge {
+            bridge_approaches(r, w, plot);
+        }
         progression::choices::wonder_acquired(r, w, city, kind);
     }
     if let Some(layout) = layout {
