@@ -37,14 +37,7 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
             15,
             Yields::whole(3, 1, 0, 0, 1, 0),
         ),
-        (
-            "Galápagos Islands",
-            true,
-            false,
-            0,
-            0,
-            Yields::whole(0, 0, 0, 2, 0, 0),
-        ),
+        ("Galápagos Islands", true, false, 0, 0, Yields::ZERO),
         (
             "Pantanal",
             false,
@@ -69,14 +62,7 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
             0,
             Yields::whole(2, 0, 3, 0, 3, 0),
         ),
-        (
-            "Mount Everest",
-            false,
-            false,
-            0,
-            0,
-            Yields::whole(0, 0, 0, 0, 0, 1),
-        ),
+        ("Mount Everest", false, false, 0, 0, Yields::ZERO),
     ] {
         let (sim, u) = scenario(&[PlayerKind::Major; 2], |w| {
             found(w, A, 2);
@@ -109,6 +95,16 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
                 yields,
                 "{name}"
             );
+            if !passable {
+                // The two impassable halves cannot yield to one another.
+                // The unblocked neighbor still gets the adjacency.
+                let adjacent = r.natural_wonders[kind(name).index()].adjacent;
+                let base = s.board().terrain(plot(from)).base_yields();
+                assert_eq!(
+                    economy::plot_yields(r, s, plot(from), Some(A)),
+                    base + adjacent
+                );
+            }
             assert_eq!(parks::appeal(r, s, plot(to)), 5);
         }
         let view = PlayerView::from_simulator(&sim, A).unwrap();

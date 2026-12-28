@@ -276,7 +276,7 @@ fn gotm_226_growth() {
     }
 }
 
-fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId) {
+pub(super) fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId) {
     let (r, i) = stock_rules();
     let item = ProductionItem::Unit(i.settler);
     economy::can_produce(r, w.state(), city, item).unwrap();

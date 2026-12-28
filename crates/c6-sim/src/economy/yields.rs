@@ -65,7 +65,9 @@ fn tile<const NATURAL: bool>(
     let owner = b.owner(plot).or(observer);
     // Rules::Yields checks the wonder marker before terrain, resources
     // or specialists, including an unfinished site or damaged building.
-    if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() {
+    // Impassable terrain and features also return zero before adjacency.
+    // This applies even to unowned plots scored for border expansion.
+    if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() || b.is_impassable(plot) {
         return Yields::ZERO;
     }
     if let Some(specialists) = super::citizens::specialists(rules, state, plot) {
