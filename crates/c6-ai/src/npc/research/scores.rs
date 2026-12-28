@@ -140,6 +140,21 @@ impl<'a> Scores<'a> {
                 if d.unlocks_formation.is_some() {
                     base += 100 * ONE
                 }
+                // GrantCombatAdjacency values the cached all-domain force
+                // over the remaining horizon. Modifier analysts return whole points.
+                if d.unlocks_flanking {
+                    base += self.stream(v.player().military_strength_without_gold * ONE, turns)
+                        / ONE
+                        * ONE;
+                }
+                if d.envoy_grant != 0 {
+                    let government = r.government(v.player().government);
+                    let threshold = v
+                        .game_speed()
+                        .adjust(i32::from(government.influence_threshold));
+                    let tokens = threshold * i32::from(d.envoy_grant) * (ONE / 2);
+                    base += value::fixed(tokens, self.discount, turns) / ONE * ONE;
+                }
                 // The policy contribution has a floor even for an empty list.
                 base + previews.policies(v, c)
             }

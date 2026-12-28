@@ -8,26 +8,30 @@ use c6_core::BitMask64;
 pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     let s = w.state();
     let p = s.players().get(actor).unwrap();
-    let strength = p
-        .units
-        .iter()
-        .filter_map(|&id| s.units().get(id))
-        .filter(|u| r.unit(u.kind).domain == Domain::Land)
-        .map(|u| {
-            let power = weapon_strength(r, s, u, AttackMode::Melee).max(weapon_strength(
-                r,
-                s,
-                u,
-                AttackMode::Ranged,
-            ));
-            power * i32::from(u.hp) * 256 / i32::from(Unit::MAX_HP)
-        })
-        .sum::<i32>()
-        >> 8;
-    if p.land_military_strength != strength {
-        w.player_mut(actor)
-            .unwrap()
-            .set_land_military_strength(strength);
+    let mut land = 0;
+    let mut total = 0;
+    for unit in p.units.iter().filter_map(|&id| s.units().get(id)) {
+        let power = weapon_strength(r, s, unit, AttackMode::Melee).max(weapon_strength(
+            r,
+            s,
+            unit,
+            AttackMode::Ranged,
+        ));
+        let weighted = power * i32::from(unit.hp) * 256 / i32::from(Unit::MAX_HP);
+        total += weighted;
+        if r.unit(unit.kind).domain == Domain::Land {
+            land += weighted;
+        }
+    }
+    // Stats adds treasury/12 before truncating total power, then subtracts
+    // the separately truncated treasury share for GetMilitaryStrength(false).
+    let gold = (p.gold_precise() / c6_state::income::TICK / 12) as i32;
+    let net = ((total + gold) >> 8) - (gold >> 8);
+    let land = land >> 8;
+    if p.land_military_strength != land || p.military_strength_without_gold != net {
+        let mut player = w.player_mut(actor).unwrap();
+        player.set_land_military_strength(land);
+        player.set_military_strength_without_gold(net);
     }
 }
 

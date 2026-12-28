@@ -217,9 +217,24 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     let mut w = s.world_mut(&mut log);
     assert_eq!(w.state().units().get(archer).unwrap().hp, 51);
     assert_eq!(w.state().units().get(other).unwrap().hp, 66);
+    // 37.92 Archer strength plus a Warrior and Galley. The fractional
+    // treasury share survives until the combined score is truncated.
+    for (gold, expected) in [(1200, 87), (1800, 88)] {
+        w.player_mut(ROME).unwrap().set_gold(gold);
+        crate::combat::history::snapshot(r, &mut w, ROME);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(ROME)
+                .unwrap()
+                .military_strength_without_gold,
+            expected
+        );
+    }
     w.remove_unit(archer);
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(p.land_military_strength, 20 + 37);
+    assert_eq!(p.military_strength_without_gold, 88);
     assert_eq!(p.highest_melee_strength, 32);
 }
 

@@ -685,6 +685,7 @@ player_fields! {
         set_gp_fractions: gp_fractions: crate::great_people::Fractions,
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         set_land_military_strength: land_military_strength: i32,
+        set_military_strength_without_gold: military_strength_without_gold: i32,
         set_highest_melee_strength: highest_melee_strength: i16,
         set_highest_ranged_strength: highest_ranged_strength: i16,
         set_founding_grants: founding_grants: c6_rules::FoundingGrants,

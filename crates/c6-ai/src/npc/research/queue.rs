@@ -395,6 +395,36 @@ mod tests {
     }
 
     #[test]
+    fn ayutthaya_military_tradition_uses_strength_at_activation() {
+        let (_, ids) = stock_rules();
+        let (sim, me) = minor();
+        // XP2 turn 15, two full-strength Warriors. The civic analyst's
+        // solo score is stored before prerequisite values are added.
+        for (strength, expected) in [(0, 13895), (40, 84039)] {
+            let mut state = sim.snapshot();
+            let mut log = DeltaLog::new();
+            state
+                .world_mut(&mut log)
+                .player_mut(me)
+                .unwrap()
+                .set_military_strength_without_gold(strength);
+            let sim = Simulator::from_snapshot(state);
+            let v = PlayerView::from_simulator(&sim, me).unwrap();
+            let (research, cities) = Research::forecasts(&v);
+            let scores = Scores::new(&v, &[], research, &cities, BitMask128::EMPTY, 0);
+            assert_eq!(
+                scores.solo(
+                    &v,
+                    Goal::Civic(ids.c_military_tradition),
+                    59,
+                    &Previews::default()
+                ),
+                expected
+            );
+        }
+    }
+
+    #[test]
     fn military_score_preserves_prior_proposal_and_per_city_turns() {
         use crate::npc::production::Military;
         let (r, ids) = stock_rules();
