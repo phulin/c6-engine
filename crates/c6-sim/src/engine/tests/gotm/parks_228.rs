@@ -21,6 +21,7 @@ fn final_map(d: &Value) -> GameState {
     assert_eq!(d["seat"]["leader"], "LEADER_T_ROOSEVELT");
     assert_eq!(d["end"]["turn"], 203);
     let mut state = load_map(d, "end", Leader::BullMoose);
+    continents_228(&mut state);
     let actor = PlayerId::new(0);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);

@@ -1,6 +1,8 @@
 use super::*;
 #[path = "government_228/rates.rs"]
 mod rates;
+#[path = "government_228/sources.rs"]
+mod sources;
 use crate::{
     diplomacy, economy,
     modifiers::{self, EvalContext},
@@ -559,7 +561,7 @@ fn gotm_228_studio_power_and_festivals() {
             });
             assert_eq!(
                 economy::power::fully_powered(r, w.state(), w.state().cities().get(id).unwrap()),
-                c["plot"] == 3586
+                matches!(num(&c["plot"]), 3329 | 3662 | 3586)
             );
         }
         let mut count = 0;

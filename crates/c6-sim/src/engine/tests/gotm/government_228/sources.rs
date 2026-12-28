@@ -1,0 +1,267 @@
+use super::*;
+use c6_core::{BeliefId, ReligionId};
+
+pub(super) fn followers(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    use c6_rules::ReligionKind::*;
+    let (r, _) = stock_rules();
+    let belief = |name: &str| r.beliefs.iter().find(|v| v.key == name).unwrap().id;
+    // The T33, 34, 45 and 79 founding moments identify the founders.
+    // Only the local majority's two saved beliefs are needed here.
+    let religions = [
+        (2, Confucianism),
+        (3, Protestantism),
+        (4, Orthodoxy),
+        (5, Judaism),
+    ]
+    .map(|(seat, kind)| {
+        w.register_religion_with_identity(
+            c6_state::Religion {
+                id: ReligionId::NONE,
+                founder: PlayerId::new(seat),
+                holy_city: c6_core::CityId::NONE,
+                founder_belief: BeliefId::NONE,
+                follower_belief: if kind == Confucianism {
+                    belief("feed_the_world")
+                } else {
+                    BeliefId::NONE
+                },
+                worship: (kind == Confucianism).then(|| belief("synagogue")),
+                enhancer: None,
+            },
+            kind.identity(None).unwrap(),
+        )
+    });
+    for row in d["cities"].as_array().unwrap() {
+        let city = w
+            .state()
+            .city_at_plot(PlotId::new(num(&row["plot"])))
+            .unwrap()
+            .0;
+        let rows = row["pressure"].as_array().unwrap();
+        let religion = |v: &Value| {
+            v[0].as_u64()
+                .map_or(ReligionId::NONE, |n| religions[n as usize])
+        };
+        w.edit_city(city, |c| {
+            c.faiths.clear();
+            for e in rows {
+                c.add_pressure_q8(religion(e), num(&e[2]) as i32);
+            }
+            assert_eq!(c.majority_religion(), Some(religions[0]));
+            for e in rows {
+                assert_eq!(u32::from(c.followers(religion(e))), num(&e[1]));
+            }
+        });
+    }
+}
+
+pub(super) fn production(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let city = |q| w.state().city_at_plot(PlotId::new(q)).unwrap().0;
+    let suguba = r.districts.iter().find(|v| v.key == "suguba").unwrap().kind;
+    let targets = [
+        (city(2395), ids.commercial_hub, 2397),
+        (city(1247), ids.commercial_hub, 1078),
+        (city(1736), ids.commercial_hub, 1737),
+        (city(2220), suguba, 2137),
+        (city(2395), ids.encampment, 2480),
+        (city(2395), ids.industrial_zone, 2312),
+        (city(2220), ids.industrial_zone, 2305),
+    ];
+    let aerodrome = city(2916);
+    for (id, kind, plot) in targets {
+        let center = w.state().cities().get(id).unwrap().districts[0];
+        let mut district = *w.state().districts().get(center).unwrap();
+        district.kind = kind;
+        district.plot = PlotId::new(plot);
+        w.insert_district(district);
+    }
+    w.player_mut(PlayerId::new(6))
+        .unwrap()
+        .active_policies_mut()
+        .push(
+            r.policies
+                .iter()
+                .find(|p| p.key == "wisselbanken")
+                .unwrap()
+                .kind,
+        );
+    // Supply two Coal for eight Power and one Oil for the queued Biplane.
+    w.player_mut(actor).unwrap().strategic_stock_mut()[ids.coal.index()] = 2;
+    w.player_mut(actor).unwrap().strategic_stock_mut()[ids.oil.index()] = 1;
+    let deliveries = economy::power::dispatch(r, w, actor, None);
+    assert_eq!(deliveries.len(), 3);
+    for row in d["cities"].as_array().unwrap() {
+        let c = w
+            .state()
+            .city_at_plot(PlotId::new(num(&row["plot"])))
+            .unwrap()
+            .1;
+        assert_eq!(
+            u64::from(c.power_supplied),
+            row["power"]["delivered"].as_u64().unwrap_or(0)
+        );
+    }
+    // Dispatch recalculates luxury allocation. Retain the common Ecstatic
+    // control because this reconstruction omits imports and other amenities.
+    for id in w.state().players().get(actor).unwrap().cities.clone() {
+        w.edit_city(id, |c| c.luxury_amenities = 12);
+    }
+    let plane = r.units.iter().find(|u| u.key == "biplane").unwrap().kind;
+    order(w, aerodrome, ProductionItem::Unit(plane));
+}
+
+pub(super) fn points(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    use crate::progression::great_people as gp;
+    use c6_rules::GreatPersonClass::*;
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    // DoTurnActivate awards points before city production. Withhold the
+    // Bank and Stock Exchange for the two T203 building count increases.
+    let stock = r
+        .buildings
+        .iter()
+        .find(|v| v.key == "stock_exchange")
+        .unwrap()
+        .kind;
+    let completed = [(2905, ids.bank), (3329, stock)].map(|(q, k)| {
+        let e = d["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["plot"] == q)
+            .unwrap();
+        assert_eq!(
+            num(&e["BuildingsConstructed"]["203"]),
+            1 + num(&e["BuildingsConstructed"]["202"])
+        );
+        (w.state().city_at_plot(PlotId::new(q)).unwrap().0, k)
+    });
+    for (c, b) in completed {
+        w.remove_city_building(c, b);
+    }
+    gp::initialize(r, w);
+    w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    gp::settle_great_people(r, ids, w, actor);
+    let p = w.state().players().get(actor).unwrap();
+    for class in [
+        General, Admiral, Engineer, Merchant, Prophet, Scientist, Writer, Artist, Musician,
+    ] {
+        let name = format!("{class:?}").to_ascii_lowercase();
+        assert_eq!(
+            p.gp_earned[class as usize] * 256 / 100,
+            d["earned_q8"][name]
+        );
+    }
+    assert_eq!(
+        gp::unused_faith_q8(r, w.state(), p),
+        d["earned_q8"]["prophet"]
+    );
+    for (c, b) in completed {
+        economy::create_building(r, w, c, b);
+    }
+}
+
+pub(super) fn trade(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    use c6_rules::{Age, Dedication, great_people::actions::Legacy};
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    for q in d["rail"].as_array().unwrap() {
+        w.set_route(PlotId::new(num(q)), c6_core::RouteTier::Railroad);
+    }
+    for q in d["posts"].as_array().unwrap() {
+        let city = w.state().city_at_plot(PlotId::new(num(q))).unwrap().0;
+        w.edit_city(city, |c| {
+            c.trading_posts.insert(actor.index());
+        });
+    }
+    for q in [2741, 3750] {
+        let city = w.state().city_at_plot(PlotId::new(q)).unwrap().0;
+        w.edit_city(city, |c| c.incoming_trade_bonuses = 1);
+    }
+    for (seat, techs) in d["trade_techs"].as_object().unwrap() {
+        let mut p = w.player_mut(PlayerId::new(seat.parse().unwrap())).unwrap();
+        for key in techs.as_array().unwrap() {
+            p.insert_tech(r.techs.iter().find(|v| key == &v.key).unwrap().kind);
+        }
+    }
+    for (center, deposits) in d["trade_resources"].as_object().unwrap() {
+        let (city, _) = w
+            .state()
+            .city_at_plot(PlotId::new(center.parse().unwrap()))
+            .unwrap();
+        for q in deposits.as_array().unwrap() {
+            let plot = PlotId::new(num(q));
+            let key =
+                d["end"]["plots"][plot.index()]["r"].as_str().unwrap()[9..].to_ascii_lowercase();
+            let Some(res) = r.resources.iter().find(|v| v.key == key) else {
+                continue;
+            };
+            if !matches!(
+                res.class,
+                c6_rules::ResourceClass::Luxury | c6_rules::ResourceClass::Strategic
+            ) {
+                continue;
+            }
+            w.transfer_territory(city, plot);
+            w.set_resource(plot, res.kind);
+        }
+    }
+    for (j, value) in d["major_culture"][0]["dominant"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        if value == 1 {
+            w.player_mut(actor)
+                .unwrap()
+                .tourism_mut()
+                .dominant_over
+                .insert(j);
+        }
+    }
+    w.retire_person(actor, Legacy::StrategicTradeGold);
+    let from = w.state().city_at_plot(PlotId::new(2912)).unwrap().0;
+    let to = w.state().city_at_plot(PlotId::new(2395)).unwrap().0;
+    // Counterfactual only. Survey the recorded itinerary before granting
+    // the active dedication, then lose sight of the partner city.
+    let path = w.state().trade_itinerary(from, to).unwrap().to_vec();
+    for plot in path {
+        let memory = crate::visibility::snapshot_plot_for_player(r, w.state(), actor, plot);
+        w.update_player_sight(actor, |p, _, _| {
+            p.visible.insert(plot.index());
+            p.discovered.insert(plot.index());
+            p.remembered[plot.index()] = memory;
+        });
+    }
+    let market = economy::trade::ForeignMarket::observe(r, w.state(), from, to).unwrap();
+    let ordinary = market.offer(r, w.state(), actor, &[]).unwrap();
+    w.update_player_sight(actor, |p, _, _| {
+        p.visible.remove(2395);
+    });
+    w.edit_age(actor, |a| {
+        a.age = Age::Golden;
+        a.dedications.insert(Dedication::ReformTheCoinage as usize);
+    });
+    let golden = economy::trade::route_yields(r, w.state(), from, to);
+    let remembered = market
+        .offer_with_history(
+            r,
+            w.state(),
+            actor,
+            &[PlotId::new(2395)],
+            ordinary.corridor.as_ref(),
+        )
+        .unwrap();
+    assert_eq!(remembered.dispatched, golden);
+    assert_eq!(
+        remembered.forecast_q8.gold - ordinary.forecast_q8.gold,
+        5 * 3 * 256
+    );
+    assert_eq!(
+        remembered.dispatched_gold_q8 - ordinary.dispatched_gold_q8,
+        5 * 3 * 256
+    );
+}

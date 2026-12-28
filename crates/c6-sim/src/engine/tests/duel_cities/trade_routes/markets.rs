@@ -203,3 +203,54 @@ fn center_resurvey_retires_old_terms_and_post_without_peeking_through_fog() {
         );
     }
 }
+
+#[test]
+fn reform_the_coinage_uses_last_survey_for_districts_and_current_age_for_gold() {
+    use c6_rules::{Age, Dedication};
+    let (r, ids) = stock_rules();
+    let (mut s, origin, port, _, _) = crossing();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    unlock(&mut w);
+    let market = observe(&mut w, origin, port);
+    let ordinary = market.offer(r, w.state(), ROME, &[]).unwrap();
+    // Complete a second specialty out of sight. A pillaged specialty still
+    // qualifies. An unfinished district never enters either count.
+    let center = w.state().cities().get(port).unwrap().districts[0];
+    let mut district = *w.state().districts().get(center).unwrap();
+    district.plot = row(9);
+    district.kind = ids.campus;
+    district.pillaged = true;
+    w.insert_district(district);
+    district.plot = row(11);
+    district.kind = ids.encampment;
+    district.pillaged = false;
+    district.completed = false;
+    w.insert_district(district);
+    w.edit_age(ROME, |a| {
+        a.age = Age::Golden;
+        a.dedications.insert(Dedication::ReformTheCoinage as usize);
+    });
+    let fog = market.offer(r, w.state(), ROME, &[]).unwrap();
+    assert_eq!(fog.forecast_q8.gold - ordinary.forecast_q8.gold, 3 * 256);
+    assert_eq!(
+        fog.dispatched_gold_q8 - ordinary.dispatched_gold_q8,
+        3 * 256
+    );
+    assert_eq!(fog.dispatched.science, ordinary.dispatched.science);
+    let refreshed = observe(&mut w, origin, port);
+    let live = refreshed.offer(r, w.state(), ROME, &[]).unwrap();
+    assert_eq!(live.dispatched_gold_q8 - fog.dispatched_gold_q8, 3 * 256);
+    assert_eq!(
+        live.dispatched,
+        trade::route_yields(r, w.state(), origin, port)
+    );
+    w.edit_age(ROME, |a| a.age = Age::Normal);
+    let normal = refreshed.offer(r, w.state(), ROME, &[]).unwrap();
+    assert_eq!(normal.forecast_q8.gold, ordinary.forecast_q8.gold);
+    assert_eq!(normal.dispatched_gold_q8, ordinary.dispatched_gold_q8);
+    assert_eq!(
+        normal.dispatched,
+        trade::route_yields(r, w.state(), origin, port)
+    );
+}

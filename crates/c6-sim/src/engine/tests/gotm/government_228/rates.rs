@@ -4,6 +4,16 @@ use super::*;
 pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
+    for key in d["techs"].as_array().unwrap() {
+        w.player_mut(actor)
+            .unwrap()
+            .insert_tech(r.techs.iter().find(|v| key == &v.key).unwrap().kind);
+    }
+    for key in d["civics"].as_array().unwrap() {
+        w.player_mut(actor)
+            .unwrap()
+            .insert_civic(r.civics.iter().find(|v| key == &v.key).unwrap().kind);
+    }
     for (index, row) in d["envoys"].as_array().unwrap().iter().enumerate() {
         let minor = PlayerId::new(8 + index as u32);
         for (major, n) in row.as_array().unwrap().iter().enumerate() {
@@ -61,7 +71,7 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
             if let Some(res) = r.resources.iter().find(|v| v.key == key) {
                 w.set_resource(PlotId::new(i as _), res.kind);
                 if let Some(t) = res.reveal_tech {
-                    w.player_mut(actor).unwrap().insert_tech(t);
+                    assert!(w.state().players().get(actor).unwrap().has_tech(t));
                 }
             }
         }
@@ -122,6 +132,11 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
         i32::from(r.governments[ids.digital_democracy.index()].influence) + bonus,
         d["base_influence"]
     );
+    sources::followers(d, w);
+    sources::points(d, w);
+    sources::production(d, w);
+    sources::trade(d, w);
+    let mut faith = 0;
     let mut science = 0;
     let mut city_ticks = 0;
     let mut whole = 0;
@@ -135,14 +150,22 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
             .unwrap();
         assert_eq!(output.income.science / 256, e["Science"]["203"], "{q}");
         assert_eq!(output.income.culture / 256, e["Culture"]["203"], "{q}");
-        if !matches!(q, 2578 | 3750 | 4090) {
-            assert_eq!(output.income.faith / 256, e["Faith"]["203"], "{q}");
-        }
+        assert_eq!(output.income.faith / 256, e["Faith"]["203"], "{q}");
+        assert_eq!(output.food_q8 / 256, e["Food"]["203"], "{q}");
+        assert_eq!(output.production_q8 / 256, e["Production"]["203"], "{q}");
+        assert_eq!(output.income.gold / 256, e["Gold"]["203"], "{q}");
+        faith += output.income.faith;
         science += output.income.science;
         city_ticks += output.income.culture;
         whole += output.income.culture / 256;
     })
     .total;
+    assert_eq!(faith, 112816);
+    assert_eq!(total.faith, faith + 9 * 256);
+    assert_eq!(
+        total.faith / 256,
+        d["turns"].as_array().unwrap().last().unwrap()["stats"]["Faith"]
+    );
     assert_eq!(science, 137960);
     assert_eq!(total.science, science + science * 20 / 100);
     assert_eq!(

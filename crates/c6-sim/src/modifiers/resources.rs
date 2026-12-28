@@ -34,13 +34,6 @@ impl LocalResources {
         counts
     }
 
-    /// Only these two classes contribute to a foreign endpoint quote.
-    pub(crate) fn foreign(mut self) -> Self {
-        self.0[ResourceClass::Artifact as usize] = 0;
-        self.0[ResourceClass::Bonus as usize] = 0;
-        self
-    }
-
     pub(super) fn get(self, class: ResourceClass) -> u8 {
         self.0[class as usize]
     }
@@ -102,4 +95,37 @@ pub(super) fn industry(
                     .and_then(|k| mode.effects[k.index()])
                     .is_some_and(|effect| required.is_none_or(|e| e == effect))
         })
+}
+
+/// Inputs for repricing the sender's own trade modifiers after a survey.
+/// Never look up the destination's current districts or deposits in fog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct TradeDestination {
+    pub(super) resources: LocalResources,
+    pub(super) specialties: u8,
+}
+
+impl TradeDestination {
+    pub(crate) fn observe(rules: &CompiledRules, state: &GameState, city: &City) -> Self {
+        let mut resources = LocalResources::count(rules, state, city);
+        resources.0[ResourceClass::Artifact as usize] = 0;
+        resources.0[ResourceClass::Bonus as usize] = 0;
+        Self {
+            resources,
+            specialties: specialties(rules, state, city, true),
+        }
+    }
+}
+
+pub(super) fn specialties(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    trade: bool,
+) -> u8 {
+    city.districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .filter(|d| d.completed && (trade || !d.pillaged) && rules.district(d.kind).specialty)
+        .count() as u8
 }

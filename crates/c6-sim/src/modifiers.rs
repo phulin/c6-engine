@@ -11,7 +11,8 @@ use c6_rules::{
 };
 use c6_state::{GameState, PlayerKind};
 pub(crate) use plots::PlotSources;
-pub(crate) use resources::{LocalResources, improved_types};
+use resources::LocalResources;
+pub(crate) use resources::{TradeDestination, improved_types};
 
 #[derive(Clone, Copy, Debug)]
 pub struct EvalContext {
@@ -571,11 +572,12 @@ impl<'a> YieldBatch<'a> {
         target: TargetKind,
         channel: Channel,
         ctx: &EvalContext,
-        mut observed: Option<LocalResources>,
+        observed: Option<TradeDestination>,
     ) -> Yields {
         let rules = self.rules;
         let state = self.state;
         let mut total = Yields::ZERO;
+        let mut deposits = observed.map(|d| d.resources);
         for m in matching_modifiers(rules, state, target, channel, ctx) {
             match m.def.op {
                 ModifierOp::AddYields(y) => total += y,
@@ -614,23 +616,19 @@ impl<'a> YieldBatch<'a> {
                 }
                 ModifierOp::PerOriginSpecialtyDistrict(y) | ModifierOp::PerSpecialtyDistrict(y) => {
                     let trade = channel == Channel::TradeSent;
-                    let city = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_)) {
-                        ctx.plot
-                            .and_then(|plot| state.city_at_plot(plot))
-                            .map(|(_, city)| city)
+                    let count = if trade && matches!(m.def.op, ModifierOp::PerSpecialtyDistrict(_))
+                    {
+                        observed.map(|d| d.specialties).or_else(|| {
+                            let (_, city) = state.city_at_plot(ctx.plot?)?;
+                            Some(resources::specialties(rules, state, city, true))
+                        })
                     } else {
-                        ctx.city.and_then(|id| state.cities().get(id))
+                        ctx.city
+                            .and_then(|id| state.cities().get(id))
+                            .map(|city| resources::specialties(rules, state, city, trade))
                     };
-                    if let Some(city) = city {
-                        for &id in &city.districts {
-                            if let Some(d) = state.districts().get(id)
-                                && d.completed
-                                && (trade || !d.pillaged)
-                                && rules.district(d.kind).specialty
-                            {
-                                total += y;
-                            }
-                        }
+                    for _ in 0..count.unwrap_or_default() {
+                        total += y;
                     }
                 }
                 ModifierOp::PerReligion(metric, y) => {
@@ -657,12 +655,12 @@ impl<'a> YieldBatch<'a> {
                     }
                 }
                 ModifierOp::PerDestinationResource(class, y) if channel == Channel::TradeSent => {
-                    if observed.is_none()
+                    if deposits.is_none()
                         && let Some((_, city)) = ctx.plot.and_then(|p| state.city_at_plot(p))
                     {
-                        observed = Some(LocalResources::count(rules, state, city));
+                        deposits = Some(LocalResources::count(rules, state, city));
                     }
-                    if let Some(counts) = observed {
+                    if let Some(counts) = deposits {
                         for _ in 0..counts.get(class) {
                             total += y;
                         }

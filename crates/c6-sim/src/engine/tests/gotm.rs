@@ -221,20 +221,7 @@ fn gotm_ordered_foundings() {
             && pair["end"]["turn"] == 203
             && pair["cities"][0]["plot"] == 2912
         {
-            // GOTM 228. Group the four distinct continent hashes at the
-            // fifteen saved centers (v6 Plot::Instance, byte 22).
-            let mut log = DeltaLog::new();
-            let mut w = state.world_mut(&mut log);
-            for (continent, plots) in [
-                (1, &[2912, 2741, 2905, 3329][..]),
-                (2, &[2916, 2578][..]),
-                (3, &[3662, 3657, 3151, 3750, 4169, 3991][..]),
-                (4, &[3586, 4090, 4009][..]),
-            ] {
-                for &plot in plots {
-                    w.set_continent(PlotId::new(plot), continent);
-                }
-            }
+            continents_228(&mut state);
             assert_eq!(pair["cities"].as_array().unwrap().len(), 15);
             assert_eq!(
                 replay(&pair, state.clone(), false),
@@ -420,4 +407,21 @@ fn order(w: &mut c6_state::WorldMut<'_>, id: c6_core::CityId, item: ProductionIt
         },
         false,
     );
+}
+
+fn continents_228(state: &mut GameState) {
+    // GOTM 228. Group the four distinct continent hashes at the
+    // fifteen saved centers (v6 Plot::Instance, byte 22).
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for (continent, plots) in [
+        (1, &[2912, 2741, 2905, 3329][..]),
+        (2, &[2916, 2578][..]),
+        (3, &[3662, 3657, 3151, 3750, 4169, 3991][..]),
+        (4, &[3586, 4090, 4009][..]),
+    ] {
+        for &plot in plots {
+            w.set_continent(PlotId::new(plot), continent);
+        }
+    }
 }

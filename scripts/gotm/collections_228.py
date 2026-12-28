@@ -139,8 +139,15 @@ def attach_routes(save, core, pair):
 
     # Match each foreign yield district to its city by v15 component ID.
     for offset, uid, plot, key in [
+        (16403562, 65536, 2397, "COMMERCIAL_HUB"),
+        (11754370, 655367, 1078, "COMMERCIAL_HUB"),
+        (20845687, 65536, 1737, "COMMERCIAL_HUB"),
+        (18729114, 524295, 2137, "SUGUBA"),
         (16394347, 131073, 2558, "HOLY_SITE"), (11746105, 655367, 1161, "LAVRA"),
         (25291715, 65536, 3482, "HOLY_SITE"),
+        (16399631, 65536, 2480, "ENCAMPMENT"),
+        (16400501, 65536, 2312, "INDUSTRIAL_ZONE"),
+        (18725199, 524295, 2305, "INDUSTRIAL_ZONE"),
         (16392591, 65536, 2309, "CAMPUS"), (16395233, 131073, 2559, "CAMPUS"),
         (18735204, 524295, 2134, "CAMPUS"),
         (16391286, 65536, 2395, "CITY_CENTER"), (16401806, 65536, 2394, "THEATER"),
@@ -156,12 +163,62 @@ def attach_routes(save, core, pair):
         require((version, city, x + 84 * y, kind, core[offset + 44]) ==
                 (15, uid, plot, code("DISTRICT_" + key), 1), "bad trade district")
 
+    # Player Trade stores separate domestic and international gold per
+    # specialty district. City Trade holds incoming and resource rates.
+    for offset, gold in [(4061180, 0), (4061232, 3)] + [
+            (start + 52 * index, value)
+            for start in (3428278, 3637218)
+            for index, value in ((1, 2), (2, 2), (5, 1), (6, 2), (7, 3))]:
+        require(save.Reader(core, offset + 20).read("Ii") == (keys[2], gold * 256),
+                "unexpected trade gold")
+    # Same 77-entry technology list for the three major destinations.
+    foreign = pair["trade_techs"] = {}
+    for owner, start in [(4, 11777852), (6, 16433926), (7, 18758536)]:
+        techs = foreign[owner] = []
+        for delta, key in [(0, "animal_husbandry"), (40, "bronze_working"),
+                           (115, "military_engineering"), (170, "industrialization"),
+                           (230, "radio"), (260, "combined_arms")]:
+            h, flag = save.Reader(core, start + delta).read("IB")
+            require(h == code("TECH_" + key.upper()) and flag <= 1, "bad resource technology")
+            if flag:
+                techs.append(key)
+    posts = pair["posts"] = []
+    for center, offset in ((2395, 16137352), (2560, 16160965), (1247, 11600683),
+                           (1736, 20834914), (3568, 25280922), (2220, 18593096)):
+        version, n, active = save.Reader(core, offset - 76).read("iiB")
+        require((version, n) == (12, 64) and active <= 1, "bad trading post")
+        if active:
+            posts.append(center)
+
+    # v6 plot records vary in length. Check each terrain against the map
+    # before reading the rail tier and trailing working-city component ID.
+    terrain = {code(plot["t"]) for plot in plots}
+    marker = re.compile(b"|".join(re.escape(struct.pack("<I", t)) for t in terrain))
+    starts = [m.start() - 12 for m in marker.finditer(core, 2701684, 3030007)]
+    require(len(starts) == len(plots), "bad plot count")
+    rails = pair["rail"] = []
+    for q, start in enumerate(starts):
+        require(struct.unpack_from("<I", core, start + 12)[0] == code(plots[q]["t"]),
+                "unexpected terrain")
+        if core[start + 38] == 4:
+            rails.append(q)
+    starts.append(3030007)
+
+    def assigned(q):
+        return plots[q].get("saved_owner"), struct.unpack_from("<i", core, starts[q + 1] - 17)[0]
+
+    deposits = pair["trade_resources"] = {}
+    for center in (2395, 2560, 1247, 1736, 3568, 2220):
+        deposits[center] = [q for q, plot in enumerate(plots)
+                            if plot.get("r") and assigned(q) == assigned(center)]
+
 
 def attach_power(save, core, pair):
-    """Read the five Film Studio cities' v10 City::Power records."""
+    """Read the eight v10 City::Power loads, including the regional Factory."""
     cities = {city["plot"]: city for city in pair["cities"]}
     for plot, start in [(2741, 3429074), (2905, 3452320), (2578, 3498752),
-                        (3586, 3568468), (3151, 3614818)]:
+                        (3586, 3568468), (3151, 3614818), (2916, 3475461),
+                        (3329, 3521927), (3662, 3545107)]:
         r = save.Reader(core, start)
         version, free, temporary, demand, modifier, ever, _ = r.read("5iBi")
         save.require(version == 10 and not free and not modifier and ever <= 1,
@@ -169,8 +226,9 @@ def attach_power(save, core, pair):
         save.require(not r.count(), "unexpected free sources")
         delivered = 0
         for _ in range(r.count()):
-            version, amount, _, _, _ = r.read("5i")
-            save.require(version == 10, "bad delivery")
+            version, amount, source, _, host = r.read("iiIii")
+            save.require(version == 10 and source == code("RESOURCE_COAL")
+                         and host == cities[3662]["id"], "bad delivery")
             delivered += amount
         city = cities[plot]
         buildings = {code(k): k for k in city["buildings"]}
@@ -180,7 +238,9 @@ def attach_power(save, core, pair):
             save.require(version == 10 and project == -1 and amount % 256 == 0,
                          "bad building demand")
             loads[buildings[building]] = amount // 256
-        save.require(sum(loads.values()) * 256 == demand and loads["BUILDING_FILM_STUDIO"] == 3
+        if plot in (2741, 2905, 2578, 3586, 3151):
+            save.require(loads["BUILDING_FILM_STUDIO"] == 3, "unexpected studio load")
+        save.require(sum(loads.values()) * 256 == demand
                      and delivered == temporary and temporary % 256 == 0, "power mismatch")
         city["power"] = dict(delivered=temporary // 256, loads=loads)
 
@@ -225,6 +285,9 @@ def attach_workshops(save, core, pair):
         save.require(r.count() == count, "unexpected building changes")
         changes = [r.read("IIi") for _ in range(count)]
         save.require(r.count() == 15, "unexpected city-state changes")
+        for name in ("SHRINE", "TEMPLE"):
+            save.require((code("BUILDING_" + name), code("YIELD_FOOD"), 3) in changes,
+                         "bad Feed the World grant")
         culture = [n for b, y, n in changes if b == code("BUILDING_WORKSHOP")
                    and y == code("YIELD_CULTURE")]
         save.require(culture == [6], "unexpected Workshop yield")
@@ -263,7 +326,64 @@ def attach_workshops(save, core, pair):
                 save.require(site == -1, "unexpected Preserve building")
 
 
+def attach_progress(save, core, pair):
+    import great_people
+    people = great_people.timeline(core, save)
+    save.require((181, 0, "john_rockefeller", 855) in people, "unexpected merchant")
+    save.require((203, 0, "ada_lovelace", 420) in people, "unexpected last recruitment")
+    save.require(save.Reader(core, 16420797).read("Ii") == (code("POLICY_WISSELBANKEN"), 2),
+                 "unexpected ally policy")
+    save.require(save.Reader(core, 3460847).read("I") == (code("UNIT_BIPLANE"),),
+                 "unexpected Aerodrome city order")
+    r = save.Reader(core, 4065212)
+    save.require(r.count() == 10, "bad Great Person class count")
+    points = pair["earned_q8"] = {}
+    for cls in "general admiral engineer merchant prophet scientist writer artist musician".split():
+        h, value = r.read("Ii")
+        save.require(h == code("GREAT_PERSON_CLASS_" + cls.upper()), "bad Great Person class")
+        points[cls] = value
+
+    definitions = Path(__file__).resolve().parents[2] / "crates/c6-rules/src/research.rs"
+    keys = re.findall(r'node\("([a-z_0-9]+)"', definitions.read_text())
+    aliases = {"wheel": "the_wheel", "games_and_recreation": "games_recreation",
+               "drama_and_poetry": "drama_poetry"}
+    for kind, offset, count, field in [("TECH", 3808189, 77, "TechsAcquired"),
+                                       ("CIVIC", 3793448, 61, "CivicsAcquired")]:
+        names = {code(kind + "_" + aliases.get(k, k).upper()): k for k in keys}
+        r = save.Reader(core, offset)
+        save.require(r.count() == count, "bad progress count")
+        known = pair[kind.lower() + "s"] = []
+        for _ in range(count):
+            h, enabled = r.read("IB")
+            save.require(enabled <= 1, "bad research flag")
+            if enabled:
+                known.append(names.pop(h))
+        save.require(len(known) == pair["turns"][-1]["stats"][field], "bad progress")
+
+
+def attach_religions(save, core, pair):
+    religions = {code("RELIGION_" + name): i for i, name in enumerate(
+        ["CONFUCIANISM", "PROTESTANTISM", "ORTHODOXY", "JUDAISM"])}
+    religions[0xffffffff] = -1
+    for at, key in [(31948836, "FEED_THE_WORLD"), (31948874, "SYNAGOGUE")]:
+        save.require(save.Reader(core, at).read("IiI") ==
+                     (code("BELIEF_" + key), 2, code("RELIGION_CONFUCIANISM")), "bad belief")
+    starts = [3390270, 3413505, 3436748, 3459984, 3483131, 3506412, 3529592,
+              3552872, 3576129, 3599266, 3622479, 3645635, 3668673, 3691803, 3714927]
+    for city, start in zip(pair["cities"], starts, strict=True):
+        r = save.Reader(core, start)
+        save.require(r.read("iI") == (5, code("RELIGION_CONFUCIANISM")), "bad majority")
+        rows = city["pressure"] = []
+        for _ in range(r.count(5)):
+            version, key, followers, pressure, paid = r.read("iIiiB")
+            save.require(version == 5 and pressure >= 0 and paid <= 1, "bad religion row")
+            rows.append([religions[key], followers, pressure])
+        save.require(sum(row[1] for row in rows) == city["pop"], "bad followers")
+
+
 def attach(save, core, pair):
+    attach_religions(save, core, pair)
+    attach_progress(save, core, pair)
     attach_workshops(save, core, pair)
     attach_routes(save, core, pair)
     attach_festivals(save, core, pair)

@@ -1,7 +1,7 @@
 //! Origin and destination yields share the same route and modifier inputs
 //! across previews, settlement and plunder.
 use super::{active_post, path::Search};
-use crate::modifiers::{EvalContext, LocalResources, YieldBatch};
+use crate::modifiers::{EvalContext, TradeDestination, YieldBatch};
 use crate::movement::infrastructure::{bridge, canal};
 use c6_core::{CityId, PlayerId, PlotId, RouteTier, Yields};
 use c6_rules::{Channel, CompiledRules};
@@ -259,7 +259,7 @@ fn sender(
     state: &GameState,
     orig: &City,
     partner: PlayerId,
-    resources: LocalResources,
+    survey: TradeDestination,
 ) -> Yields {
     let mut ctx = EvalContext::for_city(orig.owner, orig.id);
     ctx.foreign_player = Some(partner);
@@ -269,7 +269,7 @@ fn sender(
             c6_rules::TargetKind::City,
             Channel::TradeSent,
             &ctx,
-            Some(resources),
+            Some(survey),
         )
 }
 
@@ -282,9 +282,9 @@ impl Potential {
         state: &GameState,
         orig: &City,
         partner: PlayerId,
-        resources: LocalResources,
+        survey: TradeDestination,
     ) {
-        self.fixed -= sender(rules, state, orig, partner, resources);
+        self.fixed -= sender(rules, state, orig, partner, survey);
     }
     pub(super) fn reprice(
         &mut self,
@@ -292,9 +292,9 @@ impl Potential {
         state: &GameState,
         orig: &City,
         partner: PlayerId,
-        resources: LocalResources,
+        survey: TradeDestination,
     ) {
-        self.fixed += sender(rules, state, orig, partner, resources);
+        self.fixed += sender(rules, state, orig, partner, survey);
         self.route_bonus = route_bonus(rules, state, orig, partner);
     }
 }

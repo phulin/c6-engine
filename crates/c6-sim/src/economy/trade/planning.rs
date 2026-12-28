@@ -63,7 +63,7 @@ pub struct ForeignMarket {
     origin: CityId,
     destination: CityId,
     plot: PlotId,
-    resources: Option<crate::modifiers::LocalResources>,
+    survey: Option<crate::modifiers::TradeDestination>,
     terms: income::Potential,
     received: income::Receipt,
 }
@@ -88,16 +88,16 @@ impl ForeignMarket {
                 .visible
                 .contains(dest.plot.index()))
         .then(|| {
-            let resources = crate::modifiers::LocalResources::count(rules, state, dest).foreign();
+            let survey = crate::modifiers::TradeDestination::observe(rules, state, dest);
             Self {
                 actor: orig.owner,
-                resources: Some(resources),
+                survey: Some(survey),
                 origin,
                 destination,
                 plot: dest.plot,
                 terms: {
                     let mut terms = income::potential(rules, state, orig, dest);
-                    terms.split_sender(rules, state, orig, dest.owner, resources);
+                    terms.split_sender(rules, state, orig, dest.owner, survey);
                     terms
                 },
                 received: income::Receipt::observe(rules, state, orig, dest, false),
@@ -148,7 +148,7 @@ impl ForeignMarket {
         let orig = state.cities().get(self.origin)?;
         quote
             .terms
-            .reprice(rules, state, orig, self.received.owner, self.resources?);
+            .reprice(rules, state, orig, self.received.owner, self.survey?);
         quote.price(rules, state, posts, prior, true)
     }
 
@@ -338,7 +338,7 @@ pub fn offer_with_history(
         destination,
         plot: dest.plot,
         actor: orig.owner,
-        resources: None,
+        survey: None,
         terms: income::potential(rules, state, orig, dest),
         received: income::Receipt::observe(rules, state, orig, dest, false),
     };
