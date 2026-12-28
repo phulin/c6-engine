@@ -18,14 +18,14 @@ use income::{rate, ticks};
 
 pub const CITY_WORK_RADIUS: u32 = 3;
 
-/// Base yields of a single plot (in hundredths).
+/// Plot output in hundredths. The observer supplies technology on neutral land.
 pub fn plot_yields(
     rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
-    owner: Option<PlayerId>,
+    observer: Option<PlayerId>,
 ) -> Yields {
-    tile::<false>(rules, state, plot, owner, None)
+    tile::<false>(rules, state, plot, observer, None)
 }
 
 /// XP2 compares the full plot with its natural output. Plot modifiers
@@ -53,13 +53,16 @@ fn tile<const NATURAL: bool>(
     rules: &CompiledRules,
     state: &GameState,
     plot: PlotId,
-    owner: Option<PlayerId>,
+    observer: Option<PlayerId>,
     sources: Option<&PlotSources>,
 ) -> Yields {
     // XP2 GetYield retains terrain and resource output under fallout.
     // Citizen assignment checks IsAllowedToWorkFallout, which permits a
     // valid owner. Pillaged improvements lose their own output below.
     let b = state.board();
+    // Rules::Yields takes resource visibility and improvement upgrades
+    // from the actual owner whenever the plot has one.
+    let owner = b.owner(plot).or(observer);
     // Rules::Yields checks the wonder marker before terrain, resources
     // or specialists, including an unfinished site or damaged building.
     if b.wonder(plot).is_some() || b.wonder_site(plot).is_some() {
@@ -218,7 +221,9 @@ fn tile<const NATURAL: bool>(
     if !NATURAL && crate::progression::parks::forestry(state, plot) {
         y.gold += 200;
     }
-    if !NATURAL && let Some(player) = owner {
+    // CityPlots creates the plot yield effect on acquisition. A prospective
+    // owner cannot apply their plot modifiers to a border candidate.
+    if !NATURAL && let Some(player) = b.owner(plot) {
         let mut ctx = EvalContext::for_player(player);
         ctx.plot = Some(plot);
         y += match sources {
