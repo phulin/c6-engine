@@ -263,6 +263,15 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     let ship = spawn_unit(r, &mut w, owner, i.galley, coast, None);
     let rt = SimRuntime::rebuild(w.state());
     assert!(crate::movement::prepare_step(r, w.state(), &rt, owner, ship, plot).is_err());
+    assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
+    w.player_mut(owner)
+        .unwrap()
+        .set_computer_difficulty(Some(Difficulty::Deity));
+    // Hold the happiness tier neutral and isolate the change, without
+    // assuming particular sources for the existing 26 Gold.
+    w.edit_city(city, |c| c.luxury_amenities = 1);
+    assert!((0..=2).contains(&economy::city_net_amenities(r, w.state(), city)));
+    let gold = economy::city_yields(r, w.state(), city).gold;
     w.set_turn(215);
     w.take_progress().count();
     assert_eq!(
@@ -283,6 +292,13 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
         Some(6)
     );
     assert_eq!(entity["Tourism"]["216"], 6);
+    let delta = economy::city_yields(r, w.state(), city).gold - gold;
+    assert_eq!(r.wonder(kind).yields.gold, 1000);
+    assert_eq!(delta, 2000);
+    assert_eq!(
+        num(&entity["Gold"]["215"]) + delta as u32 / 100,
+        num(&entity["Gold"]["216"])
+    );
     let s = w.state();
     assert!(s.districts().get(d).unwrap().completed);
     assert_eq!(s.board().route(extension), RouteTier::Modern);
@@ -296,4 +312,237 @@ fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
     let step = crate::movement::prepare_step(r, w.state(), &rt, owner, soldier, extension).unwrap();
     assert_eq!(step.cost, MovementPoints::HALF);
     assert!(!step.next_embarked);
+
+    // Reconstruct placement after DoCulture, using the two independent
+    // lifetime totals to distinguish the two otherwise identical mountains.
+    let ski = i.ski_resort;
+    w.player_mut(owner)
+        .unwrap()
+        .insert_civic(r.improvement(ski).prereq_civic.unwrap());
+    let mut expected = 0;
+    for turn in 216..=242 {
+        w.set_turn(turn);
+        let rate = crate::progression::culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+        assert_eq!(entity["Tourism"][turn.to_string()], rate, "T{turn}");
+        expected += rate;
+        crate::progression::culture::settle_tourism(r, &mut w, owner);
+        if turn == 222 {
+            let future = r.techs.iter().find(|t| t.era == Era::Future).unwrap();
+            w.player_mut(owner).unwrap().insert_tech(future.kind);
+            crate::progression::activate_era(r, &mut w, owner);
+        }
+        if matches!(turn, 230 | 234) {
+            let (site, origin) = if turn == 230 {
+                (1941, 1858)
+            } else {
+                (1860, 1859)
+            };
+            assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_SKI_RESORT");
+            let site = PlotId::new(site as u32);
+            if w.state().board().city_owner(site).is_none() {
+                w.claim_plot_for_city(city, site);
+            }
+            let builder = spawn_unit(r, &mut w, owner, i.builder, PlotId::new(origin), None);
+            let net = economy::city_net_amenities(r, w.state(), city);
+            assert!(crate::movement::infrastructure::can_build_adjacent(
+                r,
+                w.state(),
+                owner,
+                builder,
+                site,
+                ski
+            ));
+            economy::apply_build_improvement(r, i, &mut w, builder, site, ski);
+            assert_eq!(economy::city_net_amenities(r, w.state(), city), net + 1);
+            assert_eq!(w.state().board().route(site), RouteTier::None);
+        }
+    }
+    let ledger = &w.state().players().get(owner).unwrap().tourism.locations;
+    assert_eq!(expected, 282);
+    for (site, total) in [(1772, 182), (1941, 60), (1860, 40)] {
+        assert_eq!(
+            ledger
+                .iter()
+                .find(|row| row.plot == PlotId::new(site))
+                .unwrap()
+                .lifetime,
+            total
+        );
+    }
+}
+
+fn mali_coast() -> (Value, GameState, c6_core::CityId, c6_core::CityId) {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let mut found = |site| {
+        let p = PlotId::new(site);
+        let settler = spawn_unit(r, &mut w, actor, i.settler, p, None);
+        crate::lifecycle::apply_found_city(r, i, &mut w, actor, settler, p, String::new())
+    };
+    let capital = found(3059);
+    let city = found(2708);
+    let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
+    let mut pl = w.player_mut(actor).unwrap();
+    pl.insert_tech(resort.prereq_tech.unwrap());
+    pl.insert_tech(i.computers);
+    pl.insert_civic(r.forest_planting.unwrap());
+    // Restore the district pair and surviving neighbor on the T215 ring.
+    for (site, kind) in [(2791, i.theater_square), (2876, i.holy_site)] {
+        let plot = PlotId::new(site);
+        if w.state().board().city_owner(plot).is_none() {
+            w.claim_plot_for_city(city, plot);
+        }
+        w.set_feature(plot, Feature::None);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District { kind, plot },
+        );
+    }
+    let wonder = |n| {
+        r.wonders
+            .iter()
+            .find(|d| d.collection_index == n)
+            .unwrap()
+            .kind
+    };
+    w.complete_wonder(wonder(96), capital, PlotId::new(2976));
+    (pair, state, capital, city)
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_mali_resort_gold_and_tourism_before_and_after_eiffel() {
+    use crate::progression::{culture, parks};
+    let (pair, mut state, capital, city) = mali_coast();
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
+    let sites = [2875, 2707].map(PlotId::new);
+    for (turn, plot) in [215, 216].into_iter().zip(sites) {
+        w.set_turn(turn);
+        if w.state().board().city_owner(plot).is_none() {
+            w.claim_plot_for_city(city, plot);
+        }
+        assert_eq!(w.state().board().feature(plot), Feature::Woods);
+        assert_eq!(parks::appeal(r, w.state(), plot), 6);
+        // The save doesn't date either clearing.
+        w.set_feature(plot, Feature::None);
+        assert_eq!(parks::appeal(r, w.state(), plot), 5);
+        let builder = spawn_unit(r, &mut w, actor, i.builder, plot, None);
+        economy::can_build_improvement(r, w.state(), actor, builder, resort.kind).unwrap();
+        let before = w.state().players().get(actor).unwrap().ages.era_score;
+        economy::apply_build_improvement(r, i, &mut w, builder, plot, resort.kind);
+        assert_eq!(
+            w.state().players().get(actor).unwrap().ages.era_score - before,
+            if turn == 215 { 4 } else { 0 }
+        );
+        assert_eq!(
+            economy::plot_yields(r, w.state(), plot, Some(actor)).gold,
+            500
+        );
+    }
+    let tourism = |s: &GameState| culture::city_tourism_per_turn(r, s, city).unwrap();
+    assert_eq!(tourism(w.state()), 12);
+    w.set_turn(224);
+    w.complete_wonder(eiffel(), capital, PlotId::new(3060));
+    assert_eq!(tourism(w.state()), 17);
+    for plot in sites {
+        let tile = &pair["end"]["plots"][plot.index()];
+        assert_eq!(tile["im"], "IMPROVEMENT_BEACH_RESORT");
+        assert_eq!(tile["p"], true);
+        assert_eq!(
+            economy::plot_yields(r, w.state(), plot, Some(actor)).gold,
+            700
+        );
+        w.set_improvement_pillaged(plot, true);
+        assert_eq!(tile["saved_appeal"], parks::appeal(r, w.state(), plot));
+        assert_eq!(
+            economy::plot_yields(r, w.state(), plot, Some(actor)).gold,
+            0
+        );
+    }
+    assert_eq!(tourism(w.state()), 15);
+}
+
+fn eiffel() -> c6_core::WonderKind {
+    stock_rules()
+        .0
+        .wonders
+        .iter()
+        .find(|d| d.collection_index == 72)
+        .unwrap()
+        .kind
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_mali_coast_location_totals() {
+    use c6_rules::Era;
+    let (_, mut state, capital, city) = mali_coast();
+    let (r, _) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let resort = r.improvements.iter().find(|d| d.seaside_resort).unwrap();
+    let environmentalism = r
+        .civics
+        .iter()
+        .find(|d| d.key == "environmentalism")
+        .unwrap()
+        .kind;
+    // One compatible timeline. The per-location ledger constrains the
+    // number of turns at each rate but cannot date individual pillages.
+    for turn in 216..=243 {
+        w.set_turn(turn);
+        match turn {
+            216 | 217 => {
+                let p = PlotId::new(if turn == 216 { 2875 } else { 2707 });
+                if w.state().board().city_owner(p).is_none() {
+                    w.claim_plot_for_city(city, p);
+                }
+                w.set_feature(p, Feature::None);
+                w.set_improvement(p, resort.kind);
+            }
+            225 => {
+                w.complete_wonder(eiffel(), capital, PlotId::new(3060));
+                w.player_mut(actor).unwrap().set_era(Era::Atomic);
+            }
+            226 => w.set_improvement_pillaged(PlotId::new(2707), true),
+            227 => w.player_mut(actor).unwrap().set_era(Era::Information),
+            237 => {
+                w.player_mut(actor).unwrap().insert_civic(environmentalism);
+            }
+            240 => {
+                w.player_mut(actor).unwrap().set_era(Era::Future);
+                w.set_improvement_pillaged(PlotId::new(2875), true);
+            }
+            _ => {}
+        }
+        crate::progression::culture::settle_tourism(r, &mut w, actor);
+    }
+    let ledger = &w.state().players().get(actor).unwrap().tourism.locations;
+    for (site, total) in [(2875, 216), (2707, 196), (3060, 102)] {
+        assert_eq!(
+            ledger
+                .iter()
+                .find(|row| row.plot == PlotId::new(site))
+                .unwrap()
+                .lifetime,
+            total,
+            "plot {site}"
+        );
+    }
 }

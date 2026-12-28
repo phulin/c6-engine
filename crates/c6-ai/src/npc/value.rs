@@ -235,7 +235,23 @@ pub(super) fn improvement(
     housing: i32,
 ) -> Option<i32> {
     let d = v.rules().improvement(kind);
-    let flow = 3 * ONE + normalize(v.improvement_base_yields(plot, kind)?);
+    let mut flow = 3 * ONE + normalize(v.improvement_base_yields(plot, kind)?);
+    if d.appeal_tourism || d.science_from_appeal_percent != 0 {
+        let appeal = v.worker_appeal(plot)?;
+        // ValueManager normalizes the fractional yield before discounting.
+        // Actual tile income instead truncates to a whole yield.
+        if d.seaside_resort {
+            flow += appeal * ONE / 2;
+        }
+        flow += appeal * (d.science_from_appeal_percent * ONE / 100);
+        // MinorCivPseudoYields gives -200% Tourism, clamped to -100%
+        // by GrandStrategic. Free Cities lack that trait.
+        if d.appeal_tourism && v.player().kind == c6_state::PlayerKind::FreeCities {
+            let early = (c6_rules::Era::Modern as i32 - v.player().era as i32).max(0);
+            let tourism = appeal * (100 + v.worker_improvement_tourism_percent(plot)?) / 100;
+            flow += tourism * ((10 - early) * ONE / 10);
+        }
+    }
     Some(
         income(flow, discount, end) - income(flow, discount, start)
             + housing * d.housing_hundredths / 100,
@@ -276,5 +292,102 @@ mod tests {
             income(256, discount, 10) - income(256, discount, 3)
         );
         assert_eq!(Housing { surplus: 0, ..h }.interval(1, discount, 3, 10), 0);
+    }
+}
+
+#[cfg(test)]
+mod appeal_tests {
+    use super::*;
+    use c6_core::{PlayerId, UnitId};
+    use c6_rules::{Era, Terrain, stock_rules};
+    use c6_sim::{SimRuntime, lifecycle, visibility};
+    use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
+
+    #[test]
+    fn minor_resort_values_use_current_appeal_and_distinct_tourism_priorities() {
+        resort_values(false);
+    }
+
+    #[test]
+    fn local_improvement_tourism_affects_free_city_resort_value() {
+        resort_values(true);
+    }
+
+    fn resort_values(bridge: bool) {
+        let (r, ids) = stock_rules();
+        let resort = r
+            .improvements
+            .iter()
+            .find(|d| d.seaside_resort)
+            .unwrap()
+            .kind;
+        let science = r
+            .improvements
+            .iter()
+            .find(|d| d.science_from_appeal_percent != 0)
+            .unwrap();
+        assert_eq!(science.science_from_appeal_percent, 50);
+        for (kind, era, tourism) in [
+            (PlayerKind::CityState, Era::Modern, 0),
+            (PlayerKind::FreeCities, Era::Industrial, 230),
+            (PlayerKind::FreeCities, Era::Information, 256),
+        ] {
+            let mut s = GameState::new(
+                1,
+                1,
+                200,
+                Board::new(10, 10, false, Terrain::Grassland),
+                r.wonders.len(),
+            );
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            let actor = w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                kind,
+                100,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                ids.chiefdom,
+            ));
+            let center = PlotId::new(55);
+            let city = lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                actor,
+                UnitId::NONE,
+                center,
+                String::new(),
+            );
+            if bridge {
+                let wonder = r.wonders.iter().find(|w| w.bridge).unwrap();
+                w.complete_wonder(wonder.kind, city, PlotId::new(45));
+            }
+            w.player_mut(actor).unwrap().set_era(era);
+            let site = PlotId::new(56);
+            for p in w.state().board().geometry().neighbors_raw(site) {
+                if p != center {
+                    w.set_terrain(p, Terrain::Coast, false);
+                }
+            }
+            let mut rt = SimRuntime::rebuild(w.state());
+            visibility::refresh_all(r, &mut w, &mut rt);
+            let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
+            // An undiscounted two-turn horizon minus the turn-zero principal.
+            let value = |k| improvement(&v, site, k, 0, 0, 2, 0).unwrap();
+            let appeal = if bridge { 9 } else { 5 };
+            let factor = if bridge { 2 } else { 1 };
+            assert_eq!(
+                value(resort),
+                3 * ONE + appeal * (ONE / 2 + tourism * factor)
+            );
+            assert_eq!(
+                value(science.kind),
+                3 * ONE + normalize(science.yields) + appeal * ONE / 2
+            );
+        }
     }
 }

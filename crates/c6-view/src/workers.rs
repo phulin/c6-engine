@@ -163,6 +163,30 @@ impl PlayerView<'_> {
         .then_some(k)
     }
 
+    /// XP2 values the current Appeal of the owned site, even for a
+    /// proposed replacement or repair. Only expose the displayed total.
+    pub fn worker_appeal(&self, p: PlotId) -> Option<i32> {
+        self.visible_site(p)
+            .then(|| progression::parks::appeal(self.rules, self.state, p))
+    }
+
+    /// City-local improvement bonus used for prospective Appeal tourism.
+    pub fn worker_improvement_tourism_percent(&self, p: PlotId) -> Option<i32> {
+        let city = self
+            .visible_site(p)
+            .then(|| self.visible_owning_city(p))??;
+        Some(
+            c6_sim::modifiers::sum_i32(
+                self.rules,
+                self.state,
+                c6_rules::TargetKind::City,
+                c6_rules::Channel::ImprovementTourismPercent,
+                &EvalContext::for_city(self.actor, city),
+            )
+            .max(0),
+        )
+    }
+
     pub fn improvement_base_yields(&self, p: PlotId, k: ImprovementKind) -> Option<Yields> {
         if !self.visible_site(p) {
             return None;

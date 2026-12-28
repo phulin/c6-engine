@@ -66,6 +66,40 @@ fn city_state_worker_values_luxury_over_an_empty_farm_and_resumes_on_arrival() {
 }
 
 #[test]
+fn city_state_worker_prefers_five_appeal_resort_to_farm() {
+    let (rules, _) = stock_rules();
+    let resort = rules
+        .improvements
+        .iter()
+        .find(|d| d.seaside_resort)
+        .unwrap();
+    let (mut sim, builder) = town(11, |w, city| {
+        fill_town(w, city, plot(11));
+        w.player_mut(C)
+            .unwrap()
+            .insert_tech(resort.prereq_tech.unwrap());
+        for p in w.state().board().geometry().neighbors_raw(plot(11)) {
+            if p != plot(10) {
+                w.set_improvement(p, c6_core::ImprovementKind::NONE);
+                w.set_terrain(p, Terrain::Coast, false);
+            }
+        }
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert_eq!(v.worker_appeal(plot(11)), Some(5));
+    assert_eq!(v.worker_appeal(plot(2)), None);
+    assert_eq!(v.worker_appeal(PlotId::NONE), None);
+    assert!(v.worker_improvements_at(plot(11)).contains(&resort.kind));
+    assert_eq!(
+        step(&mut sim, &mut NpcDriver::new()),
+        Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement: resort.kind
+        })
+    );
+}
+
+#[test]
 fn city_state_worker_repairs_instead_of_buying_an_equal_yield_with_a_charge() {
     let ids = stock_rules().1;
     let (mut sim, builder) = town(9, |w, _| {

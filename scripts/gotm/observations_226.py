@@ -92,6 +92,27 @@ def check_structures(core, save):
             save.require(False, f"missing collection starting with {first}")
 
 
+def check_tourism(core, save):
+    # Major Culture component. The counted location table follows the
+    # tourism, dominance, timer and visitor arrays, each with 64 entries.
+    for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102}),
+                             (7440442, {1772: 182, 1941: 60, 1860: 40})]:
+        for delta in (0, 260, 328, 628):
+            save.require(struct.unpack_from("<I", core, offset + delta) == (64,),
+                         "unexpected culture table")
+        r = save.Reader(core, offset + 896)
+        locations = {}
+        for _ in range(r.count(200)):
+            plot, lifetime, groups = r.read("iii")
+            save.require(plot not in locations and groups in (0, 1), "invalid location")
+            if groups:
+                source, visitors = r.read("ii")
+                save.require(source == -1 and visitors > 0, "invalid visitor count")
+            locations[plot] = lifetime
+        save.require(expected.items() <= locations.items(), "unexpected lifetime tourism")
+        print("Lifetime tourism", expected)
+
+
 def check_rail(core, save):
     # Plot vector v6. The route and route era are bytes immediately
     # before appeal. Bit 1 marks pillaged track. A tunnel also lays rail.
@@ -158,6 +179,7 @@ def main():
     check_units(core, save)
     check_structures(core, save)
     check_rail(core, save)
+    check_tourism(core, save)
     check_beliefs(core, save)
     save.require(struct.unpack_from("<IiiiiIIIIII", core, 3784048) ==
                  (save.type_id("RELIGION_ORTHODOXY"), 4, 25, 53, 8, 0, 4,
@@ -435,6 +457,7 @@ def main():
     vatican = []
     cahokia = []
     later = []
+    panama = []
     for match in re.finditer(re.escape(marker), core):
         i = match.start()
         if core[i + 52:i + 60] != marker:
@@ -446,6 +469,8 @@ def main():
         if starts == 0 or n < 2:
             continue
         path = struct.unpack_from(f"<{n}i", core, i + 117)
+        if 1772 in path or 1773 in path or path[0] == 1858:
+            panama.append((route, turn, starts, finishes, active, path))
         if (path[0], path[-1]) in ((3059, 3649), (3476, 2900)):
             later.append((turn, route, starts, finishes, active, path))
         if path[0] == 3059 and path[-1] in (3575, 3823):
@@ -458,6 +483,11 @@ def main():
             print("Tawdenni to Egypt", *path)
         if path[0] in cities.values():
             routes.append((turn, route, path[0], path[-1], n, starts, finishes, active))
+    path = (509, 510, 594, 678, 677, 760, 844, 928, 1013, 1097, 1182, 1266, 1350,
+            1434, 1519, 1603, 1688, 1772, 1773, 1690, 1606, 1523, 1438, 1354, 1269,
+            1185, 1101, 1017, 932, 849)
+    save.require(panama == [(170, 234, 1, 0, 1, path)], "unexpected Panama route")
+    print("Panama crossing", *path)
     path = (2888, 2887, 2886, 2885, 2884, 2799, 2716, 2632, 2549, 2465, 2381, 2296, 2212)
     save.require(vatican == [(23, 80, 1, 1, 0, path)], "unexpected Vatican City edge")
     print("Tawdenni to Vatican City", *path)
