@@ -102,3 +102,5 @@ fn camp_training_persists_but_capacity_and_housing_follow_operating_buildings() 
     assert_eq!(status(w.state()), (cap, housing));
     assert_eq!(w.state().unit_grants(unit).training.xp_bonus(), 75);
 }
+
+mod ikanda;

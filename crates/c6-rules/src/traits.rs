@@ -337,18 +337,31 @@ pub(crate) fn populate(
             ),
             ModifierDef::flag(crate::RuleFlag::IgnoreShores, UnitType(ids.settler)),
         ],
-        C::Zulu => vec![
-            city(GarrisonLoyalty, Always, 3),
-            city(
-                GarrisonLoyalty,
-                Any(vec![
-                    Formation(crate::MilitaryFormation::Corps),
-                    Formation(crate::MilitaryFormation::Army),
-                ]),
-                2,
-            ),
-            ModifierDef::flag(crate::RuleFlag::UpgradeFormationOnConquest, Always),
-        ],
+        C::Zulu => {
+            let mut abilities = vec![
+                city(GarrisonLoyalty, Always, 3),
+                city(
+                    GarrisonLoyalty,
+                    Any(vec![
+                        Formation(crate::MilitaryFormation::Corps),
+                        Formation(crate::MilitaryFormation::Army),
+                    ]),
+                    2,
+                ),
+                ModifierDef::flag(crate::RuleFlag::UpgradeFormationOnConquest, Always),
+            ];
+            // The Ikanda trait grants each operating building its own yields.
+            // Its district has no separate condition on these changes.
+            for key in ["barracks", "stable", "armory", "military_academy"] {
+                abilities.push(effect(
+                    City,
+                    YieldFlat,
+                    HasBuilding(building(key)),
+                    AddYields(gold + gold + science),
+                ));
+            }
+            abilities
+        }
         C::Canada => vec![
             ModifierDef::flag(crate::RuleFlag::NoSurpriseWar, Always),
             plot(

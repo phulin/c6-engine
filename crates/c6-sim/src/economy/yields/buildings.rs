@@ -161,13 +161,17 @@ pub fn building_output(
     } else {
         base(r, s, &ctx, b, Some(powered))
     };
-    // Policies like Third Alternative change the building's own yields.
+    // Traits and policies like Third Alternative change the building's own yields.
     // The city pass already credits YieldFlat once. Include the prospective
     // building here even before it exists or its repair finishes.
     let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if *k == kind || b.replaces == Some(*k));
-    let policies = s
-        .players()
-        .get(c.owner)?
+    let owner = s.players().get(c.owner)?;
+    let traits = r
+        .modifiers
+        .traits(owner.leader, City, YieldFlat)
+        .iter()
+        .map(|m| &m.def);
+    let policies = owner
         .active_policies
         .iter()
         .flat_map(|&k| &r.policy(k).modifiers);
@@ -177,7 +181,7 @@ pub fn building_output(
         .and_then(|rel| r.beliefs.get(rel.follower_belief.index()))
         .into_iter()
         .flat_map(|f| &f.modifiers);
-    for m in policies.chain(follower) {
+    for m in policies.chain(follower).chain(traits) {
         if m.target == City
             && m.channel == YieldFlat
             && let ModifierOp::AddYields(extra) = m.op
