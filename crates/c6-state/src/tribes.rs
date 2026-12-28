@@ -1,5 +1,5 @@
 use c6_core::{CityId, PlayerId, PlotId, UnitId};
-use c6_rules::barbarians::TribeName;
+use c6_rules::barbarians::{RecruitTag, TribeName};
 use serde::{Deserialize, Serialize};
 
 /// Stable chronological tribe records. Retired names matter to future draws,
@@ -102,6 +102,28 @@ impl Expedition {
 }
 
 impl Tribe {
+    /// Spawn Change takes effect on the first recruitment update. The
+    /// ordinary interval resumes when muster ends, even with requests left.
+    pub fn recruitment(&self, speed: c6_rules::GameSpeed) -> (u16, [RecruitTag; 4]) {
+        let kind = self.name.kind;
+        let force = kind.force(
+            self.muster.map(|m| m.target.difficulty).unwrap_or_default(),
+            !self.muster.is_some_and(|m| m.assault),
+        );
+        let interval = if self
+            .muster
+            .is_some_and(|m| self.last_recruit.is_some_and(|turn| turn >= m.started))
+        {
+            force.interval
+        } else {
+            kind.interval()
+        };
+        (
+            speed.adjust(i32::from(interval)) as u16,
+            force.slots.map(|(tag, _)| tag),
+        )
+    }
+
     /// Protect Unit takes precedence over report delivery at 25% damage.
     pub fn vulnerable_scout(u: &crate::Unit) -> bool {
         u.hp <= crate::Unit::MAX_HP * 3 / 4

@@ -3,11 +3,11 @@
 Run python3 scripts/native/camps_replay.py /path/to/artifacts/ORDERS [CHECKPOINT ...]
 Use --trace-opening --trace-orders for ORDERS. Optional shorter control runs
 need only --trace-opening. Their opening map and RNG prefix must match.
-The supported snapshots have only active camps, no queued or launched raids
-and no roster losses. No recorded camp or unit is injected into the replay.
+Supports active camps, including recruitment during and after a raid.
+No recorded camp or unit is injected into the replay. Partial replays
+compare available checkpoints but always fail the audit.
 """
 import argparse
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -16,23 +16,7 @@ import struct
 import subprocess
 import zlib
 
-from map_replay import ROOT
-
-
-def reader(run):
-    entries = json.loads((run / "snapshots/index.json").read_text())["entries"]
-    blobs = {entry["native_file"]: entry["sha256"] for entry in entries}
-
-    def read(key):
-        digest = blobs[key]
-        if not re.fullmatch("[0-9a-f]{64}", digest):
-            raise ValueError(f"invalid digest for {key}")
-        data = (run.parents[1] / "captures/sha256" / digest).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"capture digest mismatch for {key}")
-        return data
-
-    return read
+from map_replay import ROOT, snapshot_reader as reader
 
 
 def plot(x, y):
@@ -42,54 +26,95 @@ def plot(x, y):
 
 
 def tribes(data, names):
-    # XP2 Barbarian::Manager v5. With all tribes alive and no variable
-    # attack records, the v15 instances have a fixed size. Cross-check
-    # the history vector independently against the stored camp coordinates.
+    # XP2 Barbarian::Manager v5, active camps with no dispersals.
+    if len(data) < 293:
+        raise ValueError("truncated manager")
     version, owner, target, active, placed = struct.unpack_from("<5I", data)
     count, = struct.unpack_from("<I", data, 289)
-    end = 293 + 3469 * count
+    pos = 293
+    history_size = 16 + count * 8
+    fixed = 3469
     if ((version, owner, target) != (5, 63, 6) or active != placed or placed != count
-            or len(data) != end + 16 + count * 8 or struct.unpack_from("<I", data, end) != (count,)):
-        raise ValueError("expected v5 opening outposts with no dispersal or queued raids")
+            or len(data) < pos + fixed * count + history_size):
+        raise ValueError("expected v5 opening outposts without dispersal")
+    end = len(data) - history_size
+    if struct.unpack_from("<I", data, end) != (count,):
+        raise ValueError("invalid camp history length")
     result = []
     for i in range(count):
-        pos = 293 + 3469 * i
         version, owner, name, index, x, y, alive = struct.unpack_from("<6IB", data, pos)
         location = plot(x, y)
         if ((version, owner, index, alive) != (15, 63, i, 1)
                 or struct.unpack_from("<II", data, end + 4 + i*8) != (1, location)):
             raise ValueError("invalid tribe header or camp history")
-        boldness, scouts, _, military, _, scout_turns, turns, ranged, interval = struct.unpack_from(
-            "<9i", data, pos + 29)
-        needed = list(struct.unpack_from("<4i", data, pos + 65))
-        _, raid, assault = struct.unpack_from("<3i", data, pos + 85)
+        (boldness, scouts, max_scouts, scout_turns, max_military, military,
+         turns, ranged, interval) = struct.unpack_from("<9i", data, pos + 29)
+        if ((max_scouts, max_military) != (1, 5) or not 0 <= scouts <= max_scouts
+                or not 0 <= scout_turns <= 4 or turns < 0 or interval <= 0 or not 0 <= ranged <= 100):
+            raise ValueError("invalid recruitment counters")
+        # Instance v15 uses an ordered vector of tags for operation requests.
+        # The four older spawn counters are independent and unused in this Duel.
+        if any(struct.unpack_from("<4i", data, pos + 65)):
+            raise ValueError("unsupported legacy spawn request")
+        size, = struct.unpack_from("<I", data, pos + 81)
+        cursor = pos + 85
+        # Reserve the suffix of this instance and all later fixed records.
+        limit = end - fixed * (count - i) + 85
+        if size > (limit - cursor) // 5:
+            raise ValueError("invalid spawn queue length")
+        needed = []
+        for _ in range(size):
+            if cursor + 4 > limit:
+                raise ValueError("truncated spawn tag length")
+            length, = struct.unpack_from("<I", data, cursor)
+            cursor += 4
+            if cursor + length > limit:
+                raise ValueError("truncated spawn tag")
+            tag = data[cursor:cursor+length].decode("ascii")
+            if not re.fullmatch("CLASS_[A-Z0-9_]+", tag):
+                raise ValueError("invalid spawn tag")
+            needed.append(tag)
+            cursor += length
+        scout, raid, assault = struct.unpack_from("<3i", data, cursor)
+        if raid != -1 and assault != -1:
+            raise ValueError("simultaneous raid and assault")
         result.append(dict(plot=location, name=names[name], alive=bool(alive), boldness=boldness,
                            scouts=scouts, military_count=military, military_turns=turns,
                            scout_turns=scout_turns, ranged_percent=ranged, interval=interval,
-                           needed=needed, attack=raid != -1 or assault != -1))
+                           needed=needed, scouting=scout != -1, attack=raid != -1 or assault != -1,
+                           assault=assault != -1))
+        pos = cursor + fixed - 85
+    if pos != end:
+        raise ValueError("unexpected data before camp history")
     return result
 
 
 def roster(read, types, max_hp):
     rows = [json.loads(line) for line in read("after-components.jsonl").splitlines()]
     units = []
-    expected = []
+    seen = set()
+    complete = False
     for r in rows:
         if r.get("owner") != 63:
             continue
-        if r["kind"] == "roster_end" and r["component"] == "unit" and r["complete"]:
-            expected.append(r["records"])
+        if r["kind"] == "roster_end" and r["component"] == "unit":
+            if complete or not r["complete"] or r["records"] != len(units):
+                raise ValueError("invalid barbarian roster end")
+            complete = True
         if r["kind"] != "unit":
             continue
+        if complete or r["id"] in seen or r["file"] != f"after-unit-63-{r['id']}.bin":
+            raise ValueError("unexpected barbarian unit")
+        seen.add(r["id"])
         data = read(r["file"])
         version, uid, kind = struct.unpack_from("<3I", data)
         if ((version, uid, r["iteration"]) != (28, r["id"], len(units))
                 or struct.unpack_from("<I", data, 40) != (63,)):
             raise ValueError("invalid barbarian unit header")
         location = plot(*struct.unpack_from("<ii", data, 28))
-        damage, fortify, _, moves, attacks = struct.unpack_from("<5i", data, 65)
-        units.append([types[kind], location, max_hp - damage, fortify, moves, attacks])
-    if expected != [len(units)]:
+        damage, fortify, _, moves, attacks, _, charges = struct.unpack_from("<7i", data, 65)
+        units.append([types[kind], location, max_hp - damage, fortify, moves, attacks, charges])
+    if not complete:
         raise ValueError("incomplete barbarian roster")
     return units
 
@@ -127,17 +152,25 @@ def replay(run):
                "--", str(run / "runtime.json")]
     result = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE)
     reports = [json.loads(line[9:]) for line in result.stdout.splitlines() if line.startswith("C6_CAMPS ")]
-    if result.returncode not in (0, 1) or [r["turn"] for r in reports] != list(range(1, rounds + 2)):
-        raise ValueError("incomplete order replay or missing barbarian report")
     print(run.name, "order replay status", result.returncode)
-    return reports, trace, reader(run)("before-map--1-0.bin")
+    for line in result.stdout.splitlines():
+        if line.startswith(("first RNG divergence", "command divergence", "executed major=")):
+            print(line)
+    if (result.returncode not in (0, 1) or not reports or len(reports) > rounds + 1
+            or [r["turn"] for r in reports] != list(range(1, len(reports) + 1))
+            or (result.returncode == 0 and len(reports) != rounds + 1)):
+        raise ValueError("incomplete order replay or missing barbarian report")
+    return (reports, trace, reader(run)("before-map--1-0.bin")), result.returncode == 0
 
 
 def compare(run, reports, trace, opening):
     rounds, draws = capture(run)
-    if (rounds >= len(reports) or draws != trace[:len(draws)]
+    if (draws != trace[:len(draws)]
             or reader(run)("before-map--1-0.bin") != opening):
         raise ValueError("expected a checkpoint of the same opening and draw sequence")
+    if rounds >= len(reports):
+        print(run.name, "round", rounds, "not reached")
+        return False
     expected = native(run)
     actual = reports[rounds]
     print(run.name, "round", rounds)
@@ -164,8 +197,8 @@ if __name__ == "__main__":
     parser.add_argument("checkpoints", nargs="*", type=Path)
     try:
         args = parser.parse_args()
-        data = replay(args.orders.resolve())
-        passed = [compare(run.resolve(), *data) for run in [args.orders, *args.checkpoints]]
-    except (ValueError, KeyError, struct.error, sqlite3.Error) as error:
+        data, success = replay(args.orders.resolve())
+        passed = [compare(run.resolve(), *data) for run in [*args.checkpoints, args.orders]]
+    except (OSError, ValueError, KeyError, struct.error, sqlite3.Error) as error:
         parser.error(str(error))
-    raise SystemExit(0 if all(passed) else 1)
+    raise SystemExit(0 if success and all(passed) else 1)

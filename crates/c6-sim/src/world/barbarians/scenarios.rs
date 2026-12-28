@@ -399,7 +399,10 @@ fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
         w.set_terrain(p, Terrain::Mountain, false);
     }
     let start = w.state().turn();
+    let speed = w.state().game_speed();
+    assert_eq!(w.state().tribes()[0].recruitment(speed).0, 15);
     recruit(&mut w, ID, [2, 1, 0, 0], Vec::new());
+    assert_eq!(w.state().tribes()[0].recruitment(speed).0, 2);
     run(&mut s, 1);
     assert_eq!(s.units().len(), 2);
     assert_eq!(s.tribes()[0].needed, [1, 1, 0, 0]);
@@ -408,6 +411,10 @@ fn blocked_spawn_consumes_a_request_and_timeout_restores_the_normal_interval() {
         w.set_turn(start + elapsed);
         recruit(&mut w, ID, [2, 1, 0, 0], Vec::new());
         assert_eq!(w.state().tribes()[0].muster.is_some(), elapsed < 10);
+        assert_eq!(
+            w.state().tribes()[0].recruitment(speed).0,
+            if elapsed < 10 { 2 } else { 15 }
+        );
     }
     run(&mut s, 14);
     assert_eq!(s.tribes()[0].needed, [2, 1, 0, 0]);

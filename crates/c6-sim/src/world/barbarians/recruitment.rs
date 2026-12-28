@@ -189,29 +189,13 @@ impl Activation<'_> {
         let mut scout = tribe.scout;
         let mut scout_turns = tribe.scout_turns;
         let name = tribe.name;
-        let force = name.kind.force(
-            tribe
-                .muster
-                .map(|m| m.target.difficulty)
-                .unwrap_or_default(),
-            !tribe.assembling_assault(self.state.turn()),
-        );
-        // Spawn Change executes when the recruitment node first runs.
-        let interval = if tribe
-            .muster
-            .is_some_and(|m| tribe.last_recruit.is_some_and(|turn| turn >= m.started))
-        {
-            force.interval
-        } else {
-            name.kind.interval()
-        };
-        let interval = self.state.game_speed().adjust(i32::from(interval)) as u16;
+        let (interval, tags) = tribe.recruitment(self.state.game_speed());
         if military_turns >= interval {
             military_turns = 0;
             if let Some(slot) = needed.iter().position(|&count| count != 0) {
                 // A requested tag is consumed even on a blocked camp. These
                 // spawns do not increment the standard reinforcement counter.
-                self.spawn(id, force.slots[slot].0, 1);
+                self.spawn(id, tags[slot], 1);
                 needed[slot] -= 1;
             } else if military_count < 5 {
                 let ranged = self.state.world_mut(self.deltas).gameplay_rng().below(100)
