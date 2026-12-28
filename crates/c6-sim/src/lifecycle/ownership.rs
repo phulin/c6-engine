@@ -297,7 +297,7 @@ fn transfer_with_identity(
     // ChangePopulation also tries to employ idle citizens on a zero
     // delta. Existing jobs survive and improvements come back later,
     // without the reassignment triggered by a Builder's operation.
-    economy::citizens::population_changed(rules, world, city);
+    economy::citizens::population_changed(rules, world, city, initial);
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
     // CulturalIdentity runs with restored districts but no improvements.
