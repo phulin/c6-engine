@@ -92,6 +92,96 @@ fn gotm_228_policy_positions_and_city_culture() {
             }
         );
     }
+    // Replace one wildcard in a separate control. There are no Broadcast
+    // Centers in this player’s cities. The five Film Studios have their
+    // own building index even though they replace Broadcast Centers.
+    let studio = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "film_studio")
+        .unwrap()
+        .kind;
+    assert_eq!(
+        p.cities
+            .iter()
+            .filter(|&&id| s.cities().get(id).unwrap().has_operating_building(studio))
+            .count(),
+        5
+    );
+    let city_favor = |s: &GameState| {
+        s.players()
+            .get(actor)
+            .unwrap()
+            .cities
+            .iter()
+            .map(|&id| {
+                modifiers::sum_i32(
+                    r,
+                    s,
+                    TargetKind::City,
+                    Channel::DiplomaticFavor,
+                    &EvalContext::for_city(actor, id),
+                )
+            })
+            .sum::<i32>()
+    };
+    let before = city_favor(s);
+    let campaign = r
+        .policies
+        .iter()
+        .find(|p| p.key == "disinformation_campaign")
+        .unwrap()
+        .kind;
+    let saved = p.active_policies[2];
+    w.player_mut(actor).unwrap().active_policies_mut()[2] = campaign;
+    assert_eq!(city_favor(w.state()), before);
+    w.player_mut(actor).unwrap().active_policies_mut()[2] = saved;
+    let routes = d["routes"].as_array().unwrap();
+    let mut sent = 0;
+    let mut international = 0;
+    for route in routes {
+        let path = route["path"].as_array().unwrap();
+        let owner = |q: &Value| num(&d["end"]["plots"][num(q) as usize]["saved_owner"]);
+        if owner(&path[0]) == 0 {
+            sent += 1;
+            international += usize::from(owner(path.last().unwrap()) != 0);
+        }
+        for bonus in route["bonuses"].as_array().unwrap() {
+            assert_eq!(bonus[4], 0);
+        }
+        let leg = path.len() as u32 - 1;
+        let step = (204 - num(&route["start"])) % (2 * leg);
+        assert_eq!(num(&route["position"]), leg - leg.abs_diff(step));
+        assert_eq!(route["forward"], step != 0 && step <= leg);
+    }
+    assert_eq!((routes.len(), sent, international), (21, 17, 14));
+
+    // Supply just the foreign center and its completed Theater Square,
+    // the district that contributes Culture to these two routes.
+    let destination = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        PlayerId::new(6),
+        UnitId::NONE,
+        PlotId::new(2395),
+        String::new(),
+    );
+    let center = w.state().cities().get(destination).unwrap().districts[0];
+    let mut theater = *w.state().districts().get(center).unwrap();
+    theater.kind = ids.theater_square;
+    theater.plot = PlotId::new(2394);
+    w.insert_district(theater);
+    for (q, key) in [(3822, "marble"), (3666, "coffee"), (3583, "coffee")] {
+        assert_eq!(
+            d["end"]["plots"][q]["r"],
+            format!("RESOURCE_{}", key.to_uppercase())
+        );
+        w.set_resource(
+            PlotId::new(q as u32),
+            r.resources.iter().find(|v| v.key == key).unwrap().kind,
+        );
+    }
     let mut government_culture = 0;
     let mut observed = [0; 3];
     for (c, e) in d["cities"].as_array().unwrap().iter().zip(
@@ -149,6 +239,89 @@ fn gotm_228_policy_positions_and_city_culture() {
             .count();
         assert_eq!(delta, specialties as i32 * 200);
         government_culture += delta;
+        if matches!(num(&c["plot"]), 3750 | 3991) {
+            for b in [
+                ids.monument,
+                r.buildings.iter().find(|b| b.key == "grove").unwrap().kind,
+            ] {
+                economy::create_building(r, &mut w, id, b);
+            }
+            let route = routes
+                .iter()
+                .find(|row| row["path"][0] == c["plot"])
+                .unwrap();
+            let path: Vec<_> = route["path"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|q| PlotId::new(num(q)))
+                .collect();
+            assert_eq!(path.last(), Some(&PlotId::new(2395)));
+            let trader_unit = spawn_unit(
+                r,
+                &mut w,
+                actor,
+                ids.trader,
+                path[num(&route["position"]) as usize],
+                None,
+            );
+            w.add_trade_route(c6_state::TradeRoute {
+                origin: id,
+                destination,
+                owner: actor,
+                trader_unit,
+                path,
+                started_turn: num(&route["start"]),
+                turns_remaining: 0,
+            });
+            let trade = |s: &GameState| economy::trade::city_trade_route_yields(r, s, id).culture;
+            assert_eq!(trade(w.state()), 300);
+            let market = r
+                .policies
+                .iter()
+                .find(|p| p.key == "market_economy")
+                .unwrap()
+                .kind;
+            let position = w
+                .state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .active_policies
+                .iter()
+                .position(|&p| p == market)
+                .unwrap();
+            w.player_mut(actor)
+                .unwrap()
+                .active_policies_mut()
+                .remove(position);
+            assert_eq!(trade(w.state()), 100);
+            w.player_mut(actor)
+                .unwrap()
+                .active_policies_mut()
+                .insert(position, market);
+            let output = |s: &GameState| economy::city_yields(r, s, id).culture / 100;
+            // Hold happiness at Ecstatic across both samples.
+            w.edit_city(id, |city| city.luxury_amenities = 12);
+            assert_eq!(output(w.state()), num(&e["Culture"]["203"]) as i32);
+            w.player_mut(actor).unwrap().set_government(ids.chiefdom);
+            assert_eq!(output(w.state()), num(&e["Culture"]["202"]) as i32);
+            if c["plot"] == 3991 {
+                let s = w.state();
+                let city = s.cities().get(id).unwrap();
+                let plots = std::iter::once(&center)
+                    .chain(city.worked_plots.iter())
+                    .map(|&q| economy::plot_yields(r, s, q, Some(actor)).culture)
+                    .sum::<i32>();
+                assert_eq!(plots, 1900);
+                let net = economy::city_net_amenities(r, s, id);
+                w.edit_city(id, |c| c.luxury_amenities = (12 + 3 - net) as _);
+                assert_eq!(output(w.state()), num(&e["Culture"]["201"]) as i32);
+            }
+            w.player_mut(actor)
+                .unwrap()
+                .set_government(ids.digital_democracy);
+        }
         if c["plot"] == 4090 {
             // Supply full loyalty and Ecstatic happiness for both samples.
             for b in [
@@ -201,4 +374,37 @@ fn gotm_228_policy_positions_and_city_culture() {
         &EvalContext::for_player(actor),
     );
     assert_eq!((rates.culture, rates.science), (20, 20));
+}
+
+#[test]
+fn disinformation_credits_operating_broadcast_centers_only() {
+    let (r, _) = stock_rules();
+    for (leader, key, expected) in [
+        (Leader::BullMoose, "film_studio", 0),
+        (Leader::Trajan, "broadcast_center", 3),
+    ] {
+        let (mut state, actor, city) = grassland_city();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let policy = r
+            .policies
+            .iter()
+            .find(|p| p.key == "disinformation_campaign")
+            .unwrap()
+            .kind;
+        let b = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+        let mut p = w.player_mut(actor).unwrap();
+        p.set_leader(Some(leader));
+        p.active_policies_mut().push(policy);
+        let favor = |s: &GameState| s.players().get(actor).unwrap().diplomatic_favor;
+        let start = favor(w.state());
+        diplomacy::award_favor(r, &mut w);
+        let base = favor(w.state()) - start;
+        w.add_city_building(city, b);
+        diplomacy::award_favor(r, &mut w);
+        assert_eq!(favor(w.state()) - start, 2 * base + expected);
+        w.pillage_building(city, b);
+        diplomacy::award_favor(r, &mut w);
+        assert_eq!(favor(w.state()) - start, 3 * base + expected);
+    }
 }

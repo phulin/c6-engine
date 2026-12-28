@@ -1,9 +1,11 @@
-"""Join the final collections, policies, workers and suzerains of 791528."""
+"""Join the final collections, policies, workers, routes and suzerains of 791528."""
 
 import argparse
 from collections import Counter
 import json
 from pathlib import Path
+import re
+import struct
 import sys
 import zlib
 
@@ -81,7 +83,57 @@ def attach_culture(save, core, pair):
         pair["suzerains"].append(suzerain)
 
 
+def attach_routes(save, core, pair):
+    """Join active v3 edges to the local cities, excluding expired itineraries."""
+    require = save.require
+    local = {c["plot"]: c["id"] for c in pair["cities"]}
+    plots = pair["end"]["plots"]
+    keys = [code("YIELD_" + key) for key in
+            ("FOOD", "PRODUCTION", "GOLD", "SCIENCE", "CULTURE", "FAITH")]
+    marker = re.escape(struct.pack("<iI", 6, keys[0]))
+    routes = pair["routes"] = []
+    for hit in re.compile(marker).finditer(core, 30500000, 31400000):
+        r = save.Reader(core, hit.start() - 52)
+        edge, _, route, uid, start = r.read("5i")
+        if (edge, route) != (3, 4) or not core[hit.start() + 104]:
+            continue
+        r.read("4i")  # Trader and attached resource
+        src, src_id, dst, dst_id = r.read("h2xih2xi")
+        bonuses = []
+        for _ in range(2):
+            require(r.count() == 6, "bad route yield count")
+            values = []
+            for key in keys:
+                h, value = r.read("Ii")
+                require(h == key, "bad route yield")
+                values.append(value)
+            bonuses.append(values)
+        active, started, completed = r.read("Bii")
+        require(active == 1 and started == completed + 1, "invalid active route")
+        path = r.read("i" * r.count(256))
+        pos, forward = r.read("iB")
+        require(0 <= pos < len(path) and forward <= 1, "invalid Trader position")
+        if src != 0 and dst != 0:
+            continue
+        for owner, city, plot in [(src, src_id, path[0]), (dst, dst_id, path[-1])]:
+            require(plots[plot]["saved_owner"] == owner, "wrong trade partner")
+            if owner == 0:
+                require(local[plot] == city, "wrong local trade city")
+        routes.append(dict(id=uid, start=start, path=path, bonuses=bonuses,
+                           position=pos, forward=bool(forward)))
+    require(len(routes) == len({t["id"] for t in routes}) == 21, "unexpected routes")
+
+    # Foreign player 6. As in the map reader, v15 records give the city
+    # component, type and completion flag, including the Theater at 2394.
+    for offset, plot, key in [(16391286, 2395, "CITY_CENTER"), (16401806, 2394, "THEATER")]:
+        r = save.Reader(core, offset)
+        version, _, x, y, city, kind = r.read("iiiiiI")
+        require((version, city, x + 84 * y, kind, core[offset + 44]) ==
+                (15, 65536, plot, code("DISTRICT_" + key), 1), "bad trade district")
+
+
 def attach(save, core, pair):
+    attach_routes(save, core, pair)
     attach_culture(save, core, pair)
     require = save.require
     r = save.Reader(core, 31928930)

@@ -6,15 +6,14 @@ use crate::{
 use c6_core::Yields as Y;
 
 pub(super) fn attach(r: &mut Ruleset) {
-    let building = |key: &str| {
-        HasBuilding(
-            r.buildings
-                .iter()
-                .find(|b| b.key == key)
-                .expect("policy building")
-                .kind,
-        )
+    let building_id = |key: &str| {
+        r.buildings
+            .iter()
+            .find(|b| b.key == key)
+            .expect("policy building")
+            .kind
     };
+    let building = |key: &str| HasBuilding(building_id(key));
     let district = |key: &str| {
         HasDistrict(
             r.districts
@@ -275,7 +274,13 @@ pub(super) fn attach(r: &mut Ruleset) {
     add(
         "disinformation_campaign",
         vec![
-            m(City, DiplomaticFavor, building("broadcast_center"), Add(3)),
+            // AdjustPlayerBuildingFavor stores the exact building index.
+            m(
+                City,
+                DiplomaticFavor,
+                HasExactBuilding(building_id("broadcast_center")),
+                Add(3),
+            ),
             pct(Always, 0, 0, -10, -10),
         ],
     );

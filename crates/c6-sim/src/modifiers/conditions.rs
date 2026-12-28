@@ -828,6 +828,10 @@ pub fn predicate_matches(
                     })
                 })
             }),
+        Predicate::HasExactBuilding(kind) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| c.has_operating_building(*kind)),
         Predicate::HasBuilding(kind) => ctx
             .city
             .and_then(|cid| state.cities().get(cid))

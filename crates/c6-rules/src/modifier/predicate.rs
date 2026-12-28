@@ -171,4 +171,6 @@ pub enum Predicate {
     AdjacentNaturalWonder,
     AdjacentOwnedWonder,
     CombatVsStrongerUnit,
+    /// A building-indexed effect, without the owner's replacement lookup.
+    HasExactBuilding(BuildingKind),
 }
