@@ -19,7 +19,7 @@ Compare commands/s as well as turns/s. Changes to map generation, AI or the rule
 
 ## Start a match
 
-Run the [complete duel](crates/c6-ai/examples/duel.rs) with `cargo run -p c6-ai --example duel`. Trajan and Qin Shi Huang play on Duel Pangaea with gameplay and map seeds set to 1. The example prints both city-state draws, the winning leader, victory type, turn and command count. It stops on any rejected order or forced end of turn. If no one wins during the 500 playable turns, the game awards score victory at the next activation.
+Run the [complete duel](crates/c6-ai/examples/duel.rs) with `cargo run -p c6-ai --example duel`. Trajan and Qin Shi Huang play on Duel Pangaea with gameplay and map seeds set to 1. The default draw gives Mohenjo-Daro and Bologna in seat order. The example prints both identities, the winning leader, victory type, turn and command count. It stops on any rejected order or forced end of turn. If no one wins during the 500 playable turns, the game awards score victory at the next activation.
 
 To pause after turn 60 and take a checkpoint, use the same setup with runtime verification enabled.
 
@@ -54,8 +54,50 @@ Leader assignments follow major-player order. Unspecified slots and `Simulator::
 - Use `Simulator::validate` to check an order and `Simulator::execute` to apply it. Resolve pending captures before issuing another order. Check obligations before ending an activation.
 - Branch with `Simulator::snapshot` and `Simulator::from_snapshot` for stock rules. `MatchRunner::snapshot` also includes per-seat tactical plans, army sightings through age 21 in observer activations (two for tactical decisions), multi-turn route hints and the policy RNG. Scout reports and raid assignments come directly from the live tribes in the game snapshot. JSON and binary match snapshots require the same NPC planner layout. Resume with `MatchRunner::from_snapshot` and supply major policies. Save any additional private policy state separately.
 - [NPC state](crates/c6-ai/src/npc.rs) keeps one seat per player. Development contracts, savings and sightings persist across turns. Homeland operations are assigned once per activation. Each seat’s [activation](crates/c6-ai/src/npc/dispatch.rs) records the current phase and unfinished orders. Capture decisions take priority. Movement can trigger fresh combat without rerunning production or research. The driver rebuilds its target and pathfinding caches after restore.
-- [Gameplay and map draws](crates/c6-core/src/stock_rng.rs) use separate 32-bit seeds and XP2 16-bit bounds. Each roll advances once, including zero and singleton bounds. Saves retain each stream’s current seed and draw count. Native shuffles swap within the remaining suffix. Lua table shuffles remove each selection while preserving the remaining order. Policy choices use a separate stream.
+- [Gameplay and map draws](crates/c6-core/src/stock_rng.rs) use separate 32-bit seeds and XP2 16-bit bounds. Each roll advances once, including zero and singleton bounds. Saves retain each stream’s current seed and draw count. Native shuffles swap within the remaining suffix. Lua table shuffles remove each selection while preserving the remaining order. Major policies use a separate runner stream. Synchronized NPC choices share the gameplay stream with simulation events.
 - The in-memory board and remembered plots stay dense. JSON streams nonempty entries for sparse columns, stores terrain as numeric codes and rebuilds hex neighbors on load. The reader accepts the earlier dense arrays and named terrain.
+
+## Record and replay decisions
+
+Use `run_until_observed` for diagnostics that only need commands. To reproduce gameplay draws, save the starting state and each actor with the full `Decision`. Both callbacks run **before** execution and mark forced end turns. If a run returns an error, its last callback describes a rejected attempt. This [Duel replay](crates/c6-ai/tests/decision_replay.rs) starts a fresh match and checks the resulting game state.
+
+```rust
+use c6_ai::stock_heuristic_runner;
+use c6_rules::Leader;
+use c6_sim::{MatchConfig, Simulator};
+
+let mut runner = stock_heuristic_runner(Simulator::new_stock_with_leaders(
+    MatchConfig::default(),
+    &[Leader::Trajan, Leader::QinShiHuang],
+));
+let initial = runner.sim.snapshot();
+let mut log = Vec::new();
+runner.run_until_decisions(12, |actor, _, decision, forced| {
+    assert!(!forced);
+    log.push((actor, decision.clone()));
+}).unwrap();
+
+let mut replay = Simulator::from_snapshot(initial);
+for (actor, decision) in log {
+    replay.execute_decision(actor, decision).unwrap();
+}
+assert!(replay.state() == runner.sim.state());
+```
+
+A decision log reproduces the simulator state. To continue with the same controllers, restore a `MatchSnapshot` and the major policies. A replay through `Simulator` alone leaves NPC plans and the runner’s policy RNG untouched.
+
+For a manual loop, keep one `NpcDriver` across activations. Before each major command call `npc.observe_major(&view)` and before issuing its `EndTurn` also call `npc.finish_major(&view)`. Apply a major order with `sim.execute(actor, command)` or record it as `Decision::from(command)`. For one active NPC order use
+
+```rust
+let actor = sim.state().active_player();
+let decision = npc.decide(&sim);
+sim.validate_decision(actor, &decision).unwrap();
+sim.execute_decision(actor, decision).unwrap();
+```
+
+`decide` includes off-turn observations and advances the driver's plans. Take a checkpoint before choosing or after executing. The legacy `choose_command` and `choose_from_simulator` helpers advance the driver and discard the draw receipt. Executing just the returned command can change later rolls.
+
+`Decision::draws()` lists synchronized bounds and results in order. For nonempty receipts the simulator checks the active NPC, turn, gameplay draw count and every result. Two branches can accept the same receipt when those checks and command validation agree. Rejection leaves the game and its random streams unchanged. Controller choices can already have changed plans or consumed policy randomness, so restore the controller checkpoint before retrying.
 
 ## Command API
 
@@ -69,7 +111,7 @@ sim.validate(actor, &command)?;
 let report = sim.execute(actor, command)?;
 ```
 
-The [order modules](crates/c6-sim/src/engine/domains) pair each domain’s variants with validation and execution. Existing tuple variants and `Command::EndTurn` retain their Rust constructors. Regenerate old command logs before replay, including binary logs that use enum indices. Game and match snapshots keep their existing serialization.
+The [order modules](crates/c6-sim/src/engine/domains) pair each domain’s variants with validation and execution. Existing tuple variants and `Command::EndTurn` retain their Rust constructors. Regenerate old command logs before replay, including binary logs that use enum indices. Use matching builds for game and match snapshots. [Schema 268](crates/c6-state/src/game.rs) records placed sight sources and research ownership at each minor discovery. Match checkpoints also depend on the serialized NPC planner layout.
 
 Use the saved game speed for `Relation::alliance_level(speed)`, `DiplomaticMission::cost(speed)` and `Vote::cost(speed)`. Query `GameState::ally_at_level` for the active partner. [Diplomatic timing tests](crates/c6-ai/tests/phase4/diplomatic_speed.rs) cover treaty duration, missions, Congress and espionage. `PlayerView::opinion_of_me(other)` lists nonzero [standard opinion modifiers](crates/c6-view/tests/opinions.rs) for a known major. Limited diplomatic access reveals their reasons. Routes and grievances update on the other player’s activation. The list excludes agendas and AI deal valuations. A computer leader can issue a [border warning](crates/c6-sim/src/engine/tests/duel_cities/pledges.rs) based on recently observed troops. Use `PlayerView::border_warning_choices(requester)` to pledge, declare surprise war when legal, or ignore the warning. Troop pledges cost no favor.
 
