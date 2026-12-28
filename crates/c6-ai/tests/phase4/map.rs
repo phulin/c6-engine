@@ -351,8 +351,13 @@ fn balanced_and_legendary_starts_preserve_other_rng_streams_and_reload() {
 #[test]
 fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone() {
     use c6_sim::{MapOptions, Rainfall};
+    // Compare streams at map completion. Starting the first activation
+    // also samples gameplay events whose eligibility depends on terrain.
+    let (rules, ids) = c6_rules::stock_rules();
     let make = |rainfall| {
-        Simulator::new_stock_with_options(
+        c6_sim::world::generate_with_options(
+            rules,
+            ids,
             MatchConfig::default(),
             &[],
             Default::default(),
@@ -364,8 +369,8 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
         .unwrap()
     };
     let baseline = make(Rainfall::Standard);
-    let cover = |sim: &Simulator| {
-        let b = sim.state().board();
+    let cover = |sim: &c6_state::GameState| {
+        let b = sim.board();
         (0..b.plot_count())
             .map(PlotId::from_index)
             .filter(|&p| {
@@ -380,12 +385,12 @@ fn rainfall_changes_vegetation_before_wonders_and_leaves_non_map_streams_alone()
     let wet = make(Rainfall::Wet);
     assert!(cover(&dry) < cover(&baseline) && cover(&baseline) < cover(&wet));
     let random = make(Rainfall::Random);
-    assert_eq!(random.state(), make(Rainfall::Random).state());
+    assert_eq!(random, make(Rainfall::Random));
     for sim in [dry, wet, random] {
-        let rng = sim.state().rng();
-        assert_eq!(rng.gameplay, baseline.state().rng().gameplay);
-        assert_eq!(rng.policy, baseline.state().rng().policy);
-        assert_ne!(rng.map, baseline.state().rng().map);
+        let rng = sim.rng();
+        assert_eq!(rng.gameplay, baseline.rng().gameplay);
+        assert_eq!(rng.policy, baseline.rng().policy);
+        assert_ne!(rng.map, baseline.rng().map);
     }
 }
 

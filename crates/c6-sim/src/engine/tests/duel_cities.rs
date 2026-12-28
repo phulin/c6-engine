@@ -11,10 +11,17 @@ const ROME: PlayerId = PlayerId::new(0);
 const CHINA: PlayerId = PlayerId::new(1);
 
 fn duel() -> GameState {
-    let mut s = Simulator::new_stock_with_leaders(
+    // These scenarios exercise Mohenjo-Daro and Bologna bonuses. Resolve
+    // two random seats explicitly, using the first city-state shuffle.
+    let mut s = Simulator::new_stock_with_roster(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
+        crate::CityStateSelection {
+            seats: &[None, None],
+            ..Default::default()
+        },
     )
+    .unwrap()
     .snapshot();
     let (r, ids) = stock_rules();
     let mut log = DeltaLog::new();
