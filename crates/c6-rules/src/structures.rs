@@ -360,6 +360,17 @@ pub(crate) fn install(r: &mut Ruleset) {
         district("diplomatic_quarter", "Diplomatic Quarter", Tech("mathematics"), DistrictRole::DiplomaticQuarter, PlunderKind::Culture, true, false, false, false, 30, 1, 0, Yields::ZERO, Yields::whole(1,1,0,0,0,0), Yields::whole(0,0,0,0,1,0), None);
     }
     district("preserve","Preserve",Civic("mysticism"),DistrictRole::Preserve,PlunderKind::Gold,true,false,false,false,54,0,1,Yields::ZERO,Yields::ZERO,Yields::ZERO,None);
+    // Suguba covers every unit (including civilians), building and district.
+    // Both currencies add this city discount to the government bonus.
+    let suguba = r.districts.iter_mut().find(|d| d.key == "suguba").unwrap();
+    for channel in [Channel::PurchaseDiscountPercent, Channel::FaithPurchaseDiscount] {
+        suguba.modifiers.push(ModifierDef {
+            target: TargetKind::City,
+            channel,
+            predicate: Predicate::Always,
+            op: ModifierOp::AddPercent(20),
+        });
+    }
     // Base Entertainment stacks with the separate XP2 geothermal bonus.
     for d in &mut r.districts {
         let entertainment = match d.key.as_str() {

@@ -360,6 +360,10 @@ pub(crate) fn populate(
             plot(Improvement(ids.fishing_boats), food),
         ],
         C::Mali => vec![
+            ModifierDef::flag(
+                crate::RuleFlag::FaithBuilding,
+                ProducingBuildingIn(D::CommercialHub),
+            ),
             effect(
                 City,
                 YieldFlat,

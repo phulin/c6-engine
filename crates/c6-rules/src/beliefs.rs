@@ -186,8 +186,11 @@ fn effects(r: &Ruleset, key: &str) -> Vec<ModifierDef> {
         })
         .collect(),
         "jesuit_education" => vec![crate::ModifierDef::flag(
-            crate::RuleFlag::JesuitEducation,
-            Always,
+            crate::RuleFlag::FaithBuilding,
+            Any(vec![
+                ProducingBuildingIn(crate::DistrictRole::Campus),
+                ProducingBuildingIn(crate::DistrictRole::TheaterSquare),
+            ]),
         )],
         "warrior_monks" => vec![
             crate::ModifierDef::flag(

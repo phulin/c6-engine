@@ -293,7 +293,8 @@ pub fn building_cost(
     }
     crate::economy::can_produce(rules, state, city, ProductionItem::Building(building))?;
     let b = rules.building(building);
-    let ctx = EvalContext::for_city(actor, city);
+    let mut ctx = EvalContext::for_city(actor, city);
+    ctx.production = Some(ProductionItem::Building(building));
     let role = rules.district(b.district).role;
     let mut discount = modifiers::sum_i32(
         rules,
@@ -321,9 +322,7 @@ pub fn building_cost(
         if b.outer_defense_hp > 0 {
             discount += 50;
         }
-    } else if !matches!(role, DistrictRole::Campus | DistrictRole::TheaterSquare)
-        || !modifiers::has_flag(rules, state, c6_rules::RuleFlag::JesuitEducation, &ctx)
-    {
+    } else if !modifiers::has_flag(rules, state, c6_rules::RuleFlag::FaithBuilding, &ctx) {
         return Err("faith purchase unavailable");
     }
     // Purchases use definition cost, even for variable-cost Flood Barriers.

@@ -517,3 +517,6 @@ fn purchasing_another_district_interrupts_the_active_site_but_keeps_its_work() {
         .unwrap();
     assert_eq!(active.progress, 1350);
 }
+
+#[path = "faith/suguba.rs"]
+mod suguba;

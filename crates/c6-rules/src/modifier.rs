@@ -368,7 +368,7 @@ pub enum RuleFlag {
     AutomaticTheme,
     MissionaryTerrain,
     MonasticIsolation,
-    JesuitEducation,
+    FaithBuilding,
     FaithUnit,
     HolySiteBomb,
     ConvertNewCities,
@@ -446,7 +446,7 @@ impl RuleFlag {
             | DistrictCultureBombOwned
             | ImprovementCultureBombOwned
             | ProtectReligiousTourism => TargetKind::Player,
-            JesuitEducation | FaithUnit | ProphetSite | DoubleNavalTraining => TargetKind::City,
+            FaithBuilding | FaithUnit | ProphetSite | DoubleNavalTraining => TargetKind::City,
             _ => TargetKind::Unit,
         }
     }
