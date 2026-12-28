@@ -108,3 +108,6 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
     }
     score
 }
+
+#[cfg(test)]
+mod gotm_218;

@@ -1,4 +1,4 @@
-"""Emit the CIVVIS reader's validated replay.prepare pair as JSON on stdout."""
+"""Emit the CIVVIS reader's validated save pair as JSON on stdout."""
 
 import argparse
 import json
@@ -20,6 +20,7 @@ def main():
     if args.archive:
         sys.path.insert(0, str(args.archive.resolve() / "tools/gotm_archive"))
         import save
+        from intervals import city_entities, prepare
         from plots import identify_lakes, read_map
         from replay import neighbors
         from series import history
@@ -28,11 +29,13 @@ def main():
             core, seat = save.game_core(path)
             board = read_map(core, types)
             identify_lakes(board, neighbors)
-            return seat, history(core, save), board
+            return seat, dict(history(core, save), entities=city_entities(core)), board
 
     types = vocabulary(args.reader)
     finish = load(args.finish, types)
-    pair = prepare(load(args.start, types), finish)
+    opening = load(args.start, types)
+    pair = prepare(opening, finish)
+    pair["opening_totals"] = opening[1]["totals"]
     pair["conquests"] = finish[1]["stats"].get("CitiesConquered", {})
     pair["totals"] = finish[1]["totals"]
     json.dump(pair, sys.stdout, separators=(",", ":"))
