@@ -322,7 +322,6 @@ impl Activation {
                             c.set_loyalty_q8(loyalty);
                             c.military_loyalty += amount;
                         });
-                        economy::reassign_citizens(r, w, id);
                     }
                 }
                 AdjacencyTourism => {

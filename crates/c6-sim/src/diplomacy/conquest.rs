@@ -1,6 +1,6 @@
 //! City-specific XP2 grievances, measured at disposition and replayed on cession.
 use crate::{
-    GameEvent, economy,
+    GameEvent,
     lifecycle::{self, ownership},
 };
 use c6_core::{CityId, EntityId, PlayerId};
@@ -366,7 +366,6 @@ pub(super) fn exchange(
         c.identity.gifted_from = decision.then_some(from);
     });
     crate::movement::borders::transferred(rules, w, id, false);
-    economy::reassign_citizens(rules, w, id);
     for (observer, amount) in ledger {
         if w.state().players().get(observer).is_some_and(|p| p.alive)
             && w.state().diplomacy().has_met(observer, from)

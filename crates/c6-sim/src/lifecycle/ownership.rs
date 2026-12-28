@@ -208,6 +208,9 @@ fn transfer_with_identity(
         faiths = std::mem::take(&mut c.faiths);
         c.first_city_at_founding = first;
         c.population = initial;
+        c.citizen_focus = c6_state::CitizenFocus::Balanced;
+        c.locked_plots.clear();
+        c.worked_plots.clear();
     });
     crate::progression::boosts::population(rules, world, city);
     super::victory::city_acquired(world);
@@ -215,7 +218,20 @@ fn transfer_with_identity(
     // Placement annexes the ring before it validates the center. Outer
     // purchases and old districts are still absent during both checks.
     world.rebuild_territory(city, |w| {
+        // Placement assigns the starting citizens with just the center,
+        // before SetPurchasedPlots restores the old borders and structures.
+        let district = w.state().board().district(center);
+        let mut districts = district.into_iter().collect();
+        w.edit_city(city, |c| {
+            std::mem::swap(&mut c.districts, &mut districts);
+            c.buildings = Default::default();
+        });
         economy::borders::founding(rules, w, city);
+        economy::reassign_citizens(rules, w, city);
+        w.edit_city(city, |c| {
+            c.districts = districts;
+            c.buildings = buildings;
+        });
         movement::borders::center(rules, w, center);
     });
     if let Some(layouts) = layouts {
@@ -250,9 +266,6 @@ fn transfer_with_identity(
         c.culture_fraction = 0;
         c.culture_border_count = 0;
         c.next_culture_plot = None;
-        c.citizen_focus = c6_state::CitizenFocus::Balanced;
-        c.locked_plots.clear();
-        c.worked_plots.clear();
         c.luxury_amenities = 0;
         c.park_amenities = 0;
         c.weariness_amenities = 0;
@@ -281,6 +294,10 @@ fn transfer_with_identity(
     if population != initial {
         world.edit_city(city, |c| c.population = population);
     }
+    // ChangePopulation also tries to employ idle citizens on a zero
+    // delta. Existing jobs survive and improvements come back later,
+    // without the reassignment triggered by a Builder's operation.
+    economy::citizens::population_changed(rules, world, city);
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
     // CulturalIdentity runs with restored districts but no improvements.
@@ -427,7 +444,6 @@ pub(crate) fn resolve(
             );
             gossip::notify(world, Gossip::Liberated(city), actor, Some(recipient));
             conquest::liberate(rules, world, city, actor);
-            economy::reassign_citizens(rules, world, city);
         }
     }
     world.set_pending_capture(None);
@@ -574,7 +590,6 @@ fn change_allegiance(
     }
     let population = world.state().cities().get(city).unwrap().population;
     transfer_with_identity(rules, world, city, to, 100, population, cultural);
-    economy::reassign_citizens(rules, world, city);
 }
 
 pub(crate) fn rebel(

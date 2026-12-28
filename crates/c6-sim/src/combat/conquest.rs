@@ -92,7 +92,6 @@ pub(super) fn take_city(
         {
             crate::traits::conquered(rules, w, owner, city);
         }
-        economy::reassign_citizens(rules, w, city);
         gossip::notify(w, Gossip::Conquered(city), owner, Some(previous_owner));
         crate::diplomacy::congress::emergency::hostile::captured(rules, w, city, previous_owner);
     } else {

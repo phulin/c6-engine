@@ -7,6 +7,7 @@ use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 use serde_json::Value;
 mod industries;
 mod mekewap;
+mod workers;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 218 save pair"]
