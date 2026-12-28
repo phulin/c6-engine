@@ -644,7 +644,7 @@ pub(super) fn finish_district(
     super::routes::automatic(rules, world, owner, plot);
     crate::world::starting_buildings(rules, world, city_id, kind);
     super::district_cost::refresh_type(rules, world, owner, kind);
-    super::culture_bomb::trigger(rules, world, city_id, plot);
+    super::culture_bomb::district(rules, world, city_id, plot);
     crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
     crate::progression::boosts::district(rules, world, owner, kind, plot);
     crate::traits::first_district(rules, world, runtime, owner, city_id, kind);

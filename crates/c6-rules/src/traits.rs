@@ -235,7 +235,13 @@ pub(crate) fn populate(
             city(StockpileCapacity, HasBuilding(building("shipyard")), 10),
             city(StockpileCapacity, HasBuilding(building("seaport")), 10),
         ],
-        C::Gaul => vec![plot(Improvement(ids.mine), culture)],
+        C::Gaul => vec![
+            plot(Improvement(ids.mine), culture),
+            ModifierDef::flag(
+                crate::RuleFlag::ImprovementCultureBombUnowned,
+                Improvement(ids.mine),
+            ),
+        ],
         C::Portugal => vec![
             ModifierDef::flag(crate::RuleFlag::NoForeignLandTrade, Always),
             ModifierDef::flag(crate::RuleFlag::TraderEmbark, Always),

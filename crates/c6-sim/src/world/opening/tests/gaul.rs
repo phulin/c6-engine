@@ -329,3 +329,80 @@ fn training_adds_culture_to_existing_inspiration_progress() {
     );
     assert_eq!(progress(&s), 2700);
 }
+
+#[test]
+fn mine_claims_vacant_land_only_within_three_tiles_of_its_city() {
+    let (r, i) = stock_rules();
+    let b = PlayerId::new(1);
+    for (leader, kind, claims) in [
+        (Some(Leader::Ambiorix), i.mine, true),
+        (Some(Leader::Ambiorix), i.farm, false),
+        (None, i.mine, false),
+    ] {
+        let mut state = opening();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.player_mut(A).unwrap().set_leader(leader);
+        w.player_mut(A).unwrap().insert_tech(i.mining);
+        let home = apply_found_city(r, i, &mut w, A, UnitId::NONE, at(3, 4), String::new());
+        let foreign = apply_found_city(r, i, &mut w, b, UnitId::NONE, at(9, 4), String::new());
+        let site = at(6, 4);
+        w.claim_plot_for_city(home, site);
+        w.claim_plot_for_city(foreign, at(5, 4));
+        w.set_terrain(site, Terrain::Grassland, kind == i.mine);
+        let builder = spawn_unit(r, &mut w, A, i.builder, site, None);
+        assert_eq!(
+            construction::can_build_improvement(r, w.state(), A, builder, kind),
+            Ok(site)
+        );
+        construction::apply_build_improvement(r, i, &mut w, builder, site, kind);
+        let board = w.state().board();
+        assert_eq!(board.city_owner(at(5, 4)), Some(foreign));
+        for y in [3, 5] {
+            assert_eq!(board.city_owner(at(5, y)), claims.then_some(home));
+            assert_eq!(board.owner(at(6, y)), None);
+        }
+        assert_eq!(board.owner(at(7, 4)), None);
+        assert_eq!(
+            w.state().diplomacy().get(A, b).history.tiles_culture_bombed,
+            0
+        );
+    }
+}
+
+#[test]
+fn gaul_suzerain_mine_claims_for_the_host_city_state() {
+    let (r, i) = stock_rules();
+    let minor = PlayerId::new(1);
+    let mut state = field(GameSpeed::Standard);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    participants(
+        r,
+        i,
+        &mut w,
+        StockSetup {
+            leaders: &[Leader::Ambiorix],
+            ..Default::default()
+        },
+        1,
+        &[Akkad],
+        &[at(3, 4), at(9, 4)],
+    );
+    let settler = w.state().players().get(minor).unwrap().units[0];
+    let host = apply_found_city(r, i, &mut w, minor, settler, at(9, 4), String::new());
+    w.set_met(A, minor);
+    w.add_envoys(A, minor, 3);
+    w.player_mut(A).unwrap().insert_tech(i.mining);
+    let site = at(8, 4);
+    w.set_terrain(site, Terrain::Grassland, true);
+    let builder = spawn_unit(r, &mut w, A, i.builder, site, None);
+    assert_eq!(
+        construction::can_build_improvement(r, w.state(), A, builder, i.mine),
+        Ok(site)
+    );
+    assert_eq!(w.state().board().owner(at(7, 4)), None);
+    construction::apply_build_improvement(r, i, &mut w, builder, site, i.mine);
+    assert_eq!(w.state().board().city_owner(at(7, 4)), Some(host));
+    assert_eq!(w.state().board().owner(at(7, 4)), Some(minor));
+}

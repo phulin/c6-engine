@@ -416,6 +416,7 @@ pub enum RuleFlag {
     TraderEmbark,
     CaptureCavalry,
     UpgradeFormationOnConquest,
+    ImprovementCultureBombUnowned,
 }
 }
 
@@ -452,6 +453,7 @@ impl RuleFlag {
             | HolySiteBomb
             | DistrictCultureBombOwned
             | ImprovementCultureBombOwned
+            | ImprovementCultureBombUnowned
             | ProtectReligiousTourism => TargetKind::Player,
             FaithBuilding | FaithUnit | ProphetSite | DoubleNavalTraining => TargetKind::City,
             _ => TargetKind::Unit,

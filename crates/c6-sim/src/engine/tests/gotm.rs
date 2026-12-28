@@ -250,3 +250,139 @@ fn gotm_ordered_foundings() {
 
 mod mali;
 mod parks_228;
+
+#[test]
+#[ignore = "requires the full GOTM 227 save pair"]
+fn gotm_227_acquired_campus_and_mine_border() {
+    use crate::{
+        SimRuntime,
+        economy::construction,
+        lifecycle::{apply_found_city, ownership},
+    };
+    use c6_core::EntityId;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pair["seat"]["leader"], "LEADER_AMBIORIX");
+    let cities = pair["cities"].as_array().unwrap();
+    let acquired = cities.iter().find(|c| c["founded"].is_null()).unwrap();
+    assert_eq!(acquired["plot"], 2675);
+    let seats: Vec<_> = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["plot"] == acquired["plot"])
+        .map(|c| num(&c["owner"]))
+        .collect();
+    assert_eq!(seats, [3, 0]);
+    let plots = pair["end"]["plots"].as_array().unwrap();
+    let mut state = opening(&pair, Leader::Ambiorix);
+    let g = state.board().geometry();
+    let mut mines = 0;
+    let mut foreign_edges = 0;
+    for (index, p) in plots.iter().enumerate() {
+        if p["saved_owner"] != 0 || p["im"] != "IMPROVEMENT_MINE" {
+            continue;
+        }
+        mines += 1;
+        let city = cities.iter().find(|c| c["id"] == p["oc"]).unwrap();
+        let center = PlotId::new(num(&city["plot"]));
+        for n in g
+            .neighbors_raw(PlotId::new(index as u32))
+            .into_iter()
+            .filter_map(PlotId::into_option)
+        {
+            if g.distance(center, n) <= 3 {
+                let seat = num(&plots[n.index()]["saved_owner"]);
+                foreign_edges += usize::from(seat != 0);
+            }
+        }
+    }
+    assert_eq!((mines, foreign_edges), (163, 21));
+
+    // Supply the previous owner's completed Campus and a single vacant
+    // tile. The two snapshots do not date the Mine or any tile acquisition.
+    let (r, i) = stock_rules();
+    let gaul = PlayerId::new(0);
+    let other = PlayerId::new(3);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut found = |owner, plot| {
+        apply_found_city(
+            r,
+            i,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(plot),
+            String::new(),
+        )
+    };
+    found(gaul, 3427);
+    let rival = found(other, 2337);
+    let city = found(other, 2675);
+    let campus = PlotId::new(2759);
+    assert!(
+        acquired["districts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["plot"] == 2759 && d["type"] == "DISTRICT_CAMPUS" && d["complete"] == true)
+    );
+    assert_eq!(
+        pair["totals"]["DistrictsBuiltByType"]["DISTRICT_CAMPUS"],
+        12
+    );
+    assert_eq!(
+        cities
+            .iter()
+            .flat_map(|v| v["districts"].as_array().unwrap())
+            .filter(|d| d["type"] == "DISTRICT_CAMPUS" && d["complete"] == true)
+            .count(),
+        13
+    );
+    w.set_feature(campus, Feature::None);
+    let rt = SimRuntime::rebuild(w.state());
+    construction::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.campus,
+            plot: campus,
+        },
+    );
+    ownership::transfer(r, &mut w, city, gaul, 100);
+    let district = w.state().board().district(campus).unwrap();
+    assert_eq!(w.state().districts().get(district).unwrap().kind, i.campus);
+    assert_eq!(w.state().board().city_owner(campus), Some(city));
+    let site = PlotId::new(2507);
+    assert_eq!(plots[site.index()]["im"], "IMPROVEMENT_MINE");
+    w.claim_plot_for_city(city, site);
+    for foreign in [2506, 2423, 2424] {
+        w.claim_plot_for_city(rival, PlotId::new(foreign));
+    }
+    assert_eq!(w.state().board().owner(PlotId::new(2508)), None);
+    w.player_mut(gaul).unwrap().insert_tech(i.mining);
+    let builder = crate::world::spawn_unit(r, &mut w, gaul, i.builder, site, None);
+    let mut sim = Simulator::from_parts(Arc::clone(r), i, state).with_runtime_verification(true);
+    sim.execute(
+        gaul,
+        Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement: i.mine,
+        }),
+    )
+    .unwrap();
+    let b = sim.state().board();
+    for n in b.geometry().neighbors_raw(site) {
+        let saved = &plots[n.index()];
+        assert_eq!(
+            b.owner(n).unwrap().index(),
+            num(&saved["saved_owner"]) as usize
+        );
+        assert_eq!(b.city_owner(n) == Some(city), saved["oc"] == acquired["id"]);
+    }
+}

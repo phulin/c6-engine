@@ -1,10 +1,51 @@
 //! Capture neighboring territory when a qualifying district or improvement completes.
 use crate::modifiers::{self, EvalContext};
-use c6_core::{CityId, EntityId, ImprovementKind, PlotId};
+use c6_core::{CityId, EntityId, ImprovementKind, PlayerId, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
 use c6_state::{ProductionItem, WorldMut};
 
-pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+// BuildImprovement checks the unit owner's triggers. DoCultureBombAt
+// awards land to the owning city, which may belong to a city-state.
+pub(super) fn improvement(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    city: CityId,
+    plot: PlotId,
+) {
+    let mut ctx = EvalContext::for_player(actor);
+    ctx.plot = Some(plot);
+    let capture = modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx);
+    if capture || modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombUnowned, &ctx) {
+        annex(r, w, city, plot, capture);
+    }
+}
+
+pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId) {
+    let s = w.state();
+    let Some(c) = s.cities().get(city) else {
+        return;
+    };
+    let role = s
+        .board()
+        .district(plot)
+        .and_then(|id| s.districts().get(id))
+        .map(|d| r.district(d.kind).role);
+    let mut ctx = EvalContext::for_city(c.owner, city);
+    ctx.plot = Some(plot);
+    let capture = s
+        .congress()
+        .outcome(c6_state::congress::Target::Borders(c.owner))
+        == Some(true)
+        || modifiers::has_flag(r, s, RuleFlag::DistrictCultureBombOwned, &ctx)
+        || (role == Some(c6_rules::DistrictRole::HolySite)
+            && modifiers::has_flag(r, s, RuleFlag::HolySiteBomb, &ctx));
+    if capture || role == Some(c6_rules::DistrictRole::Preserve) {
+        annex(r, w, city, plot, capture);
+    }
+}
+
+fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, capture: bool) {
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
@@ -12,34 +53,6 @@ pub(super) fn trigger(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plo
     let center = c.plot;
     let mut ctx = EvalContext::for_city(owner, city);
     ctx.plot = Some(plot);
-    let capture = if w.state().board().improvement(plot).is_some() {
-        modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx)
-    } else {
-        w.state()
-            .congress()
-            .outcome(c6_state::congress::Target::Borders(owner))
-            == Some(true)
-            || modifiers::has_flag(r, w.state(), RuleFlag::DistrictCultureBombOwned, &ctx)
-            || (w
-                .state()
-                .board()
-                .district(plot)
-                .and_then(|id| w.state().districts().get(id))
-                .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::HolySite)
-                && modifiers::has_flag(r, w.state(), RuleFlag::HolySiteBomb, &ctx))
-    };
-    // Preserve claims only vacant territory unless a separate trigger
-    // (for example Border Control Treaty) also permits owned land.
-    if !capture
-        && !w
-            .state()
-            .board()
-            .district(plot)
-            .and_then(|id| w.state().districts().get(id))
-            .is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::Preserve)
-    {
-        return;
-    }
     let converts = modifiers::has_flag(r, w.state(), RuleFlag::CultureBombConversion, &ctx);
     for p in w
         .state()

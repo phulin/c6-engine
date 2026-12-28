@@ -388,7 +388,9 @@ pub fn apply_build_improvement(
         if rules.improvement(kind).renewable_power > 0 {
             crate::economy::power::free_source_changed(rules, world, city);
         }
-        culture_bomb::trigger(rules, world, city, plot);
+        if let Some(actor) = owner {
+            culture_bomb::improvement(rules, world, actor, city, plot);
+        }
         reassign_citizens(rules, world, city);
     }
     finish_tile_work(rules, world, builder_id);
