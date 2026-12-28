@@ -1,6 +1,6 @@
 //! Distinguish operation queue state from waiting for a new order.
-use crate::Unit;
-use c6_core::PlotId;
+use crate::{ProductionItem, Unit};
+use c6_core::{PlotId, UnitKind};
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StandingOrder {
@@ -116,6 +116,50 @@ impl Unit {
             Fortify => self.fortified_turns >= Self::MAX_FORTIFY_TURNS,
             _ => false,
         }
+    }
+}
+
+impl ProductionItem {
+    pub fn unit(self) -> Option<UnitKind> {
+        match self {
+            Self::Unit(k) | Self::Formation { kind: k, .. } => Some(k),
+            _ => None,
+        }
+    }
+    pub fn rank(self) -> c6_rules::MilitaryFormation {
+        match self {
+            Self::Formation { rank, .. } => rank,
+            _ => c6_rules::MilitaryFormation::Single,
+        }
+    }
+    /// All ranks of the same unit draw from one production account.
+    pub fn shares_progress(self, other: Self) -> bool {
+        self == other || self.unit().is_some_and(|k| other.unit() == Some(k))
+    }
+}
+
+/// The definition last completed by the queue. XP2 stores its type hash
+/// without the plot, formation rank or distinction between build and repair.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PreviousProduction {
+    Unit(c6_core::UnitKind),
+    Building(c6_core::BuildingKind),
+    District(c6_core::DistrictKind),
+    Wonder(c6_core::WonderKind),
+    Project(c6_core::ProjectKind),
+}
+
+impl PreviousProduction {
+    pub fn from_item(state: &crate::GameState, item: crate::ProductionItem) -> Option<Self> {
+        use crate::ProductionItem as Item;
+        Some(match item {
+            Item::Unit(kind) | Item::Formation { kind, .. } => Self::Unit(kind),
+            Item::Building(kind) | Item::RepairBuilding(kind) => Self::Building(kind),
+            Item::District { kind, .. } => Self::District(kind),
+            Item::RepairDistrict(id) => Self::District(state.districts().get(id)?.kind),
+            Item::Wonder { kind, .. } => Self::Wonder(kind),
+            Item::Project(kind) => Self::Project(kind),
+        })
     }
 }
 

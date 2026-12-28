@@ -56,6 +56,15 @@ fn gotm_218_hanging_gardens_growth_after_capture() {
 // Stand-in attacker and defenders. Use the surviving jobs, their XP2 upgrades
 // and controlled amenities. Neither save records the individual attack orders.
 fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
+    capture_jobs(plot, gardens, false)
+}
+
+#[test]
+fn gotm_218_harbor_repair_before_starvation() {
+    capture_jobs(2880, false, true);
+}
+
+fn capture_jobs(plot: u32, gardens: bool, repair: bool) -> (i32, i32, i32, i32, i32) {
     let (r, ids) = stock_rules();
     let mut s = world_for_pair();
     let mut log = DeltaLog::new();
@@ -112,6 +121,11 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
         .find(|d| d.key == "republican_legacy")
         .unwrap()
         .kind;
+    if repair {
+        let mut player = w.player_mut(a).unwrap();
+        player.set_government(ids.merchant_republic);
+        player.complete_tech(r.district(ids.harbor).prereq_tech.unwrap());
+    }
     w.player_mut(a).unwrap().active_policies_mut().push(legacy);
     if gardens {
         let host = found(&mut w, a, 2317);
@@ -143,6 +157,7 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
     w.edit_city(city, |c| {
         c.population = if sea { 3 } else { 4 };
         c.food_stored = 800;
+        c.previous_production = Some(c6_state::PreviousProduction::Unit(ids.warrior));
         // Prior owner cooldowns are controls. Neither should survive capture.
         c.growth_notices.starvation = Some(146);
         c.growth_notices.housing = Some(146);
@@ -198,6 +213,9 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
     );
     if !sea {
         let district = w.state().board().district(site).unwrap();
+        if repair {
+            w.edit_district(district, |d| d.construction_cost = 131);
+        }
         w.damage_district(r, district);
     }
     w.set_war(a, b, true);
@@ -218,6 +236,7 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
     );
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.food_stored, 0);
+    assert_eq!(c.previous_production, None);
     assert!(c.locked_plots.is_empty());
     let mut jobs = c.worked_plots.clone();
     jobs.sort_unstable();
@@ -245,6 +264,28 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
             (3, 5, 2, 1, 0)
         }
     );
+    if repair {
+        let district = w.state().board().district(site).unwrap();
+        let item = c6_state::ProductionItem::RepairDistrict(district);
+        let cost = economy::city_production_cost_hundredths(r, w.state(), c, item);
+        assert_eq!(cost, 3300);
+        assert_eq!(
+            economy::district_progress_q8(r, w.state(), c, kind),
+            98 * 256
+        );
+        economy::queue::place_order(
+            r,
+            &mut w,
+            city,
+            c6_state::ProductionOrder {
+                item,
+                cost,
+                progress: 0,
+                fraction: 0,
+            },
+            false,
+        );
+    }
     w.set_turn(147);
     let rt = SimRuntime::rebuild(w.state());
     economy::settlement::settle_city_activation(r, &mut w, &rt, city);
@@ -252,6 +293,11 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
     let mut jobs = c.worked_plots.clone();
     jobs.sort_unstable();
     let y = economy::city_yields(r, w.state(), city);
+    if repair {
+        // Two production with Merchant Republic's 294/256 multiplier.
+        assert_eq!(economy::district_progress_q8(r, w.state(), c, kind), 25676);
+        assert_eq!(c.previous_production, None);
+    }
     assert_eq!(c.population, 2);
     assert_eq!(c.growth_notices.starvation, (!sea).then_some(147));
     assert_eq!(c.growth_notices.food_focus, None);

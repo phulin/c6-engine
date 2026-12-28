@@ -53,6 +53,51 @@ fn absolute(order: ProductionOrder, whole: i32) -> (i32, u8) {
     (order.progress.saturating_add(base), order.fraction)
 }
 
+/// Current district progress in Q8, before overflow. Ordinary sites keep
+/// only paid production in a repair order. Repeatable sites share one
+/// absolute account, even if construction switches to a different plot.
+pub fn district_progress_q8(r: &CompiledRules, s: &GameState, c: &City, k: DistrictKind) -> i64 {
+    let (paid, fraction) = if tracked(r, k) {
+        let Some(d) = zoned(s, c, k).or_else(|| pillaged(s, c, k)) else {
+            return 0;
+        };
+        let order = quote(
+            s,
+            c,
+            k,
+            ProductionItem::District {
+                kind: k,
+                plot: d.plot,
+            },
+            d.construction_cost,
+        );
+        (order.progress, order.fraction)
+    } else {
+        let Some(d) = c
+            .districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+            .find(|d| d.kind == k)
+        else {
+            return 0;
+        };
+        let free = if d.pillaged {
+            d.construction_cost * 100 - district_cost::repair(d.construction_cost)
+        } else {
+            0
+        };
+        let (invested, fraction) = c
+            .queue
+            .iter()
+            .find(|o| matches_site(o.item, d) && o.has_progress())
+            .map_or((d.suspended_progress, d.suspended_fraction), |o| {
+                (o.progress, o.fraction)
+            });
+        (invested.saturating_add(free), fraction)
+    };
+    (i64::from(paid) * super::settlement::CENT + i64::from(fraction)) / super::settlement::TICK
+}
+
 pub(super) fn quote(
     s: &GameState,
     c: &City,

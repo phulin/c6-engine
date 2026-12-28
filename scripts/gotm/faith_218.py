@@ -91,6 +91,50 @@ def city_activation(save, core, board, city, rates, specialists):
     return population
 
 
+def build_queue(save, core, city, end):
+    # The v16 queue immediately precedes Buildings v10. Each of the
+    # surviving queues has zero or one 36-byte operation in this save.
+    check = save.require
+    plot = city["plot"]
+    count = int(plot != 1105)
+    start = end - 10675 - 36 * count
+    check(struct.unpack_from("<ii", core, start) == (16, count), f"queue at {plot}")
+    previous, = struct.unpack_from("<I", core, end - 13)
+    park = save.type_id("DISTRICT_WATER_ENTERTAINMENT_COMPLEX")
+    check(previous == (0 if count else park) and not any(core[end-9:end]),
+          f"previous production at {plot}")
+
+    def progress(offset, size):
+        r = save.Reader(core, end - offset)
+        check(r.count() == size, "production type count")
+        amounts = dict(r.read("Ii") for _ in range(size))
+        check(len(amounts) == size, "production type hashes")
+        return amounts
+
+    districts = progress(6723, 36)
+    buildings = progress(9819, 138)
+    if plot == 1105:
+        check(districts[park] == 0 and city["DistrictsConstructed"]["137"] == 3
+              and city["DistrictsConstructed"]["138"] == 4, "Water Park progress")
+        check(districts[save.type_id("DISTRICT_CAMPUS")] == 80 * 256,
+              "107-production pillaged Campus")
+        print(plot, "empty queue, previous Water Park, Campus repair credit", 80)
+    elif plot in (3350, 2880):
+        order, kind = struct.unpack_from("<i4xI", core, start + 20)
+        if plot == 3350:
+            check((order, kind) == (1, save.type_id("BUILDING_WALLS"))
+                  and buildings[kind] == 9456, "Walls progress")
+            check([(city["Population"][t], city["Food"][t]) for t in ("145", "146", "147")]
+                  == [(8, 16), (9, 17), (9, 17)], "3350 food history")
+            print(plot, "Walls progress", buildings[kind] / 256)
+        else:
+            check((order, kind) == (2, save.type_id("DISTRICT_HARBOR"))
+                  and districts[kind] == 25676, "Harbor repair")
+            check(buildings[save.type_id("BUILDING_MONUMENT")] == 45 * 256,
+                  "Monument repair credit")
+            print(plot, "Harbor progress", districts[kind] / 256, "Monument credit", 45)
+
+
 def submitted_upkeep(save, core, pair, buildings):
     """Inventory after activation. Values group the present XP2 types by base cost."""
     check = save.require
@@ -139,6 +183,9 @@ def submitted_upkeep(save, core, pair, buildings):
         pos = core.index(key)
         check(core.count(key) == 1 and struct.unpack_from("<I", core, pos - 8)[0] == 15
               and core[pos + 36] == site["complete"], "district v15")
+        if x in (1103, 1272, 2796):
+            price, = struct.unpack_from("<i", core, pos + 32)
+            check(price == {1103: 107, 1272: 176, 2796: 131}[x], f"district price at {x}")
         if core[pos + 422]:
             damaged.append(x)
         elif site["complete"] and site["type"].removeprefix("DISTRICT_") not in free:
@@ -449,6 +496,7 @@ def prophet_sources(save, core, pair, local):
         # Buildings v10, sorted hash arrays of int16 plot IDs and bool damage.
         marker = struct.pack("<iII", 10, 138, save.type_id("BUILDING_MONUMENT"))
         base = core.index(marker, start + 19000, start + 20000) + 8
+        build_queue(save, core, city, base - 8)
         damage = base + 138 * 6 + 4
         save.require(struct.unpack_from("<I", core, damage - 4)[0] == 138, "building count")
 

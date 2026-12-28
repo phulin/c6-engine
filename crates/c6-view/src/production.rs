@@ -453,6 +453,14 @@ impl<'a> PlayerView<'a> {
         ))
     }
 
+    /// XP2's city queue reports whole district production, including repair
+    /// credit and suspended investment. Unassigned overflow is separate.
+    pub fn district_progress(&self, city: CityId, kind: c6_core::DistrictKind) -> Option<i32> {
+        self.rules.districts.get(kind.index())?;
+        let city = self.own_city(city)?;
+        Some((economy::district_progress_q8(self.rules, self.state, city, kind) >> 8) as i32)
+    }
+
     pub fn district_site_housing(&self, kind: c6_core::DistrictKind, plot: PlotId) -> Option<i32> {
         let d = self.rules.districts.get(kind.index())?;
         if plot.index() >= self.plot_count()

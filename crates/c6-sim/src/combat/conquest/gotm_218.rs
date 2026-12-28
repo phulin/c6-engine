@@ -10,6 +10,7 @@ mod growth;
 mod income;
 mod industries;
 mod mekewap;
+mod production;
 mod workers;
 
 #[test]

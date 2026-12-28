@@ -47,6 +47,7 @@ pub use sites::{
     DistrictCapacity, district_capacity, district_limit_allows, district_sites, wonder_plots,
     wonder_sites,
 };
+pub use zoning::district_progress_q8;
 pub(crate) mod wonder_construction;
 mod wonder_sites;
 pub(crate) mod wonders;

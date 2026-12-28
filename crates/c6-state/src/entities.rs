@@ -120,25 +120,6 @@ pub enum ProductionItem {
     },
 }
 
-impl ProductionItem {
-    pub fn unit(self) -> Option<UnitKind> {
-        match self {
-            Self::Unit(k) | Self::Formation { kind: k, .. } => Some(k),
-            _ => None,
-        }
-    }
-    pub fn rank(self) -> c6_rules::MilitaryFormation {
-        match self {
-            Self::Formation { rank, .. } => rank,
-            _ => c6_rules::MilitaryFormation::Single,
-        }
-    }
-    /// All ranks of the same unit draw from one production account.
-    pub fn shares_progress(self, other: Self) -> bool {
-        self == other || self.unit().is_some_and(|k| other.unit() == Some(k))
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductionOrder {
     pub item: ProductionItem,
@@ -835,6 +816,7 @@ pub struct City {
     /// The commissioned building remains at its own location throughout.
     pub repair_plots: Vec<(BuildingKind, PlotId)>,
     pub queue: Vec<ProductionOrder>,
+    pub previous_production: Option<crate::PreviousProduction>,
     pub construction_requests: Vec<crate::ConstructionRequest>,
     /// Off-queue work for items without a physical construction site.
     #[serde(default)]

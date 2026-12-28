@@ -124,6 +124,9 @@ pub(super) fn upgrade(
     queue::activate_front(r, w, id);
     // Only pre-existing work in the target type exempts it from reservation.
     w.edit_city(id, |c| {
+        if c.queue.is_empty() {
+            c.previous_production = None;
+        }
         c.queue.insert(
             0,
             ProductionOrder {

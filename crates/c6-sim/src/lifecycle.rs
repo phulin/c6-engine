@@ -180,6 +180,7 @@ pub fn apply_found_city(
         suspended: Vec::new(),
         production_overflow: 0,
         overflow_fraction: 0,
+        previous_production: None,
         production_salvage: 0,
         project_yields_q8: [0; 4],
         used_project_charge: false,

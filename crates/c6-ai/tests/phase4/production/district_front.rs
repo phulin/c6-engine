@@ -189,6 +189,17 @@ fn city_state_front_uses_the_current_forecast_and_resumes_its_locked_cost() {
     cancel(&mut sim, city, 0);
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     assert_eq!(v.district_forecast_cost(city, i.campus, plot(3)), None);
+    assert_eq!(v.district_progress(city, i.campus), Some(2));
+    assert_eq!(
+        v.own_city(city).unwrap().previous_production,
+        Some(c6_state::PreviousProduction::Unit(i.warrior))
+    );
+    assert_eq!(
+        PlayerView::from_simulator(&sim, B)
+            .unwrap()
+            .district_progress(city, i.campus),
+        None
+    );
     assert_eq!(v.production_cost(city, item), Some(forecast));
     assert!(v.iter_district_sites(city).any(|order| order == item));
     set(&mut sim, city, item);

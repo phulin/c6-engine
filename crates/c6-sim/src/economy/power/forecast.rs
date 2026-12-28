@@ -99,6 +99,7 @@ pub struct CityActivation {
     /// Q8 production before overflow and order-specific bonuses.
     pub production_q8: i64,
     pub completed: Option<ProductionItem>,
+    pub previous_production: Option<c6_state::PreviousProduction>,
     /// Remaining front, including fractional investment after this turn.
     pub front: Option<ProductionOrder>,
     /// Growth credit after production, before threshold and starvation handling.
@@ -443,6 +444,7 @@ fn project(
             before_production,
             production_q8: output.production_q8,
             completed: step.completed,
+            previous_production: c.previous_production,
             front: c.active_order().copied(),
             food_change_q8: step.food_change_q8,
             population: c.population,

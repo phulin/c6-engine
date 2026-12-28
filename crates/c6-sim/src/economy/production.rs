@@ -525,6 +525,9 @@ pub(super) fn invest(
     } else {
         cost
     };
+    // The queue records the finished definition even if a queued successor
+    // immediately starts. Direct purchases bypass this production step.
+    let previous = completed.then(|| c6_state::PreviousProduction::from_item(w.state(), item));
     // Repair credits are converted to HP immediately, including
     // fractional production. Unspent sub-HP ticks do not carry forward.
     w.edit_city(id, |c| {
@@ -540,7 +543,8 @@ pub(super) fn invest(
         } else {
             (0, 0)
         };
-        if completed {
+        if let Some(previous) = previous {
+            c.previous_production = previous;
             c.queue.remove(0);
         } else {
             let order = &mut c.queue[0];

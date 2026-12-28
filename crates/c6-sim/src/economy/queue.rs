@@ -294,6 +294,11 @@ pub(crate) fn place_request(
         if let Some(request) = request {
             c.construction_requests.push(request);
         }
+        // Add clears the previous type before testing a new first order.
+        // Editing an existing queue or popping its front preserves it.
+        if c.queue.is_empty() {
+            c.previous_production = None;
+        }
         if append || c.queue.is_empty() {
             c.queue.push(order);
         } else {

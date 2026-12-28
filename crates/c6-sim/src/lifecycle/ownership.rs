@@ -282,6 +282,7 @@ fn transfer_with_identity(
         c.power_supplied = 0;
         c.free_power_at_dispatch = 0;
         c.queue.clear();
+        c.previous_production = None;
         c.suspended.clear();
         c.zoning.clear();
         c.building_plots
