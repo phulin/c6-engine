@@ -84,7 +84,7 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
 }
 
 #[test]
-fn eighth_land_unit_is_third_archer_but_a_lost_archer_does_not_count() {
+fn delayed_archer_counts_for_machinery_but_not_mercenaries() {
     let (r, i) = stock_rules();
     let mercenaries = r
         .civics
@@ -120,6 +120,16 @@ fn eighth_land_unit_is_third_archer_but_a_lost_archer_does_not_count() {
         let mut log = DeltaLog::new();
         let mut w = branch.world_mut(&mut log);
         lifecycle::destroy_unit(r, &mut w, gone);
+        let mut swept = w.state().clone();
+        let id = spawn_unit(r, &mut w, owner, i.archer, center, None);
+        progression::unit_created(r, &mut w, id);
+        assert_eq!(awards(&log, owner), [Eureka(i.machinery)]);
+
+        let mut log = DeltaLog::new();
+        let mut w = swept.world_mut(&mut log);
+        let mut pass = w.state().players().get(owner).unwrap().unit_turn_end();
+        while pass.next_instance(w.state()).is_some() {}
+        w.finish_unit_turn(pass);
         let id = spawn_unit(r, &mut w, owner, i.archer, center, None);
         progression::unit_created(r, &mut w, id);
         assert!(awards(&log, owner).is_empty());
@@ -516,4 +526,31 @@ fn oxford_drawing_flight_prevents_the_industrial_wonder_eureka() {
     assert!(p.has_tech(i.flight));
     assert!(!p.tech_boosts.contains(i.flight.index()));
     assert!(!awards(&log, ROME).contains(&Eureka(i.flight)));
+}
+
+#[test]
+fn delayed_ironclad_counts_for_steel_only_until_the_unit_sweep() {
+    let (r, i) = stock_rules();
+    let steel = r.techs.iter().find(|t| t.key == "steel").unwrap().kind;
+    let mut s = duel();
+    let plot = ring(&s, ROME)[0];
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let ship = spawn_unit(r, &mut w, ROME, i.ironclad, plot, None);
+    w.edit_unit_grants(ship, |g| g.ignore_resource_maintenance = true);
+    w.delay_unit_death(ship).unwrap();
+    for swept in [false, true] {
+        let mut branch = s.clone();
+        let mut log = DeltaLog::new();
+        let mut w = branch.world_mut(&mut log);
+        if swept {
+            let mut pass = w.state().players().get(ROME).unwrap().unit_turn_end();
+            while pass.next_instance(w.state()).is_some() {}
+            w.finish_unit_turn(pass);
+        }
+        w.set_resource(plot, i.coal);
+        w.set_improvement(plot, i.mine);
+        boosts::improvement(r, &mut w, plot, true);
+        assert_eq!(awards(&log, ROME).contains(&Eureka(steel)), !swept);
+    }
 }

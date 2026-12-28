@@ -90,7 +90,7 @@ def placement(core, save, pair, moments, reader):
             pair["unit_counts"] = {
                 k: built[save.type_id("UNIT_" + k)] for k in (
                     "QUADRIREME", "IRONCLAD", "TREBUCHET", "MODERN_ARMOR",
-                    "FIELD_CANNON", "GREAT_ADMIRAL",
+                    "FIELD_CANNON", "GREAT_ADMIRAL", "KNIGHT", "TANK", "CUIRASSIER",
                 )
             }
             counts = dict(struct.iter_unpack("<II", core[match.start()+4:start]))

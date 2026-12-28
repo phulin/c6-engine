@@ -64,6 +64,8 @@ def attach_fuel(core, save, pair):
     pair["current_footprints"] = climate.read("64i")[:pair["seat"]["players"]]
     from hazards_227 import attach_hazards
     attach_hazards(core, save, pair, climate)
+    from meteors_227 import attach_meteors
+    attach_meteors(core, save, pair)
     attach_coast(core, save, pair, phase)
 
 

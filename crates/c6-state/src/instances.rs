@@ -245,6 +245,15 @@ impl Player {
         }
     }
 
+    /// Units::GetNumUnitsOfType includes removed units until DoEndTurn.
+    /// Unlike fuel demand, the type count includes maintenance exemptions.
+    pub fn delayed_unit_types(&self) -> impl Iterator<Item = UnitKind> + '_ {
+        self.instances.slots.iter().filter_map(|slot| match *slot {
+            Slot::Delayed(kind, ..) => Some(kind),
+            _ => None,
+        })
+    }
+
     /// Units::DoTurnActivate visits delayed slots until the end-turn
     /// sweep, including units lost to bankruptcy during this activation.
     pub fn delayed_fuel_consumers(&self) -> impl Iterator<Item = UnitKind> + '_ {

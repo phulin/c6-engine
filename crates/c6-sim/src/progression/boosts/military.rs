@@ -33,6 +33,19 @@ pub(crate) fn formations(
     check_units(r, w, owner, None, Some(formed));
 }
 
+// Boost::Manager uses Units::GetNumUnitsOfType for individual types.
+// Stats::GetNumLandUnits and the formation counters skip delayed deaths.
+fn has_copies(s: &GameState, owner: PlayerId, kind: UnitKind, need: u8) -> bool {
+    let p = s.players().get(owner).unwrap();
+    p.units
+        .iter()
+        .filter_map(|&id| s.units().get(id).map(|u| u.kind))
+        .chain(p.delayed_unit_types())
+        .filter(|&k| k == kind)
+        .nth(usize::from(need) - 1)
+        .is_some()
+}
+
 fn check_units(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -82,16 +95,7 @@ fn check_units(
                     continue;
                 }
                 let actual = leader.map_or(base, |l| l.unit(base));
-                let s = w.state();
-                s.players()
-                    .get(owner)
-                    .unwrap()
-                    .units
-                    .iter()
-                    .filter_map(|&id| s.units().get(id))
-                    .filter(|u| u.kind == actual)
-                    .nth(usize::from(need) - 1)
-                    .is_some()
+                has_copies(w.state(), owner, actual, need)
             }
             U::UnitAndImprovement(..) => {
                 created.is_some() && combined(r, w.state(), owner, trigger, reward)
@@ -123,10 +127,7 @@ fn combined(r: &CompiledRules, s: &GameState, owner: PlayerId, trigger: U, rewar
         return false;
     }
     let kind = r.leader(p.leader).map_or(base, |l| l.unit(base));
-    p.units
-        .iter()
-        .filter_map(|&id| s.units().get(id))
-        .any(|u| u.kind == kind)
+    has_copies(s, owner, kind, 1)
         && territory(s, owner).any(|plot| {
             s.board().improvement(plot) == Some(improvement)
                 && s.board().resource(plot) == Some(resource)

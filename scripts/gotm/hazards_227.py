@@ -22,11 +22,15 @@ def attach_hazards(core, save, pair, climate):
     check(r.read("i") == (8,), "unexpected random event record")
     odds = r.read("8i")
     history = {}
+    meteors = pair["meteor_sites"] = []
     for _ in range(r.count()):
         v, key, river, cone, wonder, q, current, direction, turn, end, *damage = r.read("iI12i")
         r.string()
         spread, = r.read("B")
         check(v == 4, "unexpected historical event")
+        if key == save.type_id("RANDOM_EVENT_METEOR_SHOWER"):
+            check(q == current and turn == end and damage == [0, 0, 0, 1], "bad meteor")
+            meteors.append([turn, q])
         if (river, cone, wonder) != (-1, -1, -1):
             check((q, -1, turn, 0) == (current, direction, end, spread) and
                   turn not in history, "bad site history")
