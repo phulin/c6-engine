@@ -160,6 +160,10 @@ fn campus_loses_the_most_expensive_building_and_raid_advances_active_research() 
         });
         w.add_city_building(city, ids.library);
         w.add_city_building(city, ids.university);
+        w.edit_city(city, |c| {
+            c.building_plots
+                .extend([(ids.library, plot(9)), (ids.university, plot(9))])
+        });
         w.set_war(A, B, true);
         let unit = spawn(w, A, ids.warrior, 9);
         let mut p = w.player_mut(A).unwrap();

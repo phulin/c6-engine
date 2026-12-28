@@ -1,4 +1,6 @@
 use super::*;
+#[path = "government_228/rates.rs"]
+mod rates;
 use crate::{
     diplomacy, economy,
     modifiers::{self, EvalContext},
@@ -388,8 +390,7 @@ fn gotm_228_studio_power_and_festivals() {
         p.active_policies_mut().push(def.kind);
     }
     let routes = d["routes"].as_array().unwrap();
-    // Restore just the districts paying route Culture. Player 8 is
-    // the trade city-state at 1736, with no Theater Square.
+    // Restore the districts paying route Culture, Science and Faith.
     use c6_rules::CityState;
     for index in 8..=19 {
         let minor = w.add_player(Player::new(
@@ -406,7 +407,14 @@ fn gotm_228_studio_power_and_festivals() {
         assert_eq!(minor, PlayerId::new(index));
         let kind = match index {
             8 => CityState::BandarBrunei,
+            9 => CityState::Armagh,
+            10 => CityState::Kabul,
+            11 => CityState::Muscat,
             13 => CityState::Taruga,
+            14 => CityState::Jerusalem,
+            16 => CityState::Nazca,
+            17 => CityState::Akkad,
+            19 => CityState::Mogadishu,
             15 => CityState::VaticanCity,
             _ => continue,
         };
@@ -431,12 +439,34 @@ fn gotm_228_studio_power_and_festivals() {
             PlotId::new(q),
             String::new(),
         );
-        if let Some(plot) = t {
+        let campus = match q {
+            2395 => Some(2309),
+            2560 => Some(2559),
+            2220 => Some(2134),
+            _ => None,
+        };
+        let holy = match q {
+            2560 => Some(2558),
+            1247 => Some(1161),
+            3568 => Some(3482),
+            _ => None,
+        };
+        let religious = if q == 1247 {
+            r.districts.iter().find(|d| d.key == "lavra").unwrap().kind
+        } else {
+            ids.holy_site
+        };
+        for (kind, plot) in [
+            (ids.theater_square, t),
+            (ids.campus, campus),
+            (religious, holy),
+        ] {
+            let Some(plot) = plot else { continue };
             let center = w.state().cities().get(destination).unwrap().districts[0];
-            let mut theater = *w.state().districts().get(center).unwrap();
-            theater.kind = ids.theater_square;
-            theater.plot = PlotId::new(plot);
-            w.insert_district(theater);
+            let mut district = *w.state().districts().get(center).unwrap();
+            district.kind = kind;
+            district.plot = PlotId::new(plot);
+            w.insert_district(district);
         }
     }
 
@@ -688,28 +718,7 @@ fn gotm_228_studio_power_and_festivals() {
         checked += 1;
     }
     assert_eq!(checked, 15);
-    for (index, suzerain) in d["suzerains"].as_array().unwrap().iter().enumerate() {
-        if let Some(id) = suzerain.as_u64() {
-            w.add_envoys(PlayerId::new(id as _), PlayerId::new(8 + index as u32), 3);
-        }
-    }
-    let mut city_ticks = 0;
-    let mut whole = 0;
-    let total = economy::treasury::budget(r, ids, w.state(), actor, |_, output| {
-        city_ticks += output.income.culture;
-        whole += output.income.culture / 256;
-    })
-    .total
-    .culture;
-    assert_eq!(whole, 1267);
-    assert_eq!(city_ticks, 326474);
-    assert_eq!(total, city_ticks + city_ticks * 20 / 100);
-    assert_eq!(
-        total / 256,
-        d["turns"].as_array().unwrap().last().unwrap()["stats"]["Culture"]
-            .as_i64()
-            .unwrap()
-    );
+    rates::check(&d, &mut w);
     let id = w.state().city_at_plot(PlotId::new(2741)).unwrap().0;
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), id).culture,

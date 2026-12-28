@@ -221,8 +221,8 @@ fn off_map_return_precedes_production_and_sabotage_follows_it() {
             plot,
         },
     );
-    w.add_city_building(target, ids.workshop);
-    w.add_city_building(target, ids.factory);
+    economy::create_building(r, &mut w, target, ids.workshop);
+    economy::create_building(r, &mut w, target, ids.factory);
     let mut sim = loaded(w.state());
     sim.execute(CHINA, dispatch(0, target)).unwrap();
     let due = |s: &GameState, index| {

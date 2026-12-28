@@ -119,6 +119,10 @@ fn final_map(d: &Value) -> GameState {
                 .unwrap_or_else(|| panic!("{key}"))
                 .kind;
             district.plot = PlotId::new(num(&t["plot"]));
+            if !r.district(district.kind).defensible {
+                district.hp = 0;
+                district.max_hp = 0;
+            }
             district.completed = t["complete"].as_bool().unwrap();
             w.insert_district(district);
         }

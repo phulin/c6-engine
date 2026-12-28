@@ -83,7 +83,14 @@ def attach_culture(save, core, pair):
         24708690, 25345038, 26022737, 26684096, 27347462, 27993930,
     ]
     pair["suzerains"] = []
+    pair["envoys"] = []
     for offset in minors:
+        tokens = []
+        for start in (offset - 656, offset - 396):
+            r = save.Reader(core, start)
+            require(r.count() == 64, "bad influence token vector")
+            tokens.append(r.read("8i"))
+        pair["envoys"].append([n + v for n, v in zip(*tokens)])
         rates(offset)
         suzerain, = save.Reader(core, offset - 16).read("i")
         require(-1 <= suzerain < 8, "bad suzerain")
@@ -130,8 +137,12 @@ def attach_routes(save, core, pair):
                            position=pos, forward=bool(forward)))
     require(len(routes) == len({t["id"] for t in routes}) == 21, "unexpected routes")
 
-    # Match each foreign Theater Square to its city by v15 component ID.
+    # Match each foreign yield district to its city by v15 component ID.
     for offset, uid, plot, key in [
+        (16394347, 131073, 2558, "HOLY_SITE"), (11746105, 655367, 1161, "LAVRA"),
+        (25291715, 65536, 3482, "HOLY_SITE"),
+        (16392591, 65536, 2309, "CAMPUS"), (16395233, 131073, 2559, "CAMPUS"),
+        (18735204, 524295, 2134, "CAMPUS"),
         (16391286, 65536, 2395, "CITY_CENTER"), (16401806, 65536, 2394, "THEATER"),
         (16391721, 131073, 2560, "CITY_CENTER"), (16396570, 131073, 2643, "THEATER"),
         (11743495, 655367, 1247, "CITY_CENTER"), (11746540, 655367, 1162, "THEATER"),
@@ -221,6 +232,21 @@ def attach_workshops(save, core, pair):
         # The location (int16) and pillage (byte) arrays are keyed by
         # building hash. The two Preserve entries are consecutive in both.
         base = end - 4 - 12 * count
+        if plot == 3329:
+            sites = save.Reader(core, base - 2410 + 12)
+            damage = save.Reader(core, base - 1708 + 10)
+            for key, expected in (("BUILDING_CONSULATE", 0), ("BUILDING_CHANCERY", 1)):
+                building, site = sites.read("Ih")
+                flag, pillaged = damage.read("IB")
+                save.require(building == flag == code(key) and site == 3497 and
+                             pillaged == expected, "bad Diplomatic Quarter building")
+            building, progress = save.Reader(core, 3509173).read("Ii")
+            save.require(building == code("BUILDING_CHANCERY") and progress == 217 * 256,
+                         "unexpected Chancery repair credit")
+            city["chancery_credit"] = progress // 256
+            grants = {r.read("IIi") for _ in range(15)}
+            save.require((building, code("YIELD_SCIENCE"), 3) in grants and
+                         (building, code("YIELD_GOLD"), 12) in grants, "bad Chancery grants")
         sites = save.Reader(core, base - 2410)
         damage = save.Reader(core, base - 1708)
         for name in ("GROVE", "SANCTUARY"):
@@ -243,6 +269,17 @@ def attach(save, core, pair):
     attach_festivals(save, core, pair)
     attach_power(save, core, pair)
     attach_culture(save, core, pair)
+    influence = save.Reader(core, 4065598)
+    earned, base, threshold = influence.read("iii")
+    save.require((earned, base, threshold) == (110 * 256, 11 * 256, 250 * 256),
+                 "unexpected influence account")
+    pair["base_influence"] = base // 256
+    import fertility
+    plots = pair["end"]["plots"]
+    pair["fertility"] = {q: y for q, y in fertility.read(save, core, plots).items()
+                         if plots[q].get("o") == 0}
+    save.require(save.Reader(core, 3797446).read("I") == (code("BELIEF_EARTH_GODDESS"),),
+                 "unexpected pantheon")
     require = save.require
     r = save.Reader(core, 31928930)
     require(r.count() == 109, "unexpected work count")

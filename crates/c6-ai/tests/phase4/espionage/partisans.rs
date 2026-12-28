@@ -37,15 +37,14 @@ fn setup(variant: &str, occupied: bool, loyalty: i32, reveal: bool) -> (Simulato
                 }
                 c.set_loyalty_q8(loyalty);
             });
-            w.add_city_building(
-                city,
-                rules
-                    .buildings
-                    .iter()
-                    .find(|b| b.key == "food_market")
-                    .unwrap()
-                    .kind,
-            );
+            let market = rules
+                .buildings
+                .iter()
+                .find(|b| b.key == "food_market")
+                .unwrap()
+                .kind;
+            w.add_city_building(city, market);
+            w.edit_city(city, |c| c.building_plots.push((market, plot(15))));
             w.player_mut(B)
                 .unwrap()
                 .insert_tech(rules.unit(ids.spearman).prereq_tech.unwrap());

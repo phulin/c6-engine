@@ -37,6 +37,10 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         );
         w.add_city_building(target, ids.workshop);
         w.add_city_building(target, ids.factory);
+        w.edit_city(target, |c| {
+            c.building_plots
+                .extend([(ids.workshop, plot(15)), (ids.factory, plot(15))])
+        });
         target
     })
 }

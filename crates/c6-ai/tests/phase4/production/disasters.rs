@@ -283,6 +283,7 @@ fn reinforced_materials_protects_structures_only_during_major_floods() {
             );
             w.add_city_building(city, ids.library);
             w.edit_city(city, |city| {
+                city.building_plots.push((ids.library, plot(3)));
                 city.outer_hp = 100;
                 city.outer_max_hp = 100;
             });

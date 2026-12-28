@@ -117,8 +117,9 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     let mut w = state.world_mut(&mut log);
     let city = capital(w.state(), B);
     district(&mut w, ids.commercial_hub);
-    district(&mut w, ids.industrial_zone);
+    let site = district(&mut w, ids.industrial_zone);
     w.add_city_building(city, ids.workshop);
+    w.edit_city(city, |c| c.building_plots.push((ids.workshop, site)));
     let policy = rules
         .policies
         .iter()

@@ -257,6 +257,7 @@ fn spy_promotions_require_the_right_class_and_rank_and_modify_detection() {
             },
         );
         w.add_city_building(city, ids.workshop);
+        w.edit_city(city, |c| c.building_plots.push((ids.workshop, plot(13))));
         w.edit_spies(C, |spies| {
             let mut spy = Spy::default();
             spy.choices.insert(wrong.index());

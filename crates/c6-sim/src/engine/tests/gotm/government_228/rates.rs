@@ -1,0 +1,206 @@
+//! Joint final income control including the damaged Diplomatic Quarter.
+use super::*;
+
+pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    for (index, row) in d["envoys"].as_array().unwrap().iter().enumerate() {
+        let minor = PlayerId::new(8 + index as u32);
+        for (major, n) in row.as_array().unwrap().iter().enumerate() {
+            w.add_envoys(PlayerId::new(major as _), minor, num(n) as u16);
+        }
+        assert_eq!(
+            w.state()
+                .suzerain(minor)
+                .map(|p| p.index() as i64)
+                .unwrap_or(-1),
+            d["suzerains"][index]
+        );
+    }
+    w.player_mut(actor).unwrap().set_pantheon(Some(
+        r.beliefs
+            .iter()
+            .find(|b| b.key == "earth_goddess")
+            .unwrap()
+            .id,
+    ));
+    // The nine edges with player 6 carry +2/+1 Faith. Use a religious
+    // alliance to supply those modifiers for this turn only.
+    assert_eq!(
+        d["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|route| route["bonuses"][0][5] == 512 && route["bonuses"][1][5] == 256)
+            .count(),
+        9
+    );
+    w.add_deal(c6_state::diplomacy::Deal {
+        from: actor,
+        to: PlayerId::new(6),
+        active: true,
+        expires: 204,
+        terms: c6_state::diplomacy::Terms {
+            alliance: Some(c6_rules::Alliance::Religious),
+            ..Default::default()
+        },
+    });
+    for (q, row) in d["fertility"].as_object().unwrap() {
+        let v = |i: usize| row[i].as_i64().unwrap() as i32;
+        w.add_fertility(
+            PlotId::new(q.parse().unwrap()),
+            c6_core::Yields::whole(v(0), v(1), v(2), v(3), v(4), v(5)),
+        );
+    }
+    for (i, plot) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        if plot["o"] != 0 {
+            continue;
+        }
+        if let Some(key) = plot["r"].as_str() {
+            let key = key[9..].to_ascii_lowercase();
+            if let Some(res) = r.resources.iter().find(|v| v.key == key) {
+                w.set_resource(PlotId::new(i as _), res.kind);
+                if let Some(t) = res.reveal_tech {
+                    w.player_mut(actor).unwrap().insert_tech(t);
+                }
+            }
+        }
+    }
+    for c in d["cities"].as_array().unwrap() {
+        let id = w
+            .state()
+            .city_at_plot(PlotId::new(num(&c["plot"])))
+            .unwrap()
+            .0;
+        for b in c["buildings"].as_array().unwrap() {
+            let key = b.as_str().unwrap()[9..].to_ascii_lowercase();
+            if let Some(b) = r.buildings.iter().find(|v| v.key == key) {
+                if !w.state().cities().get(id).unwrap().has_building(b.kind) {
+                    economy::create_building(r, w, id, b.kind);
+                }
+            }
+        }
+    }
+    let city = w.state().city_at_plot(PlotId::new(3329)).unwrap().0;
+    let chancery = r.buildings.iter().find(|b| b.key == "chancery").unwrap();
+    let consulate = r.buildings.iter().find(|b| b.key == "consulate").unwrap();
+    let next = |s: &GameState| {
+        let district = s
+            .districts()
+            .get(s.board().district(PlotId::new(3497)).unwrap())
+            .unwrap();
+        economy::actions::pillageable_building(r, s.cities().get(city).unwrap(), district)
+    };
+    // Intact control. The save records damage but no cause or attack order.
+    assert_eq!(next(w.state()), Some(chancery.kind));
+    assert_eq!(economy::city_yields(r, w.state(), city).science, 5700);
+    w.pillage_building(city, chancery.kind);
+    assert_eq!(next(w.state()), Some(consulate.kind));
+    let credit = d["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find_map(|c| c["chancery_credit"].as_i64())
+        .unwrap();
+    assert_eq!(
+        economy::city_production_cost_hundredths(
+            r,
+            w.state(),
+            w.state().cities().get(city).unwrap(),
+            c6_state::ProductionItem::RepairBuilding(chancery.kind)
+        ),
+        (chancery.cost - credit as i32) * 100
+    );
+    let bonus = modifiers::sum_i32(
+        r,
+        w.state(),
+        TargetKind::Player,
+        Channel::InfluencePerTurn,
+        &EvalContext::for_player(actor),
+    );
+    assert_eq!(
+        i32::from(r.governments[ids.digital_democracy.index()].influence) + bonus,
+        d["base_influence"]
+    );
+    let mut science = 0;
+    let mut city_ticks = 0;
+    let mut whole = 0;
+    let total = economy::treasury::budget(r, ids, w.state(), actor, |cid, output| {
+        let q = w.state().cities().get(cid).unwrap().plot.index();
+        let e = d["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["plot"] == q)
+            .unwrap();
+        assert_eq!(output.income.science / 256, e["Science"]["203"], "{q}");
+        assert_eq!(output.income.culture / 256, e["Culture"]["203"], "{q}");
+        if !matches!(q, 2578 | 3750 | 4090) {
+            assert_eq!(output.income.faith / 256, e["Faith"]["203"], "{q}");
+        }
+        science += output.income.science;
+        city_ticks += output.income.culture;
+        whole += output.income.culture / 256;
+    })
+    .total;
+    assert_eq!(science, 137960);
+    assert_eq!(total.science, science + science * 20 / 100);
+    assert_eq!(
+        total.science / 256,
+        d["turns"].as_array().unwrap().last().unwrap()["stats"]["Science"]
+    );
+    let total = total.culture;
+    assert_eq!(whole, 1267);
+    assert_eq!(city_ticks, 326474);
+    assert_eq!(total, city_ticks + city_ticks * 20 / 100);
+    assert_eq!(
+        total / 256,
+        d["turns"].as_array().unwrap().last().unwrap()["stats"]["Culture"]
+            .as_i64()
+            .unwrap()
+    );
+}
+
+#[test]
+fn pillage_uses_location_and_definition_order() {
+    let (r, ids) = stock_rules();
+    let (mut state, _, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = w.state().cities().get(city).unwrap().districts[0];
+    let mut district = *w.state().districts().get(center).unwrap();
+    district.kind = ids.campus;
+    district.plot = PlotId::new(42);
+    district.max_hp = 0;
+    w.claim_plot_for_city(city, district.plot);
+    w.insert_district(district);
+    let target = |s: &GameState| {
+        economy::actions::pillageable_building(r, s.cities().get(city).unwrap(), &district)
+    };
+    // There is no fallback to the home district for an unplaced building.
+    w.add_city_building(city, ids.university);
+    assert_eq!(target(w.state()), None);
+    economy::create_building(r, &mut w, city, ids.library);
+    assert_eq!(target(w.state()), Some(ids.library));
+    // A location is authoritative even if the district definition differs.
+    // Reverse insertion order for two equal-cost buildings.
+    assert_eq!(r.building(ids.library).cost, r.building(ids.barracks).cost);
+    w.add_city_building(city, ids.barracks);
+    w.edit_city(city, |c| {
+        c.building_plots.push((ids.barracks, district.plot))
+    });
+    let first = [ids.library, ids.barracks]
+        .into_iter()
+        .min_by_key(|&b| r.building(b).collection_index)
+        .unwrap();
+    assert_eq!(target(w.state()), Some(first));
+    w.pillage_building(city, first);
+    assert_eq!(
+        target(w.state()),
+        Some(if first == ids.library {
+            ids.barracks
+        } else {
+            ids.library
+        })
+    );
+}

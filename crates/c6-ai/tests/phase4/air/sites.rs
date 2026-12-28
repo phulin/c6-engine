@@ -115,6 +115,10 @@ fn bombers_pillage_costliest_building_then_district_without_taking_ground_plunde
         let district = site(w, city, false);
         w.add_city_building(city, ids.library);
         w.add_city_building(city, ids.university);
+        w.edit_city(city, |c| {
+            c.building_plots
+                .extend([(ids.library, plot(6)), (ids.university, plot(6))])
+        });
         (plane, city, district)
     });
     let rng = sim.state().rng().gameplay;
