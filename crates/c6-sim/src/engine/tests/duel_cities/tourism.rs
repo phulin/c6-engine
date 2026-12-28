@@ -25,6 +25,7 @@ pub(super) fn create(w: &mut WorldMut<'_>, plot: PlotId, person: IndividualId) -
     let turn = w.state().turn();
     w.edit_great_people(|g| {
         g.past.push(Past {
+            cost: 0,
             turn,
             person,
             recipient: Some((CHINA, creator)),

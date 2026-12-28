@@ -46,6 +46,7 @@ pub(super) fn creator(w: &mut WorldMut<'_>, x: u32, name: &str) -> UnitId {
     let turn = w.state().turn();
     w.edit_great_people(|g| {
         g.past.push(Past {
+            cost: 0,
             person: id,
             turn,
             recipient: Some((A, unit)),

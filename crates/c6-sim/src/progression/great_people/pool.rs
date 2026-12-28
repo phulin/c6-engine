@@ -112,11 +112,13 @@ pub fn initialize(rules: &CompiledRules, w: &mut WorldMut<'_>) {
 pub(super) fn replace(
     rules: &CompiledRules,
     w: &mut WorldMut<'_>,
-    person: IndividualId,
+    offer: Offer,
     recipient: Option<(PlayerId, UnitId)>,
 ) {
+    let person = offer.person;
     let def = person.definition().unwrap();
     let entry = Past {
+        cost: offer.cost,
         person,
         turn: w.state().turn(),
         recipient,
@@ -156,12 +158,12 @@ pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
         return;
     };
     if let Some(offer) = offered {
-        grant(rules, w, actor, offer.person, Recruitment::Points);
+        grant(rules, w, actor, offer, Recruitment::Points);
     } else if s.start_era() < Era::Industrial
         && let Some(offer) = draw(rules, w, class, Era::Ancient, true)
     {
         w.edit_great_people(|g| g.current[class as usize] = Some(offer));
-        grant(rules, w, actor, offer.person, Recruitment::Points);
+        grant(rules, w, actor, offer, Recruitment::Points);
     }
 }
 
@@ -205,7 +207,7 @@ mod tests {
         assert_eq!(w.state().rng().gameplay.seed(), 3210001534);
         for class in Class::TIMELINE {
             let current = w.state().great_people().offer(class).unwrap();
-            replace(rules, &mut w, current.person, None);
+            replace(rules, &mut w, current, None);
         }
         assert_eq!(
             keys(w.state()),
@@ -236,7 +238,7 @@ mod tests {
                         .any(|p| p.person == next.person)
                 );
                 era = d.era;
-                replace(rules, &mut w, next.person, None);
+                replace(rules, &mut w, next, None);
             }
         }
         assert_eq!(past_prophets(w.state()), 2);

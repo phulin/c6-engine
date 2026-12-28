@@ -126,6 +126,7 @@ fn passing_reduces_global_price_and_reoffers_then_retires_when_everyone_passes()
         sim.state().players().get(B).unwrap().gp_points[G::Writer as usize],
         3900
     );
+    assert_eq!(sim.state().great_people().past[0].cost, 39);
     assert_eq!(sim.state().great_people().past[0].recipient, None);
     let next = choice(&sim, B, G::Writer).unwrap();
     assert_ne!(next.person, c.person);
@@ -149,6 +150,7 @@ fn passes_are_per_player_and_an_unclaimed_offer_keeps_its_discount() {
     let mut sim = restore(&sim, B);
     assert_eq!(choice(&sim, B, G::Writer).unwrap().gold_cost, Some(215));
     perform(&mut sim, B, Patronize(writer, Gold));
+    assert_eq!(sim.state().great_people().past[0].cost, 48);
     let p = sim.state().players().get(B).unwrap();
     assert_eq!(
         (p.gold, p.ages.era_score, p.gp_points[G::Writer as usize]),
@@ -549,5 +551,48 @@ fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
         assert!(c.works.contains(&last));
         let (y, t) = works::owner_output(r, sim.state(), c);
         assert_eq!((y.culture, t), (1200, 12));
+    }
+}
+
+#[test]
+fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
+    let (r, ids) = stock_rules();
+    for balance in [4700, 4800] {
+        let mut sim = scenario(&[PlayerKind::Major; 2], |w| {
+            let city = found(w, A, 2);
+            found(w, B, 15);
+            w.add_city_building(city, ids.library);
+            for actor in [A, B] {
+                w.player_mut(actor)
+                    .unwrap()
+                    .set_human_difficulty(Some(Difficulty::Prince));
+            }
+            let mut p = w.player_mut(B).unwrap();
+            p.set_leader(Some(Leader::Pedro));
+            p.set_gold(150000);
+            w.change_person_points(A, G::Scientist, 5900);
+            w.change_person_points(B, G::Scientist, balance);
+            settle_great_people(r, ids, w, A);
+        })
+        .0;
+        let scientist = choice(&sim, A, G::Scientist).unwrap().person;
+        perform(&mut sim, A, Pass(scientist));
+        let mut sim = restore(&sim, B);
+        perform(
+            &mut sim,
+            B,
+            if balance == 4800 {
+                Recruit(scientist)
+            } else {
+                Patronize(scientist, Gold)
+            },
+        );
+        let sim = restore(&sim, B);
+        let earned = sim.state().great_people().past[0];
+        assert_eq!((earned.person, earned.cost), (scientist, 48));
+        let p = sim.state().players().get(B).unwrap();
+        let k = G::Scientist as usize;
+        // floor(48 * 20% * 256) = 2457, just below 9.60.
+        assert_eq!((p.gp_points[k], p.gp_fractions.balance[k]), (959, 49));
     }
 }

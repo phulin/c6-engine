@@ -603,6 +603,7 @@ fn admiral_bonuses_do_not_stack_or_reach_land_units() {
         .0;
     w.edit_great_people(|g| {
         g.past.push(c6_state::great_people::Past {
+            cost: 0,
             person,
             turn: 1,
             recipient: Some((A, other)),

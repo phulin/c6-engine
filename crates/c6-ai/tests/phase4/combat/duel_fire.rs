@@ -194,6 +194,7 @@ fn general(w: &mut WorldMut<'_>, owner: PlayerId, x: u32) -> UnitId {
         .0;
     w.edit_great_people(|g| {
         g.past.push(c6_state::great_people::Past {
+            cost: 0,
             person,
             turn: 1,
             recipient: Some((owner, id)),

@@ -14,6 +14,8 @@ pub struct Offer {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Past {
+    /// Final whole-point price including passes, even when acquired for free.
+    pub cost: i32,
     pub person: IndividualId,
     pub turn: u32,
     pub recipient: Option<(PlayerId, UnitId)>,

@@ -190,6 +190,7 @@ fn commander_credit_precedes_level_and_formation_and_uses_nearest_uncredited_ind
                 );
                 w.edit_great_people(|g| {
                     g.past.push(c6_state::great_people::Past {
+                        cost: 0,
                         person,
                         turn: 1,
                         recipient: Some((A, gp)),

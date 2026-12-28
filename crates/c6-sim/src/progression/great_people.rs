@@ -527,7 +527,7 @@ fn pass(
         .iter()
         .any(|(id, _)| eligible(rules, w.state(), id, class, offer))
     {
-        pool::replace(rules, w, offer.person, None);
+        pool::replace(rules, w, offer, None);
     }
 }
 
@@ -560,7 +560,7 @@ pub(crate) fn free_person(
     let Some(offer) = w.state().great_people().offer(class) else {
         return false;
     };
-    grant(rules, w, actor, offer.person, Recruitment::Points)
+    grant(rules, w, actor, offer, Recruitment::Points)
 }
 
 pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, order: Order) {
@@ -572,20 +572,23 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
     let p = w.state().players().get(actor).unwrap();
     let balance = p.person_points_at_speed(class, w.state().game_speed()) / 100;
     let spendable = balance - p.free_person_points_at_speed(w.state().game_speed());
-    let refund = modifiers::sum_i32(
+    // RecruitPerson and PatronizePerson convert the refund on the
+    // final offer price to Q8 before adding it to the point debit.
+    let refund_percent = modifiers::sum_i32(
         rules,
         w.state(),
         TargetKind::Player,
         Channel::GreatPersonRefundPercent,
         &EvalContext::for_player(actor),
     )
-    .max(0)
-        * offer.cost;
+    .clamp(0, 100);
+    let refund_q8 = i64::from(refund_percent) * i64::from(offer.cost) * 256 / 100;
+    let debit = |points: i32| (refund_q8 - i64::from(points) * 256) * TICK;
     match order {
         Order::Pass(_) => pass(rules, w, actor, class, offer),
         Order::Recruit(_) => {
-            if grant(rules, w, actor, person, Recruitment::Points) {
-                change_points(rules, w, actor, class, refund - offer.cost * 100);
+            if grant(rules, w, actor, offer, Recruitment::Points) {
+                change_precise(rules, w, actor, class, debit(offer.cost));
             }
         }
         Order::Patronize(_, currency) => {
@@ -600,8 +603,8 @@ pub(crate) fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId
                 Currency::Gold => Recruitment::Gold { percent },
                 Currency::Faith => Recruitment::Faith { percent },
             };
-            if grant(rules, w, actor, person, method) {
-                change_points(rules, w, actor, class, refund - spendable * 100);
+            if grant(rules, w, actor, offer, method) {
+                change_precise(rules, w, actor, class, debit(spendable));
                 let mut p = w.player_mut(actor).unwrap();
                 match currency {
                     Currency::Gold => p.change_gold(-payment),
@@ -672,9 +675,10 @@ fn grant(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     actor: PlayerId,
-    person: IndividualId,
+    offer: Offer,
     method: Recruitment,
 ) -> bool {
+    let person = offer.person;
     let individual = person.definition().unwrap();
     let class = individual.class;
     let Some(kind) = rules.great_people_units[class as usize] else {
@@ -735,7 +739,7 @@ fn grant(
     );
     super::unit_created(rules, world, unit);
     gossip::notify(world, Gossip::GreatPerson(person), actor, None);
-    pool::replace(rules, world, person, Some((actor, unit)));
+    pool::replace(rules, world, offer, Some((actor, unit)));
     crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);
     let recipients: Vec<_> = world

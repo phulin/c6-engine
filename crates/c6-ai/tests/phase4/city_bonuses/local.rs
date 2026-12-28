@@ -220,6 +220,7 @@ fn antananarivo_caps_claimed_people_at_thirty_percent_empire_wide() {
         for n in 0..20 {
             w.edit_great_people(|gp| {
                 gp.past.push(c6_state::great_people::Past {
+                    cost: 0,
                     person: c6_rules::great_people::IndividualId(n),
                     turn: 1,
                     recipient: match n {
