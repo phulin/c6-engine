@@ -6,6 +6,7 @@ mod controls;
 mod formations;
 mod inspirations;
 mod policies;
+mod research;
 mod scores;
 use crate::progression::great_people as gp;
 use crate::{SimRuntime, economy};

@@ -97,6 +97,12 @@ fn ancient_opening_handicaps_and_city_state_walls() {
         let city = apply_found_city(r, ids, &mut w, id, unit, plot, "Akkad".into());
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.has_building(ids.ancient_walls), walls);
+        let minor = w.state().players().get(id).unwrap();
+        assert_eq!(minor.tech_boosts.contains(ids.engineering.index()), walls);
+        assert_eq!(
+            minor.tech_progress[ids.engineering.index()],
+            if walls { 9500 } else { 0 }
+        );
         assert_eq!(
             c.outer_hp,
             if walls {

@@ -107,48 +107,64 @@ def policies(core, save, offset, government):
                 adopted=turn, used=used, last=last)
 
 
-def civics(core, save, opening):
-    """v45 Culture vectors in player creation order, including late city-states."""
+def research(core, save, opening, science=False):
+    """Technology or v45 Culture vectors in player creation order."""
     check = save.require
     labels = {
         0: "CODE_OF_LAWS", 2: "FOREIGN_TRADE", 8: "POLITICAL_PHILOSOPHY",
-        11: "DEFENSIVE_TACTICS", 15: "FEUDALISM", 21: "EXPLORATION",
-        29: "NATIONALISM", 35: "CAPITALISM", 36: "NUCLEAR_PROGRAM",
-        38: "MOBILIZATION", 41: "TOTALITARIANISM", 42: "CLASS_STRUGGLE",
+        10: "MILITARY_TRAINING", 11: "DEFENSIVE_TACTICS", 15: "FEUDALISM", 21: "EXPLORATION",
+        29: "NATIONALISM", 31: "NATURAL_HISTORY", 32: "SCORCHED_EARTH",
+        33: "URBANIZATION", 35: "CAPITALISM", 36: "NUCLEAR_PROGRAM",
+        37: "MASS_MEDIA", 38: "MOBILIZATION", 39: "IDEOLOGY",
+        41: "TOTALITARIANISM", 42: "CLASS_STRUGGLE",
         44: "PROFESSIONAL_SPORTS", 45: "CULTURAL_HERITAGE", 46: "RAPID_DEPLOYMENT",
     }
-    header = struct.pack("<II", 61, save.type_id("CIVIC_CODE_OF_LAWS"))
+    if science:
+        labels = {
+            0: "POTTERY", 3: "SAILING", 4: "ASTROLOGY", 5: "IRRIGATION",
+            18: "ENGINEERING", 25: "CASTLES", 26: "CARTOGRAPHY", 31: "SQUARE_RIGGING",
+            35: "INDUSTRIALIZATION", 36: "SCIENTIFIC_THEORY", 41: "ECONOMICS",
+            42: "RIFLING", 55: "COMPUTERS",
+        }
+    size, prefix = (77, "TECH_") if science else (61, "CIVIC_")
+    header = struct.pack("<II", size, save.type_id(prefix + labels[0]))
+    stride = 4 + 5 * size
     tables = []
     for hit in re.finditer(re.escape(header), core):
         start = hit.start()
-        if not all(core.startswith(header, start + n * 309) for n in (1, 2)):
+        if not all(core.startswith(header, start + n * stride) for n in (1, 2)):
             continue
-        policy = struct.pack("<II", 140, save.type_id("POLICY_DISCIPLINE"))
-        first = core.index(policy, start - 4000, start)
-        check(struct.unpack_from("<i", core, first - 238) == (45,), "culture version")
+        if not science:
+            policy = struct.pack("<II", 140, save.type_id("POLICY_DISCIPLINE"))
+            first = core.index(policy, start - 4000, start)
+            check(struct.unpack_from("<i", core, first - 238) == (45,), "culture version")
         reader = save.Reader(core, start)
         vectors = []
         for fmt in ("IB", "IB", "Ii"):
-            check(reader.count() == 61, "civic count")
-            rows = [reader.read(fmt) for _ in range(61)]
+            check(reader.count() == size, "research count")
+            rows = [reader.read(fmt) for _ in range(size)]
             ids = [h for h, _ in rows]
             if not vectors:
                 keys = ids
-                check(len(set(keys)) == 61 and all(
-                    keys[n] == save.type_id("CIVIC_" + label) for n, label in labels.items()
-                ), "civic order")
-            check(ids == keys, "parallel civic keys")
+                check(len(set(keys)) == size and all(
+                    keys[n] == save.type_id(prefix + label) for n, label in labels.items()
+                ), "research order")
+            check(ids == keys, "parallel research keys")
             vectors.append([v for _, v in rows])
-        known, inspired, progress = vectors
-        check(all(v in (0, 1) for v in known + inspired), "civic flags")
-        check(all(v >= 0 and not (known[n] and v) for n, v in enumerate(progress)),
-              "civic progress")
-        tables.append(dict(known=[i for i, v in enumerate(known) if v],
-                           inspired=[i for i, v in enumerate(inspired) if v],
-                           progress_q8={i: v for i, v in enumerate(progress) if v}))
+        known, boosted, progress = vectors
+        check(all(v in (0, 1) for v in known + boosted), "research flags")
+        # Barbarian direct grants can leave old research on known techs.
+        direct = science and len(tables) == 13
+        check(all(v >= 0 and (direct or not (known[n] and v))
+                  for n, v in enumerate(progress)), "research progress")
+        tables.append({
+            "known": [i for i, v in enumerate(known) if v],
+            "boosted" if science else "inspired": [i for i, v in enumerate(boosted) if v],
+            "progress_q8": {i: v for i, v in enumerate(progress) if v},
+        })
     # The opening 14 records persist. Seven new players follow Free Cities
     # and Barbarians. Their indices in the table are not their seat IDs.
-    check(len(tables) == (14 if opening else 21), "culture records")
+    check(len(tables) == (14 if opening else 21), "research records")
     return tables
 
 
@@ -173,17 +189,10 @@ def declarations(core, save):
     return result
 
 
-def government_eurekas(core, save):
-    reader = save.Reader(core, 2313457 + 18452)
-    result = {}
-    for name, fmt in (("known", "IB"), ("boosted", "IB"), ("progress_q8", "Ii")):
-        save.require(reader.count() == 77, "technology count")
-        rows = [reader.read(fmt) for _ in range(77)]
-        for n, key in ((25, "CASTLES"), (55, "COMPUTERS")):
-            h, v = rows[n]
-            save.require(h == save.type_id("TECH_" + key), "government tech")
-            result.setdefault(key.lower(), {})[name] = v
-    return result
+def government_eurekas(techs):
+    return {key: dict(known=int(n in techs["known"]), boosted=int(n in techs["boosted"]),
+                      progress_q8=techs["progress_q8"].get(n, 0))
+            for n, key in ((25, "castles"), (55, "computers"))}
 
 
 def opening(core, pair, save):
@@ -206,7 +215,8 @@ def opening(core, pair, save):
         rows.append(dict(kind=kinds[kind].lower(), plot=x + 74*y))
     save.require(len(rows) == 2, "opening roster")
     stats["policies"] = policies(core, save, 1246396, "CHIEFDOM")
-    stats["civics"] = civics(core, save, True)
+    stats["civics"] = research(core, save, True)
+    stats["techs"] = research(core, save, True, science=True)
     stats["units"] = rows
     return stats
 
@@ -275,8 +285,9 @@ if __name__ == "__main__":
         save.require(first_seat == seat, "opening seat mismatch")
         result["opening"] = opening(first, pair, save)
     result["policies"] = policies(raw, save, 2313457, "FASCISM")
-    result["civics"] = civics(raw, save, False)
+    result["civics"] = research(raw, save, False)
+    result["techs"] = research(raw, save, False, science=True)
     result["declarations"] = declarations(raw, save)
-    result["eurekas"] = government_eurekas(raw, save)
+    result["eurekas"] = government_eurekas(result["techs"][0])
     result["combat"] = roster(raw, pair, save, save.vocabulary(args.reader))
     print(json.dumps(result, indent=2))

@@ -488,6 +488,11 @@ pub(crate) fn create_building(
         }
         super::defenses::resize(rules, world, city, capacity);
     }
+    // OnBuildingConstructed follows defense restoration even for free
+    // buildings such as city-state walls. Repairs only recommission.
+    if new {
+        crate::progression::boosts::building(rules, world, city, kind);
+    }
 }
 
 fn commission(
@@ -564,11 +569,8 @@ pub(super) fn finish_order(
             let bdef = rules.building(kind);
             let first_build = !city.has_building(kind);
             create_building(rules, world, city_id, kind);
-            if first_build {
-                if bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
-                    projects::register(rules, world, city_id, kind);
-                }
-                crate::progression::boosts::building(rules, world, city_id, kind);
+            if first_build && bdef.plant.as_ref().is_some_and(|plant| plant.reactor) {
+                projects::register(rules, world, city_id, kind);
             }
             if bdef.blocks_coastal_flooding {
                 crate::climate::coast::clear_floods(world, city_id);
