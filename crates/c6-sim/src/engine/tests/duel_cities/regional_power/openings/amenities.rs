@@ -467,3 +467,96 @@ fn city_repair_reallocates_before_the_next_order_and_expiry_waits_for_a_resource
     lifecycle::ownership::transfer(r, &mut w, host, CHINA, 100);
     assert_eq!(grants(w.state()), [1, 1]);
 }
+
+#[test]
+fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() {
+    use crate::{Command, UnitOrder};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), CHINA);
+    let center = w.state().cities().get(home).unwrap().plot;
+    let cities = std::array::from_fn::<_, 6, _>(|j| {
+        if j == 0 {
+            home
+        } else {
+            outpost(&mut w, center, 4)
+        }
+    });
+    // GOTM 222's six founded cities at T140 and T211. Isolate their
+    // demand with one ordinary luxury and the capital's Palace and Dam.
+    district(
+        &mut w,
+        home,
+        r.building(building("hydroelectric_dam")).district,
+    );
+    for (id, population) in cities.into_iter().zip([10, 11, 8, 7, 3, 5]) {
+        w.edit_city(id, |c| c.population = population);
+    }
+    w.player_mut(CHINA)
+        .unwrap()
+        .free_luxuries_mut()
+        .push((i.silk, 1));
+    economy::allocate_luxuries(r, &mut w, CHINA);
+    let early = [0, 1, 1, 1, 0, 1];
+    assert_eq!(grants(w.state()), early);
+    for (id, population) in cities.into_iter().zip([18, 18, 12, 11, 7, 10]) {
+        w.edit_city(id, |c| c.population = population);
+    }
+    w.set_active_player(CHINA);
+    let plot = w
+        .state()
+        .board()
+        .geometry()
+        .neighborhood(center, 1)
+        .find(|&p| {
+            w.state().board().owner(p) == Some(CHINA)
+                && w.state().board().is_passable_land(p)
+                && !w.state().units().iter().any(|(_, u)| u.plot == p)
+        })
+        .unwrap();
+    for (source, target, cost) in [
+        ("knight", "cuirassier", 0),
+        ("musketman", "line_infantry", 0),
+        ("bombard", "artillery", 1),
+        ("archer", "crossbowman", 0),
+    ] {
+        let def = |key: &str| r.units.iter().find(|d| d.key == key).unwrap();
+        let next = def(target);
+        let mut state = checkpoint(&s);
+        let mut w = state.world_mut(&mut log);
+        let mut owner = w.player_mut(CHINA).unwrap();
+        owner.insert_tech(next.prereq_tech.unwrap());
+        owner.set_gold(100000);
+        if let Some(k) = next.prereq_resource {
+            owner.strategic_stock_mut()[k.index()] = cost;
+        }
+        let unit = spawn_unit(r, &mut w, CHINA, def(source).kind, plot, None);
+        let plan = economy::actions::prepare_upgrade(r, &state, CHINA, unit).unwrap();
+        assert_eq!(plan.next_kind, next.kind);
+        assert_eq!(
+            plan.resource,
+            next.prereq_resource.filter(|_| cost > 0).map(|k| (k, cost))
+        );
+        assert_eq!(grants(&state), early);
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.execute(CHINA, Command::Unit(UnitOrder::UpgradeUnit { unit }))
+            .unwrap();
+        let expected = if next.prereq_resource.is_some() {
+            [1, 1, 1, 1, 0, 0]
+        } else {
+            early
+        };
+        assert_eq!(grants(sim.state()), expected, "{source}");
+        assert!(
+            sim.state()
+                .players()
+                .get(CHINA)
+                .unwrap()
+                .strategic_stock
+                .iter()
+                .all(|&n| n == 0)
+        );
+    }
+}

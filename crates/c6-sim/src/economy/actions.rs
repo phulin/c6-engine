@@ -185,13 +185,6 @@ pub fn apply_upgrade(
     let new_def = rules.unit(plan.next_kind);
     if let Some(mut p) = world.player_mut(actor) {
         p.change_gold(-plan.gold_cost_hundredths);
-        if let Some((rk, amt)) = plan.resource {
-            p.strategic_stock_mut()[rk.index()] -= amt;
-        }
-    }
-    if let Some((resource, amount)) = plan.resource {
-        super::allocate_luxuries(rules, world, actor);
-        consume(rules, world, actor, resource, amount, Usage::Unit);
     }
     // XP2 destroys the old unit and creates its successor. Preserve the
     // military rank and permanent grants, but discard movement orders and
@@ -252,6 +245,19 @@ pub fn apply_upgrade(
         if f.patrol.is_some() {
             world.patrol(id, f.patrol);
         }
+    }
+    // XP2 debits after restoring the successor. Even a zero debit for
+    // the same strategic resource calls ChangeResourceAmount, which
+    // redistributes luxuries. The quote only reports positive costs.
+    if let Some(resource) = new_def.prereq_resource
+        && world.state().players().get(actor).unwrap().kind == c6_state::PlayerKind::Major
+    {
+        let amount = plan.resource.map_or(0, |(_, amount)| amount);
+        if amount > 0 {
+            world.player_mut(actor).unwrap().strategic_stock_mut()[resource.index()] -= amount;
+        }
+        super::allocate_luxuries(rules, world, actor);
+        consume(rules, world, actor, resource, amount, Usage::Unit);
     }
     crate::progression::unit_created(rules, world, id);
     id
