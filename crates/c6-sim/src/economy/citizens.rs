@@ -306,21 +306,31 @@ fn allocate(worked: &mut Vec<PlotId>, slots: &[(PlotId, Score)], available: usiz
 }
 
 pub fn reassign_citizens(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
-    assign(r, w, id, false);
+    assign(r, w, id, None);
 }
 
-pub(crate) fn population_changed(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
-    if let Some(c) = w.state().cities().get(id) {
-        // ChangeNumCitizens consumes idle population first. Only a loss
-        // larger than the idle pool forces an immediate redistribution.
-        let population = usize::from(c.population);
-        if population != c.worked_plots.len() {
-            assign(r, w, id, population > c.worked_plots.len());
-        }
+pub(crate) fn population_changed(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    previous: u16,
+) {
+    let Some(c) = w.state().cities().get(id) else {
+        return;
+    };
+    // RemoveAllCitizenWorkers clamps a deficit to zero even if surplus
+    // locks survived. ChangeNumCitizens adds the population delta to this
+    // idle pool. Growth can therefore fill another job before a full reset.
+    let idle = usize::from(previous).saturating_sub(c.worked_plots.len());
+    let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
+    if available != Some(0) {
+        assign(r, w, id, available);
     }
 }
 
-fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
+/// None reallocates all workers. Some(n) fills up to n additional jobs.
+fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, additional: Option<usize>) {
+    let keep = additional.is_some();
     let s = w.state();
     let Some(c) = s.cities().get(id) else {
         return;
@@ -361,7 +371,7 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
             slots.extend(std::iter::repeat_n((plot, score), open as usize));
         }
     }
-    if locked.len() > pop {
+    if !keep && locked.len() > pop {
         // XP2 RemoveAllCitizenWorkers stops after the first occupied
         // plot, even if a bulk loss leaves a deficit. The next full
         // reassignment handles any remaining excess locks.
@@ -369,8 +379,8 @@ fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId, keep: bool) {
         locked.drain(..first.min(locked.len() - pop));
         worked.clone_from(&locked);
     }
-    if worked.len() < pop && !slots.is_empty() {
-        let available = pop - worked.len();
+    let available = additional.unwrap_or_else(|| pop.saturating_sub(worked.len()));
+    if available > 0 && !slots.is_empty() {
         let opening = super::yields::opening_for_workers(
             &mut YieldBatch::new(r, s),
             c,

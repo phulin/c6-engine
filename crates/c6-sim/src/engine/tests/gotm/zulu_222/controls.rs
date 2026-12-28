@@ -201,6 +201,25 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
             economy::city_output_whole(r, w.state(), id)[0],
             2 + 2 * remaining as i32
         );
+        // Compare immediate regrowth with the next full reassignment.
+        // Only the single bulk loss left a sixth lock at population five.
+        let mut branch = w.state().clone();
+        let mut branch_log = DeltaLog::new();
+        let mut growth = branch.world_mut(&mut branch_log);
+        crate::progression::religion::benefits::change(r, &mut growth, id, |c| c.population += 1);
+        let grown = growth.state().cities().get(id).unwrap();
+        assert_eq!(grown.population, 6);
+        assert_eq!(grown.locked_plots, c.locked_plots);
+        assert_eq!(grown.worked_plots.len(), remaining + 1);
+        assert_eq!(
+            economy::city_output_whole(r, growth.state(), id)[0],
+            4 + 2 * remaining as i32
+        );
+        economy::reassign_citizens(r, &mut growth, id);
+        assert_eq!(
+            growth.state().cities().get(id).unwrap().worked_plots.len(),
+            6
+        );
         economy::reassign_citizens(r, &mut w, id);
         let c = w.state().cities().get(id).unwrap();
         assert_eq!(c.locked_plots, sites[2..]);
