@@ -1,4 +1,4 @@
-//! Script contact and envoy decisions on the README duel's actual draw.
+//! Script contact and envoy decisions with two explicit random city-state seats.
 use crate::{SimRuntime, Simulator, combat, diplomacy, economy, lifecycle, progression};
 use c6_core::{CityId, PlayerId};
 use c6_rules::{CityState, GovernorKind, GreatPersonClass, Leader, stock_rules};
@@ -10,10 +10,15 @@ const MOHENJO: PlayerId = PlayerId::new(2);
 const BOLOGNA: PlayerId = PlayerId::new(3);
 
 fn duel() -> GameState {
-    let sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_roster(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
-    );
+        crate::CityStateSelection {
+            seats: &[None, None],
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let r = sim.rules();
     let ids = sim.stock_ids();
     let mut state = sim.snapshot();
