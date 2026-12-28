@@ -85,3 +85,46 @@ def attach_projects(core, save, pair, production):
         if seat == 0:
             pair["gaul_gp"] = points
         last.append(sum(value // 256 for j, value in enumerate(points[1]) if j != 4))
+
+
+def city_power(core, save, start, center, pair):
+    """Read the v10 power component after this city's building locations."""
+    import struct
+
+    # The intervening vectors vary by city. Check the whole header and
+    # the first free source version before accepting an offset.
+    matches = []
+    for offset in range(start + 4400, start + 4800):
+        version, free, temp, total, extra, ever, last, count, source = struct.unpack_from(
+            "<5iB3i", core, offset)
+        if (version == source == 10 and ever == 1 and 0 <= last <= 221
+                and 0 < count <= 20 and free > 0 and temp == 0 and total >= extra >= 0
+                and not (free % 256 or total % 256 or extra % 256)):
+            matches.append(offset)
+    save.require(len(matches) == 1, "ambiguous city power")
+    r = save.Reader(core, matches[0])
+    _, free, temp, total, extra, _, last = r.read("5iBi")
+    sources = []
+    for _ in range(r.count()):
+        v, amount, kind, n, x, y = r.read("6i")
+        save.require(v == 10 and ((amount > 0 and n > 0) or (amount == n == 0)), "bad free source")
+        sources.append([amount, kind, n, x + 84 * y])
+    save.require(sum(row[0] for row in sources) == free, "power supply")
+    for _ in range(r.count()):
+        v, amount, _, _, _ = r.read("5i")
+        save.require(v == 10 and amount == 0, "temporary source")
+    required = []
+    for _ in range(r.count()):
+        v, amount, building, project = r.read("4i")
+        save.require(v == 10, "power requirement version")
+        required.append((amount, building, project))
+    save.require(sum(row[0] for row in required) == total, "power demand")
+    for _ in range(r.count()):
+        v, amount, _, consumed, *_ = r.read("8i")
+        save.require(v == 10 and amount == consumed == 0, "generated source")
+    save.require(r.read("i") == (200,), "Biosphere percentage")
+    if center == 3131:
+        save.require(required == [(extra, -1, -1)],
+                     "laser demand or Biosphere percentage")
+        pair["laser_sources"] = sources
+    pair.setdefault("city_power", {})[center] = [free, temp, total, extra, last]

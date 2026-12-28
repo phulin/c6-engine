@@ -534,3 +534,70 @@ fn last_coal_after_naval_upkeep_crosses_the_second_sea_threshold_on_wrap() {
     }
     assert_eq!(live.state(), resumed.state());
 }
+
+#[test]
+fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() {
+    use crate::GameEvent;
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    district(&mut w, home, i.industrial_zone);
+    district(&mut w, home, i.campus);
+    for k in [i.factory, i.coal_plant, i.research_lab] {
+        w.add_city_building(home, k);
+    }
+    let project = r
+        .projects
+        .iter()
+        .find(|p| p.activity.as_ref().is_some_and(|a| a.fully_powered))
+        .unwrap();
+    let mut notices = vec![];
+    for turn in [9, 10, 11, 19, 20, 21, 30, 31] {
+        w.set_turn(turn);
+        if turn == 20 {
+            w.edit_city(home, |c| {
+                c.queue.push(ProductionOrder {
+                    item: Project(project.kind),
+                    cost: 10000,
+                    progress: 0,
+                    fraction: 0,
+                })
+            });
+        } else if turn == 21 {
+            w.edit_city(home, |c| c.queue.clear());
+        }
+        w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
+        power::dispatch_with_notices(r, &mut w, CHINA, None, |e| notices.push((turn, e)));
+    }
+    let warning = GameEvent::CityUnpowered {
+        owner: CHINA,
+        city: home,
+        required: 5,
+        supplied: 4,
+    };
+    assert_eq!(
+        notices,
+        [
+            (10, warning.clone()),
+            (21, warning.clone()),
+            (31, warning.clone())
+        ]
+    );
+    w.set_turn(41);
+    w.player_mut(CHINA).unwrap().strategic_stock_mut()[i.coal.index()] = 1;
+    let forecast = predict(w.state(), None);
+    assert_eq!(forecast.cities[0].last_power_notice, 41);
+    assert_eq!(w.state().cities().get(home).unwrap().last_power_notice, 31);
+    let mut sim =
+        Simulator::from_snapshot(serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap())
+            .with_runtime_verification(true);
+    let mut events = vec![];
+    sim.finish_activation(ROME, &mut events);
+    assert!(events.contains(&warning));
+    assert_eq!(
+        sim.state().cities().get(home).unwrap().last_power_notice,
+        41
+    );
+}

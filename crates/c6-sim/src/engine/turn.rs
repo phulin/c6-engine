@@ -861,11 +861,12 @@ impl Simulator {
                 }
             }
             // XP2 dispatches plants after production and ownership transfers.
-            economy::power::dispatch(
+            economy::power::dispatch_with_notices(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
                 Some(extracted),
+                |event| events.push(event),
             );
             self.runtime.scratch.opening = cities;
             if player_kind == PlayerKind::FreeCities {

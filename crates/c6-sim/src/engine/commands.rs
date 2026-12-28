@@ -235,6 +235,12 @@ pub enum GameEvent {
         disposition: CaptureDisposition,
         owner: Option<PlayerId>,
     },
+    CityUnpowered {
+        owner: PlayerId,
+        city: CityId,
+        required: u16,
+        supplied: u16,
+    },
     CityRebelled {
         city: CityId,
         previous_owner: PlayerId,

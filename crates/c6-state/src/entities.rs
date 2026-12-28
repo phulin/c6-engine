@@ -759,8 +759,7 @@ pub struct City {
     #[serde(default)]
     pub occupation_grievances: Vec<(PlayerId, i32)>,
     pub is_original_capital: bool,
-    /// The owner had no other cities when founding this one. Unlike the
-    /// original capital, this can occur again after losing every city.
+    /// Founded with no other cities, including after losing every city.
     pub first_city_at_founding: bool,
     pub name: String,
     pub plot: PlotId,
@@ -778,8 +777,7 @@ pub struct City {
     pub culture_border_count: u16,
     /// Last border preview, reused on activation if the tile remains unowned.
     pub next_culture_plot: Option<PlotId>,
-    /// Net annexations since placement. Restored outer plots do not count
-    /// on transfer, but losing them still debits this counter.
+    /// Restoring outer plots on transfer adds no annexations. Losing them still counts.
     pub plots_acquired: i32,
     /// Loyalty `0..=100`.
     pub loyalty: i16,
@@ -787,6 +785,8 @@ pub struct City {
     pub identity: CityIdentity,
     #[serde(default)]
     pub ever_generated_power: bool,
+    /// Last shortage warning, initially zero to suppress warnings before turn ten.
+    pub last_power_notice: u32,
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,

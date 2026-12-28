@@ -164,6 +164,7 @@ pub(crate) fn create_city(
         loyalty: 100,
         identity: Default::default(),
         ever_generated_power: false,
+        last_power_notice: 0,
         power_demand: 0,
         terrestrial_lasers: 0,
         orbital_speed: 0,

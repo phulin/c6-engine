@@ -422,6 +422,16 @@ pub(crate) fn dispatch(
     actor: PlayerId,
     extraction: Option<[i32; 64]>,
 ) -> Vec<Delivery> {
+    dispatch_with_notices(rules, world, actor, extraction, |_| {})
+}
+
+pub(crate) fn dispatch_with_notices(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    extraction: Option<[i32; 64]>,
+    mut notify: impl FnMut(crate::GameEvent),
+) -> Vec<Delivery> {
     let Some(player) = world.state().players().get(actor) else {
         return Vec::new();
     };
@@ -487,8 +497,26 @@ pub(crate) fn dispatch(
             );
         }
     }
+    // SupplementCityPowerWithResources checks every recipient in slot
+    // order after the last conversion. A project can cover the entire
+    // shortfall without adding to the numerical supply.
+    let turn = world.state().turn();
     for load in loads {
-        world.edit_city(load.city, |c| load.apply(c));
+        world.edit_city(load.city, |c| {
+            load.apply(c);
+            if !load.project
+                && load.supplied < load.demand
+                && turn.saturating_sub(c.last_power_notice) >= 10
+            {
+                c.last_power_notice = turn;
+                notify(crate::GameEvent::CityUnpowered {
+                    owner: actor,
+                    city: load.city,
+                    required: load.demand,
+                    supplied: load.supplied,
+                });
+            }
+        });
     }
     deliveries
 }

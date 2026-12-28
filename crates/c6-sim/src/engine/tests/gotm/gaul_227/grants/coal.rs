@@ -61,6 +61,16 @@ pub(super) fn industry(pair: &Value, w: &mut WorldMut<'_>, capital: CityId) {
         }
         let before = w.state().players().get(A).unwrap().ages.era_score;
         let deliveries = dispatch(pair, w, t);
+        for (n, first) in [133, 134, 0].into_iter().enumerate() {
+            let notice = w.state().cities().get(cities[n]).unwrap().last_power_notice;
+            assert_eq!(notice, if t < first { 0 } else { first });
+            if t == 158 {
+                assert_eq!(
+                    pair["city_power"][num(&records[n]["plot"]).to_string()][4],
+                    notice
+                );
+            }
+        }
         let after = w.state().players().get(A).unwrap().ages.era_score;
         if t == 137 {
             let moment = pair["gaul_moments"]

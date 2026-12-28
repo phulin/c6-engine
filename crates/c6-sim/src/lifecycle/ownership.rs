@@ -278,6 +278,7 @@ fn transfer_with_identity(
         c.project_rounding = Default::default();
         c.terrestrial_lasers = 0;
         c.ever_generated_power = false;
+        c.last_power_notice = 0;
         c.project_yields_q8 = [0; 4];
         c.used_project_charge = false;
         c.strikes_remaining = 0;

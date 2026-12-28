@@ -11,6 +11,7 @@ mod fuel;
 mod grants;
 mod hazards;
 mod history;
+mod laser_power;
 mod launches;
 mod meteors;
 mod rinks;

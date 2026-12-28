@@ -24,6 +24,7 @@ pub struct CityPower {
     pub temporary: u16,
     pub by_project: bool,
     pub missing: u16,
+    pub last_power_notice: u32,
     pub reactor: Option<Reactor>,
     /// Gross recurring yields in hundredths after all regional effects.
     pub yields: Yields,
@@ -46,6 +47,7 @@ impl CityPower {
             free,
             temporary,
             by_project,
+            last_power_notice: c.last_power_notice,
             missing: if by_project {
                 0
             } else {
