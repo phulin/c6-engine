@@ -160,15 +160,18 @@ fn seeded_duel_free_city_patrols_reinforces_and_rejoins_across_npc_restore() {
         policies(),
     );
     let mut patrols = Vec::new();
-    run.run_until_observed(start + 6, |_, kind, cmd, forced| {
+    // A Free City can also pursue an intruder beyond its border. Only
+    // the patrol chooses its destination with a Random Direction draw.
+    run.run_until_decisions(start + 6, |_, kind, decision, forced| {
         assert!(!forced);
         if kind == FreeCities
+            && !decision.draws().is_empty()
             && let Command::Movement(
                 MovementOrder::MoveUnit { to, .. }
                 | MovementOrder::MoveVia {
                     destination: to, ..
                 },
-            ) = cmd
+            ) = decision.command()
         {
             patrols.push(*to);
         }

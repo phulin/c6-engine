@@ -12,12 +12,15 @@ fn duel_first_two_camps_follow_the_opening_draws() {
     assert!(runner.sim.state().camps().is_empty());
     let initial = runner.sim.state().rng().gameplay;
     assert_eq!((initial.call_count(), initial.seed()), (919, 1541861808));
-    // Neither minor needs a tie-break before the first camp. Each minor
-    // rolls twice for patrols before the second camp.
-    let selectors: [&[(usize, u16, u16)]; 2] = [&[], &[(2, 6, 5), (2, 6, 1), (3, 5, 1), (3, 4, 1)]];
+    // The three barbarian grants each select research before camp
+    // placement. Each city-state then rolls twice on its second patrol.
+    let selectors: [&[(usize, u16, u16)]; 2] = [
+        &[(4, 5, 0), (4, 6, 4), (4, 5, 1)],
+        &[(2, 6, 2), (2, 6, 2), (3, 5, 4), (3, 5, 4)],
+    ];
     for (turn, plot, kind, number, calls, seed) in [
-        (1, 234, TribeKind::Melee, 3, 925, 1696792762),
-        (2, 520, TribeKind::Melee, 10, 939, 155373836),
+        (1, 762, TribeKind::Melee, 4, 928, 941507425),
+        (2, 433, TribeKind::Naval, 1, 942, 1470285147),
     ] {
         let mut draws = Vec::new();
         runner
