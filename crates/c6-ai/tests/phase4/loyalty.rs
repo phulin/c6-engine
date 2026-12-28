@@ -349,6 +349,7 @@ fn bread_and_circuses_uses_only_the_active_order_and_refreshes_cost_at_completio
                 construction_cost: 0,
                 suspended_progress: 0,
                 suspended_fraction: 0,
+                repair_air_slots: 0,
                 extra_regional_range: 0,
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,

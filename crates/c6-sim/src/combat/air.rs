@@ -155,10 +155,15 @@ pub(crate) fn district_slots(
     let def = r.district(d.kind);
     let mut slots = i32::from(def.air_slots);
     if def.role == DistrictRole::Aerodrome {
-        slots += i32::from(s.great_people().extra_air_slot == Some(d.id));
+        slots += d.repair_air_slots + i32::from(s.great_people().extra_air_slot == Some(d.id));
         for i in c.buildings.iter_ones() {
             let b = &r.buildings[i];
-            if b.air_slots > 0 && b.district == d.kind && !c.pillaged_buildings.contains(i) {
+            // Permanent grants survive building damage. Training and
+            // airlift still depend on an operating building.
+            if b.air_slots > 0
+                && b.district == d.kind
+                && c.building_plot(b.kind).is_none_or(|p| p == d.plot)
+            {
                 slots += i32::from(b.air_slots);
             }
         }

@@ -207,7 +207,7 @@ fn harbor_plot_bonuses_count_coast_not_ocean_and_housing_requires_a_coastal_cent
 }
 
 #[test]
-fn lighthouse_capacity_checks_market_presence_even_when_pillaged() {
+fn lighthouse_restores_the_trade_slot_while_the_market_is_pillaged() {
     let (r, i) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
         let city = found(w, A, 3);
@@ -219,7 +219,13 @@ fn lighthouse_capacity_checks_market_presence_even_when_pillaged() {
         w.add_city_building(city, i.market);
         assert_eq!(capacity(w), before + 1);
         w.pillage_building(city, i.market);
+        assert_eq!(capacity(w), before + 1);
+        w.pillage_building(city, i.lighthouse);
         assert_eq!(capacity(w), before);
+        complete(w, city, RepairBuilding(i.lighthouse));
+        assert_eq!(capacity(w), before + 1);
+        complete(w, city, RepairBuilding(i.market));
+        assert_eq!(capacity(w), before + 1);
         w.remove_city_building(city, i.market);
         assert_eq!(capacity(w), before + 1);
     });

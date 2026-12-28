@@ -69,6 +69,7 @@ fn insert(
         construction_cost: 113,
         suspended_progress: 72,
         suspended_fraction: 0,
+        repair_air_slots: 0,
         extra_regional_range: 0,
         extra_regional_production: 0,
         extra_regional_entertainment: 0,

@@ -300,6 +300,7 @@ fn advanced_raid_can_strip_each_building_then_the_district_and_ignores_trader_la
             construction_cost: 0,
             suspended_progress: 0,
             suspended_fraction: 0,
+            repair_air_slots: 0,
             extra_regional_range: 0,
             extra_regional_production: 0,
             extra_regional_entertainment: 0,

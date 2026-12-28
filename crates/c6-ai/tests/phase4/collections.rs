@@ -22,6 +22,7 @@ pub(super) fn venue(w: &mut WorldMut<'_>, city: CityId, x: u32, key: &str) -> Bu
         construction_cost: 120,
         suspended_progress: 0,
         suspended_fraction: 0,
+        repair_air_slots: 0,
         extra_regional_range: 0,
         extra_regional_production: 0,
         extra_regional_entertainment: 0,

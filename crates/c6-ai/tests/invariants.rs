@@ -409,6 +409,7 @@ fn phase3_trade_routes_religion_and_religious_victory() {
             construction_cost: 0,
             suspended_progress: 0,
             suspended_fraction: 0,
+            repair_air_slots: 0,
             extra_regional_range: 0,
             extra_regional_production: 0,
             extra_regional_entertainment: 0,

@@ -97,16 +97,17 @@ pub fn trade_capacity(rules: &CompiledRules, state: &GameState, actor: PlayerId)
             &crate::modifiers::EvalContext::for_city(actor, cid),
         )
         .max(0) as usize;
-        // Lighthouse checks market presence, even when the market is pillaged.
+        // XP2 CityHasBuilding only reads BuildingType. Its test requires
+        // an operating Market despite the Lighthouse row's MustBeFunctioning=0.
         let has_trade_bldg = c.buildings.iter_ones().any(|bi| {
             let def = &rules.buildings[bi];
             !c.pillaged_buildings.contains(bi)
                 && def.grants_trade_route
                 && !def.trade_route_blocker.is_some_and(|market| {
-                    c.has_building(market)
+                    c.has_operating_building(market)
                         || rules
                             .leader(p.leader)
-                            .is_some_and(|l| c.has_building(l.building(market)))
+                            .is_some_and(|l| c.has_operating_building(l.building(market)))
                 })
         });
         if has_trade_bldg {

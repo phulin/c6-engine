@@ -246,6 +246,7 @@ fn only_operating_districts_and_valid_improvements_connect_luxuries() {
                 suspended_fraction: 0,
                 strikes_remaining: 0,
                 last_damage_turn: None,
+                repair_air_slots: 0,
                 extra_regional_range: 0,
                 extra_regional_production: 0,
                 extra_regional_entertainment: 0,

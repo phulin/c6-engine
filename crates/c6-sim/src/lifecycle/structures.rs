@@ -65,6 +65,9 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
                 d.kind = kind;
                 // Transfer copies cost, damage and pillage state. Tesla
                 // and Paxton adjusted the original district instance.
+                // Each surviving building attaches once to the new district,
+                // even when the transfer immediately replays its pillage.
+                d.repair_air_slots = 0;
                 d.extra_regional_range = 0;
                 d.extra_regional_production = 0;
                 d.extra_regional_entertainment = 0;

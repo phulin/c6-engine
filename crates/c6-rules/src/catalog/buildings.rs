@@ -307,6 +307,15 @@ fn government_plaza(r: &mut Ruleset, ids: StockIds) {
         .unwrap()
         .modifiers
         .push(effect(City, LoyaltyPerTurn, Always, 8));
+    // COLLECTION_OWNER is the building's district. AdjustUnitProduction
+    // chooses its city interface before its player interface. The separate
+    // builder grant listens to every city founded by the player.
+    r.buildings
+        .iter_mut()
+        .find(|b| b.key == "gov_wide")
+        .unwrap()
+        .modifiers
+        .push(effect(City, UnitProductionPercent, Settler, 50));
     let mut add = |key: &str, m| {
         r.buildings
             .iter_mut()
@@ -326,7 +335,6 @@ fn government_plaza(r: &mut Ruleset, ids: StockIds) {
             -2,
         ),
     );
-    add("gov_wide", effect(City, UnitProductionPercent, Settler, 50));
     add(
         "gov_wide",
         ModifierDef::grant(Grant::FoundUnit(ids.builder), Always),

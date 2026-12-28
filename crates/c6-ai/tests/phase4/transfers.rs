@@ -166,6 +166,7 @@ fn admiral_uses_coastal_centers_and_owned_sea_districts_but_must_depart_a_center
             construction_cost: 0,
             suspended_progress: 0,
             suspended_fraction: 0,
+            repair_air_slots: 0,
             extra_regional_range: 0,
             extra_regional_production: 0,
             extra_regional_entertainment: 0,

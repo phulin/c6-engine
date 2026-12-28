@@ -914,6 +914,9 @@ mod power;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct District {
+    /// Permanent slots granted again on building repairs. The initial
+    /// grants are recoverable from the buildings on this district.
+    pub repair_air_slots: i32,
     pub extra_regional_range: u8,
     pub extra_regional_production: u8,
     pub extra_regional_entertainment: u8,

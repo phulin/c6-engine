@@ -84,7 +84,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
     sim = nuclear::fund(&sim, city, runway);
     let item = ProductionItem::RepairBuilding(hangar);
     let v = PlayerView::from_simulator(&sim, B).unwrap();
-    assert_eq!(v.aerodrome_capacity(city), Some((0, 2)));
+    assert_eq!(v.aerodrome_capacity(city), Some((0, 3)));
     assert_eq!(v.production_cost(city, item), Some(38000));
     issue(&mut sim, repair(item));
     assert_eq!(sim.state().cities().get(city).unwrap().queue[0].cost, 38000);
@@ -100,7 +100,7 @@ fn a_blast_erases_hangar_credit_but_preserves_the_interrupted_runway_repair() {
         PlayerView::from_simulator(&sim, B)
             .unwrap()
             .aerodrome_capacity(city),
-        Some((1, 3))
+        Some((1, 4))
     );
     let mut s = sim.snapshot();
     s.world_mut(&mut log).pillage_building(city, hangar);

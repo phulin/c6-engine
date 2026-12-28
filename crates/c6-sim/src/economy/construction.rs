@@ -415,9 +415,21 @@ fn commission(
     city: CityId,
     kind: c6_core::BuildingKind,
 ) {
+    let building = rules.building(kind);
+    // OnBuildingPillageChanged attaches every non-RunOnce link anew on
+    // repair. Hangar and Airport grants are permanent and have no stack
+    // limit, so each repair adds another slot to the original district.
+    if building.air_slots > 0
+        && let Some(c) = world.state().cities().get(city)
+        && c.pillaged_buildings.contains(kind.index())
+        && let Some(d) = buildings::district(rules, world.state(), c, kind)
+    {
+        world.edit_district(d.id, |d| {
+            d.repair_air_slots += i32::from(building.air_slots)
+        });
+    }
     world.add_city_building(city, kind);
-    if rules
-        .building(kind)
+    if building
         .modifiers
         .iter()
         .any(|m| m.channel == Channel::CityPower)

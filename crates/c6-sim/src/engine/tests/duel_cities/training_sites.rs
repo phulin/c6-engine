@@ -428,6 +428,7 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut p = w.player_mut(ROME).unwrap();
     p.insert_tech(hangar.prereq_tech.unwrap());
     p.insert_tech(airport.prereq_tech.unwrap());
+    p.set_gold(2_000_000);
     p.strategic_stock_mut()[i.aluminum.index()] = 12;
     let capacity = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
     let mut sim = checkpoint(s);
@@ -455,19 +456,23 @@ fn aerodrome_grants_stack_but_orders_need_a_vacant_slot_after_each_change() {
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut log);
     w.pillage_building(city, airport.kind);
+    assert_eq!(capacity(w.state()), (4, 4));
     w.edit_great_people(|gp| gp.extra_air_slot = Some(field));
     let mut sim = checkpoint(s);
-    assert_eq!(capacity(sim.state()), (4, 4));
+    assert_eq!(capacity(sim.state()), (4, 5));
+    sim.execute(ROME, buy(city, i.fighter)).unwrap();
+    let partial = last(sim.state(), ROME);
+    assert_eq!(sim.state().unit_grants(partial).training.xp_bonus(), 25);
     assert!(sim.validate(ROME, &buy(city, i.fighter)).is_err());
     let item = ProductionItem::RepairBuilding(airport.kind);
     sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
         .unwrap();
     assert_eq!(credit(&mut sim, city, 100000), Some(item));
-    assert_eq!(capacity(sim.state()), (4, 5));
+    assert_eq!(capacity(sim.state()), (5, 6));
     assert_eq!(sim.state().unit_grants(trained).training.xp_bonus(), 75);
     assert_eq!(sim.state().unit_grants(free).training.xp_bonus(), 0);
     sim.execute(ROME, buy(city, i.fighter)).unwrap();
-    assert_eq!(capacity(sim.state()), (5, 5));
+    assert_eq!(capacity(sim.state()), (6, 6));
 }
 
 #[test]
@@ -518,4 +523,61 @@ fn zeus_grants_receive_training_once_and_ongoing_production_tracks_damage() {
             assert_eq!(seen, count);
         }
     }
+}
+
+#[test]
+fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
+    let (r, _) = stock_rules();
+    let hangar = r
+        .buildings
+        .iter()
+        .find(|b| b.training == Some(Training::Hangar))
+        .unwrap();
+    let (mut state, city, _, site, _) = stage(hangar.district);
+    let mut log = DeltaLog::new();
+    state
+        .world_mut(&mut log)
+        .player_mut(ROME)
+        .unwrap()
+        .insert_tech(hangar.prereq_tech.unwrap());
+    let mut sim = checkpoint(state);
+    sim.execute(
+        ROME,
+        Command::City(CityOrder::PurchaseGold {
+            city,
+            item: ProductionItem::Building(hangar.kind),
+        }),
+    )
+    .unwrap();
+    assert_eq!(
+        sim.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .building_plot(hangar.kind),
+        Some(site)
+    );
+    let slots = |s: &GameState| combat::air::aerodrome_capacity(r, s, city).unwrap();
+    for slots_before in 3..=5 {
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut log)
+            .pillage_building(city, hangar.kind);
+        sim = checkpoint(state);
+        assert_eq!(slots(sim.state()), (0, slots_before));
+        let item = ProductionItem::RepairBuilding(hangar.kind);
+        sim.execute(ROME, Command::City(CityOrder::SetProduction { city, item }))
+            .unwrap();
+        assert_eq!(credit(&mut sim, city, 100000), Some(item));
+        assert_eq!(slots(sim.state()), (0, slots_before + 1));
+    }
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.pillage_building(city, hangar.kind);
+    lifecycle::ownership::transfer(r, &mut w, city, CHINA, 100);
+    let sim = checkpoint(state);
+    let c = sim.state().cities().get(city).unwrap();
+    assert_eq!(c.owner, CHINA);
+    assert!(c.pillaged_buildings.contains(hangar.kind.index()));
+    assert_eq!(slots(sim.state()), (0, 3));
 }

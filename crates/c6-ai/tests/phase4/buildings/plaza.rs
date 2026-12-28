@@ -122,9 +122,9 @@ fn audience_chamber_tracks_established_governors_in_other_cities() {
 }
 
 #[test]
-fn ancestral_hall_gives_only_new_settlements_builders_and_bonuses_all_settler_queues() {
+fn ancestral_hall_grants_builders_empire_wide_but_accelerates_only_local_settlers() {
     let (r, i) = stock_rules();
-    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+    let (mut sim, (home, other)) = scenario(&[PlayerKind::Major; 2], |w| {
         let home = found(w, A, 2);
         let city = found(w, A, 7);
         found(w, B, 21);
@@ -143,36 +143,42 @@ fn ancestral_hall_gives_only_new_settlements_builders_and_bonuses_all_settler_qu
                 .collect::<Vec<_>>(),
             [plot(12)]
         );
-        w.edit_city(city, |c| c.population = 3);
-        city
+        for id in [home, city] {
+            w.edit_city(id, |c| c.population = 3);
+        }
+        (home, city)
     });
-    sim.execute(
-        A,
-        Command::City(CityOrder::SetProduction {
-            city,
-            item: Unit(i.settler),
-        }),
-    )
-    .unwrap();
-    let mut state = sim.snapshot();
-    let rt = SimRuntime::rebuild(&state);
-    economy::credit_production(
-        r,
-        &mut state.world_mut(&mut DeltaLog::new()),
-        &rt,
-        city,
-        1000,
-    );
-    assert_eq!(
-        state
-            .cities()
-            .get(city)
-            .unwrap()
-            .active_order()
-            .unwrap()
-            .progress,
-        1500
-    );
+    for city in [home, other] {
+        sim.execute(
+            A,
+            Command::City(CityOrder::SetProduction {
+                city,
+                item: Unit(i.settler),
+            }),
+        )
+        .unwrap();
+    }
+    for damaged in [false, true] {
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        if damaged {
+            w.pillage_building(home, building("gov_wide"));
+        }
+        let rt = SimRuntime::rebuild(w.state());
+        for city in [home, other] {
+            economy::credit_production(r, &mut w, &rt, city, 1000);
+            let progress = w
+                .state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .active_order()
+                .unwrap()
+                .progress;
+            assert_eq!(progress, if city == home && !damaged { 1500 } else { 1000 });
+        }
+    }
 }
 
 #[test]
