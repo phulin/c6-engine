@@ -1,0 +1,175 @@
+//! Local measurements independent of the T66 Scientific envoy hypothesis.
+use super::*;
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_jenne() {
+    let (pair, mut state, cities) = controlled_growth(66);
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = cities[2];
+    let entry = &pair["cities"][2];
+    assert_eq!(entry["plot"], 3051);
+    assert_eq!(entry["id"], 196610);
+    let history = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["uid"] == entry["uid"])
+        .unwrap();
+    // Keep the fourth founding and its Honey. Supply a Builder directly
+    // since this local control does not reconstruct Niani's building orders.
+    let site = PlotId::new(num(&pair["cities"][3]["plot"]));
+    let settler = crate::world::spawn_unit(r, &mut w, ACTOR, i.settler, site, None);
+    crate::lifecycle::apply_found_city(r, i, &mut w, ACTOR, settler, site, String::new());
+    economy::reconcile_luxury_amenities(r, &mut w);
+    crate::world::spawn_unit(r, &mut w, ACTOR, i.builder, site, None);
+    honey(&pair, &mut w, site);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .unique_districts_mut()
+        .insert(hub().index());
+    for turn in 66..=77 {
+        w.set_turn(turn);
+        let sample = turn.to_string();
+        let current = w.state().cities().get(city).unwrap();
+        assert_eq!(history["Population"][&sample], current.population);
+        let values = economy::city_output_whole(r, w.state(), city);
+        for (k, v) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
+            .into_iter()
+            .zip(values)
+        {
+            if turn == 70 && k == "Science" {
+                // Preserve both sides of the unresolved measurement.
+                assert_eq!((v, num(&history[k][&sample])), (4, 5));
+            } else {
+                assert_eq!(history[k][&sample], v, "T{turn} {k}");
+            }
+        }
+        if turn >= 69 {
+            assert_eq!(
+                history["DistrictsConstructed"][&sample],
+                current.districts.len()
+            );
+            assert_eq!(
+                history["BuildingsConstructed"][&sample],
+                current.buildings.iter_ones().count()
+            );
+        }
+        if turn == 77 {
+            break;
+        }
+        let rt = SimRuntime::rebuild(w.state());
+        economy::settle_city_activation(r, &mut w, &rt, city);
+        match turn {
+            68 => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
+            69 => {
+                assert_eq!(entry["districts"][1]["plot"], 2967);
+                assert_eq!(
+                    pair["graphs"]["TOTALDISTRICTSBUILT"][4],
+                    serde_json::json!([71, 1.0])
+                );
+                order(
+                    &mut w,
+                    city,
+                    ProductionItem::District {
+                        kind: hub(),
+                        plot: PlotId::new(2967),
+                    },
+                );
+                // Test the placed district independently of investment.
+                economy::queue::retain_orders(&mut w, city, |_| false);
+                lock(&mut w, city, 3050);
+            }
+            70 => {
+                // A site reserves land but gives no purchase discount.
+                for (building, price) in [(i.library, 36000), (i.monument, 24000)] {
+                    let item = ProductionItem::Building(building);
+                    assert_eq!(
+                        economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
+                        Some(price)
+                    );
+                    let rt = SimRuntime::rebuild(w.state());
+                    economy::purchase(r, &mut w, &rt, city, item);
+                }
+            }
+            71 => {
+                economy::citizens::lock(r, &mut w, city, PlotId::new(3050), 0);
+                lock(&mut w, city, 3135);
+            }
+            72 => {
+                assert_eq!(pair["end"]["plots"][2882]["oc"], entry["id"]);
+                crate::climate::coast::claim(r, &mut w, city, PlotId::new(2882));
+                economy::citizens::lock(r, &mut w, city, PlotId::new(3049), 0);
+                lock(&mut w, city, 2882);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        entry["built"]["BuildingsBuiltByType"]["BUILDING_WATER_MILL"],
+        1
+    );
+    assert_eq!(
+        economy::building_output(r, w.state(), city, i.water_mill)
+            .unwrap()
+            .production,
+        109
+    );
+}
+
+#[test]
+fn gotm_226_building_production() {
+    let (r, i) = stock_rules();
+    let (mut state, city) = synthetic_capital();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_city(city, |c| c.engineers.amenities = 2);
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
+    let preview = |s: &GameState, b| economy::building_output(r, s, city, b).unwrap().production;
+    // +10% adds 25 ticks to the Mill and 51 to the Palace.
+    assert_eq!(preview(w.state(), i.water_mill), 109);
+    assert_eq!(preview(w.state(), i.palace), 219);
+    // A unit order combines the same bonus with Mali's -30%.
+    order(&mut w, city, ProductionItem::Unit(i.warrior));
+    assert_eq!(preview(w.state(), i.water_mill), 80);
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_religious_settlements() {
+    let (pair, mut state, cities) = controlled_growth(9);
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let home = cities[0];
+    let graph = &pair["graphs"];
+    assert_eq!(
+        graph["TOTALPANTHEONSFOUNDED"][0],
+        serde_json::json!([9, 1.0])
+    );
+    let earned = (3..=9)
+        .map(|turn| graph["FAITHPERTURN"][turn - 1][1].as_f64().unwrap())
+        .sum::<f64>();
+    assert_eq!(earned, 28.);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .set_faith((earned * 100.) as i64);
+    use crate::progression::religion;
+    religion::select_pantheon_founder(&mut w);
+    let belief = i.belief_religious_settlements;
+    religion::can_found_pantheon(r, w.state(), ACTOR, belief).unwrap();
+    religion::apply_found_pantheon(&mut w, ACTOR, belief);
+    let s = w.state();
+    assert_eq!(s.players().get(ACTOR).unwrap().faith, 300);
+    let city = s.cities().get(home).unwrap();
+    assert_eq!(city.population, 2);
+    let settlers = s
+        .units()
+        .iter()
+        .filter(|(_, u)| u.owner == ACTOR && u.kind == i.settler)
+        .map(|(_, u)| u.plot)
+        .collect::<Vec<_>>();
+    assert_eq!(settlers, [city.plot]);
+}

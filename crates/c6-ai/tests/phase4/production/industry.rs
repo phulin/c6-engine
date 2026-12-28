@@ -76,7 +76,39 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         let view = PlayerView::from_simulator(&sim, actor).unwrap();
         let output = |k| view.building_output(city, k).unwrap();
         assert_eq!(view.stockpile_capacity(), 50);
-        assert_eq!(output(i.factory).production, 2 * dark_factory);
+        // Isolate the raw building yields with the same power supply.
+        // Without the Prince AI bonus, power exactly doubles production.
+        let mut control = sim.snapshot();
+        let mut control_log = DeltaLog::new();
+        let mut neutral = control.world_mut(&mut control_log);
+        neutral
+            .player_mut(actor)
+            .unwrap()
+            .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+        let factory = |s: &GameState| {
+            economy::building_output(r, s, city, i.factory)
+                .unwrap()
+                .production
+        };
+        let raw_powered = factory(neutral.state());
+        neutral.set_improvement_pillaged(panel, true);
+        let raw_dark = factory(neutral.state());
+        assert_eq!(raw_dark, 300);
+        assert_eq!(raw_powered, 2 * raw_dark);
+
+        // The stock Prince computer bonus applies once to the full Q8
+        // output. Verify each prediction against the unmodified control.
+        let player = w.state().players().get(actor).unwrap();
+        assert_eq!(
+            player.computer_difficulty(),
+            Some(c6_rules::Difficulty::Prince)
+        );
+        let city_rate = |whole: i32| {
+            let ticks = whole * 256;
+            (ticks + ticks * 20 / 100) * 100 / 256
+        };
+        assert_eq!(dark_factory, city_rate(raw_dark / 100));
+        assert_eq!(output(i.factory).production, city_rate(raw_powered / 100));
         assert_eq!(output(i.research_lab).science, dark_lab);
         w.add_city_building(city, i.factory);
         assert!(w.state().cities().get(city).unwrap().fully_powered(r));
@@ -86,11 +118,10 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
         // City totals apply the percentage to the full Q8 base before
         // conversion. Two independently displayed totals can differ by
         // one hundredth from the isolated building contribution.
-        let city_rate = |whole: i32| {
-            let ticks = whole * 256;
-            (ticks + ticks * (dark_factory / 3 - 100) / 100) * 100 / 256
-        };
-        let unpowered_base = (dark.production * 3 + dark_factory / 2) / dark_factory;
+        neutral.add_city_building(city, i.factory);
+        let raw_city = economy::city_yields(r, neutral.state(), city).production;
+        assert_eq!(raw_city % 100, 0);
+        let unpowered_base = raw_city / 100;
         assert_eq!(dark.production, city_rate(unpowered_base));
         assert_eq!(powered.production, city_rate(unpowered_base + 3));
         w.set_improvement_pillaged(panel, false);
@@ -102,7 +133,7 @@ fn duel_modern_renewable_surplus_survives_checkpoint_and_new_load_is_counted_onc
                 .building_output(city, i.factory)
                 .unwrap()
                 .production,
-            2 * dark_factory
+            city_rate(raw_powered / 100)
         );
     }
 }

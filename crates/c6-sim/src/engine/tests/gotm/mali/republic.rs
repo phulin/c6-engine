@@ -267,3 +267,5 @@ fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
     w.player_mut(ACTOR).unwrap().set_leader(None);
     assert_eq!(economy::production_yield(r, w.state(), city, unit), 30);
 }
+
+mod jenne;
