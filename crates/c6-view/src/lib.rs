@@ -471,6 +471,37 @@ impl<'a> PlayerView<'a> {
         self.player.tourism.dominant_over.contains(target.index())
     }
 
+    /// Last activation's estimate. A tie preserves the prior estimate.
+    pub fn turns_until_dominant(&self, target: PlayerId) -> Option<u32> {
+        let p = self.state.players().get(target)?;
+        if !p.alive
+            || p.kind != c6_state::PlayerKind::Major
+            || self.state.same_team(self.actor, target)
+            || !self.state.diplomacy().has_met(self.actor, target)
+        {
+            return None;
+        }
+        self.player
+            .tourism
+            .from
+            .get(target.index())?
+            .turns_until_dominant
+    }
+
+    /// Slowest rival estimate. Unknown if any opposing major lacks one.
+    pub fn turns_until_culture_victory(&self) -> Option<u32> {
+        let mut turns = None;
+        for (id, p) in self.state.players().iter() {
+            if p.alive
+                && p.kind == c6_state::PlayerKind::Major
+                && !self.state.same_team(self.actor, id)
+            {
+                turns = turns.max(Some(self.turns_until_dominant(id)?));
+            }
+        }
+        turns
+    }
+
     /// Revealed eligible venues, independent of movement remaining.
     pub fn iter_concert_sites(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         progression::concerts::activation_plots(self.rules, self.state, self.actor, unit)

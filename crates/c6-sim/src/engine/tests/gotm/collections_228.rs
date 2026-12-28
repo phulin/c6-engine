@@ -277,6 +277,11 @@ fn gotm_228_tourists_and_concert_history() {
     for i in 0..8 {
         culture::settle_tourism(r, &mut w, PlayerId::new(i));
     }
+    // The first pass builds departures incrementally. Sample again at
+    // fixed final domestic counts, still without any additional output.
+    for i in 0..8 {
+        culture::settle_tourism(r, &mut w, PlayerId::new(i));
+    }
     let s = w.state();
     for (i, row) in rows.iter().enumerate() {
         let actor = PlayerId::new(i as _);
@@ -293,6 +298,31 @@ fn gotm_228_tourists_and_concert_history() {
     assert_eq!(culture::visiting_tourists(s, actor), 197);
     assert_eq!(culture::domestic_tourists(s, PlayerId::new(7)), 189);
     assert_eq!(culture::evaluate_culture_victory(s).unwrap().winner, actor);
+
+    // Hold the final domestic counts fixed. The last distribution already
+    // has enough visitors for every American dominance flag. Earlier AI
+    // visitor samples are unavailable for the eight positive timers.
+    for (i, row) in rows.iter().enumerate() {
+        let p = s.players().get(PlayerId::new(i as _)).unwrap();
+        for j in 0..8 {
+            let dominant = num(&row["dominant"][j]) == 1;
+            assert_eq!(
+                p.tourism.dominant_over.contains(j),
+                dominant,
+                "{i} over {j}"
+            );
+            if dominant {
+                assert_eq!(
+                    p.tourism.from[j].turns_until_dominant,
+                    Some(num(&row["timers"][j]))
+                );
+            }
+            if i == 0 && j != 0 {
+                assert!(num(&row["last_visitors"]) > num(&rows[j]["domestic"]));
+                assert!(dominant);
+            }
+        }
+    }
 
     // Restore the Amphitheater at the first shared venue. Supply open
     // borders and fresh movement to isolate the per-band exclusion.

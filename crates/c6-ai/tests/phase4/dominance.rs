@@ -73,6 +73,7 @@ fn ties_preserve_dominance_but_do_not_win_and_zero_output_can_lose_it() {
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(view.visiting_tourists(), 1);
         assert_eq!(view.culturally_dominant_over(B), dominant);
+        assert_eq!(view.turns_until_dominant(B), dominant.then_some(0));
         assert_eq!(domestic_tourists(&s, B), citizens - 1);
         assert_eq!(evaluate_culture_victory(&s).is_some(), victory);
     }
@@ -252,4 +253,48 @@ fn tourist_and_culture_victory_thresholds_are_constant_across_speeds() {
         assert_eq!(domestic_tourists(&s, B), 0);
         assert_eq!(evaluate_culture_victory(&s).unwrap().winner, A);
     }
+}
+
+#[test]
+fn dominance_estimates_sample_both_rates_and_wait_for_contact() {
+    let (sim, ()) = scenario(&[PlayerKind::Major; 3], |w| {
+        w.set_met(A, B);
+        w.player_mut(B).unwrap().set_lifetime_culture(120_000);
+        w.player_mut(C).unwrap().set_lifetime_culture(90_000);
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 600;
+    });
+    let mut s = sim.snapshot();
+    let check = |s: &GameState, b, c, victory| {
+        let restored = serde_json::from_slice(&serde_json::to_vec(s).unwrap()).unwrap();
+        let sim = Simulator::from_snapshot(restored);
+        let v = PlayerView::from_simulator(&sim, A).unwrap();
+        assert_eq!(v.turns_until_dominant(B), b);
+        assert_eq!(v.turns_until_dominant(C), c);
+        assert_eq!(v.turns_until_culture_victory(), victory);
+    };
+    settle(&mut s, A);
+    check(&s, None, None, None);
+    {
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.player_mut(B).unwrap().tourism_mut().last_domestic = 11;
+        w.player_mut(C).unwrap().tourism_mut().last_domestic = 9;
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] += 600;
+    }
+    settle(&mut s, A);
+    // Two visitors vs ten residents. One new visitor and one new
+    // departure close the gap by two. C is still unknown.
+    check(&s, Some(5), None, None);
+    {
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_met(A, C);
+        w.player_mut(B).unwrap().tourism_mut().last_domestic = 10;
+        w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] += 600;
+    }
+    settle(&mut s, A);
+    check(&s, Some(4), Some(8), Some(8));
+    // Stationary gap at C removes the joint estimate.
+    settle(&mut s, A);
+    check(&s, Some(8), None, None);
 }

@@ -422,3 +422,23 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 mod buildings;
+
+#[test]
+fn domestic_sample_precedes_civic_progress_even_without_tourism() {
+    use crate::engine::turn::income::{Scope, opening_income};
+    let (r, ids) = stock_rules();
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.set_lifetime_culture(19_999);
+    p.set_current_civic(Some(ids.c_code_of_laws));
+    p.set_culture_overflow(100);
+    drop(p);
+    opening_income(r, ids, &mut w, ROME, &mut vec![], &mut vec![], Scope::Live);
+    assert_eq!(
+        w.state().players().get(ROME).unwrap().tourism.last_domestic,
+        1
+    );
+    assert_eq!(domestic_tourists(w.state(), ROME), 2);
+}

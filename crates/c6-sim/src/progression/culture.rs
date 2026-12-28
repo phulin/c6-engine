@@ -436,6 +436,23 @@ pub(super) fn refresh_departures(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
+/// Sample even for a major with no tourism output. Rivals see this
+/// baseline until this player's next activation.
+pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let s = world.state();
+    let Some(p) = s
+        .players()
+        .get(actor)
+        .filter(|p| p.kind == PlayerKind::Major)
+    else {
+        return;
+    };
+    let domestic = domestic_tourists(s, actor) as i32;
+    if p.tourism.last_domestic != domestic {
+        world.player_mut(actor).unwrap().tourism_mut().last_domestic = domestic;
+    }
+}
+
 pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let s = world.state();
     let Some(p) = s
@@ -458,6 +475,7 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         && p.tourism.locations.is_empty()
         && p.tourism.alliance_q8 == 0
         && shared_q8 == 0
+        && p.tourism.last_visitors == 0
         && p.tourism.from.is_empty()
         && p.tourism.dominant_over.is_empty()
         && p.cumulative_tourism.iter().all(|&n| n == 0)
@@ -496,33 +514,56 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     }
     let s = world.state();
     let visitors = visiting_tourists(s, actor);
-    let previous = s
-        .players()
-        .get(actor)
-        .map_or(BitMask64::EMPTY, |p| p.tourism.dominant_over);
-    let mut mask = BitMask64::EMPTY;
-    for other in rivals(s, actor) {
-        if s.same_team(actor, other.id) {
+    let previous = &s.players().get(actor).unwrap().tourism;
+    let last = i64::from(previous.last_visitors);
+    let mut mask = previous.dominant_over;
+    let mut timers = [None; 64];
+    let mut changed = BitMask64::EMPTY;
+    for (id, other) in s.players().iter() {
+        if !other.alive || other.kind != PlayerKind::Major {
             continue;
         }
-        let domestic = domestic_tourists(s, other.id);
-        let i = other.id.index();
-        if visitors > domestic || visitors == domestic && previous.contains(i) {
+        let i = id.index();
+        let old = previous.from.get(i).and_then(|f| f.turns_until_dominant);
+        let domestic = domestic_tourists(s, id);
+        let known = !s.same_team(actor, id) && s.diplomacy().has_met(actor, id);
+        if known && visitors > domestic {
             mask.insert(i);
+            timers[i] = Some(0);
+        } else if known && visitors == domestic {
+            // XP2 leaves both the flag and the estimate untouched on a tie.
+            continue;
+        } else {
+            mask.remove(i);
+            let rate = visitors - last + i64::from(other.tourism.last_domestic) - domestic;
+            if known && last > 0 && rate > 0 {
+                timers[i] = Some(((domestic + 1 - visitors) / rate + 1) as u32);
+            }
+        }
+        if timers[i] != old {
+            changed.insert(i);
         }
     }
-    if previous != mask
-        || s.players()
-            .get(actor)
-            .is_some_and(|p| !p.tourism.locations.is_empty())
+    if !changed.is_empty()
+        || last != visitors
+        || previous.dominant_over != mask
+        || !previous.locations.is_empty()
     {
         // DistributeTourists includes all living majors. GetTouristsTo
         // separately filters by contact for dominance and victory.
         let at_locations = visitor_count(s, actor, false) as i32;
         let mut p = world.player_mut(actor).unwrap();
+        let n = p.cumulative_tourism.len();
         let progress = p.tourism_mut();
         locations::distribute(&mut progress.locations, at_locations);
         progress.dominant_over = mask;
+        progress.last_visitors = visitors as i32;
+        if !changed.is_empty() {
+            progress.from.resize(n, Default::default());
+            for i in changed.iter_ones() {
+                progress.from[i].turns_until_dominant = timers[i];
+            }
+        }
     }
 }
 
@@ -549,6 +590,7 @@ pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, ga
         p.tourism_mut().from[i] = c6_state::entities::TourismFlow {
             fraction_q8: raw as u8,
             visitors,
+            ..prev
         };
     }
     if visitors != prev.visitors

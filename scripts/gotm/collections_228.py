@@ -26,6 +26,13 @@ def attach_culture(save, core, pair):
     require = save.require
     require(pair["totals"]["CurrentGovernment"] == {"GOVERNMENT_DIGITAL_DEMOCRACY": 0},
             "unexpected government")
+    government, _, _, adopted = save.Reader(core, 3789574).read("Iiii")
+    require(government == code("GOVERNMENT_DIGITAL_DEMOCRACY") and adopted == 203,
+            "unexpected adoption turn")
+    queue, next_civic, overflow, _, _, completed = save.Reader(core, 3794558).read("iIiiBI")
+    require(queue == 1 and next_civic == code("CIVIC_ENVIRONMENTALISM")
+            and completed == code("CIVIC_DIGITAL_DEMOCRACY") and overflow == 290031,
+            "unexpected last civic or overflow")
     keys = (
         "levee_en_masse ecommerce collective_activism online_communities "
         "satellite_broadcasts market_economy colonial_taxes heritage_tourism "
@@ -303,7 +310,7 @@ def attach(save, core, pair):
         require(r.count() == 64, "bad dominance vector")
         dominant = r.read("B" * 64)
         require(r.count() == 64, "bad dominance timers")
-        r.read("i" * 64)
+        timers = r.read("i" * 64)
         r.read("i" * 6)
         lifetime, domestic, last_domestic, last_visitors = r.read("iiii")
         require(r.count() == 64, "bad visitor vector")
@@ -313,7 +320,7 @@ def attach(save, core, pair):
         majors.append(dict(tourism_q8=tourism[:8], lifetime_q8=lifetime,
                            domestic=domestic, last_domestic=last_domestic,
                            last_visitors=last_visitors, visitors=visitors[:8],
-                           dominant=dominant[:8]))
+                           dominant=dominant[:8], timers=timers[:8]))
 
     district = save.Reader(core, 11746540)
     version, _, x, y, city, kind = district.read("iiiiiI")

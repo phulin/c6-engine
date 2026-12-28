@@ -106,6 +106,9 @@ pub(crate) fn opening_income(
         Scope::OwnerForecast => diplomacy::deals::forecast_after_tax(rules, world, actor, events),
     };
 
+    if scope == Scope::Live {
+        progression::culture::sample_domestic(world, actor);
+    }
     // DoCulture resets the review target, but keeps the free change flag
     // from any earlier inspiration. Anarchy ends after taxation.
     world

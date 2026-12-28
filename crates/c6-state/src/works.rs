@@ -100,6 +100,8 @@ pub struct Band {
 /// applies tourism. Other destinations keep their previous count until then.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TourismFlow {
+    /// Last CheckForDominance estimate. Zero means already dominant.
+    pub turns_until_dominant: Option<u32>,
     pub fraction_q8: u8,
     pub visitors: i32,
 }
@@ -114,6 +116,10 @@ pub struct TourismProgress {
     pub bands: Vec<crate::works::Band>,
     pub from: Vec<TourismFlow>,
     pub departed: i32,
+    /// Own staycationers before civic progress at the start of DoCulture.
+    pub last_domestic: i32,
+    /// Known visitors at the last dominance check, before later concerts.
+    pub last_visitors: i32,
     pub dominant_over: c6_core::BitMask64,
 }
 
