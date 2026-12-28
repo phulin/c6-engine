@@ -6,6 +6,16 @@ use c6_state::{ProductionOrder, WonderSite, income::TICK};
 
 const POINT: i64 = 256 * TICK;
 
+// The two free border claims precede the wonder-specific rewards.
+fn acquired(city: CityId, id: u32) -> GameEvent {
+    GameEvent::CityPlot(c6_state::delta::CityPlotReport {
+        player: A,
+        city,
+        plot: PlotId::new(id),
+        change: c6_state::delta::CityPlotChange::Acquired,
+    })
+}
+
 fn moment(points: u32, total: u32) -> GameEvent {
     GameEvent::EraScoreAwarded {
         player: A,
@@ -113,6 +123,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         plot: plot(3),
     };
     let mut expected = vec![GameEvent::ProductionCompleted { city, item }];
+    expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
         expected.push(GameEvent::TechCompleted { player: A, tech });
         if tech == i.construction {
@@ -162,6 +173,8 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
                     plot: plot(3)
                 },
             },
+            acquired(city, 49),
+            acquired(city, 123),
             GameEvent::CivicCompleted {
                 player: A,
                 civic: i.c_code_of_laws
@@ -345,6 +358,7 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
             plot: plot(3),
         },
     }];
+    expected.extend([acquired(city, 49), acquired(city, 123)]);
     let mut first = true;
     for d in pending {
         expected.push(GameEvent::TechCompleted {
