@@ -393,6 +393,12 @@ fn royal(leader: Option<Leader>, kind: UnitKind) -> (Simulator, CityId, CityId, 
         found(w, B, 19);
         w.add_city_building(home, building("gov_science"));
         let district = r.leader(leader).map_or(i.campus, |l| l.district(i.campus));
+        if district != i.campus {
+            w.player_mut(A)
+                .unwrap()
+                .unique_districts_mut()
+                .insert(district.index());
+        }
         complete(
             w,
             city,
