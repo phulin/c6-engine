@@ -137,21 +137,20 @@ impl MinorSeat {
             self.activation.assaults.slots = Some(slots);
         }
         loop {
-            if let Some((slot, pass)) = &mut self.activation.assaults.refit {
-                if let Some(cmd) = pass.choose(
-                    v,
-                    &mut self.savings,
-                    &mut self.activation.done,
-                    &self.operations,
-                    scratch,
-                    targets,
-                ) {
+            if let Some((slot, mut pass)) = self.activation.assaults.refit.take() {
+                if let Some(cmd) = pass.choose(v, slot, self, scratch, targets) {
+                    self.activation.assaults.refit = Some((slot, pass));
                     return Some(cmd);
                 }
                 if !pass.running {
-                    self.controllers.refits.retain(|id| id != slot);
+                    self.controllers.refits.retain(|&id| id != slot);
+                } else {
+                    // ReleaseUnusedUnits frees idle members of a running,
+                    // unlocked non-operation tree immediately.
+                    self.controllers
+                        .refitting
+                        .retain(|&(owner, id)| owner != slot || self.activation.done.contains(&id));
                 }
-                self.activation.assaults.refit = None;
             }
             if let Some(key) = self.activation.assaults.active {
                 if TacticalOrder::for_mission(v, &self.operations, key).is_some() {

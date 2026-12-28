@@ -546,6 +546,7 @@ impl MinorSeat {
             v.units_in_slot_order()
                 .filter_map(|(id, u)| {
                     (self.activation.available(id)
+                        && self.controllers.refit_owner(id).is_none()
                         && !v.player().unit_obsolete(v.rules().unit(u.kind))
                         && !self.operations.iter().any(|op| {
                             !matches!(op, DefendHome { .. }) && op.members().contains(&id)
@@ -570,6 +571,13 @@ impl MinorSeat {
             })
             .flatten()
             .copied()
+            // Triggered trees have zero present value and allow recruiting.
+            .chain(
+                self.controllers
+                    .refitting
+                    .iter()
+                    .filter_map(|&(_, id)| (value > 0).then_some(id)),
+            )
             .filter(|&id| {
                 self.activation.available(id)
                     && v.own_unit(id).is_some_and(|u| {
@@ -657,6 +665,9 @@ impl MinorSeat {
             true
         });
         self.review_training(v);
+        self.controllers
+            .refitting
+            .retain(|(_, id)| !assigned.contains(id));
         self.standing.release(&assigned);
         self.operations.retain_mut(|op| match op {
             Assault(other) if other.slot != slot => {

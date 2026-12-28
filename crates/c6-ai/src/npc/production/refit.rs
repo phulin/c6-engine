@@ -14,6 +14,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Triggers {
     research: Option<u64>,
+    replacement: Option<Replacement>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Replacement {
+    old: UnitId,
+    plot: PlotId,
+    target: c6_core::UnitKind,
+    last_id: UnitId,
 }
 
 fn completed(v: &PlayerView<'_>) -> u64 {
@@ -24,11 +33,42 @@ fn completed(v: &PlayerView<'_>) -> u64 {
 }
 
 impl MinorSeat {
+    // Upgrade::Start sets the successor's processed flag. The command
+    // boundary gives us its new ID on the following decision. Aircraft
+    // sharing the same base may already have the destination type.
+    pub(in crate::npc) fn expect_upgrade(&mut self, v: &PlayerView<'_>, old: UnitId) {
+        let plot = v.own_unit(old).unwrap().plot;
+        let target = v.upgrade_target(old).unwrap();
+        let last_id = v.player().units.iter().copied().max().unwrap();
+        self.savings.refits.replacement = Some(Replacement {
+            old,
+            plot,
+            target,
+            last_id,
+        });
+    }
+
     // Manager::OnAiEvent creates one priority-three tree per gain.
     // Allocate before the next CityBuild trigger can take the same slot.
     pub(in crate::npc) fn observe_refits(&mut self, v: &PlayerView<'_>) {
         if v.player().kind != PlayerKind::CityState {
             return;
+        }
+        self.controllers
+            .refitting
+            .retain(|&(_, id)| v.own_unit(id).is_some());
+        if let Some(r) = self.savings.refits.replacement.take()
+            && self.activation.turn == Some(v.turn())
+            && v.own_unit(r.old).is_none()
+            && let Some((id, _)) = v.owned_units().find(|(id, u)| {
+                u.plot == r.plot
+                    && u.kind == r.target
+                    && u.acted_this_turn
+                    && u.movement.is_zero()
+                    && *id > r.last_id
+            })
+        {
+            self.activation.done.push(id);
         }
         let current = completed(v);
         if let Some(previous) = self.savings.refits.research.replace(current) {
@@ -43,6 +83,8 @@ impl MinorSeat {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(in crate::npc) struct Pass {
     recruits: Vec<(UnitId, Option<PlotId>)>,
+    detach: Vec<UnitId>,
+    prepared: bool,
     upgraded: usize,
     returned: usize,
     pub(in crate::npc) running: bool,
@@ -51,7 +93,7 @@ pub(in crate::npc) struct Pass {
 fn goal(v: &PlayerView<'_>, u: &Unit) -> Option<PlotId> {
     let sea = v.rules().unit(u.kind).domain == Domain::Sea;
     let mut harbor = false;
-    v.owned_cities()
+    v.cities_in_slot_order()
         .filter_map(|(id, c)| {
             if !sea {
                 return Some(c.plot);
@@ -102,26 +144,63 @@ impl Pass {
     pub(in crate::npc) fn choose(
         &mut self,
         v: &PlayerView<'_>,
-        budget: &mut Savings,
-        done: &mut Vec<UnitId>,
-        operations: &[NpcOperation],
+        slot: usize,
+        seat: &mut MinorSeat,
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         if self.recruits.is_empty() {
-            self.recruits.extend(
-                v.units_in_slot_order()
-                    .filter(|(id, u)| {
-                        !u.movement.is_zero()
-                            && !done.contains(id)
-                            && !operations.iter().any(
-                                |op| matches!(op,NpcOperation::Assault(f) if f.units.contains(id)),
-                            )
-                            && v.upgrade_target(*id).is_some()
-                    })
-                    .map(|(id, u)| (id, goal(v, u))),
-            );
+            // FindAvailableUnit recruits in local unit slot order. An
+            // existing controller retains its own units between turns.
+            let controlled = |id| {
+                NpcOperation::defender(&seat.operations, id)
+                    || seat
+                        .operations
+                        .iter()
+                        .any(|op| matches!(op, NpcOperation::Assault(f) if f.units.contains(&id)))
+            };
+            for (id, u) in v.units_in_slot_order() {
+                if let Some(owner) = seat.controllers.refit_owner(id) {
+                    if owner != slot {
+                        continue;
+                    }
+                } else {
+                    if !seat.activation.available(id)
+                        || controlled(id)
+                        || v.upgrade_target(id).is_none()
+                    {
+                        continue;
+                    }
+                    // Manager assigns one recruit at a time. An already
+                    // assigned partner forces the later recruit to exit.
+                    if u.escort.is_some()
+                        && v.formation_members(id).into_iter().flatten().any(|other| {
+                            other != id
+                                && (controlled(other)
+                                    || seat.controllers.refit_owner(other).is_some())
+                        })
+                    {
+                        self.detach.push(id);
+                    }
+                    seat.controllers.refitting.push((slot, id));
+                }
+                self.recruits.push((id, goal(v, u)));
+            }
+            self.detach.reverse();
+        }
+        while let Some(unit) = self.detach.pop() {
+            if v.own_unit(unit).is_some_and(|u| u.escort.is_some()) {
+                return Some(Command::Movement(MovementOrder::BreakEscort { unit }));
+            }
+        }
+        // FindTargets fails the concurrent node before Upgrade Units
+        // when no recruit has a valid destination.
+        if self.recruits.iter().all(|(_, goal)| goal.is_none()) {
+            return None;
+        }
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        if !self.prepared {
+            self.prepared = true;
             // All nodes update before any command is executed. The move
             // node can keep the tree running into the following activation.
             self.running = self.recruits.iter().any(|&(unit, to)| {
@@ -135,7 +214,13 @@ impl Pass {
                         && targets.influence.get(&mut q)[to.index()] == 0
             });
         }
-        let order = self.next(v, budget, done, &mut q, targets);
+        let order = self.next(
+            v,
+            &mut seat.savings,
+            &mut seat.activation.done,
+            &mut q,
+            targets,
+        );
         *scratch = q.into_scratch(None);
         order
     }

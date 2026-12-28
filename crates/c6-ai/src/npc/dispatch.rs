@@ -142,6 +142,9 @@ impl NpcDriver {
             // A retreat can end with Skip or Fortify. Review the entire move.
             Decision::FollowThrough(cmd) => (cmd, Review::Field),
         };
+        if let Command::Unit(c6_sim::UnitOrder::UpgradeUnit { unit }) = command {
+            seat.expect_upgrade(v, unit);
+        }
         if command == Command::EndTurn {
             seat.deactivate_planners();
         }

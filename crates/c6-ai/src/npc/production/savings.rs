@@ -178,3 +178,28 @@ mod tests {
         assert_eq!(s.accounts, [0; 4]);
     }
 }
+
+#[cfg(test)]
+#[test]
+fn triggered_upgrade_depletes_reserve_but_other_accounts_require_a_surplus() {
+    let mut s = Savings {
+        balance: 60 * 256,
+        accounts: [50 * 256, 10 * 256, 0, 0],
+        ..Default::default()
+    };
+    assert!(!s.can_upgrade(6000));
+    assert!(s.try_upgrade(6000));
+    assert_eq!(s.balance, 0);
+    assert_eq!(s.accounts, [0; 4]);
+
+    s.balance = 60 * 256;
+    s.accounts = [15 * 256; 4];
+    let before = s.clone();
+    assert!(!s.try_upgrade(6000));
+    assert_eq!(s, before);
+    s.accounts[PEOPLE] += 1;
+    s.balance += 1;
+    assert!(s.try_upgrade(6000));
+    assert_eq!(s.accounts, [0, 0, 0, 1]);
+    assert_eq!(s.balance, 1);
+}

@@ -157,7 +157,8 @@ impl MinorSeat {
                 .flatten()
                 .any(|other| {
                     !members.contains(&other)
-                        && (self.defense_reserved(v, other)
+                        && (self.controllers.refit_owner(other).is_some()
+                            || self.defense_reserved(v, other)
                             || matches!(
                                 TacticalOrder::for_unit(v, &self.operations, other),
                                 Some(CityAssault(_))

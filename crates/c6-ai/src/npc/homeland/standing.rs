@@ -10,7 +10,12 @@ impl StandingArmy {
         self.0.iter().any(|&(_, member)| member == id)
     }
 
-    pub(in crate::npc) fn review(&mut self, v: &PlayerView<'_>, previous: &[NpcOperation]) {
+    pub(in crate::npc) fn review(
+        &mut self,
+        v: &PlayerView<'_>,
+        previous: &[NpcOperation],
+        controllers: &Controllers,
+    ) {
         self.0.retain(|&(city, id)| {
             (city.is_none() || v.own_city(city).is_some()) && v.own_unit(id).is_some()
         });
@@ -26,6 +31,7 @@ impl StandingArmy {
             for (id, u) in v.units_in_slot_order() {
                 let d = v.rules().unit(u.kind);
                 if self.contains(id)
+                    || controllers.refit_owner(id).is_some()
                     || NpcOperation::defender(previous, id)
                     || previous
                         .iter()

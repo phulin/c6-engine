@@ -22,12 +22,21 @@ pub(in crate::npc) struct Controllers {
     // Free Cities run independent one-use trees on this same allocator.
     incidents: Vec<(u64, usize)>,
     pub(in crate::npc) refits: Vec<usize>,
+    // A running Upgrade Units tree retains the members it processed.
+    // Temporary trees release their other claims at the priority sweep.
+    pub(in crate::npc) refitting: Vec<(usize, UnitId)>,
     ending_defenses: Vec<usize>,
     count: usize,
     free: Vec<usize>,
 }
 
 impl Controllers {
+    pub(in crate::npc) fn refit_owner(&self, unit: UnitId) -> Option<usize> {
+        self.refitting
+            .iter()
+            .find_map(|&(slot, id)| (id == unit).then_some(slot))
+    }
+
     pub(in crate::npc) fn check_threat(
         &mut self,
         v: &PlayerView<'_>,
@@ -163,6 +172,8 @@ impl Controllers {
     }
 
     pub(in crate::npc) fn finish(&mut self, ops: &[NpcOperation]) {
+        self.refitting
+            .retain(|(slot, _)| self.refits.contains(slot));
         for slot in 0..self.count {
             if !self.free.contains(&slot)
                 && !self.ending_defenses.contains(&slot)
@@ -332,7 +343,10 @@ pub(super) fn allocate(
         })
         .collect::<Vec<_>>();
     let mut assigned = troops
-        .extract_if(.., |u| assaults.iter().any(|f| f.units.contains(&u.id)))
+        .extract_if(.., |u| {
+            priorities.refit_owner(u.id).is_some()
+                || assaults.iter().any(|f| f.units.contains(&u.id))
+        })
         .collect::<Vec<_>>();
     let mut defenses = Vec::new();
     // CityBuild starts one tree per threat. The manager visits trees
@@ -400,14 +414,19 @@ pub(super) fn allocate(
             // releases only to a strictly higher priority request.
             offers.extend(assigned.iter().copied().filter(|u| {
                 u.escort.is_none()
-                    && assaults.iter().any(|f| {
-                        f.units.contains(&u.id)
-                            && (team.claim.priority > 3
-                                || !f.locked() && team.claim.value > f.proposal.value_q8 >> 8)
-                    })
+                    && ((priorities.refit_owner(u.id).is_some()
+                        && (team.claim.priority > 3 || team.claim.value > 0))
+                        || assaults.iter().any(|f| {
+                            f.units.contains(&u.id)
+                                && (team.claim.priority > 3
+                                    || !f.locked() && team.claim.value > f.proposal.value_q8 >> 8)
+                        }))
             }));
             offers.sort_by_key(|u| u.id);
             team.recruit(v, &mut offers);
+            priorities
+                .refitting
+                .retain(|(_, id)| !team.members.iter().any(|m| m.id == *id));
             assigned.retain(|u| !team.members.iter().any(|m| m.id == u.id));
             for f in &mut assaults {
                 f.units
