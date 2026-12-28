@@ -87,7 +87,7 @@ fn energy_tie_uses_building_order_and_victory_tie_uses_committed_favor_before_re
             _ => unreachable!(),
         })
         .collect();
-    assert_eq!(indexes, [34, 116, 117]);
+    assert_eq!(indexes, [33, 115, 116]);
     w.player_mut(A).unwrap().set_diplomatic_favor(55);
     w.player_mut(B).unwrap().set_diplomatic_favor(30);
     let mut sim = restore(&s);

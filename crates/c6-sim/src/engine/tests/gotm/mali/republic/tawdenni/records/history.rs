@@ -391,3 +391,103 @@ fn gotm_226_zanzibar_levy_and_ages() {
         assert_eq!(trade::trade_capacity(r, w.state(), ACTOR), before + gained);
     }
 }
+
+#[test]
+fn gotm_226_unit_moment_indices() {
+    let (r, _) = stock_rules();
+    for (key, index) in [
+        ("galley", 26),
+        ("mali_mandekalu_cavalry", 126),
+        ("warrior", 21),
+        ("musketman", 51),
+        ("rock_band", 121),
+        ("man_at_arms", 93),
+        ("korean_hwacha", 106),
+        ("biplane", 67),
+    ] {
+        let def = r.units.iter().find(|u| u.key == key).unwrap();
+        assert_eq!(def.collection_index, index, "{key}");
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_tawdenni_expiry_and_cancellation() {
+    let (pair, mut state, home) = through_t90();
+    let (r, _) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_world_era(Era::Medieval);
+    let destination = |s: &GameState, plot| s.city_at_plot(PlotId::new(plot)).unwrap().0;
+    let vatican = destination(w.state(), 2212);
+    let cahokia = destination(w.state(), 2900);
+    let history = series(&pair, 1);
+    for (turn, gold, faith) in [
+        ("116", 84, 10),
+        ("117", 70, 8),
+        ("118", 86, 10),
+        ("128", 115, 7),
+        ("149", 101, 7),
+        ("150", 134, 11),
+    ] {
+        assert_eq!(history["Gold"][turn], gold);
+        assert_eq!(history["Faith"][turn], faith);
+    }
+    for turn in 90..=136 {
+        w.set_turn(turn);
+        if turn == 93 {
+            merchants::activate(&pair, &mut w, "ibn_fadlan", 155);
+        }
+        if turn == 129 {
+            w.set_world_era(Era::Renaissance);
+        }
+        trade::settle_routes(r, &mut w, ACTOR);
+        let income = trade::city_trade_route_yields(r, w.state(), home);
+        if turn >= 93 {
+            assert_eq!(
+                income.faith,
+                match turn {
+                    93..=126 => 500,
+                    127..=135 => 200,
+                    _ => 0,
+                },
+                "T{turn}"
+            );
+        }
+        for (city, expiry) in [(vatican, 127), (cahokia, 136)] {
+            assert_eq!(
+                w.state()
+                    .cities()
+                    .get(city)
+                    .unwrap()
+                    .trading_posts
+                    .contains(ACTOR.index()),
+                turn >= expiry
+            );
+        }
+        if turn == 116 {
+            let mut branch = w.state().clone();
+            let mut events = DeltaLog::new();
+            let mut recalled = branch.world_mut(&mut events);
+            let id = recalled
+                .state()
+                .trade_routes()
+                .iter()
+                .find(|(_, route)| route.destination == cahokia)
+                .unwrap()
+                .0;
+            recalled.cancel_trade_route(id);
+            let lost = income - trade::city_trade_route_yields(r, recalled.state(), home);
+            assert_eq!((lost.gold, lost.faith), (1500, 200));
+            assert!(
+                !recalled
+                    .state()
+                    .cities()
+                    .get(cahokia)
+                    .unwrap()
+                    .trading_posts
+                    .contains(ACTOR.index())
+            );
+        }
+    }
+}

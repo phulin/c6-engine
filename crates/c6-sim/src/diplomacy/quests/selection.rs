@@ -154,13 +154,7 @@ pub(super) fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
         .filter(|group| valid(group))
         .nth(draw)
         .unwrap();
-    group.sort_by_key(|q| match *q {
-        Quest::TrainUnit(k) => u16::from(r.unit(k).collection_index),
-        Quest::ZoneDistrict(k) => u16::from(r.district(k).collection_index),
-        Quest::Eureka(k) => r.tech(k).collection_index,
-        Quest::Inspiration(k) => r.civic(k).collection_index,
-        _ => 0,
-    });
+    order_targets(r, group);
     let objective = match group[0] {
         q @ (Quest::ConvertCapital(_) | Quest::SendTradeRoute | Quest::ClearCamp) => q,
         _ => group[w.gameplay_rng().draw_index(group.len())],
@@ -171,5 +165,15 @@ pub(super) fn assign(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, m
             minor,
             objective,
         })
+    });
+}
+
+pub(super) fn order_targets(r: &CompiledRules, group: &mut [Quest]) {
+    group.sort_by_key(|q| match *q {
+        Quest::TrainUnit(k) => u16::from(r.unit(k).collection_index),
+        Quest::ZoneDistrict(k) => u16::from(r.district(k).collection_index),
+        Quest::Eureka(k) => r.tech(k).collection_index,
+        Quest::Inspiration(k) => r.civic(k).collection_index,
+        _ => 0,
     });
 }

@@ -47,7 +47,7 @@ fn preserve_is_a_specialty_district_at_game_progress_price_and_bombs_vacant_land
     let d = r.district(kind("preserve"));
     assert_eq!(
         (d.kind.index(), d.collection_index, d.role),
-        (30, 35, DistrictRole::Preserve)
+        (30, 34, DistrictRole::Preserve)
     );
     assert!(r.congress_districts().any(|k| k == d.kind));
     assert_eq!(

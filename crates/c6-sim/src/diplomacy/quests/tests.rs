@@ -424,3 +424,32 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     assert_eq!(s.effective_envoys(A, M), 1);
 }
 mod projection;
+
+#[test]
+fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
+    let (r, _) = stock_rules();
+    let mut s = setup(0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    crate::traits::initialize(
+        r,
+        &mut w,
+        A,
+        r.leader(Some(c6_rules::Leader::Seondeok)).unwrap(),
+    );
+    w.player_mut(A).unwrap().set_era(Era::Renaissance);
+    let mut options = selection::candidates(r, w.state(), w.state().players().get(A).unwrap(), M);
+    let units = &mut options[3];
+    selection::order_targets(r, units);
+    let keys: Vec<_> = units
+        .iter()
+        .map(|q| {
+            let Quest::TrainUnit(k) = q else { panic!() };
+            r.unit(*k).key.as_str()
+        })
+        .collect();
+    assert!(
+        keys.ends_with(&["korean_hwacha", "pike_and_shot"]),
+        "{keys:?}"
+    );
+}

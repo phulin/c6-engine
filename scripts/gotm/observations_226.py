@@ -7,9 +7,55 @@ import struct
 import sys
 
 
+def check_units(core, save):
+    # A counted array of unit hashes and one-byte values. The order is
+    # specific to the loaded DLC. Keep gaps for units outside the simulator.
+    prefix = struct.pack("<II", 144, save.type_id("UNIT_SETTLER"))
+    arrays = []
+    for match in re.finditer(re.escape(prefix), core):
+        start = match.start() + 4
+        if struct.unpack_from("<I", core, start + 5)[0] == save.type_id("UNIT_BUILDER"):
+            arrays.append(tuple(h for h, _ in struct.iter_unpack("<IB", core[start:start + 720])))
+    save.require(arrays and len(set(arrays)) == 1 and len(set(arrays[0])) == 144,
+                 "unexpected unit collection")
+    roster = (Path(__file__).resolve().parents[2] / "crates/c6-rules/src/units.rs").read_text()
+    units = re.findall(r'unit!\((\d+), "([a-z_0-9]+)"', roster)
+    missing = {100: "NUBIAN_PITATI", 133: "MAYAN_HULCHE", 135: "COMANDANTE_GENERAL",
+               136: "COLOMBIAN_LLANERO", 137: "BYZANTINE_DROMON", 138: "BYZANTINE_TAGMA",
+               141: "ETHIOPIAN_OROMO_CAVALRY"}
+    save.require(set(range(144)) - {int(i) for i, _ in units} == set(missing),
+                 "review modeled unit coverage")
+    for index, key in missing.items():
+        save.require(arrays[0][index] == save.type_id("UNIT_" + key), f"unexpected gap at {index}")
+    for index, key in units:
+        save.require(arrays[0][int(index)] == save.type_id("UNIT_" + key.upper()),
+                     f"unexpected unit index {index} for {key}")
+    print("Verified", len(units), "of 144 unit indices in", len(arrays), "arrays")
+
+
+def check_structures(core, save):
+    # The counted eight-byte entries carry a hash and a value per definition.
+    for size, first, expected in [
+        (138, "BUILDING_MONUMENT", {33: "BUILDING_POWER_PLANT", 115: "BUILDING_COAL_POWER_PLANT",
+                                    116: "BUILDING_FOSSIL_FUEL_POWER_PLANT"}),
+        (36, "DISTRICT_CITY_CENTER", {34: "DISTRICT_PRESERVE"}),
+    ]:
+        prefix = struct.pack("<II", size, save.type_id(first))
+        for match in re.finditer(re.escape(prefix), core):
+            start = match.start() + 4
+            hashes = struct.unpack_from(f"<{size * 2}I", core, start)[::2]
+            if len(set(hashes)) == size:
+                for index, key in expected.items():
+                    save.require(hashes[index] == save.type_id(key), f"unexpected index for {key}")
+                break
+        else:
+            save.require(False, f"missing collection starting with {first}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
+    parser.add_argument("--start", type=Path, help="Check the opening unit order as well")
     parser.add_argument("--finish", type=Path, required=True)
     parser.add_argument("--data", type=Path, help="Installed DLC/expansion2/data for historic moments")
     args = parser.parse_args()
@@ -19,10 +65,28 @@ def main():
 
     core, seat = save.game_core(args.finish)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
+    if args.start:
+        check_units(save.game_core(args.start)[0], save)
+    check_units(core, save)
+    check_structures(core, save)
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
         local = [m for m in ledger if m["seat"] == 0]
+        unit_events = [(m["turn"], m["kind"], m["extra"][0][1]) for m in local
+                       if m["kind"].startswith(("MOMENT_UNIT_CREATED_", "MOMENT_FORMATION_",
+                                                "MOMENT_UNIT_TOURISM_BOMB"))]
+        save.require(unit_events == [
+            (93, "MOMENT_UNIT_CREATED_FIRST_DOMAIN_SEA", 26),
+            (99, "MOMENT_UNIT_CREATED_FIRST_UNIQUE", 126),
+            (99, "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC", 126),
+            (128, "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC", 34),
+            (167, "MOMENT_FORMATION_CORPS_FIRST", 21),
+            (179, "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC", 51),
+            (215, "MOMENT_UNIT_TOURISM_BOMB_FIRST_IN_WORLD", 121),
+            (224, "MOMENT_FORMATION_ARMY_FIRST", 126),
+        ], "unexpected Mali unit moments")
+        print("Unit moments", unit_events)
         structures = [(m["turn"], m["y"] * 84 + m["x"], m["extra"][0][1], m["score"])
                       for m in local if m["kind"].startswith(("MOMENT_DISTRICT_CONSTRUCTED_",
                                                              "MOMENT_BUILDING_CONSTRUCTED_"))]
@@ -62,7 +126,6 @@ def main():
     print("T92–108 technologies", *techs)
     # Offsets are specific to this submission. Join the component IDs
     # to the history instead of inferring city sites from file order.
-    plots = []
     for start in (3789591, 3813612, 3837494, 3861101, 3884927, 3908647, 4027881):
         city, = struct.unpack_from("<I", core, start - 1401)
         other, = struct.unpack_from("<I", core, start - 1373)
@@ -71,7 +134,6 @@ def main():
         name = core[start:start + length].decode()
         save.require(name.startswith("LOC_CITY_NAME_"), "unexpected city key")
         print(city, cities[city], name)
-        plots.append(cities[city])
 
     version, _, belief = struct.unpack_from("<iqI", core, 4265441)
     key = "BELIEF_RELIGIOUS_SETTLEMENTS"
@@ -160,7 +222,7 @@ def main():
             cahokia.append((route, turn, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] in (3575, 3823):
             print("Tawdenni to Egypt", *path)
-        if path[0] in plots:
+        if path[0] in cities.values():
             routes.append((turn, route, path[0], path[-1], n, starts, finishes, active))
     path = (2888, 2887, 2886, 2885, 2884, 2799, 2716, 2632, 2549, 2465, 2381, 2296, 2212)
     save.require(vatican == [(23, 80, 1, 1, 0, path)], "unexpected Vatican City edge")
@@ -179,9 +241,27 @@ def main():
     ], "unexpected routes from Niani or Tadmekka")
     for row in sorted(later):
         print(*row)
-    print("last_turn route from to plots starts finishes active")
+    # Compare the last start on each edge against a fixed path and no
+    # interruption. T243 is the final pre-activation sample. Bound the
+    # calculation there because the next era transition is unobserved.
+    save.require((len(routes), sum(r[5] for r in routes), sum(r[6] for r in routes),
+                  sum(r[7] for r in routes)) == (38, 75, 52, 23), "unexpected route totals")
+    print("last_turn route from to plots starts removals active conditional_expiry")
+    exceptions = []
     for row in sorted(routes):
-        print(*row)
+        turn, route, _, _, n, starts, removed, active = row
+        save.require(starts == removed + active, "inconsistent route counters")
+        cycle = 2 * (n - 1)
+        expiry = None
+        for t in range(turn + cycle - 1, 243, cycle):
+            minimum = 20 if t < 89 else 30 if t < 169 else 40
+            if t - turn >= minimum:
+                expiry = t
+                break
+        if bool(active) != (expiry is None):
+            exceptions.append(route)
+        print(*row, expiry if expiry else "after T242")
+    save.require(exceptions == [115], "unexpected route timing exceptions")
 
 
 if __name__ == "__main__":
