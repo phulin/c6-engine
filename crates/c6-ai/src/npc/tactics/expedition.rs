@@ -339,6 +339,9 @@ impl Activation {
                     .filter(|p| !reserved.contains(p) && (*p != goal || !occupied))
                     .filter_map(|p| {
                         let stop = q.observed_stop(u.id, p)?;
+                        if !v.allows_deployment_station(&stop) {
+                            return None;
+                        }
                         let same = if p == goal {
                             v.has_observed_region(goal)
                         } else {

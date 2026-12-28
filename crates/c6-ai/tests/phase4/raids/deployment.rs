@@ -572,6 +572,55 @@ fn deployment_prefers_the_targets_region_across_reload_and_restricts_the_relatio
 }
 
 #[test]
+fn distant_raid_fallback_skips_a_builders_plot_without_revealing_the_builder() {
+    let (r, ids) = stock_rules();
+    let archer = r
+        .units
+        .iter()
+        .find(|d| d.key == "barbarian_horse_archer")
+        .unwrap()
+        .kind;
+    let (sim, (unit, scout)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (t, scout) = camp(w, 16, 17);
+        w.edit_unit(scout, |u| u.movement = MovementPoints::ZERO);
+        let unit = spawn(w, C, archer, 11);
+        w.edit_unit(unit, |u| u.tribe = Some(t));
+        spawn(w, A, ids.builder, 4);
+        w.edit_tribe(t, |t| {
+            t.expedition = Some(Expedition {
+                target: report(city),
+                members: vec![unit],
+                assault: false,
+                progress: ExpeditionProgress::Recruited,
+            })
+        });
+        w.set_map_regions(vec![1; 192], vec![false]);
+        for x in 3..=18 {
+            remember(w, plot(x));
+        }
+        remember(w, plot(4 + 24));
+        (unit, scout)
+    });
+    let v = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(!v.is_visible(plot(4)));
+    let mut q = v.spatial_queries();
+    let stop = q.observed_stop(unit, plot(4)).unwrap();
+    assert!(!v.allows_deployment_station(&stop));
+    assert!(v.allows_deployment_station(&q.observed_stop(scout, plot(4)).unwrap()));
+    let mut ai = NpcDriver::new();
+    let cmd = choose(&sim, &mut ai);
+    let json = serde_json::to_value(ai.state()).unwrap();
+    assert_eq!(
+        json["seats"][C.index()]["routes"][0]["goal"],
+        serde_json::to_value(plot(4 + 24)).unwrap(),
+        "{cmd:?}"
+    );
+}
+
+#[test]
 fn first_turn_exposure_checks_refill_edge_and_leaves_normal_routes_intact() {
     let (sim, unit) = scenario(PLAYERS, |w| {
         w.set_active_player(C);

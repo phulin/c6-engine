@@ -14,6 +14,33 @@ impl PlayerView<'_> {
     /// Limited to legal observed stops in the deployment envelope of a
     /// living member. Neither an arbitrary anchor nor a region ID is exposed.
     pub fn deployment_region(&self, stop: ObservedStop<'_>) -> Option<DeploymentRegion> {
+        self.region_for_stop(&stop)
+    }
+
+    /// Operation Move's fallback tests placement without ALLOW_ATTACK.
+    /// A civilian can be captured by movement but cannot be a station.
+    /// Only test the current operation's envelope, without returning an
+    /// occupant or changing what ordinary observed path queries can see.
+    pub fn allows_deployment_station(&self, stop: &ObservedStop<'_>) -> bool {
+        let Some((id, plot)) = stop.validated(self.state, self.actor) else {
+            return false;
+        };
+        let Some(unit) = self.own_unit(id) else {
+            return false;
+        };
+        if unit.plot == plot || self.region_for_stop(stop).is_none() {
+            return true;
+        }
+        let layer = self.rules.unit(unit.kind).layer_mask();
+        !self.runtime.units_at(plot).any(|other| {
+            self.state.units().get(other).is_some_and(|other| {
+                let def = self.rules.unit(other.kind);
+                other.owner != self.actor && !def.flags.spy && def.layer_mask() == layer
+            })
+        })
+    }
+
+    fn region_for_stop(&self, stop: &ObservedStop<'_>) -> Option<DeploymentRegion> {
         let (id, plot) = stop.validated(self.state, self.actor)?;
         let unit = self.own_unit(id)?;
         if unit.movement.is_zero() || unit.hp <= 0 {
