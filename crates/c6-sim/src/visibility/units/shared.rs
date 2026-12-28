@@ -19,12 +19,13 @@ impl Change {
     pub(super) fn visit(
         &self,
         src: Source,
+        adding: bool,
         r: &CompiledRules,
         b: &Board,
         districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
         mut add: impl FnMut(usize, bool),
     ) {
-        if let Some(shared) = &self.shared {
+        if let Some(shared) = self.projection.recorded(adding) {
             for &(i, d) in shared {
                 add(i, d);
             }
@@ -72,13 +73,14 @@ pub(super) fn footprint(
         s,
         s.players().get(donor).unwrap(),
         None,
+        future,
         |i, d, _, _, _| {
             counts[i].visible += 1;
             counts[i].detected += u32::from(d);
         },
     );
     let mut undo = |src: Source, added: bool| {
-        src.visit(r, s.board(), s.districts(), |i, d| {
+        src.visit_at(r, s.board(), s.districts(), future, |i, d| {
             if added {
                 counts[i].visible -= 1;
                 counts[i].detected -= u32::from(d);
@@ -133,7 +135,7 @@ pub(super) fn transition(
     Change {
         id: UnitId::NONE,
         claim: None,
-        shared: Some(footprint(r, s, log, donor, future)),
+        projection: Projection::Shared(footprint(r, s, log, donor, future)),
         before: (!added).then_some(source),
         after: added.then_some(source),
         from: mask,

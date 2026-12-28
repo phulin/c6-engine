@@ -5,7 +5,7 @@ use c6_core::{BitSet, EntityId, PlotId};
 use c6_rules::{Feature, Terrain};
 use c6_state::{Board, DeltaLog, GameState};
 
-fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
+pub(super) fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
     let g = board.geometry();
     let mut seen = BitSet::new(g.plot_count());
     let mut obstruction = vec![(0, false); g.plot_count()];
@@ -14,11 +14,7 @@ fn reference(board: &Board, origin: PlotId, radius: u32) -> BitSet {
         let a = g.coord(origin);
         let b = g.coord(p);
         let y = b.y as i32 - a.y as i32;
-        let mut x = 2 * (b.x as i32 - a.x as i32) + (b.y & 1) as i32 - (a.y & 1) as i32;
-        let width = g.width() as i32;
-        if g.wrap_x() {
-            x = (x + width).rem_euclid(2 * width) - width;
-        }
+        let x = 2 * (b.x as i32 - a.x as i32) + (b.y & 1) as i32 - (a.y & 1) as i32;
         (x, y)
     };
     seen.insert(origin.index());
@@ -91,7 +87,7 @@ fn rays_match_coordinate_oracle_over_mixed_terrain_and_wrapped_seams() {
             let b = state.board();
             for i in 0..143 {
                 let origin = PlotId::from_index(i);
-                for radius in 3..=5 {
+                for radius in 2..=5 {
                     let mut actual = BitSet::new(143);
                     visit_sight(b, origin, radius, b.is_hills(origin), |j, _| {
                         actual.insert(j);
@@ -225,5 +221,28 @@ fn shared_recruitment_kill_and_transfer_match_fresh_sight() {
         ));
         super::units::publish(r, &mut state.world_mut(&mut log), &mut rt, mask);
         super::verify_sight(r, &state, &rt, mask);
+    }
+}
+
+#[test]
+fn a_seam_changes_the_preferred_inward_plot_behind_a_second_ring_hill() {
+    // On row five, two east steps from x=10 still land at x=12.
+    // The next elevated ray compares that hill to its northern neighbor
+    // using a wrapped target at x=0. The nearer inward plot reverses.
+    for x in [5, 10] {
+        let mut s = GameState::new(0, 0, 10, Board::new(13, 11, true, Terrain::Grassland), 0);
+        let p = |dx: u32, y: u32| PlotId::new(y * 13 + (x + dx) % 13);
+        let origin = p(0, 5);
+        s.world_mut(&mut DeltaLog::new())
+            .set_terrain(p(2, 5), Terrain::Grassland, true);
+        for radius in 3..=5 {
+            let mut seen = BitSet::new(143);
+            visit_sight(s.board(), origin, radius, false, |i, _| {
+                seen.insert(i);
+            });
+            assert!(!seen.contains(p(radius, 5).index()));
+            assert_eq!(seen.contains(p(radius, 6).index()), x == 5);
+            assert_eq!(seen, reference(s.board(), origin, radius));
+        }
     }
 }

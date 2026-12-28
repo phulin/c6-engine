@@ -18,6 +18,23 @@ pub enum ResearchCompletion {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SightTerrain {
+    pub terrain: c6_rules::Terrain,
+    pub hills: bool,
+    pub feature: c6_rules::Feature,
+}
+
+impl SightTerrain {
+    pub fn read(b: &crate::Board, p: PlotId) -> Self {
+        Self {
+            terrain: b.terrain(p),
+            hills: b.is_hills(p),
+            feature: b.feature(p),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
     OrderChanged {
         unit: UnitId,
@@ -178,7 +195,10 @@ pub enum Delta {
         plot: PlotId,
     },
     /// Terrain or features changed the height of a sight ray.
-    SightGeometryChanged,
+    SightGeometryChanged {
+        plot: PlotId,
+        before: SightTerrain,
+    },
     PlotChanged {
         plot: PlotId,
     },
@@ -322,7 +342,7 @@ impl DeltaLog {
             | Delta::UnitMoved { .. }
             | Delta::UnitRemoved { .. }
             | Delta::SightOriginChanged { .. }
-            | Delta::SightGeometryChanged
+            | Delta::SightGeometryChanged { .. }
             | Delta::PlotSightChanged { .. }
             | Delta::PlotOwnerChanged { .. }
             | Delta::SharedSightChanged { .. }

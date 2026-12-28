@@ -56,7 +56,7 @@ fn visit_levels(
     }
     // Unroll the frequent radius-two case. Either inward ray may reveal
     // the tile, including a target rising above a lower obstruction.
-    if sight == 2 {
+    if sight == 2 && !rays::near_seam(geom, origin, sight) {
         for (dir, p) in ring1.into_iter().enumerate() {
             if p.is_none() {
                 continue;
@@ -83,15 +83,23 @@ fn elevated(
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
     p: PlotId,
 ) -> bool {
-    board.is_hills(p)
-        || board
-            .district(p)
-            .and_then(|id| districts.get(id))
-            .is_some_and(|d| {
-                let def = rules.district(d.kind);
-                def.role == c6_rules::DistrictRole::Center
-                    || def.defensible && d.completed && !d.pillaged && d.max_hp > 0
-            })
+    board.is_hills(p) || district_eye(rules, board, districts, p)
+}
+
+fn district_eye(
+    rules: &CompiledRules,
+    board: &Board,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    p: PlotId,
+) -> bool {
+    board
+        .district(p)
+        .and_then(|id| districts.get(id))
+        .is_some_and(|d| {
+            let def = rules.district(d.kind);
+            def.role == c6_rules::DistrictRole::Center
+                || def.defensible && d.completed && !d.pillaged && d.max_hp > 0
+        })
 }
 
 fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> bool {
@@ -229,6 +237,7 @@ fn unit_sight(
     elevated: bool,
     through: bool,
     source: &c6_rules::UnitDef,
+    terrain: impl Fn(PlotId) -> c6_state::delta::SightTerrain,
     mut visit: impl FnMut(usize, bool),
 ) {
     // XP2 enumerates each ring clockwise starting one step northeast
@@ -254,10 +263,11 @@ fn unit_sight(
             if source.flags.unobstructed_view {
                 0
             } else {
+                let tile = terrain(p);
                 rays::height(
-                    board.terrain(p),
-                    board.is_hills(p),
-                    board.feature(p),
+                    tile.terrain,
+                    tile.hills,
+                    tile.feature,
                     board.landmark(p),
                     through,
                 )
@@ -268,8 +278,8 @@ fn unit_sight(
             // source's native domain to match the target terrain.
             let detected = source.flags.detects_concealed
                 && match source.domain {
-                    c6_rules::Domain::Land => !board.terrain(PlotId::from_index(i)).is_water(),
-                    c6_rules::Domain::Sea => board.terrain(PlotId::from_index(i)).is_water(),
+                    c6_rules::Domain::Land => !terrain(PlotId::from_index(i)).terrain.is_water(),
+                    c6_rules::Domain::Sea => terrain(PlotId::from_index(i)).terrain.is_water(),
                     c6_rules::Domain::Air => false,
                 };
             visit(i, detected);
@@ -555,7 +565,7 @@ fn rebuild_paths(
             }
         };
     // Share direct sources only. A friend's allies cannot relay their sight.
-    add_sources(rules, state, player, sources, &mut add);
+    add_sources(rules, state, player, sources, &[], &mut add);
     if player.kind == c6_state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
             if !source.alive || id == player.id {
@@ -566,7 +576,7 @@ fn rebuild_paths(
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
-                add_sources(rules, state, source, None, &mut add);
+                add_sources(rules, state, source, None, &[], &mut add);
             }
         }
     }
@@ -578,6 +588,7 @@ fn add_sources(
     state: &GameState,
     player: &Player,
     mut sources: Option<&mut [Option<units::Source>]>,
+    future: &[Delta],
     mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
     for &id in &player.units {
@@ -589,34 +600,25 @@ fn add_sources(
             // Only the direct observer earns experience. Shared vision still
             // counts toward exploration, regardless of the unit's owner.
             let unit = sources.is_some().then_some(id);
-            source.visit(rules, state.board(), state.districts(), |i, detect| {
-                add(i, detect, unit, player.id, u.plot)
-            });
-        }
-    }
-
-    if !player.espionage.spies.is_empty()
-        && let Some(def) = rules.units.iter().find(|d| d.flags.spy)
-    {
-        for plot in player
-            .espionage
-            .spies
-            .iter()
-            .flatten()
-            .filter(|spy| spy.on_map())
-            .filter_map(|spy| crate::espionage::post_plot(rules, state, spy.station?))
-        {
-            unit_sight(
+            source.visit_at(
+                rules,
                 state.board(),
-                plot,
-                def.sight as u32,
-                elevated(rules, state.board(), state.districts(), plot),
-                false,
-                def,
-                |i, detect| add(i, detect, None, player.id, plot),
+                state.districts(),
+                future,
+                |i, detect| add(i, detect, unit, player.id, u.plot),
             );
         }
     }
+
+    units::stationed_spies(rules, state, player, |src| {
+        src.visit_at(
+            rules,
+            state.board(),
+            state.districts(),
+            future,
+            |i, detect| add(i, detect, None, player.id, src.plot),
+        );
+    });
     for &plot in state.board().outside_improvements() {
         if state.board().improvement_owner(plot) == Some(player.id) {
             visit_sight(state.board(), plot, 1, false, |i, _| {
@@ -873,6 +875,10 @@ mod tests {
             visit_sight(board, origin, 2, board.is_hills(origin), |i, _| {
                 actual.insert(i);
             });
+            if rays::near_seam(geometry, origin, 2) {
+                assert_eq!(actual, oracle::reference(board, origin, 2));
+                continue;
+            }
             expected.insert(i);
             for p in geometry
                 .neighbors_raw(origin)

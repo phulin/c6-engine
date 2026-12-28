@@ -99,6 +99,38 @@ pub(super) fn height(
     }
 }
 
+// XP2 compares the two perpendicular distances in map coordinates,
+// after wrapping the target and each parent. Across the seam their
+// relative order can differ from the unwrapped sector table. Doubling X
+// makes every determinant integral, so the 0.05 tolerance means equality.
+fn inward_order(
+    g: &c6_core::HexGeometry,
+    origin: PlotId,
+    target: PlotId,
+    a: PlotId,
+    b: PlotId,
+) -> std::cmp::Ordering {
+    let coord = |p| {
+        let c = g.coord(p);
+        (2 * i64::from(c.x) + i64::from(c.y & 1), i64::from(c.y))
+    };
+    let (x, y) = coord(origin);
+    let (tx, ty) = coord(target);
+    let distance = |p| {
+        let (px, py) = coord(p);
+        ((px - x) * (ty - y) - (py - y) * (tx - x)).abs()
+    };
+    distance(a).cmp(&distance(b))
+}
+
+pub(super) fn near_seam(g: &c6_core::HexGeometry, p: PlotId, radius: u32) -> bool {
+    if !g.wrap_x() {
+        return false;
+    }
+    let x = g.coord(p).x;
+    u32::from(x.min(g.width() - 1 - x)) < radius
+}
+
 // Visit rings in order with two scratch rows. Stock ranges stay on the stack.
 pub(super) fn visit(
     board: &Board,
@@ -123,6 +155,7 @@ pub(super) fn scan<const ORDERED: bool>(
 ) {
     let g = board.geometry();
     let range = radius.min(g.width() as u32 + g.height() as u32) as usize;
+    let seam = near_seam(g, origin, radius);
     let mut small = [EMPTY; 60];
     let mut large;
     let rows = if range <= 5 {
@@ -173,9 +206,22 @@ pub(super) fn scan<const ORDERED: bool>(
                 a.level
             } else if a.plot.is_none() || a.half && !b.half {
                 b.level
-            } else if edge.tie && !a.half && !b.half && a.level != b.level {
-                half = a.level.max(b.level) > height;
-                a.level.min(b.level)
+            } else if !a.half && !b.half && a.level != b.level {
+                let order = if seam {
+                    inward_order(g, origin, p, a.plot, b.plot)
+                } else if edge.tie {
+                    std::cmp::Ordering::Equal
+                } else {
+                    std::cmp::Ordering::Less
+                };
+                match order {
+                    std::cmp::Ordering::Less => a.level,
+                    std::cmp::Ordering::Greater => b.level,
+                    std::cmp::Ordering::Equal => {
+                        half = a.level.max(b.level) > height;
+                        a.level.min(b.level)
+                    }
+                }
             } else {
                 a.level
             };

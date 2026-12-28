@@ -193,3 +193,76 @@ fn a_replacement_raider_never_inherits_the_previous_shot() {
         assert_eq!(sim.state, cold.state);
     }
 }
+
+#[test]
+fn posted_spy_retains_a_survey_when_the_same_ray_closes_again_before_publication() {
+    let (mut sim, _) = field();
+    let city = capital(sim.state(), CHINA);
+    let origin = sim.state.cities().get(city).unwrap().plot;
+    let b = sim.state.board();
+    let g = b.geometry();
+    let [blocker, target] = c6_core::Direction::ALL
+        .into_iter()
+        .find_map(|dir| {
+            let a = g.neighbor(origin, dir)?;
+            let b2 = g.neighbor(a, dir)?;
+            (b.landmark(a).is_none()
+                && b.landmark(b2).is_none()
+                && !sim
+                    .state
+                    .players()
+                    .get(ROME)
+                    .unwrap()
+                    .discovered
+                    .contains(b2.index()))
+            .then_some([a, b2])
+        })
+        .unwrap();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_terrain(blocker, Terrain::Mountain, false);
+    w.set_terrain(target, Terrain::Grassland, false);
+    w.set_feature(blocker, Feature::None);
+    w.set_feature(target, Feature::None);
+    w.edit_spies(ROME, |spies| {
+        *spies = vec![Some(Spy {
+            station: Some(Station {
+                city,
+                owner: CHINA,
+                assignment: None,
+            }),
+            ..Default::default()
+        })];
+    });
+    publish(&mut sim);
+    assert!(
+        !sim.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .discovered
+            .contains(target.index())
+    );
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.set_terrain(blocker, Terrain::Grassland, false);
+        w.set_terrain(blocker, Terrain::Mountain, false);
+        w.set_terrain(target, Terrain::Plains, false);
+        assert!(
+            visibility::units::placement_discoveries(
+                game.rules(),
+                game.state(),
+                &game.deltas,
+                ROME
+            )
+            .contains(target.index())
+        );
+        publish(game);
+        oracle(game);
+        let p = game.state.players().get(ROME).unwrap();
+        assert!(!p.visible.contains(target.index()));
+        assert!(p.discovered.contains(target.index()));
+        assert_eq!(p.remembered[target.index()].terrain, Terrain::Grassland);
+    }
+    assert_eq!(sim.state, cold.state);
+}

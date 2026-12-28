@@ -317,3 +317,69 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
         );
     }
 }
+
+#[test]
+fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_without_a_river() {
+    let (r, i) = stock_rules();
+    for river in [true, false] {
+        let (mut sim, start) = field();
+        let b = sim.state.board();
+        let start = b
+            .geometry()
+            .neighborhood(start, 1)
+            .find(|&p| !b.crosses_river(shift(p, 2), shift(p, 3)))
+            .unwrap();
+        let transit = shift(start, 1);
+        let stop = shift(start, 2);
+        let destination = shift(start, 3);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        w.set_war(ROME, CHINA, true);
+        for p in [start, transit, stop, destination] {
+            w.set_route(p, RouteTier::Modern);
+        }
+        if river {
+            w.set_river(stop, Direction::East);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, i.warrior, start, None);
+        let worker = spawn_unit(r, &mut w, ROME, i.builder, start, None);
+        w.link_escort(unit, worker);
+        let stationary = spawn_unit(r, &mut w, ROME, i.warrior, transit, None);
+        let blocker = spawn_unit(r, &mut w, CHINA, i.scout, destination, None);
+        let camo = r
+            .promotions
+            .iter()
+            .find(|p| p.key == "camouflage")
+            .unwrap()
+            .kind;
+        w.edit_unit(blocker, |u| {
+            u.promotions.insert(camo.index());
+        });
+        publish(&mut sim);
+        assert!(!visible(&sim, blocker));
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let path = q.ordered_route(unit, destination).unwrap();
+        assert_eq!(path[0].plot, transit);
+        assert!(!path[0].can_stop);
+        let moves = leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveVia {
+                unit,
+                via: vec![transit, stop],
+                destination,
+            }),
+        );
+        assert_eq!(moves, [transit, stop]);
+        for id in [unit, worker] {
+            let member = sim.state.units().get(id).unwrap();
+            assert_eq!(
+                (member.plot, member.movement, member.moved_into_zoc),
+                (stop, MovementPoints::ONE, !river)
+            );
+            assert_eq!(member.standing_order, StandingOrder::None);
+        }
+        assert_eq!(sim.state.units().get(stationary).unwrap().plot, transit);
+        assert!(visible(&sim, blocker));
+        assert_eq!(sim.state.units().get(blocker).unwrap().hp, 100);
+    }
+}

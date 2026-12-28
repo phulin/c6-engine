@@ -293,7 +293,7 @@ impl SimRuntime {
                         }
                     }
                 }
-                Delta::FullRebuild | Delta::SightGeometryChanged => {
+                Delta::FullRebuild | Delta::SightGeometryChanged { .. } => {
                     all = true;
                     break;
                 }

@@ -20,13 +20,17 @@ impl WorldMut<'_> {
                 }
             }
         }
+        let before = crate::delta::SightTerrain::read(&self.state.board, plot);
         self.state.board.terrain[i] = terrain;
         if hills {
             self.state.board.hills.insert(i);
         } else {
             self.state.board.hills.remove(i);
         }
-        self.deltas.push(Delta::SightGeometryChanged);
+        if before != crate::delta::SightTerrain::read(&self.state.board, plot) {
+            self.deltas
+                .push(Delta::SightGeometryChanged { plot, before });
+        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 
@@ -66,8 +70,12 @@ impl WorldMut<'_> {
             // never reaches the planted-forest counter.
             self.edit_climate(|c| c.removed_features += removals);
         }
+        let before = crate::delta::SightTerrain::read(&self.state.board, plot);
         self.state.board.feature[plot.index()] = feature;
-        self.deltas.push(Delta::SightGeometryChanged);
+        if before != crate::delta::SightTerrain::read(&self.state.board, plot) {
+            self.deltas
+                .push(Delta::SightGeometryChanged { plot, before });
+        }
         self.deltas.push(Delta::PlotChanged { plot });
     }
 

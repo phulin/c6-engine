@@ -487,3 +487,5 @@ fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_depart
     }
     assert_eq!(sim.state, cold.state);
 }
+
+mod terrain;

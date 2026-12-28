@@ -105,7 +105,7 @@ pub(crate) fn grant_map(
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
-    add_sources(r, s, source, None, |i, _, _, _, _| {
+    add_sources(r, s, source, None, &[], |i, _, _, _, _| {
         direct.insert(i);
     });
     let mut known = source.discovered.clone();

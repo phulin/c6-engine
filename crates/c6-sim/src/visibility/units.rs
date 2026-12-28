@@ -1,13 +1,16 @@
 //! Apply the difference between published and final unit footprints. Remove
 //! dead units using the sight they actually contributed before the action.
 use super::*;
+mod geometry;
 mod shared;
 use c6_core::{UnitId, UnitKind};
+use geometry::Projection;
+pub(crate) use geometry::terrain_at;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Source {
     owner: PlayerId,
-    plot: PlotId,
+    pub(super) plot: PlotId,
     kind: UnitKind,
     range: u32,
     through: bool,
@@ -28,6 +31,16 @@ impl Source {
         r: &CompiledRules,
         b: &Board,
         districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+        add: impl FnMut(usize, bool),
+    ) {
+        self.visit_at(r, b, districts, &[], add);
+    }
+    pub(super) fn visit_at(
+        self,
+        r: &CompiledRules,
+        b: &Board,
+        districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+        future: &[Delta],
         mut add: impl FnMut(usize, bool),
     ) {
         if self.kind.is_none() {
@@ -37,11 +50,40 @@ impl Source {
             b,
             self.plot,
             self.range,
-            elevated(r, b, districts, self.plot),
+            terrain_at(b, self.plot, future).hills || district_eye(r, b, districts, self.plot),
             self.through,
             r.unit(self.kind),
+            |p| terrain_at(b, p, future),
             add,
         );
+    }
+}
+
+pub(super) fn stationed_spies(
+    r: &CompiledRules,
+    s: &GameState,
+    player: &Player,
+    mut visit: impl FnMut(Source),
+) {
+    if !player.espionage.spies.is_empty()
+        && let Some(def) = r.units.iter().find(|d| d.flags.spy)
+    {
+        for plot in player
+            .espionage
+            .spies
+            .iter()
+            .flatten()
+            .filter(|spy| spy.on_map())
+            .filter_map(|spy| crate::espionage::post_plot(r, s, spy.station?))
+        {
+            visit(Source {
+                owner: player.id,
+                plot,
+                kind: def.kind,
+                range: def.sight as u32,
+                through: false,
+            });
+        }
     }
 }
 
@@ -49,7 +91,7 @@ impl Source {
 pub(crate) struct Change {
     id: UnitId,
     claim: Option<(PlotId, PlayerId, PlayerId)>,
-    shared: Option<Box<[(usize, bool)]>>,
+    projection: Projection,
     before: Option<Source>,
     after: Option<Source>,
     from: BitMask64,
@@ -120,7 +162,7 @@ pub(crate) fn plan(
         changes.push(Change {
             id,
             claim: None,
-            shared: None,
+            projection: Projection::Live,
             before,
             after,
             from,
@@ -253,10 +295,11 @@ pub(crate) fn placement_discoveries<'a>(
             | Delta::UnitSpawned { id, owner, plot }
                 if receives(owner) =>
             {
-                placement_source(r, s, log, id, owner, plot).visit(
+                placement_source(r, s, log, id, owner, plot).visit_at(
                     r,
                     b,
                     s.districts(),
+                    &entries[index + 1..],
                     &mut reveal,
                 );
             }
@@ -271,7 +314,13 @@ pub(crate) fn placement_discoveries<'a>(
             Delta::SightOriginChanged { plot } => {
                 for (_, u) in s.units().iter() {
                     if u.plot == plot && receives(u.owner) {
-                        Source::resolve(r, s, u).visit(r, b, s.districts(), &mut reveal);
+                        Source::resolve(r, s, u).visit_at(
+                            r,
+                            b,
+                            s.districts(),
+                            &entries[index + 1..],
+                            &mut reveal,
+                        );
                     }
                 }
             }
@@ -288,7 +337,16 @@ pub(crate) fn placement_discoveries<'a>(
                 }
             }
             Delta::DiplomacyChanged { .. } => sharing = true,
-            Delta::SightGeometryChanged | Delta::FullRebuild => geometry = true,
+            Delta::SightGeometryChanged { plot, .. } => geometry::discoveries(
+                r,
+                s,
+                log,
+                plot,
+                &entries[index + 1..],
+                observer,
+                &mut reveal,
+            ),
+            Delta::FullRebuild => geometry = true,
             _ => {}
         }
     }
@@ -300,7 +358,7 @@ pub(crate) fn placement_discoveries<'a>(
                 && (geometry || changed.contains(owner.index()) || sharing && owner != observer)
                 && (owner == observer || shares_with(r, s, owner).contains(observer.index()))
             {
-                add_sources(r, s, player, None, &mut |i, detect, _, _, _| {
+                add_sources(r, s, player, None, &[], &mut |i, detect, _, _, _| {
                     reveal(i, detect)
                 });
             }
@@ -328,6 +386,7 @@ pub(crate) fn stage(
                 | Delta::PlotSightChanged { .. }
                 | Delta::PlotOwnerChanged { .. }
                 | Delta::SharedSightChanged { .. }
+                | Delta::SightGeometryChanged { .. }
         )
     });
     let Some(first) = steps.next() else {
@@ -356,6 +415,10 @@ pub(crate) fn stage(
             } => (id, owner, Some(from), Some(to)),
             Delta::UnitSpawned { id, owner, plot } => (id, owner, None, Some(plot)),
             Delta::UnitRemoved { id, owner, plot } => (id, owner, Some(plot), None),
+            Delta::SightGeometryChanged { .. } => {
+                geometry::stage(r, s, log, &entries[index..], changes);
+                continue;
+            }
             Delta::PlotSightChanged { plot, owner, added } => (
                 UnitId::NONE,
                 owner,
@@ -370,7 +433,7 @@ pub(crate) fn stage(
                 changes.push(Change {
                     id: UnitId::NONE,
                     claim: Some((plot, before, after)),
-                    shared: None,
+                    projection: Projection::Live,
                     before: None,
                     after: None,
                     from: BitMask64::EMPTY,
@@ -420,12 +483,17 @@ pub(crate) fn stage(
         });
         let mask = *viewers[owner.index()]
             .get_or_insert_with(|| shared::viewers(r, s, owner, &entries[index + 1..]));
+        let after = to.map(source);
         changes.push(Change {
             id,
             claim: None,
-            shared: None,
+            projection: if incremental {
+                Projection::Live
+            } else {
+                geometry::placement(r, s, before, after, &entries[index + 1..])
+            },
             before,
-            after: to.map(source),
+            after,
             from: mask,
             to: mask,
         });
@@ -471,13 +539,13 @@ pub(crate) fn rewind(
                 continue;
             }
             if let Some(src) = ch.after {
-                ch.visit(src, r, s.board(), s.districts(), |j, d| {
+                ch.visit(src, true, r, s.board(), s.districts(), |j, d| {
                     paths[j].visible -= 1;
                     paths[j].detected -= u32::from(d);
                 });
             }
             if let Some(src) = ch.before {
-                ch.visit(src, r, s.board(), s.districts(), |j, d| {
+                ch.visit(src, false, r, s.board(), s.districts(), |j, d| {
                     paths[j].visible += 1;
                     paths[j].detected += u32::from(d);
                 });
@@ -497,6 +565,23 @@ pub(crate) fn publish(
     rt.unit_sight
         .resize(world.state().units().slot_count(), None);
     for (index, ch) in changes.iter().enumerate() {
+        if let Projection::Terrain { plot, after, .. } = ch.projection {
+            for i in targets.iter_ones() {
+                let viewer = PlayerId::from_index(i);
+                if world
+                    .state()
+                    .players()
+                    .get(viewer)
+                    .is_some_and(|p| p.alive && p.visible.contains(plot.index()))
+                {
+                    world.update_player_sight(viewer, |p, _, _| {
+                        geometry::remembered(&mut p.remembered[plot.index()], after)
+                    });
+                    rt.terrain.changed(viewer, plot);
+                }
+            }
+            continue;
+        }
         if let Some((plot, _, owner)) = ch.claim {
             // A claim updates ongoing observation without a new ViewPlot.
             // A viewer who leaves before the next step keeps this owner.
@@ -534,7 +619,7 @@ pub(crate) fn publish(
                 if ch.to.contains(i)
                     && let Some(src) = ch.after
                 {
-                    ch.visit(src, rules, b, districts, |i, detected| {
+                    ch.visit(src, true, rules, b, districts, |i, detected| {
                         order[src.owner.index()] += 1;
                         if detected {
                             paths[i].detected += 1;
@@ -555,7 +640,7 @@ pub(crate) fn publish(
                             });
                             rt.scratch.introductions.view(
                                 src.owner,
-                                if ch.id.is_some() {
+                                if src.kind.is_some() {
                                     src.plot
                                 } else {
                                     PlotId::from_index(i)
@@ -578,6 +663,16 @@ pub(crate) fn publish(
                             // Persist only the territory seen at this step.
                             memory.owner_slot = territory(b, plot, &changes[index + 1..])
                                 .map_or(RememberedPlot::NONE_OWNER, |id| id.raw() as u8);
+                            if let Some(t) = changes[index + 1..].iter().find_map(|next| match next
+                                .projection
+                            {
+                                Projection::Terrain {
+                                    plot: p, before, ..
+                                } if p == plot => Some(before),
+                                _ => None,
+                            }) {
+                                geometry::remembered(&mut memory, t);
+                            }
                             if p.remembered[i] != memory {
                                 rt.terrain.changed(p.id, plot);
                                 p.remembered[i] = memory;
@@ -588,7 +683,7 @@ pub(crate) fn publish(
                 if ch.from.contains(i)
                     && let Some(src) = ch.before
                 {
-                    ch.visit(src, rules, b, districts, |i, detected| {
+                    ch.visit(src, false, rules, b, districts, |i, detected| {
                         if detected {
                             paths[i].detected -= 1;
                             if paths[i].detected == 0 {
@@ -615,7 +710,9 @@ pub(crate) fn publish(
             }
         }
         if let Some(src) = ch.after {
-            if ch.id.is_some() {
+            if ch.id.is_some()
+                && !matches!(ch.projection, Projection::Historical { refresh: true, .. })
+            {
                 rt.scratch.introductions.arrival(src.owner, src.plot);
             }
             rt.scratch.introductions.finish_step(rules, world);
