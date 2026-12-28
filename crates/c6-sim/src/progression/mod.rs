@@ -465,13 +465,13 @@ pub(crate) fn grant_civic(
 #[derive(Clone, Copy)]
 enum Income {
     Opening(i64),
-    Instant(i32),
+    Instant(i64),
 }
 impl Income {
     fn change(self, bank: i64) -> i64 {
         match self {
             Self::Opening(n) => n.saturating_add(bank),
-            Self::Instant(n) => i64::from(n) * CENT,
+            Self::Instant(n) => n,
         }
     }
 }
@@ -500,7 +500,7 @@ pub(crate) fn instant_science(
     id: PlayerId,
     amount: i32,
 ) -> Option<TechKind> {
-    science(r, w, id, Income::Instant(amount))
+    science(r, w, id, Income::Instant(i64::from(amount) * CENT))
 }
 
 fn science(
@@ -584,7 +584,16 @@ pub(crate) fn instant_culture(
     id: PlayerId,
     amount: i32,
 ) -> Option<CivicKind> {
-    culture_income(r, w, id, Income::Instant(amount))
+    culture_income(r, w, id, Income::Instant(i64::from(amount) * CENT))
+}
+
+pub(crate) fn instant_culture_q8(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: PlayerId,
+    ticks: i64,
+) -> Option<CivicKind> {
+    culture_income(r, w, id, Income::Instant(ticks * TICK))
 }
 
 fn culture_income(

@@ -529,16 +529,25 @@ fn trained_yields(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, kind: c
         return;
     }
     let owner = w.state().cities().get(city).unwrap().owner;
-    let pct = modifiers::sum_i32(
-        r,
-        w.state(),
-        TargetKind::City,
-        Channel::TrainedSciencePercent,
-        &EvalContext::for_city(owner, city),
-    );
-    if pct > 0 {
-        let cost = w.state().game_speed().adjust(def.cost);
-        crate::progression::instant_science(r, w, owner, cost * pct);
+    let percent = |channel| {
+        modifiers::sum_i32(
+            r,
+            w.state(),
+            TargetKind::City,
+            channel,
+            &EvalContext::for_city(owner, city),
+        )
+    };
+    let science = percent(Channel::TrainedSciencePercent);
+    let culture = percent(Channel::TrainedCulturePercent);
+    let cost = w.state().game_speed().adjust(def.cost);
+    if science > 0 {
+        crate::progression::instant_science(r, w, owner, cost * science);
+    }
+    if culture > 0 {
+        // ScaleByPercentage truncates to Q8 after speed adjusts the integer base cost.
+        let ticks = i64::from(cost) * i64::from(culture) * 256 / 100;
+        crate::progression::instant_culture_q8(r, w, owner, ticks);
     }
 }
 

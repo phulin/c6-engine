@@ -7,8 +7,11 @@ use c6_rules::AttackMode;
 use c6_state::ProductionItem;
 
 fn opening() -> GameState {
+    opening_at(GameSpeed::Standard)
+}
+fn opening_at(speed: GameSpeed) -> GameState {
     let (r, ids) = stock_rules();
-    let mut state = field(GameSpeed::Standard);
+    let mut state = field(speed);
     participants(
         r,
         ids,
@@ -153,5 +156,176 @@ fn gotm_227_gaul_unit_history() {
     assert_eq!(totals[&key], 11);
     assert!(construction::trainable_unit_type(r, p, replacement));
     assert!(!totals.contains_key("UNIT_WARRIOR"));
+    // The history includes opening units and Great People. Classify
+    // recorded kinds without treating these totals as queue completions.
+    let mut noncivilian = 0;
+    let mut tagged = 0;
+    for (key, n) in totals {
+        let kind = r
+            .units
+            .iter()
+            .find(|d| format!("UNIT_{}", d.key.to_ascii_uppercase()) == *key)
+            .unwrap();
+        if kind.formation != c6_rules::FormationClass::Civilian {
+            noncivilian += n.as_u64().unwrap();
+        }
+        let mut ctx = crate::modifiers::EvalContext::for_player(A);
+        ctx.target_unit_kind = Some(kind.kind);
+        if crate::modifiers::sum_i32(
+            r,
+            &state,
+            c6_rules::TargetKind::Unit,
+            c6_rules::Channel::NeighborCombatStrength,
+            &ctx,
+        ) == 2
+        {
+            tagged += n.as_u64().unwrap();
+        }
+    }
+    assert_eq!(
+        totals.values().map(|n| n.as_u64().unwrap()).sum::<u64>(),
+        182
+    );
+    assert_eq!((noncivilian, tagged), (43, 23));
     println!("Opening {roster:?}, final {key} total {}", totals[&key]);
+}
+
+#[test]
+fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
+    let (r, i) = stock_rules();
+    let ranger = r.units.iter().find(|d| d.key == "ranger").unwrap().kind;
+    for (kind, mode, bonus) in [
+        (
+            r.leader(Some(Leader::Ambiorix)).unwrap().unit(i.warrior),
+            AttackMode::Melee,
+            4,
+        ),
+        (i.spearman, AttackMode::Melee, 4),
+        (i.archer, AttackMode::Ranged, 4),
+        (ranger, AttackMode::Ranged, 4),
+        (i.scout, AttackMode::Melee, 0),
+        (i.horseman, AttackMode::Melee, 0),
+    ] {
+        let mut s = opening();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let home = at(6, 7);
+        let id = spawn_unit(r, &mut w, A, kind, home, None);
+        let before = SimRuntime::rebuild(w.state());
+        let rating = |s: &GameState, rt: &SimRuntime, attacking| {
+            evaluate_unit_strength(r, s, rt, id, attacking, mode, None, home, home)
+        };
+        let base = [true, false].map(|atk| rating(w.state(), &before, atk));
+        spawn_unit(r, &mut w, A, i.scout, at(5, 7), None);
+        spawn_unit(r, &mut w, A, i.builder, at(5, 7), None);
+        spawn_unit(r, &mut w, A, i.battering_ram, at(5, 7), None);
+        spawn_unit(r, &mut w, PlayerId::new(1), i.archer, at(7, 7), None);
+        spawn_unit(r, &mut w, A, i.spearman, at(8, 7), None);
+        let rt = SimRuntime::rebuild(w.state());
+        for (atk, value) in [true, false].into_iter().zip(base) {
+            assert_eq!(
+                rating(w.state(), &rt, atk) - value,
+                bonus,
+                "{kind:?}, attacking={atk}"
+            );
+        }
+    }
+}
+
+fn train(s: &mut GameState, kind: UnitKind, purchase: bool) {
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let settler = w.state().players().get(A).unwrap().units[0];
+    let city = apply_found_city(r, i, &mut w, A, settler, at(3, 4), "Aduatuca".into());
+    let rt = SimRuntime::rebuild(w.state());
+    let item = ProductionItem::Unit(kind);
+    if purchase {
+        crate::economy::purchase(r, &mut w, &rt, city, item);
+    } else {
+        let cost = construction::production_cost_hundredths(r, w.state(), A, item);
+        let order = c6_state::ProductionOrder {
+            item,
+            progress: 0,
+            fraction: 0,
+            cost,
+        };
+        crate::economy::queue::place_order(r, &mut w, city, order, false);
+        assert_eq!(
+            crate::economy::credit_production(r, &mut w, &rt, city, cost + 500),
+            Some(item)
+        );
+    }
+}
+
+#[test]
+fn training_uses_base_cost_before_unit_creation_and_excludes_purchases() {
+    let (r, i) = stock_rules();
+    let guard = r.leader(Some(Leader::Ambiorix)).unwrap().unit(i.warrior);
+    for (kind, buy, ticks) in [
+        (guard, false, 12 * 256),
+        (guard, true, 0),
+        (i.builder, false, 0),
+        (i.scout, false, 6 * 256),
+        (i.battering_ram, false, 13 * 256),
+    ] {
+        let mut s = opening();
+        s.world_mut(&mut DeltaLog::new())
+            .player_mut(A)
+            .unwrap()
+            .insert_tech(i.masonry);
+        assert_eq!(
+            s.players()
+                .get(A)
+                .unwrap()
+                .civic_progress_precise(i.c_code_of_laws.index()),
+            0
+        );
+        train(&mut s, kind, buy);
+        assert_eq!(
+            s.players()
+                .get(A)
+                .unwrap()
+                .civic_progress_precise(i.c_code_of_laws.index()),
+            ticks * c6_state::income::TICK,
+            "{kind:?} purchase={buy}"
+        );
+    }
+    let mut s = opening_at(GameSpeed::Online);
+    train(&mut s, i.slinger, false);
+    // 35 production becomes 17 at Online speed. 20% gives 870 Q8 ticks.
+    assert_eq!(
+        s.players()
+            .get(A)
+            .unwrap()
+            .civic_progress_precise(i.c_code_of_laws.index()),
+        870 * c6_state::income::TICK
+    );
+}
+
+#[test]
+fn training_adds_culture_to_existing_inspiration_progress() {
+    let (r, i) = stock_rules();
+    let mut s = opening();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(A).unwrap();
+    p.insert_civic(i.c_code_of_laws);
+    p.set_current_civic(Some(i.c_craftsmanship));
+    assert!(crate::progression::boost_civic(
+        r,
+        &mut w,
+        A,
+        i.c_craftsmanship
+    ));
+    let progress =
+        |s: &GameState| s.players().get(A).unwrap().civic_progress[i.c_craftsmanship.index()];
+    // The inspiration rounds through the Q8 ratio 102/256.
+    assert_eq!(progress(&s), 1500);
+    train(
+        &mut s,
+        r.leader(Some(Leader::Ambiorix)).unwrap().unit(i.warrior),
+        false,
+    );
+    assert_eq!(progress(&s), 2700);
 }

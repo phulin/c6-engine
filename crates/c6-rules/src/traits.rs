@@ -651,6 +651,15 @@ pub(crate) fn populate(
             combat(RecentTerritorialWar, 5),
             effect(Unit, MovementAllowance, RecentTerritorialWar, Add(2)),
         ],
+        Leader::Ambiorix => vec![
+            city(TrainedCulturePercent, Always, 20),
+            effect(
+                Unit,
+                NeighborCombatStrength,
+                AbilityTags(crate::AbilityTags::BARRACKS),
+                Add(2),
+            ),
+        ],
         Leader::Tomyris => vec![combat(CombatVsWounded, 5)],
         Leader::Philip => vec![combat(DifferentReligion, 5)],
         Leader::Pericles => vec![effect(

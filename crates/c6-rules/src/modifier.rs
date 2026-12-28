@@ -255,6 +255,8 @@ pub enum Channel {
     ClearTerrainStartMovement,
     DistrictPlacementGoldPerAppeal,
     KillGoldPercent,
+    NeighborCombatStrength,
+    TrainedCulturePercent,
 }
 }
 
@@ -277,6 +279,7 @@ impl Channel {
             | NavalKillGoldPercent
             | SupportPercent
             | TrainedSciencePercent
+            | TrainedCulturePercent
             | FlankingPercent
             | WearinessPercent
             | MaxWarmongerPercent

@@ -489,6 +489,55 @@ pub(super) fn observed_strength_q8(
     } else {
         air::position(rules, state, unit)
     };
+    // GetNeighborCombatBonus counts every adjacent combat unit, including
+    // the opposing combatant. Neither diplomacy nor Military Tradition gates it.
+    let per_neighbor = modifiers::unit_bonus(rules, state, unit, Channel::NeighborCombatStrength);
+    if per_neighbor > 0 {
+        let geo = state.board().geometry();
+        let combatant = |u: &Unit| u.id != unit_id && u.hp > 0 && rules.unit(u.kind).is_combat();
+        let count = if let Some(viewer) = observer {
+            // Forecast the defender and escort at their destination, without
+            // revealing unseen third parties or counting vacated positions.
+            let view = projection.or_else(|| {
+                defender.map(|d| air::Projection {
+                    viewer,
+                    primary: d.id,
+                })
+            });
+            state
+                .units()
+                .iter()
+                .filter(|(_, u)| {
+                    if !combatant(u)
+                        || (u.owner != viewer
+                            && !state
+                                .players()
+                                .get(viewer)
+                                .is_some_and(|p| crate::visibility::sees_unit(rules, state, p, u)))
+                    {
+                        return false;
+                    }
+                    let plot = if view.is_some_and(|v| {
+                        v.primary == u.id || v.follows(rules, state, u, defender_plot)
+                    }) {
+                        defender_plot
+                    } else {
+                        u.plot
+                    };
+                    geo.distance(unit_plot, plot) == 1
+                })
+                .count()
+        } else {
+            geo.neighbors_raw(unit_plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .flat_map(|p| runtime.units_at(p))
+                .filter_map(|id| state.units().get(id))
+                .filter(|u| combatant(u))
+                .count()
+        };
+        total += per_neighbor * count as i32;
+    }
     total += observation::targeting_bonus(rules, state, runtime, unit, unit_plot, observer);
     // Combat proposals carry the target plot for both participants.
     // A standalone rating without a target uses the unit's own plot.
