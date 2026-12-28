@@ -623,31 +623,33 @@ impl Board {
         self.terrain(plot).is_water() && !self.blocked_feature(plot)
     }
 
-    /// Recomputes `fresh_water` across the board from rivers, oases, and inland lakes.
+    pub(crate) fn supplies_fresh_water(&self, p: PlotId) -> bool {
+        matches!(self.feature(p), Feature::Oasis | Feature::Lake)
+            || self.landmark(p).is_some_and(|site| site.fresh)
+    }
+
+    // Plot::IsFreshWater checks the plot itself and all six neighbors.
+    // Water, impassable features and mountains cannot receive fresh water.
+    pub(crate) fn refresh_fresh_water(&mut self, p: PlotId) -> bool {
+        if self.is_passable_land(p)
+            && (self.has_any_river(p)
+                || self.supplies_fresh_water(p)
+                || self
+                    .geometry
+                    .neighbors_raw(p)
+                    .into_iter()
+                    .filter_map(PlotId::into_option)
+                    .any(|n| self.supplies_fresh_water(n)))
+        {
+            self.fresh_water.insert(p.index())
+        } else {
+            self.fresh_water.remove(p.index())
+        }
+    }
+
     pub fn recompute_fresh_water(&mut self) {
-        self.fresh_water.clear();
         for i in 0..self.plot_count() {
-            let p = PlotId::from_index(i);
-            if !self.is_passable_land(p) {
-                continue;
-            }
-            if self.river_mask[i] != 0 || self.feature[i] == Feature::Oasis {
-                self.fresh_water.insert(i);
-                continue;
-            }
-            // Lake water and the AddsFreshWater feature flag are independent.
-            let adjacent_source = self
-                .geometry
-                .neighbors_raw(p)
-                .into_iter()
-                .filter_map(PlotId::into_option)
-                .any(|n| {
-                    matches!(self.feature[n.index()], Feature::Oasis | Feature::Lake)
-                        || self.landmark(n).is_some_and(|site| site.fresh)
-                });
-            if adjacent_source {
-                self.fresh_water.insert(i);
-            }
+            self.refresh_fresh_water(PlotId::from_index(i));
         }
     }
 }

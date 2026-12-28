@@ -21,7 +21,11 @@ impl WorldMut<'_> {
             }
         }
         let before = crate::delta::SightTerrain::read(&self.state.board, plot);
+        let was_land = self.state.board.terrain[i].is_passable_land();
         self.state.board.terrain[i] = terrain;
+        if was_land != terrain.is_passable_land() {
+            self.state.board.refresh_fresh_water(plot);
+        }
         if hills {
             self.state.board.hills.insert(i);
         } else {
@@ -71,12 +75,37 @@ impl WorldMut<'_> {
             self.edit_climate(|c| c.removed_features += removals);
         }
         let before = crate::delta::SightTerrain::read(&self.state.board, plot);
+        let old = self.state.board.feature(plot);
+        let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.feature[plot.index()] = feature;
+        if old != feature
+            && (matches!(old, Feature::Oasis | Feature::Lake | Feature::Ice)
+                || matches!(feature, Feature::Oasis | Feature::Lake | Feature::Ice))
+        {
+            self.refresh_water_source(plot, source);
+        }
         if before != crate::delta::SightTerrain::read(&self.state.board, plot) {
             self.deltas
                 .push(Delta::SightGeometryChanged { plot, before });
         }
         self.deltas.push(Delta::PlotChanged { plot });
+    }
+
+    fn refresh_water_source(&mut self, plot: PlotId, supplied: bool) {
+        let b = &mut self.state.board;
+        b.refresh_fresh_water(plot);
+        if supplied != b.supplies_fresh_water(plot) {
+            for neighbor in b
+                .geometry()
+                .neighbors_raw(plot)
+                .into_iter()
+                .filter_map(PlotId::into_option)
+            {
+                if b.refresh_fresh_water(neighbor) {
+                    self.deltas.push(Delta::PlotChanged { plot: neighbor });
+                }
+            }
+        }
     }
 
     pub fn set_resource(&mut self, plot: PlotId, resource: ResourceKind) {
@@ -85,7 +114,50 @@ impl WorldMut<'_> {
     }
 
     pub fn set_natural_wonder(&mut self, plot: PlotId, wonder: NaturalWonderKind) {
+        let source = self.state.board.supplies_fresh_water(plot);
         self.state.board.natural_wonder[plot.index()] = wonder;
+        self.refresh_water_source(plot, source);
         self.deltas.push(Delta::PlotChanged { plot });
     }
+}
+
+#[test]
+fn fresh_water_tracks_local_sources_and_receiving_terrain() {
+    use crate::{Board, DeltaLog, GameState};
+    use c6_core::Direction;
+
+    let mut s = GameState::new(1, 1, 500, Board::new(5, 5, true, Terrain::Grassland), 0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [lake, bank, oasis] = [14, 10, 11].map(PlotId::new);
+    w.set_terrain(lake, Terrain::Coast, false);
+    w.set_feature(lake, Feature::Lake);
+    assert!(w.state().board().has_fresh_water(bank));
+    assert!(!w.state().board().has_fresh_water(lake));
+    w.set_feature(oasis, Feature::Oasis);
+    w.set_feature(lake, Feature::None);
+    assert!(w.state().board().has_fresh_water(bank));
+    assert!(w.state().board().has_fresh_water(oasis));
+    w.set_feature(oasis, Feature::None);
+    assert!(!w.state().board().has_fresh_water(bank));
+
+    let fountain = c6_rules::natural::SITES
+        .iter()
+        .position(|(name, _)| *name == "Fountain of Youth")
+        .unwrap();
+    w.set_natural_wonder(oasis, NaturalWonderKind::new(fountain as u16));
+    assert!(w.state().board().has_fresh_water(oasis));
+    assert!(w.state().board().has_fresh_water(bank));
+    w.set_natural_wonder(oasis, NaturalWonderKind::NONE);
+    assert!(!w.state().board().has_fresh_water(bank));
+
+    w.set_terrain(bank, Terrain::Mountain, false);
+    w.set_river(bank, Direction::East);
+    assert!(!w.state().board().has_fresh_water(bank));
+    assert!(w.state().board().has_fresh_water(oasis));
+    w.set_terrain(bank, Terrain::Grassland, false);
+    assert!(w.state().board().has_fresh_water(bank));
+    let before = w.state().board().fresh_water.clone();
+    w.recompute_fresh_water();
+    assert_eq!(before, w.state().board().fresh_water);
 }

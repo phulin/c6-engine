@@ -677,11 +677,11 @@ impl<'a> WorldMut<'a> {
             return;
         }
         self.state.board.river_mask[a.index()] |= dir.bit();
-        self.state.board.fresh_water.insert(a.index());
+        self.state.board.refresh_fresh_water(a);
         self.deltas.push(Delta::PlotChanged { plot: a });
         if let Some(b) = neighbor {
             self.state.board.river_mask[b.index()] |= dir.opposite().bit();
-            self.state.board.fresh_water.insert(b.index());
+            self.state.board.refresh_fresh_water(b);
             self.deltas.push(Delta::PlotChanged { plot: b });
         }
     }

@@ -248,6 +248,7 @@ fn gotm_ordered_foundings() {
     }
 }
 
+mod gaul_227;
 mod mali;
 mod parks_228;
 
