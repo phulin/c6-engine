@@ -605,7 +605,21 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
                     plot: plot(9),
                 },
             );
-            w.add_city_building(venue, ids.university);
+            economy::complete_item(
+                r,
+                w,
+                &SimRuntime::rebuild(w.state()),
+                venue,
+                c6_state::ProductionItem::Building(ids.university),
+            );
+            assert_eq!(
+                w.state()
+                    .cities()
+                    .get(venue)
+                    .unwrap()
+                    .building_plot(ids.university),
+                Some(plot(9))
+            );
             (home, spawn(w, A, band.kind, 9))
         });
         assert_eq!(
