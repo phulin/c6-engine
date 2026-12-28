@@ -716,3 +716,6 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
 
 #[path = "raids/response.rs"]
 mod response;
+
+#[path = "raids/decision_draws.rs"]
+mod decision_draws;

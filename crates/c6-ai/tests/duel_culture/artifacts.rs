@@ -156,8 +156,8 @@ fn natural_history_excavation_and_attribution_survive_reload() {
         let actor = sim.state().active_player();
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let t = v.turn();
-        let cmd = if v.player().kind != PlayerKind::Major {
-            npc.choose_from_simulator(&sim, &mut rng)
+        let decision = if v.player().kind != PlayerKind::Major {
+            npc.decide(&sim)
         } else {
             npc.observe_major(&v);
             if let Some(a) = v.pending_artifact() {
@@ -213,9 +213,10 @@ fn natural_history_excavation_and_attribution_survive_reload() {
                     eprintln!("T{t} {actor:?} starts Natural History");
                 }
             }
-            cmd
+            cmd.into()
         };
-        sim.execute(actor, cmd.clone())
+        let cmd = decision.command().clone();
+        sim.execute_decision(actor, decision)
             .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"));
         assert!(
             sim.state().victory().is_none(),

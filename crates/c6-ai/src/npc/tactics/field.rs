@@ -256,7 +256,7 @@ fn wander(
     q: &mut SpatialQueries<'_>,
     u: &Unit,
     stops: &[Stop],
-    rng: &mut Rng,
+    rng: &mut c6_sim::DecisionDraws,
 ) -> Option<Wander> {
     let (home, area, minor) = match v.player().kind {
         PlayerKind::CityState => (v.owned_cities().next()?.1.plot, None, true),
@@ -343,7 +343,7 @@ impl MinorSeat {
     pub(super) fn wander_next(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));

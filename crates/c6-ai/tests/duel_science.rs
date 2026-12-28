@@ -47,8 +47,8 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         }
         let a = s.active_player();
         let v = PlayerView::from_simulator(&sim, a).unwrap();
-        let cmd = if a != ROME && a != QIN {
-            npc.choose_from_simulator(&sim, &mut rng)
+        let decision = if a != ROME && a != QIN {
+            npc.decide(&sim)
         } else {
             npc.observe_major(&v);
             let cmd = orders(&sim, &v, &mut acted).unwrap_or_else(|| {
@@ -62,8 +62,9 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                 npc.finish_major(&v);
                 acted.clear()
             }
-            cmd
+            cmd.into()
         };
+        let cmd = decision.command().clone();
         let before = s.players().get(ROME).unwrap().space;
         let turn = s.turn();
         if let Command::City(CityOrder::SetProduction { city, item }) = cmd {
@@ -94,9 +95,9 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
             && matches!(cmd, Command::EndTurn | Command::Vote(_))
             && distance + c6_sim::progression::space::speed(sim.rules(), s, ROME) >= 50
         {
-            finish::replay(&mut sim, cmd)
+            finish::replay(&mut sim, decision)
         } else {
-            sim.execute(a, cmd.clone())
+            sim.execute_decision(a, decision)
                 .unwrap_or_else(|e| panic!("{turn} {a:?} {cmd:?} {e:?}"))
         };
         let state = sim.state();
@@ -291,10 +292,12 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
     if rome && launch_site.is_some() {
         // Start a newly unlocked launch even if Rome is training a trader
         // or building campus infrastructure. Keep an active launch intact.
-        if v.own_city(capital)?
-            .queue
-            .first()
-            .is_some_and(|o| !matches!(o.item, Project(k) if r.project(k).space.is_some()))
+        let home = v.own_city(capital)?;
+        if !(home.terrestrial_lasers > 0 && home.powered_by_project(r))
+            && home
+                .queue
+                .first()
+                .is_some_and(|o| !matches!(o.item, Project(k) if r.project(k).space.is_some()))
             && let Some(item) = v
                 .producible_items(capital)
                 .into_iter()
@@ -501,7 +504,21 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             r.unit(u.kind).class == c6_rules::UnitClass::Ranged
                 && v.distance(u.plot, town.plot) <= 1
         });
+    // Run Industrial Zone Logistics to power a terrestrial laser before
+    // building another station that would add to the shortfall.
+    let needs_power = rome
+        && town.terrestrial_lasers > 0
+        && v.city_power(city).is_some_and(|power| power.missing > 0);
     let score = |&item: &c6_state::ProductionItem| match item {
+        Project(k)
+            if needs_power
+                && r.project(k)
+                    .activity
+                    .as_ref()
+                    .is_some_and(|a| a.fully_powered) =>
+        {
+            1010
+        }
         Project(k) if r.project(k).space.is_some() && rome => 1000,
         District { kind, .. } if kind == i.spaceport && rome && city == capital => 990,
         // Use Oxford's two free advances before committing to the space race.
@@ -523,7 +540,9 @@ fn production(v: &PlayerView, city: c6_core::CityId, builders: bool) -> Option<C
             if count < 3 {
                 940
             } else if count < 7 {
-                815
+                // Expand before universities and markets while the
+                // settlement corridor is still defended.
+                860
             } else {
                 770
             }

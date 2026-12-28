@@ -23,9 +23,10 @@ pub use c6_rules::GameSpeed;
 pub use diplomacy::congress::Order as CongressOrder;
 pub use economy::actions::BuilderAction;
 pub use engine::{
-    CityOrder, CombatOrder, Command, CommandError, CommandReport, CultureOrder, DiplomacyOrder,
-    GameEvent, MovementOrder, Obligation, ProgressionOrder, RaidOrder, ReligionOrder, ResearchMode,
-    ResearchSelection, Simulator, TeamMatchError, UnitOrder,
+    CityOrder, CombatOrder, Command, CommandError, CommandReport, CultureOrder, Decision,
+    DecisionDraws, DiplomacyOrder, GameEvent, MovementOrder, Obligation, ProgressionOrder,
+    RaidOrder, ReligionOrder, ResearchMode, ResearchSelection, Simulator, TeamMatchError,
+    UnitOrder,
 };
 pub use lifecycle::ownership::CaptureDisposition;
 pub use runtime::SimRuntime;

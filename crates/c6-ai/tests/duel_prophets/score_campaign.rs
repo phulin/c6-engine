@@ -245,8 +245,8 @@ fn qin_wins_on_score_after_500_complete_rounds() {
             assert_eq!(end.victory, Some(result));
             replay = Some(runner.snapshot());
         }
-        let cmd = if v.player().kind != PlayerKind::Major {
-            npc.choose_from_simulator(&sim, &mut rng)
+        let decision = if v.player().kind != PlayerKind::Major {
+            npc.decide(&sim)
         } else {
             npc.observe_major(&v);
             let cmd = Capital.choose_command(&v, &mut rng);
@@ -270,10 +270,11 @@ fn qin_wins_on_score_after_500_complete_rounds() {
                 }
                 _ => {}
             }
-            cmd
+            cmd.into()
         };
+        let cmd = decision.command().clone();
         let report = sim
-            .execute(actor, cmd.clone())
+            .execute_decision(actor, decision)
             .unwrap_or_else(|e| panic!("{turn} {actor:?} {cmd:?} {e:?}"));
         for e in &report.events {
             record(&sim, &mut scores, e)

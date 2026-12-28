@@ -51,7 +51,7 @@ impl MinorSeat {
     pub(in crate::npc) fn after_completion(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
         if p.cities.is_empty() {
@@ -145,7 +145,7 @@ impl MinorSeat {
     pub(super) fn queue_tech(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         candidate: Option<Entry>,
         mut legal: Vec<TechKind>,
     ) -> Option<ProgressionOrder> {
@@ -171,7 +171,7 @@ impl MinorSeat {
     pub(super) fn queue_civic(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         candidate: Option<Entry>,
     ) -> Option<ProgressionOrder> {
         let mut legal = v.available_civics();
@@ -417,9 +417,7 @@ mod tests {
 
         // Fallback rolls once, only when the civic actually completed.
         let mut driver = NpcDriver::new();
-        let mut rng = Rng::from_seed(202);
-        let mut expected_rng = rng;
-
+        let mut expected_rng = sim.state().rng().gameplay;
         let mut s = sim.snapshot();
         {
             let mut log = DeltaLog::new();
@@ -433,12 +431,12 @@ mod tests {
         let mut legal = v.available_civics();
         legal.sort_by_key(|&k| r.civic(k).collection_index);
         let civic = legal[expected_rng.draw_index(legal.len())];
-        let command = driver.choose_command(&v, &mut rng);
+        let decision = driver.decide_from_view(&v);
         assert_eq!(
-            command,
+            *decision.command(),
             Command::Progression(ProgressionOrder::ChooseCivic { civic })
         );
-        assert_eq!(rng, expected_rng);
-        sim.execute(me, command).unwrap();
+        sim.execute_decision(me, decision).unwrap();
+        assert_eq!(sim.state().rng().gameplay, expected_rng);
     }
 }

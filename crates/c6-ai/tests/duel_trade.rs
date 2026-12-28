@@ -37,10 +37,10 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
                 destination,
             });
         }
-        if !v
-            .iter_known_players()
-            .any(|(id, _, _)| v.city_state(id) == Some(CityState::Bologna))
-            && let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
+        // A patrol can reveal the center before the route to it.
+        // Finish scouting the gap even if first contact happened early.
+        if let Some((unit, u)) = v.owned_units().find(|(_, u)| u.kind == i.warrior)
+            && u.plot.index() < 499
             && let Some(to) = v
                 .iter_legal_step_moves(unit)
                 .find(|p| p.index() == u.plot.index() + 1)
@@ -139,14 +139,15 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
                 assert!(income.gold >= 300);
             }
         }
-        let cmd = if v.player().kind == PlayerKind::Major {
-            orders(&v, &mut rng)
+        let decision = if v.player().kind == PlayerKind::Major {
+            orders(&v, &mut rng).into()
         } else {
-            npc.choose_from_simulator(&sim, &mut rng)
+            npc.decide(&sim)
         };
+        let cmd = decision.command().clone();
         let dispatch =
             matches!(cmd, Command::Unit(UnitOrder::EstablishTradeRoute { .. })) && actor == QIN;
-        let outcome = sim.execute(actor, cmd).unwrap();
+        let outcome = sim.execute_decision(actor, decision).unwrap();
         // A plundered convoy must earn its post from scratch. Only the
         // matching trader's destruction permits a replacement dispatch.
         if outcome.events.iter().any(|ev| {

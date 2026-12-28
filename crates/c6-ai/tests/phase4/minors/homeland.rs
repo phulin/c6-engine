@@ -514,7 +514,7 @@ fn free_city_fifth_activation_recruits_builder_for_pillaged_plot_and_respects_id
 }
 
 #[test]
-fn minor_settler_fallback_replaces_short_moves_and_consumes_one_policy_draw() {
+fn minor_settler_fallback_replaces_short_moves_and_consumes_one_gameplay_draw() {
     let (r, ids) = stock_rules();
     let (mut sim, unit) = scenario(&[Major, Major, CityState], |w| {
         found(w, A, 2);
@@ -535,19 +535,18 @@ fn minor_settler_fallback_replaces_short_moves_and_consumes_one_policy_draw() {
         spawn(w, C, ids.settler, 10)
     });
     let mut ai = NpcDriver::new();
-    let mut rng = c6_core::Rng::from_seed(17);
-    let mut expected = rng;
-    expected.draw_index(50);
-    let cmd = ai.choose_command(&PlayerView::from_simulator(&sim, C).unwrap(), &mut rng);
+    let mut expected = sim.state().rng().gameplay;
+    let decision = ai.decide(&sim);
+    assert_eq!(decision.draws(), &[(50, expected.below(50) as u16)]);
     assert_eq!(
-        cmd,
+        *decision.command(),
         Command::Movement(MovementOrder::MoveTo {
             unit,
             destination: plot(13)
         })
     );
-    assert_eq!(rng, expected);
-    sim.execute(C, cmd).unwrap();
+    sim.execute_decision(C, decision).unwrap();
+    assert_eq!(sim.state().rng().gameplay, expected);
     assert_eq!(sim.state().units().get(unit).unwrap().plot, plot(12));
     let mut restored = NpcDriver::from_state(
         bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
@@ -645,14 +644,12 @@ fn trapped_minor_consumes_the_zero_weight_draw_only_once() {
         spawn(w, C, ids.settler, 10);
     });
     let mut ai = NpcDriver::new();
-    let mut rng = c6_core::Rng::from_seed(1);
-    let mut expected = rng;
-    expected.draw_index(1);
-    let v = PlayerView::from_simulator(&sim, C).unwrap();
-    for _ in 0..2 {
-        assert_eq!(ai.choose_command(&v, &mut rng), Command::EndTurn);
-        assert_eq!(rng, expected);
-    }
+    let decision = ai.decide(&sim);
+    assert_eq!(*decision.command(), Command::EndTurn);
+    assert_eq!(decision.draws(), &[(0, 0)]);
+    let cached = ai.decide(&sim);
+    assert_eq!(*cached.command(), Command::EndTurn);
+    assert!(cached.draws().is_empty());
 }
 
 #[test]

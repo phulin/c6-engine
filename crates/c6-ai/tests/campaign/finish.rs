@@ -2,17 +2,19 @@
 //! Read the expected turn from the triggering action or activation, never
 //! from the published victory or a particular run's calendar date.
 use c6_core::PlayerId;
-use c6_sim::{Command, CommandReport, GameEvent, Simulator};
+use c6_sim::{CommandReport, Decision, GameEvent, Simulator};
 use c6_state::{Phase, Victory, VictoryKind};
 
-pub fn replay(sim: &mut Simulator, cmd: Command) -> CommandReport {
+pub fn replay(sim: &mut Simulator, decision: impl Into<Decision>) -> CommandReport {
     let actor = sim.state().active_player();
+    let decision = decision.into();
     assert!(sim.state().victory().is_none());
     let bytes = bincode::serialize(sim.state()).unwrap();
     let mut resumed = Simulator::from_snapshot(bincode::deserialize(&bytes).unwrap())
         .with_runtime_verification(true);
-    let report = sim.execute(actor, cmd.clone()).unwrap();
-    assert_eq!(resumed.execute(actor, cmd).unwrap(), report);
+    let report = sim.execute_decision(actor, decision.clone()).unwrap();
+    assert_eq!(resumed.execute_decision(actor, decision).unwrap(), report);
+    assert_eq!(sim.state().rng(), resumed.state().rng());
     assert!(sim.state() == resumed.state());
     report
 }

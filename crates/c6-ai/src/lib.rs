@@ -145,6 +145,17 @@ impl MatchRunner {
         max_turns: u32,
         mut observe: impl FnMut(c6_core::PlayerId, PlayerKind, &Command, bool),
     ) -> Result<MatchStats, CommandError> {
+        self.run_until_decisions(max_turns, |actor, kind, d, forced| {
+            observe(actor, kind, d.command(), forced)
+        })
+    }
+
+    /// Record complete replayable decisions including synchronized draws.
+    pub fn run_until_decisions(
+        &mut self,
+        max_turns: u32,
+        mut observe: impl FnMut(c6_core::PlayerId, PlayerKind, &c6_sim::Decision, bool),
+    ) -> Result<MatchStats, CommandError> {
         let mut commands_executed = 0u64;
         let mut safety_per_turn = 0u32;
         let mut last_turn_actor = (self.sim.state().turn(), self.sim.state().active_player());
@@ -179,38 +190,29 @@ impl MatchRunner {
                 .map_or(PlayerKind::Major, |p| p.kind);
 
             let forced = safety_per_turn > 128;
-            let cmd = if forced {
-                // Hard loop guard so a policy can never spin forever.
-                Command::EndTurn
-            } else {
+            let decision = if forced {
+                Command::EndTurn.into()
+            } else if kind == PlayerKind::Major {
                 let view = PlayerView::from_simulator(&self.sim, actor)
                     .ok_or(CommandError::PlayerEliminated)?;
-                match kind {
-                    PlayerKind::Major => {
-                        self.npc_driver.observe_major(&view);
-                        if let Some(pol) = self
-                            .major_policies
-                            .get_mut(actor.index())
-                            .and_then(|s| s.as_mut())
-                        {
-                            pol.choose_command(&view, &mut self.policy_rng)
-                        } else {
-                            Command::EndTurn
-                        }
-                    }
-                    PlayerKind::CityState | PlayerKind::Barbarian | PlayerKind::FreeCities => self
-                        .npc_driver
-                        .choose_from_simulator(&self.sim, &mut self.policy_rng),
-                }
+                self.npc_driver.observe_major(&view);
+                self.major_policies
+                    .get_mut(actor.index())
+                    .and_then(Option::as_mut)
+                    .map_or(Command::EndTurn, |pol| {
+                        pol.choose_command(&view, &mut self.policy_rng)
+                    })
+                    .into()
+            } else {
+                self.npc_driver.decide(&self.sim)
             };
-
-            if kind == PlayerKind::Major && cmd == Command::EndTurn {
+            if kind == PlayerKind::Major && *decision.command() == Command::EndTurn {
                 let view = PlayerView::from_simulator(&self.sim, actor)
                     .ok_or(CommandError::PlayerEliminated)?;
                 self.npc_driver.finish_major(&view);
             }
-            observe(actor, kind, &cmd, forced);
-            self.sim.execute(actor, cmd)?;
+            observe(actor, kind, &decision, forced);
+            self.sim.execute_decision(actor, decision)?;
             commands_executed += 1;
         }
 

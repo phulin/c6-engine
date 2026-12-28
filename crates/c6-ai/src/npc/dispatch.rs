@@ -81,12 +81,21 @@ enum Decision {
 }
 
 impl NpcDriver {
-    pub fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-        if v.player().kind == PlayerKind::Major {
-            self.finish_major(v);
-            return Command::EndTurn;
-        }
+    /// Inspect the order only. Use decide_from_view and execute_decision
+    /// when applying it, so gameplay draws are committed with the order.
+    pub fn choose_command(&mut self, v: &PlayerView<'_>, _policy: &mut Rng) -> Command {
+        self.decide_from_view(v).command().clone()
+    }
 
+    pub fn decide_from_view(&mut self, v: &PlayerView<'_>) -> c6_sim::Decision {
+        v.preview_decision(|rng| self.dispatch_command(v, rng))
+            .unwrap_or_else(|| {
+                self.finish_major(v);
+                Command::EndTurn.into()
+            })
+    }
+
+    fn dispatch_command(&mut self, v: &PlayerView<'_>, rng: &mut c6_sim::DecisionDraws) -> Command {
         self.targets.influence.begin_decision();
         // A checkpoint can resume after a change to the observed board
         // even if our last command was a research or production order.
@@ -159,7 +168,7 @@ impl MinorSeat {
     fn interrupt(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
         targets: &mut tactics::Targets,
     ) -> Option<Decision> {
@@ -213,7 +222,7 @@ impl MinorSeat {
     fn dispatch(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
         targets: &mut tactics::Targets,
     ) -> Command {

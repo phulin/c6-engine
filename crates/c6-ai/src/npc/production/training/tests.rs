@@ -232,13 +232,16 @@ fn completed_order_keeps_its_handle_until_the_city_event_sweep() {
             manager.sync_cities(v);
             manager.start_events(&[Event::Order(city.id)]);
             let mut orders = Contracts::default();
-            let mut rng = Rng::from_seed(1);
-            let buildings = BuildingBids::new(eval);
-            orders.plan_city(v, city, eval, &buildings, &mut rng, &manager);
-            assert!(orders.orders.is_empty());
-            manager.finish_events(&[]);
-            orders.plan_city(v, city, eval, &buildings, &mut rng, &manager);
-            assert_eq!(orders.orders.len(), 1);
+            v.preview_decision(|rng| {
+                let buildings = BuildingBids::new(eval);
+                orders.plan_city(v, city, eval, &buildings, rng, &manager);
+                assert!(orders.orders.is_empty());
+                manager.finish_events(&[]);
+                orders.plan_city(v, city, eval, &buildings, rng, &manager);
+                assert_eq!(orders.orders.len(), 1);
+                c6_sim::Command::EndTurn
+            })
+            .unwrap();
         },
     );
 }

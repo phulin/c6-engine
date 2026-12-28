@@ -25,7 +25,9 @@ use pending::{PendingActor, PendingStep};
 pub(super) mod routes;
 pub(crate) mod workers;
 use super::{Contracts, MinorSeat, TacticalOrder, TacticalOrder::*, orders::Mission};
-use c6_core::{PlayerId, PlotId, Rng, UnitId};
+#[cfg(test)]
+use c6_core::Rng;
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{AttackMode, Domain};
 use c6_sim::{
     Command,
@@ -297,13 +299,13 @@ impl MinorSeat {
     pub(super) fn travel(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
         loop {
             if self.activation.movement().orders.is_none() {
-                if let Some(cmd) = self.plan_moves(v, rng, scratch, targets) {
+                if let Some(cmd) = self.plan_moves(v, scratch, targets) {
                     return Some(cmd);
                 }
             }
@@ -389,7 +391,6 @@ impl MinorSeat {
     fn plan_moves(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
         scratch: &mut SpatialScratch,
         targets: &mut Targets,
     ) -> Option<Command> {
@@ -444,38 +445,16 @@ impl MinorSeat {
             if def.is_combat() && home == Some(u.plot) {
                 continue;
             }
-            let goal = if def.flags.can_improve
-                && v.player().kind == c6_state::PlayerKind::FreeCities
-            {
-                workers::repair_route(v, u, &mut q, targets, &reserved)
-            } else if def.flags.can_improve && v.player().kind != c6_state::PlayerKind::CityState {
-                let risk = targets.influence.get(&mut q);
-                q.reach(id, 1)
-                    .iter()
-                    .map(|a| a.plot)
-                    .filter(|p| !reserved.contains(p))
-                    .filter(|&p| {
-                        risk[p.index()] == 0
-                            && v.remembered_plot(p).is_some_and(|m| {
-                                m.owner() == Some(v.actor())
-                                    && m.improvement.is_none()
-                                    && m.district_kind.is_none()
-                                    && !m.terrain.is_water()
-                            })
-                    })
-                    .max_by_key(|&p| {
-                        (
-                            v.remembered_plot(p).unwrap().resource.is_some(),
-                            rng.below(256),
-                        )
-                    })
-            } else if let Some(Relief { threat, .. }) = order {
-                approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
-            } else if let Some(Garrison { home_plot, .. }) = order {
-                approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
-            } else {
-                None
-            };
+            let goal =
+                if def.flags.can_improve && v.player().kind == c6_state::PlayerKind::FreeCities {
+                    workers::repair_route(v, u, &mut q, targets, &reserved)
+                } else if let Some(Relief { threat, .. }) = order {
+                    approach(&mut self.routes, v, &mut q, u, *threat, &reserved)
+                } else if let Some(Garrison { home_plot, .. }) = order {
+                    approach(&mut self.routes, v, &mut q, u, *home_plot, &reserved)
+                } else {
+                    None
+                };
             if let Some(to) = goal {
                 self.activation.queue_path(v, &mut q, u, to, &mut reserved);
             }

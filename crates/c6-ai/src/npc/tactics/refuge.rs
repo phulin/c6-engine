@@ -90,7 +90,7 @@ impl MinorSeat {
     pub(in crate::npc) fn opening_orders(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         targets: &mut Targets,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {

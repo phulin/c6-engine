@@ -2,6 +2,8 @@
 
 mod arrivals;
 mod commands;
+mod decision;
+pub use decision::{Decision, DecisionDraws};
 mod dispatch;
 mod domains;
 pub use domains::*;

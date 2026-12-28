@@ -532,6 +532,56 @@ fn a_mountain_barrier_rules_out_the_nearer_camp_for_a_stolen_worker() {
 }
 
 #[test]
+fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
+    use c6_rules::Leader;
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
+    let mut draws = Vec::new();
+    for (turn, calls, scout) in [(1, 111, 274), (2, 125, 363), (3, 138, 452)] {
+        runner
+            .run_until_decisions(turn, |_, _, d, _| draws.extend_from_slice(d.draws()))
+            .unwrap();
+        let s = runner.sim.state();
+        assert_eq!(s.rng().gameplay.call_count(), calls);
+        let tribe = &s.tribes()[0];
+        assert_eq!(tribe.camp, PlotId::new(184));
+        assert_eq!(s.units().get(tribe.scout).unwrap().plot, PlotId::new(scout));
+        assert!(tribe.report.is_none());
+    }
+    // Bologna's district tie comes before the four patrols in each turn.
+    assert_eq!(
+        draws,
+        [
+            (2, 1),
+            (6, 0),
+            (6, 1),
+            (5, 2),
+            (4, 3),
+            (7, 5),
+            (9, 1),
+            (7, 6),
+            (6, 3)
+        ]
+    );
+    let s = runner.sim.state();
+    let barb = s.units().get(s.tribes()[0].scout).unwrap().owner;
+    let capital = s
+        .cities()
+        .get(s.players().get(B).unwrap().capital)
+        .unwrap()
+        .plot;
+    assert_eq!(capital, PlotId::new(494));
+    assert!(
+        !PlayerView::from_simulator(&runner.sim, barb)
+            .unwrap()
+            .is_visible(capital)
+    );
+}
+
+#[test]
 fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
     use c6_rules::Leader;
     let ids = stock_rules().1;
@@ -539,7 +589,31 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    let mut runner = c6_ai::stock_heuristic_runner(sim);
+    // Move Qin's settler east of the volcanic ridge so that the scout
+    // can spot the capital. All later inputs use the usual Duel driver.
+    struct Opening(c6_ai::HeuristicPolicy);
+    impl c6_ai::Policy for Opening {
+        fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
+            if v.turn() == 1
+                && let Some((unit, _)) = v
+                    .owned_units()
+                    .find(|(_, u)| u.kind == v.stock_ids().settler && u.plot == PlotId::new(494))
+            {
+                return Command::Movement(MovementOrder::MoveUnit {
+                    unit,
+                    to: PlotId::new(495),
+                });
+            }
+            self.0.choose_command(v, rng)
+        }
+    }
+    let mut runner = c6_ai::MatchRunner::new(
+        sim,
+        vec![
+            Box::new(c6_ai::HeuristicPolicy::new()),
+            Box::new(Opening(c6_ai::HeuristicPolicy::new())),
+        ],
+    );
     let mut seen = 0;
     let mut reports = Vec::new();
     let mut launched = Vec::new();

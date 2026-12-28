@@ -1,7 +1,9 @@
 //! Evaluate the visible tree before selecting the next prerequisite.
 //! The chosen technology goal survives an activation and a checkpoint.
 use super::{MinorSeat, development::Research};
-use c6_core::{BitMask128, CivicKind, Rng, TechKind};
+#[cfg(test)]
+use c6_core::Rng;
+use c6_core::{BitMask128, CivicKind, TechKind};
 use c6_sim::ProgressionOrder;
 use c6_view::PlayerView;
 mod effects;
@@ -98,7 +100,7 @@ impl MinorSeat {
     pub(super) fn choose_research(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
     ) -> Option<ProgressionOrder> {
         let p = v.player();
         use super::tactics::Progress;

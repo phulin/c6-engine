@@ -191,18 +191,17 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
         let actor = s.active_player();
         let v = PlayerView::from_simulator(&runner.sim, actor).unwrap();
         let kind = v.player().kind;
-        let cmd = if kind == PlayerKind::Major {
+        let decision = if kind == PlayerKind::Major {
             runner.npc_driver.observe_major(&v);
             let command = policies[actor.index()].choose_command(&v, &mut rng);
             if command == Command::EndTurn {
                 runner.npc_driver.finish_major(&v);
             }
-            command
+            command.into()
         } else {
-            runner
-                .npc_driver
-                .choose_from_simulator(&runner.sim, &mut rng)
+            runner.npc_driver.decide(&runner.sim)
         };
+        let cmd = decision.command().clone();
         let mut save = false;
         if kind == PlayerKind::CityState {
             let seat = &runner.npc_driver.state().seats[actor.index()];
@@ -228,9 +227,9 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
             save = checkpoint.is_none();
         }
         if checkpoint.is_some() {
-            expected.push((actor, cmd.clone()));
+            expected.push((actor, decision.clone()));
         }
-        runner.sim.execute(actor, cmd).unwrap();
+        runner.sim.execute_decision(actor, decision).unwrap();
         if save {
             let snap = MatchSnapshot {
                 state: runner.sim.snapshot(),
@@ -253,7 +252,7 @@ fn duel_replays_from_the_middle_of_a_multi_unit_operation_through_both_minor_sea
     );
     let mut orders = expected.into_iter();
     replay
-        .run_until_observed(72, |actor, _, cmd, forced| {
+        .run_until_decisions(72, |actor, _, cmd, forced| {
             assert!(!forced);
             assert_eq!(orders.next(), Some((actor, cmd.clone())));
         })

@@ -51,8 +51,19 @@ impl Simulator {
         actor: PlayerId,
         command: Command,
     ) -> Result<CommandReport, CommandError> {
+        self.execute_with_draws(actor, command, None)
+    }
+    pub(super) fn execute_with_draws(
+        &mut self,
+        actor: PlayerId,
+        command: Command,
+        cursor: Option<c6_core::StockRng>,
+    ) -> Result<CommandReport, CommandError> {
         let plan = self.prepare(actor, &command)?;
         self.deltas.clear();
+        if let Some(cursor) = cursor {
+            *self.state.world_mut(&mut self.deltas).gameplay_rng() = cursor;
+        }
         let mut events = Vec::new();
         if let Some(id) = command.operation_issuer()
             && self

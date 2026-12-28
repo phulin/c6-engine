@@ -171,7 +171,7 @@ impl MinorSeat {
     pub(in crate::npc) fn economy(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut c6_sim::movement::SpatialScratch,
         targets: &mut crate::npc::tactics::Targets,
     ) -> Option<Command> {

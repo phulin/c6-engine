@@ -33,7 +33,7 @@ impl Activation {
     pub(super) fn settle(
         &mut self,
         v: &PlayerView<'_>,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         scratch: &mut SpatialScratch,
     ) -> Option<Command> {
         if self.homeland_pass().settlers.is_none() {
@@ -121,7 +121,7 @@ fn fallback(
     v: &PlayerView<'_>,
     stops: &[tactics::Stop],
     start: PlotId,
-    rng: &mut Rng,
+    rng: &mut c6_sim::DecisionDraws,
 ) -> Option<PlotId> {
     // The planner includes the source at weight zero.
     let mut choices = Vec::new();
@@ -146,7 +146,7 @@ fn fallback(
         return None;
     }
     let total = choices.iter().map(|c| c.1).sum::<u32>() as u16;
-    let mut draw = rng.draw_index(usize::from(total.max(1))) as u32;
+    let mut draw = rng.below(u32::from(total));
     let mut selected = start;
     for (p, weight) in choices {
         selected = p;

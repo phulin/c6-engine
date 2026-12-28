@@ -439,17 +439,16 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
         (home, unit)
     });
     let mut driver = NpcDriver::new();
-    let mut rng = c6_core::Rng::from_seed(73);
     for _ in 0..8 {
         let mut replay = NpcDriver::from_state(
             bincode::deserialize(&bincode::serialize(driver.state()).unwrap()).unwrap(),
         );
-        let mut expected = rng;
-        let mut copy = rng;
-        let cmd = driver.choose_from_simulator(&sim, &mut rng);
-        assert_eq!(cmd, replay.choose_from_simulator(&restore(&sim), &mut copy));
+        let mut expected = sim.state().rng().gameplay;
+        let decision = driver.decide(&sim);
+        assert_eq!(decision, replay.decide(&restore(&sim)));
+        let cmd = decision.command().clone();
         assert_eq!(driver.state(), replay.state());
-        assert_eq!(rng, copy);
+        assert_eq!(sim.state().rng().gameplay, expected);
         if let Command::Movement(MovementOrder::MoveUnit { unit: id, to }) = cmd {
             assert_eq!(id, unit);
             let v = PlayerView::from_simulator(&sim, C).unwrap();
@@ -464,20 +463,21 @@ fn idle_free_city_troops_patrol_their_source_city_including_the_center_occupant(
                 .collect::<Vec<_>>();
             assert_eq!(choices.len(), 6);
             assert_eq!(to, choices[expected.draw_index(choices.len())]);
-            assert_eq!(rng, expected);
+            assert_eq!(decision.draws()[0].0, 6);
             assert!(driver.state().seats[C.index()].operations.is_empty());
-            sim.execute(C, cmd).unwrap();
-            let finish = driver.choose_from_simulator(&sim, &mut rng);
+            sim.execute_decision(C, decision).unwrap();
+            let finish = driver.decide(&sim);
+            assert!(finish.draws().is_empty());
             assert_eq!(
-                finish,
+                *finish.command(),
                 Command::Movement(MovementOrder::FinishMoves { unit })
             );
-            sim.execute(C, finish).unwrap();
-            assert_eq!(rng, expected);
+            sim.execute_decision(C, finish).unwrap();
+            assert_eq!(sim.state().rng().gameplay, expected);
             return;
         }
         assert_ne!(cmd, Command::EndTurn);
-        sim.execute(C, cmd).unwrap();
+        sim.execute_decision(C, decision).unwrap();
     }
     panic!("no patrol");
 }

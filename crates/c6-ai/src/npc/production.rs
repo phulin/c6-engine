@@ -12,7 +12,7 @@ mod savings;
 mod trade;
 mod values;
 use super::{Contracts, Sighting, development::Research, value};
-use c6_core::{CityId, DistrictKind, PlotId, Rng, TechKind, UnitKind};
+use c6_core::{CityId, DistrictKind, PlotId, TechKind, UnitKind};
 use c6_rules::{DistrictRole, MilitaryFormation, UnitClass};
 use c6_sim::{CityOrder, Command};
 use c6_state::{CitizenFocus, City, PlayerKind, ProductionItem};
@@ -59,7 +59,7 @@ fn city_order(
     step: &mut activation::Stage,
     eval: Evaluation<'_>,
     active: &mut Contracts,
-    trigger: Option<(&mut Rng, &super::homeland::Controllers)>,
+    trigger: Option<(&mut c6_sim::DecisionDraws, &super::homeland::Controllers)>,
 ) -> Option<CityOrder> {
     use ProductionItem::*;
     let city = c.id;
@@ -469,7 +469,7 @@ impl Contracts {
         c: &City,
         eval: &Evaluation<'_>,
         buildings: &BuildingBids,
-        rng: &mut Rng,
+        rng: &mut c6_sim::DecisionDraws,
         controllers: &super::homeland::Controllers,
     ) {
         let city = c.id;
@@ -509,7 +509,7 @@ fn district(
     eval: &Evaluation<'_>,
     buildings: &BuildingBids,
     worker: Option<(PlotId, i32)>,
-    rng: &mut Rng,
+    rng: &mut c6_sim::DecisionDraws,
 ) -> Option<DistrictGoal> {
     let scoring = DistrictScoring::new(eval.forecast, v, buildings);
     let mut candidates: Vec<_> = v

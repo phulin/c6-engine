@@ -84,12 +84,18 @@ pub struct CityTargets {
 }
 
 impl NpcDriver {
+    /// Inspect just the command. Use decide for replay and execution.
+    pub fn choose_from_simulator(&mut self, sim: &Simulator, _policy: &mut Rng) -> Command {
+        self.decide(sim).command().clone()
+    }
+
     /// Drive the active NPC, including its private off-turn observations.
-    pub fn choose_from_simulator(&mut self, sim: &Simulator, rng: &mut Rng) -> Command {
+    /// Pass the result to Simulator::execute_decision.
+    pub fn decide(&mut self, sim: &Simulator) -> c6_sim::Decision {
         let v =
             PlayerView::from_simulator(sim, sim.state().active_player()).expect("active player");
         self.observe_city_targets(sim, &v);
-        self.choose_command(&v, rng)
+        self.decide_from_view(&v)
     }
 
     /// Targets::UpdateKnowledgeBase refreshes even fogged districts on

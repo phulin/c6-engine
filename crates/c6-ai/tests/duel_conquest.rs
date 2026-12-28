@@ -467,8 +467,7 @@ fn campaign(fortified: bool) {
         let v = view(&sim);
         let actor = v.actor();
         if v.player().kind != PlayerKind::Major {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            issue(&mut sim, cmd);
+            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         npc.observe_major(&v);

@@ -82,6 +82,15 @@ pub struct AttackOption {
 }
 
 impl<'a> PlayerView<'a> {
+    /// Only NPC views can preview synchronized choices. A major policy
+    /// must not be able to inspect future game rolls.
+    pub fn preview_decision(
+        &self,
+        choose: impl FnOnce(&mut c6_sim::DecisionDraws) -> c6_sim::Command,
+    ) -> Option<c6_sim::Decision> {
+        (self.player.kind != PlayerKind::Major)
+            .then(|| c6_sim::Decision::preview(self.state, self.actor, choose))
+    }
     pub fn from_simulator(sim: &'a Simulator, actor: PlayerId) -> Option<Self> {
         let mut view = Self::new(
             sim.rules(),

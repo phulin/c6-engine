@@ -196,8 +196,11 @@ fn direct(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
             item: RepairDistrict(d.id),
         });
     }
+    // A raider can interrupt construction without removing the district.
+    // Once clear, the menu offers the reserved plot and its saved progress.
     if (rome || v.owns_wonder_in(city))
-        && site.is_none()
+        && site.is_none_or(|d| !d.completed)
+        && !matches!(home.active_order().map(|o| o.item), Some(District { kind, .. }) if kind == i.holy_site)
         && let Some(item) = v
             .iter_district_sites(city)
             .filter(|x| matches!(x,District{kind,..} if *kind==i.holy_site))
@@ -296,8 +299,7 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
             "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, Bologna {suzerain}, points {last:?}"
         );
         if v.player().kind != PlayerKind::Major {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         let i = v.stock_ids();
@@ -376,7 +378,11 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
             }
             last[id] = p.gp_points[GP];
         }
+        npc.observe_major(&v);
         let cmd = direct(&v, &mut rng);
+        if cmd == Command::EndTurn {
+            npc.finish_major(&v);
+        }
         let balance = p.faith_precise();
         if actor == ROME && roman_religion && !converted && matches!(cmd, Command::EndTurn) {
             // The just-completed Prayers payout joins the Holy Site's two
@@ -542,32 +548,7 @@ fn mission(
         if v.forecast_spread(unit).is_some_and(|f| f.city == target.id) {
             return Some(Command::Religion(ReligionOrder::SpreadReligion { unit }));
         }
-        // Divert around visible raiders before crossing the Roman border.
-        let threats: Vec<_> = v
-            .iter_visible_foreign_units()
-            .filter(|e| v.is_at_war(e.owner) && v.rules().unit(e.kind).is_combat())
-            .map(|e| e.plot)
-            .collect();
-        if !threats.is_empty() && v.distance(u.plot, target.plot) > 4 {
-            let mut q = v.spatial_queries();
-            if let Some(step) = q
-                .reach(unit, 1)
-                .iter()
-                .filter(|a| {
-                    a.can_stop
-                        && v.distance(a.plot, target.plot) < v.distance(u.plot, target.plot)
-                        && !tried.contains(&a.plot)
-                })
-                .filter(|a| threats.iter().all(|&e| v.distance(a.plot, e) > 2))
-                .min_by_key(|a| v.distance(a.plot, target.plot))
-            {
-                tried.push(step.plot);
-                return Some(Command::Movement(MovementOrder::MoveTo {
-                    unit,
-                    destination: step.plot,
-                }));
-            }
-        }
+        // Keep the route to Rome even if a detour first increases hex distance.
         let destination = v
             .neighbors(target.plot)
             .into_iter()
@@ -697,14 +678,22 @@ fn qin_converts_rome() {
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         let p = v.player();
         if p.kind != PlayerKind::Major {
-            let cmd = npc.choose_from_simulator(&sim, &mut rng);
-            sim.execute(actor, cmd).unwrap();
+            sim.execute_decision(actor, npc.decide(&sim)).unwrap();
             continue;
         }
         let rome = s.players().get(ROME).unwrap();
         let qin = s.players().get(QIN).unwrap();
         npc.observe_major(&v);
-        let cmd = if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
+        // Research embarkation so MoveTo can use coastal detours when
+        // raiders block the land route.
+        let cmd = if actor == QIN
+            && matches!(v.iter_obligations().next(), Some(Obligation::ChooseTech))
+            && v.available_techs().contains(&v.stock_ids().shipbuilding)
+        {
+            Some(Command::Progression(PolicyOrder::ChooseTech {
+                tech: v.stock_ids().shipbuilding,
+            }))
+        } else if actor == QIN && p.religion.is_some() && rome.religion.is_some() {
             mission(&v, s.cities().get(rome.capital).unwrap(), &mut tried)
         } else {
             None

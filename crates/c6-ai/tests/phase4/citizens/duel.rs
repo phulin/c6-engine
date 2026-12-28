@@ -371,7 +371,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
         if v.turn() >= 55 {
             break;
         }
-        let cmd = if v.player().kind == PlayerKind::Major {
+        let decision = if v.player().kind == PlayerKind::Major {
             let city = v.player().capital;
             if let Some(c) = v.own_city(city) {
                 let rate = v.city_growth(city).unwrap();
@@ -427,10 +427,11 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                     v.border_turns(city),
                 ));
             }
-            cmd
+            cmd.into()
         } else {
-            npc.choose_from_simulator(&sim, &mut rng)
+            npc.decide(&sim)
         };
+        let cmd = decision.command().clone();
         // Growth uses assignments after production, before the city
         // works any new tiles. The displayed rates on either side of
         // that step can agree even when the intervening rate differs.
@@ -454,7 +455,7 @@ fn command_only_duel_feeds_both_capitals_through_granaries_settlers_and_expansio
                 }
             }
         }
-        let events = sim.execute(actor, cmd).unwrap().events;
+        let events = sim.execute_decision(actor, decision).unwrap().events;
         for event in events {
             if let GameEvent::ProductionCompleted { city, item } = event
                 && item == Unit(i.settler)

@@ -406,7 +406,6 @@ fn safe_damaged_ship_with_usable_home_port_is_processed_in_place() {
 
 #[test]
 fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
-    use c6_core::Rng;
     let ids = stock_rules().1;
     for single in [true, false] {
         let (mut sim, reserve) = scenario(&[Major, Major, CityState], |w| {
@@ -433,12 +432,12 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
             spawn(w, C, ids.warrior, 11)
         });
         let mut driver = NpcDriver::new();
-        let mut rng = Rng::from_seed(65);
         let mut moved = false;
         for _ in 0..16 {
             let v = PlayerView::from_simulator(&sim, C).unwrap();
-            let mut expected = rng;
-            let cmd = driver.choose_command(&v, &mut rng);
+            let mut expected = sim.state().rng().gameplay;
+            let decision = driver.decide_from_view(&v);
+            let cmd = decision.command().clone();
             if let Command::Movement(
                 MovementOrder::MoveUnit { unit, to }
                 | MovementOrder::MoveVia {
@@ -457,7 +456,9 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
                     .map(|a| a.plot)
                     .collect::<Vec<_>>();
                 assert_eq!(options.len() == 1, single);
-                let destination = options[expected.draw_index(options.len())];
+                let index = expected.draw_index(options.len());
+                assert_eq!(decision.draws(), &[(options.len() as u16, index as u16)]);
+                let destination = options[index];
                 // Wander queues the selected destination in one operation.
                 // Verify every waypoint, including the first legal stop.
                 assert_eq!(to, destination);
@@ -472,12 +473,12 @@ fn wander_draws_uniformly_in_planner_order_even_with_one_stop() {
                         .chain([to])
                         .eq(path.iter().map(|a| a.plot))
                 );
-                assert_eq!(rng, expected);
                 moved = true;
             }
             assert_ne!(cmd, Command::EndTurn);
-            sim.execute(C, cmd).unwrap();
+            sim.execute_decision(C, decision).unwrap();
             if moved {
+                assert_eq!(sim.state().rng().gameplay, expected);
                 break;
             }
         }
