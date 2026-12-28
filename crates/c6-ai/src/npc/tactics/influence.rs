@@ -152,6 +152,73 @@ mod tests {
     }
 
     #[test]
+    fn scout_regional_stop_prefers_current_region_then_known_regions() {
+        for current_region in [true, false] {
+            let (mut state, guard, worker) = position();
+            let scout = state.tribes()[0].scout;
+            let tribe = state.units().get(scout).unwrap().tribe.unwrap();
+            let mut log = DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            w.move_unit(scout, plot(14));
+            w.move_unit(guard, plot(1));
+            w.move_unit(worker, plot(4));
+            w.edit_tribe(tribe, |t| t.report = None);
+            let mut labels = vec![2; 192];
+            labels[plot(14).index()] = 1;
+            if current_region {
+                labels[plot(21).index()] = 1;
+            }
+            w.set_camp_regions(labels);
+            for i in 0..192 {
+                let tile = PlotId::new(i);
+                if tile == plot(11) || tile == plot(21) {
+                    continue;
+                }
+                let memory =
+                    visibility::snapshot_plot_for_player(stock_rules().0, w.state(), BARB, tile);
+                w.update_player_sight(BARB, |p, _, _| {
+                    p.remembered[tile.index()] = memory;
+                    p.discovered.insert(tile.index());
+                });
+            }
+            w.collect_exploration_regions(BARB);
+            let sim = restore(state);
+            let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+            let mut q = v.spatial_queries();
+            assert_eq!(q.barbarian_scout_regional_stop(guard), None);
+            let stop = q.barbarian_scout_regional_stop(scout).unwrap();
+            let goal = if current_region { plot(21) } else { plot(11) };
+            assert!(v.distance(stop, goal) < v.distance(plot(14), goal));
+            assert!(v.is_discovered(stop));
+            let major = PlayerView::from_simulator(&sim, PlayerId::new(0)).unwrap();
+            assert_eq!(
+                major.spatial_queries().barbarian_scout_regional_stop(scout),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn scout_regional_path_does_not_publish_its_hidden_goal() {
+        let (mut state, _, _) = position();
+        let scout = state.tribes()[0].scout;
+        let tribe = state.units().get(scout).unwrap().tribe.unwrap();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.edit_tribe(tribe, |t| t.report = None);
+        let mut labels = vec![2; 192];
+        labels[plot(3).index()] = 1;
+        labels[plot(6).index()] = 1;
+        w.set_camp_regions(labels);
+        let sim = restore(state);
+        let v = PlayerView::from_simulator(&sim, BARB).unwrap();
+        let mut q = v.spatial_queries();
+        assert!(!v.is_discovered(plot(6)));
+        assert_eq!(q.barbarian_scout_regional_stop(scout), Some(plot(5)));
+        assert!(q.take_path_to(scout, plot(6)).is_none());
+    }
+
+    #[test]
     fn tribal_response_and_shelter_share_the_direct_observed_projection() {
         let (mut s, guard, _) = position();
         s.world_mut(&mut DeltaLog::new()).move_unit(guard, plot(13));

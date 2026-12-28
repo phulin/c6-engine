@@ -911,7 +911,7 @@ impl Simulator {
             self.publish_sight();
         }
 
-        if human {
+        if human || player_kind == PlayerKind::Barbarian {
             self.resolve_arrivals();
             self.runtime.sync_spatial(&self.state, &mut self.deltas);
             self.publish_sight();

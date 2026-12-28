@@ -156,6 +156,20 @@ pub(crate) fn destination(
     if best.is_some() || !forbidden.is_empty() {
         return best;
     }
+    regional_goal(&mut q, r, s, rt, u, &m, current_area).or(fallback)
+}
+
+pub(super) fn regional_goal(
+    q: &mut SpatialQueries<'_>,
+    r: &CompiledRules,
+    s: &GameState,
+    rt: &SimRuntime,
+    u: &Unit,
+    m: &Member,
+    mut current_area: Option<BitSet>,
+) -> Option<PlotId> {
+    let b = s.board();
+    let player = s.players().get(u.owner)?;
     // For a segment's first move test exactly one closest plot per
     // region list, breaking ties by map index, before trying the next.
     let labels = b.camp_regions();
@@ -194,9 +208,12 @@ pub(crate) fn destination(
                 || rt
                     .units_at(p)
                     .filter_map(|id| s.units().get(id))
-                    .any(|other| visibility::sees_unit(r, s, player, other))
+                    .any(|other| {
+                        player.kind == c6_state::PlayerKind::Barbarian
+                            || visibility::sees_unit(r, s, player, other)
+                    })
                 || !(b.is_passable_land(p) || b.is_navigable_water(p))
-                || !placement::permitted(r, s, u, &m, p)
+                || !placement::permitted(r, s, u, m, p)
             {
                 continue;
             }
@@ -209,5 +226,5 @@ pub(crate) fn destination(
             return Some(goal);
         }
     }
-    fallback
+    None
 }

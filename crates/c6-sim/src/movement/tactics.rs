@@ -4,6 +4,7 @@ mod danger;
 mod influence;
 mod reach;
 mod routing;
+mod scout;
 pub use reach::ReachPlan;
 pub use routing::ObservedStop;
 mod occupation;
