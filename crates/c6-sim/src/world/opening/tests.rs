@@ -241,3 +241,5 @@ fn working_and_harvesting_wheat_preserves_desert_floodplain_food() {
         assert_eq!(food(&w), expected);
     }
 }
+
+mod gaul;

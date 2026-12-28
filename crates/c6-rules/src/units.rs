@@ -301,6 +301,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(132, "macedonian_hetairoi", "Hetairoi", Land, LandCombat, HeavyCavalry, Tech("horseback_riding"), 100, 4, 2, 2, 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "replaceable_parts", "knight", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique, free_promotion, basilikoi_cavalry]);
     unit!(144, "babylonian_sabum_kibittum", "Sabum Kibittum", Land, LandCombat, Melee, Start, 35, 3, 3, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "gunpowder", "swordsman", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     unit!(145, "portuguese_nau", "Nau", Sea, Naval, NavalMelee, Tech("cartography"), 240, 4, 3, 2, 55, 0, 0, 0, 0, 0, 0, 2, 0, 0, "", 0, 0, "combined_arms", "ironclad", [exerts_zoc, can_capture_cities, can_attack_after_moving, can_enter_ocean, unique, free_promotion]);
+    unit!(141, "gaul_gaesatae", "Gaesatae", Land, LandCombat, Melee, Start, 60, 2, 2, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "replaceable_parts", "man_at_arms", [exerts_zoc, can_capture_cities, can_attack_after_moving, unique]);
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
@@ -341,6 +342,15 @@ pub(crate) fn install(r: &mut Ruleset) {
         // All ranged cavalry share ABILITY_IGNORE_ZOC, including the Keshig.
         if tags.matches(Tags::RANGED_CAVALRY.or(Tags::NAVAL_RAIDER)) {
             unit.flags.ignores_zoc = true;
+        }
+        if unit.key=="gaul_gaesatae" {
+            use crate::Predicate::{CombatVsStrongerUnit, CombatVsCityOrDistrict};
+            for (predicate,amount) in [(CombatVsStrongerUnit,10),(CombatVsCityOrDistrict,5)] {
+                unit.modifiers.push(crate::ModifierDef {
+                    target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                    predicate,op:crate::ModifierOp::Add(amount),
+                });
+            }
         }
         if unit.key=="macedonian_hypaspist" {
             use crate::Predicate::*;
@@ -415,7 +425,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 135);
+        assert_eq!(r.units.len(), 136);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

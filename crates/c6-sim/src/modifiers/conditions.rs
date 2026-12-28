@@ -927,6 +927,7 @@ pub fn predicate_matches(
         Predicate::CombatVsUnitClass(cls) => {
             ctx.combat.is_some_and(|c| c.opponent_class == Some(*cls))
         }
+        Predicate::CombatVsStrongerUnit => ctx.combat.is_some_and(|c| c.opponent_is_stronger),
         Predicate::CombatVsCityOrDistrict => ctx.combat.is_some_and(|c| c.opponent_is_site),
         Predicate::CombatVsDomain(d) => ctx.combat.is_some_and(|c| c.opponent_domain == Some(*d)),
         Predicate::CombatVsFortified => ctx.combat.is_some_and(|c| c.opponent_fortified),

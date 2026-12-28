@@ -601,10 +601,10 @@ impl Leader {
             Self::Ambiorix => (
                 Civilization::Gaul,
                 StartBias::None,
-                &[Unlock::District(
-                    district("oppidum"),
-                    Some(ids.industrial_zone),
-                )],
+                &[
+                    Unlock::District(district("oppidum"), Some(ids.industrial_zone)),
+                    Unlock::Unit(unit("gaul_gaesatae"), Some(ids.warrior)),
+                ],
             ),
             Self::EleanorFrance => (
                 Civilization::France,

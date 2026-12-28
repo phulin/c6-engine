@@ -53,6 +53,7 @@ pub struct CombatEvalFacts {
     pub opponent_is_barbarian: bool,
     pub opponent_is_wounded: bool,
     pub opponent_is_site: bool,
+    pub opponent_is_stronger: bool,
     pub attacker_plot: PlotId,
     pub defender_plot: PlotId,
 }

@@ -165,4 +165,5 @@ pub enum Predicate {
     AdjacentTerrain(Terrain),
     AdjacentNaturalWonder,
     AdjacentOwnedWonder,
+    CombatVsStrongerUnit,
 }

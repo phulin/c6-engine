@@ -531,6 +531,9 @@ pub(super) fn observed_strength_q8(
             method: (role != StrengthRole::SupportComparison).then_some(method),
             opponent_owner: opp_owner,
             opponent_class: opp_class,
+            // OpponentIsStronger compares both definitions' Combat values,
+            // even for ranged attacks. Formations and wounds have no effect.
+            opponent_is_stronger: opp_def.is_some_and(|d| d.melee > def.melee),
             // OpponentEraAtLeast uses prerequisites, including neither
             // the player's current era nor a fallback for free units.
             opponent_era: opp_def.and_then(|d| {
