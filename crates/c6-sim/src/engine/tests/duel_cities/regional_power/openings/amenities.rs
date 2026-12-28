@@ -560,3 +560,52 @@ fn strategic_upgrade_reallocates_luxuries_even_when_the_resource_cost_is_zero() 
         );
     }
 }
+
+#[test]
+fn builder_connects_and_disconnects_luxury_before_finishing_moves() {
+    use crate::economy::actions::{BuilderAction, apply_builder_action, prepare_builder_action};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = capital(w.state(), CHINA);
+    let city = w.state().cities().get(home).unwrap();
+    let site = city
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| {
+            let b = w.state().board();
+            b.is_passable_land(p)
+                && b.resource(p).is_none()
+                && b.district(p).is_none()
+                && b.improvement(p).is_none()
+        })
+        .unwrap();
+    w.set_feature(site, c6_rules::Feature::None);
+    w.set_terrain(site, c6_rules::Terrain::Grassland, true);
+    w.set_resource(site, i.diamonds);
+    w.player_mut(CHINA).unwrap().insert_tech(i.mining);
+    let builder = spawn_unit(r, &mut w, CHINA, i.builder, site, None);
+    economy::reconcile_luxury_amenities(r, &mut w);
+    assert_eq!(grants(w.state()), [0]);
+    let moves = w.state().units().get(builder).unwrap().movement;
+    assert_eq!(
+        economy::can_build_improvement(r, w.state(), CHINA, builder, i.mine),
+        Ok(site)
+    );
+    economy::apply_build_improvement(r, i, &mut w, builder, site, i.mine);
+    assert_eq!(grants(w.state()), [1]);
+    w.edit_unit(builder, |u| u.movement = moves);
+    let plan = prepare_builder_action(
+        r,
+        w.state(),
+        CHINA,
+        builder,
+        BuilderAction::RemoveImprovement,
+    )
+    .unwrap();
+    let rt = crate::SimRuntime::rebuild(w.state());
+    apply_builder_action(r, &mut w, &rt, CHINA, plan);
+    assert_eq!(grants(w.state()), [0]);
+}

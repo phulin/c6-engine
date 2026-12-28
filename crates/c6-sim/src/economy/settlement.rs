@@ -232,7 +232,7 @@ pub(crate) fn refresh_supply(rules: &CompiledRules, world: &mut WorldMut<'_>, pi
     allocate(rules, world, pid, false);
 }
 
-/// District and placed-building signals update resource ownership before
+/// Site construction and removal update resource ownership before
 /// successor production, growth, and other callbacks in the same operation.
 pub(crate) fn site_supply_changed(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId) {
     let s = w.state();

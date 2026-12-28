@@ -3,7 +3,7 @@ use super::*;
 use crate::{SimRuntime, economy};
 use c6_rules::Difficulty;
 
-fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
+fn controlled_growth(until: u32) -> (Value, GameState, Vec<c6_core::CityId>) {
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -52,7 +52,7 @@ fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
         })
         .collect();
     let mut cities = vec![];
-    for turn in 2..=49 {
+    for turn in 2..=until {
         w.set_turn(turn);
         if turn >= 3 {
             let index = (turn - 1) as usize;
@@ -127,12 +127,27 @@ fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
                 );
             }
             if turn >= 13 {
-                let id = cities[1];
-                assert_eq!(economy::city_housing(r, w.state(), id), 5);
+                assert_eq!(economy::city_housing(r, w.state(), cities[1]), 5);
+            }
+            if turn >= 50 {
+                let city = cities[1];
+                let y = economy::city_output_whole(r, w.state(), city);
+                assert_eq!(entities[1]["Gold"][turn.to_string()], y[2], "T{turn}");
+                assert_eq!(
+                    w.state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .is_established(c6_rules::GovernorKind::Pingala),
+                    turn >= 56
+                );
             }
         }
-        if turn == 49 {
+        if turn == until {
             break;
+        }
+        if turn > 50 {
+            w.advance_governors(actor);
         }
         // First possible hidden population payment. Three citizens work
         // nine food and consume six, so 30 stored fills the 33 food bar.
@@ -149,6 +164,16 @@ fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
             if turn == 38 && id == cities[0] {
                 assert_eq!(completed, Some(ProductionItem::Unit(i.settler)));
             }
+        }
+        if turn == 49 {
+            iron_and_luxury(&pair, &mut w, cities[1], entities[1]);
+        }
+        if turn == 50 {
+            // The appointment is recorded, the identity and posting are supplied.
+            assert_eq!(pair["graphs"]["GOVERNORS"][1], serde_json::json!([50, 1.0]));
+            w.player_mut(actor).unwrap().set_governor_titles(1);
+            w.appoint_governor(actor, c6_rules::GovernorKind::Pingala);
+            w.assign_governor(actor, c6_rules::GovernorKind::Pingala, cities[1]);
         }
         // Capital building count stays one. The second city's first
         // building coincides with a culture increase and a 240 gold
@@ -233,7 +258,7 @@ fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_growth() {
-    let (pair, mut s, cities) = through_third_founding();
+    let (pair, mut s, cities) = controlled_growth(49);
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
     let mut log = DeltaLog::new();
@@ -352,14 +377,14 @@ fn gotm_226_settler_payment_sequence() {
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
-fn gotm_226_food_projection() {
-    // T50 changes the second city's non-food income. Continue with no
-    // further orders to check the payment's prediction for natural growth.
-    let (pair, mut s, cities) = through_third_founding();
+fn gotm_226_iron_luxury_and_governor() {
+    // T59 changes capital rates. Project only food and population up
+    // to the last sample before the fourth city appears.
+    let (pair, mut s, cities) = controlled_growth(58);
     let (r, _) = stock_rules();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    for turn in 50..=61 {
+    for turn in 59..=66 {
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
             economy::settle_city_activation(r, &mut w, &rt, id);
@@ -386,4 +411,90 @@ fn gotm_226_food_projection() {
             );
         }
     }
+}
+
+fn iron_and_luxury(
+    pair: &Value,
+    w: &mut c6_state::WorldMut<'_>,
+    city: c6_core::CityId,
+    entity: &Value,
+) {
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    // Only the technology count survives. Supply the prerequisites.
+    for tech in [i.mining, i.bronze_working, i.pottery, i.irrigation] {
+        w.player_mut(actor).unwrap().insert_tech(tech);
+    }
+    assert_eq!(pair["start"]["plots"][2802]["r"], "RESOURCE_IRON");
+    assert_eq!(pair["end"]["plots"][3054]["im"], "IMPROVEMENT_PLANTATION");
+
+    // Three ordinary mined hills plus center Diamonds explain the earlier
+    // Gold. Supply an undated layout, then test replacing one job with Iron.
+    for n in [2887, 2886, 2970, 2802] {
+        assert_eq!(pair["end"]["plots"][n]["oc"], pair["cities"][1]["id"]);
+        assert_eq!(pair["end"]["plots"][n]["im"], "IMPROVEMENT_MINE");
+        let plot = PlotId::new(n as u32);
+        if w.state().board().owner(plot).is_none() {
+            crate::climate::coast::claim(r, w, city, plot);
+        }
+        if n == 2802 {
+            let y = economy::city_output_whole(r, w.state(), city);
+            assert_eq!(entity["Gold"]["49"], y[2]);
+            assert_eq!(y[3], 1);
+        }
+        let u = crate::world::spawn_unit(r, w, actor, i.builder, plot, None);
+        assert_eq!(
+            economy::can_build_improvement(r, w.state(), actor, u, i.mine),
+            Ok(plot)
+        );
+        economy::apply_build_improvement(r, i, w, u, plot, i.mine);
+    }
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
+    assert!(
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .worked_plots
+            .contains(&PlotId::new(2802))
+    );
+    assert_eq!(
+        &economy::city_output_whole(r, w.state(), city)[2..],
+        &[13, 2, 2, 4]
+    );
+
+    // Building on worked Sugar would end the penalty but also add two
+    // Gold beyond the recorded amount. Test that alternative separately.
+    let mut local = w.state().clone();
+    let mut log = DeltaLog::new();
+    let mut branch = local.world_mut(&mut log);
+    let sugar = PlotId::new(3054);
+    let u = crate::world::spawn_unit(r, &mut branch, actor, i.builder, sugar, None);
+    assert_eq!(
+        economy::can_build_improvement(r, branch.state(), actor, u, i.plantation),
+        Ok(sugar)
+    );
+    economy::apply_build_improvement(r, i, &mut branch, u, sugar, i.plantation);
+    let planted = economy::city_output_whole(r, branch.state(), city);
+    assert_eq!(planted[2], num(&entity["Gold"]["50"]) as i32 + 2);
+
+    // Supply the same luxury off tile. Neither the trade nor its partner
+    // is recorded. No payment or treasury history is inferred.
+    let mut terms = Terms::default();
+    terms
+        .request
+        .resources
+        .push((w.state().board().resource(sugar).unwrap(), 1));
+    w.add_deal(Deal {
+        from: actor,
+        to: PlayerId::new(1),
+        terms,
+        active: true,
+        expires: 79,
+    });
+    economy::reconcile_resource_changes(r, w);
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), 0);
+    let imported = economy::city_output_whole(r, w.state(), city);
+    assert_eq!(&planted[3..], &imported[3..]);
 }

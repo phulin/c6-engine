@@ -839,6 +839,7 @@ pub fn apply_builder_action(
         }
         BuilderAction::RemoveImprovement => {
             world.set_improvement(plan.plot, c6_core::ImprovementKind::NONE);
+            super::site_supply_changed(rules, world, plan.plot);
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }
         BuilderAction::PlantForest => world.plant_forest(plan.plot),

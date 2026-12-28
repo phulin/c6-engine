@@ -364,6 +364,7 @@ pub fn apply_build_improvement(
     world.set_improvement_by(plot, kind, owner);
     // SetImprovementType dispatches before the unit's culture bomb,
     // fortification or charge consumption.
+    crate::economy::site_supply_changed(rules, world, plot);
     crate::progression::constructed_improvement(rules, world, plot);
     if rules.improvement(kind).tunnel
         && let Some(actor) = owner
