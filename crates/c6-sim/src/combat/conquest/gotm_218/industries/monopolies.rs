@@ -104,6 +104,7 @@ fn gotm_218_final_monopolies() {
         w.set_improvement(plot, kind);
     }
     assert_eq!(rates(&r, w.state(), owner), (80, 231));
+    super::corporations::follow_on(&r, ids, w.state().clone());
     crate::progression::culture::gotm_218::submission(&r, w.state().clone(), &d);
     let budget = |s: &GameState| {
         let mut cities = 0;

@@ -14,6 +14,7 @@ pub(crate) struct Bonus {
 pub(super) struct Holdings {
     pub controlled: [u32; 64],
     industries: BitMask64,
+    corporations: BitMask64,
 }
 
 fn deposits(s: &GameState, p: &Player) -> impl Iterator<Item = PlotId> {
@@ -32,6 +33,7 @@ pub(super) fn holdings(
     let mut h = Holdings {
         controlled: [0; 64],
         industries: BitMask64::EMPTY,
+        corporations: BitMask64::EMPTY,
     };
     let b = s.board();
     for site in deposits(s, p) {
@@ -43,6 +45,8 @@ pub(super) fn holdings(
         // extracted copy but leaves the multiplier on remaining deposits.
         if b.improvement(site) == Some(mode.kind) {
             h.industries.insert(k.index());
+        } else if b.improvement(site) == Some(mode.corporation) {
+            h.corporations.insert(k.index());
         }
         if s.sees_resource(p, r.resource(k)) && extracted(r, s, site, k) {
             h.controlled[k.index()] += 1;
@@ -133,7 +137,12 @@ pub(crate) fn bonus(r: &CompiledRules, s: &GameState, p: &Player) -> Bonus {
             75.. => 10,
             _ => 5,
         };
-        tourism.push((i, n as i32 * if h.industries.contains(i) { 3 } else { 1 }));
+        tourism.push((
+            i,
+            n as i32
+                * (1 + 2 * i32::from(h.industries.contains(i))
+                    + 2 * i32::from(h.corporations.contains(i))),
+        ));
     }
     if result.gold == 0 {
         return result;
@@ -163,4 +172,63 @@ fn outgoing(s: &GameState, actor: PlayerId, other: PlayerId) -> bool {
                 .get(route.destination)
                 .is_some_and(|c| c.owner == other)
     })
+}
+
+fn corporation(
+    s: &GameState,
+    mode: &c6_rules::IndustryRules,
+    k: c6_core::ResourceKind,
+    except: Option<PlotId>,
+) -> Option<(PlayerId, PlotId)> {
+    let b = s.board();
+    s.players().iter().find_map(|(id, p)| {
+        deposits(s, p)
+            .find(|&site| {
+                Some(site) != except
+                    && b.improvement(site) == Some(mode.corporation)
+                    && b.resource(site) == Some(k)
+            })
+            .map(|site| (id, site))
+    })
+}
+
+pub(super) fn corporation_site(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+    mode: &c6_rules::IndustryRules,
+    k: c6_core::ResourceKind,
+) -> Result<(), &'static str> {
+    let held = holdings(r, s, p, mode).controlled[k.index()];
+    // CanHaveCorporation reduces the minimum on scarce maps.
+    if held < totals(s)[k.index()].min(3) {
+        return Err("insufficient controlled luxury deposits");
+    }
+    if let Some((owner, _)) = corporation(s, mode, k, None)
+        && let Some(rival) = s.players().get(owner)
+        && held <= holdings(r, s, rival, mode).controlled[k.index()]
+    {
+        return Err("must control more copies than the existing Corporation");
+    }
+    Ok(())
+}
+
+pub(in crate::economy) fn takeover(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    mode: &c6_rules::IndustryRules,
+    plot: PlotId,
+) {
+    let s = w.state();
+    let Some(k) = s.board().resource(plot) else {
+        return;
+    };
+    if let Some((_, site)) = corporation(s, mode, k, Some(plot)) {
+        let city = s.board().city_owner(site);
+        w.set_improvement(site, c6_core::ImprovementKind::NONE);
+        crate::economy::site_supply_changed(r, w, site);
+        if let Some(id) = city {
+            crate::economy::reassign_citizens(r, w, id);
+        }
+    }
 }

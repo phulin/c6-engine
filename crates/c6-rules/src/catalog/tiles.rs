@@ -620,8 +620,23 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             false,
             0,
         );
+        let corporation = add_imp(
+            "corporation",
+            "Corporation",
+            Some(tech("economics")),
+            Yields::whole(4, 10, 3, 0, 0, 0),
+            0,
+            0,
+            PlunderKind::Gold,
+            false,
+            false,
+            0,
+        );
+        r.improvements[corporation.index()].requires_resource = true;
         r.improvements[kind.index()].requires_resource = true;
         r.industry = Some(IndustryRules {
+            corporation,
+            products: Vec::new(),
             kind,
             effects: Vec::new(),
         });

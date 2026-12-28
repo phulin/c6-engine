@@ -41,11 +41,15 @@ pub struct Work {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkIdentity {
     Authored(c6_rules::works::WorkId),
+    Product(c6_rules::works::Product, u8),
     Relic(u8),
     Artifact { site: c6_core::PlotId, turn: u32 },
 }
 impl Work {
     pub fn identity(&self) -> Option<WorkIdentity> {
+        if let WorkKind::Product(k, i) = self.kind {
+            return Some(WorkIdentity::Product(k, i));
+        }
         if let Some(a) = self.authorship {
             return Some(WorkIdentity::Authored(a.id));
         }

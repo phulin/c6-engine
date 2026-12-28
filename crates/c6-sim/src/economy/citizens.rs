@@ -118,7 +118,7 @@ pub fn swap(
         || b.has_structure(plot)
         || r.industry
             .as_ref()
-            .is_some_and(|i| b.improvement(plot) == Some(i.kind))
+            .is_some_and(|i| b.improvement(plot).is_some_and(|k| i.enterprise(k)))
         || b.geometry().distance(target.plot, plot) > super::CITY_WORK_RADIUS
     {
         return None;

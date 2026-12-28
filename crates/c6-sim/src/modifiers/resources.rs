@@ -79,6 +79,7 @@ pub(super) fn industry(
     state: &GameState,
     ctx: &super::EvalContext,
     required: Option<c6_rules::IndustryEffect>,
+    corporation: bool,
 ) -> bool {
     let Some(mode) = &rules.industry else {
         return false;
@@ -89,7 +90,12 @@ pub(super) fn industry(
     let b = state.board();
     city.owner == ctx.player
         && city.territory.iter().any(|&plot| {
-            b.improvement(plot) == Some(mode.kind)
+            b.improvement(plot)
+                == Some(if corporation {
+                    mode.corporation
+                } else {
+                    mode.kind
+                })
                 && !b.is_improvement_pillaged(plot)
                 && b.resource(plot)
                     .and_then(|k| mode.effects[k.index()])

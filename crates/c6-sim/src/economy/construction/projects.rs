@@ -86,6 +86,9 @@ pub(super) fn finish(
     // completion effects, including on repeated advances and free grants.
     world.player_mut(owner).unwrap().record_project(kind);
     let pdef = rules.project(kind);
+    if let Some((_, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind)) {
+        super::products::finish(rules, world, city_id, product);
+    }
     // PostCreateProject completes the internal rocket before signaling
     // the launch. Its removal leaves no venue, score or building gossip.
     // Direct project grants without a construction site have no rocket.

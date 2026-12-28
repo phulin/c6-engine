@@ -98,6 +98,7 @@ impl IndividualId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Collection {
     Open,
+    Products,
     Dedicated(WorkKind),
     Cathedral,
     Bibliotheque,
@@ -107,7 +108,8 @@ pub enum Collection {
 impl Collection {
     pub fn accepts(self, index: u8, kind: WorkKind, art: Option<Artwork>) -> bool {
         match self {
-            Self::Open => kind != WorkKind::Artifact,
+            Self::Open => !matches!(kind, WorkKind::Artifact | WorkKind::Product(..)),
+            Self::Products => matches!(kind, WorkKind::Product(..)),
             Self::Dedicated(k) => kind == k,
             Self::Cathedral => kind == WorkKind::Art && art == Some(Artwork::Religious),
             Self::Stage => {
@@ -152,4 +154,45 @@ fn catalogue_has_the_stock_number_of_works_per_creator() {
         }
     }
     assert_eq!(counts, [59, 38, 69]);
+}
+
+/// The five definitions of each Product share a yield and a modifier.
+/// Order follows Projects in the base, expansion and optional Honey rows.
+macro_rules! products {
+    ($($variant:ident => $key:literal),+) => {
+        #[derive(Hash, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+        pub enum Product { $($variant),+ }
+
+        impl Product {
+            pub const ALL: [Self; 28] = [$(Self::$variant),+];
+
+            pub fn key(self) -> &'static str {
+                match self { $(Self::$variant => $key),+ }
+            }
+        }
+    }
+}
+products!(
+    Citrus => "citrus", Cocoa => "cocoa", Coffee => "coffee", Cotton => "cotton",
+    Dyes => "dyes", Incense => "incense", Silk => "silk", Spices => "spices",
+    Sugar => "sugar", Tea => "tea", Tobacco => "tobacco", Wine => "wine",
+    Diamonds => "diamonds", Jade => "jade", Mercury => "mercury", Salt => "salt",
+    Silver => "silver", Gypsum => "gypsum", Marble => "marble", Furs => "furs",
+    Ivory => "ivory", Truffles => "truffles", Pearls => "pearls", Whales => "whales",
+    Amber => "amber", Olives => "olives", Turtles => "turtles", Honey => "honey"
+);
+impl Product {
+    pub(crate) fn output(self) -> c6_core::Yields {
+        use Product::*;
+        use c6_core::Yields as Y;
+        match self {
+            Citrus | Furs | Honey | Salt | Spices | Sugar | Wine => Y::whole(3, 0, 0, 0, 0, 0),
+            Gypsum | Ivory | Olives | Whales => Y::whole(0, 2, 0, 0, 0, 0),
+            Cocoa | Cotton | Diamonds | Silver | Truffles => Y::whole(0, 0, 6, 0, 0, 0),
+            Mercury | Tea => Y::whole(0, 0, 0, 3, 0, 0),
+            Turtles => Y::whole(0, 0, 0, 5, 0, 0),
+            Amber | Coffee | Jade | Marble | Silk => Y::whole(0, 0, 0, 0, 3, 0),
+            Dyes | Incense | Pearls | Tobacco => Y::whole(0, 0, 0, 0, 0, 4),
+        }
+    }
 }

@@ -873,8 +873,22 @@ pub enum IndustryEffect {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IndustryRules {
+    pub corporation: ImprovementKind,
+    pub products: Vec<(ProjectKind, ResourceKind, crate::works::Product)>,
     pub kind: ImprovementKind,
     pub effects: Vec<Option<IndustryEffect>>,
+}
+
+impl IndustryRules {
+    pub fn enterprise(&self, k: ImprovementKind) -> bool {
+        k == self.kind || k == self.corporation
+    }
+    pub fn product(&self, project: ProjectKind) -> Option<(ResourceKind, crate::works::Product)> {
+        self.products
+            .iter()
+            .find(|(p, _, _)| *p == project)
+            .map(|&(_, k, p)| (k, p))
+    }
 }
 
 mod ruleset;
@@ -918,6 +932,7 @@ pub enum WorkKind {
     Music,
     Relic,
     Artifact,
+    Product(crate::works::Product, u8),
 }
 
 impl WorkKind {
@@ -927,6 +942,7 @@ impl WorkKind {
             Self::Art => (Yields::whole(0, 0, 0, 0, 3, 0), 2),
             Self::Music => (Yields::whole(0, 0, 0, 0, 4, 0), 4),
             Self::Relic => (Yields::whole(0, 0, 0, 0, 0, 4), 8),
+            Self::Product(product, _) => (product.output(), 1),
             Self::Artifact => (Yields::whole(0, 0, 0, 0, 3, 0), 3),
         }
     }

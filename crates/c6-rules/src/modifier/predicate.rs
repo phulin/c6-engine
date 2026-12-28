@@ -14,6 +14,8 @@ pub enum Predicate {
     OnOrAdjacentToCoast,
     Always,
     CityIndustry(Option<crate::IndustryEffect>),
+    CityCorporation(crate::IndustryEffect),
+    CityProduct(crate::works::Product),
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,
     MilitaryAllianceProduction,

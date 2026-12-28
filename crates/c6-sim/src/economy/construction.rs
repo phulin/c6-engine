@@ -1,6 +1,7 @@
 //! Production eligibility, pricing, completion and builder improvements.
 
 mod improvements;
+mod products;
 mod projects;
 use super::{production::CityTurn, queue, stockpile};
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
@@ -169,7 +170,10 @@ pub(super) fn check_item(
                 }
                 projects::eligible(city, plant)?;
             }
-            if !projects::district_available(rules, state, city, player, def.district) {
+            if let Some((k, product)) = rules.industry.as_ref().and_then(|mode| mode.product(kind))
+            {
+                products::eligible(rules, state, city, k, product)?;
+            } else if !projects::district_available(rules, state, city, player, def.district) {
                 return Err("missing required district for project");
             }
             let moves_capital = leader.and_then(|l| l.move_capital_project) == Some(kind);

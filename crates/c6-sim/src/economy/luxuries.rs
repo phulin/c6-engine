@@ -1,6 +1,7 @@
 //! XP2 distinguishes domestic copies available for export from imports
 //! consumed at home. A treaty keeps delivering if its supplier is pillaged.
 pub(crate) mod monopolies;
+pub(super) use monopolies::takeover;
 mod ranking;
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass};
@@ -147,7 +148,7 @@ fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) ->
                 && (kind == r.resource(k).improvement_on(b.terrain(plot))
                     || r.industry
                         .as_ref()
-                        .is_some_and(|i| i.kind == kind && i.effects[k.index()].is_some()))
+                        .is_some_and(|i| i.enterprise(kind) && i.effects[k.index()].is_some()))
         })
 }
 
@@ -160,6 +161,7 @@ pub(super) fn industry_site(
     plot: PlotId,
     resource: Option<ResourceKind>,
     industry: &c6_rules::IndustryRules,
+    upgrade: bool,
 ) -> Result<PlotId, &'static str> {
     let b = s.board();
     let k = resource
@@ -177,9 +179,15 @@ pub(super) fn industry_site(
     {
         return Err("requires an owned luxury site");
     }
+    if upgrade {
+        if b.improvement(plot) != Some(industry.kind) || b.is_improvement_pillaged(plot) {
+            return Err("requires an intact Industry");
+        }
+        return monopolies::corporation_site(r, s, player, industry, k).map(|_| plot);
+    }
     for c in player.cities.iter().filter_map(|&id| s.cities().get(id)) {
         if c.territory.iter().any(|&site| {
-            b.improvement(site) == Some(industry.kind)
+            b.improvement(site).is_some_and(|i| industry.enterprise(i))
                 && (c.id == city.id || b.resource(site) == Some(k))
         }) {
             return Err("industry already established in city or on luxury");

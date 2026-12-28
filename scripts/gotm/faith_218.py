@@ -624,11 +624,48 @@ def prophet_sources(save, core, pair, local):
     return sum(totals)
 
 
+def corporations(save, core, pair):
+    check = save.require
+    types = {"IMPROVEMENT_INDUSTRY", "IMPROVEMENT_CORPORATION"}
+    check(not any(p.get("im") in types for p in pair["start"]["plots"]), "opening enterprises")
+    final = [(i, p["saved_owner"], p["im"], p["p"])
+             for i, p in enumerate(pair["end"]["plots"]) if p.get("im") in types]
+    check(final == [(i, seat, "IMPROVEMENT_INDUSTRY", i == 1024) for i, seat in
+                    [(567, 7), (788, 0), (892, 0), (1024, 4), (1153, 7),
+                     (1972, 0), (3234, 0), (3908, 0)]], "final enterprises")
+
+    # Only Stock Exchanges and Seaports have Product slots. Check every
+    # Buildings v10 location vector, including those outside major cities.
+    marker = struct.pack("<iII", 10, 138, save.type_id("BUILDING_MONUMENT"))
+    bases = {hit.start() + 8 for hit in re.finditer(re.escape(marker), core)
+             if struct.unpack_from("<I", core, hit.start() + 8 + 138 * 6)[0] == 138}
+    check(len(bases) == 51, "building inventories")
+    for base in bases:
+        locations = dict(struct.iter_unpack("<Ih", core[base:base + 138 * 6]))
+        check(len(locations) == 138, "building location hashes")
+        for key in ("BUILDING_STOCK_EXCHANGE", "BUILDING_SEAPORT"):
+            check(locations[save.type_id(key)] == -1, f"unexpected Product venue {base}")
+    majors = set()
+    for c in pair["city_entities"]:
+        if "147" not in c.get("Population", {}):
+            continue
+        plot = c["plot"]
+        header = struct.pack("<IIII", 51, c["id"], plot % 84, plot // 84)
+        check(core.count(header) == 1, f"major city header {plot}")
+        start = core.index(header)
+        base = core.index(marker, start, start + 22000) + 8
+        check(base in bases and base not in majors, f"major city inventory {plot}")
+        majors.add(base)
+    check(len(majors) == 44, "final major city count")
+    print("Eight Industries, no Corporation or Product venue in 51 inventories")
+
+
 def audit(save, core, pair):
     check = save.require
     check(pair["seat"]["leader"] == "LEADER_GITARJA", "wrong seat")
     check(pair["seat"]["difficulty"] == "DIFFICULTY_DEITY", "wrong difficulty")
     check(pair["seat"]["size"] == "MAPSIZE_STANDARD", "wrong map size")
+    corporations(save, core, pair)
     # The local culture component stores policy hashes paired with slot kinds.
     cards = "RAID NAVAL_INFRASTRUCTURE SKYSCRAPERS WISSELBANKEN RAJ GOV_CLASSICAL_REPUBLIC"
     policies = {save.type_id("POLICY_" + key): key for key in cards.split()}

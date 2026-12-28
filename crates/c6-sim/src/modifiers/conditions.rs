@@ -21,7 +21,19 @@ pub fn predicate_matches(
             .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
-        Predicate::CityIndustry(effect) => resources::industry(rules, state, ctx, *effect),
+        Predicate::CityIndustry(effect) => resources::industry(rules, state, ctx, *effect, false),
+        Predicate::CityCorporation(effect) => {
+            resources::industry(rules, state, ctx, Some(*effect), true)
+        }
+        Predicate::CityProduct(product) => ctx
+            .city
+            .and_then(|id| state.cities().get(id))
+            .is_some_and(|c| {
+                c.owner == ctx.player
+                    && c.works.iter().any(
+                        |w| matches!(w.kind, c6_rules::WorkKind::Product(k, _) if k == *product),
+                    )
+            }),
         Predicate::MajorHandicap { human, min, max } => {
             state.players().get(ctx.player).is_some_and(|p| {
                 p.kind == PlayerKind::Major

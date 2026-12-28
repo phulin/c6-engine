@@ -28,8 +28,18 @@ pub fn can_build_improvement(
     } else {
         udef.flags.can_improve
     };
-    if !capable || idef.adjacent_build || unit.charges == 0 || unit.movement.is_zero() {
+    if !capable || idef.adjacent_build || unit.build_charges(rules) == 0 || unit.movement.is_zero()
+    {
         return Err("unit cannot build improvement");
+    }
+    if udef.great_person
+        && state
+            .great_people()
+            .individual(builder_id)
+            .and_then(|i| i.definition())
+            .is_some_and(|d| unit.charges < d.action_charges)
+    {
+        return Err("great person already activated");
     }
     if !workable_origin(state, unit.plot) {
         return Err("fallout prevents construction");
@@ -232,9 +242,18 @@ pub fn projected_improvement_site(
     if !valid_territory {
         return Err("improvement cannot be built in this territory");
     }
-    if let Some(industry) = rules.industry.as_ref().filter(|i| i.kind == kind) {
+    if let Some(industry) = rules.industry.as_ref().filter(|i| i.enterprise(kind)) {
+        if kind == industry.corporation && clearing == Some(RemoveImprovement) {
+            return Err("requires an existing Industry");
+        }
         return crate::economy::luxuries::industry_site(
-            rules, state, player, plot, resource, industry,
+            rules,
+            state,
+            player,
+            plot,
+            resource,
+            industry,
+            kind == industry.corporation,
         );
     }
     // OnePerCity counts all plots belonging to the builder's city, including
@@ -380,6 +399,9 @@ pub fn apply_build_improvement(
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
     world.set_improvement_by(plot, kind, owner);
+    if let Some(mode) = rules.industry.as_ref().filter(|i| i.corporation == kind) {
+        crate::economy::luxuries::takeover(rules, world, mode, plot);
+    }
     // SetImprovementType dispatches before the unit's culture bomb,
     // fortification or charge consumption.
     crate::economy::site_supply_changed(rules, world, plot);
@@ -412,7 +434,17 @@ pub fn apply_build_improvement(
         }
         reassign_citizens(rules, world, city);
     }
-    finish_tile_work(rules, world, builder_id);
+    if world
+        .state()
+        .units()
+        .get(builder_id)
+        .is_some_and(|u| rules.unit(u.kind).great_person)
+    {
+        // The build charge retires even an individual with several activations.
+        world.delay_unit_death(builder_id);
+    } else {
+        finish_tile_work(rules, world, builder_id);
+    }
 }
 
 pub(in crate::economy) fn finish_tile_work(

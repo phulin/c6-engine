@@ -308,6 +308,7 @@ fn object_type(work: &Work) -> Option<c6_state::congress::WorkObject> {
     Some(match work.kind {
         WorkKind::Writing => O::Writing,
         WorkKind::Music => O::Music,
+        WorkKind::Product(..) => return None,
         WorkKind::Artifact => O::Artifact,
         WorkKind::Relic => O::Relic,
         WorkKind::Art => match work.authorship?.id.object()? {

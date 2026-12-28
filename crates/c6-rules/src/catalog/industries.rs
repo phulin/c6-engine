@@ -14,7 +14,9 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     };
     // Monopolies gives the Great Merchant a single build charge in
     // addition to the individual’s Great Person activations.
-    let merchant = &mut r.units[merchant.expect("Great Merchant").index()];
+    let merchant = merchant.expect("Great Merchant");
+    r.improvements[industry.corporation.index()].exclusive_builder = Some(merchant);
+    let merchant = &mut r.units[merchant.index()];
     merchant.build_charges = true;
     merchant.charges = 1;
     r.improvements[industry.kind.index()].exclusive_builder = Some(ids.builder);
@@ -49,87 +51,128 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
         CityIndustry(None),
         GreatPersonPoints(GreatPersonClass::Merchant, 1),
     );
-    let has = |effect| CityIndustry(Some(effect));
-    add(Channel::GrowthPercent, has(Growth), AddPercent(20));
-    add(Channel::Housing, has(Growth), Add(3));
-    add(
-        Channel::UnitProductionPercent,
-        All(vec![
-            has(Military),
-            MilitaryUnit,
-            UnitEraAtMost(Era::Information),
-        ]),
-        AddPercent(30),
-    );
-    add(
-        Channel::UnitProductionPercent,
-        All(vec![
-            has(Civilian),
-            Any(vec![
-                UnitType(ids.builder),
-                UnitType(ids.settler),
-                UnitType(ids.trader),
-            ]),
-        ]),
-        AddPercent(30),
-    );
-    use DistrictRole::*;
-    let districts = [
-        Center,
-        Campus,
-        HolySite,
-        CommercialHub,
-        Harbor,
-        IndustrialZone,
-        TheaterSquare,
-        Encampment,
-        Aerodrome,
-        Dam,
-        Government,
-        Spaceport,
-        Neighborhood,
-        DiplomaticQuarter,
-        Preserve,
-        General,
-    ];
-    add(
-        Channel::BuildingProductionPercent,
-        All(vec![
-            has(Buildings),
-            Any(districts.into_iter().map(ProducingBuildingIn).collect()),
-        ]),
-        AddPercent(30),
-    );
-    for (effect, percent) in [
-        (
-            Gold,
-            Yields {
-                gold: 25,
-                ..Default::default()
-            },
-        ),
-        (
-            Science,
-            Yields {
-                science: 15,
-                ..Default::default()
-            },
-        ),
-        (
-            Faith,
-            Yields {
-                faith: 25,
-                ..Default::default()
-            },
-        ),
-        (
-            Culture,
-            Yields {
-                culture: 20,
-                ..Default::default()
-            },
-        ),
+
+    use crate::works::{Collection, Product};
+    for building in &mut r.buildings {
+        if matches!(building.key.as_str(), "stock_exchange" | "seaport") {
+            building.collection = Collection::Products;
+            building.work_slots = 3;
+        }
+    }
+    for product in Product::ALL {
+        let Some(res) = r.resources.iter().find(|res| res.key == product.key()) else {
+            continue;
+        };
+        if industry.effects[res.kind.index()].is_none() {
+            continue;
+        }
+        let kind = ProjectKind::new(r.projects.len() as u16);
+        industry.products.push((kind, res.kind, product));
+        r.projects.push(ProjectDef {
+            collection_index: 38 + product as u16,
+            prerequisite: None,
+            aid_score: 0,
+            competition: None,
+            repair_outer_defenses: false,
+            plant: None,
+            prereq_civic: None,
+            recapture: None,
+            kind,
+            key: format!("create_corporation_product_{}", res.key),
+            name: format!("Create {} Product", res.name),
+            district: ids.city_center,
+            cost: 500,
+            progress_target_percent: None,
+            activity: None,
+            once_per_player: false,
+            citizen_pressure_q8: 0,
+            completion_loyalty: 0,
+            space: None,
+            weapon: None,
+            prereq_tech: None,
+        });
+    }
+    // Each Product modifier has SubjectStackLimit=1 per luxury. Other
+    // luxuries with the same effect have distinct modifier definitions.
+    for effect in [
+        Growth, Military, Civilian, Buildings, Gold, Science, Faith, Culture,
     ] {
-        add(Channel::LocalYieldPercent, has(effect), AddYields(percent));
+        let sources = [
+            (CityIndustry(Some(effect)), 1, false),
+            (Predicate::CityCorporation(effect), 2, false),
+        ]
+        .into_iter()
+        .chain(
+            industry
+                .products
+                .iter()
+                .filter(|(_, k, _)| industry.effects[k.index()] == Some(effect))
+                .map(|&(_, _, p)| (Predicate::CityProduct(p), 1, p == Product::Coffee)),
+        );
+        for (has, m, coffee) in sources {
+            match effect {
+                Growth => {
+                    add(Channel::GrowthPercent, has.clone(), AddPercent(20 * m));
+                    add(Channel::Housing, has, Add(3 * m));
+                }
+                Military => add(
+                    Channel::UnitProductionPercent,
+                    All(vec![has, MilitaryUnit, UnitEraAtMost(Era::Information)]),
+                    AddPercent(30 * m),
+                ),
+                Civilian => add(
+                    Channel::UnitProductionPercent,
+                    All(vec![
+                        has,
+                        Any(vec![
+                            UnitType(ids.builder),
+                            UnitType(ids.settler),
+                            UnitType(ids.trader),
+                        ]),
+                    ]),
+                    AddPercent(30 * m),
+                ),
+                Buildings => {
+                    use DistrictRole::*;
+                    let districts = [
+                        Center,
+                        Campus,
+                        HolySite,
+                        CommercialHub,
+                        Harbor,
+                        IndustrialZone,
+                        TheaterSquare,
+                        Encampment,
+                        Aerodrome,
+                        Dam,
+                        Government,
+                        Spaceport,
+                        Neighborhood,
+                        DiplomaticQuarter,
+                        Preserve,
+                        General,
+                    ];
+                    add(
+                        Channel::BuildingProductionPercent,
+                        All(vec![
+                            has,
+                            Any(districts.into_iter().map(ProducingBuildingIn).collect()),
+                        ]),
+                        AddPercent(30 * m),
+                    );
+                }
+                Gold | Science | Faith | Culture => {
+                    let mut y = Yields::ZERO;
+                    match effect {
+                        Gold => y.gold = 25 * m,
+                        Science => y.science = 15 * m,
+                        Faith => y.faith = 25 * m,
+                        Culture => y.culture = if coffee { 30 } else { 20 * m },
+                        _ => unreachable!(),
+                    }
+                    add(Channel::LocalYieldPercent, has, AddYields(y));
+                }
+            }
+        }
     }
 }

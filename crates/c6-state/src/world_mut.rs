@@ -350,6 +350,9 @@ impl<'a> WorldMut<'a> {
         };
         edit(&mut c.works);
         for work in &c.works {
+            if let c6_rules::WorkKind::Product(k, i) = work.kind {
+                self.state.created_products[k as usize] |= 1 << i;
+            }
             if let Some(relic) = work.relic {
                 self.state.created_relics.insert(relic as usize);
             }

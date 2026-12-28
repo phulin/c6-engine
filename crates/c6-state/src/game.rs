@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 305;
+pub const SNAPSHOT_VERSION: u32 = 306;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -123,6 +123,7 @@ pub enum MomentKey {
     RailroadConnection,
     Industry,
     LuxuryMonopoly,
+    Corporation,
 }
 
 /// AI_EVENT_UNIT_CAPTURED carries these identities even if one
@@ -190,6 +191,7 @@ pub struct GameState {
     pub(crate) era_transition_turn: Option<u32>,
     /// The 24 ordinary relics can each be created only once, even if lost.
     #[serde(default)]
+    pub(crate) created_products: [u8; c6_rules::works::Product::ALL.len()],
     pub(crate) created_relics: BitMask64,
     pub(crate) archaeology: crate::archaeology::Archaeology,
     pub(crate) exploration: Vec<ExplorationRegions>,
@@ -331,6 +333,7 @@ impl GameState {
             exploration: Vec::new(),
             free_city_research: FreeCityResearch::default(),
             history: Vec::new(),
+            created_products: [0; c6_rules::works::Product::ALL.len()],
             created_relics: BitMask64::EMPTY,
             active_player: PlayerId::new(0),
             revived_this_turn: BitMask64::EMPTY,
@@ -435,6 +438,10 @@ impl GameState {
     }
 
     #[inline]
+    pub fn available_products(&self, k: c6_rules::works::Product) -> u8 {
+        0b11111 & !self.created_products[k as usize]
+    }
+
     pub fn available_relics(&self) -> BitMask64 {
         BitMask64(((1 << 24) - 1) & !self.created_relics.0)
     }

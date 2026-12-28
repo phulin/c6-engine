@@ -402,4 +402,5 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
     }
 }
 
+mod corporations;
 mod monopolies;

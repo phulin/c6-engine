@@ -186,6 +186,8 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId)
     }
     let key = if r.industry.as_ref().is_some_and(|i| i.kind == kind) {
         Key::Industry
+    } else if r.industry.as_ref().is_some_and(|i| i.corporation == kind) {
+        Key::Corporation
     } else if d.seaside_resort {
         Key::SeasideResort
     } else if d.tunnel {
