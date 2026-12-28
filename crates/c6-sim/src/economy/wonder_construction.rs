@@ -221,57 +221,64 @@ pub(super) fn finish(
     // A private projection cannot settle rival queues. In particular, the
     // current seat may differ from the observer and receive instant salvage.
     let owner = w.state().cities().get(city).unwrap().owner;
+    // RemoveWonderFromCities walks living players and their local city
+    // lists. Immediate salvage can complete the next order, so read each
+    // site and investment only when the traversal reaches that city.
     let rivals: Vec<_> = w
         .state()
-        .cities()
+        .players()
         .iter()
-        .filter(|(id, c)| {
-            *id != city && (matches!(turn, super::production::CityTurn::Live) || c.owner == owner)
+        .filter(|(id, p)| {
+            p.alive && (matches!(turn, super::production::CityTurn::Live) || *id == owner)
         })
-        .filter_map(|(id, c)| {
-            let plot = w
-                .state()
-                .board()
-                .wonder_sites()
-                .iter()
-                .find(|s| s.city == id && s.kind == kind)
-                .map(|s| s.plot);
-            let progress = c
-                .queue
-                .iter()
-                .chain(&c.suspended)
-                .filter(|o| same(o.item))
-                .map(|o| o.progress)
-                .max();
-            (plot.is_some() || progress.is_some()).then_some((
-                id,
-                plot,
-                progress.unwrap_or(0),
-                c.active_order().is_some_and(|o| same(o.item)),
-            ))
-        })
+        .flat_map(|(id, p)| p.cities_in_slot_order().map(move |c| (id, c)))
+        .filter(|&(_, c)| c != city)
         .collect();
-    for (id, site, progress, changed) in rivals {
+    for (player, id) in rivals {
+        let Some(c) = w.state().cities().get(id) else {
+            continue;
+        };
+        let site = w
+            .state()
+            .board()
+            .wonder_sites()
+            .iter()
+            .find(|s| s.city == id && s.kind == kind)
+            .map(|s| s.plot);
+        let progress = c
+            .queue
+            .iter()
+            .chain(&c.suspended)
+            .filter(|o| same(o.item))
+            .map(|o| o.progress)
+            .max();
+        if site.is_none() && progress.is_none() {
+            continue;
+        }
         let mut salvage = 0;
         if let Some(plot) = site {
-            // BuildQueue reads the whole progress before multiplying by 50%.
-            salvage = progress / 100 * 50;
+            // XP2 tests GetProgress (whole production) before recording
+            // the plot. The list survives reuse and records duplicates.
+            let whole = progress.unwrap_or(0) / 100;
+            if whole > 0 {
+                w.player_mut(player)
+                    .unwrap()
+                    .wonders_lost_plots_mut()
+                    .push(plot);
+                salvage = whole * 50;
+            }
             // SetWonderType destroys the internal district without a worker
             // pass. A new site may redistribute citizens on activation,
             // otherwise the losing city keeps its jobs through growth.
             resolve_site(rules, w, plot);
         }
-        w.edit_city(id, |c| {
-            c.queue.retain(|order| !same(order.item));
-            c.suspended.retain(|order| !same(order.item));
-        });
-        if changed {
+        if queue::retain_orders(w, id, |order| !same(order.item)) {
             queue::activate_front(rules, w, id);
         }
         // AddSalvageProgress invests immediately for the active owner,
         // after RemoveBuilding has selected the next valid order.
         if salvage > 0 {
-            if w.state().cities().get(id).unwrap().owner == w.state().active_player() {
+            if player == w.state().active_player() {
                 super::credit_production(rules, w, runtime, id, salvage);
             } else {
                 w.edit_city(id, |c| {

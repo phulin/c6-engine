@@ -83,7 +83,7 @@ fn gotm_222_opening() {
     let mut city_matches = 0;
     let mut rate_matches = 0;
     let mut differences = Vec::new();
-    for turn in 1..=65 {
+    for turn in 1..=70 {
         w.set_turn(turn);
         let index = (turn - 1) as usize;
         let row = &pair["turns"][index];
@@ -97,13 +97,11 @@ fn gotm_222_opening() {
                 "T{turn} {id:?}"
             );
             let output = economy::city_output_whole(r, w.state(), id);
-            // Keep the simulated food bar throughout. Bound the two early
-            // growth samples separately so they never count as matches.
+            // Carry the simulated food bar across both settlers. Check
+            // whole yields independently even at a population mismatch.
+            let early = id == cities[0] && matches!(turn, 55 | 56 | 67);
             if record["Population"][&t] != c.population {
-                assert!(
-                    id == cities[0] && (55..=56).contains(&turn),
-                    "T{turn} {id:?}"
-                );
+                assert!(early, "T{turn} {id:?}");
                 differences.push((turn, "Population"));
             } else {
                 city_matches += 1;
@@ -130,10 +128,13 @@ fn gotm_222_opening() {
             {
                 if record[key][&t] != n {
                     assert!(
-                        id == cities[0]
-                            && (55..=56).contains(&turn)
+                        early
                             && record["Population"][&t] != c.population
-                            && matches!(key, "Food" | "Production" | "Gold"),
+                            && if turn == 67 {
+                                key != "Faith" && key != "Gold"
+                            } else {
+                                matches!(key, "Food" | "Production" | "Gold")
+                            },
                         "T{turn} {id:?} {key} {output:?}"
                     );
                     differences.push((turn, key));
@@ -151,7 +152,7 @@ fn gotm_222_opening() {
             assert_eq!(sample[0], turn);
             if sample[1].as_f64().unwrap() * 256. != rate as f64 {
                 assert!(
-                    (55..=56).contains(&turn) && key != "FAITHPERTURN",
+                    matches!(turn, 55 | 56 | 67) && key != "FAITHPERTURN",
                     "T{turn} {key}"
                 );
                 differences.push((turn, key));
@@ -167,8 +168,19 @@ fn gotm_222_opening() {
             );
             gold += income.gold as f64 / 256.;
         }
-        if turn == 65 {
+        if turn == 70 {
             break;
+        }
+        economy::collect_strategic_resources(r, &mut w, actor);
+        if turn == 56 {
+            let id = cities[2];
+            assert_eq!(economy::city_output_whole(r, w.state(), id)[1], 4);
+            assert_eq!(
+                economy::growth_forecast(r, w.state(), id)
+                    .unwrap()
+                    .change_q8,
+                843
+            );
         }
         if turn > 37 {
             w.advance_governors(actor);
@@ -219,7 +231,7 @@ fn gotm_222_opening() {
                         _ => None,
                     }
                 } else {
-                    None
+                    (turn == 67).then_some(monument)
                 };
                 assert_eq!(completed, expected, "T{turn} {id:?}");
                 continue;
@@ -523,6 +535,79 @@ fn gotm_222_opening() {
                 assert!(c.queue.is_empty());
                 assert_eq!(c.production_salvage, 8250);
             }
+            65 => {
+                let mut p = w.player_mut(actor).unwrap();
+                p.set_governor_titles(1);
+                w.promote_governor(actor, c6_rules::GovernorPromotion::Researcher);
+                let kind = r
+                    .wonders
+                    .iter()
+                    .find(|d| d.key == "hanging_gardens")
+                    .unwrap()
+                    .kind;
+                order(
+                    &mut w,
+                    cities[0],
+                    ProductionItem::Wonder {
+                        kind,
+                        plot: PlotId::new(1653),
+                    },
+                );
+                for n in [1435, 1511] {
+                    economy::citizens::lock(r, &mut w, cities[1], PlotId::new(n), 0);
+                }
+                for n in [1438, 1436] {
+                    economy::citizens::lock(r, &mut w, cities[1], PlotId::new(n), 1);
+                }
+            }
+            68 => {
+                let rival = PlayerId::new(2);
+                w.set_active_player(rival);
+                let mut p = w.player_mut(rival).unwrap();
+                p.insert_tech(i.irrigation);
+                p.insert_tech(i.mining);
+                let site = PlotId::new(902);
+                let id = crate::lifecycle::apply_found_city(
+                    r,
+                    i,
+                    &mut w,
+                    rival,
+                    UnitId::NONE,
+                    PlotId::new(1051),
+                    String::new(),
+                );
+                crate::climate::coast::claim(r, &mut w, id, site);
+                let kind = r
+                    .wonders
+                    .iter()
+                    .find(|d| d.key == "hanging_gardens")
+                    .unwrap()
+                    .kind;
+                order(&mut w, id, ProductionItem::Wonder { kind, plot: site });
+                let rt = SimRuntime::rebuild(w.state());
+                economy::credit_production(r, &mut w, &rt, id, r.wonder(kind).cost * 100);
+                w.set_active_player(actor);
+                let c = w.state().cities().get(cities[0]).unwrap();
+                assert_eq!(c.production_salvage, 7200);
+                assert!(c.queue.is_empty());
+                assert_eq!(
+                    w.state().players().get(actor).unwrap().wonders_lost_plots,
+                    [PlotId::new(1653); 2]
+                );
+            }
+            69 => {
+                w.player_mut(actor).unwrap().insert_tech(i.currency);
+                let plot = PlotId::new(1653);
+                assert_eq!(pair["cities"][0]["districts"][1]["plot"], 1653);
+                order(
+                    &mut w,
+                    cities[0],
+                    ProductionItem::District {
+                        kind: i.commercial_hub,
+                        plot,
+                    },
+                );
+            }
             _ => {}
         }
     }
@@ -794,6 +879,26 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
         (owner, id)
     });
     let rt = SimRuntime::rebuild(w.state());
+    for (credit, loss) in [(0, false), (99, false), (100, true)] {
+        let mut branch = w.state().clone();
+        let mut deltas = DeltaLog::new();
+        let mut trial = branch.world_mut(&mut deltas);
+        trial.set_active_player(a);
+        economy::credit_production(r, &mut trial, &rt, capital, credit);
+        trial.set_active_player(b);
+        economy::credit_production(r, &mut trial, &rt, rival, 22000);
+        let p = trial.state().players().get(a).unwrap();
+        assert_eq!(p.wonders_lost_plots.len(), usize::from(loss));
+        assert_eq!(
+            trial
+                .state()
+                .cities()
+                .get(capital)
+                .unwrap()
+                .production_salvage,
+            if loss { 50 } else { 0 }
+        );
+    }
     w.set_active_player(a);
     economy::credit_production(r, &mut w, &rt, capital, 16199);
     assert_eq!(w.state().cities().get(capital).unwrap().worked_plots, [job]);
@@ -813,4 +918,64 @@ fn gotm_222_losing_wonder_keeps_workers_until_activation() {
     assert_eq!(c.production_salvage, 0);
     assert_eq!(c.worked_plots, [site]);
     assert_eq!(c.food_stored, 100);
+}
+
+#[test]
+fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(74, 46, true, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        74 * 46,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(actor).unwrap().set_leader(Some(Leader::Shaka));
+    let found = |w: &mut c6_state::WorldMut<'_>, n| {
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            w,
+            actor,
+            UnitId::NONE,
+            PlotId::new(n),
+            String::new(),
+        )
+    };
+    found(&mut w, 1578);
+    found(&mut w, 1510);
+    w.player_mut(actor).unwrap().free_luxuries_mut().extend([
+        (i.wine, 1),
+        (i.silk, 1),
+        (
+            r.resources.iter().find(|d| d.key == "marble").unwrap().kind,
+            1,
+        ),
+        (
+            r.resources.iter().find(|d| d.key == "coffee").unwrap().kind,
+            1,
+        ),
+    ]);
+    economy::reconcile_luxury_amenities(r, &mut w);
+    let city = found(&mut w, 1798);
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), -1);
+    let before = economy::growth_forecast(r, w.state(), city).unwrap();
+    economy::collect_strategic_resources(r, &mut w, actor);
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), 3);
+    let after = economy::growth_forecast(r, w.state(), city).unwrap();
+    assert_eq!(before.surplus_q8, after.surplus_q8);
+    assert!(before.change_q8 < after.change_q8);
 }

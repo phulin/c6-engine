@@ -177,7 +177,6 @@ impl Simulator {
             sight_changed = crate::espionage::return_spies(&self.rules, &mut world, actor, events);
             crate::climate::reset_consumption(&mut world, actor);
             let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);
-            economy::allocate_luxuries(&self.rules, &mut world, actor);
             progression::parks::settle(&mut world, actor);
             // Player::Units clears forfeited concealment during the fuel
             // pass, before governors and any individual city production.

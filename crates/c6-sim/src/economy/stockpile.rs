@@ -290,6 +290,7 @@ pub(crate) fn trim(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
     super::allocate_luxuries(rules, w, actor);
 }
 
+/// Activate resource collection, including the subsequent luxury allocation.
 /// Each connected deposit supplies its owner even when no citizen is assigned.
 pub fn collect_strategic_resources(
     rules: &CompiledRules,
@@ -306,6 +307,14 @@ pub(crate) fn collect(
     world: &mut WorldMut<'_>,
     actor: PlayerId,
 ) -> [i32; 64] {
+    let extracted = increment(rules, world, actor);
+    // XP2 Resources::DoTurnActivate allocates even on a turn with no
+    // strategic gains. New cities can still lack their share at tax time.
+    super::allocate_luxuries(rules, world, actor);
+    extracted
+}
+
+fn increment(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -> [i32; 64] {
     let state = world.state();
     let Some(player) = state.players().get(actor) else {
         return [0; 64];

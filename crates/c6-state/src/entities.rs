@@ -383,9 +383,9 @@ pub struct Player {
     /// Validate against the last survey, never a hidden city's live state.
     pub trading_post_reports: Vec<(CityId, PlotId)>,
     /// Build queue unit completions in dispatch order for this activation.
-    /// Unlike a purchase or a grant, each copy emits OnUnitCreatedInCity.
     pub training_reports: Vec<(CityId, UnitKind, UnitId)>,
-    /// Tracking counters for clean Eureka/Inspiration triggers.
+    /// XP2 records every invested wonder loss, including repeat sites.
+    pub wonders_lost_plots: Vec<PlotId>,
     pub barbarians_killed: u16,
     pub improvements_built: u16,
     pub cities: Vec<CityId>,
@@ -601,6 +601,7 @@ impl Player {
             trade_capacity: 0,
             trading_post_reports: Vec::new(),
             training_reports: Vec::new(),
+            wonders_lost_plots: Vec::new(),
             barbarians_killed: 0,
             improvements_built: 0,
             cities: Vec::new(),

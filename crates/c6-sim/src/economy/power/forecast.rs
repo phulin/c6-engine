@@ -360,7 +360,6 @@ fn project(
     crate::diplomacy::weariness::settle(&mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
-    economy::allocate_luxuries(r, &mut w, actor);
     progression::parks::settle(&mut w, actor);
     military_upkeep(r, &mut w, actor);
     crate::diplomacy::influence::advance(r, &mut w, actor);
