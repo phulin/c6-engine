@@ -459,14 +459,14 @@ fn minor_route_replays_real_activations_then_reports_the_post_at_home() {
         );
         assert_eq!(sim.state(), restored.state());
     }
-    assert_eq!(sim.state().units().get(trader).unwrap().plot, path[3]);
+    assert_eq!(sim.state().units().get(trader).unwrap().plot, path[2]);
     assert_eq!(
         trade::city_trade_route_yields(r, sim.state(), origin).gold,
         300
     );
     let mut s = sim.snapshot();
     let mut w = s.world_mut(&mut log);
-    for step in 4..=duration {
+    for step in 3..=duration {
         w.set_turn(initial + u32::from(step) - 1);
         trade::settle_routes(r, &mut w, ROME);
         let player = w.state().players().get(ROME).unwrap();

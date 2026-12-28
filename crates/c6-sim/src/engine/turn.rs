@@ -377,6 +377,20 @@ impl Simulator {
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        // DoTurnDeactivate runs pending Trader operations before the
+        // closing survey. TurnStartCheck only restores readiness. A war
+        // or a city transfer during orders can still recall the Trader.
+        if !self.state.trade_routes().is_empty() {
+            economy::trade::settle_routes(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
+            self.resolve_arrivals();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_sight();
+        }
+
         self.finish_fortifications(actor);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
@@ -885,17 +899,6 @@ impl Simulator {
             .unwrap()
             .human_difficulty
             .is_some();
-
-        if !self.state.trade_routes().is_empty() {
-            economy::trade::settle_routes(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-            );
-            self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            self.publish_sight();
-        }
 
         if human || player_kind == PlayerKind::Barbarian {
             self.resolve_arrivals();

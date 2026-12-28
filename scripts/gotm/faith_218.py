@@ -49,6 +49,87 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
+def bilateral(save, core, pair):
+    check = save.require
+    code = save.type_id
+    # Government IDs immediately before the policy collections. All
+    # these XP2 governments have zero OtherGovernmentIntolerance.
+    seats = [
+        (3146537, "MERCHANT_REPUBLIC", 100), (6622393, "MONARCHY", 138),
+        (7271710, "OLIGARCHY", 145), (8086877, "AUTOCRACY", 102),
+        (8761747, "MONARCHY", 130), (9494329, "AUTOCRACY", 130),
+        (10377024, "OLIGARCHY", 115), (11472404, "AUTOCRACY", 103),
+    ]
+    for offset, name, turn in seats:
+        check(save.Reader(core, offset).read("Iiii") == (code("GOVERNMENT_" + name), -1, -1, turn),
+              "government and adoption")
+
+    # The effective count and most recent ending turn are separate
+    # 64-seat arrays in Player::Diplomacy. Join with active deals.
+    access = save.Reader(core, 3081339)
+    grants, ended = access.read("64i")[:8], access.read("64i")[:8]
+    check(ended == (-1, 93, 136, 141, 106, 113, 113, 115), "previous border closures")
+    deals = {}
+    marker = re.escape(struct.pack("<II", code("DEAL_ITEM_AGREEMENTS"), 5))
+    for m in re.compile(marker).finditer(core, 19342000):
+        item, sub, parent, action, turn, duration, host, guest = (
+            save.Reader(core, m.end()).read("iiiIiiii"))
+        if host and guest:
+            continue
+        deal, x, y, live, a, b, n = save.Reader(core, m.start() - 19).read("3i3Bi")
+        check((live, a, b, n) in [(1, 0, 0, 1), (1, 0, 0, 2)]
+              and {x, y} == {host, guest} and guest == 0 and host not in deals
+              and (sub, parent, action) == (0, 0, code("DIPLOACTION_OPEN_BORDERS"))
+              and item > 0 and duration == 30 and turn < 147 < turn + duration,
+              "active border grant")
+        deals[host] = (deal, turn)
+    check(deals == {7: (1064, 125), 5: (1067, 129), 1: (1069, 133), 3: (1074, 141)}
+          and grants == tuple(int(i in deals) for i in range(8)), "bilateral grants")
+
+    # V3 directed trade edges keep their last itinerary after removal.
+    # Check both endpoint IDs and the stored cursor on each active edge.
+    cities = {(c["owner"], c["id"]): c["plot"] for c in pair["city_entities"]
+              if "147" in c.get("Population", {})}
+    routes = {}
+    marker = re.escape(struct.pack("<iI", 6, code("YIELD_FOOD")))
+    for m in re.finditer(marker, core):
+        r = save.Reader(core, m.start() - 52)
+        edge, _, version, uid, turn = r.read("5i")
+        if (edge, version) != (3, 4):
+            continue
+        r.read("4i")
+        src, origin, dst, dest = r.read("h2xih2xi")
+        if src and dst or uid < 0:
+            continue
+        for _ in range(2):
+            check(r.count() == 6, "route yields")
+            r.read("Ii" * 6)
+        active, starts, removed = r.read("Bii")
+        check(starts == removed + active, "trade counters")
+        if not active or src:
+            check(not active or src >= 8, "unexpected incoming major route")
+            continue
+        path = r.read("i" * r.count(256))
+        position, forward = r.read("iB")
+        check(cities[src, origin] == path[0] and pair["end"]["plots"][path[-1]]["saved_owner"] == dst
+              and (dst >= 8 or cities[dst, dest] == path[-1]), "trade endpoints")
+        leg = len(path) - 1
+        step = (147 - turn) % (2 * leg)
+        check(position == leg - abs(leg - step) and forward == (0 < step <= leg), "route step")
+        check(uid not in routes, "duplicate active edge")
+        routes[uid] = (turn, dst, path[0], path[-1], path[position])
+        if uid == 71:
+            check(path == (3096, 3097, 3098, 3099, 3100, 3101, 3017, 2934, 2850, 2767,
+                           2683, 2600, 2601), "route 71 itinerary")
+    check(len(routes) == 13 and sorted(uid for uid, row in routes.items() if 0 < row[1] < 8)
+          == [66, 71, 72, 74, 77, 82, 87], "active outgoing routes")
+    partners = {row[1] for row in routes.values() if 0 < row[1] < 8}
+    check(partners == deals.keys(), "outgoing partners")
+    print("Active routes (start, seat, origin, destination, current)", routes)
+    print("Borders (deal, start)", deals, "previous endings", ended)
+    return [331 + 25 * (seat in partners) + 25 * grants[seat] for seat in range(1, 8)]
+
+
 def dominance(save, core, pair):
     # Player::Culture vectors in 771432, in major seat order.
     rows = []
@@ -86,17 +167,11 @@ def dominance(save, core, pair):
                      if c["owner"] == 0 and "147" in c.get("Population", {})]
             base = sum(n * (100 + modifier) // 100 for n in local)
             save.require((len(local), sum(local), base) == (27, 305, 372), "city forecasts")
-            gain = base * 331 * 256 // 100
-            prior = [(n - gain) // (1600 * 256) for n in tourism[1:8]]
+            gains = [base * pct * 256 // 100 for pct in bilateral(save, core, pair)]
+            prior = [(n - gain) // (1600 * 256) for n, gain in zip(tourism[1:8], gains)]
             save.require(prior == [10, 10, 8, 9, 10, 9, 10], "controlled prior visitors")
-            print("Tourism Q8", tourism[1:8], "controlled gain", gain, "prior visitors", prior)
+            print("Tourism Q8", tourism[1:8], "projected gains", gains, "prior visitors", prior)
             save.require(reader.read("ii") == (0, -1), "extra trade Tourism and auto theme")
-            # At most two -20 governments, or +25 each from open borders
-            # and a route. Both endpoints yield the same threshold counts.
-            for percent in (291, 381):
-                low_or_high = base * percent * 256 // 100
-                save.require([(n - low_or_high) // (1600 * 256) for n in tourism[1:8]]
-                             == prior, "bilateral Tourism thresholds")
             locations = {}
             for _ in range(reader.count(4536)):
                 plot, amount = reader.read("ii")

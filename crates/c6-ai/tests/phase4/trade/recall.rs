@@ -124,17 +124,17 @@ fn expiry_does_not_refresh_a_returning_traders_path_until_next_opening() {
     for x in 3..=8 {
         w.set_route(PlotId::new(4 * 24 + x), RouteTier::Railroad);
     }
-    w.set_turn(w.state().turn() + 22);
+    w.set_turn(w.state().turn() + 23);
     w.move_unit(trader, plot(3));
     let mut sim = reload(w.state());
-    for expires in [true, false] {
-        sim.execute(A, Command::EndTurn).unwrap();
-        sim.execute(B, Command::EndTurn).unwrap();
-        let s = sim.state();
-        assert!(s.trade_routes().is_empty());
-        let v = PlayerView::from_simulator(&sim, A).unwrap();
-        assert_eq!(v.idle_trader_origin(trader), (!expires).then_some(home));
-        assert_eq!(s.trade_itinerary(home, dest).unwrap() == direct, expires);
-        assert_eq!(v.legal_trade_destinations(trader).contains(&dest), !expires);
-    }
+    sim.execute(A, Command::EndTurn).unwrap();
+    assert!(sim.state().trade_routes().is_empty());
+    assert_eq!(sim.state().trade_itinerary(home, dest).unwrap(), direct);
+    sim.execute(B, Command::EndTurn).unwrap();
+    let s = sim.state();
+    assert!(s.trade_routes().is_empty());
+    let v = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(v.idle_trader_origin(trader), Some(home));
+    assert_ne!(s.trade_itinerary(home, dest).unwrap(), direct);
+    assert!(v.legal_trade_destinations(trader).contains(&dest));
 }

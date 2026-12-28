@@ -1,4 +1,4 @@
-//! A Trader advances once when dispatched and once per later activation.
+//! A Trader advances once when dispatched and at each later deactivation.
 //! The era minimum is checked on returning home, even if the era changed en route.
 use super::path::Search;
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, TradeRouteId};
@@ -108,7 +108,7 @@ pub(crate) fn apply_establish_route(
 }
 
 // Earlier snapshots only recorded a stationary Trader and a countdown.
-// Begin the itinerary at that Trader's origin on its first activation.
+// Begin the itinerary at that Trader's origin on its first automation pass.
 fn resume(world: &mut WorldMut<'_>, rules: &CompiledRules, id: TradeRouteId) -> Option<()> {
     let s = world.state();
     let r = s.trade_routes().get(id)?;
@@ -188,7 +188,11 @@ pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pla
     let mut routes: Vec<_> = state
         .trade_routes()
         .iter()
-        .filter_map(|(id, route)| (route.owner == actor).then_some(id))
+        // Dispatch consumed the first step immediately. Its owner may
+        // end the turn without issuing any intervening commands.
+        .filter_map(|(id, route)| {
+            (route.owner == actor && route.started_turn < state.turn()).then_some(id)
+        })
         .collect();
     routes.sort_by_cached_key(|&id| {
         let trader = state.trade_routes().get(id).unwrap().trader_unit;

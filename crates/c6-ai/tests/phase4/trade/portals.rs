@@ -36,6 +36,7 @@ fn one_link_charges_one_leg_and_the_trader_reverses_after_reload() {
                 sim = Simulator::from_snapshot(serde_json::from_slice(&data).unwrap())
                     .with_runtime_verification(true);
             }
+            sim.execute(A, Command::EndTurn).unwrap();
             assert_eq!(
                 sim.state().units().get(t).unwrap().plot,
                 path[15 - step.abs_diff(15)]
@@ -44,7 +45,6 @@ fn one_link_charges_one_leg_and_the_trader_reverses_after_reload() {
                 assert_eq!(sim.state().board().route(plot(x)), RouteTier::None);
             }
             if step != 30 {
-                sim.execute(A, Command::EndTurn).unwrap();
                 sim.execute(B, Command::EndTurn).unwrap();
             }
         }

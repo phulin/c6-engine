@@ -57,12 +57,22 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
         )
         .is_err()
     );
+    // Dispatch spends movement immediately. Subsequent steps wait for
+    // the sender to close its turn, including the return that earns posts.
     for step in 1..=24u32 {
+        if step > 1 {
+            sim.execute(B, Command::EndTurn).unwrap();
+            let u = sim.state().units().get(trader).unwrap();
+            assert!(!u.movement.is_zero());
+            assert_eq!(u.plot, plot(8 - 6u32.abs_diff((step - 1) % 12)));
+            assert!(!allowed(&sim, trader, dest));
+        }
         if step == 9 {
             let save = serde_json::to_vec(sim.state()).unwrap();
             sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
                 .with_runtime_verification(true);
         }
+        sim.execute(A, Command::EndTurn).unwrap();
         let u = sim.state().units().get(trader).unwrap();
         assert_eq!(
             sim.state()
@@ -90,8 +100,6 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
         }
         let r = sim.state().trade_routes().iter().next().unwrap().1;
         assert_eq!(r.turns_remaining, 24 - step as u16);
-        sim.execute(A, Command::EndTurn).unwrap();
-        sim.execute(B, Command::EndTurn).unwrap();
     }
     assert!(sim.state().trade_routes().is_empty());
     assert!(sim.state().trade_itinerary(start, dest).is_some());
@@ -511,7 +519,7 @@ fn reform_the_coinage_separates_route_completion_from_golden_income_and_protecti
         golden.state().units().get(trader).unwrap(),
         c6_rules::RuleFlag::TradePlunderImmunity
     ));
-    for _ in 1..24 {
+    for _ in 0..24 {
         assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 0);
         sim.execute(A, Command::EndTurn).unwrap();
         sim.execute(B, Command::EndTurn).unwrap();

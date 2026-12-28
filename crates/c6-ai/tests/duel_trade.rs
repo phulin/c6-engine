@@ -97,7 +97,7 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                 market = Some(bincode::deserialize(&saved).unwrap());
             }
             let elapsed = v.turn() - turn;
-            if elapsed >= duration {
+            if elapsed > duration {
                 assert!(v.observed_trading_post(destination));
                 assert!(
                     sim.state()
@@ -105,37 +105,33 @@ fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
                         .iter()
                         .all(|(_, route)| route.owner != QIN)
                 );
-                assert!(elapsed <= duration + 1);
-                if elapsed == duration + 1 {
-                    let market = market.as_ref().expect("Zanzibar observed en route");
-                    assert!(
-                        v.trade_bid(origin, origin, Some(market), &[], None)
-                            .is_none()
-                    );
-                    let bid = v
-                        .trade_bid(origin, destination, Some(market), &[], None)
-                        .unwrap();
-                    assert_eq!(bid.dispatched.gold, bid.forecast.gold + 100);
-                    let trader = v
-                        .owned_units()
-                        .find_map(|(id, _)| {
-                            (v.idle_trader_origin(id) == Some(origin)).then_some(id)
-                        })
-                        .unwrap();
-                    sim.execute(
-                        QIN,
-                        Command::Unit(UnitOrder::EstablishTradeRoute {
-                            trader,
-                            destination,
-                        }),
-                    )
+                assert_eq!(elapsed, duration + 1);
+                let market = market.as_ref().expect("Zanzibar observed en route");
+                assert!(
+                    v.trade_bid(origin, origin, Some(market), &[], None)
+                        .is_none()
+                );
+                let bid = v
+                    .trade_bid(origin, destination, Some(market), &[], None)
                     .unwrap();
-                    assert_eq!(
-                        trade::city_trade_route_yields(sim.rules(), sim.state(), origin),
-                        bid.dispatched
-                    );
-                    return;
-                }
+                assert_eq!(bid.dispatched.gold, bid.forecast.gold + 100);
+                let trader = v
+                    .owned_units()
+                    .find_map(|(id, _)| (v.idle_trader_origin(id) == Some(origin)).then_some(id))
+                    .unwrap();
+                sim.execute(
+                    QIN,
+                    Command::Unit(UnitOrder::EstablishTradeRoute {
+                        trader,
+                        destination,
+                    }),
+                )
+                .unwrap();
+                assert_eq!(
+                    trade::city_trade_route_yields(sim.rules(), sim.state(), origin),
+                    bid.dispatched
+                );
+                return;
             } else {
                 assert!(!v.observed_trading_post(destination));
                 let income = trade::city_trade_route_yields(v.rules(), sim.state(), origin);
