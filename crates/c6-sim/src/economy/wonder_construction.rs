@@ -256,8 +256,10 @@ pub(super) fn finish(
         if let Some(plot) = site {
             // BuildQueue reads the whole progress before multiplying by 50%.
             salvage = progress / 100 * 50;
+            // SetWonderType destroys the internal district without a worker
+            // pass. A new site may redistribute citizens on activation,
+            // otherwise the losing city keeps its jobs through growth.
             resolve_site(rules, w, plot);
-            reassign_citizens(rules, w, id);
         }
         w.edit_city(id, |c| {
             c.queue.retain(|order| !same(order.item));

@@ -36,7 +36,7 @@ fn gotm_222_opening() {
             w.set_resource(PlotId::new(n as u32), k.kind);
         }
     }
-    let records = [0, 1].map(|n| report(&pair, &pair["cities"][n]));
+    let records = [0, 1, 2].map(|n| report(&pair, &pair["cities"][n]));
     let mut cities = Vec::new();
     let mut gold = pair["graphs"]["TOTALGOLD"][0][1].as_f64().unwrap();
     let monument = ProductionItem::Building(i.monument);
@@ -46,6 +46,12 @@ fn gotm_222_opening() {
         kind: i.campus,
         plot: PlotId::new(1651),
     };
+    let etemenanki = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "etemenanki")
+        .unwrap()
+        .kind;
     let improve = |w: &mut c6_state::WorldMut<'_>, city, n: u32, kind| {
         let site = PlotId::new(n);
         assert_eq!(
@@ -60,14 +66,24 @@ fn gotm_222_opening() {
         if w.state().board().city_owner(site) != Some(city) {
             crate::climate::coast::claim(r, w, city, site);
         }
-        let builder = crate::world::spawn_unit(r, w, actor, i.builder, site, None);
+        let present = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.plot == site && u.kind == i.builder)
+            .map(|(id, _)| id);
+        let builder =
+            present.unwrap_or_else(|| crate::world::spawn_unit(r, w, actor, i.builder, site, None));
         assert_eq!(
             economy::can_build_improvement(r, w.state(), actor, builder, kind),
             Ok(site)
         );
         economy::apply_build_improvement(r, i, w, builder, site, kind);
     };
-    for turn in 1..=51 {
+    let mut city_matches = 0;
+    let mut rate_matches = 0;
+    let mut differences = Vec::new();
+    for turn in 1..=65 {
         w.set_turn(turn);
         let index = (turn - 1) as usize;
         let row = &pair["turns"][index];
@@ -75,17 +91,53 @@ fn gotm_222_opening() {
         for (&id, record) in cities.iter().zip(&records) {
             let c = w.state().cities().get(id).unwrap();
             let t = turn.to_string();
-            assert_eq!(record["Population"][&t], c.population, "T{turn}");
+            assert_eq!(
+                record["DistrictsConstructed"][&t],
+                c.districts.len() + c.wonder_districts.len(),
+                "T{turn} {id:?}"
+            );
             let output = economy::city_output_whole(r, w.state(), id);
+            // Keep the simulated food bar throughout. Bound the two early
+            // growth samples separately so they never count as matches.
+            if record["Population"][&t] != c.population {
+                assert!(
+                    id == cities[0] && (55..=56).contains(&turn),
+                    "T{turn} {id:?}"
+                );
+                differences.push((turn, "Population"));
+            } else {
+                city_matches += 1;
+            }
+            if id == cities[0] && turn == 53 {
+                let step = economy::growth_forecast(r, w.state(), id)
+                    .unwrap()
+                    .change_q8;
+                let cost = i64::from(economy::food_threshold_hundredths(c.population)) * 256 / 100;
+                let stored = (i64::from(c.food_stored) * 64 + i64::from(c.food_fraction)) / 25;
+                let first = (turn + 1..=65)
+                    .find(|t| record["Population"][t.to_string()] != c.population)
+                    .unwrap();
+                let activations = i64::from(first - turn);
+                let lower = cost - activations * step;
+                eprintln!(
+                    "T53 food ticks {stored}, T{first} growth requires [{lower}, {})",
+                    lower + step
+                );
+            }
             for (key, n) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
                 .into_iter()
                 .zip(output)
             {
-                assert_eq!(
-                    record[key][&t], n,
-                    "T{turn} {} {key} {:?} {output:?}",
-                    record["plot"], c.worked_plots
-                );
+                if record[key][&t] != n {
+                    assert!(
+                        id == cities[0]
+                            && (55..=56).contains(&turn)
+                            && record["Population"][&t] != c.population
+                            && matches!(key, "Food" | "Production" | "Gold"),
+                        "T{turn} {id:?} {key} {output:?}"
+                    );
+                    differences.push((turn, key));
+                }
             }
         }
         let income =
@@ -97,11 +149,15 @@ fn gotm_222_opening() {
         ] {
             let sample = &pair["graphs"][key][index];
             assert_eq!(sample[0], turn);
-            assert_eq!(
-                sample[1].as_f64().unwrap() * 256.,
-                rate as f64,
-                "T{turn} {key}"
-            );
+            if sample[1].as_f64().unwrap() * 256. != rate as f64 {
+                assert!(
+                    (55..=56).contains(&turn) && key != "FAITHPERTURN",
+                    "T{turn} {key}"
+                );
+                differences.push((turn, key));
+            } else {
+                rate_matches += 1;
+            }
         }
         if turn <= 31 {
             assert_eq!(
@@ -111,7 +167,7 @@ fn gotm_222_opening() {
             );
             gold += income.gold as f64 / 256.;
         }
-        if turn == 51 {
+        if turn == 65 {
             break;
         }
         if turn > 37 {
@@ -120,11 +176,50 @@ fn gotm_222_opening() {
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
             let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            // Test a possible expenditure of 140 of 145 production.
+            // Three more Scouts fit the recorded total, but neither
+            // their dates nor the order of purchases is observed.
+            if (26..=38).contains(&turn) && id == cities[0] {
+                if let Some(item) = completed {
+                    let p = w.state().players().get(actor).unwrap();
+                    let unit = p.training_reports.last().unwrap().2;
+                    if item == ProductionItem::Unit(i.builder) {
+                        w.move_unit(unit, PlotId::new(1508));
+                    } else {
+                        assert_eq!(item, scout);
+                        let trained = p
+                            .training_reports
+                            .iter()
+                            .filter(|(_, k, _)| *k == i.scout)
+                            .count();
+                        assert!(
+                            trained
+                                <= num(&pair["totals"]["UnitsTrainedByType"]["UNIT_SCOUT"])
+                                    as usize
+                        );
+                        w.move_unit(unit, PlotId::new([1504, 1505, 1580][trained - 3]));
+                    }
+                    if turn < 38 {
+                        order(&mut w, id, scout);
+                    }
+                }
+                continue;
+            }
             if turn > 25 {
                 let expected = if id == cities[0] {
-                    (turn == 45).then_some(campus)
+                    match turn {
+                        45 => Some(campus),
+                        52 => Some(settler),
+                        _ => None,
+                    }
+                } else if id == cities[1] {
+                    match turn {
+                        46 => Some(monument),
+                        58 => Some(ProductionItem::Building(i.granary)),
+                        _ => None,
+                    }
                 } else {
-                    (turn == 46).then_some(monument)
+                    None
                 };
                 assert_eq!(completed, expected, "T{turn} {id:?}");
                 continue;
@@ -145,12 +240,13 @@ fn gotm_222_opening() {
                         order(&mut w, id, if first { scout } else { settler });
                     } else {
                         assert_eq!((turn, item), (25, settler));
+                        order(&mut w, id, ProductionItem::Unit(i.builder));
                     }
                 }
             }
         }
         match turn {
-            1 | 29 => {
+            1 | 29 | 55 => {
                 let entry = &pair["cities"][cities.len()];
                 assert_eq!(entry["founded"], turn);
                 let site = PlotId::new(num(&entry["plot"]));
@@ -185,6 +281,13 @@ fn gotm_222_opening() {
                     economy::citizens::lock(r, &mut w, id, PlotId::new(1652), 1);
                 }
                 order(&mut w, id, monument);
+                if turn == 55 {
+                    assert_eq!(pair["start"]["plots"][1649]["r"], "RESOURCE_FURS");
+                    assert_eq!(w.state().board().city_owner(PlotId::new(1724)), Some(id));
+                    let furs = PlotId::new(1649);
+                    crate::climate::coast::claim(r, &mut w, id, furs);
+                    economy::citizens::lock(r, &mut w, id, furs, 1);
+                }
             }
             8 => {
                 // The village is recorded. Test the population reward independently
@@ -253,12 +356,14 @@ fn gotm_222_opening() {
                 p.insert_tech(i.writing);
                 p.insert_civic(i.c_craftsmanship);
                 p.insert_civic(i.c_early_empire);
-                // No orders supplied between the Settler and Campus.
-                // Start a separate production check without carried credit.
-                w.edit_city(cities[0], |c| {
-                    c.production_overflow = 0;
-                    c.overflow_fraction = 0;
-                });
+                assert_eq!(
+                    w.state()
+                        .cities()
+                        .get(cities[0])
+                        .unwrap()
+                        .production_overflow,
+                    500
+                );
                 assert_eq!(records[0]["DistrictsConstructed"]["39"], 2);
                 assert_eq!(pair["cities"][0]["districts"][0]["plot"], 1651);
                 crate::climate::coast::claim(r, &mut w, cities[0], PlotId::new(1651));
@@ -277,6 +382,7 @@ fn gotm_222_opening() {
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1724), 1);
             }
             45 => {
+                order(&mut w, cities[0], settler);
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
                 w.player_mut(actor).unwrap().free_luxuries_mut().pop();
                 improve(&mut w, cities[0], 1502, i.pasture);
@@ -290,6 +396,7 @@ fn gotm_222_opening() {
                 }
             }
             46 => {
+                order(&mut w, cities[1], ProductionItem::Building(i.granary));
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
                 assert_eq!(pair["graphs"]["GOVERNORTITLES"][1][0], turn);
                 w.player_mut(actor).unwrap().set_governor_titles(1);
@@ -319,6 +426,16 @@ fn gotm_222_opening() {
                 economy::reconcile_luxury_amenities(r, &mut w);
             }
             50 => {
+                assert_eq!(
+                    pair["totals"]["GovernmentInUseByType"]["GOVERNMENT_CHIEFDOM"],
+                    turn
+                );
+                let mut p = w.player_mut(actor).unwrap();
+                p.insert_civic(i.c_state_workforce);
+                p.insert_civic(i.c_political_philosophy);
+                p.change_government(i.classical_republic, turn, None);
+                p.active_policies_mut()
+                    .extend([i.urban_planning, i.colonization]);
                 improve(&mut w, cities[1], 1437, i.pasture);
                 for n in [1504, 1650] {
                     economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 0);
@@ -327,9 +444,91 @@ fn gotm_222_opening() {
                     economy::citizens::lock(r, &mut w, cities[0], PlotId::new(n), 1);
                 }
             }
+            51 => {
+                // Supply the first cultural envoy category only.
+                let minor = w.add_player(Player::new(
+                    PlayerId::NONE,
+                    String::new(),
+                    PlayerKind::CityState,
+                    w.state().board().plot_count(),
+                    r.techs.len(),
+                    r.civics.len(),
+                    r.units.len(),
+                    r.resources.len(),
+                    i.chiefdom,
+                ));
+                w.player_mut(minor)
+                    .unwrap()
+                    .set_city_state(Some(c6_rules::CityState::Vilnius));
+                w.set_met(actor, minor);
+                w.add_envoys(actor, minor, 1);
+            }
+            52 => {
+                let plot = PlotId::new(1653);
+                let kind = etemenanki;
+                order(&mut w, cities[0], ProductionItem::Wonder { kind, plot });
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 0);
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1505), 1);
+            }
+            56 => {
+                improve(&mut w, cities[1], 1438, i.plantation);
+                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 0);
+                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 1);
+                economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 1);
+            }
+            63 => {
+                let plot = PlotId::new(1360);
+                crate::climate::coast::claim(r, &mut w, cities[1], plot);
+                economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 0);
+                for site in [plot, PlotId::new(1511), PlotId::new(1435)] {
+                    economy::citizens::lock(r, &mut w, cities[1], site, 1);
+                }
+            }
+            64 => {
+                // Supply only the rival's completion between samples.
+                let winner = pair["city_entities"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|c| c["plot"] == 2532 && c["owner"] == 4)
+                    .unwrap();
+                assert_eq!(winner["WondersConstructed"]["64"], 0);
+                assert_eq!(winner["WondersConstructed"]["65"], 1);
+                assert_eq!(
+                    pair["end"]["plots"][2606]["wonder_type"],
+                    "BUILDING_ETEMENANKI"
+                );
+                let rival = PlayerId::new(4);
+                w.set_active_player(rival);
+                w.player_mut(rival).unwrap().insert_tech(i.writing);
+                let id = crate::lifecycle::apply_found_city(
+                    r,
+                    i,
+                    &mut w,
+                    rival,
+                    UnitId::NONE,
+                    PlotId::new(2532),
+                    String::new(),
+                );
+                let kind = etemenanki;
+                let site = ProductionItem::Wonder {
+                    kind,
+                    plot: PlotId::new(2606),
+                };
+                order(&mut w, id, site);
+                let rt = SimRuntime::rebuild(w.state());
+                economy::credit_production(r, &mut w, &rt, id, r.wonder(kind).cost * 100);
+                w.set_active_player(actor);
+                let c = w.state().cities().get(cities[0]).unwrap();
+                assert!(c.queue.is_empty());
+                assert_eq!(c.production_salvage, 8250);
+            }
             _ => {}
         }
     }
+    eprintln!(
+        "{city_matches} whole city samples and {rate_matches} rates matched, differences {differences:?}"
+    );
 }
 
 // The two Maize deposits in the opening are occupied by the Holy Site
@@ -538,4 +737,80 @@ fn gotm_222_capital_worker_locks_after_population_loss() {
         assert_eq!(c.locked_plots, sites[2..]);
         assert_eq!(c.worked_plots, c.locked_plots);
     }
+}
+
+// T65. The final map identifies Etemenanki at 2606. Supply a second
+// site on the capital's floodplain and isolate the reassignment timing.
+#[test]
+fn gotm_222_losing_wonder_keeps_workers_until_activation() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(74, 46, true, Terrain::Desert),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "etemenanki")
+        .unwrap()
+        .kind;
+    let site = PlotId::new(1653);
+    let job = PlotId::new(1577);
+    w.set_terrain(job, Terrain::Desert, true);
+    let [(a, capital), (b, rival)] = [
+        (1578, site, Feature::Floodplains),
+        (2532, PlotId::new(2606), Feature::Marsh),
+    ]
+    .map(|(center, plot, feature)| {
+        let owner = w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            74 * 46,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+        w.player_mut(owner).unwrap().insert_tech(i.writing);
+        w.set_terrain(plot, Terrain::Grassland, false);
+        w.set_feature(plot, feature);
+        let id = crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(center),
+            String::new(),
+        );
+        order(&mut w, id, ProductionItem::Wonder { kind, plot });
+        (owner, id)
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    w.set_active_player(a);
+    economy::credit_production(r, &mut w, &rt, capital, 16199);
+    assert_eq!(w.state().cities().get(capital).unwrap().worked_plots, [job]);
+    w.set_active_player(b);
+    economy::credit_production(r, &mut w, &rt, rival, 22000);
+    assert_eq!(w.state().wonder_city(kind), Some(rival));
+    let c = w.state().cities().get(capital).unwrap();
+    assert!(c.wonder_districts.is_empty());
+    assert_eq!(c.production_salvage, 8050);
+    assert_eq!(c.worked_plots, [job]);
+    w.set_active_player(a);
+    w.player_mut(a).unwrap().insert_tech(i.pottery);
+    order(&mut w, capital, ProductionItem::Building(i.granary));
+    let rt = SimRuntime::rebuild(w.state());
+    economy::settle_city_activation(r, &mut w, &rt, capital);
+    let c = w.state().cities().get(capital).unwrap();
+    assert_eq!(c.production_salvage, 0);
+    assert_eq!(c.worked_plots, [site]);
+    assert_eq!(c.food_stored, 100);
 }
