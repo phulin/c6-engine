@@ -3,10 +3,15 @@ use super::*;
 use crate::economy::trade;
 use crate::world::spawn_unit;
 use c6_core::Yields;
+mod merchants;
 
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_tawdenni() {
+    through_t90();
+}
+
+fn through_t90() -> (Value, GameState, CityId) {
     let (pair, mut state, cities) = controlled_growth(69);
     let (r, i) = stock_rules();
     let mut log = DeltaLog::new();
@@ -92,23 +97,9 @@ fn gotm_226_tawdenni() {
     // Use the archived edge. Other explored plots and prior roads are unknown.
     w.remember_itinerary(origin, destination, path.to_vec());
     let mut previous = 0;
-    for turn in 69..=89 {
+    for turn in 69..=90 {
         w.set_turn(turn);
-        let key = turn.to_string();
-        let c = w.state().cities().get(origin).unwrap();
-        assert_eq!(history["Population"][&key], c.population);
-        assert_eq!(history["DistrictsConstructed"][&key], c.districts.len());
-        assert_eq!(
-            history["BuildingsConstructed"][&key],
-            c.buildings.iter_ones().count()
-        );
-        let values = economy::city_output_whole(r, w.state(), origin);
-        for (k, v) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
-            .into_iter()
-            .zip(values)
-        {
-            assert_eq!(history[k][&key], v, "T{turn} {k} {values:?}");
-        }
+        check_sample(history, w.state(), origin, turn);
         let science =
             economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), origin)
                 .income
@@ -123,7 +114,7 @@ fn gotm_226_tawdenni() {
             assert_eq!(empire - change, [1, 256, 0][turn as usize - 86]);
         }
         previous = science;
-        if turn == 89 {
+        if turn == 90 {
             break;
         }
         if turn == 88 {
@@ -131,6 +122,9 @@ fn gotm_226_tawdenni() {
             order(&mut w, origin, ProductionItem::Building(i.granary));
         }
 
+        if turn == 89 {
+            economy::queue::retain_orders(&mut w, origin, |_| false);
+        }
         if turn == 84 {
             assert_eq!(
                 pair["graphs"]["TOTALDISTRICTSBUILT"][8],
@@ -146,6 +140,7 @@ fn gotm_226_tawdenni() {
             trade::settle_routes(r, &mut w, ACTOR);
         }
         match turn {
+            79 => merchants::activate(&pair, &mut w, "zhang_qian", 60),
             80 => {
                 let c = w.state().cities().get(origin).unwrap();
                 let flats = c
@@ -213,8 +208,29 @@ fn gotm_226_tawdenni() {
                 let rt = SimRuntime::rebuild(w.state());
                 economy::purchase(r, &mut w, &rt, origin, item);
             }
+            89 => merchants::changes(&pair, &mut w, origin, turn),
             _ => {}
         }
+    }
+    (pair, state, origin)
+}
+
+fn check_sample(history: &Value, state: &GameState, origin: CityId, turn: u32) {
+    let (r, _) = stock_rules();
+    let key = turn.to_string();
+    let c = state.cities().get(origin).unwrap();
+    assert_eq!(history["Population"][&key], c.population);
+    assert_eq!(history["DistrictsConstructed"][&key], c.districts.len());
+    assert_eq!(
+        history["BuildingsConstructed"][&key],
+        c.buildings.iter_ones().count()
+    );
+    let values = economy::city_output_whole(r, state, origin);
+    for (k, v) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
+        .into_iter()
+        .zip(values)
+    {
+        assert_eq!(history[k][&key], v, "T{turn} {k} {values:?}");
     }
 }
 

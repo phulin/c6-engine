@@ -378,7 +378,8 @@ impl Activation {
                 }
                 Annex => {
                     let s = w.state();
-                    let closest = p.cities.iter().copied().min_by_key(|&id| {
+                    // GrantPlot uses Cities::FindClosest. Equal distances keep the first local slot.
+                    let closest = p.cities_in_slot_order().min_by_key(|&id| {
                         s.board()
                             .geometry()
                             .distance(plot, s.cities().get(id).unwrap().plot)

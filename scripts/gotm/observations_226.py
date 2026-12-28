@@ -37,28 +37,49 @@ def main():
     save.require(version == 20 and belief == save.type_id(key), "unexpected religion block")
     print(key)
 
-    # Minor city records have a different layout from Mali's.
-    def minor(start, expected, districts):
+    from great_people import timeline
+    awards = [(turn, key, cost) for turn, owner, key, cost in timeline(core, save)
+              if owner == 0 and turn <= 114]
+    save.require(awards == [
+        (73, "colaeus", 60), (79, "zhang_qian", 60),
+        (82, "marcus_licinius_crassus", 60), (93, "ibn_fadlan", 155),
+        (100, "marco_polo", 120), (107, "piero_de_bardi", 120),
+        (114, "irene_of_athens", 120),
+    ], "unexpected early Mali timeline")
+    for row in awards:
+        print(*row)
+
+    # These foreign records have a different layout from Mali's.
+    def foreign_city(start, expected, districts):
         city, x, y = struct.unpack_from("<iii", core, start - 1123)
         length, = struct.unpack_from("<I", core, start - 4)
         name = core[start:start + length].decode()
-        save.require((city, x, y, name) == expected, "unexpected minor city")
+        save.require((city, x, y, name) == expected, "unexpected foreign city")
         print(city, y * 84 + x, name)
         for offset, plot, key, completed in districts:
             version, _, x, y, owner, code = struct.unpack_from("<iiiiiI", core, offset - 4)
             save.require((version, owner, y * 84 + x, code, core[offset + 40]) ==
                          (15, city, plot, save.type_id(key), completed),
-                         "unexpected minor district")
+                         "unexpected foreign district")
             print(plot, key, "complete" if completed else "unfinished")
 
-    minor(23635121, (65536, 28, 26, "LOC_CITY_NAME_VATICAN_CITY"), (
+    foreign_city(23635121, (65536, 28, 26, "LOC_CITY_NAME_VATICAN_CITY"), (
         (23665604, 2212, "DISTRICT_CITY_CENTER", True),
         (23666039, 2296, "DISTRICT_HOLY_SITE", True),
         (23666474, 2297, "DISTRICT_NEIGHBORHOOD", False),
     ))
-    minor(25735411, (65536, 44, 34, "LOC_CITY_NAME_CAHOKIA"), (
+    foreign_city(25735411, (65536, 44, 34, "LOC_CITY_NAME_CAHOKIA"), (
         (25765870, 2900, "DISTRICT_CITY_CENTER", True),
         (25766305, 2984, "DISTRICT_COMMERCIAL_HUB", True),
+    ))
+
+    foreign_city(11720075, (196610, 47, 42, "LOC_CITY_NAME_MEMPHIS"), (
+        (11946850, 3575, "DISTRICT_CITY_CENTER", True),
+        (11949895, 3577, "DISTRICT_CAMPUS", True),
+    ))
+    foreign_city(11743148, (262147, 43, 45, "LOC_CITY_NAME_SWENETT"), (
+        (11948155, 3823, "DISTRICT_CITY_CENTER", True),
+        (11951635, 3992, "DISTRICT_CAMPUS", True),
     ))
 
     # A v3 trade edge stores two six-yield vectors, then the active flag,
@@ -82,6 +103,8 @@ def main():
             vatican.append((route, turn, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] == 2900:
             cahokia.append((route, turn, starts, finishes, active, path))
+        if path[0] == 2888 and path[-1] in (3575, 3823):
+            print("Tawdenni to Egypt", *path)
         if path[0] in plots:
             routes.append((turn, route, path[0], path[-1], n, starts, finishes, active))
     path = (2888, 2887, 2886, 2885, 2884, 2799, 2716, 2632, 2549, 2465, 2381, 2296, 2212)
