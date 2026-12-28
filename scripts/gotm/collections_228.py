@@ -506,7 +506,7 @@ def attach_sites(save, core, climate):
 
     v = save.Reader(core, 3062839)
     for _ in range(v.count()):
-        version, name, plot, _, active = v.read("5i")
+        version, name, plot, discoverer, active = v.read("iiiIi")
         require(version == 5 and not v.string(), "bad volcano")
         eruptions = []
         for _ in range(v.count()):
@@ -518,8 +518,26 @@ def attach_sites(save, core, climate):
                 "bad eruption periods")
         counts = join(plot, name, eruptions,
                       ["VOLCANO_GENTLE", "VOLCANO_CATASTROPHIC", "VOLCANO_MEGACOLOSSAL"], 1)
-        sites.append(dict(plot=plot, named=name != -1, active=active, counts=counts))
+        require((name != -1) == bool(discoverer), "unmatched discoverer")
+        sites.append(dict(plot=plot, named=name != -1, active=active, counts=counts,
+                          discoverer=discoverer))
     require(v.offset == 3066419 and len(sites) == 34, "bad volcano vector")
+
+
+def opening_volcanoes(save, core, pair):
+    v = save.Reader(core, 3002700)
+    rows = []
+    for _ in range(v.count()):
+        version, name, plot, discoverer, active = v.read("iiiIi")
+        save.require((version, name, discoverer, active) == (5, -1, 0, -1)
+                     and not v.string() and not v.count(), "unexpected opening volcano")
+        save.require(v.read("i" * v.count())[0] == plot and
+                     v.read("8i") == (3, 204, 128, 76, 3, 32000, 51200, 85333),
+                     "bad opening volcano footprint or periods")
+        rows.append(plot)
+    save.require(rows == [s["plot"] for s in pair["climate"]["sites"][6:]],
+                 "changed volcano registry")
+    pair["climate"]["opening_cones"] = rows
 
 
 def attach_climate(save, core, pair, extra):
@@ -797,6 +815,7 @@ def attach(save, core, pair):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
+    parser.add_argument("--start", type=Path)
     parser.add_argument("--finish", type=Path, required=True)
     args = parser.parse_args()
     sys.dont_write_bytecode = True
@@ -805,4 +824,6 @@ if __name__ == "__main__":
 
     pair = json.load(sys.stdin)
     attach(save, save.game_core(args.finish)[0], pair)
+    if args.start:
+        opening_volcanoes(save, save.game_core(args.start)[0], pair)
     json.dump(pair, sys.stdout, separators=(",", ":"))

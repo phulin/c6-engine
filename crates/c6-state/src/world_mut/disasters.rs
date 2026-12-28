@@ -3,6 +3,40 @@ use crate::disasters::{River, Volcano};
 use c6_rules::Feature;
 
 impl WorldMut<'_> {
+    /// Restore the ordinary XP2 feature manager vector after loading plots.
+    /// Both activity rolls and per-severity tickets use insertion order.
+    /// Rows contain the plot, name presence and signed turn of activation.
+    /// Reject incomplete or duplicate registries before changing state.
+    pub fn restore_xp2_volcanoes(
+        &mut self,
+        rows: &[(PlotId, bool, i32)],
+    ) -> Result<(), &'static str> {
+        let mut remaining = self.state.climate.disasters.volcanoes.clone();
+        let mut ordered = Vec::with_capacity(remaining.len());
+        for &(plot, named, turn) in rows {
+            let index = remaining
+                .iter()
+                .position(|v| v.plot == plot)
+                .ok_or("unknown or duplicate volcano")?;
+            if self.state.board.natural_wonder(plot).is_some() || (!named && turn > 0) {
+                return Err("invalid ordinary volcano");
+            }
+            let mut site = remaining.remove(index);
+            site.named = named;
+            site.active_since = (turn > 0).then_some(turn as u32);
+            ordered.push(site);
+        }
+        if remaining
+            .iter()
+            .any(|v| self.state.board.natural_wonder(v.plot).is_none())
+        {
+            return Err("missing ordinary volcano");
+        }
+        ordered.extend(remaining);
+        self.edit_climate(|c| c.disasters.volcanoes = ordered);
+        Ok(())
+    }
+
     /// Finish importing an XP2 climate archive after installing the game
     /// turn, site registries, complete disaster history and player ledgers.
     /// Ordinary engine snapshots

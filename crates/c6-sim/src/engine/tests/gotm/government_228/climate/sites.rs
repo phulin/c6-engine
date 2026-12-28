@@ -71,16 +71,6 @@ fn gotm_228_senegal_and_volcano_weights() {
         for river in &mut ds.rivers {
             river.named = true;
         }
-        // The v5 registry order determines the draw within each severity.
-        let mut cones = std::mem::take(&mut ds.volcanoes);
-        for site in &sites[6..] {
-            let p = PlotId::new(num(&site["plot"]));
-            let mut v = cones.swap_remove(cones.iter().position(|v| v.plot == p).unwrap());
-            v.named = site["named"] == true;
-            v.active_since = site["active"].as_u64().map(|turn| turn as u32);
-            ds.volcanoes.push(v);
-        }
-        assert!(cones.is_empty());
         for event in prior.iter().filter(|e| e["protected"].is_boolean()) {
             let site = sites.iter().find(|s| s["plot"] == event["plot"]).unwrap();
             let river = site["river"].as_u64().map(|id| id as u32);
@@ -111,8 +101,34 @@ fn gotm_228_senegal_and_volcano_weights() {
             [156, 190]
         );
     });
+    let registry: Vec<_> = sites[6..]
+        .iter()
+        .map(|v| {
+            (
+                PlotId::new(num(&v["plot"])),
+                v["named"] == true,
+                v["active"].as_i64().unwrap() as i32,
+            )
+        })
+        .collect();
+    w.restore_xp2_volcanoes(&registry).unwrap();
     w.set_turn(203);
     sample(&d, &mut w);
+    // Counterfactual draws on the same pre-flood state. Deactivate the
+    // first active cone, then ticket 357 selects the new first active cone.
+    let mut alternative = w.state().clone();
+    let mut changes = DeltaLog::new();
+    let mut alt = alternative.world_mut(&mut changes);
+    *alt.gameplay_rng() = StockRng::from_seed(479);
+    crate::disasters::advance(r, &mut alt, false, &mut vec![]);
+    let ds = &alt.state().climate().disasters;
+    assert_eq!(ds.volcanoes[0].plot, PlotId::new(4285));
+    assert_eq!(ds.volcanoes[0].active_since, None);
+    let drawn = ds.history.last().unwrap();
+    assert_eq!(
+        (drawn.plot, drawn.severity),
+        (PlotId::new(2445), Severity::Minor)
+    );
     // Synthetic draws after the recorded fire spread. The first leaves
     // activity unchanged, then the shared event pool selects the Senegal.
     *w.gameplay_rng() = StockRng::from_seed(59134);
@@ -163,5 +179,131 @@ fn gotm_228_senegal_and_volcano_weights() {
             .chain(ds.volcanoes.iter().map(|v| v.eruptions)),
     ) {
         assert_eq!(serde_json::json!(counts), site["counts"]);
+    }
+}
+
+#[test]
+fn xp2_cones_reject_incomplete_registry_and_expire_independently_of_activity() {
+    let (mut state, _, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [a, b] = [31, 49].map(PlotId::new);
+    for p in [a, b] {
+        w.set_feature(p, Feature::Volcano);
+    }
+    let rows = [(b, true, 0), (a, true, 3)];
+    assert!(w.restore_xp2_volcanoes(&rows[..1]).is_err());
+    assert!(w.restore_xp2_volcanoes(&[rows[0]; 2]).is_err());
+    assert_eq!(w.state().climate().disasters.volcanoes[0].plot, a);
+    w.restore_xp2_volcanoes(&rows).unwrap();
+    assert_eq!(w.state().volcano_at(b).unwrap().active_since, None);
+    w.edit_climate(|c| {
+        for (turn, severity) in [(5, Severity::Extreme), (6, Severity::Minor)] {
+            c.disasters
+                .history
+                .push(Occurrence::new(turn, Source::Volcano, severity, b));
+        }
+    });
+    w.set_turn(6);
+    assert_eq!(w.state().eruption_at(b), Some((Severity::Minor, 1)));
+    w.set_turn(7);
+    assert_eq!(w.state().eruption_at(b), None);
+}
+
+#[test]
+#[ignore = "requires both 228 feature manager vectors"]
+fn gotm_228_unzen_eruption_duration_and_soil() {
+    use c6_rules::disasters::EVENTS;
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, _) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let c = &d["climate"];
+    let rows: Vec<_> = c["opening_cones"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (PlotId::new(num(p)), false, -1))
+        .collect();
+    assert_eq!(rows.len(), 28);
+    w.restore_xp2_volcanoes(&rows).unwrap();
+    let sites = &c["sites"].as_array().unwrap()[6..];
+    let cone = PlotId::new(1214);
+    let index = rows.iter().position(|v| v.0 == cone).unwrap();
+    assert_eq!(sites[index]["active"], 21);
+    // Isolate each recorded discovery, without assigning turns or unit paths.
+    let before = w.state().rng().gameplay.call_count();
+    for (row, site) in rows.iter().zip(sites) {
+        if num(&site["discoverer"]) != 0 {
+            w.discover_hazards(row.0);
+            w.discover_hazards(row.0);
+        }
+        assert_eq!(w.state().volcano_at(row.0).unwrap().named, site["named"]);
+    }
+    assert_eq!(w.state().rng().gameplay.call_count() - before, 26);
+    w.edit_climate(|c| c.disasters.volcanoes[index].active_since = Some(21));
+    for (i, key) in [(1215, "wheat"), (1297, "rice"), (1130, "coal")] {
+        assert_eq!(
+            d["start"]["plots"][i]["r"],
+            format!("RESOURCE_{}", key.to_uppercase())
+        );
+        let k = r.resources.iter().find(|v| v.key == key).unwrap().kind;
+        w.set_resource(PlotId::new(i as u32), k);
+    }
+    let ring = [1298, 1215, 1130, 1129, 1213, 1297];
+    let events: Vec<_> = c["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["plot"] == 1214)
+        .collect();
+    assert_eq!(events.len(), 4);
+    // One compatible sequence on empty plots. T61 losses are not modeled.
+    for (row, seed) in events.into_iter().zip([62, 4, 33217, 509]) {
+        let turn = num(&row["turn"]);
+        let event = EVENTS
+            .into_iter()
+            .find(|e| {
+                e.source == Source::Volcano && e.severity.index() as u32 == num(&row["severity"])
+            })
+            .unwrap();
+        w.set_turn(turn);
+        *w.gameplay_rng() = StockRng::from_seed(seed);
+        let result = crate::disasters::apply_at(r, &mut w, event, index);
+        assert_eq!(result.fertility_added, row["gains"]);
+        assert_eq!(result.end_turn, row["end"]);
+        let duration = num(&row["severity"]) + 1;
+        for elapsed in 0..=duration {
+            w.set_turn(turn + elapsed);
+            for p in ring.map(PlotId::new).into_iter().chain([cone]) {
+                assert_eq!(
+                    w.state().eruption_at(p),
+                    (elapsed < duration).then_some((event.severity, duration - elapsed))
+                );
+            }
+        }
+    }
+    for (n, i) in ring.into_iter().enumerate() {
+        let p = PlotId::new(i);
+        let end = &d["end"]["plots"][i as usize];
+        let b = w.state().board();
+        assert_eq!(end["f"], "FEATURE_VOLCANIC_SOIL");
+        assert_eq!(b.feature(p), Feature::VolcanicSoil);
+        assert_eq!(b.resource(p).is_some(), end["r"].is_string());
+        let ds = &w.state().climate().disasters;
+        let extra = c["extra"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x[0] == i)
+            .unwrap();
+        let y = |j: usize| num(&extra[1][j]) as i32;
+        assert_eq!(ds.fertility_index(p), Some(n));
+        assert_eq!(
+            ds.fertility(p),
+            Yields::whole(y(0), y(1), y(2), y(3), y(4), y(5))
+        );
     }
 }

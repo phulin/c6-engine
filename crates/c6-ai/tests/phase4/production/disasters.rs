@@ -259,6 +259,10 @@ fn only_discovered_ordinary_volcanoes_activate_then_erupt() {
     let v = &sim.state().climate().disasters.volcanoes;
     assert_eq!(v[0].active_since, Some(2));
     assert_eq!(v[0].eruptions, [1, 0, 0]);
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    assert_eq!(view.eruption_at(plot(3)), Some((Severity::Minor, 1)));
+    assert_eq!(view.eruption_at(plot(2)), Some((Severity::Minor, 1)));
+    assert_eq!(view.eruption_at(plot(10)), None);
     assert!(!v[1].named);
     assert_eq!(v[1].active_since, None);
 }
@@ -409,6 +413,11 @@ fn paired_volcano_registers_once_and_applies_damage_on_both_rims() {
         (d.source, d.plot, d.severity),
         (Source::Eyjafjallajokull, plot(7), Severity::Major)
     );
+    let view = PlayerView::from_simulator(&sim, A).unwrap();
+    for x in [7, 8] {
+        assert_eq!(view.volcano_active(plot(x)), Some(true));
+        assert_eq!(view.eruption_at(plot(x)), Some((Severity::Major, 2)));
+    }
     for u in units {
         assert!((40..=60).contains(&sim.state().units().get(u).unwrap().hp));
     }

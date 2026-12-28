@@ -1,5 +1,5 @@
 //! Locations eligible for natural events, their histories and permanent plot yields.
-use c6_core::{PlotId, Yields};
+use c6_core::{EntityId, PlotId, Yields};
 use c6_rules::disasters::{Intensity, Severity, Source};
 use serde::{Deserialize, Serialize};
 
@@ -96,6 +96,65 @@ pub struct Drought {
     pub history: usize,
     pub active: bool,
     pub plots: [PlotId; 7],
+}
+
+impl crate::GameState {
+    /// Multi-plot volcanic wonders share a single eruption history.
+    pub fn volcano_at(&self, plot: PlotId) -> Option<&Volcano> {
+        let b = self.board();
+        if b.feature(plot) != c6_rules::Feature::Volcano {
+            return None;
+        }
+        let wonder = b.natural_wonder(plot);
+        self.climate()
+            .disasters
+            .volcanoes
+            .iter()
+            .find(|v| v.plot == plot || (wonder.is_some() && b.natural_wonder(v.plot) == wonder))
+    }
+
+    /// XP2 IsAffectedByEruption. The global event ends immediately, but
+    /// the latest eruption at each site persists for one to three turns.
+    /// Damage and fertility are applied only on the event turn.
+    pub fn eruption_at(&self, plot: PlotId) -> Option<(Severity, u32)> {
+        let d = &self.climate().disasters;
+        let b = self.board();
+        let status = |v: &Volcano| {
+            let e = d.history.iter().rev().find(|e| {
+                e.plot == v.plot
+                    && matches!(
+                        e.source,
+                        Source::Volcano
+                            | Source::Kilimanjaro
+                            | Source::Vesuvius
+                            | Source::Eyjafjallajokull
+                    )
+            })?;
+            let elapsed = self.turn().checked_sub(e.turn)?;
+            let duration = match e.severity {
+                Severity::Minor => 1,
+                Severity::Major => 2,
+                Severity::Extreme => 3,
+                Severity::Phase(_) => return None,
+            };
+            (elapsed < duration).then(|| (e.severity, duration - elapsed))
+        };
+        if let Some(v) = self.volcano_at(plot) {
+            return status(v);
+        }
+        if b.is_impassable(plot)
+            || b.floodplain(plot)
+                .and_then(|f| d.river(f.river))
+                .is_some_and(|r| r.named)
+        {
+            return None;
+        }
+        b.geometry()
+            .neighbors_raw(plot)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .find_map(|p| self.volcano_at(p).and_then(status))
+    }
 }
 
 impl Disasters {

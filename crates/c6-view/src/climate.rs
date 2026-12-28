@@ -188,12 +188,14 @@ impl PlayerView<'_> {
             return None;
         }
         self.state
-            .climate()
-            .disasters
-            .volcanoes
-            .iter()
-            .find(|v| v.plot == plot)
+            .volcano_at(plot)
             .map(|v| v.active_since.is_some())
+    }
+    /// Severity and remaining turns on a visible cone or affected neighbor.
+    pub fn eruption_at(&self, plot: PlotId) -> Option<(c6_rules::disasters::Severity, u32)> {
+        self.is_visible(plot)
+            .then(|| self.state.eruption_at(plot))
+            .flatten()
     }
     pub fn flooded(&self, plot: PlotId) -> Option<bool> {
         self.is_visible(plot)
