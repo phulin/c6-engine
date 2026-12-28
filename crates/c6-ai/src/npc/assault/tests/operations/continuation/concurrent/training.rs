@@ -293,10 +293,10 @@ fn prior_reinforcement_purchase_completes_before_queueing_without_claiming_the_u
 
 #[test]
 fn duel_foundation_override_survives_lost_receiver_and_checkpoint_through_end_turn() {
-    use c6_rules::CityState::{Bologna, MohenjoDaro};
+    use c6_rules::CityState::{Ayutthaya, Zanzibar};
     use c6_state::ProductionOrder;
     let start = duel();
-    for (actor, minor) in [(PlayerId::new(2), MohenjoDaro), (PlayerId::new(3), Bologna)] {
+    for (actor, minor) in [(PlayerId::new(2), Ayutthaya), (PlayerId::new(3), Zanzibar)] {
         let (mut npc, sim, _) = concurrent(&start, actor);
         let (sim, other) = setup(&sim, actor);
         let p = sim.state().players().get(actor).unwrap();
