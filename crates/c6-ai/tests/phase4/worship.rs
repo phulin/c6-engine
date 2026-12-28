@@ -357,17 +357,26 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         for t in &r.techs[..16] {
             w.player_mut(A).unwrap().insert_tech(t.kind);
         }
-        let live = economy::production_cost_hundredths(
-            r,
-            w.state(),
-            A,
-            District {
-                kind: i.campus,
-                plot: plot(1),
-            },
-        ) / 100;
-        assert!(live > original);
-        let price = i64::from(live) * if gold { 4 } else { 2 } * 85 / 100 / 5 * 500;
+        // BuildQueue uses the city's first Campus even on an alternate
+        // owned plot. Gold and Faith use the current player cost instead.
+        assert_eq!(original, 58);
+        let quote = |plot| {
+            economy::production_cost_hundredths(
+                r,
+                w.state(),
+                A,
+                District {
+                    kind: i.campus,
+                    plot,
+                },
+            )
+        };
+        assert_eq!(quote(plot(3)), 5800);
+        assert_eq!(quote(plot(1)), 5800);
+        // A player-only query has no city reservation. At 20% progress
+        // the Campus costs 54 + floor(54 * 9 * 20 / 100) = 151.
+        assert_eq!(quote(PlotId::NONE), 15100);
+        let price = if gold { 51000 } else { 25500 };
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
         assert_eq!(
