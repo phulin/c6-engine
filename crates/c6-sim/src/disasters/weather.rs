@@ -65,6 +65,16 @@ pub(super) fn start(
     events: &mut Vec<GameEvent>,
 ) {
     let center = placement::choose(w, event).unwrap_or(PlotId::NONE);
+    start_at(r, w, event, center, events);
+}
+
+pub(crate) fn start_at(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    event: Weather,
+    center: PlotId,
+    events: &mut Vec<GameEvent>,
+) {
     let turn = w.state().turn();
     let history = w.state().climate().disasters.history.len();
     let phase = w.state().climate().phase;
@@ -82,9 +92,13 @@ pub(super) fn start(
         return;
     }
     if event.source == Source::Drought {
-        let plots: [PlotId; 7] = placement::footprint(w.state().board(), center, 7)
-            .try_into()
-            .unwrap();
+        // ComputeDroughtPlots takes the complete inner neighborhood in
+        // IterateNeighbors order. ApplyDroughtEffects consumes rolls in
+        // that order, unlike a seven-hex storm's clockwise footprint.
+        let plots = {
+            let mut area = w.state().board().geometry().neighborhood(center, 1);
+            std::array::from_fn(|_| area.next().expect("drought requires a complete inner ring"))
+        };
         w.edit_climate(|c| {
             c.disasters.droughts.push(Drought {
                 history,
@@ -118,7 +132,7 @@ pub(super) fn start(
     events.push(GameEvent::Disaster(record));
 }
 
-pub(super) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
+pub(crate) fn resume(r: &CompiledRules, w: &mut WorldMut<'_>, events: &mut Vec<GameEvent>) {
     let turn = w.state().turn();
     let phase = w.state().climate().phase;
     let d = &w.state().climate().disasters;

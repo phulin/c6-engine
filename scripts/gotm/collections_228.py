@@ -487,6 +487,27 @@ def attach_climate(save, core, pair, extra):
         climate[key] = r.read("64i")[:8]
     climate["worst"], climate["average"] = r.read("ii")
 
+    # The drought vector stores the damage traversal. HistoricalEvent
+    # supplies aggregate losses but no individual farm locations.
+    keys = [code("RANDOM_EVENT_DROUGHT_" + k) for k in ("MAJOR", "EXTREME")]
+    droughts = climate["droughts"] = []
+    drought = save.Reader(core, 31375772)
+    for m in re.compile(b"|".join(re.escape(struct.pack("<iI", 4, k)) for k in keys)
+                        ).finditer(core, 31377498, 31386876):
+        history = save.Reader(core, m.start() + 4)
+        key, = history.read("I")
+        require(history.read("iii") == (-1, -1, -1), "unexpected drought feature")
+        plot, current, direction, turn, end, tiles, pop, units, gains = history.read("9i")
+        severity = keys.index(key)
+        require((current, direction, pop, units, gains) == (plot, -1, 0, 0, 0)
+                and drought.read("iIiBiiiii") == (28, key, severity, 0, turn, plot, end, plot, 7),
+                "mismatched drought")
+        plots = drought.read("7i")
+        require(plots[0] == plot and drought.string() == history.string(),
+                "unexpected drought location")
+        droughts.append(dict(turn=turn, end=end, severity=severity, plots=plots, tiles=tiles))
+    require(len(droughts) == 12 and drought.offset == 31376832, "bad drought sequence")
+
     # Join v28 OneOff instances to v4 historical damage and spread flags.
     fires = climate["fires"] = []
     key = code("RANDOM_EVENT_JUNGLE_FIRE")

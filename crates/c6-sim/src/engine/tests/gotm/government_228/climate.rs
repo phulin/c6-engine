@@ -235,3 +235,120 @@ fn gotm_228_jungle_fire() {
     }
     assert!(w.state().climate().disasters.active_fires.is_empty());
 }
+
+#[test]
+fn extreme_drought_assigns_destruction_rolls_in_inner_ring_order() {
+    let (r, ids) = stock_rules();
+    let (mut state, _, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let plots = [40, 49, 39, 31, 30, 41, 48].map(PlotId::new);
+    for &q in &plots[1..] {
+        w.claim_plot_for_city(city, q);
+        w.set_improvement(q, ids.farm);
+    }
+    let mut rng = *w.gameplay_rng();
+    let destroyed = plots.map(|_| {
+        let hit = rng.below(100) < 30;
+        rng.below(100);
+        hit
+    });
+    assert!(destroyed[1..].contains(&true) && destroyed[1..].contains(&false));
+    crate::disasters::start_weather_at(
+        r,
+        &mut w,
+        c6_rules::weather::DROUGHTS[1],
+        plots[0],
+        &mut vec![],
+    );
+    assert_eq!(*w.gameplay_rng(), rng);
+    let b = w.state().board();
+    for i in 1..7 {
+        assert_eq!(b.improvement(plots[i]).is_none(), destroyed[i]);
+        assert_eq!(b.is_improvement_pillaged(plots[i]), !destroyed[i]);
+    }
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with drought records"]
+fn gotm_228_drought_traversal_and_expiry() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, _) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let rows = d["climate"]["droughts"].as_array().unwrap();
+    let mut events = Vec::new();
+    for turn in 2..=num(&rows.last().unwrap()["end"]) {
+        w.set_turn(turn);
+        crate::disasters::resume_weather(r, &mut w, &mut events);
+        for row in rows.iter().filter(|row| row["turn"] == turn) {
+            // Condition on the recorded start. Intervening clearing and
+            // farm builds outside America are missing from the graph.
+            let center = PlotId::new(num(&row["plots"][0]));
+            let event = c6_rules::weather::DROUGHTS[num(&row["severity"]) as usize];
+            crate::disasters::start_weather_at(r, &mut w, event, center, &mut events);
+            let ds = &w.state().climate().disasters;
+            let last = ds.droughts.last().unwrap();
+            assert_eq!(ds.history[last.history].end_turn, row["end"]);
+            for (i, p) in last.plots.iter().enumerate() {
+                assert_eq!(p.index(), num(&row["plots"][i]) as usize);
+            }
+            if turn <= 23 {
+                assert_eq!(ds.history[last.history].tiles_damaged, row["tiles"]);
+            }
+        }
+        let ds = &w.state().climate().disasters;
+        for drought in &ds.droughts {
+            assert_eq!(drought.active, turn < num(&rows[drought.history]["end"]));
+        }
+    }
+    assert_eq!(events.len(), 12);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with climate records"]
+fn gotm_228_first_jungle_fire_spread() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let rows = d["climate"]["fires"].as_array().unwrap();
+    let plot = |i: usize| PlotId::new(num(&rows[i]["plot"]));
+    // A two-citizen control exercises the minimum loss condition. The
+    // ending owner does not establish the population or owner on T180.
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        A,
+        UnitId::NONE,
+        PlotId::new(2194),
+        String::new(),
+    );
+    w.edit_city(city, |c| c.population = 2);
+    assert_eq!(w.state().board().city_owner(plot(3)), Some(city));
+    w.set_feature(plot(0), Feature::BurningRainforest);
+    let mut events = Vec::new();
+    for (turn, from) in [(178, 0), (180, 2)] {
+        w.set_turn(turn);
+        if turn == 180 {
+            w.set_feature(plot(0), Feature::BurntRainforest);
+            w.set_feature(plot(2), Feature::BurntRainforest);
+        }
+        crate::disasters::spread_fire(r, &mut w, Source::RainforestFire, plot(from), &mut events);
+    }
+    let ds = &w.state().climate().disasters;
+    assert_eq!(ds.history.len(), 3);
+    for (e, row) in ds.history.iter().zip(&rows[1..4]) {
+        assert_eq!(e.plot.index(), num(&row["plot"]) as usize);
+        assert_eq!(e.turn, row["turn"]);
+        assert_eq!(e.spread, row["spread"]);
+        assert_eq!(e.population_lost, row["pop"]);
+        assert_eq!(e.fertility_added, row["gains"]);
+    }
+    assert_eq!(w.state().cities().get(city).unwrap().population, 1);
+}
