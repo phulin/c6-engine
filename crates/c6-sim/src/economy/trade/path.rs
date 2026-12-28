@@ -184,14 +184,15 @@ impl<'a> Search<'a> {
         Ok(())
     }
 
+    // PathValid reads combined revelation on every step into a tile.
+    // Territory ownership cannot replace a survey for a major.
     fn revealed(&self, p: PlotId) -> bool {
         (self.posts.is_none() && self.player.kind != PlayerKind::Major)
             || self.player.discovered.contains(p.index())
-            || (self.posts.is_none() && self.state.board().owner(p) == Some(self.player.id))
     }
 
     fn tile(&self, p: PlotId) -> Option<Tile> {
-        if !self.revealed(p) {
+        if !self.revealed(p) && self.state.cities().get(self.origin)?.plot != p {
             return None;
         }
         let b = self.state.board();

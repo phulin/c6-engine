@@ -91,7 +91,8 @@ fn gotm_226_tawdenni() {
     });
     // Use the archived edge. Other explored plots and prior roads are unknown.
     w.remember_itinerary(origin, destination, path.to_vec());
-    for turn in 69..=85 {
+    let mut previous = 0;
+    for turn in 69..=89 {
         w.set_turn(turn);
         let key = turn.to_string();
         let c = w.state().cities().get(origin).unwrap();
@@ -108,16 +109,35 @@ fn gotm_226_tawdenni() {
         {
             assert_eq!(history[k][&key], v, "T{turn} {k} {values:?}");
         }
-        if turn == 85 {
+        let science =
+            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), origin)
+                .income
+                .science;
+        if (86..=88).contains(&turn) {
+            let recorded = |t: usize| {
+                (pair["graphs"]["SCIENCEPERTURN"][t - 1][1].as_f64().unwrap() * 256.) as i64
+            };
+            let change = science - previous;
+            assert_eq!(change, [332, -71, 0][turn as usize - 86]);
+            let empire = recorded(turn as usize) - recorded(turn as usize - 1);
+            assert_eq!(empire - change, [1, 256, 0][turn as usize - 86]);
+        }
+        previous = science;
+        if turn == 89 {
             break;
         }
+        if turn == 88 {
+            // End the grants before production, then buy the Library.
+            order(&mut w, origin, ProductionItem::Building(i.granary));
+        }
+
         if turn == 84 {
             assert_eq!(
                 pair["graphs"]["TOTALDISTRICTSBUILT"][8],
                 serde_json::json!([84, 1.0])
             );
             order(&mut w, origin, campus);
-            w.edit_city(origin, |c| c.queue[0].progress = c.queue[0].cost - 500);
+            w.edit_city(origin, |c| c.queue[0].progress = c.queue[0].cost - 400);
         }
         let rt = SimRuntime::rebuild(w.state());
         let completed = economy::settle_city_activation(r, &mut w, &rt, origin);
@@ -158,6 +178,41 @@ fn gotm_226_tawdenni() {
                 assert_eq!(pair["start"]["plots"][3945]["r"], "RESOURCE_WINE");
                 import(&mut w, PlotId::new(3945));
             }
+            84 => {
+                let city = w.state().cities().get(origin).unwrap();
+                assert_eq!((city.production_overflow, city.overflow_fraction), (150, 0));
+                let item = ProductionItem::Project(
+                    r.projects
+                        .iter()
+                        .find(|p| p.key == "campus_research_grants")
+                        .unwrap()
+                        .kind,
+                );
+                economy::can_produce(r, w.state(), origin, item).unwrap();
+                let cost = economy::city_production_cost_hundredths(r, w.state(), city, item);
+                economy::queue::place_order(
+                    r,
+                    &mut w,
+                    origin,
+                    c6_state::ProductionOrder {
+                        item,
+                        cost,
+                        progress: 0,
+                        fraction: 0,
+                    },
+                    false,
+                );
+            }
+            85 => cahokia(&pair, &mut w, origin),
+            88 => {
+                let item = ProductionItem::Building(i.library);
+                assert_eq!(
+                    economy::gold_purchase_cost_hundredths(r, w.state(), origin, item),
+                    Some(28500)
+                );
+                let rt = SimRuntime::rebuild(w.state());
+                economy::purchase(r, &mut w, &rt, origin, item);
+            }
             _ => {}
         }
     }
@@ -194,6 +249,98 @@ fn gotm_226_trader_checks_endpoint_revelation_before_cached_itinerary() {
     );
     assert_eq!(
         trade::prepare_route(r, w.state(), ACTOR, trader, destination)
+            .unwrap()
+            .path,
+        path
+    );
+}
+
+// The last of three starts was T149. Test whether an earlier dispatch
+// can account for the T86 increase, with no pre-existing trading post.
+fn cahokia(pair: &Value, w: &mut WorldMut<'_>, origin: CityId) {
+    let (r, i) = stock_rules();
+    let completions = pair["ownership"]["TOTALDISTRICTSBUILT"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["seat"] == 11)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        completions,
+        [&serde_json::json!({"seat":11,"turn":80,"count":1})]
+    );
+    for n in [2900, 2984] {
+        assert_eq!(pair["end"]["plots"][n]["saved_owner"], 11);
+        assert_eq!(pair["end"]["plots"][n]["placed"], true);
+    }
+    // Reuse the Trade envoy supplied for the earlier Market control.
+    let minor = w
+        .state()
+        .players()
+        .iter()
+        .find(|(_, p)| p.city_state == Some(CityState::Cahokia))
+        .unwrap()
+        .0;
+
+    let center = PlotId::new(2900);
+    let settler = spawn_unit(r, w, minor, i.settler, center, None);
+    let dest = crate::lifecycle::apply_found_city(r, i, w, minor, settler, center, String::new());
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        w,
+        &rt,
+        dest,
+        ProductionItem::District {
+            kind: i.commercial_hub,
+            plot: PlotId::new(2984),
+        },
+    );
+    let path = [
+        2888, 2889, 2890, 2974, 2975, 2976, 2977, 2978, 2979, 2980, 2981, 2982, 2899, 2900,
+    ]
+    .map(PlotId::new);
+    w.update_player_sight(ACTOR, |s, _, _| {
+        for p in path {
+            s.discovered.insert(p.index());
+        }
+    });
+    let trader = spawn_unit(r, w, ACTOR, i.trader, path[0], None);
+    let route = trade::prepare_route(r, w.state(), ACTOR, trader, dest).unwrap();
+    assert_eq!(route.path, path);
+    trade::apply_establish_route(r, i, w, route);
+    assert_eq!(
+        trade::city_trade_route_yields(r, w.state(), origin),
+        Yields::whole(0, 0, 25, 0, 0, 1)
+    );
+}
+
+#[test]
+fn gotm_226_fresh_trade_path_requires_survey_even_on_owned_land() {
+    let (r, i) = stock_rules();
+    let (mut state, origin) = synthetic_capital();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let path = [55, 54, 53, 52, 51].map(PlotId::new);
+    let settler = spawn_unit(r, &mut w, ACTOR, i.settler, path[4], None);
+    let dest =
+        crate::lifecycle::apply_found_city(r, i, &mut w, ACTOR, settler, path[4], String::new());
+    w.claim_plot_for_city(origin, path[2]);
+    w.player_mut(ACTOR).unwrap().set_trade_capacity(1);
+    let trader = spawn_unit(r, &mut w, ACTOR, i.trader, path[0], None);
+    w.update_player_sight(ACTOR, |s, _, _| {
+        for p in path {
+            s.discovered.insert(p.index());
+        }
+        s.discovered.remove(path[2].index());
+    });
+    assert!(!trade::movement_connected(r, w.state(), origin, dest));
+    assert!(trade::legal_destinations(r, w.state(), ACTOR, trader).is_empty());
+    w.update_player_sight(ACTOR, |s, _, _| {
+        s.discovered.insert(path[2].index());
+    });
+    assert_eq!(
+        trade::prepare_route(r, w.state(), ACTOR, trader, dest)
             .unwrap()
             .path,
         path

@@ -114,7 +114,7 @@ fn republic(pair: &Value, w: &mut WorldMut<'_>, home: CityId) {
         assert_eq!(pair["end"]["plots"][n]["im"], "IMPROVEMENT_MINE");
         w.set_improvement(PlotId::new(n as u32), i.mine);
     }
-    envoy(w, CityState::Zanzibar);
+    envoy(w, CityState::Cahokia);
     district(
         pair,
         w,
