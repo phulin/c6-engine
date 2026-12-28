@@ -94,21 +94,29 @@ fn adjacency(
         &ctx,
     );
     let raw = crate::economy::district_adjacency_yields(rules, state, d.kind, d.plot);
-    let mut adj = raw.scale_percent(pct);
-    // Collectivism changes the production adjacency modifier. It adds
-    // to Craftsmen / Five-Year Plan before a coal plant reads GetYield.
-    // Production mirrored from other yields and direct grants come later.
-    if raw.production != 0 {
-        adj.production += raw.production
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::DistrictProductionYieldPercent,
-                &ctx,
-            )
-            / 100;
-    }
+    let production_pct = if raw.production == 0 {
+        0
+    } else {
+        modifiers::sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::DistrictProductionYieldPercent,
+            &ctx,
+        )
+    };
+    // District::GetAdjacencyYield returns whole units. Combine modifiers
+    // before truncating each yield, before mirrors and city percentages.
+    let scale =
+        |value: i32, extra: i32| (i64::from(value) * i64::from(100 + pct + extra) / 10_000) as i32;
+    let adj = Yields::whole(
+        scale(raw.food, 0),
+        scale(raw.production, production_pct),
+        scale(raw.gold, 0),
+        scale(raw.science, 0),
+        scale(raw.culture, 0),
+        scale(raw.faith, 0),
+    );
     (raw, adj)
 }
 

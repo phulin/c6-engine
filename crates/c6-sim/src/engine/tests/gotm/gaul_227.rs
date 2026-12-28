@@ -4,6 +4,8 @@ use crate::{SimRuntime, economy, progression::culture};
 use c6_rules::{CityState, Era};
 use c6_state::WorldMut;
 
+mod districts;
+
 const A: PlayerId = PlayerId::new(0);
 
 fn pair() -> Value {
@@ -469,6 +471,7 @@ fn gotm_227_opening() {
                 Some(5)
             );
             campus_forecast(w.state(), id, PlotId::new(3344), 1300, [7, 7, 14, 5]);
+            districts::campuses(&pair, w.state(), [id, others[0].0, others[1].0]);
         }
         assert_eq!(
             num(&city["Population"][(last + 1).to_string()]),
@@ -608,6 +611,7 @@ fn gotm_227_final_tourism() {
             w.add_city_building(id, d.kind);
         }
     }
+    districts::theaters(&pair, w.state(), &cities);
     let mut diffs = vec![];
     for (id, c) in cities {
         if c["districts"]
