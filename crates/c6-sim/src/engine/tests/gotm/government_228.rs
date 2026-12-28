@@ -3,6 +3,8 @@ use super::*;
 mod rates;
 #[path = "government_228/sources.rs"]
 mod sources;
+#[path = "government_228/treasury.rs"]
+mod treasury;
 use crate::{
     diplomacy, economy,
     modifiers::{self, EvalContext},

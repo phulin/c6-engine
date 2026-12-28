@@ -157,9 +157,16 @@ pub struct GoldBudget {
     /// Total of unit, building, district, weapon and outgoing deal costs.
     pub maintenance: i64,
     pub units: i64,
+    /// Actual building and district charges included in maintenance.
     pub buildings: i64,
     pub districts: i64,
+    /// XP2's separate category queries use player stats. These include
+    /// pillaged ordinary buildings and count intact districts individually.
+    pub reported_buildings: i64,
+    pub reported_districts: i64,
     pub weapons: i64,
+    /// Contract amounts, even during anarchy when receipts are suppressed.
+    pub incoming: i64,
     pub outgoing: i64,
     pub siphoned: i64,
 }
@@ -167,6 +174,13 @@ pub struct GoldBudget {
 impl GoldBudget {
     pub fn net(self) -> i64 {
         self.income - self.maintenance - self.siphoned
+    }
+
+    /// CalculateGoldYieldExcludingTrade at this instant. XP2 starts from
+    /// gross yield and reverses each deal item, including outgoing costs.
+    /// The result still includes Gold earned from city trade routes.
+    pub fn income_excluding_trade(self) -> i64 {
+        self.income - self.incoming + self.outgoing
     }
 
     pub fn tradable(self) -> u32 {
@@ -204,6 +218,8 @@ pub(crate) fn budget(
     ));
     let mut bldg_maint = 0i32;
     let mut district_maint = 0i32;
+    let mut damaged_buildings = 0;
+    let mut reported_districts = 0;
     let mut siphoned = 0;
     // TurnManager activates cities in this same order after settling income.
     for cid in player.cities_in_slot_order() {
@@ -216,26 +232,38 @@ pub(crate) fn budget(
                     i64::from(c.siphoned_gold.min((opening.income.gold / 256) as i32)) * 100;
             }
             for bi in c.buildings.iter_ones() {
-                if !c.pillaged_buildings.contains(bi) {
-                    let building = &rules.buildings[bi];
-                    bldg_maint += if building.blocks_coastal_flooding {
-                        crate::climate::coast::multiplier(state, c)
-                    } else {
-                        building.maintenance
-                    };
+                let building = &rules.buildings[bi];
+                if c.pillaged_buildings.contains(bi) {
+                    if !building.blocks_coastal_flooding {
+                        damaged_buildings += building.maintenance;
+                    }
+                } else if building.blocks_coastal_flooding {
+                    bldg_maint += crate::climate::coast::multiplier(state, c);
+                } else {
+                    bldg_maint += building.maintenance;
                 }
             }
-            // Treasury checks HasDistrict and AreAllPillaged once per type.
-            let mut charged = c6_core::BitMask64::EMPTY;
+            // HasDistrict and AreAllPillaged are independent predicates.
+            // Different instances of one type can satisfy the two checks.
+            let mut completed = c6_core::BitMask64::EMPTY;
+            let mut intact = c6_core::BitMask64::EMPTY;
             for &did in &c.districts {
-                if let Some(d) = state.districts().get(did)
-                    && d.completed
-                    && !d.pillaged
-                    && !charged.contains(d.kind.index())
-                {
-                    charged.insert(d.kind.index());
-                    district_maint += rules.district(d.kind).maintenance;
+                let Some(d) = state.districts().get(did) else {
+                    continue;
+                };
+                if d.completed {
+                    completed.insert(d.kind.index());
                 }
+                if !d.pillaged {
+                    intact.insert(d.kind.index());
+                    if d.completed {
+                        reported_districts += rules.district(d.kind).maintenance;
+                    }
+                }
+            }
+            completed.0 &= intact.0;
+            for i in completed.iter_ones() {
+                district_maint += rules.districts[i].maintenance;
             }
         }
     }
@@ -297,8 +325,8 @@ pub(crate) fn budget(
     if player.anarchy.is_some() {
         total = Default::default();
     } else {
-        incoming += diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
-        total.gold += incoming * 256 / 100;
+        let envoy = diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
+        total.gold += (incoming + envoy) * 256 / 100;
         total.gold +=
             i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256;
         total.faith += crate::progression::great_people::unused_faith_q8(rules, state, player);
@@ -315,6 +343,9 @@ pub(crate) fn budget(
             units: i64::from(unit_maint) * 100,
             buildings: i64::from(bldg_maint) * 100,
             districts: i64::from(district_maint) * 100,
+            reported_buildings: i64::from(bldg_maint + damaged_buildings) * 100,
+            reported_districts: i64::from(reported_districts) * 100,
+            incoming,
             weapons: i64::from(weapons),
             outgoing,
             siphoned,

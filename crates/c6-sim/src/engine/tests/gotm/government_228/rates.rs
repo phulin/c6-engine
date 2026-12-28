@@ -172,6 +172,7 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
         total.science / 256,
         d["turns"].as_array().unwrap().last().unwrap()["stats"]["Science"]
     );
+    treasury::check(d, w.state());
     let total = total.culture;
     assert_eq!(whole, 1267);
     assert_eq!(city_ticks, 326474);

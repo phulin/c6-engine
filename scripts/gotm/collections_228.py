@@ -381,7 +381,85 @@ def attach_religions(save, core, pair):
         save.require(sum(row[1] for row in rows) == city["pop"], "bad followers")
 
 
+def attach_treasury(save, core, pair):
+    require = save.require
+    r = save.Reader(core, 3809599)
+    version, balance, rate, other, interest, discount, upgrade, weapons, levy, net, penalty = r.read("11i")
+    require(version == 10 and not any((rate, interest, upgrade, weapons, levy, penalty)),
+            "unexpected treasury")
+    require(balance // 256 == pair["turns"][-1]["stats"]["Gold"], "wrong treasury owner")
+    account = pair["treasury"] = dict(balance=balance, other=other, net=net, discount=discount)
+    require(r.count() == 59, "unexpected improvement count")
+    r.read("Ii" * 59)
+    refs = [r.read("ii") for _ in range(r.count())]
+    require(len(refs) == 330 and len(set(refs)) == 330, "bad deal references")
+
+    # A reference alone does not establish that the item still exists.
+    # Scan the surviving deal items, not the treasury's historical ID list.
+    payments = account["payments"] = []
+    unmatched = set(refs)
+    for m in re.finditer(re.escape(struct.pack("<II", 0x05eb0df7, 5)), core):
+        item, sub, parent, flags, turn, duration, payer, recipient, a, b, c, version, gold = (
+            save.Reader(core, m.end()).read("13i"))
+        if payer and recipient:
+            continue
+        require((sub, parent, flags, a, b, c, version) == (0, 0, 0, 0, 1, 0, 1)
+                and item > 0 and duration == 30 and gold > 0 and turn + duration > 203
+                and min(payer, recipient) == 0 < max(payer, recipient) < 8, "bad Gold item")
+        # In this attachment Gold is the last of one, two or four items.
+        matches = []
+        for distance, size in [(19, 1), (99, 2), (251, 4)]:
+            deal, x, y, active, p, q, n = save.Reader(core, m.start() - distance).read("3i3Bi")
+            if ((deal, item) in unmatched and {x, y} == {payer, recipient}
+                    and (active, p, q, n) == (1, 0, 0, size)):
+                matches.append((deal, item))
+        require(len(matches) == 1, "ambiguous treasury item")
+        unmatched.remove(matches[0])
+        payments.append([payer, recipient, turn + duration, gold])
+    require(len(payments) == 74, "unexpected recurring payments")
+
+    # v28 units with stock maintenance. The remaining builders, traders,
+    # Great People and Rock Bands have zero base maintenance.
+    units = account["units"] = []
+    for name, offset in [
+        ("line_infantry", 3841591), ("military_engineer", 3888052),
+        ("courser", 3893790), ("cuirassier", 3963373), ("spearman", 3974961),
+        ("field_cannon", 3986501), ("military_engineer", 3992311),
+        ("military_engineer", 3998065), ("biplane", 4021174),
+        ("military_engineer", 4027328),
+    ]:
+        version, uid, kind = save.Reader(core, offset - 8).read("iiI")
+        x, y = save.Reader(core, offset + 20).read("ii")
+        formation, = save.Reader(core, offset + 45).read("i")
+        require(version == 28 and kind == code("UNIT_" + name.upper()) and 0 <= formation <= 2,
+                "bad maintenance unit")
+        units.append([name, y * pair["end"]["width"] + x, formation])
+
+    lowlands = []
+    for i in range(54):
+        version, kind, q = save.Reader(core, 3134598 + i * 33).read("iIi")
+        require(version == 9 and kind == code(f"COASTAL_LOWLAND_{1 + i // 18}M"), "bad lowland")
+        if pair["end"]["plots"][q].get("o") == 0:
+            lowlands.append([q, 1 + i // 18])
+    require(lowlands == [[2244, 1]], "unexpected domestic lowlands")
+    account["lowland"] = lowlands[0][0]
+
+    for name, offset, index in [("coal", 3798951, 0), ("oil", 3799031, 4)]:
+        key, count, stock, imports, exports = save.Reader(core, offset).read("I4i")
+        require(key == code("RESOURCE_" + name.upper()) and count == 3
+                and not imports and not exports, "bad resource ownership")
+
+        def value(at):
+            k, n = save.Reader(core, at + index * 8).read("Ii")
+            require(key == k, "bad resource key")
+            return n
+
+        account[name] = dict(stock=stock, extracted=value(3799543), free=value(3802643),
+                             power=value(3804387), units=value(4046564))
+
+
 def attach(save, core, pair):
+    attach_treasury(save, core, pair)
     attach_religions(save, core, pair)
     attach_progress(save, core, pair)
     attach_workshops(save, core, pair)
