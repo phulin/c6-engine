@@ -18,6 +18,11 @@ pub fn initialize(r: &CompiledRules, w: &mut WorldMut<'_>) {
     if w.state().research().is_some() {
         return;
     }
+    let research = generate(r, |n| w.gameplay_rng().below(n));
+    w.set_research(research);
+}
+
+fn generate(r: &CompiledRules, mut below: impl FnMut(u32) -> u32) -> Research {
     // XP2 initializes Culture before Techs. The Great Person timeline is drawn later.
     let civics = build(
         r.civics
@@ -31,7 +36,7 @@ pub fn initialize(r: &CompiledRules, w: &mut WorldMut<'_>) {
             })
             .collect(),
         5,
-        |n| w.gameplay_rng().below(n),
+        &mut below,
     );
     let techs = build(
         r.techs
@@ -45,9 +50,9 @@ pub fn initialize(r: &CompiledRules, w: &mut WorldMut<'_>) {
             })
             .collect(),
         6,
-        |n| w.gameplay_rng().below(n),
+        below,
     );
-    w.set_research(Research { techs, civics });
+    Research { techs, civics }
 }
 
 fn build(
@@ -112,4 +117,72 @@ fn build(
         }
     }
     out
+}
+
+#[test]
+fn duel_future_draws_match_linux_xp2_after_city_state_shuffles() {
+    // All-DLC seed-one native replay. Each pair gives the bound and result,
+    // including singleton draws and repeated choices from the same column.
+    let civics = [
+        (2, 1),
+        (2, 1),
+        (2, 0),
+        (2, 1),
+        (2, 0),
+        (1, 0),
+        (100, 6),
+        (1, 0),
+        (1, 0),
+        (1, 0),
+        (200, 13),
+        (1, 0),
+        (101, 91),
+        (1, 0),
+        (2, 1),
+        (3, 2),
+        (300, 179),
+        (201, 199),
+        (102, 12),
+    ];
+    let techs = [
+        (2, 0),
+        (2, 0),
+        (2, 0),
+        (2, 1),
+        (2, 1),
+        (2, 1),
+        (1, 0),
+        (300, 19),
+        (1, 0),
+        (201, 23),
+        (1, 0),
+        (102, 84),
+        (1, 0),
+        (300, 36),
+        (1, 0),
+        (201, 179),
+        (1, 0),
+        (102, 24),
+        (3, 0),
+        (300, 186),
+        (1, 0),
+        (100, 80),
+    ];
+    let mut rng = c6_core::StockRng::from_seed(1);
+    for _ in 0..96 {
+        rng.advance();
+    }
+    let mut expected = civics.into_iter().chain(techs);
+    generate(c6_rules::stock_rules().0, |bound| {
+        let result = rng.below(bound);
+        assert_eq!(
+            Some((bound, result)),
+            expected.next(),
+            "draw {}",
+            rng.call_count()
+        );
+        result
+    });
+    assert_eq!(expected.next(), None);
+    assert_eq!((rng.call_count(), rng.seed()), (137, 3466080766));
 }
