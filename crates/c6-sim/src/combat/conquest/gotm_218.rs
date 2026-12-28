@@ -5,6 +5,7 @@ use c6_core::{Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 use serde_json::Value;
+mod admirals;
 mod industries;
 mod mekewap;
 mod workers;
@@ -277,7 +278,7 @@ fn gotm_218_final_coastal_transfers() {
         assert_eq!(center_faith(w.state(), center), 0);
         let from = PlotId::new(p + 1);
         assert_eq!(w.state().board().terrain(from), Terrain::Coast);
-        let unit = world::spawn_unit(r, &mut w, owner, ids.galley, from, None);
+        let unit = world::spawn_unit(r, &mut w, owner, ids.caravel, from, None);
         let rt = SimRuntime::rebuild(w.state());
         assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
         let captured = w.state().cities().get(city).unwrap();

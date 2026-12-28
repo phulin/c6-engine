@@ -84,13 +84,14 @@ impl Victory {
             } else {
                 GreatPersonClass::General
             };
+            // XP2 keeps the first equal-distance candidate in the owner's
+            // recycled unit slots. Recruitment order can differ after losses.
             let nearest = s
                 .players()
                 .get(owner)
                 .unwrap()
-                .units
-                .iter()
-                .filter_map(|&id| {
+                .units_in_slot_order()
+                .filter_map(|id| {
                     let candidate = s.units().get(id)?;
                     if !r.unit(candidate.kind).great_person {
                         return None;

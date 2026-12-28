@@ -199,7 +199,7 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
         w.damage_district(r, district);
     }
     w.set_war(a, b, true);
-    let attacker = world::spawn_unit(r, &mut w, a, ids.galley, p(plot + 1), None);
+    let attacker = world::spawn_unit(r, &mut w, a, ids.caravel, p(plot + 1), None);
     let rt = SimRuntime::rebuild(w.state());
     assert_eq!(
         super::super::take_city(r, &mut w, &rt, attacker, city),
