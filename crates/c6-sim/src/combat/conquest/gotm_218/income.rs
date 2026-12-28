@@ -203,3 +203,86 @@ pub(super) fn pyramids(s: &GameState) {
     progression::activate_era(r, &mut w, actor);
     assert_eq!((rate(w.state()), ledger(w.state())), (10, 8));
 }
+
+// Submission 771432 has one on-map Spy at the foreign capital 2543.
+// Vary the return date independently of that observation.
+#[test]
+fn gotm_218_returning_spy_changes_the_closing_bill_only() {
+    use c6_state::espionage::{Assignment, Mission, Spy, Station};
+    let (r, ids) = stock_rules();
+    let mut state = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let owner = PlayerId::new(0);
+    let other = PlayerId::new(1);
+    w.set_turn(147);
+    w.set_active_player(owner);
+    w.set_met(owner, other);
+    let [home, post] = [(owner, 3733), (other, 2543)].map(|(who, plot)| {
+        lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            who,
+            UnitId::NONE,
+            PlotId::new(plot),
+            String::new(),
+        )
+    });
+    let plot = w.state().cities().get(post).unwrap().plot;
+    let journey = |city, owner, completes| {
+        Some(Spy {
+            station: Some(Station {
+                city,
+                owner,
+                assignment: Some(Assignment {
+                    mission: Mission::Travel,
+                    completes,
+                    siphon: 0,
+                }),
+            }),
+            ..Default::default()
+        })
+    };
+    let predict =
+        |s: &GameState| economy::power::forecast(r, ids, s, &SimRuntime::rebuild(s), owner, None);
+    w.edit_spies(owner, |agents| agents.push(journey(post, other, 147)));
+    assert!(predict(w.state()).is_none());
+    w.update_player_sight(owner, |p, _, _| {
+        p.discovered.insert(plot.index());
+        p.visible.insert(plot.index());
+    });
+    let arrival = predict(w.state()).unwrap();
+    assert_eq!(arrival.opening.tax.units, 0);
+    assert_eq!(arrival.gold_budget.units, 400);
+    assert_eq!(
+        w.state().players().get(owner).unwrap().off_map_spies(),
+        &[0]
+    );
+    w.edit_spies(owner, |agents| agents[0] = journey(post, other, 148));
+    let later = predict(w.state()).unwrap();
+    assert_eq!(later.opening, arrival.opening);
+    assert_eq!(later.gold_budget.units, 0);
+    assert_eq!(later.net_yields.gold - arrival.net_yields.gold, 400);
+    // A visible change of owner diverts a traveler immediately, even
+    // before the scheduled return. A prisoner remains off the bill.
+    w.edit_spies(owner, |agents| {
+        agents[0] = journey(post, owner, 148);
+        agents.push(Some(Spy {
+            captured_by: Some(other),
+            ..Default::default()
+        }));
+    });
+    let diverted = predict(w.state()).unwrap();
+    assert_eq!(diverted.gold_budget.units, 400);
+    crate::espionage::return_spies(r, &mut w, owner, &mut vec![]);
+    assert_eq!(
+        w.state().players().get(owner).unwrap().espionage.spies[0]
+            .unwrap()
+            .station
+            .unwrap()
+            .city,
+        home
+    );
+    assert_eq!(predict(w.state()).unwrap().opening.tax.units, 400);
+}

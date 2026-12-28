@@ -136,7 +136,7 @@ pub struct OpeningSettlement {
 /// population and assignments advance in order. An explicit power order
 /// is assumed funded on its production step. Other orders earn normal credit.
 /// Owner payments and imports expire after tax on their due date.
-/// Includes observed founder spread, governor establishment, loyalty and
+/// Includes visible spy returns, observed founder spread, governor establishment, loyalty and
 /// deferred rebellions alongside visible cached cultural claims. Excludes
 /// intervening turns, foreign activations, random era boosts, wonder
 /// annexations and aging. Private inputs, replacement border draws, new
@@ -370,6 +370,20 @@ fn project(
     progression::religion::project_pressure(r, &mut w, actor)?;
     progression::great_people::record_earnings(r, &mut w, actor)?;
     crate::diplomacy::weariness::settle(&mut w, actor);
+    // Espionage runs after treasury and before city production. A lost post
+    // diverts even a future arrival immediately. Never check the actual
+    // owner of a destination outside the player's current sight.
+    let owner = state.players().get(actor)?;
+    for &index in owner.off_map_spies() {
+        let agent = owner.espionage.spies[usize::from(index)]?;
+        if agent.escape.is_none()
+            && let Some(plot) = agent.return_plot
+            && !owner.visible.contains(plot.index())
+        {
+            return None;
+        }
+    }
+    crate::espionage::return_spies(r, &mut w, actor, &mut Vec::new());
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
     progression::parks::settle(&mut w, actor);

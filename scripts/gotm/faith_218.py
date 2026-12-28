@@ -49,6 +49,61 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
+def submitted_upkeep(save, core, pair, buildings):
+    """Inventory after activation. Values group the present XP2 types by base cost."""
+    check = save.require
+    unit_cost = {
+        save.type_id("UNIT_" + key): cost
+        for cost, keys in enumerate((
+            "SCOUT BUILDER TRADER ARCHAEOLOGIST GREAT_ARTIST GREAT_ADMIRAL GREAT_GENERAL "
+            "GREAT_MERCHANT GREAT_WRITER GREAT_MUSICIAN",
+            "ARCHER", "HORSEMAN OBSERVATION_BALLOON", "COURSER MAN_AT_ARMS TREBUCHET",
+            "KNIGHT SPY BOMBARD CARAVEL", "INDONESIAN_JONG",
+        ))
+        for key in keys.split()
+    }
+    # Units v28, including non-military formations (-1) at standard cost.
+    # Check the slot and generated ID against the owner's container count.
+    count, = struct.unpack_from("<I", core, 3167818)
+    slots, posts = set(), []
+    units = 0
+    for match in re.compile(struct.pack("<I", 28)).finditer(core, 3167822, 3598000):
+        start = match.end()
+        slot, _, uid, kind = struct.unpack_from("<4I", core, start - 8)
+        if slot != uid & 65535 or kind not in unit_cost:
+            continue
+        formation, = struct.unpack_from("<i", core, start + 49)
+        check(slot not in slots and formation in (-1, 0, 1) and not core[start + 44],
+              "unit slot, formation or levy")
+        slots.add(slot)
+        units += (unit_cost[kind] * (3 if formation == 1 else 2) + 1) // 2
+        if kind == save.type_id("UNIT_SPY"):
+            x, y = struct.unpack_from("<ii", core, start + 24)
+            posts.append((slot, x + y * pair["end"]["width"]))
+    check(len(slots) == count == 74 and units == 133, "unit inventory")
+    check(posts == [(53, 2543)] and any(c["owner"] == 2 and c["plot"] == 2543
+          and "147" in c.get("Population", {}) for c in pair["city_entities"]), "Spy post")
+
+    free = {"CITY_CENTER", "HARBOR", "COMMERCIAL_HUB", "AQUEDUCT", "WONDER"}
+    districts = 0
+    damaged = []
+    for site in pair["end"]["sites"]:
+        x = site["plot"]
+        key = struct.pack("<IIII", x % 84, x // 84, site["city"], save.type_id(site["type"]))
+        pos = core.index(key)
+        check(core.count(key) == 1 and struct.unpack_from("<I", core, pos - 8)[0] == 15
+              and core[pos + 36] == site["complete"], "district v15")
+        if core[pos + 422]:
+            damaged.append(x)
+        elif site["complete"] and site["type"].removeprefix("DISTRICT_") not in free:
+            districts += 1
+    check(sorted(damaged) == [1103, 2796] and districts == 50, "district inventory")
+    check(buildings == 86, "building inventory")
+    check(pair["turns"][-1]["stats"]["DistrictsConstructed"] == 1, "district credit")
+    print("Submitted unit, building, district upkeep", units, buildings, districts,
+          "Spy slot and post", posts)
+
+
 def treasury(save, core, pair):
     # Treasury v10. The ex-deal sample precedes the bankruptcy field.
     # The final two integers are the signed tax result and interest rate.
@@ -329,6 +384,7 @@ def prophet_sources(save, core, pair, local):
           and tech[save.type_id("TECH_COMPUTERS")], "Computers")
     print("Free Oil without Refining, known technologies", sum(tech.values()))
     totals = [0, 0, 0]
+    upkeep = 0
     for city in local:
         plot = city["plot"]
         start = core.index(struct.pack("<IIII", 51, city["id"], plot % 84, plot // 84))
@@ -345,6 +401,16 @@ def prophet_sources(save, core, pair, local):
             save.require((loc - base) % 6 == 0 and core[flag:flag+4] == code, kind)
             return struct.unpack_from("<h", core, loc + 4)[0], bool(core[flag + 4])
 
+        for cost, names in enumerate((
+            "LIBRARY AMPHITHEATER SHIPYARD FERRIS_WHEEL GOV_TALL CONSULATE ARENA WORKSHOP "
+            "BARRACKS SHRINE",
+            "UNIVERSITY MUSEUM_ARTIFACT GOV_FAITH FACTORY ZOO MUSEUM_ART TEMPLE ARMORY",
+            "COAL_POWER_PLANT",
+        ), 1):
+            for name in names.split():
+                site, damaged = building(name)
+                if site >= 0 and not damaged:
+                    upkeep += cost
         if plot == 2880:
             save.require(building("MONUMENT") == (plot, True), "pillaged Monument")
         for site in end["sites"]:
@@ -360,6 +426,7 @@ def prophet_sources(save, core, pair, local):
             totals[0] += 1
             for i, name in enumerate(("SHRINE", "TEMPLE"), 1):
                 totals[i] += building(name) == (x, False)
+    submitted_upkeep(save, core, pair, upkeep)
     print("Intact Holy Sites, Shrines, Temples", totals)
     return sum(totals)
 
