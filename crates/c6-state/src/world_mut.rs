@@ -261,6 +261,14 @@ impl<'a> WorldMut<'a> {
         }
     }
 
+    pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
+        self.deltas.push(Delta::SharedSightChanged {
+            donor,
+            viewer,
+            added,
+        });
+    }
+
     pub fn mark_map_surveyed(&mut self, player: PlayerId) {
         self.deltas.push(Delta::MapSurveyed { player });
     }

@@ -165,16 +165,77 @@ fn bilateral_war_and_peace_move_guests_and_escorts_even_without_enforced_borders
 }
 
 #[test]
+fn newly_placed_guest_reveals_the_western_exit_before_war() {
+    for published in [false, true] {
+        let (sim, id) = scenario(&[MAJOR; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 12);
+            w.set_met(A, B);
+            let id = spawn(w, A, stock_rules().1.warrior, 11);
+            if !published {
+                diplomacy::apply_declare_war(w, A, B);
+            }
+            id
+        });
+        let mut state = sim.snapshot();
+        if published {
+            assert!(
+                state
+                    .players()
+                    .get(A)
+                    .unwrap()
+                    .discovered
+                    .contains(plot(10).index())
+            );
+            diplomacy::apply_declare_war(&mut state.world_mut(&mut DeltaLog::new()), A, B);
+        }
+        // Placement::Set updates sight before ExpelFromTerritory searches
+        // the revealed alternatives. The west neighbor wins the distance tie.
+        let guest = state.units().get(id).unwrap();
+        assert_eq!(guest.plot, plot(10));
+        assert_eq!(state.board().owner(guest.plot), None);
+        assert_eq!(guest.movement, guest.movement_start);
+    }
+}
+
+#[test]
 fn stranded_guests_survive_diplomatic_expulsion_when_no_alternative_is_revealed() {
-    let (sim, id) = scenario(&[MAJOR; 2], |w| {
-        found(w, A, 2);
-        found(w, B, 12);
-        w.set_met(A, B);
-        let id = spawn(w, A, stock_rules().1.warrior, 11);
-        diplomacy::apply_declare_war(w, A, B);
-        id
-    });
-    assert_eq!(sim.state().units().get(id).unwrap().plot, plot(11));
+    for published in [false, true] {
+        let (sim, id) = scenario(&[MAJOR; 2], |w| {
+            // No home city or second scout to provide an alternative.
+            let host = found(w, B, 12);
+            let known: Vec<_> = w
+                .state()
+                .board()
+                .geometry()
+                .neighborhood(plot(11), 2)
+                .collect();
+            for site in known {
+                w.claim_plot_for_city(host, site);
+            }
+            w.set_met(A, B);
+            let id = spawn(w, A, stock_rules().1.warrior, 11);
+            if !published {
+                diplomacy::apply_declare_war(w, A, B);
+            }
+            id
+        });
+        let mut state = sim.snapshot();
+        if published {
+            diplomacy::apply_declare_war(&mut state.world_mut(&mut DeltaLog::new()), A, B);
+        }
+        assert!(state.is_at_war(A, B));
+        assert_eq!(state.units().get(id).unwrap().plot, plot(11));
+        assert_eq!(state.board().owner(plot(8)), None);
+        assert!(
+            !state
+                .players()
+                .get(A)
+                .unwrap()
+                .discovered
+                .contains(plot(8).index())
+        );
+    }
 }
 
 #[test]

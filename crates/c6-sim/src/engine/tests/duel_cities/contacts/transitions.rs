@@ -322,3 +322,168 @@ fn a_later_claim_is_not_written_into_a_departed_units_fog() {
     }
     assert_eq!(sim.state, cold.state);
 }
+
+#[test]
+fn last_observed_claim_survives_departure_and_a_second_transfer() {
+    let (r, ids) = stock_rules();
+    for split in [false, true] {
+        let (mut sim, at) = field();
+        let mut cold = replay(&sim);
+        let first = capital(sim.state(), CHINA);
+        let next = capital(sim.state(), MOHENJO);
+        for game in [&mut sim, &mut cold] {
+            let mut w = game.state.world_mut(&mut game.deltas);
+            let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, 2), None);
+            w.claim_plot_for_city(first, at);
+            if split {
+                publish(game);
+            }
+            let mut w = game.state.world_mut(&mut game.deltas);
+            w.move_unit(scout, shift(at, 4));
+            w.transfer_territory(next, at);
+            publish(game);
+            let p = game.state.players().get(ROME).unwrap();
+            assert!(!p.visible.contains(at.index()));
+            assert_eq!(p.remembered[at.index()].owner(), Some(CHINA));
+            assert_eq!(game.state.board().owner(at), Some(MOHENJO));
+            assert!(!game.state.diplomacy().has_met(ROME, CHINA));
+            game.state
+                .world_mut(&mut game.deltas)
+                .move_unit(scout, shift(at, 2));
+            publish(game);
+            let p = game.state.players().get(ROME).unwrap();
+            assert_eq!(p.remembered[at.index()].owner(), Some(MOHENJO));
+            assert!(game.state.diplomacy().has_met(ROME, MOHENJO));
+        }
+        assert_eq!(sim.state, cold.state);
+    }
+}
+
+#[test]
+fn cold_placement_replay_refreshes_unrelated_visible_ownership() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let city = capital(sim.state(), ROME);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    spawn_unit(r, &mut w, ROME, ids.scout, at, None);
+    publish(&mut sim);
+    // A scenario snapshot has no command log for the last annexation.
+    sim.state
+        .world_mut(&mut DeltaLog::new())
+        .claim_plot_for_city(city, at);
+    assert_eq!(
+        sim.state.players().get(ROME).unwrap().remembered[at.index()].owner(),
+        None
+    );
+    let mut cold = replay(&sim);
+    let mut w = cold.state.world_mut(&mut cold.deltas);
+    let scout = spawn_unit(r, &mut w, ROME, ids.scout, shift(at, 3), None);
+    w.move_unit(scout, shift(at, 4));
+    publish(&mut cold);
+    assert_eq!(
+        cold.state.players().get(ROME).unwrap().remembered[at.index()].owner(),
+        Some(ROME)
+    );
+    cold.runtime.verify_matches_rebuild(cold.state()).unwrap();
+}
+
+#[test]
+fn shared_detection_ends_at_the_envoy_tie_and_memory_tracks_claim_order() {
+    let (r, ids) = stock_rules();
+    for claim_first in [false, true] {
+        let (mut sim, at) = field();
+        let city = capital(sim.state(), MOHENJO);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, BOLOGNA);
+        w.set_met(CHINA, BOLOGNA);
+        w.add_envoys(ROME, BOLOGNA, 3);
+        spawn_unit(r, &mut w, BOLOGNA, ids.scout, shift(at, 2), None);
+        publish(&mut sim);
+        assert!(
+            sim.state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .detection
+                .contains(at.index())
+        );
+        let mut cold = replay(&sim);
+        for game in [&mut sim, &mut cold] {
+            let mut w = game.state.world_mut(&mut game.deltas);
+            if claim_first {
+                w.claim_plot_for_city(city, at);
+            }
+            diplomacy::influence::grant(r, &mut w, CHINA, BOLOGNA, 3);
+            if !claim_first {
+                w.claim_plot_for_city(city, at);
+            }
+            publish(game);
+            let p = game.state.players().get(ROME).unwrap();
+            assert!(!p.visible.contains(at.index()));
+            assert!(!p.detection.contains(at.index()));
+            assert_eq!(
+                p.remembered[at.index()].owner(),
+                claim_first.then_some(MOHENJO)
+            );
+            assert!(!game.state.diplomacy().has_met(ROME, MOHENJO));
+            let mut w = game.state.world_mut(&mut game.deltas);
+            diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 1);
+            w.claim_plot_for_city(city, shift(at, -1));
+            publish(game);
+            let p = game.state.players().get(ROME).unwrap();
+            assert!(p.detection.contains(at.index()));
+            assert_eq!(p.remembered[at.index()].owner(), Some(MOHENJO));
+            assert!(game.state.diplomacy().has_met(ROME, MOHENJO));
+        }
+        assert_eq!(sim.state, cold.state);
+    }
+}
+
+#[test]
+fn replacing_the_patron_returns_a_levy_before_sharing_and_then_tracks_its_departure() {
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let site = shift(at, 2);
+    let city = capital(sim.state(), MOHENJO);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, BOLOGNA);
+    w.set_met(CHINA, BOLOGNA);
+    w.add_envoys(ROME, BOLOGNA, 3);
+    let scout = spawn_unit(r, &mut w, ROME, ids.scout, site, None);
+    w.add_levy(Levy {
+        commander: ROME,
+        city_state: BOLOGNA,
+        counter_active: true,
+        units: vec![scout],
+        expires: 30,
+    });
+    publish(&mut sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        diplomacy::influence::grant(r, &mut w, CHINA, BOLOGNA, 4);
+        let returned = w
+            .state()
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == BOLOGNA && u.plot == site)
+            .unwrap()
+            .0;
+        w.claim_plot_for_city(city, at);
+        w.move_unit(returned, shift(at, 4));
+        publish(game);
+        for (viewer, owner) in [
+            (ROME, None),
+            (CHINA, Some(MOHENJO)),
+            (BOLOGNA, Some(MOHENJO)),
+        ] {
+            let p = game.state.players().get(viewer).unwrap();
+            assert!(!p.visible.contains(at.index()));
+            assert!(!p.detection.contains(at.index()));
+            assert_eq!(p.remembered[at.index()].owner(), owner);
+            assert_eq!(p.detection.contains(shift(at, 4).index()), viewer != ROME);
+        }
+        game.runtime.verify_matches_rebuild(game.state()).unwrap();
+    }
+    assert_eq!(sim.state, cold.state);
+}

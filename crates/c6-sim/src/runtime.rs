@@ -297,6 +297,9 @@ impl SimRuntime {
                     all = true;
                     break;
                 }
+                Delta::SharedSightChanged { viewer, .. } => {
+                    mask.insert(viewer.index());
+                }
                 Delta::UnitSpawned { owner, .. }
                 | Delta::UnitMoved { owner, .. }
                 | Delta::UnitRemoved { owner, .. }

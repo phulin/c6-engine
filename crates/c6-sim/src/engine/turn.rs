@@ -330,7 +330,8 @@ impl Simulator {
                 incremental,
             );
         if ordered && !incremental {
-            visibility::units::rewind(&self.rules, &self.state, &mut self.runtime, dirty_vis);
+            rescan.0 |=
+                visibility::units::rewind(&self.rules, &self.state, &mut self.runtime, dirty_vis).0;
         }
         // Consume only the input batch. The callbacks below append their own deltas.
         self.deltas.mark_sight_published();

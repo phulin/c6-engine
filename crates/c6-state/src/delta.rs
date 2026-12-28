@@ -105,7 +105,17 @@ pub enum Delta {
         plot: PlotId,
         owner: PlayerId,
         added: bool,
-        previous_territory: PlayerId,
+    },
+    /// XP2 changes ownership after removing old sight and before adding new sight.
+    PlotOwnerChanged {
+        plot: PlotId,
+        before: PlayerId,
+        after: PlayerId,
+    },
+    SharedSightChanged {
+        donor: PlayerId,
+        viewer: PlayerId,
+        added: bool,
     },
     SightChanged {
         owner: PlayerId,
@@ -314,6 +324,8 @@ impl DeltaLog {
             | Delta::SightOriginChanged { .. }
             | Delta::SightGeometryChanged
             | Delta::PlotSightChanged { .. }
+            | Delta::PlotOwnerChanged { .. }
+            | Delta::SharedSightChanged { .. }
             | Delta::SightChanged { .. }
             | Delta::PlayerResearchChanged { .. }
             | Delta::EspionageChanged { .. } => self.dirty.set(DirtyMask::VISIBILITY),
@@ -336,14 +348,16 @@ impl DeltaLog {
     /// relative to arrivals. Annexing one's own outpost is continuous sight.
     pub(crate) fn plot_sight(&mut self, plot: PlotId, before: [PlayerId; 2], after: [PlayerId; 2]) {
         for (old, new, added) in [(before, after, false), (after, before, true)] {
+            if added && before[0] != after[0] {
+                self.push(Delta::PlotOwnerChanged {
+                    plot,
+                    before: before[0],
+                    after: after[0],
+                });
+            }
             for owner in old {
                 if owner.is_some() && !new.contains(&owner) {
-                    self.push(Delta::PlotSightChanged {
-                        plot,
-                        owner,
-                        added,
-                        previous_territory: before[0],
-                    });
+                    self.push(Delta::PlotSightChanged { plot, owner, added });
                 }
             }
         }

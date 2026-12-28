@@ -474,6 +474,15 @@ pub(crate) fn align_minors(
     w: &mut WorldMut<'_>,
     events: &mut Vec<GameEvent>,
 ) {
+    align_patronage(rules, w, events, None);
+}
+
+pub(super) fn align_patronage(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    events: &mut Vec<GameEvent>,
+    revoked: Option<(PlayerId, PlayerId)>,
+) {
     for kind in [PlayerKind::Major, PlayerKind::CityState] {
         for i in 0..w.state().players().slot_count() {
             let minor = PlayerId::from_index(i);
@@ -497,6 +506,11 @@ pub(crate) fn align_minors(
                 }
             }
         }
+    }
+    // UpdateSuzerain withdraws sight after inherited peace and before
+    // border enforcement and the return of any levied units.
+    if let Some((minor, patron)) = revoked {
+        w.change_shared_sight(minor, patron, false);
     }
     // UpdateSuzerain closes the former patron's borders, then recalls
     // the cohort before the replacement declares any wars. A returned

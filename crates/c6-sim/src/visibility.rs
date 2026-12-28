@@ -764,8 +764,8 @@ pub(crate) fn verify_territory_contacts(
             // precede the claim. Final masks alone cannot imply contact.
             if let Some(owner) = state.board().owner(plot)
                 && !changes.iter().any(|d| {
-                    matches!(*d, Delta::PlotSightChanged { plot: p, previous_territory, .. }
-                        if plot == p && previous_territory != owner)
+                    matches!(*d, Delta::PlotOwnerChanged { plot: p, before, .. }
+                        if plot == p && before != owner)
                 })
             {
                 verify_contact(state, *viewer, owner, plot);
