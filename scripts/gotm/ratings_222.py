@@ -297,6 +297,7 @@ def roster(core, pair, save, names):
     kinds = {save.type_id(k): k for k in pair["totals"]["UnitsTrainedByType"]}
     slots = []
     combat = []
+    battery = []
     for marker in re.finditer(b"\x1c\0\0\0", core[start:2618000]):
         i = start + marker.start() - 4
         slot, _, packed, kind = struct.unpack_from("<iiII", core, i)
@@ -306,6 +307,33 @@ def roster(core, pair, save, names):
         x, y, _, owner = struct.unpack_from("<4i", core, i + 32)
         check(owner == 0, "foreign unit")
         key = kinds[kind][5:]
+        if key in {"ARTILLERY", "GREAT_GENERAL", "OBSERVATION_BALLOON", "SUPPLY_CONVOY", "TANK"}:
+            moves, attacks = struct.unpack_from("<ii", core, i + 81)
+            # Match a v1 formation by the ID on the unit and check the
+            # entire member list against the packed unit ID. Sharing a
+            # plot alone gives no evidence that the units were linked.
+            formation = struct.unpack_from("<I", core, i + 53)[0]
+            marker = struct.pack("<iiIiii", formation & 65535, 1, formation, x, y, owner)
+            at = core.index(marker, 1540600, 1543700)
+            check(struct.unpack_from("<i", core, at + 24)[0] == moves, "formation moves")
+            check(struct.unpack_from("<iI", core, at + 52) == (1, packed), "single member")
+            moved = core[at + 37]
+            check(moved in (0, 1), "formation moved")
+            extra, clear = struct.unpack_from("<ii", core, i + 320)
+            sight, _, version, reach, count = struct.unpack_from("<5i", core, i + 350)
+            check(version == 1 and 0 < count <= 37, "unit range and sight")
+            seen = list(struct.iter_unpack("<ii", core[i + 370:i + 370 + count * 8]))
+            check(seen[0] == (0, x + 74*y) and len(set(seen)) == count and
+                  all(0 <= d <= sight and 0 <= q < 74 * 46 for d, q in seen), "unit sight plots")
+            j = i + 370 + count * 8
+            check(struct.unpack_from("<i", core, j)[0] == 205, "unit ability vector")
+            abilities = dict(struct.iter_unpack("<Ii", core[j+4:j+4+205*8]))
+            command = [abilities[save.type_id("ABILITY_GREAT_GENERAL_" + suffix)]
+                       for suffix in ("MOVEMENT", "STRENGTH")]
+            check(command[0] == command[1] and command[0] in (0, 1), "general abilities")
+            battery.append(dict(slot=slot, kind=key.lower(), plot=x + 74*y, sight=sight,
+                                seen=[q for d, q in seen], reach=reach, moves_q8=moves,
+                                attacks=attacks, extra=extra, clear=clear, general=command[0], moved=bool(moved)))
         if key in {"SETTLER", "BUILDER", "TRADER", "GREAT_GENERAL",
                    "OBSERVATION_BALLOON", "SUPPLY_CONVOY"}:
             continue
@@ -333,7 +361,7 @@ def roster(core, pair, save, names):
                            moves_q8=moves_q8, attacks=attacks))
     check(slots == [n for n in range(50) if n != 7], "unexpected unit slots")
     check(len(combat) == 23, "combat roster size")
-    return combat
+    return combat, battery
 
 
 if __name__ == "__main__":
@@ -368,5 +396,5 @@ if __name__ == "__main__":
     result["hunza"] = hunza(raw, pair, save)
     result["declarations"] = declarations(raw, save)
     result["eurekas"] = government_eurekas(result["techs"][0])
-    result["combat"] = roster(raw, pair, save, save.vocabulary(args.reader))
+    result["combat"], result["battery"] = roster(raw, pair, save, save.vocabulary(args.reader))
     print(json.dumps(result, indent=2))

@@ -390,11 +390,7 @@ impl Simulator {
             }
             Plan::Escort(id, other) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                if let Some(other) = other {
-                    world.link_escort(id, other);
-                } else {
-                    world.break_escort(id);
-                }
+                movement::change_escort(&self.rules, &mut world, id, other);
             }
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

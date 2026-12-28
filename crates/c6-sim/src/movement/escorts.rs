@@ -76,6 +76,55 @@ pub fn can_escort(
         .any(|x| gb.members().any(|y| class(x) == class(y)))
 }
 
+/// AddUnit and RemoveUnit both run Formation::UpdateAttributes. The
+/// existing formation keeps its moved flag. A new formation starts clear.
+/// Each then tests the members against their live personal maximum, which
+/// can have changed since activation (Logistics, commanders, convoys).
+pub(crate) fn change_escort(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    first: UnitId,
+    second: Option<UnitId>,
+) {
+    let joining = second
+        .filter(|&id| w.state().units().get(id).unwrap().escort.is_none())
+        .unwrap_or(first);
+    let old = w.state().escort_group(joining);
+    let previous = old
+        .members()
+        .any(|id| w.state().units().get(id).unwrap().has_moved);
+    if let Some(other) = second {
+        w.link_escort(first, other);
+    } else {
+        w.break_escort(first);
+    }
+
+    let mut refresh = |member, inherited| {
+        let group = w.state().escort_group(member);
+        let moved = inherited
+            || group.members().any(|id| {
+                let s = w.state();
+                let u = s.units().get(id).unwrap();
+                id != joining && u.has_moved
+                    || u.movement < super::allowance(r, s, u, u.plot, u.embarked)
+            });
+        for id in group.members() {
+            w.edit_unit(id, |u| {
+                u.has_moved = moved;
+                // A fresh formation may have lost an allowance bonus.
+                // Its first-step exemption uses the synchronized balance.
+                if !moved {
+                    u.movement_start = u.movement;
+                }
+            });
+        }
+    };
+    if let Some(remaining) = old.others(joining).next() {
+        refresh(remaining, previous);
+    }
+    refresh(joining, false);
+}
+
 // XP2 tracks action points separately from the formation's movement.
 // After a shot, additional attacks still use the unit's own balance.
 fn movement_remaining(r: &CompiledRules, s: &GameState, u: &Unit) -> Mp {

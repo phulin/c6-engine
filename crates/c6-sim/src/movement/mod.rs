@@ -6,7 +6,7 @@ pub(crate) mod capture;
 mod escorts;
 pub mod exploration;
 pub use escorts::can_escort;
-pub(crate) use escorts::{Cursor, exploration_view, formation_cursor};
+pub(crate) use escorts::{Cursor, change_escort, exploration_view, formation_cursor};
 pub mod airlift;
 mod frontier;
 mod jump;

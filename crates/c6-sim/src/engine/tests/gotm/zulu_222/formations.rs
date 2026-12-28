@@ -369,3 +369,162 @@ fn gotm_222_opening_military_snapshot() {
     assert_eq!(saved["ranged"], p.highest_ranged_strength);
     assert_eq!(saved["bombard"], p.highest_bombard_strength);
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with the v28 sight tables"]
+fn gotm_222_submission_battery_sight_and_escort_allowances() {
+    use crate::{MovementOrder, movement};
+    use c6_state::{PolicyPlacement, PolicyPosition};
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let mut state = load_map(&pair, "end", Leader::Shaka);
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = PlotId::new(2602);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    assert!(
+        ratings["policies"]["slots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|card| card["key"] == "logistics")
+    );
+    w.player_mut(actor)
+        .unwrap()
+        .set_policy_slots(&[PolicyPlacement {
+            policy: r
+                .policies
+                .iter()
+                .find(|p| p.key == "logistics")
+                .unwrap()
+                .kind,
+            position: PolicyPosition {
+                slot: c6_rules::PolicySlotKind::Military,
+                index: 0,
+            },
+        }]);
+    let rows = ratings["battery"].as_array().unwrap();
+    let row = |slot: u32| rows.iter().find(|v| v["slot"] == slot).unwrap();
+    let [convoy, tank, officer, gun, other, balloon] = [1, 12, 31, 37, 38, 42].map(|slot| {
+        let v = row(slot);
+        let def = r.units.iter().find(|d| v["kind"] == d.key).unwrap();
+        let plot = PlotId::new(num(&v["plot"]));
+        assert_eq!(pair["end"]["plots"][plot.index()]["o"], 0);
+        if w.state().board().owner(plot).is_none() {
+            w.claim_plot_for_city(city, plot);
+        }
+        let id = crate::world::spawn_unit(r, &mut w, actor, def.kind, plot, None);
+        w.edit_unit(id, |u| {
+            // Keep the saved formation flag separate from the personal
+            // balance. The earlier activation allowance is not recorded.
+            u.has_moved = v["moved"].as_bool().unwrap();
+            assert_eq!(u.has_moved, matches!(slot, 12 | 31 | 38));
+            u.movement = MovementPoints::from_q8(num(&v["moves_q8"]));
+            u.movement_start = u.movement;
+            u.attacks_remaining = num(&v["attacks"]) as u8;
+            if def.is_combat() {
+                let combat = ratings["combat"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|a| a["slot"] == slot)
+                    .unwrap();
+                assert_eq!(combat["rank"], 2);
+                u.formation = Army;
+                u.hp -= num(&combat["damage"]) as i16;
+            }
+        });
+        id
+    });
+    // Supply the Modern commander from Shaka's T199 recruitment.
+    let person = c6_rules::great_people::individuals()
+        .find(|(_, d)| d.key == "tupac_amaru")
+        .unwrap()
+        .0;
+    w.edit_great_people(|g| {
+        g.past.push(c6_state::great_people::Past {
+            cost: 855,
+            person,
+            turn: 199,
+            recipient: Some((actor, officer)),
+        })
+    });
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let s = sim.state();
+    for (slot, id, maximum) in [
+        (1, convoy, 6),
+        (12, tank, 7),
+        (31, officer, 5),
+        (37, gun, 4),
+        (38, other, 4),
+        (42, balloon, 3),
+    ] {
+        let saved = row(slot);
+        let u = s.units().get(id).unwrap();
+        assert_eq!(
+            movement::max_movement(r, s, id),
+            MovementPoints::from_whole(maximum),
+            "slot {slot}"
+        );
+        assert_eq!(
+            maximum,
+            u32::from(r.unit(u.kind).base_movement)
+                + 1
+                + num(&saved["extra"])
+                + num(&saved["clear"])
+        );
+        assert_eq!(
+            u32::from(gp::military::commanded(r, s, u, u.plot)),
+            num(&saved["general"])
+        );
+        if slot == 37 || slot == 38 {
+            assert_eq!(
+                combat::attack_range(r, s, sim.runtime(), u, AttackMode::Bombard),
+                num(&saved["reach"])
+            );
+        }
+        let mut seen = Vec::new();
+        visibility::units::Source::resolve(r, s, u)
+            .visit(r, s.board(), s.districts(), |p, _| seen.push(p));
+        assert_eq!(saved["seen"], serde_json::json!(seen), "slot {slot}");
+    }
+    assert_eq!(row(38)["reach"], 3);
+    assert_eq!(row(38)["seen"].as_array().unwrap().len(), 18);
+    assert_eq!(row(42)["seen"].as_array().unwrap().len(), 37);
+    // Neither link nor split is asserted to be a historical order.
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::Escort {
+            guard: gun,
+            charge: convoy,
+        }),
+    )
+    .unwrap();
+    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for id in [gun, convoy] {
+        assert!(sim.state().units().get(id).unwrap().has_moved);
+    }
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::BreakEscort { unit: convoy }),
+    )
+    .unwrap();
+    for (id, points) in [(gun, 3), (convoy, 5)] {
+        let u = sim.state().units().get(id).unwrap();
+        assert!(u.has_moved);
+        assert_eq!(u.movement, MovementPoints::from_whole(points));
+    }
+}

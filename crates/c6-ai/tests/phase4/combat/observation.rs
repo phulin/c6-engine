@@ -329,3 +329,46 @@ fn partial_placement_separates_the_observer_until_the_next_formation_move() {
         sim.execute(A, fire(gun, target)).unwrap();
     }
 }
+
+#[test]
+fn escort_changes_sample_live_allowances_and_preserve_the_original_groups_moved_flag() {
+    use MovementOrder::{BreakEscort, Escort, MoveUnit};
+    let (mut sim, (guard, charge, convoy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 1);
+        found(w, B, 14);
+        w.set_terrain(plot(6), Terrain::Grassland, true);
+        w.set_feature(plot(6), c6_rules::Feature::Woods);
+        let gun = spawn(w, A, kind("artillery"), 5);
+        let balloon = spawn(w, A, kind("observation_balloon"), 5);
+        let convoy = spawn(w, A, kind("supply_convoy"), 3);
+        (gun, balloon, convoy)
+    });
+    let step = |unit, x| Command::Movement(MoveUnit { unit, to: plot(x) });
+    // Both units still have their original two points when the convoy arrives.
+    sim.execute(A, step(convoy, 4)).unwrap();
+    sim.execute(A, Command::Movement(Escort { guard, charge }))
+        .unwrap();
+    for id in [guard, charge] {
+        assert!(sim.state().units().get(id).unwrap().has_moved);
+        assert!(sim.validate(A, &step(id, 6)).is_err());
+        assert!(
+            !view(&sim)
+                .spatial_queries()
+                .reach(id, 1)
+                .iter()
+                .any(|a| a.plot == plot(6))
+        );
+    }
+    sim.execute(A, step(convoy, 3)).unwrap();
+    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    // The old formation retains its flag. The departing balloon forms a
+    // new one at full allowance and can take the expensive first step.
+    sim.execute(A, Command::Movement(BreakEscort { unit: charge }))
+        .unwrap();
+    assert!(sim.validate(A, &step(guard, 6)).is_err());
+    sim.execute(A, step(charge, 6)).unwrap();
+    assert_eq!(
+        sim.state().units().get(charge).unwrap().movement,
+        MovementPoints::ZERO
+    );
+}
