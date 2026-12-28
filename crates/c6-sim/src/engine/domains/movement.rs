@@ -421,7 +421,7 @@ impl Simulator {
                 }
             }
             Plan::Transfer(plan) => {
-                plan.apply(&mut self.state.world_mut(&mut self.deltas));
+                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas));
                 events.push(GameEvent::UnitMoved {
                     unit: plan.unit,
                     from: plan.from,
@@ -435,7 +435,7 @@ impl Simulator {
                         plan,
                         Plan::Jump(_) | Plan::Flight(_, movement::airlift::Flight::Paradrop)
                     ) {
-                        world.break_escort(step.unit);
+                        movement::change_escort(&self.rules, &mut world, step.unit, None);
                     }
                     if matches!(plan, Plan::Move(_)) {
                         for id in world.state().escort_group(step.unit).members() {

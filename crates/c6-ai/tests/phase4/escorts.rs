@@ -708,3 +708,42 @@ mod duel;
 
 #[path = "escorts/captive_placement.rs"]
 mod captive_placement;
+
+#[test]
+fn parked_ship_gets_a_fresh_formation_after_a_shared_move_flag() {
+    let (sim, [ship, land, ..]) = landing();
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // A new technology raises the maximum before the shore step.
+    let tech = stock_rules()
+        .0
+        .techs
+        .iter()
+        .find(|d| d.key == "square_rigging")
+        .unwrap()
+        .kind;
+    w.player_mut(A).unwrap().insert_tech(tech);
+    let mut probe = Simulator::from_snapshot(w.state().clone());
+    let order = || {
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: land,
+            to: plot(4),
+        })
+    };
+    assert!(probe.execute(A, order()).is_err());
+    for id in w.state().escort_group(ship).members() {
+        w.edit_unit(id, |u| {
+            u.has_moved = true;
+            u.movement = MovementPoints::from_whole(3);
+            u.movement_start = u.movement;
+        });
+    }
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(A, order()).unwrap();
+    let boat = sim.state().units().get(ship).unwrap();
+    assert!(!boat.has_moved);
+    assert_eq!(boat.plot, plot(3));
+    assert_eq!(boat.movement, MovementPoints::from_whole(3));
+    assert!(sim.state().units().get(land).unwrap().has_moved);
+}

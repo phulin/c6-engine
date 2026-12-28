@@ -206,3 +206,47 @@ fn no_transfer_for_unrelated_units_or_unowned_commands() {
         assert!(targets(&sim, unit).is_empty());
     }
 }
+
+#[test]
+fn transferring_general_refreshes_the_guard_with_a_nearby_convoy() {
+    let (r, i) = stock_rules();
+    let (mut sim, (general, guard, convoy)) = scenario(&[PlayerKind::Major; 2], |w| {
+        found(w, A, 5);
+        found(w, A, 12);
+        found(w, B, 20);
+        w.set_terrain(plot(6), Terrain::Grassland, true);
+        w.set_feature(plot(6), c6_rules::Feature::Woods);
+        let guard = spawn(w, A, i.warrior, 5);
+        let general = spawn(w, A, i.great_general, 5);
+        let convoy = spawn(
+            w,
+            A,
+            r.units
+                .iter()
+                .find(|d| d.key == "supply_convoy")
+                .unwrap()
+                .kind,
+            3,
+        );
+        (general, guard, convoy)
+    });
+    let step = |unit, x| Command::Movement(MovementOrder::MoveUnit { unit, to: plot(x) });
+    sim.execute(
+        A,
+        Command::Movement(MovementOrder::Escort {
+            guard,
+            charge: general,
+        }),
+    )
+    .unwrap();
+    sim.execute(A, step(convoy, 4)).unwrap();
+    assert!(!sim.state().units().get(guard).unwrap().has_moved);
+    sim.execute(A, transfer(general, 12)).unwrap();
+    let mut sim = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    let u = sim.state().units().get(guard).unwrap();
+    assert!(u.has_moved);
+    assert_eq!(u.movement, MovementPoints::from_whole(2));
+    assert!(sim.validate(A, &step(guard, 6)).is_err());
+    sim.execute(A, step(convoy, 3)).unwrap();
+    assert!(sim.validate(A, &step(guard, 6)).is_err());
+}

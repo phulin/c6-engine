@@ -557,6 +557,7 @@ fn set_science(
     p.set_tech_progress_precise(tech.index(), 0);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
+    crate::movement::technology_updated(rules, world, actor);
     for resource in rules
         .resources
         .iter()

@@ -250,10 +250,40 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
         battles.push(num(&m["x"]) + 74 * num(&m["y"]));
     }
     assert_eq!(battles, [2602, 1238, 2602]);
+    let rider = saved["combat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["slot"] == 39)
+        .unwrap();
+    assert_eq!(rider["moved"], false);
+    let cavalry = r
+        .units
+        .iter()
+        .find(|d| rider["kind"] == d.key)
+        .unwrap()
+        .kind;
+    let mut control = w.state().clone();
+    let mut changes = DeltaLog::new();
+    let mut c = control.world_mut(&mut changes);
+    let id = crate::world::spawn_unit(
+        r,
+        &mut c,
+        actor,
+        cavalry,
+        PlotId::new(num(&rider["plot"])),
+        None,
+    );
+    c.edit_unit(id, |u| {
+        u.formation = Corps;
+        u.embarked = true;
+        u.movement = MovementPoints::from_whole(2);
+        u.movement_start = u.movement;
+    });
     let mut player = w.player_mut(actor).unwrap();
     player.set_era(Era::Atomic);
     let known = saved["techs"][0]["known"].as_array().unwrap();
-    for index in [31, 39, 49] {
+    for (index, before, points) in [(31, 2, 3), (39, 3, 5), (49, 5, 6)] {
         assert!(known.iter().any(|v| num(v) == index));
         let tech = r
             .techs
@@ -261,6 +291,19 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
             .find(|t| u32::from(t.collection_index) == index)
             .unwrap();
         player.insert_tech(tech.kind);
+        // Controlled grant sequence, independent of the closing snapshot.
+        assert!(!c.state().units().get(id).unwrap().has_moved);
+        crate::progression::grant_technology(r, &mut c, actor, tech.kind);
+        let u = c.state().units().get(id).unwrap();
+        assert!(u.has_moved);
+        assert_eq!(u.movement, MovementPoints::from_whole(before));
+        let maximum = crate::movement::max_movement(r, c.state(), id);
+        assert_eq!(maximum, MovementPoints::from_whole(points));
+        c.edit_unit(id, |u| {
+            u.movement = maximum;
+            u.movement_start = maximum;
+            u.has_moved = false;
+        });
     }
     // Use only the reported whole gold. The sub-gold remainder is unknown.
     player.set_gold(
@@ -504,6 +547,17 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
     assert_eq!(row(38)["reach"], 3);
     assert_eq!(row(38)["seen"].as_array().unwrap().len(), 18);
     assert_eq!(row(42)["seen"].as_array().unwrap().len(), 37);
+    // Grant an unrelated technology in an independent control. The
+    // increased allowances already exist at these saved positions.
+    let mut research = sim.snapshot();
+    let mut w = research.world_mut(&mut log);
+    crate::progression::grant_technology(r, &mut w, actor, i.mining);
+    for (id, points) in [(gun, 3), (convoy, 5), (balloon, 2)] {
+        let u = w.state().units().get(id).unwrap();
+        assert!(u.has_moved);
+        assert_eq!(u.movement, MovementPoints::from_whole(points));
+    }
+
     // Neither link nor split is asserted to be a historical order.
     sim.execute(
         actor,

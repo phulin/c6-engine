@@ -6,7 +6,9 @@ pub(crate) mod capture;
 mod escorts;
 pub mod exploration;
 pub use escorts::can_escort;
-pub(crate) use escorts::{Cursor, change_escort, exploration_view, formation_cursor};
+pub(crate) use escorts::{
+    Cursor, change_escort, exploration_view, formation_cursor, technology_updated,
+};
 pub mod airlift;
 mod frontier;
 mod jump;
@@ -675,7 +677,7 @@ pub(crate) fn resolve_step(
             {
                 continue;
             }
-            world.break_escort(ship);
+            change_escort(rules, world, ship, None);
             world.edit_unit(ship, |u| u.standing_order = StandingOrder::None);
         }
     }

@@ -76,6 +76,43 @@ pub fn can_escort(
         .any(|x| gb.members().any(|y| class(x) == class(y)))
 }
 
+/// SetTech refreshes every formation before research completion events.
+/// Only a newly set moved flag needs a delta. The new allowance applies
+/// immediately to the comparison, but the unit keeps its current points.
+pub(crate) fn technology_updated(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    actor: PlayerId,
+) {
+    let s = w.state();
+    let changed: Vec<_> = s
+        .players()
+        .get(actor)
+        .unwrap()
+        .units_in_slot_order()
+        .filter(|&id| {
+            let group = s.escort_group(id);
+            group.first() == id
+                && group
+                    .members()
+                    .any(|m| !s.units().get(m).unwrap().has_moved)
+                && group.members().any(|m| {
+                    let u = s.units().get(m).unwrap();
+                    u.has_moved || below_maximum(r, s, u, super::NavView::Actual)
+                })
+        })
+        .collect();
+    for id in changed {
+        for member in w.state().escort_group(id).members() {
+            w.edit_unit(member, |u| u.has_moved = true);
+        }
+    }
+}
+
+fn below_maximum(r: &CompiledRules, s: &GameState, u: &Unit, view: super::NavView) -> bool {
+    u.movement < super::allowance_in(r, s, u, u.plot, u.embarked, view)
+}
+
 /// AddUnit and RemoveUnit both run Formation::UpdateAttributes. The
 /// existing formation keeps its moved flag. A new formation starts clear.
 /// Each then tests the members against their live personal maximum, which
@@ -86,6 +123,9 @@ pub(crate) fn change_escort(
     first: UnitId,
     second: Option<UnitId>,
 ) {
+    if second.is_none() && w.state().units().get(first).unwrap().escort.is_none() {
+        return;
+    }
     let joining = second
         .filter(|&id| w.state().units().get(id).unwrap().escort.is_none())
         .unwrap_or(first);
@@ -105,8 +145,7 @@ pub(crate) fn change_escort(
             || group.members().any(|id| {
                 let s = w.state();
                 let u = s.units().get(id).unwrap();
-                id != joining && u.has_moved
-                    || u.movement < super::allowance(r, s, u, u.plot, u.embarked)
+                id != joining && u.has_moved || below_maximum(r, s, u, super::NavView::Actual)
             });
         for id in group.members() {
             w.edit_unit(id, |u| {
@@ -240,7 +279,9 @@ pub(super) fn landing_in(
         let shares = shares_mobility(r, s, m);
         remaining.add(movement_remaining(r, s, m), shares);
         start.add(m.movement_start, shares);
-        moved |= m.has_moved || m.movement != m.movement_start;
+        // MoveTo removes the ships before calculating the landing cost.
+        // RemoveUnit samples the land members again at the origin.
+        moved |= m.has_moved || below_maximum(r, s, m, view);
     }
     let mut land = leader?;
     if view.observer().is_none_or(|p| p == unit.owner) {
@@ -249,7 +290,7 @@ pub(super) fn landing_in(
         land.plot = unit.plot;
     }
     land.movement = remaining.get();
-    land.movement_start = start.get();
+    land.movement_start = if moved { start.get() } else { land.movement };
     land.has_moved = moved;
     ship.then_some(land)
 }

@@ -307,18 +307,25 @@ def roster(core, pair, save, names):
         x, y, _, owner = struct.unpack_from("<4i", core, i + 32)
         check(owner == 0, "foreign unit")
         key = kinds[kind][5:]
+        moves, attacks = struct.unpack_from("<ii", core, i + 81)
+        # Match a v1 formation by the ID on the unit and check the
+        # entire member list against the packed unit ID. Sharing a
+        # plot alone gives no evidence that the units were linked.
+        formation = struct.unpack_from("<I", core, i + 53)[0]
+        marker = struct.pack("<iiI", formation & 65535, 1, formation)
+        at = core.index(marker, 1540600, 1543700)
+        fx, fy, player = struct.unpack_from("<iii", core, at + 12)
+        check(player == owner and 0 <= fx < 74 and 0 <= fy < 46, "formation location")
+        if slot == 24:
+            check(key == "BUILDER" and (x, y) == (-9999, -9999) and fx + 74*fy == 2182,
+                  "unplaced Builder")
+        else:
+            check((x, y) == (fx, fy), "unit and formation locations")
+        check(struct.unpack_from("<i", core, at + 24)[0] == moves, "formation moves")
+        check(struct.unpack_from("<iI", core, at + 52) == (1, packed), "single member")
+        moved = core[at + 37]
+        check(moved in (0, 1), "formation moved")
         if key in {"ARTILLERY", "GREAT_GENERAL", "OBSERVATION_BALLOON", "SUPPLY_CONVOY", "TANK"}:
-            moves, attacks = struct.unpack_from("<ii", core, i + 81)
-            # Match a v1 formation by the ID on the unit and check the
-            # entire member list against the packed unit ID. Sharing a
-            # plot alone gives no evidence that the units were linked.
-            formation = struct.unpack_from("<I", core, i + 53)[0]
-            marker = struct.pack("<iiIiii", formation & 65535, 1, formation, x, y, owner)
-            at = core.index(marker, 1540600, 1543700)
-            check(struct.unpack_from("<i", core, at + 24)[0] == moves, "formation moves")
-            check(struct.unpack_from("<iI", core, at + 52) == (1, packed), "single member")
-            moved = core[at + 37]
-            check(moved in (0, 1), "formation moved")
             extra, clear = struct.unpack_from("<ii", core, i + 320)
             sight, _, version, reach, count = struct.unpack_from("<5i", core, i + 350)
             check(version == 1 and 0 < count <= 37, "unit range and sight")
@@ -340,9 +347,7 @@ def roster(core, pair, save, names):
         rank, _, _, damage = struct.unpack_from("<iIIi", core, i + 57)
         check(rank in range(3) and 0 <= damage < 100 and 0 <= x < 74 and 0 <= y < 46,
               "combat header")
-        # v28 stores individual moves in Q8, then remaining attacks.
-        moves_q8, attacks = struct.unpack_from("<ii", core, i + 81)
-        check(moves_q8 >= 0 and attacks in (0, 1), "combat action counters")
+        check(moves >= 0 and attacks in (0, 1), "combat action counters")
         # Variable-length records precede Experience. Locate the v7
         # promotion array by count and first key, then read its prefix.
         first = struct.pack("<II", 145, save.type_id("PROMOTION_RANGER"))
@@ -358,7 +363,7 @@ def roster(core, pair, save, names):
         check(ready == (xp == 15 * level * (level + 1) // 2), "promotion threshold")
         combat.append(dict(slot=slot, kind=key.lower(), plot=x + 74*y, rank=rank,
                            damage=damage, xp=xp, level=level, promotions=promotions,
-                           moves_q8=moves_q8, attacks=attacks))
+                           moves_q8=moves, moved=bool(moved), attacks=attacks))
     check(slots == [n for n in range(50) if n != 7], "unexpected unit slots")
     check(len(combat) == 23, "combat roster size")
     return combat, battery
