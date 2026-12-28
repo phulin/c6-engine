@@ -4,6 +4,16 @@ use super::*;
 #[test]
 #[ignore = "requires GOTM 226 C6_GOTM_JSON"]
 fn gotm_226_jenne() {
+    jenne(false);
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_jenne_grants() {
+    jenne(true);
+}
+
+fn jenne(with_grants: bool) {
     let (pair, mut state, cities) = controlled_growth(66);
     let (r, i) = stock_rules();
     let mut log = DeltaLog::new();
@@ -30,6 +40,13 @@ fn gotm_226_jenne() {
         .unwrap()
         .unique_districts_mut()
         .insert(hub().index());
+    let grants = ProductionItem::Project(
+        r.projects
+            .iter()
+            .find(|p| p.key == "campus_research_grants")
+            .unwrap()
+            .kind,
+    );
     for turn in 66..=77 {
         w.set_turn(turn);
         let sample = turn.to_string();
@@ -40,12 +57,33 @@ fn gotm_226_jenne() {
             .into_iter()
             .zip(values)
         {
-            if turn == 70 && k == "Science" {
-                // Preserve both sides of the unresolved measurement.
+            if turn == 70 && k == "Science" && !with_grants {
                 assert_eq!((v, num(&history[k][&sample])), (4, 5));
-            } else {
-                assert_eq!(history[k][&sample], v, "T{turn} {k}");
+                continue;
             }
+            if turn == 70 && k == "Science" {
+                // The prior no-project control gave four. A single project
+                // credit contributes 285 ticks before Happy, 313 after it.
+                assert_eq!(
+                    current.project_yields_q8[c6_rules::ProjectYield::Science as usize],
+                    285
+                );
+                let output = economy::opening_yields(
+                    &mut crate::modifiers::YieldBatch::new(r, w.state()),
+                    city,
+                );
+                let science = |turn: usize| {
+                    (pair["graphs"]["SCIENCEPERTURN"][turn - 1][1]
+                        .as_f64()
+                        .unwrap()
+                        * 256.) as i64
+                };
+                assert_eq!(
+                    science(70) - science(69) - 2 * 141,
+                    output.income.science - 1126
+                );
+            }
+            assert_eq!(history[k][&sample], v, "T{turn} {k}");
         }
         if turn >= 69 {
             assert_eq!(
@@ -60,10 +98,39 @@ fn gotm_226_jenne() {
         if turn == 77 {
             break;
         }
+        if turn == 68 && with_grants {
+            assert_eq!(entry["districts"][0]["plot"], 3135);
+            let campus = ProductionItem::District {
+                kind: i.campus,
+                plot: PlotId::new(3135),
+            };
+            order(&mut w, city, campus);
+            // Supply three Production remaining. The T68 activation puts
+            // the other two into overflow before Campus amenities apply.
+            w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 300);
+        }
         let rt = SimRuntime::rebuild(w.state());
         economy::settle_city_activation(r, &mut w, &rt, city);
         match turn {
-            68 => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
+            68 if !with_grants => district(&pair, &mut w, city, 3135, i.campus, "DISTRICT_CAMPUS"),
+            68 => {
+                let c = w.state().cities().get(city).unwrap();
+                assert_eq!((c.production_overflow, c.overflow_fraction), (200, 0));
+                economy::can_produce(r, w.state(), city, grants).unwrap();
+                let cost = economy::city_production_cost_hundredths(r, w.state(), c, grants);
+                economy::queue::place_order(
+                    r,
+                    &mut w,
+                    city,
+                    c6_state::ProductionOrder {
+                        item: grants,
+                        cost,
+                        progress: 0,
+                        fraction: 0,
+                    },
+                    false,
+                );
+            }
             69 => {
                 assert_eq!(entry["districts"][1]["plot"], 2967);
                 assert_eq!(

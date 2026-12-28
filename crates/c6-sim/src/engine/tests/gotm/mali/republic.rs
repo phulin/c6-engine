@@ -14,7 +14,7 @@ fn gotm_226_republic() {
 
 // The save does not date envoys or identify these partners. Only the
 // first envoy bonus of each supplied category enters the control.
-fn envoy(w: &mut WorldMut<'_>, name: CityState) {
+fn envoy(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
     let (r, i) = stock_rules();
     let id = w.add_player(Player::new(
         PlayerId::NONE,
@@ -30,6 +30,7 @@ fn envoy(w: &mut WorldMut<'_>, name: CityState) {
     w.player_mut(id).unwrap().set_city_state(Some(name));
     w.set_met(ACTOR, id);
     w.add_envoys(ACTOR, id, 1);
+    id
 }
 
 pub(super) fn import(w: &mut WorldMut<'_>, source: PlotId) {
@@ -269,3 +270,4 @@ fn gotm_226_flower_power_uses_the_same_unit_yield_channel() {
 }
 
 mod jenne;
+mod tawdenni;

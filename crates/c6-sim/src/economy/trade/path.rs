@@ -156,7 +156,12 @@ impl<'a> Search<'a> {
         {
             return Err("trade requires contact and peace");
         }
-        if !self.player.discovered.contains(start.index()) || !self.revealed(dest.plot) {
+        // IsRouteAllowed checks the revealed endpoints before consulting the
+        // trade graph. Even a domestic edge requires both for a major.
+        if !self.player.discovered.contains(start.index())
+            || (self.player.kind == PlayerKind::Major
+                && !self.player.discovered.contains(dest.plot.index()))
+        {
             return Err("city is undiscovered");
         }
         if self
