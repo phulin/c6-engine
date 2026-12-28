@@ -1,7 +1,8 @@
 //! Apply the difference between published and final unit footprints. Remove
 //! dead units using the sight they actually contributed before the action.
 use super::*;
-mod geometry;
+pub(crate) mod geometry;
+use c6_state::UnitInstance;
 mod shared;
 use c6_core::{UnitId, UnitKind};
 use geometry::Projection;
@@ -50,7 +51,9 @@ impl Source {
             b,
             self.plot,
             self.range,
-            terrain_at(b, self.plot, future).hills || district_eye(r, b, districts, self.plot),
+            terrain_at(b, self.plot, future).hills
+                || geometry::district_at(b, districts, self.plot, future)
+                    .is_some_and(|d| d.elevated(r)),
             self.through,
             r.unit(self.kind),
             |p| terrain_at(b, p, future),
@@ -59,34 +62,33 @@ impl Source {
     }
 }
 
+fn spy_source(r: &CompiledRules, owner: PlayerId, plot: PlotId) -> Option<Source> {
+    let def = r.units.iter().find(|d| d.flags.spy)?;
+    Some(Source {
+        owner,
+        plot,
+        kind: def.kind,
+        range: def.sight as u32,
+        through: false,
+    })
+}
+
 pub(super) fn stationed_spies(
     r: &CompiledRules,
     s: &GameState,
     player: &Player,
-    mut visit: impl FnMut(Source),
+    mut visit: impl FnMut(UnitInstance, Source),
 ) {
-    if !player.espionage.spies.is_empty()
-        && let Some(def) = r.units.iter().find(|d| d.flags.spy)
-    {
-        for plot in player
-            .espionage
-            .spies
-            .iter()
-            .flatten()
-            .filter(|spy| spy.on_map())
-            .filter_map(|spy| crate::espionage::post_plot(r, s, spy.station?))
+    for (i, spy) in player.espionage.spies.iter().enumerate() {
+        if let Some(agent) = spy.filter(|a| a.on_map())
+            && let Some(at) = agent.station
+            && let Some(plot) = crate::espionage::post_plot(r, s, at)
+            && let Some(src) = spy_source(r, player.id, plot)
         {
-            visit(Source {
-                owner: player.id,
-                plot,
-                kind: def.kind,
-                range: def.sight as u32,
-                through: false,
-            });
+            visit(UnitInstance::Spy(i as u16), src);
         }
     }
 }
-
 #[derive(Clone, Debug)]
 pub(crate) struct Change {
     id: UnitId,
@@ -135,6 +137,13 @@ pub(crate) fn plan(
             | Delta::CampsChanged => continue,
             _ => return false,
         };
+        if state
+            .placed_sight()
+            .iter()
+            .any(|p| p.member == UnitInstance::Unit(id))
+        {
+            return false;
+        }
         // Preflight needs only the published source and final owner.
         // Stage expands multiple placements after this check.
         if changes.iter().any(|c| c.id == id) {
@@ -311,41 +320,30 @@ pub(crate) fn placement_discoveries<'a>(
             } if receives(owner) => {
                 visit_sight(b, plot, 1, false, &mut reveal);
             }
-            Delta::SightOriginChanged { plot } => {
-                for (_, u) in s.units().iter() {
-                    if u.plot == plot && receives(u.owner) {
-                        Source::resolve(r, s, u).visit_at(
-                            r,
-                            b,
-                            s.districts(),
-                            &entries[index + 1..],
-                            &mut reveal,
-                        );
-                    }
+            Delta::SpyPlaced {
+                owner,
+                to: Some(plot),
+                ..
+            } if receives(owner) => {
+                if let Some(src) = spy_source(r, owner, plot) {
+                    src.visit_at(r, b, s.districts(), &entries[index + 1..], &mut reveal);
                 }
             }
-            Delta::SightChanged { owner } | Delta::EspionageChanged { player: owner } => {
+            Delta::SightChanged { owner } => {
                 changed.insert(owner.index());
             }
-            Delta::SharedSightChanged {
-                donor,
-                viewer,
-                added: true,
-            } if viewer == observer => {
+            Delta::SharedSightChanged { .. } | Delta::AllianceSightChanged { .. } => {
+                let Some((donor, viewer, true)) = shared::link(r, s, d) else {
+                    continue;
+                };
+                if viewer != observer {
+                    continue;
+                }
                 for &(i, detected) in &shared::footprint(r, s, log, donor, &entries[index + 1..]) {
                     reveal(i, detected);
                 }
             }
             Delta::DiplomacyChanged { .. } => sharing = true,
-            Delta::SightGeometryChanged { plot, .. } => geometry::discoveries(
-                r,
-                s,
-                log,
-                plot,
-                &entries[index + 1..],
-                observer,
-                &mut reveal,
-            ),
             Delta::FullRebuild => geometry = true,
             _ => {}
         }
@@ -358,9 +356,8 @@ pub(crate) fn placement_discoveries<'a>(
                 && (geometry || changed.contains(owner.index()) || sharing && owner != observer)
                 && (owner == observer || shares_with(r, s, owner).contains(observer.index()))
             {
-                add_sources(r, s, player, None, &[], &mut |i, detect, _, _, _| {
-                    reveal(i, detect)
-                });
+                geometry::at_step(r, s, log, owner, &[], &mut reveal);
+                add_rings(s, player, |i, d, _, _, _| reveal(i, d));
             }
         }
     }
@@ -385,8 +382,11 @@ pub(crate) fn stage(
                 | Delta::UnitRemoved { .. }
                 | Delta::PlotSightChanged { .. }
                 | Delta::PlotOwnerChanged { .. }
+                | Delta::AllianceSightChanged { .. }
                 | Delta::SharedSightChanged { .. }
                 | Delta::SightGeometryChanged { .. }
+                | Delta::SightOriginChanged { .. }
+                | Delta::SpyPlaced { .. }
         )
     });
     let Some(first) = steps.next() else {
@@ -415,8 +415,33 @@ pub(crate) fn stage(
             } => (id, owner, Some(from), Some(to)),
             Delta::UnitSpawned { id, owner, plot } => (id, owner, None, Some(plot)),
             Delta::UnitRemoved { id, owner, plot } => (id, owner, Some(plot), None),
-            Delta::SightGeometryChanged { .. } => {
-                geometry::stage(r, s, log, &entries[index..], changes);
+            Delta::SpyPlaced {
+                owner, from, to, ..
+            } => (UnitId::NONE, owner, from, to),
+            Delta::SightGeometryChanged { plot, .. } | Delta::SightOriginChanged { plot, .. } => {
+                let future = &entries[index + 1..];
+                let projection = match step {
+                    Delta::SightGeometryChanged { before, .. } => Projection::Terrain {
+                        plot,
+                        before,
+                        after: terrain_at(s.board(), plot, future),
+                    },
+                    Delta::SightOriginChanged { before, .. } => Projection::District {
+                        plot,
+                        before,
+                        after: geometry::district_at(s.board(), s.districts(), plot, future),
+                    },
+                    _ => unreachable!(),
+                };
+                changes.push(Change {
+                    id: UnitId::NONE,
+                    claim: None,
+                    projection,
+                    before: None,
+                    after: None,
+                    from: BitMask64::EMPTY,
+                    to: BitMask64::EMPTY,
+                });
                 continue;
             }
             Delta::PlotSightChanged { plot, owner, added } => (
@@ -441,11 +466,10 @@ pub(crate) fn stage(
                 });
                 continue;
             }
-            Delta::SharedSightChanged {
-                donor,
-                viewer,
-                added,
-            } => {
+            Delta::SharedSightChanged { .. } | Delta::AllianceSightChanged { .. } => {
+                let Some((donor, viewer, added)) = shared::link(r, s, step) else {
+                    continue;
+                };
                 if s.players().get(donor).is_some_and(|p| p.alive)
                     && s.players().get(viewer).is_some_and(|p| p.alive)
                 {
@@ -467,12 +491,14 @@ pub(crate) fn stage(
         if !s.players().get(owner).is_some_and(|p| p.alive) {
             continue;
         }
-        let source = |plot| {
-            if id.is_none() {
-                Source::ring(owner, plot)
-            } else {
-                placement_source(r, s, log, id, owner, plot)
-            }
+        let member = match step {
+            Delta::SpyPlaced { index, .. } => Some(UnitInstance::Spy(index)),
+            _ => id.is_some().then_some(UnitInstance::Unit(id)),
+        };
+        let source = |plot| match member {
+            Some(UnitInstance::Spy(_)) => spy_source(r, owner, plot).expect("spy definition"),
+            Some(UnitInstance::Unit(id)) => placement_source(r, s, log, id, owner, plot),
+            None => Source::ring(owner, plot),
         };
         let before = from.map(|p| {
             if incremental && !changes.iter().any(|ch| ch.id == id) {
@@ -487,10 +513,10 @@ pub(crate) fn stage(
         changes.push(Change {
             id,
             claim: None,
-            projection: if incremental {
-                Projection::Live
+            projection: if !incremental && let Some(key) = member {
+                geometry::placement(r, s, key, before, after, entries, index)
             } else {
-                geometry::placement(r, s, before, after, &entries[index + 1..])
+                Projection::Live
             },
             before,
             after,
@@ -565,7 +591,8 @@ pub(crate) fn publish(
     rt.unit_sight
         .resize(world.state().units().slot_count(), None);
     for (index, ch) in changes.iter().enumerate() {
-        if let Projection::Terrain { plot, after, .. } = ch.projection {
+        if let Projection::Terrain { plot, .. } | Projection::District { plot, .. } = ch.projection
+        {
             for i in targets.iter_ones() {
                 let viewer = PlayerId::from_index(i);
                 if world
@@ -575,7 +602,14 @@ pub(crate) fn publish(
                     .is_some_and(|p| p.alive && p.visible.contains(plot.index()))
                 {
                     world.update_player_sight(viewer, |p, _, _| {
-                        geometry::remembered(&mut p.remembered[plot.index()], after)
+                        let m = &mut p.remembered[plot.index()];
+                        match ch.projection {
+                            Projection::Terrain { after, .. } => geometry::remembered(m, after),
+                            Projection::District { after, .. } => {
+                                geometry::remember_district(rules, m, after)
+                            }
+                            _ => unreachable!(),
+                        }
                     });
                     rt.terrain.changed(viewer, plot);
                 }
@@ -650,12 +684,6 @@ pub(crate) fn publish(
                                 discovery,
                             );
                             p.visible.insert(i);
-                            if ch.id.is_some()
-                                && src.owner == p.id
-                                && let Some(d) = b.district(PlotId::from_index(i))
-                            {
-                                districts_seen.push(d);
-                            }
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
                             let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
@@ -672,6 +700,26 @@ pub(crate) fn publish(
                                 _ => None,
                             }) {
                                 geometry::remembered(&mut memory, t);
+                            }
+                            let mut district = b.district(plot);
+                            if let Some(before) =
+                                changes[index + 1..]
+                                    .iter()
+                                    .find_map(|next| match next.projection {
+                                        Projection::District {
+                                            plot: p, before, ..
+                                        } if p == plot => Some(before),
+                                        _ => None,
+                                    })
+                            {
+                                geometry::remember_district(rules, &mut memory, before);
+                                district = before.map(|d| d.id);
+                            }
+                            if src.kind.is_some()
+                                && src.owner == p.id
+                                && let Some(d) = district
+                            {
+                                districts_seen.push(d);
                             }
                             if p.remembered[i] != memory {
                                 rt.terrain.changed(p.id, plot);
@@ -710,9 +758,7 @@ pub(crate) fn publish(
             }
         }
         if let Some(src) = ch.after {
-            if ch.id.is_some()
-                && !matches!(ch.projection, Projection::Historical { refresh: true, .. })
-            {
+            if ch.id.is_some() {
                 rt.scratch.introductions.arrival(src.owner, src.plot);
             }
             rt.scratch.introductions.finish_step(rules, world);

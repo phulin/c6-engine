@@ -30,7 +30,11 @@ pub(super) enum Projection {
     Historical {
         before: Footprint,
         after: Footprint,
-        refresh: bool,
+    },
+    District {
+        plot: PlotId,
+        before: Option<SightDistrict>,
+        after: Option<SightDistrict>,
     },
     Terrain {
         plot: PlotId,
@@ -49,157 +53,268 @@ impl Projection {
     }
 }
 
-fn footprint(r: &CompiledRules, s: &GameState, src: Option<Source>, future: &[Delta]) -> Footprint {
-    let mut entries = Vec::new();
-    if let Some(src) = src {
-        src.visit_at(r, s.board(), s.districts(), future, |i, d| {
-            entries.push((i, d))
-        });
+use c6_state::delta::{PlacedSight, SightDistrict};
+
+pub(crate) fn district_at(
+    b: &Board,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    plot: PlotId,
+    future: &[Delta],
+) -> Option<SightDistrict> {
+    future
+        .iter()
+        .find_map(|d| match *d {
+            Delta::SightOriginChanged { plot: p, before } if p == plot => Some(before),
+            _ => None,
+        })
+        .unwrap_or_else(|| districts.get(b.district(plot)?).map(Into::into))
+}
+
+pub(super) fn remember_district(
+    r: &CompiledRules,
+    m: &mut RememberedPlot,
+    d: Option<SightDistrict>,
+) {
+    m.district_kind = d.map_or(c6_core::DistrictKind::NONE, |d| d.kind);
+    m.district_city = d.map(|d| d.city);
+    m.district_complete = d.is_some_and(|d| d.completed);
+    m.navigation &= !(RememberedPlot::DISTRICT_ACTIVE | RememberedPlot::NO_GARRISON);
+    if let Some(d) = d.filter(|d| d.active) {
+        m.navigation |= RememberedPlot::DISTRICT_ACTIVE;
+        if !d.garrison && r.district(d.kind).defensible {
+            m.navigation |= RememberedPlot::NO_GARRISON;
+        }
     }
-    entries.into_boxed_slice()
+    if !d.is_some_and(|d| r.district(d.kind).role == c6_rules::DistrictRole::Center) {
+        m.navigation &= !RememberedPlot::NAVIGABLE_CENTER;
+    }
+}
+
+fn location(d: Delta) -> Option<(PlayerId, UnitInstance, Option<PlotId>)> {
+    Some(match d {
+        Delta::UnitMoved {
+            id, owner, from, ..
+        }
+        | Delta::UnitRemoved {
+            id,
+            owner,
+            plot: from,
+        } => (owner, UnitInstance::Unit(id), Some(from)),
+        Delta::UnitSpawned { id, owner, .. } => (owner, UnitInstance::Unit(id), None),
+        Delta::SpyPlaced {
+            owner, index, from, ..
+        } => (owner, UnitInstance::Spy(index), from),
+        _ => return None,
+    })
+}
+
+fn affected(s: &GameState, src: Source, entries: &[Delta]) -> bool {
+    entries.iter().any(|&d| match d {
+        Delta::SightOriginChanged { plot, .. } => plot == src.plot,
+        Delta::SightGeometryChanged { plot, .. } => {
+            s.board().geometry().distance(plot, src.plot) <= src.range
+        }
+        _ => false,
+    })
+}
+
+fn stored(s: &GameState, member: UnitInstance, src: Source) -> Option<&PlacedSight> {
+    s.placed_sight().iter().find(|p| {
+        p.member == member
+            && p.owner == src.owner
+            && p.origin == src.plot
+            && p.range == src.range
+            && p.through == src.through
+            && p.kind == src.kind
+    })
+}
+
+/// XP2 UpdateMap removes the list saved at placement. Changing the ground
+/// only updates plot memory. A new placement samples the then-current map.
+pub(crate) fn visit(
+    r: &CompiledRules,
+    s: &GameState,
+    member: UnitInstance,
+    src: Source,
+    entries: &[Delta],
+    end: usize,
+    mut add: impl FnMut(usize, bool),
+) {
+    let last = entries[..end].iter().rposition(|&d| {
+        location(d).is_some_and(|(owner, key, _)| owner == src.owner && key == member)
+    });
+    if last.is_none()
+        && let Some(p) = stored(s, member, src)
+    {
+        for &(p, d) in &p.plots {
+            add(p.index(), d);
+        }
+        return;
+    }
+    src.visit_at(
+        r,
+        s.board(),
+        s.districts(),
+        &entries[last.map_or(0, |i| i + 1)..],
+        add,
+    )
 }
 
 pub(super) fn placement(
     r: &CompiledRules,
     s: &GameState,
+    member: UnitInstance,
     before: Option<Source>,
     after: Option<Source>,
-    future: &[Delta],
+    entries: &[Delta],
+    index: usize,
 ) -> Projection {
-    let affected = |plot| {
-        [before, after].into_iter().flatten().any(|src| {
-            src.kind.is_some() && s.board().geometry().distance(plot, src.plot) <= src.range
-        })
-    };
-    if !future
-        .iter()
-        .any(|d| matches!(*d, Delta::SightGeometryChanged { plot, .. } if affected(plot)))
+    if ![before, after]
+        .into_iter()
+        .flatten()
+        .any(|src| affected(s, src, entries) || stored(s, member, src).is_some())
     {
         return Projection::Live;
     }
+    let plots = |src: Option<Source>, end| {
+        let mut tiles = vec![];
+        if let Some(src) = src {
+            visit(r, s, member, src, entries, end, |i, d| tiles.push((i, d)));
+        }
+        tiles.into_boxed_slice()
+    };
     Projection::Historical {
-        before: footprint(r, s, before, future),
-        after: footprint(r, s, after, future),
-        refresh: false,
+        before: plots(before, index),
+        after: plots(after, index + 1),
     }
 }
 
-// Undo only future placements to recover the sources standing at this
-// step. A later removal can also be the first record of a departed unit.
-fn nearby(
+/// The first subsequent departure locates a donor's source even when it
+/// no longer exists at publication. A future spawn has no prior position.
+pub(crate) fn at_step(
     r: &CompiledRules,
     s: &GameState,
     log: &c6_state::DeltaLog,
-    plot: PlotId,
+    donor: PlayerId,
     future: &[Delta],
-    mut visit: impl FnMut(UnitId, Source),
+    mut add: impl FnMut(usize, bool),
 ) {
-    let mut units = Vec::new();
+    let entries = log.pending_sight();
+    let mut seen = vec![];
+    let mut emit = |key, src| {
+        visit(
+            r,
+            s,
+            key,
+            src,
+            entries,
+            entries.len() - future.len(),
+            &mut add,
+        )
+    };
     for &d in future {
-        let (id, owner, at) = match d {
-            Delta::UnitMoved {
-                id, owner, from, ..
+        if let Some((owner, key, plot)) = location(d)
+            && owner == donor
+            && !seen.contains(&key)
+        {
+            seen.push(key);
+            if let Some(plot) = plot {
+                match key {
+                    UnitInstance::Unit(id) => {
+                        emit(key, placement_source(r, s, log, id, owner, plot))
+                    }
+                    UnitInstance::Spy(_) => {
+                        if let Some(src) = spy_source(r, owner, plot) {
+                            emit(key, src)
+                        }
+                    }
+                }
             }
-            | Delta::UnitRemoved {
-                id,
-                owner,
-                plot: from,
-            } => (id, owner, Some(from)),
-            Delta::UnitSpawned { id, owner, .. } => (id, owner, None),
-            _ => continue,
-        };
-        if !units.iter().any(|&(other, _, _)| other == id) {
-            units.push((id, owner, at));
         }
     }
-    let mut check = |id, owner, at| {
-        if !s.players().get(owner).is_some_and(|p| p.alive) {
-            return;
-        }
-        let src = placement_source(r, s, log, id, owner, at);
-        if s.board().geometry().distance(plot, at) <= src.range {
-            visit(id, src);
-        }
-    };
-    for (id, u) in s.units().iter() {
-        if !units.iter().any(|&(other, _, _)| other == id) {
-            check(id, u.owner, u.plot);
+    let player = s.players().get(donor).unwrap();
+    for &id in &player.units {
+        let key = UnitInstance::Unit(id);
+        if !seen.contains(&key)
+            && let Some(u) = s.units().get(id)
+        {
+            emit(key, Source::resolve(r, s, u));
         }
     }
-    for (id, owner, at) in units {
-        if let Some(at) = at {
-            check(id, owner, at);
+    stationed_spies(r, s, player, |key, src| {
+        if !seen.contains(&key) {
+            emit(key, src)
         }
-    }
-    for (_, player) in s.players().iter().filter(|(_, p)| p.alive) {
-        stationed_spies(r, s, player, |src| {
-            if s.board().geometry().distance(plot, src.plot) <= src.range {
-                visit(UnitId::NONE, src);
-            }
-        });
-    }
+    });
 }
 
-pub(super) fn stage(
+pub(crate) fn retain(
     r: &CompiledRules,
     s: &GameState,
-    log: &c6_state::DeltaLog,
     entries: &[Delta],
-    changes: &mut Vec<Change>,
-) {
-    let Delta::SightGeometryChanged { plot, before } = entries[0] else {
-        unreachable!()
-    };
-    let future = &entries[1..];
-    let after = terrain_at(s.board(), plot, future);
-    changes.push(Change {
-        id: UnitId::NONE,
-        claim: None,
-        projection: Projection::Terrain {
-            plot,
-            before,
-            after,
-        },
-        before: None,
-        after: None,
-        from: BitMask64::EMPTY,
-        to: BitMask64::EMPTY,
+) -> Option<Vec<PlacedSight>> {
+    let geometry = entries.iter().any(|d| {
+        matches!(
+            d,
+            Delta::SightGeometryChanged { .. } | Delta::SightOriginChanged { .. }
+        )
     });
-    nearby(r, s, log, plot, future, |id, src| {
-        let before = footprint(r, s, Some(src), entries);
-        let after = footprint(r, s, Some(src), future);
-        if before == after {
+    if !geometry {
+        let keep = |p: &PlacedSight| {
+            if entries.iter().any(|&d| {
+                location(d).is_some_and(|(owner, key, _)| owner == p.owner && key == p.member)
+            }) {
+                return false;
+            }
+            match p.member {
+                UnitInstance::Unit(id) => s
+                    .units()
+                    .get(id)
+                    .is_some_and(|u| stored(s, p.member, Source::resolve(r, s, u)).is_some()),
+                UnitInstance::Spy(_) => true,
+            }
+        };
+        return (!s.placed_sight().iter().all(keep)).then(|| {
+            s.placed_sight()
+                .iter()
+                .filter(|p| keep(p))
+                .cloned()
+                .collect()
+        });
+    }
+    let mut records = Vec::new();
+    let mut save = |member, src: Source| {
+        if !affected(s, src, entries) && stored(s, member, src).is_none() {
             return;
         }
-        let mask = shared::viewers(r, s, src.owner, future);
-        changes.push(Change {
-            id,
-            claim: None,
-            projection: Projection::Historical {
-                before,
-                after,
-                refresh: true,
-            },
-            before: Some(src),
-            after: Some(src),
-            from: mask,
-            to: mask,
+        let mut plots = Vec::new();
+        visit(r, s, member, src, entries, entries.len(), |i, d| {
+            plots.push((PlotId::from_index(i), d))
         });
-    });
-}
-
-pub(super) fn discoveries(
-    r: &CompiledRules,
-    s: &GameState,
-    log: &c6_state::DeltaLog,
-    plot: PlotId,
-    future: &[Delta],
-    observer: PlayerId,
-    mut reveal: impl FnMut(usize, bool),
-) {
-    nearby(r, s, log, plot, future, |_, src| {
-        if shared::viewers(r, s, src.owner, future).contains(observer.index()) {
-            src.visit_at(r, s.board(), s.districts(), future, &mut reveal);
+        let mut live = plots.iter();
+        let mut same = true;
+        src.visit(r, s.board(), s.districts(), |i, d| {
+            same &= live.next() == Some(&(PlotId::from_index(i), d))
+        });
+        if !same || live.next().is_some() {
+            records.push(PlacedSight {
+                owner: src.owner,
+                member,
+                origin: src.plot,
+                range: src.range,
+                through: src.through,
+                kind: src.kind,
+                plots: plots.into_boxed_slice(),
+            });
         }
-    });
+    };
+    for (_, player) in s.players().iter().filter(|(_, p)| p.alive) {
+        for &id in &player.units {
+            if let Some(u) = s.units().get(id) {
+                save(UnitInstance::Unit(id), Source::resolve(r, s, u));
+            }
+        }
+        stationed_spies(r, s, player, &mut save);
+    }
+    (records != s.placed_sight()).then_some(records)
 }

@@ -240,3 +240,59 @@ impl WorkName {
         }
     }
 }
+
+use crate::GameState;
+use c6_core::{DistrictId, PlotId};
+use c6_rules::{CompiledRules, DistrictRole};
+pub fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -> Option<PlotId> {
+    let city = state.cities().get(at.city)?;
+    if city.owner != at.owner {
+        return None;
+    }
+    let mission = at.assignment.map(|job| job.mission);
+    let site = match mission {
+        Some(Mission::Travel) => return None,
+        Some(Mission::GuardDistrict(id)) => Some(id),
+        Some(m) if target_role(m).is_some() => Some(mission_site(rules, state, at.city, m)?),
+        Some(_) => None,
+        None => None,
+    };
+    match site {
+        Some(id) => state
+            .districts()
+            .get(id)
+            .filter(|d| d.city == at.city)
+            .map(|d| d.plot),
+        None => Some(city.plot),
+    }
+}
+
+pub fn mission_site(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: CityId,
+    mission: Mission,
+) -> Option<DistrictId> {
+    let role = target_role(mission)?;
+    state
+        .cities()
+        .get(city)?
+        .districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .find(|d| rules.district(d.kind).role == role)
+        .map(|d| d.id)
+}
+
+pub fn target_role(mission: Mission) -> Option<DistrictRole> {
+    Some(match mission {
+        Mission::RecruitPartisans => DistrictRole::Neighborhood,
+        Mission::BreachDam => DistrictRole::Dam,
+        Mission::DisruptRocketry => DistrictRole::Spaceport,
+        Mission::SabotageProduction => DistrictRole::IndustrialZone,
+        Mission::StealTechBoost => DistrictRole::Campus,
+        Mission::SiphonFunds => DistrictRole::CommercialHub,
+        Mission::GreatWorkHeist => DistrictRole::TheaterSquare,
+        _ => return None,
+    })
+}

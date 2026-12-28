@@ -40,6 +40,15 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
                     .world_mut(&mut game.deltas)
                     .set_feature(blocker, Feature::None);
                 flush(game);
+                // Clearing the forest updates memory. The scout keeps
+                // its previous sight until placement runs again.
+                assert!(!seen(game, ROME, target));
+                game.state
+                    .world_mut(&mut game.deltas)
+                    .move_unit(donor, away);
+                flush(game);
+                game.state.world_mut(&mut game.deltas).move_unit(donor, at);
+                flush(game);
                 assert!(seen(game, ROME, target));
                 if immediate {
                     let p = game.state.players().get(ROME).unwrap();
@@ -98,7 +107,7 @@ fn transient_donor_sees_only_the_open_ray_and_remembers_the_last_observed_ground
 }
 
 #[test]
-fn closing_a_ray_before_or_after_a_transient_arrival_changes_first_contact() {
+fn closing_a_ray_before_a_transient_arrival_preserves_the_stationary_rivals_view() {
     let (r, i) = stock_rules();
     for close_first in [true, false] {
         let (mut sim, at) = field();
@@ -126,9 +135,143 @@ fn closing_a_ray_before_or_after_a_transient_arrival_changes_first_contact() {
             assert_eq!(p.discovered.contains(target.index()), !close_first);
             assert!(!p.visible.contains(target.index()));
             assert!(p.remembered[blocker.index()].hills);
-            assert_eq!(game.state.diplomacy().has_met(ROME, CHINA), !close_first);
+            // China placed the warrior before the hill appeared. UnitMoved
+            // introduces the scout to that stationary observer even when
+            // Rome cannot see through the hill on its own placement.
+            assert!(game.state.diplomacy().has_met(ROME, CHINA));
             game.runtime.verify_matches_rebuild(game.state()).unwrap();
         }
         assert_eq!(sim.state, cold.state);
     }
+}
+
+#[test]
+fn district_assignment_and_alliance_expulsion_straddle_shared_sight() {
+    use c6_state::{
+        diplomacy::{Deal, Terms},
+        espionage::{Assignment, Mission, Spy, Station},
+    };
+    let (r, i) = stock_rules();
+    for share_first in [false, true] {
+        let (mut sim, at) = field();
+        let city = capital(sim.state(), CHINA);
+        let target = shift(at, 2);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        w.claim_plot_for_city(city, at);
+        economy::complete_item(
+            r,
+            &mut w,
+            &sim.runtime,
+            city,
+            ProductionItem::District {
+                kind: i.campus,
+                plot: at,
+            },
+        );
+        w.edit_spies(ROME, |spies| {
+            spies.push(Some(Spy {
+                station: Some(Station {
+                    city,
+                    owner: CHINA,
+                    assignment: None,
+                }),
+                ..Default::default()
+            }))
+        });
+        publish(&mut sim);
+        let mut cold = replay(&sim);
+        for game in [&mut sim, &mut cold] {
+            let mut w = game.state.world_mut(&mut game.deltas);
+            w.edit_spies(ROME, |spies| {
+                spies[0]
+                    .as_mut()
+                    .unwrap()
+                    .station
+                    .as_mut()
+                    .unwrap()
+                    .assignment = Some(Assignment {
+                    mission: Mission::StealTechBoost,
+                    completes: 20,
+                    siphon: 0,
+                })
+            });
+            if share_first {
+                w.set_emergency_access(ROME, CHINA, true);
+            }
+            w.add_deal(Deal {
+                from: ROME,
+                to: CHINA,
+                active: true,
+                expires: 30,
+                terms: Terms {
+                    alliance: Some(c6_rules::Alliance::Military),
+                    ..Default::default()
+                },
+            });
+            if !share_first {
+                w.set_alliance_points(ROME, CHINA, 320);
+            }
+            w.set_terrain(target, Terrain::Plains, false);
+            assert!(seen(game, ROME, target));
+            assert_eq!(seen(game, CHINA, target), share_first);
+            publish(game);
+            for id in [ROME, CHINA] {
+                let p = game.state.players().get(id).unwrap();
+                assert_eq!(
+                    p.discovered.contains(target.index()),
+                    id == ROME || share_first
+                );
+                assert!(!p.visible.contains(target.index()));
+                assert!(!p.detection.contains(target.index()));
+                if id == ROME || share_first {
+                    assert_eq!(p.remembered[target.index()].terrain, Terrain::Grassland);
+                }
+            }
+            let spy = game.state.players().get(ROME).unwrap().espionage.spies[0].unwrap();
+            assert_eq!(spy.station.unwrap().city, capital(game.state(), ROME));
+            game.runtime.verify_matches_rebuild(game.state()).unwrap();
+        }
+        assert_eq!(sim.state, cold.state);
+    }
+}
+
+#[test]
+fn envoy_map_uses_placed_sight_even_if_woods_were_cleared_before_the_grant() {
+    let (r, i) = stock_rules();
+    let (mut sim, at) = field();
+    let target = shift(at, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, BOLOGNA);
+    w.set_feature(shift(at, 1), Feature::Woods);
+    let scout = spawn_unit(r, &mut w, BOLOGNA, i.scout, at, None);
+    let guard = camouflaged(&mut w, target);
+    publish(&mut sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.set_feature(shift(at, 1), Feature::None);
+        diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 3);
+        assert!(!seen(game, ROME, target));
+        publish(game);
+        assert!(!game.state.diplomacy().has_met(ROME, CHINA));
+        assert!(!seen(game, ROME, target));
+        let mut restored = replay(game);
+        for game in [game, &mut restored] {
+            let mut w = game.state.world_mut(&mut game.deltas);
+            w.move_unit(scout, shift(at, -3));
+            w.move_unit(scout, at);
+            publish(game);
+            let p = game.state.players().get(ROME).unwrap();
+            assert!(visibility::sees_unit(
+                r,
+                game.state(),
+                p,
+                game.state.units().get(guard).unwrap()
+            ));
+            assert!(game.state.diplomacy().has_met(ROME, CHINA));
+            game.runtime.verify_matches_rebuild(game.state()).unwrap();
+        }
+    }
+    assert_eq!(sim.state, cold.state);
 }

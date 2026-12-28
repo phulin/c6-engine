@@ -35,6 +35,31 @@ impl Change {
     }
 }
 
+pub(super) fn link(
+    r: &CompiledRules,
+    s: &GameState,
+    d: Delta,
+) -> Option<(PlayerId, PlayerId, bool)> {
+    match d {
+        Delta::SharedSightChanged {
+            donor,
+            viewer,
+            added,
+        } => Some((donor, viewer, added)),
+        Delta::AllianceSightChanged {
+            donor,
+            viewer,
+            before,
+            after,
+        } => {
+            let enabled = || alliance_trait(r, s, donor, viewer);
+            let added = after.resolve(enabled);
+            (added != before.resolve(enabled)).then_some((donor, viewer, added))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn viewers(
     r: &CompiledRules,
     s: &GameState,
@@ -43,11 +68,7 @@ pub(super) fn viewers(
 ) -> BitMask64 {
     let mut viewers = recipients(r, s, BitMask64::bit(owner.index()));
     for &d in future.iter().rev() {
-        if let Delta::SharedSightChanged {
-            donor,
-            viewer,
-            added,
-        } = d
+        if let Some((donor, viewer, added)) = link(r, s, d)
             && donor == owner
         {
             if added {
@@ -68,50 +89,25 @@ pub(super) fn footprint(
     future: &[Delta],
 ) -> Box<[(usize, bool)]> {
     let mut counts = vec![SightCount::default(); s.board().plot_count()];
-    add_sources(
-        r,
-        s,
-        s.players().get(donor).unwrap(),
-        None,
-        future,
-        |i, d, _, _, _| {
-            counts[i].visible += 1;
-            counts[i].detected += u32::from(d);
-        },
-    );
-    let mut undo = |src: Source, added: bool| {
-        src.visit_at(r, s.board(), s.districts(), future, |i, d| {
-            if added {
-                counts[i].visible -= 1;
-                counts[i].detected -= u32::from(d);
-            } else {
-                counts[i].visible += 1;
-                counts[i].detected += u32::from(d);
-            }
-        })
+    let mut add = |i: usize, d: bool| {
+        counts[i].visible += 1;
+        counts[i].detected += u32::from(d);
     };
-    let source = |id, plot| placement_source(r, s, log, id, donor, plot);
+    geometry::at_step(r, s, log, donor, future, &mut add);
+    add_rings(s, s.players().get(donor).unwrap(), |i, d, _, _, _| {
+        add(i, d)
+    });
     for &d in future.iter().rev() {
-        match d {
-            Delta::UnitMoved {
-                id,
-                owner,
-                from,
-                to,
-            } if owner == donor => {
-                undo(source(id, to), true);
-                undo(source(id, from), false);
-            }
-            Delta::UnitSpawned { id, owner, plot } if owner == donor => {
-                undo(source(id, plot), true)
-            }
-            Delta::UnitRemoved { id, owner, plot } if owner == donor => {
-                undo(source(id, plot), false)
-            }
-            Delta::PlotSightChanged { plot, owner, added } if owner == donor => {
-                undo(Source::ring(owner, plot), added)
-            }
-            _ => {}
+        if let Delta::PlotSightChanged { plot, owner, added } = d
+            && owner == donor
+        {
+            Source::ring(owner, plot).visit(r, s.board(), s.districts(), |i, _| {
+                if added {
+                    counts[i].visible -= 1;
+                } else {
+                    counts[i].visible += 1;
+                }
+            });
         }
     }
     counts

@@ -211,7 +211,7 @@ fn a_first_ring_from_a_new_donor_is_shared_without_unit_detection() {
 }
 
 #[test]
-fn disabled_encampment_loses_the_shared_sightline_and_the_observed_firing_arc() {
+fn encampment_edits_change_the_firing_arc_before_the_scout_is_replaced() {
     let (r, i) = stock_rules();
     let (mut sim, at) = field();
     let target = shift(at, 2);
@@ -236,7 +236,8 @@ fn disabled_encampment_loses_the_shared_sightline_and_the_observed_firing_arc() 
     let guard = camouflaged(&mut w, target);
     w.edit_district(district, |d| d.pillaged = true);
     publish(&mut sim);
-    assert!(!seen(&sim, ROME, target));
+    assert!(seen(&sim, ROME, target));
+    let mut previous = true;
     for (pillaged, hp, active) in [
         (false, 100, true),
         (true, 100, false),
@@ -251,18 +252,16 @@ fn disabled_encampment_loses_the_shared_sightline_and_the_observed_firing_arc() 
                     d.pillaged = pillaged;
                     d.max_hp = hp;
                 });
-            if active {
-                assert!(seen(game, ROME, target));
-            }
+
             publish(game);
             let s = game.state();
             for owner in [ROME, BOLOGNA] {
                 let p = s.players().get(owner).unwrap();
-                assert_eq!(p.visible.contains(target.index()), active);
-                assert_eq!(p.detection.contains(target.index()), active);
+                assert_eq!(p.visible.contains(target.index()), previous);
+                assert_eq!(p.detection.contains(target.index()), previous);
                 assert_eq!(
                     visibility::sees_unit(r, s, p, s.units().get(guard).unwrap()),
-                    active
+                    previous
                 );
                 let mut hit = false;
                 visibility::fire_arc(r, s, p, at, 2, false, |j| hit |= j == target.index());
@@ -271,7 +270,17 @@ fn disabled_encampment_loses_the_shared_sightline_and_the_observed_firing_arc() 
             let mut projected = false;
             visibility::projected_sight(r, s, BOLOGNA, scout, at, |p| projected |= p == target);
             assert_eq!(projected, active);
+            let mut w = game.state.world_mut(&mut game.deltas);
+            w.move_unit(scout, shift(at, -3));
+            w.move_unit(scout, at);
+            publish(game);
+            for id in [ROME, BOLOGNA] {
+                let p = game.state.players().get(id).unwrap();
+                assert_eq!(p.visible.contains(target.index()), active);
+                assert_eq!(p.detection.contains(target.index()), active);
+            }
         }
+        previous = active;
         assert_eq!(sim.state, cold.state);
     }
 }

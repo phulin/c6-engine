@@ -277,7 +277,7 @@ impl SimRuntime {
                         }
                     }
                 }
-                Delta::SightOriginChanged { plot } => {
+                Delta::SightOriginChanged { plot, .. } => {
                     // District height can change the eye of a unit, patrol or
                     // spy, but never an intervening blocker. Every existing
                     // source sees its origin. New sources carry their own delta.
@@ -308,6 +308,7 @@ impl SimRuntime {
                 | Delta::CityTerritoryChanged { owner, .. }
                 | Delta::CityBuildingsChanged { owner, .. }
                 | Delta::PlotSightChanged { owner, .. }
+                | Delta::SpyPlaced { owner, .. }
                 | Delta::SightChanged { owner }
                 | Delta::EspionageChanged { player: owner } => {
                     if owner.is_some() {

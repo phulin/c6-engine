@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 264;
+pub const SNAPSHOT_VERSION: u32 = 267;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -221,6 +221,7 @@ pub struct GameState {
     pub(crate) teleports: Vec<(UnitId, PlotId, u32)>,
     pub(crate) waypoints: Vec<(UnitId, Vec<Waypoint>)>,
     pub(crate) units: EntityStore<UnitId, Unit>,
+    pub(crate) placed_sight: Vec<crate::delta::PlacedSight>,
     pub(crate) placements: Placements,
     /// Members left behind by partial placement, including a sole survivor.
     pub(crate) displaced: Vec<(UnitId, PlotId)>,
@@ -346,6 +347,7 @@ impl GameState {
             teleports: Vec::new(),
             waypoints: Vec::new(),
             units: EntityStore::new(),
+            placed_sight: Vec::new(),
             placements: Placements::default(),
             displaced: Vec::new(),
             escorts: Vec::new(),
@@ -373,6 +375,10 @@ impl GameState {
     }
 
     #[inline]
+    pub fn placed_sight(&self) -> &[crate::delta::PlacedSight] {
+        &self.placed_sight
+    }
+
     pub fn schema_version(&self) -> u32 {
         self.schema_version
     }

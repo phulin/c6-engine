@@ -35,7 +35,72 @@ impl SightTerrain {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SightDistrict {
+    pub id: DistrictId,
+    pub city: CityId,
+    pub kind: c6_core::DistrictKind,
+    pub completed: bool,
+    pub active: bool,
+    pub garrison: bool,
+}
+
+impl SightDistrict {
+    pub fn elevated(self, r: &c6_rules::CompiledRules) -> bool {
+        let def = r.district(self.kind);
+        def.role == c6_rules::DistrictRole::Center || def.defensible && self.active && self.garrison
+    }
+}
+
+impl From<&crate::District> for SightDistrict {
+    fn from(d: &crate::District) -> Self {
+        Self {
+            id: d.id,
+            city: d.city,
+            kind: d.kind,
+            completed: d.completed,
+            active: d.completed && !d.pillaged,
+            garrison: d.max_hp > 0,
+        }
+    }
+}
+
+/// Only retained when the placement footprint differs from current geometry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacedSight {
+    pub owner: PlayerId,
+    pub member: crate::UnitInstance,
+    pub origin: PlotId,
+    pub range: u32,
+    pub through: bool,
+    pub kind: c6_core::UnitKind,
+    pub plots: Box<[(PlotId, bool)]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AllianceSight {
+    None,
+    Trait,
+    Shared,
+}
+
+impl AllianceSight {
+    pub fn resolve(self, has_trait: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::None => false,
+            Self::Shared => true,
+            Self::Trait => has_trait(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Delta {
+    AllianceSightChanged {
+        donor: PlayerId,
+        viewer: PlayerId,
+        before: AllianceSight,
+        after: AllianceSight,
+    },
     OrderChanged {
         unit: UnitId,
     },
@@ -193,6 +258,13 @@ pub enum Delta {
     /// District elevation is sampled only at a sight source.
     SightOriginChanged {
         plot: PlotId,
+        before: Option<SightDistrict>,
+    },
+    SpyPlaced {
+        owner: PlayerId,
+        index: u16,
+        from: Option<PlotId>,
+        to: Option<PlotId>,
     },
     /// Terrain or features changed the height of a sight ray.
     SightGeometryChanged {
@@ -341,10 +413,12 @@ impl DeltaLog {
             Delta::UnitSpawned { .. }
             | Delta::UnitMoved { .. }
             | Delta::UnitRemoved { .. }
+            | Delta::SpyPlaced { .. }
             | Delta::SightOriginChanged { .. }
             | Delta::SightGeometryChanged { .. }
             | Delta::PlotSightChanged { .. }
             | Delta::PlotOwnerChanged { .. }
+            | Delta::AllianceSightChanged { .. }
             | Delta::SharedSightChanged { .. }
             | Delta::SightChanged { .. }
             | Delta::PlayerResearchChanged { .. }

@@ -265,6 +265,21 @@ impl Relation {
         }
     }
 
+    pub fn sight(self, speed: c6_rules::GameSpeed) -> crate::delta::AllianceSight {
+        use crate::delta::AllianceSight;
+        if self.permanent_alliance
+            || self.shared_emergency
+            || self.alliance_kind == Some(c6_rules::Alliance::Military)
+                && self.alliance_level(speed) >= 2
+        {
+            AllianceSight::Shared
+        } else if self.alliance {
+            AllianceSight::Trait
+        } else {
+            AllianceSight::None
+        }
+    }
+
     /// XP2 stores the level thresholds in quarter points, just like the balance.
     pub fn alliance_level(self, speed: c6_rules::GameSpeed) -> u8 {
         if !self.alliance {

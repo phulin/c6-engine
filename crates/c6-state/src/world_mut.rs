@@ -795,12 +795,15 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn set_emergency_access(&mut self, a: PlayerId, b: PlayerId, open: bool) {
+        let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.emergency_access(a, b, open);
+        self.alliance_sight(a, b, old);
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
     pub fn set_alliance_points(&mut self, a: PlayerId, b: PlayerId, points: i32) {
         let old = self.state.diplomacy.get(a, b);
         self.state.diplomacy.set_alliance_points(a, b, points);
+        self.alliance_sight(a, b, old);
         // Ordinary progress cannot change the shared sight graph.
         self.deltas.push(
             if old.alliance_level(self.state.game_speed())
@@ -823,7 +826,9 @@ impl<'a> WorldMut<'a> {
         let alliance = deal.terms.alliance.is_some();
         self.state.diplomacy.deals.push(deal);
         if active {
+            let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
+            self.alliance_sight(a, b, old);
             if alliance {
                 self.expel_allied_spies(a, b);
             }
@@ -879,7 +884,9 @@ impl<'a> WorldMut<'a> {
         let deal = self.state.diplomacy.deals.remove(index);
         let (a, b) = (deal.from, deal.to);
         if deal.active {
+            let old = self.state.diplomacy.get(a, b);
             self.state.diplomacy.refresh_agreements(a, b);
+            self.alliance_sight(a, b, old);
             // IndividualSetHasAllied displaces on expiry too. An agent
             // already traveling at ratification can have arrived since.
             if deal.terms.alliance.is_some() && !self.state.diplomacy.get(a, b).alliance {

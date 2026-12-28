@@ -245,9 +245,8 @@ impl WorldMut<'_> {
         district.id = id;
         let city_id = district.city;
         let plot = district.plot;
-        if district.completed {
-            self.deltas.push(Delta::SightOriginChanged { plot });
-        }
+        self.deltas
+            .push(Delta::SightOriginChanged { plot, before: None });
         let inserted = self.state.districts.insert(district);
         debug_assert_eq!(id, inserted);
         self.state.board.district[plot.index()] = id;
@@ -367,7 +366,10 @@ impl WorldMut<'_> {
                 plot: d.plot,
             });
         }
-        self.deltas.push(Delta::SightOriginChanged { plot: d.plot });
+        self.deltas.push(Delta::SightOriginChanged {
+            plot: d.plot,
+            before: Some((&d).into()),
+        });
     }
 
     pub fn edit_district(&mut self, id: DistrictId, f: impl FnOnce(&mut District)) {
@@ -399,10 +401,13 @@ impl WorldMut<'_> {
             let city = d.city;
             let plot = d.plot;
             let damaged = d.pillaged;
-            let height = (d.kind, d.completed && !d.pillaged && d.max_hp > 0);
+            let before = crate::delta::SightDistrict::from(&*d);
             f(d);
-            if height != (d.kind, d.completed && !d.pillaged && d.max_hp > 0) {
-                self.deltas.push(Delta::SightOriginChanged { plot });
+            if before != (&*d).into() {
+                self.deltas.push(Delta::SightOriginChanged {
+                    plot,
+                    before: Some(before),
+                });
             }
             if d.pillaged && !damaged {
                 self.pillage_incident(rules(), plot);

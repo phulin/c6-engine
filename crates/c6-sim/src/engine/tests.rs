@@ -237,13 +237,19 @@ fn road_memory_is_local_and_terrain_changes_rebuild_sight() {
     );
     let memory = p.remembered[hidden.index()];
     let mut district = DeltaLog::new();
-    district.push(c6_state::Delta::SightOriginChanged { plot: hidden });
+    district.push(c6_state::Delta::SightOriginChanged {
+        plot: hidden,
+        before: None,
+    });
     assert!(
         !sim.runtime
             .dirty_visibility_mask(&sim.state, &district)
             .contains(actor.index())
     );
-    district.push(c6_state::Delta::SightOriginChanged { plot: seen });
+    district.push(c6_state::Delta::SightOriginChanged {
+        plot: seen,
+        before: None,
+    });
     assert!(
         sim.runtime
             .dirty_visibility_mask(&sim.state, &district)
@@ -407,7 +413,8 @@ fn roads_and_district_edits_during_shared_movement_use_incremental_sight() {
     let mut w = sim.state.world_mut(&mut sim.deltas);
     w.move_unit(id, plot);
     w.set_feature(next, c6_rules::Feature::Woods);
-    sim.deltas.push(Delta::SightOriginChanged { plot });
+    sim.deltas
+        .push(Delta::SightOriginChanged { plot, before: None });
     assert!(!visibility::units::plan(
         &sim.rules,
         &sim.state,

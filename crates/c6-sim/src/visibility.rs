@@ -92,14 +92,7 @@ fn district_eye(
     districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
     p: PlotId,
 ) -> bool {
-    board
-        .district(p)
-        .and_then(|id| districts.get(id))
-        .is_some_and(|d| {
-            let def = rules.district(d.kind);
-            def.role == c6_rules::DistrictRole::Center
-                || def.defensible && d.completed && !d.pillaged && d.max_hp > 0
-        })
+    units::geometry::district_at(board, districts, p, &[]).is_some_and(|d| d.elevated(rules))
 }
 
 fn remembered_elevation(r: &CompiledRules, m: &RememberedPlot) -> bool {
@@ -459,20 +452,21 @@ pub(crate) fn allied_sight(
     a: PlayerId,
     b: PlayerId,
 ) -> bool {
-    let rel = state.diplomacy().get(a, b);
-    rel.permanent_alliance
-        || rel.shared_emergency
-        || rel.alliance
-            && ((rel.alliance_kind == Some(c6_rules::Alliance::Military)
-                && rel.alliance_level(state.game_speed()) >= 2)
-                || [a, b].into_iter().any(|id| {
-                    crate::modifiers::has_flag(
-                        rules,
-                        state,
-                        c6_rules::RuleFlag::ShareAllianceSight,
-                        &crate::modifiers::EvalContext::for_player(id),
-                    )
-                }))
+    state
+        .diplomacy()
+        .get(a, b)
+        .sight(state.game_speed())
+        .resolve(|| alliance_trait(rules, state, a, b))
+}
+fn alliance_trait(rules: &CompiledRules, state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    [a, b].into_iter().any(|id| {
+        crate::modifiers::has_flag(
+            rules,
+            state,
+            c6_rules::RuleFlag::ShareAllianceSight,
+            &crate::modifiers::EvalContext::for_player(id),
+        )
+    })
 }
 
 /// A patrol's base may be in fog while its deployed tile is visible, or vice versa.
@@ -565,7 +559,7 @@ fn rebuild_paths(
             }
         };
     // Share direct sources only. A friend's allies cannot relay their sight.
-    add_sources(rules, state, player, sources, &[], &mut add);
+    add_sources(rules, state, player, sources, &mut add);
     if player.kind == c6_state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
             if !source.alive || id == player.id {
@@ -576,7 +570,7 @@ fn rebuild_paths(
                     && state.effective_envoys(player.id, id) >= 3
                     && state.suzerain(id) == Some(player.id))
             {
-                add_sources(rules, state, source, None, &[], &mut add);
+                add_sources(rules, state, source, None, &mut add);
             }
         }
     }
@@ -588,7 +582,6 @@ fn add_sources(
     state: &GameState,
     player: &Player,
     mut sources: Option<&mut [Option<units::Source>]>,
-    future: &[Delta],
     mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
 ) {
     for &id in &player.units {
@@ -600,25 +593,29 @@ fn add_sources(
             // Only the direct observer earns experience. Shared vision still
             // counts toward exploration, regardless of the unit's owner.
             let unit = sources.is_some().then_some(id);
-            source.visit_at(
+            units::geometry::visit(
                 rules,
-                state.board(),
-                state.districts(),
-                future,
-                |i, detect| add(i, detect, unit, player.id, u.plot),
+                state,
+                c6_state::UnitInstance::Unit(id),
+                source,
+                &[],
+                0,
+                |i, d| add(i, d, unit, player.id, u.plot),
             );
         }
     }
-
-    units::stationed_spies(rules, state, player, |src| {
-        src.visit_at(
-            rules,
-            state.board(),
-            state.districts(),
-            future,
-            |i, detect| add(i, detect, None, player.id, src.plot),
-        );
+    units::stationed_spies(rules, state, player, |key, src| {
+        units::geometry::visit(rules, state, key, src, &[], 0, |i, d| {
+            add(i, d, None, player.id, src.plot)
+        });
     });
+    add_rings(state, player, add);
+}
+fn add_rings(
+    state: &GameState,
+    player: &Player,
+    mut add: impl FnMut(usize, bool, Option<c6_core::UnitId>, PlayerId, PlotId),
+) {
     for &plot in state.board().outside_improvements() {
         if state.board().improvement_owner(plot) == Some(player.id) {
             visit_sight(state.board(), plot, 1, false, |i, _| {

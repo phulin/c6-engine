@@ -210,6 +210,58 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn replace_placed_sight(&mut self, records: Vec<crate::delta::PlacedSight>) {
+        self.state.placed_sight = records;
+        self.deltas.push(Delta::IntelligenceChanged);
+    }
+
+    fn spy_placement(&mut self, owner: PlayerId, index: u16, old: Option<Spy>, displaced: bool) {
+        let new = self
+            .state
+            .players
+            .get(owner)
+            .unwrap()
+            .espionage
+            .spies
+            .get(usize::from(index))
+            .copied()
+            .flatten();
+        let station = |agent: Option<Spy>| agent.filter(Spy::on_map)?.station;
+        let mut before = station(old);
+        let after = station(new);
+        if before == after {
+            return;
+        }
+        // A city transfer has replaced the owner before ending assignments.
+        if displaced
+            && let Some(at) = &mut before
+            && let Some(c) = self.state.cities.get(at.city)
+        {
+            at.owner = c.owner;
+        }
+        let plot = |at| crate::espionage::post_plot(c6_rules::stock_rules().0, self.state, at);
+        let from = before.and_then(plot);
+        let to = after.and_then(plot);
+        // Counterspy starts with Placement::Set, and deactivation
+        // jumps to the city center even when the spy is already there.
+        let mission = |post: Option<Station>| post?.assignment.map(|a| a.mission);
+        let replaces = from.is_some()
+            && (mission(before).is_some() && mission(after).is_none()
+                || mission(before).is_none()
+                    && matches!(
+                        mission(after),
+                        Some(Mission::Counterspy | Mission::GuardDistrict(_))
+                    ));
+        if from != to || replaces {
+            self.deltas.push(Delta::SpyPlaced {
+                owner,
+                index,
+                from,
+                to,
+            });
+        }
+    }
+
     pub fn edit_spies(
         &mut self,
         player: PlayerId,
@@ -218,6 +270,7 @@ impl WorldMut<'_> {
         let Some(p) = self.state.players.get_mut(player) else {
             return;
         };
+        let before = p.espionage.spies.clone();
         let previous = p.spy_promotion_counts();
         update(&mut p.espionage.spies);
         for spy in p.espionage.spies.iter_mut().flatten() {
@@ -238,6 +291,10 @@ impl WorldMut<'_> {
                 });
         }
         p.sync_spy_instances(&previous);
+        let len = p.espionage.spies.len().max(before.len());
+        for i in 0..len {
+            self.spy_placement(player, i as u16, before.get(i).copied().flatten(), false);
+        }
         self.deltas.push(Delta::EspionageChanged { player });
     }
 
@@ -248,6 +305,7 @@ impl WorldMut<'_> {
         alliance: bool,
         mut affected: impl FnMut(PlayerId, Station) -> bool,
     ) {
+        let mut displaced = Vec::new();
         for (id, player) in self.state.players.iter_mut() {
             if player.espionage.spies.is_empty() {
                 continue;
@@ -267,6 +325,7 @@ impl WorldMut<'_> {
             let previous = player.spy_promotion_counts();
             for (index, city) in affected_slots {
                 let entry = &mut player.espionage.spies[usize::from(index)];
+                displaced.push((id, index, *entry));
                 let agent = entry.as_mut().unwrap();
                 agent.escape = None;
                 if player.capital.is_none() {
@@ -289,6 +348,9 @@ impl WorldMut<'_> {
             }
             player.sync_spy_instances(&previous);
             self.deltas.push(Delta::EspionageChanged { player: id });
+        }
+        for (id, index, old) in displaced {
+            self.spy_placement(id, index, old, true);
         }
     }
 

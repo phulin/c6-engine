@@ -9,6 +9,34 @@ pub enum TeamSetupError {
 }
 
 impl WorldMut<'_> {
+    pub(super) fn alliance_sight(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        old: crate::diplomacy::Relation,
+    ) {
+        let speed = self.state.game_speed();
+        let before = old.sight(speed);
+        let after = self.state.diplomacy.get(a, b).sight(speed);
+        if before != after {
+            for (donor, viewer) in [(a, b), (b, a)] {
+                if self
+                    .state
+                    .players
+                    .get(viewer)
+                    .is_some_and(|p| p.kind == crate::PlayerKind::Major)
+                {
+                    self.deltas.push(Delta::AllianceSightChanged {
+                        donor,
+                        viewer,
+                        before,
+                        after,
+                    });
+                }
+            }
+        }
+    }
+
     /// Set all major team assignments together, after generating starts
     /// and before the first activation. No RNG stream participates.
     pub fn initialize_teams(&mut self, teams: &[c6_core::TeamId]) -> Result<(), TeamSetupError> {

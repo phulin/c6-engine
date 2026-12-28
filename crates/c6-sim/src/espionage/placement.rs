@@ -3,31 +3,9 @@ use super::{
     CompiledRules, GameState, Mission, PlayerId, PlayerKind, Station, heist, sabotage, scandal,
 };
 use c6_core::{CityId, DistrictId, PlotId};
-use c6_rules::DistrictRole;
 
-pub(crate) fn post_plot(rules: &CompiledRules, state: &GameState, at: Station) -> Option<PlotId> {
-    let city = state.cities().get(at.city)?;
-    if city.owner != at.owner {
-        return None;
-    }
-    let mission = at.assignment.map(|job| job.mission);
-    let site = match mission {
-        Some(Mission::Travel) => return None,
-        Some(Mission::GuardDistrict(id)) => Some(id),
-        Some(m) if target_role(m).is_some() => Some(mission_site(rules, state, at.city, m)?),
-        Some(_) => None,
-        None => None,
-    };
-    match site {
-        Some(id) => state
-            .districts()
-            .get(id)
-            .filter(|d| d.city == at.city)
-            .map(|d| d.plot),
-        None => Some(city.plot),
-    }
-}
-
+use c6_state::espionage::target_role;
+pub(crate) use c6_state::espionage::{mission_site, post_plot};
 pub(super) fn guard_plot(state: &GameState, city: CityId, mission: Mission) -> Option<PlotId> {
     match mission {
         Mission::Counterspy => Some(state.cities().get(city)?.plot),
@@ -61,36 +39,6 @@ pub(crate) fn district(
 
 /// A mission already in progress occupies this district even when damage
 /// has since made it ineligible to start another operation.
-pub(crate) fn mission_site(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: CityId,
-    mission: Mission,
-) -> Option<DistrictId> {
-    let role = target_role(mission)?;
-    state
-        .cities()
-        .get(city)?
-        .districts
-        .iter()
-        .filter_map(|&id| state.districts().get(id))
-        .find(|d| rules.district(d.kind).role == role)
-        .map(|d| d.id)
-}
-
-fn target_role(mission: Mission) -> Option<DistrictRole> {
-    Some(match mission {
-        Mission::RecruitPartisans => DistrictRole::Neighborhood,
-        Mission::BreachDam => DistrictRole::Dam,
-        Mission::DisruptRocketry => DistrictRole::Spaceport,
-        Mission::SabotageProduction => DistrictRole::IndustrialZone,
-        Mission::StealTechBoost => DistrictRole::Campus,
-        Mission::SiphonFunds => DistrictRole::CommercialHub,
-        Mission::GreatWorkHeist => DistrictRole::TheaterSquare,
-        _ => return None,
-    })
-}
-
 pub(super) fn mission_allowed(
     rules: &CompiledRules,
     state: &GameState,

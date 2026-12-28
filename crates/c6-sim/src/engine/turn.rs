@@ -329,6 +329,17 @@ impl Simulator {
                 &self.deltas,
                 incremental,
             );
+        if !incremental
+            && let Some(records) = visibility::units::geometry::retain(
+                &self.rules,
+                &self.state,
+                self.deltas.pending_sight(),
+            )
+        {
+            self.state
+                .world_mut(&mut self.deltas)
+                .replace_placed_sight(records);
+        }
         if ordered && !incremental {
             rescan.0 |=
                 visibility::units::rewind(&self.rules, &self.state, &mut self.runtime, dirty_vis).0;

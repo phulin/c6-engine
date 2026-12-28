@@ -1,6 +1,8 @@
 //! One-shot map reveals are gameplay events. Rebuilding sight paths after a
 //! load must never copy a partner's subsequently acquired third-party maps.
-use super::{Discoveries, add_sources, allied_sight, contacts::Observation, shares_with, snapshot};
+use super::{
+    Discoveries, add_rings, allied_sight, contacts::Observation, shares_with, snapshot, units,
+};
 use c6_core::{BitSet, EntityId, PlayerId, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
@@ -105,10 +107,14 @@ pub(crate) fn grant_map(
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
-    add_sources(r, s, source, None, &[], |i, _, _, _, _| {
+    let log = w.pending_changes();
+    units::geometry::at_step(r, s, log, donor, &[], |i, _| {
         direct.insert(i);
     });
-    let mut known = source.discovered.clone();
+    add_rings(s, source, |i, _, _, _, _| {
+        direct.insert(i);
+    });
+    let mut known = units::placement_discoveries(r, s, log, donor).into_owned();
     known.union_with(&direct);
     survey(r, w, observer, known.iter_ones(), Some(&direct));
 }
