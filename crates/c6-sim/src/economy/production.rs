@@ -283,6 +283,7 @@ pub fn production_turns_q8(
     production_q8: i64,
     bonus_percent: u8,
 ) -> Option<i32> {
+    let item = super::zoning::forecast_site(rules, state, city, item);
     let rate = production_scale(
         rules,
         state,

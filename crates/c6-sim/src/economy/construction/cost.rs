@@ -168,7 +168,10 @@ fn production_cost(
             }
         }
         ProductionItem::District { kind, plot } => {
-            super::super::district_cost::price(rules, state, player_id, kind, plot) * 100
+            city.map_or_else(
+                || super::super::district_cost::price(rules, state, player_id, kind, plot),
+                |c| super::super::district_cost::city_price(rules, state, c, kind),
+            ) * 100
         }
         ProductionItem::Wonder { kind, .. } => {
             let whole = state

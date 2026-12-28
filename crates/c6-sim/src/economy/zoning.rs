@@ -86,6 +86,29 @@ pub(super) fn quote(
     }
 }
 
+// GetTurnsLeft uses the stored zoning plot for site bonuses, and only
+// falls back to the requested plot for a river crossing before placement.
+// An ordinary district keeps its progress at the site when suspended.
+pub(super) fn forecast_site(
+    r: &CompiledRules,
+    s: &GameState,
+    c: &City,
+    item: ProductionItem,
+) -> ProductionItem {
+    let ProductionItem::District { kind, .. } = item else {
+        return item;
+    };
+    let site = if tracked(r, kind) {
+        zoned(s, c, kind)
+    } else {
+        c.districts
+            .iter()
+            .filter_map(|&id| s.districts().get(id))
+            .find(|d| d.kind == kind && !d.completed)
+    };
+    site.map_or(item, |d| ProductionItem::District { kind, plot: d.plot })
+}
+
 pub(super) fn forecast(
     r: &CompiledRules,
     s: &GameState,

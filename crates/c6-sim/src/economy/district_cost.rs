@@ -103,35 +103,33 @@ pub(super) fn price(
     kind: DistrictKind,
     plot: PlotId,
 ) -> i32 {
-    if !rules.district(kind).repeatable
-        && plot.index() < state.board().plot_count()
-        && let Some(id) = state.board().district(plot)
-        && let Some(d) = state.districts().get(id)
-        && d.kind == kind
-        && d.construction_cost > 0
-    {
-        return d.construction_cost;
-    }
-    let def = rules.district(kind);
-    // The build queue checks the city's first district of this type before
-    // asking the player for a fresh price, including for repeatable districts.
-    if def.repeatable
-        && plot.index() < state.board().plot_count()
+    if plot.index() < state.board().plot_count()
         && let Some(city) = state
             .board()
             .city_owner(plot)
             .and_then(|id| state.cities().get(id))
         && city.owner == owner
-        && let Some(first) = city
-            .districts
-            .iter()
-            .filter_map(|&id| state.districts().get(id))
-            .find(|d| d.kind == kind)
-        && first.construction_cost > 0
     {
-        return first.construction_cost;
+        return city_price(rules, state, city, kind);
     }
     current(rules, state, owner, kind)
+}
+
+// GetDistrictProductionCost looks up the city's first exact type even
+// when a preview supplies no plot or a different candidate site.
+pub(super) fn city_price(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &c6_state::City,
+    kind: DistrictKind,
+) -> i32 {
+    city.districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .find(|d| d.kind == kind)
+        .map(|d| d.construction_cost)
+        .filter(|&cost| cost > 0)
+        .unwrap_or_else(|| current(rules, state, city.owner, kind))
 }
 
 /// District purchases quote the player price, independent of invested

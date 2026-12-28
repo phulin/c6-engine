@@ -114,6 +114,53 @@ fn district_forecast_uses_the_optional_factor_once() {
     w.edit_city(id, |c| c.production_overflow = 300);
     // 58 Production, three carried forward. The same 55 remains at all rates.
     campus_forecast(w.state(), id, site, 1000, [6, 6, 11, 4]);
+    let item = ProductionItem::District {
+        kind: i.campus,
+        plot: site,
+    };
+    order(&mut w, id, item);
+    let rt = SimRuntime::rebuild(w.state());
+    assert_eq!(economy::credit_production(r, &mut w, &rt, id, 1500), None);
+    w.player_mut(owner).unwrap().insert_tech(i.mining);
+    let check = |s: &GameState| {
+        let city = s.cities().get(id).unwrap();
+        // 18 invested, 40 remaining even after the empire price rises.
+        for plot in [site, PlotId::NONE, PlotId::new(45)] {
+            let query = ProductionItem::District {
+                kind: i.campus,
+                plot,
+            };
+            assert_eq!(
+                economy::city_production_cost_hundredths(r, s, city, query),
+                5800
+            );
+            assert_eq!(economy::production_turns(r, s, city, query, 1000), Some(4));
+        }
+    };
+    check(w.state());
+    economy::queue::place_order(
+        r,
+        &mut w,
+        id,
+        c6_state::ProductionOrder {
+            item: ProductionItem::Building(i.monument),
+            cost: 6000,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    assert_eq!(
+        w.state()
+            .cities()
+            .get(id)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .item,
+        ProductionItem::Building(i.monument)
+    );
+    check(w.state());
 }
 
 #[test]

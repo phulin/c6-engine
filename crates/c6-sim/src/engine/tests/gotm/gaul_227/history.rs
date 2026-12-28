@@ -7,6 +7,11 @@ use c6_rules::GovernorPromotion::Connoisseur;
 use c6_state::income::TICK;
 
 fn staff(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
+    w.edit_city(city, |c| c.population = sites.len() as u16);
+    assign(w, city, sites);
+}
+
+fn assign(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
     let jobs: Vec<_> = sites.iter().copied().map(PlotId::new).collect();
     for &site in &jobs {
         let b = w.state().board();
@@ -16,7 +21,7 @@ fn staff(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
         w.transfer_territory(city, site);
     }
     w.edit_city(city, |c| {
-        c.population = jobs.len() as u16;
+        assert_eq!(c.population as usize, jobs.len());
         c.worked_plots = jobs;
     });
 }
@@ -54,8 +59,32 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         );
     }
     let mut sum = 0;
-    for t in 47..=74usize {
+    let gardens = ProductionItem::Wonder {
+        kind: r
+            .wonders
+            .iter()
+            .find(|d| d.key == "hanging_gardens")
+            .unwrap()
+            .kind,
+        plot: PlotId::new(3255),
+    };
+    let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
+    let kind = leader.district(i.industrial_zone);
+    let industrial = |site| ProductionItem::District {
+        kind,
+        plot: PlotId::new(site),
+    };
+    for t in 47..=89usize {
         w.set_turn(t as u32);
+        if t >= 77 {
+            // Keep the growth ledger independent of the supplied jobs.
+            let jobs = match t {
+                77 | 78 => [3504, 3337, 3170, 3507, 3591],
+                79 => [3504, 3337, 3252, 3507, 3591],
+                _ => [3504, 3337, 3506, 3507, 3591],
+            };
+            assign(&mut w, second, &jobs);
+        }
         let turn = &pair["turns"][t - 1];
         let p = w.state().players().get(A).unwrap();
         assert_eq!(turn["techs"], p.techs.count());
@@ -71,7 +100,26 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 c.population,
                 "T{t} city {n}"
             );
-            let y = economy::opening_yields(&mut batch, city).income;
+            let opening = economy::opening_yields(&mut batch, city);
+            if (77..=89).contains(&t) && city == second {
+                assert_eq!(
+                    sample["DistrictsConstructed"][t.to_string()],
+                    c.districts.len() + c.wonder_districts.len(),
+                    "T{t}"
+                );
+                assert_eq!(
+                    sample["WondersConstructed"][t.to_string()],
+                    u32::from(t >= 87)
+                );
+                for (key, v) in [
+                    ("Food", opening.yields.food),
+                    ("Production", opening.yields.production),
+                    ("Gold", opening.yields.gold),
+                ] {
+                    assert_eq!(sample[key][t.to_string()], v / 100, "T{t} {key}");
+                }
+            }
+            let y = opening.income;
             for (key, v) in [
                 ("Science", y.science),
                 ("Culture", y.culture),
@@ -103,6 +151,43 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             sum += total.culture;
             let completed = progression::credit_culture_q8(r, &mut w, A, total.culture);
             assert_eq!(completed, (t == 65).then_some(history));
+        }
+        if (78..=80).contains(&t) {
+            // Supply the capital's reported whole credits as a lower bound.
+            let credit = num(&report(pair, &records[0])["Production"][t.to_string()]) as i32 * 100;
+            let rt = SimRuntime::rebuild(w.state());
+            let built = economy::credit_production(r, &mut w, &rt, capital, credit);
+            assert_eq!(built, (t == 80).then_some(industrial(3424)));
+        }
+        if (77..=89).contains(&t) {
+            if t == 89 {
+                let c = w.state().cities().get(second).unwrap();
+                for plot in [PlotId::NONE, PlotId::new(3592)] {
+                    let item = ProductionItem::District { kind, plot };
+                    assert_eq!(
+                        economy::city_production_cost_hundredths(r, w.state(), c, item),
+                        7300
+                    );
+                    assert_eq!(economy::forecast_turns(r, w.state(), c, item, 0), Some(1));
+                }
+            }
+            let opening = economy::opening_yields(
+                &mut crate::modifiers::YieldBatch::new(r, w.state()),
+                second,
+            );
+            let rt = SimRuntime::rebuild(w.state());
+            let built = economy::settle_opening(r, &mut w, &rt, second, opening)
+                .unwrap()
+                .completed;
+            assert_eq!(
+                built,
+                match t {
+                    86 => Some(gardens),
+                    89 => Some(industrial(3592)),
+                    _ => None,
+                },
+                "T{t}"
+            );
         }
         economy::allocate_luxuries(r, &mut w, A);
         match t {
@@ -227,17 +312,102 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             72 => w.add_city_building(second, i.library),
             73 => staff(&mut w, second, &[3504, 3421, 3507, 3422, 3506]),
+            74 => {
+                first_oppidum(pair, w.state(), &cities);
+                progression::grant_technology(r, &mut w, A, i.apprenticeship);
+                w.add_city_building(capital, i.library);
+                staff(&mut w, capital, &[3342, 3426, 3175, 3512, 3260, 3261, 3594]);
+                staff(&mut w, cities[3], &[3179, 3014, 3097]);
+            }
+            75 => {
+                w.player_mut(A).unwrap().insert_tech(i.iron_working);
+                w.add_city_building(third, i.library);
+                w.set_improvement(PlotId::new(3425), i.mine);
+                staff(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
+            }
+            76 => {
+                w.player_mut(A).unwrap().insert_civic(i.c_defensive_tactics);
+                w.add_city_building(second, i.water_mill);
+                w.transfer_territory(second, PlotId::new(3255));
+                assert_eq!(
+                    pair["end"]["plots"][3255]["wonder_type"],
+                    "BUILDING_HANGING_GARDENS"
+                );
+                w.edit_city(second, |c| {
+                    // Neither prior account is recorded. Six Production is
+                    // sufficient for both completions at the recorded dates.
+                    c.food_stored = 900;
+                    c.food_fraction = 0;
+                    c.production_overflow = 600;
+                    c.overflow_fraction = 0;
+                });
+                order(&mut w, second, gardens);
+                for site in [3170, 3507, 3591] {
+                    assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_PASTURE");
+                    w.set_improvement(PlotId::new(site as u32), i.pasture);
+                }
+
+                w.set_improvement(PlotId::new(2923), i.mine);
+                staff(&mut w, third, &[3008, 2840, 2839, 2923]);
+            }
+            77 => {
+                w.player_mut(A).unwrap().insert_tech(i.engineering);
+                w.add_city_building(capital, i.granary);
+                w.add_city_building(cities[3], i.granary);
+                crate::traits::initialize(r, &mut w, A, leader);
+                w.transfer_territory(capital, PlotId::new(3424));
+                w.edit_city(capital, |c| {
+                    c.production_overflow = 0;
+                    c.overflow_fraction = 0;
+                });
+                order(&mut w, capital, industrial(3424));
+                assign(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
+            }
+
+            80 => {
+                w.add_city_building(third, i.monument);
+                staff(&mut w, cities[3], &[3179, 3014, 3097, 3012]);
+            }
+            85 => {
+                w.set_feature(PlotId::new(3594), c6_rules::Feature::None);
+                w.set_improvement(PlotId::new(3594), i.mine);
+            }
+            86 => {
+                staff(&mut w, third, &[3008, 2840, 2839, 2923, 2757]);
+                w.transfer_territory(second, PlotId::new(3592));
+                order(&mut w, second, industrial(3592));
+            }
+            87 => {
+                let mut p = w.player_mut(A).unwrap();
+                p.insert_civic(r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind);
+                p.active_policies_mut().retain(|&k| k != i.urban_planning);
+                staff(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3175, 3425, 3260, 3261, 3594, 3597],
+                );
+            }
             _ => {}
         }
-        // Supply the effect of a third luxury for two reports. The source
-        // of the Happy capital's temporary ten percent is unknown.
-        if matches!(t, 66 | 67) {
+        // Additional luxury sources are absent from the archive.
+        if matches!(t, 66 | 67 | 74..) {
             for &city in &cities {
-                w.edit_city(city, |c| c.luxury_amenities += 1);
+                w.edit_city(city, |c| {
+                    c.luxury_amenities += match t {
+                        78.. => 3,
+                        74.. => 2,
+                        _ => 1,
+                    }
+                });
             }
         }
     }
-    first_oppidum(pair, w.state(), &cities);
+    progression::grant_technology(r, &mut w, A, i.stirrups);
+    assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
+    let sample = report(pair, &records[1]);
+    let observed = ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
+        .map(|k| num(&sample[k]["90"]) as i32);
+    assert_eq!(economy::city_output_whole(r, w.state(), second), observed);
 }
 
 // Separate score comparison after the five intervening reports. Keep
