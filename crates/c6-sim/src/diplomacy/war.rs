@@ -119,10 +119,7 @@ pub(super) fn peace_eligible(
     if !rel.at_war {
         return Err("not at war");
     }
-    if b.kind == PlayerKind::CityState
-        && s.suzerain(target)
-            .is_some_and(|patron| s.is_at_war(actor, patron))
-    {
+    if b.kind == PlayerKind::CityState && enemy_patron(s, actor, target) {
         return Err("still at war with suzerain");
     }
     if !matches!(
@@ -410,6 +407,27 @@ fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amoun
                 },
             );
         }
+    }
+}
+
+fn enemy_patron(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {
+    s.suzerain(minor)
+        .is_some_and(|patron| s.is_at_war(actor, patron))
+}
+
+/// GrantPlayerSuzerainship requests peace even with a neutral city-state.
+/// IndividualMakePeaceWith waives the minimum turns but still checks the
+/// existing suzerain before it resets the war clock and unblocks envoys.
+pub(super) fn peace_for_suzerainty(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    minor: PlayerId,
+    events: &mut Vec<GameEvent>,
+) {
+    if !enemy_patron(w.state(), actor, minor) {
+        individual_peace(rules, w, actor, minor, events);
+        align_minors(rules, w, events);
     }
 }
 

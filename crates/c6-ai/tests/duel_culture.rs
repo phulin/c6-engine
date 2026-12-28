@@ -4,13 +4,16 @@ use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId, Rng};
 use c6_rules::Leader;
 use c6_sim::{
-    CityOrder, Command, GameEvent, MovementOrder, Obligation, ProgressionOrder, ReligionOrder,
-    Simulator, UnitOrder,
+    CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, ReligionOrder, Simulator,
+    UnitOrder,
     diplomacy::deals::Order::{Accept, Offer},
     progression::works::Order::Create,
 };
 use c6_state::{PlayerKind, ProductionItem::*, VictoryKind};
 use c6_view::PlayerView;
+
+#[path = "campaign/finish.rs"]
+mod finish;
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
@@ -391,22 +394,15 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             check_sources(&sim);
         }
         let won = end && v.culturally_dominant_over(QIN);
-        let result = sim
-            .execute(actor, cmd.clone())
-            .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"));
         if won {
-            let victory = sim.state().victory().unwrap();
-            assert_eq!(
-                (victory.winner, victory.kind, victory.turn),
-                (ROME, VictoryKind::Culture, t)
-            );
-            assert_eq!(
-                result
-                    .events
-                    .iter()
-                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
-                    .count(),
-                1
+            let report = finish::replay(&mut sim, cmd);
+            finish::check(
+                &sim,
+                &report.events,
+                ROME,
+                VictoryKind::Culture,
+                t,
+                Some(QIN),
             );
             let v = PlayerView::from_simulator(&sim, ROME).unwrap();
             let city = v.player().capital;
@@ -426,6 +422,8 @@ fn holy_city_and_writings_win_the_duel_at_the_next_major_activation() {
             );
             return;
         }
+        sim.execute(actor, cmd.clone())
+            .unwrap_or_else(|e| panic!("{t} {actor:?} {cmd:?} {e:?}"));
         assert!(sim.state().victory().is_none());
         if end
             && !ledger.restarted

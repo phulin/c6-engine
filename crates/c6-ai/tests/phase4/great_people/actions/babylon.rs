@@ -316,3 +316,71 @@ fn raffles_gift_preserves_fractional_loyalty() {
     );
     assert!(!sim.state().players().get(C).unwrap().alive);
 }
+
+#[test]
+fn perry_records_a_truce_even_with_a_peaceful_city_state() {
+    let (mut sim, _, gp) = minor("matthew_perry", 0);
+    let turn = sim.state().turn();
+    activate(&mut sim, gp);
+    assert_eq!(sim.state().diplomacy().get(A, C).peace_until, turn + 10);
+    assert_eq!(sim.state().suzerain(C), Some(A));
+}
+
+#[test]
+fn perry_cannot_force_peace_with_an_enemy_patron_but_can_reverse_an_inherited_war() {
+    use c6_state::diplomacy::WarCause::Suzerain;
+    for blocked in [false, true] {
+        let (sim, _, gp) = minor("matthew_perry", 0);
+        let mut state = sim.snapshot();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        // An earlier direct attack on the only known minor prevents
+        // CanGiveTokensToAnyPlayer, even after the minor joins its patron.
+        if blocked {
+            w.set_war(A, C, true);
+        }
+        w.set_war(A, B, true);
+        w.begin_war(C, A, Suzerain(B));
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        let mut resumed = restore(&sim, A);
+        let cmd = Command::Unit(UnitOrder::ActivateGreatPerson { unit: gp });
+        let report = sim.execute(A, cmd.clone()).unwrap();
+        assert_eq!(report, resumed.execute(A, cmd).unwrap());
+        assert!(sim.state() == resumed.state());
+        let s = sim.state();
+        assert!(s.is_at_war(A, B));
+        assert_eq!(s.diplomacy().get(A, C).influence_blocked, blocked);
+        assert_eq!(s.diplomacy().get(A, C).peace_until, 0);
+        let transitions: Vec<_> = report
+            .events
+            .into_iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    GameEvent::WarDeclared { .. } | GameEvent::PeaceMade { .. }
+                )
+            })
+            .collect();
+        if blocked {
+            assert!(transitions.is_empty());
+            assert_eq!(s.suzerain(C), Some(B));
+            assert_eq!(s.diplomacy().war_cause(C, A), Some(Suzerain(B)));
+        } else {
+            assert_eq!(
+                transitions,
+                [
+                    GameEvent::PeaceMade { a: C, b: A },
+                    GameEvent::WarDeclared {
+                        aggressor: C,
+                        target: B
+                    }
+                ]
+            );
+            assert_eq!(s.suzerain(C), Some(A));
+            assert!(!s.is_at_war(A, C));
+            assert_eq!(s.diplomacy().war_cause(C, B), Some(Suzerain(A)));
+            assert_eq!(s.effective_envoys(A, C), 5);
+            assert_eq!(s.effective_envoys(B, C), 0);
+        }
+    }
+}

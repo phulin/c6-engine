@@ -17,6 +17,9 @@ use c6_state::{
 };
 use c6_view::PlayerView;
 
+#[path = "campaign/finish.rs"]
+mod finish;
+
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 const GP: usize = Prophet as usize;
@@ -600,7 +603,7 @@ fn mission(
 }
 
 fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool {
-    use c6_state::{MomentKey, Phase, VictoryKind};
+    use c6_state::{MomentKey, VictoryKind};
     let s = sim.state();
     let v = PlayerView::from_simulator(sim, QIN).unwrap();
     let forecast = v.forecast_spread(unit).unwrap();
@@ -624,7 +627,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
     let atheist = target.pressure_q8(c6_core::ReligionId::NONE);
     let won = forecast.majority == Some(faith);
     let order = Command::Religion(ReligionOrder::SpreadReligion { unit });
-    let report = sim.execute(QIN, order.clone()).unwrap();
+    let report = finish::replay(sim, order.clone());
     let s = sim.state();
     let city = s.cities().get(forecast.city).unwrap();
     assert_eq!(city.owner, ROME);
@@ -656,7 +659,7 @@ fn spread_at_rome(sim: &mut Simulator, unit: c6_core::UnitId, war: bool) -> bool
         usize::from(won)
     );
     if won {
-        assert_eq!(s.phase(), Phase::Finished);
+        finish::check(sim, &report.events, QIN, VictoryKind::Religion, turn, None);
         assert_eq!(
             s.diplomacy().get(ROME, QIN).history.converted_on,
             Some(turn)

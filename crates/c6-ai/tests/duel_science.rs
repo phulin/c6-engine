@@ -11,6 +11,9 @@ use c6_state::ProductionItem::*;
 use c6_state::{Phase, VictoryKind};
 use c6_view::PlayerView;
 
+#[path = "campaign/finish.rs"]
+mod finish;
+
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 #[test]
@@ -86,12 +89,19 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                 assert_eq!(v.production_cost(city, item), Some(expected * 100));
             }
         }
-        let result = sim
-            .execute(a, cmd.clone())
-            .unwrap_or_else(|e| panic!("{turn} {a:?} {cmd:?} {e:?}"));
+        let voting = !s.congress().agenda.is_empty();
+        let result = if before.space_stage == 4
+            && matches!(cmd, Command::EndTurn | Command::Vote(_))
+            && distance + c6_sim::progression::space::speed(sim.rules(), s, ROME) >= 50
+        {
+            finish::replay(&mut sim, cmd)
+        } else {
+            sim.execute(a, cmd.clone())
+                .unwrap_or_else(|e| panic!("{turn} {a:?} {cmd:?} {e:?}"))
+        };
         let state = sim.state();
         let rome = state.players().get(ROME).unwrap();
-        for event in result.events {
+        for event in result.events.iter().cloned() {
             match event {
                 GameEvent::ProductionCompleted {
                     city,
@@ -134,6 +144,16 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
                     distance += speed;
                     assert_eq!(distance, now);
                     accelerated |= speed > 1;
+                    if distance >= 50 {
+                        finish::check(
+                            &sim,
+                            &result.events,
+                            ROME,
+                            VictoryKind::Science,
+                            turn + u32::from(!voting),
+                            Some(ROME),
+                        );
+                    }
                     assert_eq!(
                         state.victory().is_some(),
                         distance >= 50,

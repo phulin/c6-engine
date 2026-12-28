@@ -305,7 +305,7 @@ pub(crate) fn take_suzerainty(
     minor: PlayerId,
     events: &mut Vec<crate::GameEvent>,
 ) {
-    super::war::peace(r, w, actor, minor, events);
+    super::war::peace_for_suzerainty(r, w, actor, minor, events);
     let s = w.state();
     if s.players()
         .iter()

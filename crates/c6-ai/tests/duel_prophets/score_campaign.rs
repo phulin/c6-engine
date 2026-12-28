@@ -11,6 +11,23 @@ use c6_state::{
 
 struct Capital;
 
+fn ballot(v: &PlayerView<'_>, issue: Issue) -> Command {
+    // Split every ordinary ballot. The free vote tie favors Rome.
+    // Each leader votes to deduct points from their own empire.
+    let choice = if issue == Issue::DiplomaticVictory {
+        Resolution {
+            target: Target::Player(v.actor()),
+            support: false,
+        }
+    } else {
+        Resolution {
+            target: v.congress_targets(issue)[0],
+            support: v.actor() == ROME,
+        }
+    };
+    Command::Vote(Vote { choice, votes: 1 })
+}
+
 impl Policy for Capital {
     fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
         if v.player().religion.is_none() || v.live_score().specialty_districts == 0 {
@@ -19,20 +36,7 @@ impl Policy for Capital {
         match v.iter_obligations().next() {
             None => Command::EndTurn,
             Some(Obligation::Vote(issue)) if !matches!(issue, Issue::Emergency(_)) => {
-                // Split every ordinary ballot. The free vote tie favors Rome.
-                // Each leader votes to deduct points from their own empire.
-                let choice = if issue == Issue::DiplomaticVictory {
-                    Resolution {
-                        target: Target::Player(v.actor()),
-                        support: false,
-                    }
-                } else {
-                    Resolution {
-                        target: v.congress_targets(issue)[0],
-                        support: v.actor() == ROME,
-                    }
-                };
-                Command::Vote(Vote { choice, votes: 1 })
+                ballot(v, issue)
             }
             Some(Obligation::ChooseProduction(city)) => {
                 let i = v.stock_ids();
@@ -132,24 +136,66 @@ fn check_score(sim: &Simulator, actor: PlayerId, mut expected: ScoreBreakdown) {
 }
 
 // A single changed vote is enough to end the very same game before time.
-fn support_rome(sim: &Simulator, mut vote: Vote, mut rng: Rng) {
+fn support_rome(sim: &Simulator, mut vote: Vote) {
     let mut fork = Simulator::from_snapshot(sim.snapshot());
+    let turn = sim.state().turn();
+    let points = |sim: &Simulator, id| {
+        sim.state()
+            .players()
+            .get(id)
+            .unwrap()
+            .diplomatic_victory_points
+    };
+    let before = [ROME, QIN].map(|id| points(sim, id));
+    assert!((16..20).contains(&before[0]));
     vote.choice.support = true;
-    fork.execute(ROME, Command::Vote(vote)).unwrap();
-    while !fork.state().congress().agenda.is_empty() {
+    let mut cmd = Command::Vote(vote);
+    let report = loop {
+        let report = finish::replay(&mut fork, cmd);
+        if fork.state().congress().agenda.is_empty() {
+            break report;
+        }
+        assert!(fork.state().victory().is_none());
+        assert_eq!([ROME, QIN].map(|id| points(&fork, id)), before);
         let actor = fork.state().active_player();
         let v = PlayerView::from_simulator(&fork, actor).unwrap();
-        let cmd = Capital.choose_command(&v, &mut rng);
-        assert!(matches!(cmd, Command::Vote(_)));
-        fork.execute(actor, cmd).unwrap();
-    }
+        let Some(Obligation::Vote(issue)) = v.iter_obligations().next() else {
+            panic!("expected a pending ballot");
+        };
+        cmd = ballot(&v, issue);
+    };
+    // Free-vote ties go to the first delegate. Rome agrees with both
+    // regular decisions, wins its own +2 resolution and agrees with it.
     assert_eq!(
-        fork.state().victory(),
-        Some(Victory {
-            winner: ROME,
-            kind: VictoryKind::Diplomacy,
-            turn: sim.state().turn()
-        })
+        [ROME, QIN].map(|id| points(&fork, id)),
+        [before[0] + 5, before[1]]
+    );
+    let mut decisions = report.events.iter().filter_map(|event| match event {
+        GameEvent::ResolutionPassed(resolution) => Some(*resolution),
+        _ => None,
+    });
+    assert!(decisions.next().unwrap().support);
+    assert!(decisions.next().unwrap().support);
+    assert_eq!(decisions.next(), Some(vote.choice));
+    assert_eq!(decisions.next(), None);
+    let tally = report
+        .events
+        .iter()
+        .position(|e| *e == GameEvent::ResolutionPassed(vote.choice))
+        .unwrap();
+    let activation = report
+        .events
+        .iter()
+        .position(|e| matches!(e, GameEvent::TurnStarted { .. }))
+        .unwrap();
+    assert!(tally < activation);
+    finish::check(
+        &fork,
+        &report.events,
+        ROME,
+        VictoryKind::Diplomacy,
+        turn,
+        Some(ROME),
     );
 }
 
@@ -212,7 +258,7 @@ fn qin_wins_on_score_after_500_complete_rounds() {
                         && vote.choice.target == Target::Player(ROME)
                         && v.player().diplomatic_victory_points >= 16 =>
                 {
-                    support_rome(&sim, vote, rng);
+                    support_rome(&sim, vote);
                     forked = true;
                 }
                 Command::Religion(ReligionOrder::FoundReligion { .. }) => s.beliefs += 2,
@@ -234,22 +280,14 @@ fn qin_wins_on_score_after_500_complete_rounds() {
         }
         if sim.state().victory().is_some() {
             assert_eq!(turn, 500);
-            let start = report
-                .events
-                .iter()
-                .position(|e| {
-                    *e == GameEvent::TurnStarted {
-                        turn: 501,
-                        player: ROME,
-                    }
-                })
-                .unwrap();
-            let won = report
-                .events
-                .iter()
-                .position(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
-                .unwrap();
-            assert!(start < won);
+            finish::check(
+                &sim,
+                &report.events,
+                QIN,
+                VictoryKind::Score,
+                501,
+                Some(ROME),
+            );
             break;
         }
     }

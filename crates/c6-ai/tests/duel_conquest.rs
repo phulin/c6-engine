@@ -10,6 +10,9 @@ use c6_sim::{
 use c6_state::{Phase, PlayerKind, ProductionItem, VictoryKind};
 use c6_view::PlayerView;
 
+#[path = "campaign/finish.rs"]
+mod finish;
+
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
 
@@ -204,19 +207,21 @@ fn strike(sim: &mut Simulator, unit: UnitId, a: c6_view::AttackOption) {
                 view(sim).legal_dispositions(id).collect::<Vec<_>>(),
                 [CaptureDisposition::Keep]
             );
-            let events = issue(
+            let turn = s.turn();
+            let report = finish::replay(
                 sim,
                 Command::City(CityOrder::ResolveCapture {
                     city: id,
                     disposition: CaptureDisposition::Keep,
                 }),
             );
-            assert_eq!(
-                events
-                    .iter()
-                    .filter(|e| matches!(e, GameEvent::VictoryAchieved { .. }))
-                    .count(),
-                1
+            finish::check(
+                sim,
+                &report.events,
+                ROME,
+                VictoryKind::Domination,
+                turn,
+                None,
             );
         } else {
             assert_eq!(i32::from(c.hp), (i32::from(a.target_hp) - damage).max(0));
