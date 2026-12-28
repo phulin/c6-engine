@@ -128,7 +128,7 @@ impl Action {
                     if favor > 0
                         && let Some(mut p) = w.player_mut(actor)
                     {
-                        *p.diplomatic_favor_mut() += favor;
+                        p.change_diplomatic_favor(favor);
                     }
                     events.push(GameEvent::HereticCondemned {
                         unit: id,

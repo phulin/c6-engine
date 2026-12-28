@@ -223,10 +223,7 @@ pub(crate) fn submit(
     key: EmergencyKey,
     events: &mut Vec<GameEvent>,
 ) {
-    {
-        let mut p = w.player_mut(actor).unwrap();
-        p.set_diplomatic_favor((p.diplomatic_favor - 30).max(0));
-    }
+    w.player_mut(actor).unwrap().change_diplomatic_favor(-30);
     w.edit_congress(|c| c.proposals.push((actor, key)));
     events.push(GameEvent::EmergencyProposed {
         proposer: actor,

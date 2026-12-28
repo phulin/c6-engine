@@ -21,10 +21,7 @@ pub(super) fn favor(r: &CompiledRules, w: &mut WorldMut<'_>, actor: c6_core::Pla
         &crate::modifiers::EvalContext::for_player(actor),
     );
     let mut p = w.player_mut(actor).unwrap();
-    p.set_diplomatic_favor(
-        p.diplomatic_favor
-            .saturating_add(base * (100 + bonus) / 100),
-    );
+    p.change_diplomatic_favor(base * (100 + bonus) / 100);
 }
 
 pub(super) fn aid(

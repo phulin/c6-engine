@@ -757,9 +757,7 @@ impl Simulator {
                 .is_some_and(|p| p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0)
         {
             let mut w = self.state.world_mut(&mut self.deltas);
-            let mut p = w.player_mut(actor).unwrap();
-            p.set_new_favor(p.diplomatic_favor - p.favor_at_activation);
-            p.set_favor_at_activation(p.diplomatic_favor);
+            w.player_mut(actor).unwrap().record_favor_at_activation();
         }
         if player_kind != PlayerKind::Barbarian {
             {

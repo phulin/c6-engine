@@ -114,7 +114,7 @@ pub(crate) fn recapture(world: &mut WorldMut<'_>, owner: PlayerId, amount: i32, 
     }
     world.edit_climate(|c| c.account_mut(owner).captured += amount);
     if let Some(mut player) = world.player_mut(owner) {
-        player.set_diplomatic_favor(player.diplomatic_favor.saturating_add(favor));
+        player.change_diplomatic_favor(favor);
     }
 }
 

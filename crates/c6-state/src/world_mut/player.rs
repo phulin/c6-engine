@@ -735,6 +735,23 @@ impl PlayerEdit<'_> {
         self.set_diplomatic_victory_points(self.diplomatic_victory_points + amount);
     }
 
+    /// Apply one Congress transaction. Even when spending exceeds the
+    /// balance the next credit counts in full toward gross receipts.
+    pub fn change_diplomatic_favor(&mut self, amount: i32) {
+        let p = &mut self.player;
+        p.diplomatic_favor = p.diplomatic_favor.wrapping_add(amount).max(0);
+        p.lifetime_favor_received = p.lifetime_favor_received.wrapping_add(amount.max(0));
+    }
+
+    /// Stats samples the balance once per activation. Nobel Peace uses
+    /// the signed interval change, while lifetime gains exclude losses.
+    pub fn record_favor_at_activation(&mut self) {
+        let p = &mut self.player;
+        p.new_favor = p.diplomatic_favor - p.favor_at_activation;
+        p.favor_at_activation = p.diplomatic_favor;
+        p.lifetime_favor_gained = p.lifetime_favor_gained.wrapping_add(p.new_favor.max(0));
+    }
+
     pub fn save_score(&mut self, turn: u32, score: i32) {
         self.player.score_turn = Some(turn);
         self.player.score = score;
@@ -775,7 +792,6 @@ player_fields! {
         set_district_discounts: district_discounts: Option<BitMask64>,
         set_envoys_considered: envoys_considered: bool,
         set_era: era: c6_rules::Era,
-        set_favor_at_activation: favor_at_activation: i32,
         set_gp_fractions: gp_fractions: crate::great_people::Fractions,
         set_gp_earned: gp_earned: [i32; c6_rules::GreatPersonClass::COUNT],
         set_military_strength: military_strength: i32,
@@ -793,7 +809,6 @@ player_fields! {
         set_launched_inquisition: launched_inquisition: bool,
         set_leader: leader: Option<c6_rules::Leader>,
         set_liberation_war_turn: liberation_war_turn: Option<u32>,
-        set_new_favor: new_favor: i32,
         set_pantheon: pantheon: Option<BeliefId>,
         set_last_policy_change: last_policy_change: Option<u32>,
         set_policy_unlocked_this_turn: policy_unlocked_this_turn: bool,
@@ -809,7 +824,6 @@ player_fields! {
         civic_progress_mut: civic_progress: Vec<i32>,
         competition_rewards_mut: competition_rewards: crate::congress::CompetitionRewards,
         cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
-        diplomatic_favor_mut: diplomatic_favor: i32,
         faith_mut: faith: i64,
         luxury_allocations_mut: luxury_allocations: Vec<(c6_core::CityId, ResourceKind)>,
         allocation_resources_mut: allocation_resources: Vec<crate::entities::AllocationResource>,

@@ -92,7 +92,10 @@ pub(crate) fn next_voter(s: &GameState) -> Option<PlayerId> {
 
 pub(crate) fn cast(world: &mut WorldMut<'_>, actor: PlayerId, vote: Vote) {
     let cost = vote.cost(world.state().game_speed());
-    *world.player_mut(actor).unwrap().diplomatic_favor_mut() -= cost;
+    world
+        .player_mut(actor)
+        .unwrap()
+        .change_diplomatic_favor(-cost);
     let turn = world.state().turn();
     world.edit_congress(|session| {
         session.set_ballot(actor, vote);
@@ -177,7 +180,7 @@ pub(crate) fn resolve(
                 };
             let mut p = world.player_mut(id).unwrap();
             if v.choice == winner {
-                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
+                p.change_diplomatic_favor(refund);
                 p.change_diplomatic_victory_points(1);
             } else {
                 let refund = if v.choice.support == winner.support {
@@ -185,7 +188,7 @@ pub(crate) fn resolve(
                 } else {
                     v.cost(speed)
                 };
-                p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(refund));
+                p.change_diplomatic_favor(refund);
             }
         }
         world.edit_congress(|c| c.record_decision(turn, winner, &ballots));

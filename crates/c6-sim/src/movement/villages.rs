@@ -232,7 +232,7 @@ fn apply(
     match reward {
         Reward::Gold(n) => *w.player_mut(owner).unwrap().gold_mut() += grant(n),
         Reward::Faith(n) => *w.player_mut(owner).unwrap().faith_mut() += grant(n),
-        Reward::Favor(n) => *w.player_mut(owner).unwrap().diplomatic_favor_mut() += n,
+        Reward::Favor(n) => w.player_mut(owner).unwrap().change_diplomatic_favor(n),
         Reward::Envoy => {
             let mut player = w.player_mut(owner).unwrap();
             player.set_envoys_available(player.envoys_available + 1);

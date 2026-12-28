@@ -94,13 +94,8 @@ def attach_aid(core, save, pair, awards):
                        for name in ("AID_REQUEST_TOP_TIER_FAVOR", "AID_REQUEST_BOTTOM_TIER_FAVOR")]
         records.append([target, start, top, bottom])
     check(not awards, "extra Favor awards")
-    pair["aid_favor"] = []
-    for seat in (6, 7):
-        r = save.Reader(core, 35514721 + 7160 * seat)
-        check(r.read("5siii") == (b"Favor", seat + 1, 0, 221), "bad Favor series")
-        values = [r.read("ii") for _ in range(221)]
-        check([t for t, _ in values] == list(range(1, 222)), "missing Favor sample")
-        pair["aid_favor"].append([v for _, v in values[214:217]])
+    from congress_227 import attach_congress
+    attach_congress(core, save, pair)
 
 
 def attach_rinks(core, save, pair, effects):

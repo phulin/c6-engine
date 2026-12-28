@@ -477,7 +477,7 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
             c.competitions
                 .push(record(Kind::NobelPeace, Stage::Approved, &[(A, 0), (B, 0)]));
         });
-        w.player_mut(A).unwrap().set_diplomatic_favor(31);
+        w.player_mut(A).unwrap().change_diplomatic_favor(31);
     });
     let score = |sim: &Simulator| {
         sim.state()
@@ -489,15 +489,22 @@ fn nobel_peace_uses_net_favor_changes_measured_at_activation_not_positive_transf
     let (sim, _) = step(&sim, 31);
     assert_eq!(score(&sim), Some(0));
     let mut state = sim.snapshot();
-    state
-        .world_mut(&mut DeltaLog::new())
-        .player_mut(A)
-        .unwrap()
-        .set_diplomatic_favor(20);
+    {
+        let mut log = DeltaLog::new();
+        let mut world = state.world_mut(&mut log);
+        let mut p = world.player_mut(A).unwrap();
+        p.change_diplomatic_favor(-21);
+        p.change_diplomatic_favor(10);
+    }
     let (sim, _) = step(&restored(state), 32);
     assert_eq!(score(&sim), Some(31));
     let (sim, _) = step(&sim, 33);
     assert_eq!(score(&sim), Some(31));
+    let p = sim.state().players().get(A).unwrap();
+    assert_eq!(
+        (p.lifetime_favor_received, p.lifetime_favor_gained),
+        (41, 31)
+    );
 }
 
 #[test]

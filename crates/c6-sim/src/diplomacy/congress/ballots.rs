@@ -169,7 +169,7 @@ pub(super) fn refund_discussion(
             && vote.cost(speed) != 0
         {
             let mut p = w.player_mut(actor).unwrap();
-            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(vote.cost(speed)));
+            p.change_diplomatic_favor(vote.cost(speed));
         }
     }
 }

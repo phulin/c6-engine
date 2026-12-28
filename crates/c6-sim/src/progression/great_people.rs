@@ -791,7 +791,7 @@ fn grant(
     if bonus > 0 {
         let bonus = world.state().game_speed().adjust(bonus);
         let mut p = world.player_mut(actor).unwrap();
-        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(bonus));
+        p.change_diplomatic_favor(bonus);
     }
     pool::check_guarantee(rules, world);
     true

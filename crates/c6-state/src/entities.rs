@@ -261,6 +261,10 @@ pub struct Player {
     pub city_captured_turn: Option<u32>,
     #[serde(default)]
     pub diplomatic_favor: i32,
+    /// Congress credits, including refunds and other gains spent in the same turn.
+    pub lifetime_favor_received: i32,
+    /// Stats adds only positive changes between successive activations.
+    pub lifetime_favor_gained: i32,
     pub favor_at_activation: i32,
     pub new_favor: i32,
     /// Includes targetless scored competitions, counted on activation.
@@ -533,6 +537,8 @@ impl Player {
             city_liberated_turn: None,
             city_captured_turn: None,
             diplomatic_favor: 0,
+            lifetime_favor_received: 0,
+            lifetime_favor_gained: 0,
             favor_at_activation: 0,
             new_favor: 0,
             emergencies_joined: 0,

@@ -232,10 +232,10 @@ pub(crate) fn liberate(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId
     if foreign {
         let revive = !minor && w.state().players().get(recipient).unwrap().cities.len() == 1;
         let mut liberator = w.player_mut(actor).unwrap();
-        *liberator.diplomatic_favor_mut() += 100;
+        liberator.change_diplomatic_favor(100);
         if revive && !liberator.revived_players.contains(recipient.index()) {
             liberator.revived_players_mut().insert(recipient.index());
-            *liberator.diplomatic_favor_mut() += 200;
+            liberator.change_diplomatic_favor(200);
         }
     }
     for i in 0..w.state().players().slot_count() {

@@ -302,7 +302,7 @@ fn record_civic(
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.set_governor_titles(p.governor_titles.saturating_add(def.governor_titles));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
-    p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(def.favor));
+    p.change_diplomatic_favor(def.favor);
 }
 
 /// Grant a 40% Eureka boost to `tech` if not yet boosted or completed.

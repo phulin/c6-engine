@@ -66,11 +66,20 @@ tier Favor, to seat 7. Seat 6 has both Canadian Favor modifiers.
 | 6 | 296 | 303 | 710 | 400 |
 | 7 | 21 | 22 | 73 | 50 |
 
-The control supplies positive scores that produce those tiers. Repeat
-the prior net change of seven and one respectively for other income
-and transactions. Standard duration places settlement on 217. Both
-resulting balances agree. Actual scores, individual gifts and ordinary
-income components are unknown.
+The two v6 discussions have affirmative votes from each saved donor.
+The v10 emergency records give the last scoring turn, 216, and the
+final scores by seat. For target 7 the scores are −298 for Gaul, −1 for
+seat 2, −932 for seat 3 and 4,600 for Canada. For target 0 the scores
+are zero for seat 4, 4,600 for Canada and 600 for seat 7.
+
+The Stats project counters give Canada 23 Send Aid completions and
+seat 7 three. All other counts are zero. Supply both emergencies as
+active for those completions. Each project scores 200 in every request
+the donor joined. This reproduces all positive scores. Restore the
+negative scores and repeat the prior net changes of seven and one
+for other income and transactions. Settlement on 217 reproduces both
+balances. Project dates, individual gifts and the sources of ordinary
+income remain unresolved.
 
 XP2 AddFavor uses the member modifier whenever the source implements
 the emergency interface. Canada's 100 percent bonus doubles both
@@ -116,7 +125,38 @@ changes of 3, 3 and 4 against world totals of 63, 59 and 58 on turns
 215–217. All three averages truncate to seven and none of the three
 intervals incurs a pollution penalty. The last change of 49 minus 41
 is also below the recorded average of ten.
-The T211 balance falls from 453 to 268. The net series does not separate
-Congress votes and refunds, deals, alliances or grievance penalties.
-The seven-point change used alongside the two aid awards remains a
-reconstruction.
+
+## Congress and lifetime Favor
+
+Regenerate the volcanoes extract and select
+`gotm_227_congress_receipts_and_activation_totals`. The v11 Congress
+record dates the regular session to turn 210. Its effects appear in
+the turn 211 balances. The three v7 resolutions record every seat's
+option, target and vote count. The winning choices are Military
+Advisory A for Melee, Trade Treaty A for Gaul and Diplomatic Victory
+A for seat 4. All eight seats voted for the World's Fair.
+
+| Seat | Entering | Charged | Refunded | After vote | T211 | Other net | Gross receipts at save | Stats gains at save |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 266 | 210 | 0 | 56 | 78 | +22 | 1625 | 1132 |
+| 1 | 429 | 390 | 50 | 89 | 91 | +2 | 1084 | 662 |
+| 2 | 98 | 70 | 15 | 43 | 46 | +3 | 624 | 448 |
+| 3 | 65 | 60 | 30 | 35 | 39 | +4 | 397 | 321 |
+| 4 | 151 | 150 | 0 | 1 | 5 | +4 | 594 | 541 |
+| 5 | 392 | 320 | 155 | 227 | 234 | +7 | 1284 | 868 |
+| 6 | 453 | 370 | 180 | 263 | 268 | +5 | 2224 | 1765 |
+| 7 | 44 | 30 | 5 | 19 | 21 | +2 | 317 | 268 |
+
+Canada cast one vote for Melee, seven for trade with seat 5, six for
+itself and two for the Fair. Standard costs are 0, 210, 150 and 10.
+Both losing targets matched the winning option, returning 105 and 75.
+The 185 decrease includes a further five Favor from unidentified sources.
+
+Player Congress v12 stores every positive receipt, including refunds.
+Stats v27 adds only positive differences between activation balances.
+The replay restores the reported balances outside the vote and checks
+all eight Stats totals. Seats 2–7 still have the turn 220 activation
+sample at submission. Seat 1 is unchanged across the last two intervals.
+The gross column comes directly from the save. Only the receipts for
+the reconstructed intervals can be checked without a full transaction
+history. The Nobel Peace score uses positive activation changes.

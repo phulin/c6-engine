@@ -87,7 +87,9 @@ pub(crate) fn request(
     let mut h = w.state().diplomacy().promise(requester, target, kind);
     h.requested = true;
     if kind != PromiseKind::Troops {
-        *w.player_mut(requester).unwrap().diplomatic_favor_mut() -= FAVOR;
+        w.player_mut(requester)
+            .unwrap()
+            .change_diplomatic_favor(-FAVOR);
     }
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {
@@ -130,9 +132,9 @@ pub(crate) fn answer(
         if !accepted {
             w.record_grievances(target, requester, 25, GrievanceReason::PromiseRefused);
         }
-        *w.player_mut(if accepted { target } else { requester })
+        w.player_mut(if accepted { target } else { requester })
             .unwrap()
-            .diplomatic_favor_mut() += FAVOR;
+            .change_diplomatic_favor(FAVOR);
     }
     w.set_promise(requester, target, kind, h);
     events.push(if kind == PromiseKind::Conversion {

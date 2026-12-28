@@ -133,7 +133,7 @@ pub(crate) fn apply(
             c.set_ballot(id, Vote { choice, votes });
         }),
         Operation::Cast(vote, cost) => {
-            *w.player_mut(id).unwrap().diplomatic_favor_mut() -= cost;
+            w.player_mut(id).unwrap().change_diplomatic_favor(-cost);
             w.edit_congress(|c| c.set_ballot(id, vote));
         }
     }

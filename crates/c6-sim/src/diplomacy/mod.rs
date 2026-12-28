@@ -402,17 +402,13 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
         })
         .sum::<i32>();
     let mut p = world.player_mut(actor).unwrap();
-    p.set_diplomatic_favor(
-        p.diplomatic_favor
-            .saturating_add(
-                government_favor
-                    + favor * suzerainties as i32
-                    + allies
-                    + extra
-                    + pollution
-                    + grievance_favor
-                    - 5 * capitals,
-            )
-            .max(0),
+    p.change_diplomatic_favor(
+        government_favor
+            + favor * suzerainties as i32
+            + allies
+            + extra
+            + pollution
+            + grievance_favor
+            - 5 * capitals,
     );
 }

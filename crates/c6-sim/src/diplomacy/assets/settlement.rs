@@ -48,10 +48,12 @@ impl Ledger {
                 let n = n.min(deals::tradable_favor(
                     w.state().players().get(from).unwrap(),
                 ));
-                *w.player_mut(from).unwrap().diplomatic_favor_mut() -= i32::from(n);
-                let mut recipient = w.player_mut(to).unwrap();
-                let balance = recipient.diplomatic_favor_mut();
-                *balance = balance.wrapping_add(i32::from(n)).max(0);
+                w.player_mut(from)
+                    .unwrap()
+                    .change_diplomatic_favor(-i32::from(n));
+                w.player_mut(to)
+                    .unwrap()
+                    .change_diplomatic_favor(i32::from(n));
             }
             Item::Resource(kind, n)
                 if r.resource(kind).class == c6_rules::ResourceClass::Strategic =>
