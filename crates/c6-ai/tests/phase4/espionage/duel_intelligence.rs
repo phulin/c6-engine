@@ -54,7 +54,6 @@ fn setup() -> GameState {
         for civic in r.civics.iter().filter(|c| c.grants_spy).take(2) {
             p.insert_civic(civic.kind);
         }
-        p.insert_civic(r.unit(ids.spy).prereq_civic.unwrap());
         p.insert_civic(ids.c_civil_service);
         p.insert_civic(ids.c_code_of_laws);
         p.active_policies_mut()

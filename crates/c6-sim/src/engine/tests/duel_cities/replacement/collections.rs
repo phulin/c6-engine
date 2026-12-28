@@ -225,7 +225,7 @@ fn artifact_heist_rethemes_both_cities_then_conquest_keeps_display_and_visitors_
     w.edit_works(city, |v| v.reverse());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(r.unit(i.spy).prereq_civic.unwrap());
+        .insert_civic(i.c_diplomatic_service);
     visibility::survey_world(r, &mut w, ROME);
     let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(r, &mut w, &rt, home, ProductionItem::Unit(i.spy));

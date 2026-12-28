@@ -1,4 +1,28 @@
 use super::*;
+pub(super) fn espionage(r: &mut Ruleset, computers: TechKind, spy: UnitKind) {
+    // TECH_GRANT_SPY adds capacity only. The Agency also creates an agent.
+    r.global_modifiers.push(ModifierDef {
+        target: TargetKind::Player,
+        channel: Channel::SpyCapacity,
+        predicate: Predicate::HasTech(computers),
+        op: ModifierOp::Add(1),
+    });
+    let agency = r
+        .buildings
+        .iter_mut()
+        .find(|b| b.key == "gov_spies")
+        .expect("Intelligence Agency");
+    agency.free_unit = Some(spy);
+    for channel in [Channel::SpyCapacity, Channel::SpyOffense] {
+        agency.modifiers.push(ModifierDef {
+            target: TargetKind::Player,
+            channel,
+            predicate: Predicate::Always,
+            op: ModifierOp::Add(1),
+        });
+    }
+}
+
 pub(super) fn tourism(r: &mut Ruleset) {
     let printing = r.techs.iter().find(|t| t.key == "printing").unwrap().kind;
     let computers = r.techs.iter().find(|t| t.key == "computers").unwrap().kind;

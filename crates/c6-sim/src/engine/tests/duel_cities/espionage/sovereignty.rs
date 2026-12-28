@@ -6,7 +6,7 @@ use c6_state::diplomacy::{
     Attachment, CitySettlement, CityTerm, Payment, Promise, PromiseKind, Terms,
 };
 
-fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
+pub(super) fn found(w: &mut WorldMut<'_>, owner: PlayerId) -> CityId {
     let (r, ids) = stock_rules();
     let s = w.state();
     let home = s.cities().get(capital(s, owner)).unwrap().plot;

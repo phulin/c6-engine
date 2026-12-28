@@ -216,7 +216,7 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(15, "great_writer", "Great Writer", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(16, "great_artist", "Great Artist", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
     unit!(17, "great_musician", "Great Musician", Land, Civilian, Civilian, Start, 1, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, "", 0, 0, "", "", [can_transfer_to_city, untrainable]);
-    unit!(18, "spy", "Spy", Land, Civilian, Civilian, Civic("diplomatic_service"), 225, 1, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 75, 0, "", 0, 0, "", "", [ignores_closed_borders, spy]);
+    unit!(18, "spy", "Spy", Land, Civilian, Civilian, Start, 225, 1, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 75, 0, "", 0, 0, "", "", [ignores_closed_borders, spy]);
     unit!(19, "naturalist", "Naturalist", Land, Civilian, Civilian, Civic("conservation"), 300, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 50, 0, "", 0, 0, "", "", [untrainable, faith_purchase, can_create_park]);
     unit!(23, "barbarian_horseman", "Barbarian Horseman", Land, LandCombat, LightCavalry, Start, 40, 3, 2, 1, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
     unit!(24, "barbarian_horse_archer", "Barbarian Horse Archer", Land, LandCombat, Ranged, Start, 35, 3, 2, 1, 10, 15, 0, 1, 0, 0, 0, 0, 0, 0, "", 0, 0, "", "", [can_attack_after_moving, unique], Ranged);

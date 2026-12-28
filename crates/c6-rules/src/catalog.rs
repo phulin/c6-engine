@@ -714,20 +714,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     let belief_choral_music = belief("choral_music");
     let belief_work_ethic = belief("work_ethic");
 
-    let agency = r
-        .buildings
-        .iter_mut()
-        .find(|b| b.key == "gov_spies")
-        .expect("Intelligence Agency");
-    agency.free_unit = Some(spy);
-    for channel in [Channel::SpyCapacity, Channel::SpyOffense] {
-        agency.modifiers.push(ModifierDef {
-            target: TargetKind::Player,
-            channel,
-            predicate: Predicate::Always,
-            op: ModifierOp::Add(1),
-        });
-    }
+    global::espionage(&mut r, computers, spy);
     // Existing saves contain archaeology resources immediately after
     // the original catalog. Append new resources without renumbering them.
     crate::archaeology::install(&mut r);

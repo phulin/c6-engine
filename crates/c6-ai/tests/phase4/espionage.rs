@@ -16,7 +16,7 @@ pub(super) fn training_at_speed(speed: c6_rules::GameSpeed) -> (Simulator, CityI
         let target = found(w, B, 16);
         w.set_met(A, B);
         let mut p = w.player_mut(A).unwrap();
-        p.insert_civic(rules.unit(ids.spy).prereq_civic.unwrap());
+        p.insert_civic(ids.c_diplomatic_service);
         w.update_player_sight(A, |p, _, _| {
             p.discovered.insert(plot(16).index());
         });

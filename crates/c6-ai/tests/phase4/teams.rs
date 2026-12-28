@@ -609,7 +609,7 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
         let city = found(w, C, 11);
         w.player_mut(A)
             .unwrap()
-            .insert_civic(r.unit(ids.spy).prereq_civic.unwrap());
+            .insert_civic(ids.c_diplomatic_service);
         economy::complete_item(
             r,
             w,

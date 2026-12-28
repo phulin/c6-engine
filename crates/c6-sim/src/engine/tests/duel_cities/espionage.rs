@@ -125,7 +125,7 @@ fn front_order_reserves_capacity_and_new_spy_can_guard_its_recruiting_city() {
     let other = lifecycle::apply_found_city(r, ids, &mut w, ROME, settler, site, String::new());
     w.player_mut(ROME)
         .unwrap()
-        .insert_civic(r.unit(ids.spy).prereq_civic.unwrap());
+        .insert_civic(ids.c_diplomatic_service);
     let train = |city| {
         Command::City(CityOrder::SetProduction {
             city,
@@ -692,4 +692,5 @@ fn roman_end_turn_resolves_qins_spy_on_activation_before_rome_can_recover_loyalt
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 mod activation;
+mod capacity;
 mod sovereignty;
