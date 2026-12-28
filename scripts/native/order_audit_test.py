@@ -4,8 +4,10 @@ import io
 import json
 import struct
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
-from order_audit import compare, reports, snapshot_players
+from order_audit import check_rounds, compare, reports, snapshot_players
 
 
 class Audit(unittest.TestCase):
@@ -55,6 +57,21 @@ class Audit(unittest.TestCase):
             self.assertFalse(compare("after", native, sim[:2]))
             self.assertFalse(compare("after", native, sim))
         self.assertIn("seat 3 sim units", output.getvalue())
+
+    def test_transient_round_and_missing_boundary(self):
+        native = self.decode() * 4
+        changed = native[:3] + [dict(native[3], units=[], visible=[])]
+        runs = [Path("one"), Path("two")]
+        lines = ["C6_AUDIT " + json.dumps(dict(phase=phase, players=players))
+                 for phase, players in (("before", native), ("round 1", changed),
+                                        ("round 2", native), ("after", native))]
+        output = io.StringIO()
+        with patch("order_audit.snapshot", return_value=native), redirect_stdout(output):
+            self.assertFalse(check_rounds(runs, lines))
+            with self.assertRaisesRegex(ValueError, "round 1"):
+                check_rounds(runs, lines[:1] + lines[2:])
+        for field in ("units", "visible"):
+            self.assertIn(f"first {field} divergence round 1 seat 3", output.getvalue())
 
     def test_reports_and_differences(self):
         native = self.decode()

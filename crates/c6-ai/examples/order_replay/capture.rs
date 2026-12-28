@@ -2,7 +2,7 @@ use c6_core::StockRng;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Order {
     pub half: usize,
     pub owner: u32,
@@ -31,6 +31,35 @@ pub struct Capture {
     pub boundaries: Vec<usize>,
     pub stream: Vec<StockRng>,
     pub draws: Vec<(u32, u32)>,
+}
+
+impl Capture {
+    pub fn check_prefix(&self, control: &Self, round: usize) -> Result<(), String> {
+        let halves = 2 * round;
+        if round == 0 || control.boundaries.len() != halves || halves > self.boundaries.len() {
+            return Err(format!("expected checkpoint for round {round}"));
+        }
+        let end = self.orders.partition_point(|o| o.half < halves);
+        if self.orders[..end] != control.orders {
+            let seq = self.orders[..end]
+                .iter()
+                .zip(&control.orders)
+                .take_while(|(a, b)| a == b)
+                .count();
+            return Err(format!(
+                "round {round} order or RNG marker mismatch at seq={seq}"
+            ));
+        }
+        if self.boundaries[..halves] != control.boundaries
+            || self.draws[..self.boundaries[halves - 1]] != control.draws
+        {
+            return Err(format!("round {round} RNG prefix mismatch"));
+        }
+        if self.counts[..halves] != control.counts {
+            return Err(format!("round {round} roster count mismatch"));
+        }
+        Ok(())
+    }
 }
 
 pub fn read(path: std::ffi::OsString) -> Capture {
@@ -197,6 +226,26 @@ mod tests {
         }
         log
     }
+    #[test]
+    fn checks_whole_prefix_including_order_ranges_and_draw_bounds() {
+        let mut full = parse(&round());
+        let mut short = parse(&round());
+        full.boundaries.extend([0, 0]);
+        assert!(full.check_prefix(&short, 1).is_ok());
+        assert!(full.check_prefix(&short, 2).is_err());
+        short.orders[1].before = 1;
+        assert!(full.check_prefix(&short, 1).is_err());
+        short.orders[1].before = 0;
+        full.boundaries[1] = 1;
+        short.boundaries[1] = 1;
+        full.draws.push((2, 0));
+        short.draws.push((3, 0));
+        assert!(full.check_prefix(&short, 1).is_err());
+        short.draws[0] = (2, 0);
+        short.orders.remove(0);
+        assert!(full.check_prefix(&short, 1).is_err());
+    }
+
     #[test]
     fn reads_round() {
         assert_eq!(parse(&round()).counts, [(4, 0); 2]);

@@ -71,6 +71,25 @@ incoming seat's pre-activation city state and yields, and post-activation
 balances and unlock counts. Changes during player processing can affect this
 comparison. Free Cities and barbarians are excluded from these statistics.
 
+To catch transient unit and sight differences, supply one capture directory
+per completed round in ascending order. For example, in Bash with two capture
+roots and a 20-round final run, use
+
+```sh
+a=../c6-replay-slot1-orders/artifacts
+b=../c6-replay-order-policies/artifacts
+python3 scripts/native/order_audit.py --rounds "$b"/scout-t1 "$a"/scout-t{2..4} \
+  "$a"/orders-a "$a"/scout-t{6..8} "$b"/scout-t9 "$a"/scout-t{10..14} \
+  "$b"/scout-t15 "$a"/scout-t16 "$b"/scout-t{17..19} "$b"/policies-a
+```
+
+The last capture drives one replay. Each earlier opening map, order sequence
+(including policies and draw markers), roster counts, RNG trace and half-turn
+boundaries must match its prefix. Round N compares the native after snapshot
+with all four seats after NPC upkeep, at seat zero's activation on turn N+1.
+The audit reports first differences separately for units, visible plots and
+discovered plots. RNG drift still fails the command even if these fields agree.
+
 ## Replay recorded CIVVIS controls
 
 Each adapter reads selected polls from a sibling CIVVIS checkout and runs

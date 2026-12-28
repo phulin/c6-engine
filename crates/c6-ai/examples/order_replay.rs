@@ -262,7 +262,7 @@ impl Report {
         }
     }
 
-    fn play(&mut self, c: &Capture) -> Result<(), String> {
+    fn play(&mut self, c: &Capture, rounds: bool) -> Result<(), String> {
         let mut sim = duel();
         let mut rosters = [Roster::default(), Roster::default()];
         let mut npc = NpcDriver::new();
@@ -365,6 +365,17 @@ impl Report {
                 boundary,
                 &format!("half={} after seq={seq}", o.half),
             );
+            // The arena snapshots after both halves and NPC upkeep, when
+            // seat zero has already entered its next activation.
+            if rounds && o.half % 2 == 1 {
+                let round = o.half / 2 + 1;
+                if sim.state().active_player() != PlayerId::new(0)
+                    || sim.state().turn() as usize != round + 1
+                {
+                    return Err(format!("unexpected boundary after round {round}"));
+                }
+                audit::report(&sim, &format!("round {round}"));
+            }
             frame(&sim);
         }
         audit::report(&sim, "after");
@@ -372,9 +383,23 @@ impl Report {
     }
 }
 fn main() -> std::process::ExitCode {
-    let c = capture::read(std::env::args_os().nth(1).expect("path to runtime.json"));
+    let mut args = std::env::args_os().skip(1);
+    let c = capture::read(args.next().expect("path to runtime.json"));
+    let rounds = args.next().is_some_and(|arg| arg == "--audit-rounds");
+    if rounds {
+        if args.len() + 1 != c.boundaries.len() / 2 {
+            eprintln!("expected a control for every preceding round");
+            return std::process::ExitCode::FAILURE;
+        }
+        for (i, path) in args.enumerate() {
+            if let Err(error) = c.check_prefix(&capture::read(path), i + 1) {
+                eprintln!("{error}");
+                return std::process::ExitCode::FAILURE;
+            }
+        }
+    }
     let mut report = Report::default();
-    let result = report.play(&c);
+    let result = report.play(&c, rounds);
     println!(
         "executed major={}/{} npc={}",
         report.major,
