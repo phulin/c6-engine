@@ -52,6 +52,12 @@ pub enum ProgressionOrder {
         selection: ResearchSelection<CivicKind>,
         mode: ResearchMode,
     },
+    /// Clear occupied slots, then fill empty slots in the supplied order.
+    /// A card may return to its original position in the same command.
+    EditPolicySlots {
+        clear: Vec<c6_state::PolicyPosition>,
+        add: Vec<c6_state::PolicyPlacement>,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -68,7 +74,7 @@ pub(in crate::engine) enum Plan {
     QueueCivic(queue::Edit<CivicKind>),
     SetGovernment(GovernmentKind),
     UnlockPolicies(i64),
-    SetPolicies(Vec<c6_state::PolicyPlacement>, i64),
+    SetPolicies(government::PolicyChange),
     ConsiderGovernment,
     Unchanged,
 }
@@ -169,6 +175,9 @@ impl Simulator {
             ProgressionOrder::SetPolicies { policies } => {
                 self.plan_policies(player, Loadout::Auto(policies))
             }
+            ProgressionOrder::EditPolicySlots { clear, add } => {
+                self.plan_policies(player, Loadout::Edit(clear, add))
+            }
             ProgressionOrder::SetPolicySlots { placements } => {
                 self.plan_policies(player, Loadout::Explicit(placements))
             }
@@ -180,12 +189,12 @@ impl Simulator {
         player: &c6_state::Player,
         loadout: Loadout<'_>,
     ) -> Result<Plan, CommandError> {
-        let Some((next, price)) = government::prepare(&self.rules, &self.state, player, loadout)
+        let Some(change) = government::prepare(&self.rules, &self.state, player, loadout)
             .map_err(|e| CommandError::Rule(e.into()))?
         else {
             return Ok(Plan::Unchanged);
         };
-        Ok(Plan::SetPolicies(next, price))
+        Ok(Plan::SetPolicies(change))
     }
 
     pub(in crate::engine) fn apply_progression(
@@ -283,29 +292,27 @@ impl Simulator {
                     .unwrap()
                     .set_government_review(c6_state::GovernmentReview::Considered);
             }
-            Plan::SetPolicies(policies, price) => {
+            Plan::SetPolicies(government::PolicyChange {
+                slots,
+                clear,
+                enact,
+                price,
+            }) => {
                 use c6_state::delta::GovernmentEvent::*;
                 let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
-                let old = government::placements(
-                    &self.rules,
-                    world.state(),
-                    world.state().players().get(actor).unwrap(),
-                );
-                for removed in old.iter().filter(|entry| !policies.contains(entry)) {
-                    government::retract_policy_production(
-                        &self.rules,
-                        &mut world,
-                        actor,
-                        removed.policy,
-                    );
-                    world.report_government(actor, PolicyCleared(removed.policy));
+                for kind in clear {
+                    government::retract_policy_production(&self.rules, &mut world, actor, kind);
+                    let mut player = world.player_mut(actor).unwrap();
+                    let index = player
+                        .active_policies
+                        .iter()
+                        .position(|&k| k == kind)
+                        .unwrap();
+                    player.remove_policy(index);
+                    world.report_government(actor, PolicyCleared(kind));
                 }
-                for assignment in &policies {
-                    let kind = assignment.policy;
-                    if old.contains(assignment) {
-                        continue;
-                    }
+                for &kind in &enact {
                     world.player_mut(actor).unwrap().enact_policy(kind);
                     if gossip::current(
                         &self.rules,
@@ -325,14 +332,9 @@ impl Simulator {
                     p.set_policy_unlocked_this_turn(true);
                 }
                 p.set_last_policy_change(Some(turn));
-                p.set_policy_slots(&policies);
-                for entry in policies.iter().filter(|entry| !old.contains(entry)) {
-                    crate::economy::building_policies::attach(
-                        &self.rules,
-                        &mut world,
-                        actor,
-                        entry.policy,
-                    );
+                p.set_policy_slots(&slots);
+                for kind in enact {
+                    crate::economy::building_policies::attach(&self.rules, &mut world, actor, kind);
                 }
                 movement::borders::policies(&self.rules, &mut world, actor);
                 crate::economy::power::government_changed(&self.rules, &mut world, actor);

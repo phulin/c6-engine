@@ -5,7 +5,7 @@ use c6_rules::{CompiledRules, PolicySlotKind as Slot};
 use c6_state::delta::GovernmentEvent;
 use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, WorldMut};
 mod positions;
-pub(crate) use positions::{Loadout, prepare};
+pub(crate) use positions::{Loadout, PolicyChange, prepare};
 pub use positions::{placements, validate_policies};
 
 pub fn policy_available(

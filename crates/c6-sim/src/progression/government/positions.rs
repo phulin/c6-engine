@@ -49,6 +49,14 @@ pub fn placements(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<PolicyPla
 pub(crate) enum Loadout<'a> {
     Auto(&'a [PolicyKind]),
     Explicit(&'a [PolicyPlacement]),
+    Edit(&'a [PolicyPosition], &'a [PolicyPlacement]),
+}
+
+pub(crate) struct PolicyChange {
+    pub slots: Vec<PolicyPlacement>,
+    pub clear: Vec<PolicyKind>,
+    pub enact: Vec<PolicyKind>,
+    pub price: i64,
 }
 
 pub(crate) fn prepare(
@@ -56,23 +64,55 @@ pub(crate) fn prepare(
     s: &GameState,
     p: &Player,
     loadout: Loadout<'_>,
-) -> Result<Option<(Vec<PolicyPlacement>, i64)>, &'static str> {
+) -> Result<Option<PolicyChange>, &'static str> {
     if p.government.is_none() {
         return Err("no government");
     }
     let plan = SlotPlan::new(r, s, p);
     let limits = plan.counts();
-    let size = match loadout {
-        Loadout::Auto(a) => a.len(),
-        Loadout::Explicit(a) => a.len(),
+    let previous = placements(r, s, p);
+    let (mut next, clear, enact) = match loadout {
+        Loadout::Edit(clear, add) => {
+            let mut next = previous;
+            let mut removed = Vec::new();
+            for position in clear {
+                let index = next
+                    .iter()
+                    .position(|a| a.position == *position)
+                    .ok_or("slot is not occupied")?;
+                removed.push(next.remove(index).policy);
+            }
+            next.extend_from_slice(add);
+            (
+                next,
+                removed,
+                add.iter().map(|a| a.policy).collect::<Vec<_>>(),
+            )
+        }
+        full => {
+            let next = match full {
+                Loadout::Auto(cards) => automatic(r, limits, cards)?,
+                Loadout::Explicit(cards) => cards.to_vec(),
+                Loadout::Edit(..) => unreachable!(),
+            };
+            let clear = previous
+                .iter()
+                .filter(|a| !next.contains(a))
+                .map(|a| a.policy)
+                .collect();
+            let enact = next
+                .iter()
+                .filter(|a| !previous.contains(a))
+                .map(|a| a.policy)
+                .collect();
+            (next, clear, enact)
+        }
     };
-    if size > capacity(limits) {
+    if next.len() > capacity(limits) {
         return Err("too many policy cards");
     }
-    let mut next = match loadout {
-        Loadout::Auto(cards) => automatic(r, limits, cards)?,
-        Loadout::Explicit(cards) => cards.to_vec(),
-    };
+    // Store the physical layout separately. CivicsCommand processes
+    // the two lists in request order, even for a same-slot re-enactment.
     let order = plan.positions(&plan.grants(p.additional_policy_slots()));
     next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
     for (i, &PolicyPlacement { policy, position }) in next.iter().enumerate() {
@@ -93,8 +133,7 @@ pub(crate) fn prepare(
             return Err("duplicate policy card or position");
         }
     }
-    let previous = placements(r, s, p);
-    if previous.len() == p.active_policies.len() && previous == next {
+    if clear.is_empty() && enact.is_empty() {
         return Ok(None);
     }
     // A partial list can be completed later without stranding an open slot.
@@ -105,7 +144,12 @@ pub(crate) fn prepare(
     if price > 0 && p.gold < price {
         return Err("insufficient gold to unlock policies");
     }
-    Ok(Some((next, price)))
+    Ok(Some(PolicyChange {
+        slots: next,
+        clear,
+        enact,
+        price,
+    }))
 }
 
 pub fn validate_policies(
