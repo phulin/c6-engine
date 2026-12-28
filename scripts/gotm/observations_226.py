@@ -44,6 +44,24 @@ def check_technologies(core, save):
         save.require(hashes[i] == save.type_id("TECH_" + key), f"unexpected index for {key}")
 
 
+def check_beliefs(core, save):
+    # Each row carries two copies of its belief hash in a 25-byte record.
+    source = Path(__file__).resolve().parents[2] / "crates/c6-rules/src/defs/ruleset.rs"
+    table = source.read_text().split("const KEYS: [&str; 59] = [", 1)[1].split("];", 1)[0]
+    keys = re.findall(r'"([a-z_]+)"', table)
+    hashes = [save.type_id("BELIEF_" + key.upper()) for key in keys]
+    save.require(len(set(hashes)) == 59, "unexpected belief list")
+    prefix = struct.pack("<II", len(keys), hashes[0])
+    arrays = list(re.finditer(re.escape(prefix), core))
+    save.require(arrays, "missing belief tables")
+    for match in arrays:
+        for i, h in enumerate(hashes):
+            start = match.start() + 4 + 25 * i
+            save.require(struct.unpack_from("<I8xI", core, start) == (h, h),
+                         f"unexpected belief at index {i}")
+    print("Verified 59 belief indices in", len(arrays), "tables")
+
+
 def check_structures(core, save):
     # The counted eight-byte entries carry a hash and a value per definition.
     for size, first, expected in [
@@ -94,10 +112,20 @@ def main():
     if args.start:
         start_core = save.game_core(args.start)[0]
         check_units(start_core, save)
+        check_beliefs(start_core, save)
         check_technologies(start_core, save)
     check_technologies(core, save)
     check_units(core, save)
     check_structures(core, save)
+    check_beliefs(core, save)
+    save.require(struct.unpack_from("<IiiiiIIIIII", core, 3784048) ==
+                 (save.type_id("RELIGION_ORTHODOXY"), 4, 25, 53, 8, 0, 4,
+                  save.type_id("BELIEF_CHORAL_MUSIC"), save.type_id("BELIEF_MEETING_HOUSE"),
+                  save.type_id("BELIEF_TITHE"), save.type_id("BELIEF_JUST_WAR")),
+                 "unexpected Norway religion")
+    save.require(struct.unpack_from("<II", core, 29628675) == (63, 9)
+                 and core.startswith(b"LOC_CITY_NAME_JERUSALEM", 29594095),
+                 "unexpected Jerusalem center")
     # District::Instance v15, ending at the final activation only.
     for plot, district, last in [(1985, "SEOWON", -100), (2154, "CITY_CENTER", 70)]:
         key = struct.pack("<IIII", plot % 84, plot // 84, 131073, save.type_id("DISTRICT_" + district))
@@ -108,17 +136,40 @@ def main():
         print(plot, district, "last hit", last, "intact at submission")
     # City building plot arrays use six bytes per entry. The wonder
     # moment itself points to the city center.
-    for start, wonders in [(11690652, [(121, "GREAT_BATH", 3831), (58, "TERRACOTTA_ARMY", 3914)]),
+    for start, buildings in [(13989134, [(48, "STONEHENGE", 897), (13, "STAVE_CHURCH", 1064),
+                                      (41, "MEETING_HOUSE", 1064)]),
+                           (14012584, [(13, "STAVE_CHURCH", 899), (41, "MEETING_HOUSE", 899)]),
+                           (14035881, [(13, "STAVE_CHURCH", 641), (41, "MEETING_HOUSE", 641)]),
+                           (14059117, [(13, "STAVE_CHURCH", 1241), (40, "GURDWARA", 1241)]),
+                           (11690652, [(121, "GREAT_BATH", 3831), (58, "TERRACOTTA_ARMY", 3914)]),
                            (11736857, [(50, "PYRAMIDS", 3491), (124, "UNIVERSITY_SANKORE", 3492)])]:
         save.require(struct.unpack_from("<II", core, start - 4) ==
                      (138, save.type_id("BUILDING_MONUMENT")), "unexpected building locations")
-        for index, kind, plot in wonders:
+        for index, kind, plot in buildings:
             save.require(struct.unpack_from("<Ih", core, start + index * 6) ==
                          (save.type_id("BUILDING_" + kind), plot), "unexpected wonder site")
             print(kind, plot)
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        pantheons = [(m["turn"], m["seat"], m["extra"][0][1]) for m in ledger
+                     if m["kind"].startswith("MOMENT_PANTHEON_FOUNDED")]
+        save.require(pantheons == [(9, 0, 19), (10, 1, 1), (21, 6, 14), (22, 2, 18),
+                                   (23, 4, 0), (31, 3, 15), (32, 5, 2), (33, 7, 21)],
+                     "unexpected pantheons")
+        religion = [(m["serial"], m["turn"], m["kind"], m["x"], m["y"],
+                     [v for _, v in m["extra"]], m["score"]) for m in ledger
+                    if m["seat"] == 4 and m["serial"] in (93, 94, 95, 133, 628, 948, 1116)]
+        save.require(religion == [
+            (93, 25, "MOMENT_GREAT_PERSON_CREATED_GAME_ERA", 53, 8, [114], 1),
+            (94, 25, "MOMENT_BUILDING_CONSTRUCTED_GAME_ERA_WONDER", 56, 10, [48], 4),
+            (95, 25, "MOMENT_RELIGION_FOUNDED_FIRST_IN_WORLD", -9999, -9999, [7, 114], 3),
+            (133, 32, "MOMENT_PLAYER_GAVE_ENVOY_BECAME_SUZERAIN_FIRST_IN_WORLD", -9999, -9999, [17], 2),
+            (628, 83, "MOMENT_DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_HOLY_SITE", 65, 14, [1], 3),
+            (948, 115, "MOMENT_INQUISITION_LAUNCHED", -9999, -9999, [7], 1),
+            (1116, 134, "MOMENT_BELIEF_ADDED_MAX_BELIEFS_REACHED", -9999, -9999, [7, 51], 3),
+        ], "unexpected religion history")
+        print("Pantheons", pantheons, "Norway religion", religion)
         egypt = [(m["serial"], m["turn"], m["extra"][0][1], m["x"], m["y"], m["score"])
                  for m in ledger if m["seat"] == 3 and
                  (m["kind"].endswith("_FIRST_UNIQUE") or

@@ -131,3 +131,73 @@ impl Ruleset {
         &self.beliefs[id.index()]
     }
 }
+
+impl Ruleset {
+    /// Resolve a Gathering Storm historic moment's belief index. The stock
+    /// keys here are independent of simulator IDs, including in custom rules.
+    pub fn belief_by_collection_index(&self, index: u16) -> Option<c6_core::BeliefId> {
+        const KEYS: [&str; 59] = [
+            "dance_of_the_aurora",
+            "desert_folklore",
+            "sacred_path",
+            "river_goddess",
+            "monument_to_the_gods",
+            "divine_spark",
+            "lady_of_the_reeds_and_marshes",
+            "god_of_the_sea",
+            "god_of_the_open_sky",
+            "goddess_of_the_hunt",
+            "stone_circles",
+            "religious_idols",
+            "god_of_craftsmen",
+            "goddess_of_festivals",
+            "god_of_the_forge",
+            "initiation_rites",
+            "god_of_healing",
+            "god_of_war",
+            "fertility_rites",
+            "religious_settlements",
+            "city_patron_goddess",
+            "earth_goddess",
+            "divine_inspiration",
+            "feed_the_world",
+            "jesuit_education",
+            "reliquaries",
+            "religious_community",
+            "work_ethic",
+            "zen_meditation",
+            "choral_music",
+            "warrior_monks",
+            "cathedral",
+            "gurdwara",
+            "meeting_house",
+            "mosque",
+            "pagoda",
+            "synagogue",
+            "wat",
+            "stupa",
+            "dar_e_mehr",
+            "lay_ministry",
+            "papal_primacy",
+            "pilgrimage",
+            "stewardship",
+            "tithe",
+            "world_church",
+            "cross_cultural_dialogue",
+            "religious_unity",
+            "defender_of_faith",
+            "holy_order",
+            "itinerant_preachers",
+            "just_war",
+            "missionary_zeal",
+            "monastic_isolation",
+            "scripture",
+            "religious_colonization",
+            "goddess_of_fire",
+            "sacred_places",
+            "holy_waters",
+        ];
+        let key = *KEYS.get(usize::from(index))?;
+        self.beliefs.iter().find(|b| b.key == key).map(|b| b.id)
+    }
+}

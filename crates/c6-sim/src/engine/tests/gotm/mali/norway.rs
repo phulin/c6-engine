@@ -291,3 +291,231 @@ fn gotm_226_berserker_projected_refill_distinguishes_peace_and_war() {
         }
     }
 }
+
+#[test]
+fn gotm_226_belief_indices() {
+    let (r, i) = stock_rules();
+    let ids: Vec<_> = (0..59)
+        .map(|n| r.belief_by_collection_index(n).unwrap())
+        .collect();
+    assert_eq!(ids.len(), r.beliefs.len());
+    assert!(r.beliefs.iter().all(|b| ids.contains(&b.id)));
+    assert!(r.belief_by_collection_index(59).is_none());
+    assert_eq!(ids[18], i.belief_fertility_rites);
+    assert_eq!(ids[19], i.belief_religious_settlements);
+    assert_eq!(ids[29], i.belief_choral_music);
+    assert_eq!(ids[44], i.belief_tithe);
+    assert_eq!(
+        [19, 1, 14, 18, 0, 15, 2, 21].map(|n| r.belief(ids[n]).key.as_str()),
+        [
+            "religious_settlements",
+            "desert_folklore",
+            "god_of_the_forge",
+            "fertility_rites",
+            "dance_of_the_aurora",
+            "initiation_rites",
+            "sacred_path",
+            "earth_goddess",
+        ]
+    );
+    let mut custom = r.rules.clone();
+    custom.beliefs.remove(ids[0].index());
+    assert_eq!(custom.belief_by_collection_index(0), None);
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_norway_religion() {
+    use crate::progression::{culture, religion};
+    use c6_rules::{CityState, ReligionKind};
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let owner = PlayerId::new(4);
+    let leader = r.leader(Some(Leader::HaraldVarangian)).unwrap();
+    crate::traits::initialize(r, &mut w, owner, leader);
+    w.player_mut(owner)
+        .unwrap()
+        .set_computer_difficulty(Some(Difficulty::Deity));
+    let belief = |n| r.belief_by_collection_index(n).unwrap();
+    let record = |plot: u32| {
+        pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["owner"] == 4 && v["plot"] == plot)
+            .unwrap()
+    };
+    let mut found = |turn, n| {
+        w.set_turn(turn);
+        let p = PlotId::new(n);
+        let u = spawn_unit(r, &mut w, owner, i.settler, p, None);
+        crate::lifecycle::apply_found_city(r, i, &mut w, owner, u, p, String::new())
+    };
+    let capital = found(2, 896);
+    let second = found(6, 815);
+    let holy = found(12, 725);
+    let complete = |w: &mut c6_state::WorldMut<'_>, city, item| {
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, item);
+    };
+    let score = |s: &GameState| s.players().get(owner).unwrap().ages.era_score;
+    let site = PlotId::new(641);
+    let faith = |s: &GameState| economy::city_output_whole(r, s, holy)[5];
+    let adjacency =
+        |s: &GameState, p| economy::district_adjacency_yields(r, s, i.holy_site, p).faith;
+    // T22 is the first positive Faith sample. No luxury supply is modeled here.
+    w.set_turn(21);
+    assert_eq!(economy::city_net_amenities(r, w.state(), holy), -1);
+    complete(
+        &mut w,
+        holy,
+        ProductionItem::District {
+            kind: i.holy_site,
+            plot: site,
+        },
+    );
+    assert_eq!(adjacency(w.state(), site), 200);
+    assert_eq!(record(725)["Faith"]["22"], faith(w.state()));
+    w.set_turn(23);
+    w.claim_pantheon(PlayerId::new(0), belief(19));
+    w.player_mut(owner).unwrap().set_faith(2500);
+    religion::select_pantheon_founder(&mut w);
+    religion::can_found_pantheon(r, w.state(), owner, belief(0)).unwrap();
+    let before = score(w.state());
+    religion::apply_found_pantheon(&mut w, owner, belief(0));
+    assert_eq!(score(w.state()), before + 1);
+    assert_eq!(adjacency(w.state(), site), 600);
+    assert_eq!(record(725)["Faith"]["24"], faith(w.state()));
+    assert!(
+        !w.state()
+            .history()
+            .contains(&(owner, MomentKey::HighAdjacency(i.holy_site)))
+    );
+
+    w.set_turn(25);
+    let before = score(w.state());
+    complete(
+        &mut w,
+        capital,
+        ProductionItem::Wonder {
+            kind: i.stonehenge,
+            plot: PlotId::new(897),
+        },
+    );
+    assert_eq!(score(w.state()), before + 5);
+    let (prophet, u) = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == owner && u.kind == i.great_prophet)
+        .unwrap();
+    assert_eq!(u.plot, PlotId::new(725));
+    // Supply the move to the district. The ledger dates the creation and founding only.
+    w.move_unit(prophet, site);
+    assert_eq!(
+        religion::can_found_religion(r, w.state(), owner, prophet, belief(33), belief(29)),
+        Ok(holy)
+    );
+    let id = religion::found(
+        r,
+        &mut w,
+        owner,
+        prophet,
+        holy,
+        ReligionKind::Orthodoxy.identity(None).unwrap(),
+        [belief(33), belief(29)],
+    );
+    assert_eq!(score(w.state()), before + 8);
+    assert_eq!(
+        record(725)["Tourism"]["26"],
+        culture::city_tourism_per_turn(r, w.state(), holy).unwrap()
+    );
+    let pressure = |s: &GameState| religion::city_pressure_q8(r, s, capital, second);
+    assert_eq!(pressure(w.state()), Some((id, 512)));
+    // T32 is the first suzerainty. Its exact token total is unknown.
+    w.set_turn(32);
+    let minor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::CityState,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(minor)
+        .unwrap()
+        .set_city_state(Some(CityState::Jerusalem));
+    w.set_met(owner, minor);
+    w.add_envoys(owner, minor, 3);
+    assert_eq!(pressure(w.state()), Some((id, 1024)));
+    w.set_turn(62);
+    let center = PlotId::new(1239);
+    let settler = spawn_unit(r, &mut w, owner, i.settler, center, None);
+    let west =
+        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, center, String::new());
+    w.set_turn(83);
+    let uluru = PlotId::new(1241);
+    w.claim_plot_for_city(west, uluru);
+    let before = score(w.state());
+    complete(
+        &mut w,
+        west,
+        ProductionItem::District {
+            kind: i.holy_site,
+            plot: uluru,
+        },
+    );
+    assert_eq!(adjacency(w.state(), uluru), 300);
+    assert_eq!(score(w.state()), before + 3);
+    let church = leader.building(i.temple);
+    let south = PlotId::new(899);
+    complete(
+        &mut w,
+        second,
+        ProductionItem::District {
+            kind: i.holy_site,
+            plot: south,
+        },
+    );
+    w.add_city_building(second, i.shrine);
+    // Supply a following city and neutral amenities to isolate the two building effects.
+    w.edit_city(second, |c| {
+        c.found_religion(id);
+        c.luxury_amenities = 1;
+    });
+    w.set_turn(110);
+    assert_eq!(adjacency(w.state(), south), 100);
+    let displayed = |s: &GameState| economy::city_output_whole(r, s, second);
+    let early = displayed(w.state());
+    assert_eq!(record(815)["Faith"]["110"], early[5]);
+    let output = |s: &GameState| economy::city_yields(r, s, second);
+    let old = output(w.state());
+    complete(&mut w, second, ProductionItem::Building(church));
+    assert_eq!(adjacency(w.state(), south), 100);
+    let new = output(w.state());
+    // A three-envoy religious bonus raises the church's four Faith to six.
+    // Deity adds 40 percent to the city's total, truncating in Q8.
+    let late = displayed(w.state());
+    assert_eq!(record(815)["Faith"]["111"], late[5]);
+    assert_eq!((old.faith, new.faith), (559, 1400));
+    assert_eq!(new.culture - old.culture, 560);
+    let meeting = r.belief(belief(33)).worship_building.unwrap();
+    economy::can_produce(r, w.state(), second, ProductionItem::Building(meeting)).unwrap();
+
+    // The other church borders three opening Woods. Plot 726 has no
+    // Woods at submission, but its removal date is unknown.
+    w.add_city_building(holy, i.shrine);
+    w.add_city_building(holy, church);
+    assert_eq!(adjacency(w.state(), site), 900);
+    w.set_feature(PlotId::new(726), Feature::None);
+    assert_eq!(adjacency(w.state(), site), 800);
+}

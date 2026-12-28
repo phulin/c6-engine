@@ -225,7 +225,8 @@ fn gotm_226_religious_settlements() {
         .set_faith((earned * 100.) as i64);
     use crate::progression::religion;
     religion::select_pantheon_founder(&mut w);
-    let belief = i.belief_religious_settlements;
+    let belief = r.belief_by_collection_index(19).unwrap();
+    assert_eq!(belief, i.belief_religious_settlements);
     religion::can_found_pantheon(r, w.state(), ACTOR, belief).unwrap();
     religion::apply_found_pantheon(&mut w, ACTOR, belief);
     let s = w.state();
