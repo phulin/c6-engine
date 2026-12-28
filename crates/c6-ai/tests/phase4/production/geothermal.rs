@@ -106,6 +106,7 @@ fn geothermal_campus_aqueduct_and_thermal_bath_have_different_ownership_checks()
         w.set_feature(plot(5), Feature::GeothermalFissure);
         assert_eq!(w.state().board().owner(plot(5)), None);
         assert_eq!(score(w.state()), (n + 1, t));
+        w.claim_plot_for_city(city, plot(6));
         assert_eq!(
             economy::district_adjacency_yields(r, w.state(), ids.campus, plot(6)).science,
             200

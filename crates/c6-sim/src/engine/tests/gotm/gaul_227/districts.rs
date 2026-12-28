@@ -5,7 +5,7 @@ use c6_core::CityId;
 use c6_rules::Alliance;
 use c6_state::diplomacy::{Deal, Terms};
 
-fn complete(
+pub(super) fn complete(
     w: &mut WorldMut<'_>,
     city: CityId,
     record: &Value,

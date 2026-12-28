@@ -5,6 +5,7 @@ use c6_rules::{CityState, Era};
 use c6_state::WorldMut;
 
 mod districts;
+mod history;
 
 const A: PlayerId = PlayerId::new(0);
 
@@ -124,6 +125,14 @@ fn gotm_227_opening() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let faith = minor(&mut w, CityState::Jerusalem);
+    for site in [3344, 3590, 2670] {
+        let plot = PlotId::new(site);
+        assert_eq!(w.state().board().owner(plot), None);
+        assert_eq!(
+            economy::district_adjacency_yields(r, w.state(), i.campus, plot),
+            c6_core::Yields::ZERO
+        );
+    }
     let c = &pair["cities"][0];
     let city = report(&pair, c);
     for (n, q) in pair["start"]["plots"]
@@ -443,6 +452,7 @@ fn gotm_227_opening() {
             );
             campus_forecast(w.state(), id, PlotId::new(3344), 1300, [7, 7, 14, 5]);
             districts::campuses(&pair, w.state(), [id, others[0].0, others[1].0]);
+            history::run(&pair, w.state(), [id, others[0].0, others[1].0]);
         }
         assert_eq!(
             num(&city["Population"][(last + 1).to_string()]),

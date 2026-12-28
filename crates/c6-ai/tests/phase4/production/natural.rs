@@ -122,6 +122,7 @@ fn land_and_sea_steps_and_tile_yields_use_the_feature_across_a_footprint() {
 fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
     let (r, ids) = stock_rules();
     scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 5);
         let target = plot(7);
         w.set_terrain(target, Terrain::Plains, true);
         w.set_feature(target, Feature::Woods);
@@ -136,6 +137,11 @@ fn terrain_doubles_once_but_district_adjacency_counts_each_neighbor() {
         for p in [a, b] {
             w.set_natural_wonder(p, kind("Pamukkale"));
         }
+        assert_eq!(
+            economy::district_adjacency_yields(r, w.state(), ids.campus, target),
+            Yields::ZERO
+        );
+        w.claim_plot_for_city(city, target);
         assert_eq!(
             economy::district_adjacency_yields(r, w.state(), ids.holy_site, target).faith,
             600

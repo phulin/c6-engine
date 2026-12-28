@@ -14,14 +14,18 @@ pub fn district_adjacency_yields(
     plot: PlotId,
 ) -> Yields {
     let b = state.board();
-    let owner = b.owner(plot);
-    let player = owner.and_then(|id| state.players().get(id));
+    // Map::Improvement::Yields::GetYieldFrom only enters the district
+    // adjacency calculation for an owned site, even for static rows.
+    let Some(owner) = b.owner(plot) else {
+        return Yields::ZERO;
+    };
+    let player = state.players().get(owner);
     let def = rules.district(district_kind);
     let role = def.role;
     let unique = def.unique;
     let mut y = Yields::ZERO;
-    if let (Some(id), Some(city)) = (owner, b.city_owner(plot)) {
-        let mut ctx = EvalContext::for_city(id, city);
+    if let Some(city) = b.city_owner(plot) {
+        let mut ctx = EvalContext::for_city(owner, city);
         ctx.plot = Some(plot);
         // GetPlayerYieldFrom indexes dynamic city bonuses by the queried
         // district, including an empty plot before construction begins.
@@ -44,8 +48,7 @@ pub fn district_adjacency_yields(
             .into_iter()
             .filter_map(PlotId::into_option)
             .filter(|&n| {
-                owner.is_some()
-                    && b.owner(n) == owner
+                b.owner(n) == Some(owner)
                     && b.district(n)
                         .and_then(|id| state.districts().get(id))
                         .is_some_and(|d| d.completed && !d.pillaged)
@@ -89,10 +92,7 @@ pub fn district_adjacency_yields(
             // The dynamic district replacement checks completion even
             // when pillaged. The named and ordinary rows require operation.
             districts += i32::from(
-                pair_improvement.is_none()
-                    && owner.is_some()
-                    && b.owner(n) == owner
-                    && (full || !d.pillaged),
+                pair_improvement.is_none() && b.owner(n) == Some(owner) && (full || !d.pillaged),
             );
             if !d.pillaged {
                 let adj = rules.district(d.kind);
@@ -134,17 +134,15 @@ pub fn district_adjacency_yields(
                     + pools
                     + 2 * i32::from(landmark.is_some());
                 features += i32::from(b.feature(n) == Feature::Woods);
-                if let Some(owner) = owner {
-                    let mut ctx = EvalContext::for_player(owner);
-                    ctx.plot = Some(n);
-                    bonus += modifiers::sum_i32(
-                        rules,
-                        state,
-                        TargetKind::Plot,
-                        Channel::HolySiteAdjacency,
-                        &ctx,
-                    );
-                }
+                let mut ctx = EvalContext::for_player(owner);
+                ctx.plot = Some(n);
+                bonus += modifiers::sum_i32(
+                    rules,
+                    state,
+                    TargetKind::Plot,
+                    Channel::HolySiteAdjacency,
+                    &ctx,
+                );
             }
             CommercialHub => bonus += 2 * pools,
             TheaterSquare => {
@@ -164,7 +162,7 @@ pub fn district_adjacency_yields(
                     bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
-                let revealed = if b.owner(n) == owner || p.visible.contains(n.index()) {
+                let revealed = if b.owner(n) == Some(owner) || p.visible.contains(n.index()) {
                     b.resource(n)
                         .filter(|&id| state.sees_resource(p, rules.resource(id)))
                 } else {
