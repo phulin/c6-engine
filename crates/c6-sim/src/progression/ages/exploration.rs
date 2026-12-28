@@ -108,7 +108,13 @@ impl Discovery {
                 !w.state().history().iter().any(|&(p, key)| {
                     p == actor && matches!(key, MomentKey::DiscoveredContinent(_))
                 });
-            let world_first = !first && !w.state().history().iter().any(|&(_, k)| k == key);
+            // OnFindNewContinent checks only ever-alive major rivals.
+            let world_first = !first
+                && !w
+                    .state()
+                    .history()
+                    .iter()
+                    .any(|&(p, k)| k == key && major(w.state(), p));
             if w.remember_moment(actor, key) {
                 quest(w);
                 if !first {
@@ -122,6 +128,14 @@ impl Discovery {
             }
         }
         if let Some(wonder) = self.wonder {
+            // OnFindWonder also fires for city-states. Their Eureka is
+            // independent of major-only gossip and world-first history.
+            if !major(w.state(), actor) {
+                if let Some(b) = &r.boosts {
+                    crate::progression::boost_tech(r, w, actor, b.natural_wonder);
+                }
+                return;
+            }
             let key = MomentKey::DiscoveredWonder(wonder);
             if !w.state().history().contains(&(actor, key)) {
                 gossip::notify(w, Gossip::Discovery(wonder), actor, None);
@@ -145,6 +159,7 @@ impl Discovery {
 
 #[derive(Default)]
 pub(crate) struct Discoveries {
+    minor: bool,
     wonders: BitMask64,
     geographic_sites: Vec<c6_core::PlotId>,
     continents: [BitMask64; 4],
@@ -153,7 +168,14 @@ pub(crate) struct Discoveries {
 }
 impl Discoveries {
     pub(crate) fn start(s: &GameState, actor: PlayerId) -> Option<Self> {
-        major(s, actor).then(Self::default)
+        match s.players().get(actor)?.kind {
+            PlayerKind::Major => Some(Self::default()),
+            PlayerKind::CityState => Some(Self {
+                minor: true,
+                ..Self::default()
+            }),
+            _ => None,
+        }
     }
 
     pub(crate) fn observe(
@@ -165,7 +187,8 @@ impl Discoveries {
         witness: Option<UnitId>,
     ) -> Option<Discovery> {
         let plot = c6_core::PlotId::new(i as u32);
-        if witness.is_some()
+        if !self.minor
+            && witness.is_some()
             && (b.has_any_river(plot)
                 || b.feature(plot) == c6_rules::Feature::Volcano
                 || b.territory(plot).is_some_and(|t| t.name.is_none()))
@@ -211,7 +234,8 @@ impl Discoveries {
         for found in self.pending {
             found.apply(r, w, actor);
         }
-        if self.new_visible
+        if !self.minor
+            && self.new_visible
             && !w
                 .state()
                 .history()

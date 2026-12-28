@@ -356,6 +356,52 @@ fn captured_districts_arrive_individually_and_skip_unfinished_sites() {
 }
 
 #[test]
+fn city_state_discoveries_boost_research_without_claiming_major_world_firsts() {
+    use c6_core::EntityId;
+    use progression::ages::exploration::Discoveries;
+    let (r, ids) = stock_rules();
+    let mut s = duel();
+    let minor = PlayerId::new(2);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let wonder = (0..w.state().board().plot_count())
+        .find(|&i| {
+            w.state()
+                .board()
+                .natural_wonder(PlotId::from_index(i))
+                .is_some()
+                && [minor, ROME]
+                    .iter()
+                    .all(|&p| !w.state().players().get(p).unwrap().discovered.contains(i))
+        })
+        .unwrap();
+    w.set_continent(PlotId::from_index(wonder), 250);
+    for (actor, points) in [(minor, 0), (ROME, 7)] {
+        let before = w.state().players().get(actor).unwrap().ages.era_score;
+        for visible in [false, true, true] {
+            let p = w.state().players().get(actor).unwrap();
+            let mut seen = Discoveries::start(w.state(), actor).unwrap();
+            seen.visit(&p.discovered, w.state().board(), wonder, visible);
+            seen.finish(r, &mut w, actor);
+            let p = w.state().players().get(actor).unwrap();
+            assert!(p.tech_boosts.contains(ids.astrology.index()));
+            assert_eq!(
+                p.civic_boosts.contains(ids.c_foreign_trade.index()),
+                visible
+            );
+        }
+        assert_eq!(
+            w.state().players().get(actor).unwrap().ages.era_score - before,
+            points
+        );
+    }
+    assert_eq!(
+        awards(&log, minor),
+        [Eureka(ids.astrology), Inspiration(ids.c_foreign_trade)]
+    );
+}
+
+#[test]
 fn natural_wonder_and_second_continent_credit_the_actual_observer() {
     use progression::ages::exploration::Discoveries;
     let (r, i) = stock_rules();
