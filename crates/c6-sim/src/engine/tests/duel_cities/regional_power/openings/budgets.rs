@@ -91,8 +91,11 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
         .take(2)
         .collect();
     assert_eq!(troops.len(), 2);
-    for p in troops {
-        spawn_unit(r, &mut w, CHINA, i.infantry, p, None);
+    // Mechanized Infantry uses the same oil as Infantry. The extra upkeep
+    // keeps the second deficit past the disband threshold after Market repair.
+    let mechanized = r.unit(i.infantry).upgrade_to.unwrap();
+    for (plot, kind) in troops.into_iter().zip([i.infantry, mechanized]) {
+        spawn_unit(r, &mut w, CHINA, kind, plot, None);
     }
     let factory = RepairBuilding(i.factory);
     let market = RepairBuilding(i.market);
@@ -113,7 +116,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
     let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
     let first = check(&mut sim);
     let tax = first.opening.tax;
-    assert_eq!(tax.units, 1400);
+    assert_eq!(tax.units, 1600);
     assert_eq!(tax.districts, 100);
     assert_eq!(
         tax.buildings,
@@ -129,7 +132,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
         first.gold_budget.buildings,
         tax.buildings + 100 * i64::from(r.building(i.factory).maintenance)
     );
-    assert_eq!(first.gold_budget.units, 1300);
+    assert_eq!(first.gold_budget.units, 1500);
     assert!(first.gold_budget.income > tax.income);
     assert_eq!(first.fuel, [(i.coal, 1)]);
     assert!(first.activation[1].production_q8 < healthy.activation[1].production_q8);
@@ -142,7 +145,7 @@ fn two_tax_disbands_during_factory_and_market_repairs_then_recovery() {
         second.opening.tax
     );
     assert_eq!(second.opening.disbanded, [UnitInstance::Unit(guards[1])]);
-    assert_eq!(second.gold_budget.units, 1200);
+    assert_eq!(second.gold_budget.units, 1400);
     assert!(second.military_shortages.contains(i.oil.index()));
     next(&mut sim);
     let mut s = sim.snapshot();
