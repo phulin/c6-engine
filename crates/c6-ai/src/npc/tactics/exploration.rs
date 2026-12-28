@@ -72,23 +72,23 @@ impl MinorSeat {
         {
             return false;
         }
-        let eligible = |state: &MinorSeat, u: &Unit| {
-            !u.movement.is_zero()
-                && u.hp >= Unit::MAX_HP / 2
-                && state.activation.available(u.id)
+        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
+        let eligible = |state: &MinorSeat, u: &Unit, q: &SpatialQueries<'_>| {
+            state.activation.available(u.id)
+                && q.can_explore_with_scout(u.id)
                 && !u
                     .tribe
                     .and_then(|id| v.own_tribe(id))
                     .is_some_and(|t| t.last_delivery == Some(v.turn()))
                 && matches!(
                     TacticalOrder::for_unit(v, &state.operations, u.id),
-                    Some(Scout { report: None, .. })
+                    Some(Scout { .. })
                 )
         };
-        if !v.units_in_slot_order().any(|(_, u)| eligible(self, u)) {
+        if !v.units_in_slot_order().any(|(_, u)| eligible(self, u, &q)) {
+            *scratch = q.into_scratch(None);
             return false;
         }
-        let mut q = v.spatial_queries_with_scratch(std::mem::take(scratch));
         let occupied = v
             .owned_units()
             .map(|(_, u)| u.plot)
@@ -101,7 +101,7 @@ impl MinorSeat {
             .take()
             .unwrap_or_default();
         for (id, u) in v.units_in_slot_order() {
-            if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
+            if !eligible(self, u, &q) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
             let danger = &self.activation.scout_danger;

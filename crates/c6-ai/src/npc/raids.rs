@@ -180,6 +180,12 @@ impl MinorSeat {
                         unit: scout,
                     }));
                 }
+                if q.blocked_scout_report(scout).is_some() {
+                    // A sighting during Homeland creates a tree. Move Unit
+                    // first tests its destination on the next tribe pass.
+                    return running
+                        .then_some(Command::Raid(RaidOrder::AbandonScoutReport { scout }));
+                }
                 let vulnerable = Tribe::vulnerable_scout(u);
                 if vulnerable
                     && !u.movement.is_zero()

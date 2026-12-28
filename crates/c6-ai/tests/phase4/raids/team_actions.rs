@@ -199,6 +199,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     ));
+    let mut abandoned = 0;
     let mut delivered = 0;
     let mut deployed = 0;
     let mut naval = 0;
@@ -218,6 +219,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
                 assert!(!forced, "turn {turn}");
                 if let Command::Raid(order) = cmd {
                     match order {
+                        RaidOrder::AbandonScoutReport { .. } => abandoned += 1,
                         RaidOrder::DeliverScoutReport { .. } => delivered += 1,
                         RaidOrder::AdvanceExpedition { .. } => arrivals += 1,
                         RaidOrder::ReturnRaid { .. } => returns += 1,
@@ -261,7 +263,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     assert_eq!(orders.next(), None);
     assert!(replay.snapshot() == runner.snapshot());
     assert!(
-        naval > 0 && returns > 0,
+        abandoned > 0 && naval == 0 && returns <= arrivals,
         "{delivered} deliveries, {deployed} launches, {naval} naval, {arrivals} arrivals, {returns} returns"
     );
     assert!(delivered > 0 && deployed > 0 && arrivals > 0);

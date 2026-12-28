@@ -31,12 +31,17 @@ pub enum RaidOrder {
         captor: UnitId,
         civilian: UnitId,
     },
+    /// Release the messenger if the camp cannot be selected as its destination.
+    AbandonScoutReport {
+        scout: UnitId,
+    },
 }
 
 pub(in crate::engine) enum Plan {
     EndEscort(UnitId),
     ReleaseRaider(c6_core::TribeId, UnitId),
     DeliverScoutReport(c6_core::TribeId),
+    AbandonScoutReport(c6_core::TribeId),
     AdvanceExpedition(c6_core::TribeId, c6_state::ExpeditionProgress),
     ReturnRaid(c6_core::TribeId),
     MusterRaid(c6_core::TribeId, [u8; 4], Vec<UnitId>),
@@ -81,19 +86,25 @@ impl Simulator {
                 .then(|| Plan::Mobilize(*city, units.clone()))
                 .ok_or_else(|| CommandError::Rule("invalid Free City retaliation".into()))
             }
+            RaidOrder::AbandonScoutReport { scout } => {
+                movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor)
+                    .blocked_scout_report(*scout)
+                    .map(Plan::AbandonScoutReport)
+                    .ok_or_else(|| CommandError::Rule("scout report is not blocked".into()))
+            }
             RaidOrder::DeliverScoutReport { scout } => {
                 crate::world::barbarians::raids::delivery(&self.state, actor, *scout)
                     .filter(|_| {
                         let u = self.state.units().get(*scout).expect("validated scout");
-                        !c6_state::Tribe::vulnerable_scout(u)
-                            || movement::SpatialQueries::new(
-                                &self.rules,
-                                &self.state,
-                                &self.runtime,
-                                actor,
-                            )
-                            .observed_influence()[u.plot.index()]
-                                == 0
+                        let mut queries = movement::SpatialQueries::new(
+                            &self.rules,
+                            &self.state,
+                            &self.runtime,
+                            actor,
+                        );
+                        queries.blocked_scout_report(*scout).is_none()
+                            && (!c6_state::Tribe::vulnerable_scout(u)
+                                || queries.observed_influence()[u.plot.index()] == 0)
                     })
                     .map(Plan::DeliverScoutReport)
                     .ok_or_else(|| CommandError::Rule("scout cannot report here".into()))
@@ -184,6 +195,10 @@ impl Simulator {
                         .members = Some(units);
                 })
             }
+            Plan::AbandonScoutReport(id) => self
+                .state
+                .world_mut(&mut self.deltas)
+                .edit_tribe(id, |t| t.report = None),
             Plan::DeliverScoutReport(id) => crate::world::barbarians::raids::deliver(
                 &mut self.state.world_mut(&mut self.deltas),
                 id,

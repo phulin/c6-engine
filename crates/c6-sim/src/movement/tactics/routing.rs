@@ -132,16 +132,7 @@ impl<'a> SpatialQueries<'a> {
         let Some(player) = self.state.players().get(self.actor) else {
             return;
         };
-        if player.kind != c6_state::PlayerKind::Barbarian
-            || self.actor != self.state.active_player()
-            || self.next_activation
-            || u.movement.is_zero()
-            || u.hp < Unit::MAX_HP / 2
-            || !u
-                .tribe
-                .and_then(|t| self.state.tribes().get(t.index()))
-                .is_some_and(|t| t.scout == unit && t.report.is_none())
-        {
+        if !self.can_explore_with_scout(unit) {
             return;
         }
         self.indexed_reach = false;

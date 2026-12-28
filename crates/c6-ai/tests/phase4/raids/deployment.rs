@@ -39,7 +39,7 @@ fn remember(w: &mut WorldMut<'_>, p: PlotId) {
     w.remember_plot(C, p, m)
 }
 #[test]
-fn recruited_galley_returns_to_the_raid_after_delivering_a_report() {
+fn recruited_galley_returns_to_the_raid_after_a_blocked_report() {
     let (mut sim, (t, scout)) = scenario(PLAYERS, |w| {
         let (t, city) = naval(w);
         let scout = spawn(w, C, stock_rules().1.galley, 15);
@@ -60,12 +60,12 @@ fn recruited_galley_returns_to_the_raid_after_delivering_a_report() {
         (t, scout)
     });
     let mut ai = NpcDriver::new();
-    let deliver = choose(&sim, &mut ai);
+    let abandon = choose(&sim, &mut ai);
     assert_eq!(
-        deliver,
-        Command::Raid(RaidOrder::DeliverScoutReport { scout })
+        abandon,
+        Command::Raid(RaidOrder::AbandonScoutReport { scout })
     );
-    sim.execute(C, deliver).unwrap();
+    sim.execute(C, abandon).unwrap();
     let cmd = choose(&sim, &mut ai);
     assert_eq!(
         cmd,

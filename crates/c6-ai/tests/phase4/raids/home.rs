@@ -70,7 +70,7 @@ fn threatened_reporter_shelters_at_quarter_damage_before_delivery() {
 }
 
 #[test]
-fn sea_messenger_returns_by_water_for_an_inland_city_report() {
+fn sea_messenger_rejects_a_visible_land_camp_before_selecting_a_coastal_station() {
     let (mut sim, scout) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
         let city = found(w, A, 3);
@@ -89,26 +89,27 @@ fn sea_messenger_returns_by_water_for_an_inland_city_report() {
             )
             .unwrap();
         let scout = spawn(w, C, stock_rules().1.galley, 10);
+        let guard = spawn(w, C, stock_rules().1.spearman, 13);
         w.edit_unit(scout, |u| u.tribe = Some(t));
+        w.edit_unit(guard, |u| u.tribe = Some(t));
         w.edit_tribe(t, |t| {
+            t.defender = guard;
             t.scout = scout;
             t.report = Some(target(city));
         });
+        w.set_raid_cooldown(A, 13);
         scout
     });
     let mut ai = NpcDriver::new();
-    for _ in 0..2 {
-        if sim.state().units().get(scout).unwrap().plot == plot(12) {
-            break;
-        }
-        let cmd = choose(&sim, &mut ai);
-        sim.execute(C, cmd).unwrap();
-    }
-    assert_eq!(sim.state().units().get(scout).unwrap().plot, plot(12));
     let cmd = choose(&sim, &mut ai);
-    assert_eq!(cmd, Command::Raid(RaidOrder::DeliverScoutReport { scout }));
-    sim.execute(C, cmd).unwrap();
-    assert_eq!(sim.state().tribes()[0].delivered[0].plot, plot(3));
+    assert_eq!(cmd, Command::Raid(RaidOrder::AbandonScoutReport { scout }));
+    sim.execute(C, cmd.clone()).unwrap();
+    let tribe = &sim.state().tribes()[0];
+    assert!(tribe.report.is_none() && tribe.delivered.is_empty());
+    assert_eq!(tribe.last_delivery, None);
+    assert_eq!(sim.state().raid_allowed_turn(A), 13);
+    assert_eq!(sim.state().units().get(scout).unwrap().plot, plot(10));
+    assert!(sim.execute(C, cmd).is_err());
 }
 
 #[test]
@@ -580,14 +581,14 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
 }
 
 #[test]
-fn duel_scout_retreats_after_both_attacks_before_falling_below_exploration_health() {
+fn duel_scout_retreats_after_the_first_attack_and_is_lost_in_the_opening() {
     use c6_rules::Leader;
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
     let mut runner = c6_ai::stock_heuristic_runner(sim);
-    for (turn, plot, hp) in [(6, 624, 100), (7, 625, 50), (10, 624, 9)] {
+    for (turn, plot, hp) in [(6, 624, 100), (7, 625, 50)] {
         runner.run_until(turn).unwrap();
         let state = runner.sim.state();
         let camp = &state.tribes()[0];
@@ -596,17 +597,20 @@ fn duel_scout_retreats_after_both_attacks_before_falling_below_exploration_healt
         assert_eq!((scout.plot, scout.hp), (PlotId::new(plot), hp));
         assert!(camp.report.is_none());
     }
+    runner.run_until(10).unwrap();
+    let camp = &runner.sim.state().tribes()[0];
+    assert!(camp.scout.is_none() && camp.report.is_none());
 }
 
 #[test]
-fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
+fn duel_opening_camps_raise_defenders_but_only_the_land_messenger_launches_a_raid() {
     use c6_rules::Leader;
     let ids = stock_rules().1;
     let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    // The naval outpost reports Rome before the melee outpost reports Qin.
+    // The naval outpost spots Rome before the melee outpost spots Qin.
     // Neither settler moves before founding its capital.
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut seen = 0;
@@ -684,13 +688,13 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         if turn == 2 {
             assert_eq!(seen, 2);
         }
-        if launched.len() == 2 {
-            assert_eq!(
-                launched,
-                [(PlotId::new(433), A, 6, 10), (PlotId::new(762), B, 14, 20)]
-            );
-            return;
+        if turn == 5 {
+            let naval = &s.tribes()[1];
+            assert_eq!(naval.name.kind, TribeKind::Naval);
+            assert!(reports.contains(&(1, A)));
+            assert!(naval.report.is_none() && naval.last_delivery.is_none());
+            assert!(naval.delivered.is_empty() && naval.muster.is_none());
         }
     }
-    panic!("missing opening raid after {turn} turns: reports {reports:?}, launches {launched:?}");
+    assert_eq!(launched, [(PlotId::new(762), B, 14, 20)]);
 }

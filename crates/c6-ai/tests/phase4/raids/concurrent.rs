@@ -81,7 +81,7 @@ fn recycled_unit_slot_controls_recruitment_and_team_priority() {
 }
 
 #[test]
-fn delivered_galley_stays_reserved_for_the_rest_of_its_turn() {
+fn blocked_messenger_becomes_available_to_an_existing_muster() {
     let ids = stock_rules().1;
     let (mut sim, (tribe, scout)) = scenario(PLAYERS, |w| {
         w.set_active_player(C);
@@ -105,19 +105,26 @@ fn delivered_galley_stays_reserved_for_the_rest_of_its_turn() {
             t.scout = scout;
             t.report = Some(target(city));
             t.boldness = 20;
+            t.muster = Some(c6_state::Muster {
+                target: target(city),
+                started: 1,
+                assault: false,
+            });
         });
         (tribe, scout)
     });
-    sim.execute(C, Command::Raid(RaidOrder::DeliverScoutReport { scout }))
-        .unwrap();
     let cmd = Command::Raid(RaidOrder::MusterRaid {
         tribe,
         recruits: vec![scout],
     });
     assert!(sim.validate(C, &cmd).is_err());
-    let mut state = sim.snapshot();
-    state.world_mut(&mut DeltaLog::new()).set_turn(2);
-    assert!(resume(state).validate(C, &cmd).is_ok());
+    assert!(
+        sim.validate(C, &Command::Raid(RaidOrder::DeliverScoutReport { scout }))
+            .is_err()
+    );
+    sim.execute(C, Command::Raid(RaidOrder::AbandonScoutReport { scout }))
+        .unwrap();
+    assert!(sim.validate(C, &cmd).is_ok());
 }
 
 #[test]
