@@ -1,5 +1,7 @@
 //! Zero-allocation BitSet sight calculation, fog-of-war updates, and first-contact discovery.
 
+#[cfg(test)]
+mod civvis_sight;
 pub(crate) mod contacts;
 mod forecast;
 #[cfg(test)]
