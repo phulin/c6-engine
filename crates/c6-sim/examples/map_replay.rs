@@ -112,7 +112,15 @@ fn main() {
         pool,
         ..Default::default()
     };
-    let state = generate_with_options(&rules, ids, cfg, &input.leaders, minors, options).unwrap();
+    let mut state =
+        generate_with_options(&rules, ids, cfg, &input.leaders, minors, options).unwrap();
+    // Map generation places the units. Match initialization then publishes sight.
+    let mut runtime = c6_sim::runtime::SimRuntime::rebuild(&state);
+    c6_sim::visibility::refresh_all(
+        &rules,
+        &mut state.world_mut(&mut c6_state::DeltaLog::new()),
+        &mut runtime,
+    );
     let b = state.board();
     let plots: Vec<_> = (0..b.plot_count())
         .map(|i| {
@@ -150,9 +158,33 @@ fn main() {
         .iter()
         .filter_map(|(_, p)| p.city_state)
         .collect();
+    let players: Vec<_> = state
+        .players()
+        .iter()
+        .map(|(_, p)| {
+            let units: Vec<_> = p
+                .units
+                .iter()
+                .map(|&id| {
+                    let u = state.units().get(id).unwrap();
+                    json!([
+                        rules.unit(u.kind).key,
+                        u.plot.index(),
+                        u.hp,
+                        u.fortified_turns,
+                        u.movement.q8(),
+                        u.attacks_remaining,
+                        u.charges
+                    ])
+                })
+                .collect();
+            json!({"units":units, "visible":p.visible.iter_ones().collect::<Vec<_>>(),
+               "discovered":p.discovered.iter_ones().collect::<Vec<_>>()})
+        })
+        .collect();
     println!(
         "{}",
-        json!({"plots":plots,"starts":starts,"city_states":cities,
+        json!({"players":players,"plots":plots,"starts":starts,"city_states":cities,
         "wonder_count":rules.natural_wonders.iter().filter(|w| w.site.valid.0!=0).count(),
         "resource_count":rules.distribution.len(),"pool_size":pool.identities().count()})
     );

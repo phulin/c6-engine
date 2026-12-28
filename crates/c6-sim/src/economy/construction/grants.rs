@@ -197,7 +197,7 @@ pub(crate) fn grant_at_origin(
         movement_start: max_mp,
         has_moved: false,
         moved_into_zoc: false,
-        attacks_remaining: u8::from(def.is_combat() || def.flags.theological_attack),
+        attacks_remaining: crate::combat::BASE_ATTACKS,
         charges: def.charges.saturating_add(extra_charges),
         xp: 0,
         level: 0,

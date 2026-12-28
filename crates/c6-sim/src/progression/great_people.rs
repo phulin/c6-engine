@@ -716,7 +716,7 @@ fn grant(
             movement_start: mp,
             has_moved: false,
             moved_into_zoc: false,
-            attacks_remaining: 0,
+            attacks_remaining: crate::combat::BASE_ATTACKS,
             charges,
             xp: 0,
             level: 0,

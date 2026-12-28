@@ -290,3 +290,41 @@ impl Simulator {
         }
     }
 }
+
+#[test]
+fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
+    use crate::combat::{self, Approach, CombatError};
+    use c6_rules::{AttackMode::*, Leader};
+
+    let mut sim = Simulator::new_stock_with_leaders(
+        crate::world::MatchConfig::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let owner = PlayerId::new(0);
+    let id = sim.state.players().get(owner).unwrap().units[0];
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .edit_unit(id, |u| u.attacks_remaining = 0);
+    sim.activate_units(owner, &mut Vec::new());
+    let u = sim.state.units().get(id).unwrap();
+    assert_eq!(u.kind, sim.stock_ids().settler);
+    assert_eq!(u.attacks_remaining, 1);
+    assert_eq!(combat::attacks_per_turn(sim.rules(), sim.state(), u), 1);
+    for mode in [Melee, Ranged, Bombard, Theological] {
+        for approach in [Approach::Formation, Approach::Projected] {
+            assert!(matches!(
+                combat::prepare_attack_from(
+                    sim.rules(),
+                    sim.state(),
+                    sim.runtime(),
+                    owner,
+                    u,
+                    mode,
+                    u.plot,
+                    approach,
+                ),
+                Err(CombatError::UnsupportedMode)
+            ));
+        }
+    }
+}

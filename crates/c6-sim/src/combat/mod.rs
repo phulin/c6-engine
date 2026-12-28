@@ -189,14 +189,13 @@ mod readiness;
 pub use readiness::{air_order, can_attack_after_moving, range_order};
 pub(crate) use readiness::{check_action, check_attack_readiness, ready_at};
 
+// XP2 Unit::Instance::GetMaxNumAttacks applies COMBAT_MAX_NUM_ATTACKS
+// even to civilians. Attack mode support independently gates every attack.
+pub(crate) const BASE_ATTACKS: u8 = 1;
+
 pub fn attacks_per_turn(rules: &CompiledRules, state: &GameState, u: &Unit) -> u8 {
-    if rules.unit(u.kind).flags.theological_attack {
-        return 1;
-    }
-    if !rules.unit(u.kind).is_combat() {
-        return 0;
-    }
-    (1 + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks)).clamp(0, 255) as u8
+    (i32::from(BASE_ATTACKS) + modifiers::unit_bonus(rules, state, u, Channel::ExtraAttacks))
+        .clamp(0, 255) as u8
 }
 
 pub fn prepare_unit_attack(

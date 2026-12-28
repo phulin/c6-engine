@@ -99,6 +99,47 @@ def decode(data, types):
     return plots, starts
 
 
+def opening_players(read, data, types, count, max_hp):
+    # Barbarians follow the minors in the simulator. Native Free Cities (62)
+    # have no corresponding player at this point.
+    players = {owner: {"units": []} for owner in [*range(count), 63]}
+    # Map v4 contains player-keyed v6 visibility records. The revealed byte
+    # array precedes five visibility layers. Layer 0 counts ordinary sight
+    # sources, including overlaps between the warrior and settler.
+    n = 44 * 26
+    for owner, player in players.items():
+        header = struct.pack("<IIIIBI", owner, 6, owner, 0, owner != 63, n)
+        if data.count(header) != 1:
+            raise ValueError(f"expected one visibility record for {owner}")
+        i = data.index(header) + len(header)
+        if struct.unpack_from("<6I", data, i+n) != (5, 0x11351026, 0, n, 44, n):
+            raise ValueError("unknown sight layout")
+        player["discovered"] = [p for p, v in enumerate(data[i:i+n]) if v]
+        sight = struct.unpack_from(f"<{n}h", data, i+n+24)
+        player["visible"] = [p for p, v in enumerate(sight) if v > 0]
+    complete = set()
+    for line in read("before-components.jsonl").splitlines():
+        row = json.loads(line)
+        owner = row.get("owner")
+        if row["kind"] == "roster_end" and row["component"] == "unit" and owner in players:
+            if row["complete"] and row["records"] == len(players[owner]["units"]):
+                complete.add(owner)
+        if row["kind"] != "unit":
+            continue
+        unit = read(row["file"])
+        if (struct.unpack_from("<II", unit) != (28, row["id"])
+                or struct.unpack_from("<I", unit, 40)[0] != owner):
+            raise ValueError(f"unexpected opening unit header in {row['file']}")
+        kind = types[unit[8:12]].removeprefix("UNIT_").lower()
+        x, y = struct.unpack_from("<ii", unit, 28)
+        # XP2 Unit::Instance v28. Moves are stored in Q8.
+        damage, fortify, _, moves, attacks, _, charges = struct.unpack_from("<7i", unit, 65)
+        players[owner]["units"].append([kind, x+y*44, max_hp-damage, fortify, moves, attacks, charges])
+    if complete != set(players):
+        raise ValueError("incomplete opening unit rosters")
+    return list(players.values())
+
+
 def compare(run, args):
     run = run.resolve()
     files = json.loads((run / "snapshots/index.json").read_text())["entries"]
@@ -116,16 +157,13 @@ def compare(run, args):
     with sqlite3.connect((run / "rules/gameplay.sqlite").as_uri() + "?mode=ro", uri=True) as db:
         inputs = setup(run, db, args)
         types = {struct.pack("<I", h & 0xffffffff): k for k, h in db.execute("SELECT Type, Hash FROM Types")}
+        max_hp = int(db.execute("SELECT Value FROM GlobalParameters WHERE Name='COMBAT_MAX_HIT_POINTS'").fetchone()[0])
     types[b"\xff"*4] = ""
-    native, starts = decode(read("before-map--1-0.bin"), types)
-    settlers = {}
-    for key in blobs:
-        if key.startswith("before-unit-"):
-            data = read(key)
-            if types[data[8:12]] == "UNIT_SETTLER":
-                owner = int(key.split("-")[2])
-                x, y = struct.unpack_from("<ii", data, 28)
-                settlers[owner] = x + y * 44
+    data = read("before-map--1-0.bin")
+    native, starts = decode(data, types)
+    players = opening_players(read, data, types, 2+inputs["city_states"], max_hp)
+    settlers = {owner: unit[1] for owner, p in enumerate(players)
+                for unit in p["units"] if unit[0] == "settler"}
     if not {0, 1}.issubset(settlers) or not set(settlers.values()).issubset(starts):
         raise ValueError("expected unmoved opening settlers")
     command = ["cargo", "run", "--quiet", "-p", "c6-sim", "--example", "map_replay"]
@@ -143,6 +181,12 @@ def compare(run, args):
         print("resources absent from capture", *missing)
     print("settlers by owner native/sim", settlers, sim["starts"], "native start flags", starts)
     ok = starts == sorted(sim["starts"]) and all(sim["starts"][p] == x for p, x in settlers.items())
+    for field in ("units", "visible", "discovered"):
+        diff = [(i, x[field], y[field]) for i, (x, y) in enumerate(zip(players, sim["players"], strict=True))
+                if x[field] != y[field]]
+        print(field, "native counts by seat", [len(p[field]) for p in players],
+              "mismatched seats", len(diff), *diff[:args.limit])
+        ok &= not diff
     for rows in (native, sim["plots"]):
         for row in rows:
             if isinstance(row[1], int):

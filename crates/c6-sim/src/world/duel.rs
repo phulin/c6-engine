@@ -238,6 +238,8 @@ fn duel_map_units_and_sight_regression() {
     let b = s.board();
     let r = sim.rules();
     assert_eq!(at(s.rng().map), (346424, 3951857033));
+    // Linux XP2 all-DLC standard-a and standard-b, pre-action unit v28
+    // and map v4 visibility records. Recheck via scripts/native/map_replay.py.
     let seats: &[(&[(&str, usize)], &[usize])] = &[
         (
             &[("settler", 741), ("warrior", 740)],
@@ -277,6 +279,8 @@ fn duel_map_units_and_sight_regression() {
                 .iter()
                 .map(|&id| {
                     let u = s.units().get(id).unwrap();
+                    assert_eq!((u.hp, u.fortified_turns, u.charges), (100, 0, 0));
+                    assert_eq!((u.movement.q8(), u.attacks_remaining), (512, 1));
                     (r.unit(u.kind).key.as_str(), u.plot.index())
                 })
                 .collect::<Vec<_>>(),
