@@ -28,6 +28,7 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     let mut commands = 0;
     let mut totals = [A, B].map(|id| sim.state().players().get(id).unwrap().ages.era_score);
     let mut announced = None;
+    let mut boosts = vec![];
     let mut transitions = vec![];
     let mut choices = vec![];
     let mut replay: Option<Simulator> = None;
@@ -53,20 +54,11 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                 if sim.state().diplomacy().has_met(A, B) {
                     assert!(p.has_tech(ids.writing) || p.tech_boosts.contains(ids.writing.index()));
                 }
-                if p.tech_boosts != techs || p.civic_boosts != civics {
-                    let new_techs: Vec<_> = p
-                        .tech_boosts
-                        .iter_ones()
-                        .filter(|&k| !techs.contains(k))
-                        .map(|k| &sim.rules().techs[k].key)
-                        .collect();
-                    let new_civics: Vec<_> = p
-                        .civic_boosts
-                        .iter_ones()
-                        .filter(|&k| !civics.contains(k))
-                        .map(|k| &sim.rules().civics[k].key)
-                        .collect();
-                    eprintln!("turn {turn} player {id:?} earned {new_techs:?} {new_civics:?}");
+                for k in p.tech_boosts.iter_ones().filter(|&k| !techs.contains(k)) {
+                    boosts.push((turn, id, sim.rules().techs[k].key.clone()));
+                }
+                for k in p.civic_boosts.iter_ones().filter(|&k| !civics.contains(k)) {
+                    boosts.push((turn, id, sim.rules().civics[k].key.clone()));
                 }
             }
             if let Some(copy) = &mut replay {
@@ -141,10 +133,18 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     }
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
-    for id in [A, B] {
-        let p = sim.state().players().get(id).unwrap();
-        assert!(p.tech_boosts.count() > 0 && p.civic_boosts.count() > 0);
-    }
+    // The opening camp battles give Qin both kinds of boost. Rome's
+    // coastal city gives Sailing before its first civic inspiration.
+    assert_eq!(
+        boosts,
+        [
+            (1, A, "sailing".to_owned()),
+            (17, B, "military_tradition".to_owned()),
+            (35, B, "early_empire".to_owned()),
+            (35, B, "bronze_working".to_owned()),
+            (50, B, "mercenaries".to_owned()),
+        ]
+    );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");
 }
 
