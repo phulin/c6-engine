@@ -7,7 +7,7 @@ use c6_state::{
     espionage::{Loot, Spy},
     intelligence::{Gossip, Source},
 };
-const BOLOGNA: PlayerId = PlayerId::new(3);
+const ZANZIBAR: PlayerId = PlayerId::new(3);
 
 fn capital(s: &GameState, owner: PlayerId) -> CityId {
     s.players().get(owner).unwrap().capital
@@ -22,7 +22,7 @@ fn setup() -> GameState {
     let (r, ids) = stock_rules();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    for owner in [A, B, C, BOLOGNA] {
+    for owner in [A, B, C, ZANZIBAR] {
         let unit = w
             .state()
             .units()
@@ -39,7 +39,7 @@ fn setup() -> GameState {
                 });
             }
         }
-        if owner == C || owner == BOLOGNA {
+        if owner == C || owner == ZANZIBAR {
             continue;
         }
         w.edit_city(city, |c| {

@@ -267,22 +267,22 @@ fn scandal_estimate_is_uncapped_and_alerts_only_the_displaced_delegation() {
     let mut state = setup();
     state
         .world_mut(&mut DeltaLog::new())
-        .add_envoys(B, BOLOGNA, 1);
+        .add_envoys(B, ZANZIBAR, 1);
     let mut sim = restore(&state);
-    dispatch(&mut sim, A, BOLOGNA);
+    dispatch(&mut sim, A, ZANZIBAR);
     let (mut sim, _) = advance(sim.snapshot(), completion(&sim));
     let mission = Mission::FabricateScandal;
     assert_eq!(detail(&sim, mission), Some(MissionDetail::Envoys(3)));
     sim.execute(A, operate(mission)).unwrap();
     let lost = resolve(&sim, 10);
     assert_eq!(view(&lost, A).spy_history()[0].initial, Outcome::Killed);
-    assert!(view(&lost, BOLOGNA).captured_spies(A).next().is_none());
+    assert!(view(&lost, ZANZIBAR).captured_spies(A).next().is_none());
     let sim = resolve(&sim, 215);
     assert_eq!(
         view(&sim, B).spy_notices()[0].kind,
         NoticeKind::EnemyOperation(mission)
     );
-    assert!(view(&sim, BOLOGNA).spy_notices().is_empty());
+    assert!(view(&sim, ZANZIBAR).spy_notices().is_empty());
     assert!(view(&sim, A).spy_notices().is_empty());
 }
 

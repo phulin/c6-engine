@@ -236,6 +236,7 @@ pub(crate) fn generate_seats(
     // InitializeGameInstance builds both trees before player setup. The
     // first Great Person timeline follows later, at DoBeginTurn.
     crate::progression::research::initialize(rules, &mut world);
+    world.initialize_first_impressions(usize::from(cfg.major_players) + roster.len());
 
     world.edit_climate(|c| {
         c.map_size = stock.map(|(size, _)| size);

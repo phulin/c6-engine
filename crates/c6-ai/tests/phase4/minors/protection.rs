@@ -312,7 +312,7 @@ fn duel_military_replaces_first_guard_then_defense_claims_live_reserves_before_r
                 .all(|op| !matches!(op,Garrison{unit,..} if *unit==old))
         );
     }
-    assert_eq!(seen, [Identity::MohenjoDaro, Identity::Bologna]);
+    assert_eq!(seen, [Identity::Ayutthaya, Identity::Zanzibar]);
 }
 
 #[test]

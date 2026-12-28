@@ -7,8 +7,8 @@ use c6_view::PlayerView;
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
-const MOHENJO: PlayerId = PlayerId::new(2);
-const BOLOGNA: PlayerId = PlayerId::new(3);
+const AYUTTHAYA: PlayerId = PlayerId::new(2);
+const ZANZIBAR: PlayerId = PlayerId::new(3);
 
 fn reload(s: &GameState) -> Simulator {
     let bytes = bincode::serialize(s).unwrap();
@@ -92,10 +92,10 @@ fn faster_rails(w: &mut WorldMut<'_>, old: &[PlotId]) {
 fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
     let r = stock_rules().0;
     for (a, b) in [
-        (ROME, MOHENJO),
-        (MOHENJO, ROME),
-        (QIN, BOLOGNA),
-        (BOLOGNA, QIN),
+        (ROME, AYUTTHAYA),
+        (AYUTTHAYA, ROME),
+        (QIN, ZANZIBAR),
+        (ZANZIBAR, QIN),
     ] {
         let (s, [(dest, first, center), (home, second, _)]) = pair(a, b);
         let mut sim = reload(&s);
@@ -173,7 +173,7 @@ fn reverse_traffic_prices_the_original_line_both_ways_until_transfer() {
 #[test]
 fn hidden_reverse_edge_does_not_change_any_observed_terms() {
     let r = stock_rules().0;
-    let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, MOHENJO);
+    let (mut s, [(home, trader, _), (dest, _, _)]) = pair(ROME, AYUTTHAYA);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let mut path = trade::prepare_route(r, w.state(), ROME, trader, dest)
@@ -213,7 +213,7 @@ fn hidden_reverse_edge_does_not_change_any_observed_terms() {
 #[test]
 fn domestic_road_requires_a_forward_edge_even_with_an_idle_trader() {
     let r = stock_rules().0;
-    let (mut s, [(home, trader, _), (dest, _, center)]) = pair(ROME, MOHENJO);
+    let (mut s, [(home, trader, _), (dest, _, center)]) = pair(ROME, AYUTTHAYA);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     w.transfer_city(dest, ROME);

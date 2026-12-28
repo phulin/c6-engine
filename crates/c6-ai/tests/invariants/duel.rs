@@ -79,7 +79,7 @@ fn default_duel_replays_through_victory_across_a_binary_checkpoint() {
         players
             .iter()
             .filter_map(|(_, p)| p.city_state)
-            .eq([CityState::MohenjoDaro, CityState::Bologna])
+            .eq([CityState::Ayutthaya, CityState::Zanzibar])
     );
     let limit = state.turn_limit();
     let mut expected = Vec::new();

@@ -70,8 +70,8 @@ fn seeded_duel_declares_invades_eliminates_and_replays_the_decision() {
     for (owner, expected) in [
         (A, None),
         (B, None),
-        (C, Some(c6_rules::CityState::MohenjoDaro)),
-        (D, Some(c6_rules::CityState::Bologna)),
+        (C, Some(c6_rules::CityState::Ayutthaya)),
+        (D, Some(c6_rules::CityState::Zanzibar)),
     ] {
         let p = sim.state().players().get(owner).unwrap();
         assert_eq!(p.city_state, expected);

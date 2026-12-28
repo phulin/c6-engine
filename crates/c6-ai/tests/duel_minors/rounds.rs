@@ -22,7 +22,7 @@ fn replay(sim: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
 }
 
 fn rollover(sim: &mut Simulator) -> Vec<GameEvent> {
-    until(sim, BOLOGNA);
+    until(sim, ZANZIBAR);
     let before = sim.state().turn();
     for _ in 0..3 {
         let events = replay(sim, Command::EndTurn);
@@ -107,8 +107,8 @@ fn passed_claim() -> Simulator {
             .set_human_difficulty(Some(Difficulty::Prince));
     }
     // The rival keeps an unfulfilled objective through the rollover.
-    assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
-    for minor in [MOHENJO, BOLOGNA] {
+    assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
+    for minor in [AYUTTHAYA, ZANZIBAR] {
         assign(&mut w, ROME, minor, Quest::Recruit(Scientist));
         let sent = w.state().diplomacy().get(ROME, minor).envoys_sent;
         w.add_envoys(ROME, minor, 2 - sent);
@@ -145,7 +145,7 @@ fn inherited_wars_cancel_the_rivals_quests_before_the_era_draw() {
         .iter()
         .position(|e| matches!(e, GameEvent::AgeStarted { .. }))
         .unwrap();
-    for minor in [MOHENJO, BOLOGNA] {
+    for minor in [AYUTTHAYA, ZANZIBAR] {
         assert!(events[..first_age].contains(&GameEvent::WarDeclared {
             aggressor: minor,
             target: QIN
@@ -218,7 +218,7 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     assert_eq!(v.player().diplomatic_favor, favor + 2);
     assert_eq!(v.player().gp_points[Scientist as usize], 0);
     assert!(!sim.state().quests().needs_cleanup());
-    for minor in [MOHENJO, BOLOGNA] {
+    for minor in [AYUTTHAYA, ZANZIBAR] {
         assert_eq!(
             sim.state().quests().previous(ROME, minor),
             Some(Quest::Recruit(Scientist))
@@ -232,11 +232,11 @@ fn passed_claim_completes_both_assignments_before_medieval_refresh_and_vote() {
     }
     let rival = view(&sim, QIN);
     assert_eq!(
-        rival.city_state_quest(BOLOGNA),
+        rival.city_state_quest(ZANZIBAR),
         Some(Quest::Recruit(Scientist))
     );
-    assert_eq!(rival.effective_envoys(BOLOGNA), Some(1));
-    assert_eq!(rival.receives_suzerain_bonus(BOLOGNA), Some(false));
+    assert_eq!(rival.effective_envoys(ZANZIBAR), Some(1));
+    assert_eq!(rival.receives_suzerain_bonus(ZANZIBAR), Some(false));
     let assignments = sim.state().quests().clone();
     vote(&mut sim);
     assert_eq!(sim.state().quests(), &assignments);
@@ -251,7 +251,7 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     let mut w = state.world_mut(&mut log);
     classical(&mut w);
     let chemistry = sim.stock_ids().chemistry;
-    assign(&mut w, ROME, MOHENJO, Quest::Eureka(chemistry));
+    assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(chemistry));
     w.add_deal(Deal {
         from: ROME,
         to: QIN,
@@ -294,9 +294,9 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
             .any(|e| matches!(e, GameEvent::DealChanged { from: QIN, .. }))
     );
     assert!(sim.state().quests().needs_cleanup());
-    assert_eq!(sim.state().quests().previous(ROME, MOHENJO), None);
-    assert_eq!(view(&sim, ROME).effective_envoys(MOHENJO), Some(2));
-    assert!(view(&sim, ROME).city_state_quest(MOHENJO).is_some());
+    assert_eq!(sim.state().quests().previous(ROME, AYUTTHAYA), None);
+    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(2));
+    assert!(view(&sim, ROME).city_state_quest(AYUTTHAYA).is_some());
     for (id, other) in [(ROME, QIN), (QIN, ROME)] {
         let v = view(&sim, id);
         assert!(v.player().tech_boosts.contains(chemistry.index()));
@@ -336,7 +336,7 @@ fn late_alliance_quest_waits_for_cleanup_and_trade_waits_for_tax() {
     );
     rollover(&mut sim);
     assert_eq!(
-        sim.state().quests().previous(ROME, MOHENJO),
+        sim.state().quests().previous(ROME, AYUTTHAYA),
         Some(Quest::Eureka(chemistry))
     );
     assert!(!view(&sim, QIN).available_pantheons().contains(&belief));

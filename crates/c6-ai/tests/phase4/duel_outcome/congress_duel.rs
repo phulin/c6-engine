@@ -33,7 +33,7 @@ fn favor_charges_the_net_major_balance_and_keeps_the_capital_charge_after_defeat
     diplomacy::settle_influence(&mut w, B);
     assert_eq!(favor(w.state(), B), 0);
 
-    // Taking Mohenjo-Daro does not count as taking a major capital.
+    // Taking Ayutthaya does not count as taking a major capital.
     for (id, expected) in [(C, 9), (B, 4)] {
         let city = w.state().players().get(id).unwrap().capital;
         w.transfer_city(city, A);
@@ -125,7 +125,7 @@ fn sovereignty_suspends_only_the_unique_bonus_through_the_next_vote() {
     w.set_turn(121);
     w.set_met(A, C);
     w.add_envoys(A, C, 3);
-    let minor = CityState::MohenjoDaro;
+    let minor = CityState::Ayutthaya;
     assert!(w.state().has_city_state_bonus(A, minor));
     w.edit_congress(|c| {
         c.next_session = 151;

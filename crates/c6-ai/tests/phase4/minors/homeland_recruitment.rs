@@ -64,7 +64,7 @@ fn duel_opening_replays_both_city_states_after_founding() {
                 .any(|o| matches!(o, Command::Movement(MovementOrder::SkipUnit { .. })))
         );
     }
-    assert_eq!(seen, [Identity::MohenjoDaro, Identity::Bologna]);
+    assert_eq!(seen, [Identity::Ayutthaya, Identity::Zanzibar]);
 }
 
 #[test]

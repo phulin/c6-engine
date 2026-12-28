@@ -212,6 +212,8 @@ pub struct FirstMeeting {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiplomacyMatrix {
+    /// One 64-slot row per initialized participant, in configuration order.
+    pub(crate) first_impressions: Vec<u8>,
     pub(crate) grievance_log: Vec<GrievanceEntry>,
     pub(crate) requirements: Vec<(PlayerId, PlayerId, PairRequirements)>,
     pub(crate) opinions: Vec<opinion::Entry>,
@@ -451,6 +453,7 @@ impl DiplomacyMatrix {
             "bitmask fast-path supports up to 64 players"
         );
         Self {
+            first_impressions: Vec::new(),
             requirements: Vec::new(),
             grievance_log: Vec::new(),
             opinions: Vec::new(),

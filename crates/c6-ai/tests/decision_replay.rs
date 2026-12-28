@@ -43,7 +43,7 @@ fn both_callbacks_and_serialized_decisions_reproduce_the_duel() {
             .players()
             .iter()
             .filter_map(|(_, p)| p.city_state)
-            .eq([CityState::MohenjoDaro, CityState::Bologna])
+            .eq([CityState::Ayutthaya, CityState::Zanzibar])
     );
     let mut log = Vec::new();
     let stats = runner

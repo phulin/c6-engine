@@ -11,6 +11,7 @@ mod coast;
 mod disasters;
 pub mod escorts;
 mod espionage;
+mod first_impressions;
 mod levy;
 mod pantheon;
 mod player;

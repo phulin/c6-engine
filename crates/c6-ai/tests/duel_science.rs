@@ -2,7 +2,7 @@
 //! unit orders and randomized Future tech prerequisites.
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{PlayerId, PlotId};
-use c6_rules::Leader;
+use c6_rules::{CityState, Leader};
 use c6_sim::GameEvent;
 use c6_sim::{
     CityOrder, Command, MovementOrder, Obligation, ProgressionOrder, Simulator, UnitOrder,
@@ -37,6 +37,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
     let mut port = None;
     let mut distance = 0u16;
     let mut accelerated = false;
+    let mut zanzibar_imports = false;
     let mut restart = false;
     assert_eq!(sim.state().victory_options(), Default::default());
     assert_eq!(sim.state().end_turn(), Some(501));
@@ -102,6 +103,14 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
         };
         let state = sim.state();
         let rome = state.players().get(ROME).unwrap();
+        if a == ROME
+            && matches!(
+                cmd,
+                Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { .. })
+            )
+        {
+            zanzibar_imports |= state.has_city_state_bonus(ROME, CityState::Zanzibar);
+        }
         for event in result.events.iter().cloned() {
             match event {
                 GameEvent::ProductionCompleted {
@@ -198,6 +207,7 @@ fn trajan_reaches_another_star_from_the_ancient_start() {
     assert_eq!(launches, missions);
     assert!(restart && distance >= 50);
     assert!(accelerated);
+    assert!(zanzibar_imports);
     sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
 }
 
@@ -337,11 +347,11 @@ fn orders(sim: &Simulator, v: &PlayerView, acted: &mut Vec<c6_core::UnitId>) -> 
         }
     }
     if p.envoys_available > 0 {
-        // Rome competes for Great Scientists. Qin needs fresh water for growth.
+        // Rome wants luxuries for its expansion cities. Qin earns culture from buildings.
         let patron = if rome {
-            c6_rules::CityState::Bologna
+            CityState::Zanzibar
         } else {
-            c6_rules::CityState::MohenjoDaro
+            CityState::Ayutthaya
         };
         for (city_state, _, _) in v.iter_known_players() {
             if v.city_state(city_state) == Some(patron) && v.can_send_envoy(city_state) {
@@ -712,7 +722,7 @@ fn units(
                     charge,
                 }));
             }
-            // Send the opening Warrior north toward Mohenjo-Daro before exploring.
+            // Send the opening Warrior toward Ayutthaya before exploring.
             if v.owned_units().next().is_some_and(|(id, _)| id == unit)
                 && !v.is_discovered(PlotId::new(516))
             {

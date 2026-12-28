@@ -535,30 +535,29 @@ fn first_scout_misses_the_unmoved_qin_capital_after_the_opening_patrols() {
     );
     let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut draws = Vec::new();
-    for (turn, calls, scout) in [(1, 111, 274), (2, 125, 363), (3, 138, 452)] {
+    for (turn, calls, scout) in [(1, 925, 193), (2, 939, 325), (3, 952, 371)] {
         runner
             .run_until_decisions(turn, |_, _, d, _| draws.extend_from_slice(d.draws()))
             .unwrap();
         let s = runner.sim.state();
         assert_eq!(s.rng().gameplay.call_count(), calls);
         let tribe = &s.tribes()[0];
-        assert_eq!(tribe.camp, PlotId::new(184));
+        assert_eq!(tribe.camp, PlotId::new(234));
         assert_eq!(s.units().get(tribe.scout).unwrap().plot, PlotId::new(scout));
         assert!(tribe.report.is_none());
     }
-    // Bologna's district tie comes before the four patrols in each turn.
+    // Both minors patrol twice per round starting on turn two.
     assert_eq!(
         draws,
         [
-            (2, 1),
-            (6, 0),
+            (6, 5),
             (6, 1),
-            (5, 2),
-            (4, 3),
-            (7, 5),
-            (9, 1),
-            (7, 6),
-            (6, 3)
+            (5, 1),
+            (4, 1),
+            (6, 2),
+            (7, 4),
+            (7, 0),
+            (5, 3)
         ]
     );
     let s = runner.sim.state();
@@ -584,31 +583,9 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
-    // Move Qin's settler east of the volcanic ridge so that the scout
-    // can spot the capital. All later inputs use the usual Duel driver.
-    struct Opening(c6_ai::HeuristicPolicy);
-    impl c6_ai::Policy for Opening {
-        fn choose_command(&mut self, v: &PlayerView<'_>, rng: &mut Rng) -> Command {
-            if v.turn() == 1
-                && let Some((unit, _)) = v
-                    .owned_units()
-                    .find(|(_, u)| u.kind == v.stock_ids().settler && u.plot == PlotId::new(494))
-            {
-                return Command::Movement(MovementOrder::MoveUnit {
-                    unit,
-                    to: PlotId::new(495),
-                });
-            }
-            self.0.choose_command(v, rng)
-        }
-    }
-    let mut runner = c6_ai::MatchRunner::new(
-        sim,
-        vec![
-            Box::new(c6_ai::HeuristicPolicy::new()),
-            Box::new(Opening(c6_ai::HeuristicPolicy::new())),
-        ],
-    );
+    // The melee scout from 806 and the naval scout from 995 spot
+    // the two capitals on turn seven without moving either settler.
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut seen = 0;
     let mut reports = Vec::new();
     let mut launched = Vec::new();
@@ -660,7 +637,7 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
                     counts[force.slot(tags).unwrap()] += 1;
                 }
                 assert_eq!(counts, force.slots.map(|(_, n)| n));
-                launched.push(e.target.owner);
+                launched.push((t.camp, e.target.owner, delivered, turn));
             }
         }
         seen = s.tribes().len();
@@ -670,7 +647,11 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
         if turn == 2 {
             assert_eq!(seen, 2);
         }
-        if launched.contains(&A) && launched.contains(&B) {
+        if launched.len() == 2 {
+            assert_eq!(
+                launched,
+                [(PlotId::new(806), B, 9, 14), (PlotId::new(995), A, 11, 14)]
+            );
             return;
         }
     }

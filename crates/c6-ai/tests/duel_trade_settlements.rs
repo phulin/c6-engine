@@ -110,7 +110,7 @@ fn surveyed_trade_route_keeps_its_price_after_a_faster_line_opens() {
     });
     w.edit_congress(|c| {
         c.resolutions.push(Resolution {
-            target: Target::CityStates(CityState::MohenjoDaro.category()),
+            target: Target::CityStates(CityState::Ayutthaya.category()),
             support: true,
         })
     });

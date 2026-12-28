@@ -482,9 +482,9 @@ fn campaign(fortified: bool) {
             issue(&mut sim, Command::EndTurn);
             continue;
         }
-        // Let Qin repair after the first bombardment. Rome continues to
-        // fight other units and bring up the ram during the ceasefire.
-        let hold_fire = fortified && !siege.repaired && siege.damaged;
+        // Let Qin fire twice before bombarding the walls, then pause for
+        // repairs while Rome fights other units and brings up the ram.
+        let hold_fire = fortified && (siege.shots < 2 || !siege.repaired && siege.damaged);
         invade(&mut sim, target, hold_fire);
         if sim.state().victory().is_some() {
             break;

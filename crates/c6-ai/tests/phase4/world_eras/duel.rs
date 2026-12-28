@@ -114,6 +114,8 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
                     GameEvent::DedicationStarted { player, dedication } => {
                         assert_eq!(transitions, [A, B]);
                         assert!(dedication.offered(Era::Classical));
+                        assert_eq!(dedication, Dedication::FreeInquiry);
+                        assert_eq!(sim.state().turn(), 61);
                         choices.push(player);
                     }
                     _ => {}
@@ -133,19 +135,16 @@ fn default_duel_counts_every_award_and_replays_the_locked_countdown() {
     }
     assert_eq!(choices, [A, B]);
     assert!(replay.unwrap().state() == sim.state());
-    // Rome clears a camp first. Qin gets both boosts on turn 40.
+    assert_eq!(announced, Some(61));
+    // Qin earns Bronze Working before clearing a camp.
     assert_eq!(
         boosts,
         [
             (1, A, "sailing".to_owned()),
-            (18, A, "military_tradition".to_owned()),
-            (25, A, "astrology".to_owned()),
-            (25, A, "bronze_working".to_owned()),
+            (17, B, "bronze_working".to_owned()),
+            (23, B, "military_tradition".to_owned()),
             (36, B, "early_empire".to_owned()),
-            (40, B, "bronze_working".to_owned()),
-            (40, B, "military_tradition".to_owned()),
-            (47, B, "mercenaries".to_owned()),
-            (48, B, "mysticism".to_owned()),
+            (55, B, "mercenaries".to_owned()),
         ]
     );
     eprintln!("{commands} legal commands through Classical turn {announced:?}, scores {totals:?}");

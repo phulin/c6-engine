@@ -1,5 +1,5 @@
 //! No staged unlocks, exploration or economic grants. Qin's starting
-//! Warrior heads east, toward Bologna. Both majors pursue Foreign Trade.
+//! Warrior heads east, toward Zanzibar. Both majors pursue Foreign Trade.
 use c6_ai::{HeuristicPolicy, NpcDriver, Policy};
 use c6_core::{PlayerId, Rng};
 use c6_rules::{CityState, Leader};
@@ -71,7 +71,7 @@ fn orders(v: &PlayerView<'_>, rng: &mut Rng) -> Command {
 }
 
 #[test]
-fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
+fn qin_trains_dispatches_and_gets_zanzibars_post_from_the_returning_trader() {
     let mut sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
@@ -104,7 +104,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
                 );
                 assert!(elapsed <= duration + 1);
                 if elapsed == duration + 1 {
-                    let market = market.as_ref().expect("Bologna observed en route");
+                    let market = market.as_ref().expect("Zanzibar observed en route");
                     assert!(
                         v.trade_bid(origin, origin, Some(market), &[], None)
                             .is_none()
@@ -175,7 +175,7 @@ fn qin_trains_dispatches_and_gets_bolognas_post_from_the_returning_trader() {
             let target = s.cities().get(route.destination).unwrap();
             assert_eq!(
                 s.players().get(target.owner).unwrap().city_state,
-                Some(CityState::Bologna)
+                Some(CityState::Zanzibar)
             );
             assert!(route.turns_remaining >= 20);
             outbound = Some(route.trader_unit);

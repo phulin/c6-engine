@@ -142,6 +142,7 @@ pub enum Delta {
     GreatPeopleChanged,
     ResearchTreeChanged,
     FreeCityResearchChanged,
+    FirstImpressionsInitialized,
     /// Fired at the trigger, before any dedication points or chained unlocks.
     ResearchBoosted {
         player: PlayerId,
@@ -395,6 +396,7 @@ impl DeltaLog {
             | Delta::PlayerAdded { .. }
             | Delta::TradeRoutesChanged
             | Delta::FreeCityResearchChanged
+            | Delta::FirstImpressionsInitialized
             | Delta::ResearchTreeChanged
             | Delta::GreatPeopleChanged
             | Delta::FreshWaterChanged

@@ -19,7 +19,7 @@ fn check(sim: &Simulator) {
         &mut state.world_mut(&mut DeltaLog::new()),
         &mut rt,
     );
-    for observer in [ROME, QIN, MOHENJO, BOLOGNA] {
+    for observer in [ROME, QIN, AYUTTHAYA, ZANZIBAR] {
         let live = view(sim, observer).player();
         let rebuilt = state.players().get(observer).unwrap();
         assert_eq!(live.visible, rebuilt.visible);
@@ -84,21 +84,21 @@ fn envoy(city_state: PlayerId) -> Command {
 fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
     let mut state = opening().snapshot();
     let roman = capital(&state, ROME);
-    let minor = capital(&state, MOHENJO);
+    let minor = capital(&state, AYUTTHAYA);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    archive(&mut w, BOLOGNA, roman);
-    archive(&mut w, BOLOGNA, minor);
-    w.add_envoys(QIN, BOLOGNA, 1);
+    archive(&mut w, ZANZIBAR, roman);
+    archive(&mut w, ZANZIBAR, minor);
+    w.add_envoys(QIN, ZANZIBAR, 1);
     w.player_mut(QIN).unwrap().set_envoys_available(2);
     let mut sim = restore(&state);
     let v = view(&sim, QIN);
-    assert!(!v.has_met(ROME) && !v.has_met(MOHENJO));
-    assert!(!v.can_send_envoy(MOHENJO));
+    assert!(!v.has_met(ROME) && !v.has_met(AYUTTHAYA));
+    assert!(!v.can_send_envoy(AYUTTHAYA));
     assert_eq!(v.diplomatic_sources(ROME), None);
-    assert!(sim.execute(QIN, envoy(MOHENJO)).is_err());
+    assert!(sim.execute(QIN, envoy(AYUTTHAYA)).is_err());
     assert!(sim.state() == &state);
-    replay(&mut sim, envoy(BOLOGNA));
+    replay(&mut sim, envoy(ZANZIBAR));
     let v = view(&sim, QIN);
     assert!(v.has_met(ROME) && view(&sim, ROME).has_met(QIN));
     assert_eq!(v.diplomatic_visibility(ROME), Some(0));
@@ -115,18 +115,18 @@ fn minor_archive_meets_plot_owners_and_the_new_patron_can_act_immediately() {
         assert!(v.is_discovered(plot) && !v.is_visible(plot));
         assert!(!v.iter_visible_foreign_units().any(|u| u.plot == plot));
     }
-    assert!(v.can_send_envoy(MOHENJO));
-    assert!(v.city_state_quest(MOHENJO).is_some());
-    assert_eq!(v.effective_envoys(MOHENJO), Some(0));
-    assert_eq!(view(&sim, ROME).effective_envoys(MOHENJO), Some(1));
-    replay(&mut sim, envoy(MOHENJO));
-    assert_eq!(view(&sim, QIN).effective_envoys(MOHENJO), Some(1));
+    assert!(v.can_send_envoy(AYUTTHAYA));
+    assert!(v.city_state_quest(AYUTTHAYA).is_some());
+    assert_eq!(v.effective_envoys(AYUTTHAYA), Some(0));
+    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(1));
+    replay(&mut sim, envoy(AYUTTHAYA));
+    assert_eq!(view(&sim, QIN).effective_envoys(AYUTTHAYA), Some(1));
 }
 
 #[test]
 fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_sight() {
     let mut state = opening().snapshot();
-    let bologna = capital(&state, BOLOGNA);
+    let zanzibar = capital(&state, ZANZIBAR);
     let rome = capital(&state, ROME);
     let china = capital(&state, QIN);
     let mut log = DeltaLog::new();
@@ -149,7 +149,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
             ..Default::default()
         },
     });
-    w.add_envoys(QIN, BOLOGNA, 1);
+    w.add_envoys(QIN, ZANZIBAR, 1);
     w.player_mut(QIN).unwrap().set_envoys_available(1);
     let remote = (0..w.state().board().plot_count())
         .map(PlotId::from_index)
@@ -161,11 +161,11 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
                 && w.state().board().owner(*p).is_none()
         })
         .unwrap();
-    archive(&mut w, BOLOGNA, remote);
+    archive(&mut w, ZANZIBAR, remote);
     let mut sim = restore(&state);
     assert!(view(&sim, QIN).can_offer_alliance(ROME, Alliance::Military));
     replay(&mut sim, offer(ROME));
-    assert!(!view(&sim, ROME).is_discovered(bologna));
+    assert!(!view(&sim, ROME).is_discovered(zanzibar));
     until(&mut sim, ROME);
     replay(&mut sim, Command::Deal(Treaty::Accept { from: QIN }));
     for (actor, other, plot) in [(ROME, QIN, china), (QIN, ROME, rome)] {
@@ -180,14 +180,14 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
         assert!(!v.can_offer_alliance(other, Alliance::Military));
     }
     let v = view(&sim, ROME);
-    assert_eq!(v.effective_envoys(BOLOGNA), Some(0));
-    assert!(v.city_state_quest(BOLOGNA).is_some());
-    assert!(v.is_discovered(bologna) && !v.is_visible(bologna));
+    assert_eq!(v.effective_envoys(ZANZIBAR), Some(0));
+    assert!(v.city_state_quest(ZANZIBAR).is_some());
+    assert!(v.is_discovered(zanzibar) && !v.is_visible(zanzibar));
     until(&mut sim, QIN);
-    replay(&mut sim, envoy(BOLOGNA));
-    assert!(view(&sim, QIN).is_visible(bologna));
+    replay(&mut sim, envoy(ZANZIBAR));
+    assert!(view(&sim, QIN).is_visible(zanzibar));
     assert!(view(&sim, QIN).is_discovered(remote));
-    assert!(!view(&sim, ROME).is_visible(bologna));
+    assert!(!view(&sim, ROME).is_visible(zanzibar));
     assert!(!view(&sim, ROME).is_discovered(remote));
     let mut state = sim.snapshot();
     let expiry = state
@@ -205,7 +205,7 @@ fn alliance_copies_existing_maps_once_and_renewal_cannot_relay_later_suzerain_si
     replay(&mut sim, Command::Deal(Treaty::Accept { from: QIN }));
     assert!(view(&sim, ROME).is_visible(china));
     assert!(!view(&sim, ROME).is_discovered(remote));
-    assert!(!view(&sim, ROME).is_visible(bologna));
+    assert!(!view(&sim, ROME).is_visible(zanzibar));
     assert!(
         view(&sim, ROME)
             .iter_deals()
@@ -231,17 +231,18 @@ fn last_alliance_level_grants_contact_before_expiry_and_preserves_private_gossip
         terms: alliance(),
     });
     let mut sim = restore(&state);
-    until(&mut sim, BOLOGNA);
+    until(&mut sim, ZANZIBAR);
     assert_eq!(
         view(&sim, QIN).gossip_contact(ROME).unwrap().source,
         Some(Source::Alliance)
     );
-    assert!(!view(&sim, ROME).has_met(BOLOGNA));
+    assert!(!view(&sim, ROME).has_met(ZANZIBAR));
     while sim.state().turn() == expires {
         replay(&mut sim, Command::EndTurn);
     }
     assert_eq!(sim.state().active_player(), ROME);
-    for (actor, other, plot, minor) in [(ROME, QIN, china, BOLOGNA), (QIN, ROME, roman, MOHENJO)] {
+    for (actor, other, plot, minor) in [(ROME, QIN, china, ZANZIBAR), (QIN, ROME, roman, AYUTTHAYA)]
+    {
         let v = view(&sim, actor);
         assert!(v.is_discovered(plot) && !v.is_visible(plot));
         assert!(v.has_met(minor) && v.city_state_quest(minor).is_some());
@@ -267,14 +268,14 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let r = opening.rules();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    super::rounds::assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
+    super::rounds::assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
     let camo = r
         .promotions
         .iter()
         .find(|p| p.key == "camouflage")
         .unwrap()
         .kind;
-    let site = view(&opening, BOLOGNA)
+    let site = view(&opening, ZANZIBAR)
         .player()
         .visible
         .iter_ones()
@@ -283,7 +284,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
             let b = w.state().board();
             !b.terrain(plot).is_water()
                 && b.owner(plot).is_none()
-                && !view(&opening, BOLOGNA)
+                && !view(&opening, ZANZIBAR)
                     .player()
                     .detection
                     .contains(plot.index())
@@ -303,11 +304,11 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let city = view(&opening, QIN).player().capital;
     w.add_city_building(city, ids.library);
     w.player_mut(QIN).unwrap().set_gold(300_000);
-    w.add_envoys(QIN, BOLOGNA, 1);
+    w.add_envoys(QIN, ZANZIBAR, 1);
     let mut rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(r, &mut w, &mut rt);
-    assert!(w.state().diplomacy().has_met(ROME, BOLOGNA));
-    w.add_envoys(ROME, BOLOGNA, 2);
+    assert!(w.state().diplomacy().has_met(ROME, ZANZIBAR));
+    w.add_envoys(ROME, ZANZIBAR, 2);
     w.player_mut(ROME).unwrap().set_envoys_available(1);
     let mut sim = restore(&state);
     assert!(!view(&sim, QIN).has_met(ROME));
@@ -318,53 +319,53 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
         Command::GreatPerson(Order::Patronize(person, Currency::Gold)),
     );
     let v = view(&sim, QIN);
-    assert_eq!(v.city_state_quest(BOLOGNA), None);
-    assert_eq!(sim.state().suzerain(BOLOGNA), Some(QIN));
+    assert_eq!(v.city_state_quest(ZANZIBAR), None);
+    assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
     assert!(v.has_met(ROME) && v.is_visible(site));
     assert!(!v.player().detection.contains(site.index()));
     assert!(!v.iter_visible_foreign_units().any(|u| u.id == hidden));
     assert!(view(&sim, ROME).own_unit(hidden).is_some());
     until(&mut sim, ROME);
-    replay(&mut sim, envoy(BOLOGNA));
-    assert_eq!(sim.state().suzerain(BOLOGNA), None);
+    replay(&mut sim, envoy(ZANZIBAR));
+    assert_eq!(sim.state().suzerain(ZANZIBAR), None);
     let v = view(&sim, QIN);
     assert!(v.has_met(ROME) && v.is_discovered(site) && !v.is_visible(site));
-    assert_eq!(v.levy_cost(BOLOGNA), None);
+    assert_eq!(v.levy_cost(ZANZIBAR), None);
 }
 
 #[test]
 fn defeat_breaks_a_delegation_tie_before_the_next_activation() {
     let opening = opening();
     let mut state = opening.snapshot();
-    let bologna = capital(&state, BOLOGNA);
+    let zanzibar = capital(&state, ZANZIBAR);
     let archive_site = (0..state.board().plot_count())
         .map(PlotId::from_index)
         .find(|&p| {
             !view(&opening, QIN).is_discovered(p)
-                && !view(&opening, BOLOGNA).is_discovered(p)
+                && !view(&opening, ZANZIBAR).is_discovered(p)
                 && state.board().owner(p).is_none()
         })
         .unwrap();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     w.set_met(ROME, QIN);
-    w.set_met(ROME, BOLOGNA);
-    w.add_envoys(QIN, BOLOGNA, 2);
-    w.add_envoys(ROME, BOLOGNA, 3);
-    archive(&mut w, BOLOGNA, archive_site);
-    w.set_active_player(BOLOGNA);
+    w.set_met(ROME, ZANZIBAR);
+    w.add_envoys(QIN, ZANZIBAR, 2);
+    w.add_envoys(ROME, ZANZIBAR, 3);
+    archive(&mut w, ZANZIBAR, archive_site);
+    w.set_active_player(ZANZIBAR);
     w.remove_city(view(&opening, ROME).player().capital)
         .unwrap();
     let mut sim = restore(&state);
-    assert_eq!(sim.state().suzerain(BOLOGNA), None);
-    assert!(!view(&sim, QIN).is_visible(bologna));
+    assert_eq!(sim.state().suzerain(ZANZIBAR), None);
+    assert!(!view(&sim, QIN).is_visible(zanzibar));
     replay(&mut sim, Command::EndTurn);
     assert!(!view(&sim, ROME).player().alive);
     assert_eq!(view(&sim, ROME).player().visible.count_ones(), 0);
     assert_eq!(view(&sim, ROME).player().detection.count_ones(), 0);
     assert_eq!(view(&sim, QIN).diplomatic_visibility(ROME), None);
     assert!(!view(&sim, QIN).can_offer_friendship(ROME));
-    assert_eq!(sim.state().suzerain(BOLOGNA), Some(QIN));
-    assert!(view(&sim, QIN).is_visible(bologna));
+    assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
+    assert!(view(&sim, QIN).is_visible(zanzibar));
     assert!(view(&sim, QIN).is_discovered(archive_site));
 }

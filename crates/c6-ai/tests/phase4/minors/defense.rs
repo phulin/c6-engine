@@ -136,7 +136,7 @@ fn duel_defense_replays_mid_operation_then_both_levies_recall_to_new_ids() {
         .collect::<Vec<_>>();
     assert_eq!(
         minors.iter().map(|&(_, name)| name).collect::<Vec<_>>(),
-        [Identity::MohenjoDaro, Identity::Bologna]
+        [Identity::Ayutthaya, Identity::Zanzibar]
     );
     let barb = seed
         .state

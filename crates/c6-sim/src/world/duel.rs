@@ -1,8 +1,6 @@
-//! The synchronized draws below come from a separate walk of the XP2
-//! collection rows and the high words of the seed-one random sequence.
-//! The map and sight fixtures freeze simulator output. The all-DLC XP2
-//! opening independently matches the four starts, terrain, features,
-//! resources, river and cliff masks, and villages (scripts/native/map_replay.py).
+//! Seed-one Duel boundaries from the Linux XP2 all-DLC opening trace.
+//! The roster, research, agendas and timeline use the observed draws in
+//! collection order. The map and sight fixtures are simulator regressions.
 use super::*;
 use crate::Simulator;
 use c6_core::StockRng;
@@ -75,8 +73,18 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
         ]
     );
     let mut rng = StockRng::from_seed(1);
-    assert_eq!(minors.resolve(2, &mut rng).unwrap(), [pool[12], pool[28]]);
+    // RandomCityStates consumes the full pool even with no configured seats.
+    // Explicit random seats use that first shuffle directly.
+    let explicit = CityStateSelection {
+        seats: &[None, None],
+        ..minors
+    };
+    assert_eq!(explicit.resolve(2, &mut rng).unwrap(), [pool[12], pool[28]]);
     assert_eq!(at(rng), (48, 3025925713));
+    // The count-only resolver adds participants from a fresh second shuffle.
+    let mut rng = StockRng::from_seed(1);
+    assert_eq!(minors.resolve(2, &mut rng).unwrap(), [pool[42], pool[18]]);
+    assert_eq!(at(rng), (96, 2077067425));
     let (r, ids) = stock_rules();
     let neutral = generate_game(r, ids, MatchConfig::default());
     assert!(
@@ -85,10 +93,10 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
             .iter()
             .all(|(_, p)| p.opening_agenda.is_none())
     );
-    assert_eq!(at(neutral.rng().gameplay), (90, 856000655));
+    assert_eq!(at(neutral.rng().gameplay), (905, 4258001662));
     let tree = neutral.research().unwrap();
-    // Five civic cost choices and thirteen prerequisite draws end at
-    // call 66. The six tech cost choices and eighteen draws end at 90.
+    // Civics end at 115 and techs at 137. Six diplomacy blackboards
+    // initialize and reset before the first agenda, ending at 905.
     let rows = |nodes: &[c6_state::research::Node], keys: Vec<&'static str>| {
         nodes
             .iter()
@@ -105,16 +113,24 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
             r.civics.iter().map(|d| d.key.as_str()).collect()
         ),
         [
-            ("smart_power_doctrine", 3200, vec!["near_future_governance"]),
             ("information_warfare", 3200, vec!["near_future_governance"]),
             ("cultural_hegemony", 3200, vec!["near_future_governance"]),
             (
                 "global_warming_mitigation",
                 3300,
-                vec!["information_warfare", "smart_power_doctrine"]
+                vec!["information_warfare"]
             ),
+            ("smart_power_doctrine", 3300, vec!["cultural_hegemony"]),
             ("exodus_imperative", 3300, vec!["cultural_hegemony"]),
-            ("future_civic", 3500, vec!["global_warming_mitigation"]),
+            (
+                "future_civic",
+                3500,
+                vec![
+                    "exodus_imperative",
+                    "global_warming_mitigation",
+                    "smart_power_doctrine"
+                ]
+            ),
         ]
     );
     assert_eq!(
@@ -123,21 +139,13 @@ fn duel_roster_and_future_columns_use_collection_order_before_agendas() {
             r.techs.iter().map(|d| d.key.as_str()).collect()
         ),
         [
-            ("advanced_ai", 2200, vec!["robotics"]),
-            ("advanced_power_cells", 2200, vec!["nanotechnology"]),
-            ("cybernetics", 2200, vec!["nuclear_fusion"]),
-            ("predictive_systems", 2200, vec!["nuclear_fusion"]),
-            ("seasteads", 2300, vec!["cybernetics"]),
-            (
-                "smart_materials",
-                2300,
-                vec!["advanced_ai", "predictive_systems"]
-            ),
-            (
-                "offworld_mission",
-                2500,
-                vec!["seasteads", "smart_materials"]
-            ),
+            ("seasteads", 2200, vec!["robotics"]),
+            ("advanced_ai", 2200, vec!["nanotechnology"]),
+            ("advanced_power_cells", 2200, vec!["nuclear_fusion"]),
+            ("cybernetics", 2300, vec!["seasteads"]),
+            ("smart_materials", 2300, vec!["advanced_power_cells"]),
+            ("predictive_systems", 2300, vec!["advanced_ai"]),
+            ("offworld_mission", 2500, vec!["smart_materials"]),
             ("future_tech", 2600, vec!["offworld_mission"]),
         ]
     );
@@ -154,16 +162,16 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
             .map(|(_, p)| p.opening_agenda)
             .collect::<Vec<_>>(),
         [
-            Some(OpeningAgenda::FunLoving),
+            Some(OpeningAgenda::StandingArmy),
             Some(OpeningAgenda::Sympathizer),
             None,
             None,
             None
         ]
     );
-    // The first two random slots take calls 91–92. Rome names the ocean,
+    // The first two random slots take calls 906–907. Rome names the ocean,
     // then the exposed hazards complete the three first-sight draws.
-    assert_eq!(at(state.rng().gameplay), (95, 3948108040));
+    assert_eq!(at(state.rng().gameplay), (910, 3747147131));
     let b = state.board();
     assert_eq!(
         b.territories().iter().filter(|t| t.name.is_some()).count(),
@@ -173,7 +181,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
         let t = b.territory(PlotId::new(p)).unwrap();
         assert_eq!(
             (t.class, t.name),
-            (TerritoryClass::Ocean, Some((8, PlayerId::new(0))))
+            (TerritoryClass::Ocean, Some((4, PlayerId::new(0))))
         );
     }
     assert!(b.territory(PlotId::new(361)).is_none());
@@ -199,7 +207,7 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     for p in [610, 743, 828, 451] {
         geography::discover(r, &mut w, PlayerId::new(1), PlotId::new(p));
     }
-    assert_eq!(at(state.rng().gameplay), (95, 3948108040));
+    assert_eq!(at(state.rng().gameplay), (910, 3747147131));
 
     let sim = Simulator::new_stock_with_leaders(MatchConfig::default(), &LEADERS);
     let s = sim.state();
@@ -213,21 +221,21 @@ fn duel_opening_agendas_and_first_major_sight_precede_the_timeline() {
     assert_eq!(
         offers,
         [
-            ("hannibal_barca", 60),
-            ("hanno_the_navigator", 60),
-            ("james_of_st_george", 120),
-            ("marcus_licinius_crassus", 60),
-            ("simon_peter", 60),
-            ("aryabhata", 60),
+            ("boudica", 60),
+            ("gaius_duilius", 60),
+            ("isidore_of_miletus", 120),
+            ("zhang_qian", 60),
+            ("siddhartha_gautama", 60),
+            ("hypatia", 60),
             ("bhasa", 60),
-            ("andrey_rublev", 240),
-            ("dimitrie_cantemir", 420)
+            ("donatello", 240),
+            ("ludwig_van_beethoven", 420)
         ]
     );
-    assert_eq!(at(s.rng().gameplay), (104, 4003310297));
+    assert_eq!(at(s.rng().gameplay), (919, 1541861808));
     let bytes = serde_json::to_vec(s).unwrap();
     let saved = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
-    assert_eq!(at(saved.state().rng().gameplay), (104, 4003310297));
+    assert_eq!(at(saved.state().rng().gameplay), (919, 1541861808));
     assert_eq!(saved.state().board().territories(), s.board().territories());
 }
 

@@ -3,8 +3,11 @@
 use c6_ai::{HeuristicPolicy, MatchSnapshot, NpcDriver, Policy};
 use c6_core::{BeliefId, PlayerId, Rng};
 use c6_rules::{
-    CityState::Bologna, Feature, GovernorKind::Amani, GreatPersonClass::Prophet, Leader,
-    ProjectYield,
+    CityState::{self, Bologna, Zanzibar},
+    Feature,
+    GovernorKind::Amani,
+    GreatPersonClass::Prophet,
+    Leader, ProjectYield,
 };
 use c6_sim::{
     CityOrder, Command, DiplomacyOrder, MovementOrder, Obligation, ProgressionOrder as PolicyOrder,
@@ -28,9 +31,9 @@ fn belief(v: &PlayerView<'_>, key: &str) -> BeliefId {
     v.rules().beliefs.iter().find(|b| b.key == key).unwrap().id
 }
 
-fn bologna(v: &PlayerView<'_>) -> Option<PlayerId> {
+fn qin_neighbor(v: &PlayerView<'_>) -> Option<PlayerId> {
     v.iter_known_players()
-        .find(|&(id, _, _)| v.city_state(id) == Some(Bologna))
+        .find(|&(id, _, _)| matches!(v.city_state(id), Some(Bologna | Zanzibar)))
         .map(|p| p.0)
 }
 
@@ -38,7 +41,7 @@ fn china(v: &PlayerView<'_>) -> Option<Command> {
     let i = v.stock_ids();
     let city = v.player().capital;
     let home = v.own_city(city)?;
-    if let Some(minor) = bologna(v) {
+    if let Some(minor) = qin_neighbor(v) {
         if v.can_send_envoy(minor) {
             return Some(Command::Diplomacy(DiplomacyOrder::SendEnvoy {
                 city_state: minor,
@@ -274,10 +277,28 @@ fn reload(sim: &mut Simulator, npc: &mut NpcDriver, rng: &mut Rng) {
 
 #[test]
 fn stonehenge_and_prayers_share_the_two_prophet_offers() {
-    let mut sim = Simulator::new_stock_with_leaders(
+    let sim = Simulator::new_stock_with_leaders(
         Default::default(),
         &[Leader::Trajan, Leader::QinShiHuang],
     );
+    check_opening(sim, Zanzibar);
+}
+
+#[test]
+fn bologna_adds_a_prophet_point_for_the_shrine() {
+    let sim = Simulator::new_stock_with_roster(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::CityStateSelection {
+            seats: &[Some(CityState::MohenjoDaro), Some(Bologna)],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    check_opening(sim, Bologna);
+}
+
+fn check_opening(mut sim: Simulator, neighbor: CityState) {
     let mut rng = sim.state().rng().policy;
     let mut npc = NpcDriver::new();
     let first = sim.state().great_people().offer(Prophet).unwrap();
@@ -285,6 +306,7 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
     let mut second = None;
     let mut projects = 0;
     let mut suzerain = false;
+    let mut shrine_bonus = None;
     let mut last = [0; 2];
     let mut visited = [0; 2];
     let mut roman_religion = false;
@@ -296,7 +318,7 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
         let v = PlayerView::from_simulator(&sim, actor).unwrap();
         assert!(
             v.turn() < 80,
-            "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, Bologna {suzerain}, points {last:?}"
+            "two-Prophet opening stalled: {projects} prayers, work ethic {work_ethic}, conversion {converted}, {neighbor:?} {suzerain}, points {last:?}"
         );
         if v.player().kind != PlayerKind::Major {
             sim.execute_decision(actor, npc.decide(&sim)).unwrap();
@@ -364,10 +386,37 @@ fn stonehenge_and_prayers_share_the_two_prophet_offers() {
                             ticks * 38 / 256
                         );
                     }
-                } else if earned == 300 {
-                    assert!(city.has_operating_building(i.shrine));
-                    assert_eq!(v.receives_suzerain_bonus(bologna(&v).unwrap()), Some(true));
-                    suzerain = true;
+                } else if city.has_operating_building(i.shrine) {
+                    let minor = qin_neighbor(&v).unwrap();
+                    assert_eq!(v.city_state(minor), Some(neighbor));
+                    // Income precedes governor arrivals and city production.
+                    // The Shrine and Amani first affect the next payment.
+                    if let Some(active) = shrine_bonus {
+                        assert_eq!(
+                            earned,
+                            if active && neighbor == Bologna {
+                                300
+                            } else {
+                                200
+                            }
+                        );
+                        suzerain |= active;
+                    } else {
+                        assert_eq!(earned, 100);
+                    }
+                    let active = v.receives_suzerain_bonus(minor).unwrap();
+                    shrine_bonus = Some(active);
+                    if neighbor == Zanzibar {
+                        for key in ["cinnamon", "cloves"] {
+                            let resource =
+                                v.rules().resources.iter().find(|r| r.key == key).unwrap();
+                            let supply = v.luxury_supply(resource.kind).unwrap();
+                            assert_eq!(
+                                (supply.available(), supply.imported),
+                                (0, i32::from(active))
+                            );
+                        }
+                    }
                 }
             }
             let delta = last[id] + earned - p.gp_points[GP];
@@ -753,9 +802,9 @@ fn qin_converts_rome() {
             }
             Command::EndTurn if actor == ROME && !passive && qin.religion.is_some() => {
                 // First turn of Scripture. Xi'an is holy and sends 4 * 125%
-                // to Bologna during Qin's opening, even without a Holy Site.
+                // to Zanzibar during Qin's opening, even without a Holy Site.
                 let q = PlayerView::from_simulator(&sim, QIN).unwrap();
-                let city = s.players().get(bologna(&q).unwrap()).unwrap().capital;
+                let city = s.players().get(qin_neighbor(&q).unwrap()).unwrap().capital;
                 let faith = qin.religion.unwrap();
                 let before = s.cities().get(city).unwrap().pressure_q8(faith);
                 sim.execute(ROME, cmd).unwrap();

@@ -19,7 +19,7 @@ fn setup(count: u8, selection: CityStateSelection<'_>) -> Result<GameState, Erro
     )
 }
 
-fn check_research_after_shuffle(s: &GameState, count: usize) -> u32 {
+fn check_research_after_shuffle(s: &GameState, count: usize, shuffles: usize) -> u32 {
     let (r, _) = stock_rules();
     let mut control = GameState::new(
         77,
@@ -30,11 +30,14 @@ fn check_research_after_shuffle(s: &GameState, count: usize) -> u32 {
     );
     let mut log = DeltaLog::new();
     let mut w = control.world_mut(&mut log);
-    for i in (1..=count).rev() {
-        w.gameplay_rng().below(i as u32);
+    for _ in 0..shuffles {
+        for i in (1..=count).rev() {
+            w.gameplay_rng().below(i as u32);
+        }
     }
     let seed = w.gameplay_rng().seed();
     c6_sim::progression::research::initialize(r, &mut w);
+    w.initialize_first_impressions(2 + seats(s).len());
     assert_eq!(control.research(), s.research());
     assert_eq!(control.rng().gameplay, s.rng().gameplay);
     seed
@@ -58,8 +61,8 @@ fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw
         (
             CityStatePool::EXPANSIONS,
             30,
-            740503895,
-            [Cahokia, Mogadishu, LaVenta, Preslav, Ngazargamu, Yerevan],
+            387832273,
+            [Cahokia, Kandy, LaVenta, Geneva, NanMadol, Brussels],
         ),
         (
             CityStatePool {
@@ -67,14 +70,14 @@ fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw
                 ..Default::default()
             },
             42,
-            1107199595,
-            [Lahore, Vilnius, Preslav, Venice, Nalanda, Bologna],
+            1013804921,
+            [Lahore, Kabul, Vilnius, BuenosAires, Kandy, LaVenta],
         ),
         (
             CityStatePool::default(),
             48,
-            659699613,
-            [Hunza, Zanzibar, Valletta, Granada, Johannesburg, Venice],
+            1017170669,
+            [MexicoCity, Bologna, Mitla, Venice, Brussels, Mogadishu],
         ),
     ] {
         let cities = pool.identities().collect::<Vec<_>>();
@@ -94,7 +97,7 @@ fn expansion_and_dlc_pools_use_civilization_order_and_consume_every_shuffle_draw
         )
         .unwrap();
         assert_eq!(seats(&s), expected);
-        assert_eq!(check_research_after_shuffle(&s, n), seed);
+        assert_eq!(check_research_after_shuffle(&s, n, 2), seed);
         let all = setup(
             48,
             CityStateSelection {
@@ -124,7 +127,7 @@ fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
     assert_eq!(picked[0], Akkad);
     assert_eq!(picked[2], Kabul);
     assert!(![Akkad, Kabul, Wolin].contains(&picked[1]));
-    check_research_after_shuffle(&explicit, 45);
+    check_research_after_shuffle(&explicit, 45, 1);
     assert_eq!(explicit.rng().map, random.rng().map);
     assert_eq!(explicit.rng().policy, random.rng().policy);
     for (id, p) in explicit.players().iter() {
@@ -154,14 +157,14 @@ fn fixed_seats_preserve_starts_and_exclusions_only_affect_random_seats() {
 fn validation_handles_empty_exhausted_duplicate_and_unavailable_seats() {
     let none = setup(0, Default::default()).unwrap();
     assert!(seats(&none).is_empty());
-    check_research_after_shuffle(&none, 48);
+    check_research_after_shuffle(&none, 48, 1);
     let fixed = CityStateSelection {
         seats: &[None, Some(Kabul)],
         excluded: &CityState::ALL,
         ..Default::default()
     };
     let s = setup(3, fixed).unwrap();
-    check_research_after_shuffle(&s, 0);
+    check_research_after_shuffle(&s, 0, 1);
     assert_eq!(seats(&s), [Kabul]);
     assert_eq!(setup(1, fixed), Err(Error::TooManySeats));
     assert_eq!(

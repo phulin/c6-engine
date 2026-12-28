@@ -16,8 +16,8 @@ use c6_view::PlayerView;
 
 const ROME: PlayerId = PlayerId::new(0);
 const QIN: PlayerId = PlayerId::new(1);
-const MOHENJO: PlayerId = PlayerId::new(2);
-const BOLOGNA: PlayerId = PlayerId::new(3);
+const AYUTTHAYA: PlayerId = PlayerId::new(2);
+const ZANZIBAR: PlayerId = PlayerId::new(3);
 
 fn view(sim: &Simulator, a: PlayerId) -> PlayerView<'_> {
     PlayerView::from_simulator(sim, a).unwrap()
@@ -92,6 +92,32 @@ fn contact(sim: &mut Simulator, a: PlayerId, m: PlayerId, to: u32, quest: Quest)
     }
 }
 
+fn settle_and_approach(sim: &mut Simulator, first_minor: PlayerId) {
+    for (actor, path) in [
+        (ROME, &[695][..]),
+        (QIN, &[494, 539]),
+        (first_minor, &[516]),
+        (ZANZIBAR, &[499]),
+    ] {
+        let v = view(sim, actor);
+        let settler = v
+            .owned_units()
+            .find(|(_, u)| u.kind == sim.stock_ids().settler)
+            .unwrap()
+            .0;
+        let name = v.player().name.clone();
+        issue(sim, Command::Unit(UnitOrder::FoundCity { settler, name }));
+        for &to in path {
+            step(sim, to)
+        }
+        finish(sim);
+    }
+    while sim.state().active_player() != ROME {
+        finish(sim)
+    }
+    step(sim, 651);
+}
+
 fn opening() -> Simulator {
     let mut sim = Simulator::new_stock_with_leaders(
         Default::default(),
@@ -99,54 +125,29 @@ fn opening() -> Simulator {
     )
     .with_runtime_verification(true);
     let i = sim.stock_ids();
-    for (actor, path) in [
-        (ROME, &[695][..]),
-        (QIN, &[494, 539]),
-        (MOHENJO, &[516]),
-        (BOLOGNA, &[499]),
-    ] {
-        let v = view(&sim, actor);
-        let settler = v
-            .owned_units()
-            .find(|(_, u)| u.kind == i.settler)
-            .unwrap()
-            .0;
-        let name = v.player().name.clone();
-        issue(
-            &mut sim,
-            Command::Unit(UnitOrder::FoundCity { settler, name }),
-        );
-        for &to in path {
-            step(&mut sim, to)
-        }
-        finish(&mut sim);
-    }
-    while sim.state().active_player() != ROME {
-        finish(&mut sim)
-    }
-    step(&mut sim, 651);
+    settle_and_approach(&mut sim, AYUTTHAYA);
     contact(
         &mut sim,
         ROME,
-        MOHENJO,
+        AYUTTHAYA,
         606,
-        Quest::Inspiration(i.c_mysticism),
+        Quest::Eureka(i.bronze_working),
     );
     let rng = sim.state().rng().gameplay;
-    assert_eq!((rng.call_count(), rng.seed()), (112, 3684228113));
+    assert_eq!((rng.call_count(), rng.seed()), (927, 3344647880));
     finish(&mut sim);
     step(&mut sim, 540);
-    until(&mut sim, BOLOGNA);
+    until(&mut sim, ZANZIBAR);
     step(&mut sim, 498);
     until(&mut sim, QIN);
-    contact(&mut sim, QIN, BOLOGNA, 541, Quest::SendTradeRoute);
+    contact(&mut sim, QIN, ZANZIBAR, 541, Quest::TrainUnit(i.galley));
     assert_eq!(
-        view(&sim, ROME).city_state(MOHENJO),
-        Some(CityState::MohenjoDaro)
+        view(&sim, ROME).city_state(AYUTTHAYA),
+        Some(CityState::Ayutthaya)
     );
     assert_eq!(
-        view(&sim, QIN).city_state(BOLOGNA),
-        Some(CityState::Bologna)
+        view(&sim, QIN).city_state(ZANZIBAR),
+        Some(CityState::Zanzibar)
     );
     sim
 }
@@ -164,12 +165,15 @@ fn opening_quests_follow_the_actual_first_contacts() {
     let sim = opening();
     let s = sim.state();
     let rng = s.rng().gameplay;
-    assert_eq!((rng.call_count(), rng.seed()), (123, 273032060));
+    assert_eq!((rng.call_count(), rng.seed()), (939, 155373836));
     assert_eq!(
-        s.quest(ROME, MOHENJO),
-        Some(Quest::Inspiration(sim.stock_ids().c_mysticism))
+        s.quest(ROME, AYUTTHAYA),
+        Some(Quest::Eureka(sim.stock_ids().bronze_working))
     );
-    assert_eq!(s.quest(QIN, BOLOGNA), Some(Quest::SendTradeRoute));
+    assert_eq!(
+        s.quest(QIN, ZANZIBAR),
+        Some(Quest::TrainUnit(sim.stock_ids().galley))
+    );
     assert_eq!(s.quests().active().len(), 2);
 }
 
@@ -183,8 +187,8 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     let mut w = s.world_mut(&mut log);
     // This scenario tests expiration on research and fulfillment on
     // patronage. Only these two objectives change after the real meetings.
-    rounds::assign(&mut w, ROME, MOHENJO, Quest::Eureka(i.wheel));
-    rounds::assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
+    rounds::assign(&mut w, ROME, AYUTTHAYA, Quest::Eureka(i.wheel));
+    rounds::assign(&mut w, QIN, ZANZIBAR, Quest::Recruit(Scientist));
     let prereqs = w.state().technology_node(sim.rules().tech(i.wheel)).prereqs;
     let mut p = w.player_mut(ROME).unwrap();
     p.set_techs(prereqs);
@@ -204,41 +208,117 @@ fn first_contacts_quests_influence_and_city_bonuses() {
         &mut sim,
         Command::GreatPerson(Order::Patronize(person, Currency::Gold)),
     );
-    assert_eq!(view(&sim, QIN).city_state_quest(BOLOGNA), None);
-    assert_eq!(view(&sim, QIN).effective_envoys(BOLOGNA), Some(2));
+    assert_eq!(view(&sim, QIN).city_state_quest(ZANZIBAR), None);
+    assert_eq!(view(&sim, QIN).effective_envoys(ZANZIBAR), Some(2));
     assert_eq!(view(&sim, QIN).player().envoys_available, 0);
     until(&mut sim, ROME);
     assert!(view(&sim, ROME).player().has_tech(i.wheel));
-    assert_eq!(view(&sim, ROME).city_state_quest(MOHENJO), None);
-    assert_eq!(view(&sim, ROME).effective_envoys(MOHENJO), Some(1));
-    let housing = |sim: &Simulator| {
-        economy::city_housing(sim.rules(), sim.state(), view(sim, ROME).player().capital)
-    };
-    let before = housing(&sim);
-    send(&mut sim, MOHENJO);
-    assert_eq!(housing(&sim), before);
-    send(&mut sim, MOHENJO);
-    assert_eq!(housing(&sim), before + 2);
+    assert_eq!(view(&sim, ROME).city_state_quest(AYUTTHAYA), None);
+    assert_eq!(view(&sim, ROME).effective_envoys(AYUTTHAYA), Some(1));
+    send(&mut sim, AYUTTHAYA);
+    assert_eq!(sim.state().suzerain(AYUTTHAYA), None);
+    send(&mut sim, AYUTTHAYA);
+    assert_eq!(sim.state().suzerain(AYUTTHAYA), Some(ROME));
     until(&mut sim, QIN);
     let p = view(&sim, QIN).player();
     assert_eq!((p.influence_points, p.envoys_available), (50, 1));
     assert_eq!(p.gp_earned[Scientist as usize], 100);
-    send(&mut sim, BOLOGNA);
-    assert_eq!(sim.state().suzerain(BOLOGNA), Some(QIN));
+    let spices = |sim: &Simulator| {
+        let v = view(sim, QIN);
+        ["cinnamon", "cloves"].map(|key| {
+            let resource = v.rules().resources.iter().find(|r| r.key == key).unwrap();
+            v.luxury_supply(resource.kind).unwrap().imported
+        })
+    };
+    assert_eq!(spices(&sim), [0, 0]);
+    send(&mut sim, ZANZIBAR);
+    assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
+    assert_eq!(spices(&sim), [1, 1]);
     until(&mut sim, QIN);
-    assert_eq!(view(&sim, QIN).player().gp_earned[Scientist as usize], 200);
+    assert_eq!(view(&sim, QIN).player().gp_earned[Scientist as usize], 100);
     assert_eq!(
-        sim.state().quests().previous(QIN, BOLOGNA),
+        sim.state().quests().previous(QIN, ZANZIBAR),
         Some(Quest::Recruit(Scientist))
     );
-    assert_eq!(sim.state().quests().previous(ROME, MOHENJO), None);
+    assert_eq!(sim.state().quests().previous(ROME, AYUTTHAYA), None);
+}
+
+#[test]
+fn bologna_doubles_the_library_scientist_point_at_three_envoys() {
+    let bologna = PlayerId::new(3);
+    let mut sim = Simulator::new_stock_with_roster(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::CityStateSelection {
+            seats: &[Some(CityState::Ayutthaya), Some(CityState::Bologna)],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    until(&mut sim, QIN);
+    let settler = view(&sim, QIN)
+        .owned_units()
+        .find(|(_, u)| u.kind == sim.stock_ids().settler)
+        .unwrap()
+        .0;
+    issue(
+        &mut sim,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    );
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_city_building(view(&sim, QIN).player().capital, sim.stock_ids().library);
+    w.set_met(QIN, bologna);
+    w.add_envoys(QIN, bologna, 2);
+    w.player_mut(QIN).unwrap().set_envoys_available(1);
+    let mut sim = restore(&s);
+    until(&mut sim, QIN);
+    assert_eq!(view(&sim, QIN).player().gp_earned[Scientist as usize], 100);
+    send(&mut sim, bologna);
+    until(&mut sim, QIN);
+    assert_eq!(view(&sim, QIN).player().gp_earned[Scientist as usize], 200);
+}
+
+#[test]
+fn mohenjo_daro_grants_coastal_rome_fresh_water_housing_at_three_envoys() {
+    let mohenjo = PlayerId::new(2);
+    let mut sim = Simulator::new_stock_with_roster(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+        c6_sim::CityStateSelection {
+            seats: &[Some(CityState::MohenjoDaro), Some(CityState::Zanzibar)],
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .with_runtime_verification(true);
+    settle_and_approach(&mut sim, mohenjo);
+    step(&mut sim, 606);
+    assert_eq!(view(&sim, ROME).effective_envoys(mohenjo), Some(1));
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ROME).unwrap().set_envoys_available(2);
+    let mut sim = restore(&s);
+    let housing = |sim: &Simulator| {
+        economy::city_housing(sim.rules(), sim.state(), view(sim, ROME).player().capital)
+    };
+    let before = housing(&sim);
+    send(&mut sim, mohenjo);
+    assert_eq!(housing(&sim), before);
+    send(&mut sim, mohenjo);
+    assert_eq!(housing(&sim), before + 2);
 }
 
 #[test]
 fn recalled_information_and_war() {
     let sim = opening();
     let (plot, city) = view(&sim, QIN)
-        .remembered_city_state_centers(BOLOGNA)
+        .remembered_city_state_centers(ZANZIBAR)
         .next()
         .unwrap();
     let mut log = DeltaLog::new();
@@ -247,19 +327,19 @@ fn recalled_information_and_war() {
     let changed = restore(&s);
     assert_eq!(
         view(&changed, QIN)
-            .remembered_city_state_centers(BOLOGNA)
+            .remembered_city_state_centers(ZANZIBAR)
             .next(),
         Some((plot, city))
     );
     let mut sim = restore(sim.state());
     issue(
         &mut sim,
-        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: BOLOGNA }),
+        Command::Diplomacy(DiplomacyOrder::DeclareWar { target: ZANZIBAR }),
     );
     let v = view(&sim, QIN);
-    assert_eq!(v.city_state_quest(BOLOGNA), None);
-    assert_eq!(v.effective_envoys(BOLOGNA), Some(0));
-    assert!(v.is_at_war(BOLOGNA));
+    assert_eq!(v.city_state_quest(ZANZIBAR), None);
+    assert_eq!(v.effective_envoys(ZANZIBAR), Some(0));
+    assert!(v.is_at_war(ZANZIBAR));
     assert!(!v.can_assign_governor(Amani, city));
 }
 
@@ -269,7 +349,7 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    // Stage Rome on the hill where Qin met Bologna. Recompute actual
+    // Stage Rome on the hill where Qin met Zanzibar. Recompute actual
     // contact, without touching diplomacy or filling the quest log.
     let warrior = |id| {
         view(&sim, id)
@@ -285,10 +365,10 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     let mut runtime = c6_sim::SimRuntime::rebuild(w.state());
     c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut runtime);
     let mut sim = restore(&s);
-    assert_eq!(view(&sim, ROME).effective_envoys(BOLOGNA), Some(0));
-    assert!(view(&sim, ROME).city_state_quest(BOLOGNA).is_some());
+    assert_eq!(view(&sim, ROME).effective_envoys(ZANZIBAR), Some(0));
+    assert!(view(&sim, ROME).city_state_quest(ZANZIBAR).is_some());
     let v = view(&sim, QIN);
-    let (plot, city) = v.remembered_city_state_centers(BOLOGNA).next().unwrap();
+    let (plot, city) = v.remembered_city_state_centers(ZANZIBAR).next().unwrap();
     assert!(!v.is_visible(plot));
     assert!(v.can_assign_governor(Amani, city));
     issue(
@@ -300,18 +380,18 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
     );
     for _ in 0..5 {
         let v = view(&sim, QIN);
-        assert_eq!(v.effective_envoys(BOLOGNA), Some(1));
-        assert_eq!(v.levy_cost(BOLOGNA), None);
+        assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
+        assert_eq!(v.levy_cost(ZANZIBAR), None);
         until(&mut sim, QIN);
     }
     let v = view(&sim, QIN);
-    assert_eq!(v.effective_envoys(BOLOGNA), Some(3));
+    assert_eq!(v.effective_envoys(ZANZIBAR), Some(3));
     assert!(v.is_visible(plot));
-    let cost = v.levy_cost(BOLOGNA).unwrap();
+    let cost = v.levy_cost(ZANZIBAR).unwrap();
     assert_eq!(cost, 8_000);
     let mut s = sim.snapshot();
     let levy = Command::Diplomacy(DiplomacyOrder::Levy {
-        city_state: BOLOGNA,
+        city_state: ZANZIBAR,
     });
     s.world_mut(&mut log)
         .player_mut(QIN)
@@ -335,39 +415,39 @@ fn fogged_post_levy_expiry_and_rival_takeover() {
             assert!(sim.state().units().get(u).is_none())
         }
         assert_eq!(
-            view(sim, BOLOGNA)
+            view(sim, ZANZIBAR)
                 .owned_units()
                 .filter(|(_, u)| u.kind == sim.stock_ids().warrior)
                 .count(),
             2
         );
     };
-    // The last tick belongs to the provider, after Mohenjo's turn.
+    // The last tick belongs to the provider, after Ayutthaya's turn.
     let mut end = sim.snapshot();
     end.world_mut(&mut log).set_turn(army.expires);
     let mut expiration = restore(&end);
-    until(&mut expiration, MOHENJO);
+    until(&mut expiration, AYUTTHAYA);
     assert_eq!(expiration.state().diplomacy().levies().len(), 1);
     let mut replay = restore(expiration.state());
     finish(&mut expiration);
     finish(&mut replay);
     assert_eq!(expiration.state(), replay.state());
     returned(&expiration);
-    assert_eq!(expiration.state().suzerain(BOLOGNA), Some(QIN));
+    assert_eq!(expiration.state().suzerain(ZANZIBAR), Some(QIN));
     // A tie returns both warriors immediately, before a new suzerain.
     until(&mut sim, ROME);
     for _ in 0..2 {
-        send(&mut sim, BOLOGNA);
+        send(&mut sim, ZANZIBAR);
     }
-    assert_eq!(sim.state().suzerain(BOLOGNA), Some(QIN));
-    send(&mut sim, BOLOGNA);
+    assert_eq!(sim.state().suzerain(ZANZIBAR), Some(QIN));
+    send(&mut sim, ZANZIBAR);
     returned(&sim);
-    assert_eq!(sim.state().suzerain(BOLOGNA), None);
+    assert_eq!(sim.state().suzerain(ZANZIBAR), None);
     assert!(!view(&sim, QIN).is_visible(plot));
-    send(&mut sim, BOLOGNA);
-    assert_eq!(sim.state().suzerain(BOLOGNA), Some(ROME));
+    send(&mut sim, ZANZIBAR);
+    assert_eq!(sim.state().suzerain(ZANZIBAR), Some(ROME));
     assert!(view(&sim, ROME).is_visible(plot));
-    assert_eq!(view(&sim, ROME).levy_cost(BOLOGNA), Some(cost));
+    assert_eq!(view(&sim, ROME).levy_cost(ZANZIBAR), Some(cost));
 }
 
 #[test]
@@ -379,9 +459,9 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    // Put the same patrols one step before contact while Bologna still
+    // Put the same patrols one step before contact while Zanzibar still
     // has its starting Settler. The visibility survey is a one-time event.
-    for (a, to) in [(BOLOGNA, 498), (QIN, 540)] {
+    for (a, to) in [(ZANZIBAR, 498), (QIN, 540)] {
         let unit = view(&sim, a)
             .owned_units()
             .find(|(_, u)| u.kind == sim.stock_ids().warrior)
@@ -393,14 +473,14 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     c6_sim::visibility::refresh_all(sim.rules(), &mut w, &mut runtime);
     let mut sim = restore(&s);
     until(&mut sim, QIN);
-    assert!(!view(&sim, QIN).has_met(BOLOGNA));
+    assert!(!view(&sim, QIN).has_met(ZANZIBAR));
     step(&mut sim, 541);
     let v = view(&sim, QIN);
-    assert_eq!(v.effective_envoys(BOLOGNA), Some(1));
-    let quest = v.city_state_quest(BOLOGNA).unwrap();
-    assert_eq!(v.remembered_city_state_centers(BOLOGNA).next(), None);
-    until(&mut sim, BOLOGNA);
-    let (settler, unit) = view(&sim, BOLOGNA)
+    assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
+    let quest = v.city_state_quest(ZANZIBAR).unwrap();
+    assert_eq!(v.remembered_city_state_centers(ZANZIBAR).next(), None);
+    until(&mut sim, ZANZIBAR);
+    let (settler, unit) = view(&sim, ZANZIBAR)
         .owned_units()
         .find(|(_, u)| u.kind == sim.stock_ids().settler)
         .unwrap();
@@ -414,9 +494,9 @@ fn meeting_before_settlement_awards_the_envoy_without_surveying_a_future_city() 
     );
     let v = view(&sim, QIN);
     assert!(!v.is_discovered(plot));
-    assert_eq!(v.remembered_city_state_centers(BOLOGNA).next(), None);
-    assert_eq!(v.city_state_quest(BOLOGNA), Some(quest));
-    assert_eq!(v.effective_envoys(BOLOGNA), Some(1));
+    assert_eq!(v.remembered_city_state_centers(ZANZIBAR).next(), None);
+    assert_eq!(v.city_state_quest(ZANZIBAR), Some(quest));
+    assert_eq!(v.effective_envoys(ZANZIBAR), Some(1));
 }
 
 #[path = "duel_minors/rounds.rs"]
