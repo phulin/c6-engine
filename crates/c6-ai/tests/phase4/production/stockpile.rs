@@ -102,21 +102,22 @@ fn pending_training_neither_holds_iron_nor_steals_it_on_promotion() {
 }
 
 #[test]
-fn first_credit_pays_once_even_when_suspended_saved_and_resumed() {
+fn zero_credit_charges_again_until_invested_then_resumption_is_free() {
     let (r, ids) = stock_rules();
     let item = Train(ids.swordsman);
-    for amount in [20, 40] {
+    for amount in [20, 40, 60] {
         let (mut sim, (city, _, _)) = iron(amount);
         set(&mut sim, city, item);
         assert_eq!(credit(&mut sim, city, 0), None);
-        assert_eq!(balance(&sim, ids.iron), (amount, amount - 20));
-        assert_eq!(credit(&mut sim, city, 1), None);
         assert_eq!(balance(&sim, ids.iron), (amount - 20, amount - 20));
+        assert_eq!(credit(&mut sim, city, 1), None);
+        let remaining = (amount - 40).max(0);
+        assert_eq!(balance(&sim, ids.iron), (remaining, remaining));
         set(&mut sim, city, Building(ids.monument));
         credit(&mut sim, city, 100);
         set(&mut sim, city, item);
         assert_eq!(work(&sim, city), (1, 0));
-        if amount == 20 {
+        if remaining == 0 {
             assert!(
                 sim.execute(A, Command::City(CityOrder::PurchaseGold { city, item }))
                     .is_err()
@@ -126,7 +127,7 @@ fn first_credit_pays_once_even_when_suspended_saved_and_resumed() {
             credit(&mut sim, city, 100 * r.unit(ids.swordsman).cost - 1),
             Some(item)
         );
-        assert_eq!(balance(&sim, ids.iron), (amount - 20, amount - 20));
+        assert_eq!(balance(&sim, ids.iron), (remaining, remaining));
     }
 }
 

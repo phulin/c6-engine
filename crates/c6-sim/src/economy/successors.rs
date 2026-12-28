@@ -50,7 +50,7 @@ pub(super) fn superseded(
 /// UpdateUnitProgress instead attempts to replace an already active node.
 pub(super) enum Progress {
     Normal,
-    Replaced(i32),
+    Replaced { old_price: i32, admitted: bool },
     NoCredit,
 }
 
@@ -107,13 +107,11 @@ pub(super) fn update_front(
         .chain(&city.suspended)
         .any(|o| o.item.shares_progress(item) && o.has_progress());
     stockpile::remove_front(r, w, id);
-    if !invested && !stockpile::reserve_front(r, w, id, item) {
-        w.edit_city(id, |c| {
-            c.queue.remove(0);
-        });
-        super::queue::activate_front(r, w, id);
-        return Progress::NoCredit;
-    }
+    // UpdateUnitProgress ignores the result of prepending the successor.
+    // Even when its rank fails the reservation, its type receives the
+    // carryover and pays for positive progress. Keep the node through
+    // accounting so invest can suspend it before checking completion.
+    let admitted = invested || stockpile::reserve_front(r, w, id, item);
     w.edit_city(id, |c| {
         c.suspended.retain(|o| !o.item.shares_progress(item));
         for other in c
@@ -128,5 +126,8 @@ pub(super) fn update_front(
         c.queue[0].item = item;
         c.queue[0].cost = cost;
     });
-    Progress::Replaced(order.cost)
+    Progress::Replaced {
+        old_price: order.cost,
+        admitted,
+    }
 }

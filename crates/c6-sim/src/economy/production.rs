@@ -360,9 +360,12 @@ pub(super) fn invest(
     gain: Credit<'_>,
 ) -> Option<ProductionItem> {
     use super::successors::{Progress, update_front};
-    let replacement = match update_front(rules, w, id) {
-        Progress::Normal => None,
-        Progress::Replaced(old_price) => Some(old_price),
+    let (replacement, admitted) = match update_front(rules, w, id) {
+        Progress::Normal => (None, true),
+        Progress::Replaced {
+            old_price,
+            admitted,
+        } => (Some(old_price), admitted),
         Progress::NoCredit => {
             w.edit_city(id, |c| {
                 c.production_overflow = 0;
@@ -433,15 +436,7 @@ pub(super) fn invest(
     // current credit still enters that district's progress account.
     let district_plot = zoning_plot(state, item);
     if district_plot.is_some_and(|plot| super::wonder_sites::occupied(rules, state, owner, plot)) {
-        let mut paused = *order;
-        (paused.progress, paused.fraction) = split(progress + credit);
-        super::queue::suspend(w, id, paused);
-        w.edit_city(id, |c| {
-            c.queue.remove(0);
-            c.production_overflow = 0;
-            c.overflow_fraction = 0;
-        });
-        super::queue::activate_front(rules, w, id);
+        pause_after_credit(rules, w, id, *order, progress + credit);
         return None;
     }
     let completed = if repair {
@@ -494,6 +489,11 @@ pub(super) fn invest(
             gossip::notify(w, Gossip::Project(kind), owner, None);
         }
     }
+    if !admitted {
+        let paused = w.state().cities().get(id)?.queue[0];
+        pause_after_credit(rules, w, id, paused, progress + credit);
+        return None;
+    }
     if completed && matches!(item, ProductionItem::Project(_)) {
         // CheckIfProjectFinished clears the project account before
         // JustPopFront, so the major's removal release applies again.
@@ -539,6 +539,23 @@ pub(super) fn invest(
     } else {
         None
     }
+}
+
+fn pause_after_credit(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: CityId,
+    mut paused: c6_state::ProductionOrder,
+    total: i64,
+) {
+    (paused.progress, paused.fraction) = split(total);
+    super::queue::suspend(w, id, paused);
+    w.edit_city(id, |c| {
+        c.queue.remove(0);
+        c.production_overflow = 0;
+        c.overflow_fraction = 0;
+    });
+    super::queue::activate_front(rules, w, id);
 }
 
 fn project_conversion(
