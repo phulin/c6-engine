@@ -336,6 +336,8 @@ pub struct Player {
     pub highest_melee_strength: i16,
     pub highest_ranged_strength: i16,
     pub highest_bombard_strength: i16,
+    /// Cumulative whole Gold paid to levy city-state forces, after discounts.
+    pub gold_spent_levying: i32,
     pub envoys_available: u16,
     /// Influence review persists until a new token or a new eligible contact.
     pub envoys_considered: bool,
@@ -576,6 +578,7 @@ impl Player {
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,
             highest_bombard_strength: 0,
+            gold_spent_levying: 0,
             envoys_available: 0,
             envoys_considered: true,
             influence_points: 0,
@@ -963,26 +966,9 @@ pub struct District {
 mod unit;
 pub use unit::Unit;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Itinerary {
-    pub origin: CityId,
-    pub destination: CityId,
-    pub path: Vec<PlotId>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TradeRoute {
-    /// Outbound itinerary including both cities. The return leg walks it backwards.
-    #[serde(default)]
-    pub path: Vec<PlotId>,
-    #[serde(default)]
-    pub started_turn: u32,
-    pub owner: PlayerId,
-    pub origin: CityId,
-    pub destination: CityId,
-    pub turns_remaining: u16,
-    pub trader_unit: UnitId,
-}
+mod trade;
+pub(crate) use trade::Itinerary;
+pub use trade::TradeRoute;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Religion {

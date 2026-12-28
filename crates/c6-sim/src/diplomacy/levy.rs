@@ -149,6 +149,13 @@ pub(crate) fn apply(
         units,
         expires,
     });
+    // Influence::LevyMilitary records the paid price after the transfer,
+    // before dispatching the levy signal. Survivors and returns never reprice it.
+    {
+        let mut p = world.player_mut(commander).unwrap();
+        let total = p.gold_spent_levying.wrapping_add((cost / 100) as i32);
+        p.set_gold_spent_levying(total);
+    }
     super::influence::levied(rules, world, commander, city_state);
 }
 

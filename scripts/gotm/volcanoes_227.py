@@ -8,6 +8,7 @@ import sys
 
 from fertility import read
 from moments import timeline
+from ratings_222 import ratings
 from wonder_losses_222 import foreign_wonders
 
 
@@ -54,6 +55,27 @@ def placement(core, save, pair, moments, reader):
             save.require((size, first) == (144, save.type_id("UNIT_SETTLER")), "unit counters")
             save.require(favor == pair["turns"][-1]["stats"]["Favor"], "last Favor")
             pair["expedition_q8"] = [distance, speed]
+            stats = pair["turns"][-1]["stats"]
+            peaks = ratings(core, stats, save)
+            prefix = struct.pack("<11I", 27, peaks["melee"], peaks["ranged"],
+                                 peaks["bombard"], peaks["total"], peaks["gold"],
+                                 peaks["air"], peaks["land"], peaks["naval"],
+                                 stats["BarbariansKilled"], stats["BarbarianCampsCleared"])
+            # v27 stores eight counters between camps cleared and levy spending.
+            # Between spending and the unit vector are variable length records.
+            begin, = re.finditer(re.escape(prefix), core)
+            levy, = struct.unpack_from("<i", core, begin.end() + 8 * 4)
+            save.require(begin.start() < units and levy >= 0, "levy account")
+            pair["gold_spent_levying"] = levy
+            pair["training_peaks"] = [peaks[k] for k in ("melee", "ranged", "bombard")]
+            built = dict(struct.iter_unpack("<II", core[units+4:match.start()]))
+            save.require(len(built) == size, "duplicate unit counter")
+            pair["unit_counts"] = {
+                k: built[save.type_id("UNIT_" + k)] for k in (
+                    "QUADRIREME", "IRONCLAD", "TREBUCHET", "MODERN_ARMOR",
+                    "FIELD_CANNON", "GREAT_ADMIRAL",
+                )
+            }
             counts = dict(struct.iter_unpack("<II", core[match.start()+4:start]))
             save.require(len(counts) == 38, "duplicate project counter")
             pair["project_counts"] = {
@@ -117,6 +139,12 @@ def main(reader, finish, data):
             paths.append(struct.unpack_from("<6i", core, i+117))
     save.require(paths == [(3338, 3339, 3340, 3425, 3426, 3427)], "route 19 path")
     moments = timeline(core, save, data)
+    ship, = [m for m in moments if m["kind"] == "MOMENT_UNIT_CREATED_FIRST_DOMAIN_SEA_IN_WORLD"]
+    industry, = [m for m in moments
+                 if m["kind"] == "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD"
+                 and m["extra"][0][1] == -1526488880]
+    pair["ship_first"] = ship
+    pair["industry_first"] = industry
     pair["wonder_firsts"] = [
         [m["seat"], m["extra"][0][1]] for m in moments
         if m["kind"] == "MOMENT_FIND_NATURAL_WONDER_FIRST_IN_WORLD" and m["turn"] < 192

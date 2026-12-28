@@ -294,3 +294,88 @@ fn gotm_227_wonder_loss_and_admiral_ties() {
         w.remove_unit(id);
     }
 }
+
+// Player Stats stores construction counts separately from all initialized
+// units. Supply the production sites, ranks, upgrades and retirement order.
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_ironclad_before_yi_and_training_peaks() {
+    use c6_rules::MilitaryFormation::Single;
+    use economy::construction::grant_formation;
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let record = &pair["cities"][0];
+    let city = found(&mut w, record);
+    districts::complete(&mut w, city, record, i.harbor, 3513);
+    let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
+    let count = |s: &GameState, key: &str| s.players().get(A).unwrap().unit_built_count(kind(key));
+    let built = &pair["unit_counts"];
+    let totals = &pair["totals"]["UnitsTrainedByType"];
+    let m = pair["gaul_moments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| {
+            m["turn"] == 159
+                && m["kind"] == "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC_IN_WORLD"
+        })
+        .unwrap();
+    assert_eq!(m["extra"][0][1], r.unit(kind("ironclad")).collection_index);
+    w.set_turn(159);
+    let first = grant_formation(r, &mut w, city, kind("ironclad"), Single).unwrap();
+    w.move_unit(first, PlotId::new(3514));
+    assert_eq!(count(w.state(), "ironclad"), 1);
+    gp::initialize(r, &mut w);
+    assert_eq!(pair["awards"][4][1], 0);
+    assert_eq!(pair["awards"][4][2], "yi_sun_sin");
+    let yi = recruit(&mut w, &pair, 4);
+    assert_eq!(w.state().turn(), 160);
+    assert_eq!(w.state().units().get(yi).unwrap().plot, PlotId::new(3513));
+    w.edit_unit(yi, |u| u.movement = MovementPoints::ONE);
+    let rt = SimRuntime::rebuild(w.state());
+    let action = gp::actions::prepare(i, r, w.state(), &rt, A, yi).unwrap();
+    action.apply(r, i, &mut w, &rt, A, &mut Vec::new());
+    assert_eq!(built["IRONCLAD"], count(w.state(), "ironclad"));
+    assert_eq!(totals["UNIT_IRONCLAD"], built["IRONCLAD"]);
+    assert_eq!(built["GREAT_ADMIRAL"], count(w.state(), "great_admiral"));
+    assert_eq!(totals["UNIT_GREAT_ADMIRAL"], 4);
+
+    // One possible path to both Field Cannons. Upgrades contribute to the
+    // ranged peak but neither one increments the construction counter.
+    let ballistics = r.techs.iter().find(|d| d.key == "ballistics").unwrap().kind;
+    w.player_mut(A).unwrap().insert_tech(ballistics);
+    w.player_mut(A).unwrap().set_gold(500_000);
+    assert_eq!(totals["UNIT_FIELD_CANNON"], 2);
+    for _ in 0..2 {
+        let unit = grant_formation(r, &mut w, city, kind("crossbowman"), Single).unwrap();
+        let plan = economy::actions::upgrade_terms(r, w.state(), A, unit).unwrap();
+        let id = economy::actions::apply_upgrade(r, &mut w, A, plan);
+        assert_eq!(
+            w.state().units().get(id).unwrap().kind,
+            kind("field_cannon")
+        );
+        w.remove_unit(id);
+    }
+    assert_eq!(built["FIELD_CANNON"], count(w.state(), "field_cannon"));
+    for key in ["trebuchet", "modern_armor"] {
+        let copies = num(&built[key.to_uppercase()]);
+        assert_eq!(totals[format!("UNIT_{}", key.to_uppercase())], copies);
+        for _ in 0..copies {
+            let unit = grant_formation(r, &mut w, city, kind(key), Single).unwrap();
+            w.remove_unit(unit);
+        }
+        assert_eq!(u32::from(count(w.state(), key)), copies);
+    }
+    let p = w.state().players().get(A).unwrap();
+    assert_eq!(
+        pair["training_peaks"],
+        serde_json::json!([
+            p.highest_melee_strength,
+            p.highest_ranged_strength,
+            p.highest_bombard_strength
+        ])
+    );
+}

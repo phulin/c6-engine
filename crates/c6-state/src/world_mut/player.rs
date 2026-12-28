@@ -754,6 +754,7 @@ player_fields! {
         set_military_strength: military_strength: i32,
         set_air_military_strength: air_military_strength: i32,
         set_naval_military_strength: naval_military_strength: i32,
+        set_gold_spent_levying: gold_spent_levying: i32,
         set_highest_bombard_strength: highest_bombard_strength: i16,
         set_land_military_strength: land_military_strength: i32,
         set_military_strength_without_gold: military_strength_without_gold: i32,

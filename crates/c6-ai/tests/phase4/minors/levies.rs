@@ -60,6 +60,8 @@ fn levy_price_uses_unit_types_including_support_original_owner_and_multiplicativ
     sim.execute(A, borrow()).unwrap();
     let s = sim.state();
     assert_eq!(s.players().get(A).unwrap().gold, 1);
+    assert_eq!(s.players().get(A).unwrap().gold_spent_levying, 26);
+    assert_eq!(s.players().get(C).unwrap().gold_spent_levying, 0);
     assert_eq!(s.players().get(C).unwrap().units, vec![import]);
     let army = &s.diplomacy().levies()[0].units;
     assert_eq!(army.len(), 2);
@@ -375,12 +377,18 @@ fn voluntary_return_tracks_an_upgraded_veteran_and_discards_held_orders_and_esco
     assert_eq!(u.standing_order, StandingOrder::None);
     assert!(u.movement.is_zero() && u.acted_this_turn && u.escort.is_none());
     assert_eq!(s.captured_from(returned), None);
+    let first_price = r.unit(i.warrior).cost;
+    assert_eq!(s.players().get(A).unwrap().gold_spent_levying, first_price);
     assert_eq!(
         PlayerView::from_simulator(&sim, A).unwrap().levy_cost(C),
         Some(i64::from(r.unit(i.swordsman).cost + r.unit(i.archer).cost) * 100)
     );
     sim.execute(A, borrow()).unwrap();
     assert_eq!(sim.state().diplomacy().levies()[0].units.len(), 2);
+    assert_eq!(
+        sim.state().players().get(A).unwrap().gold_spent_levying,
+        first_price + r.unit(i.swordsman).cost + r.unit(i.archer).cost
+    );
 }
 
 #[test]
