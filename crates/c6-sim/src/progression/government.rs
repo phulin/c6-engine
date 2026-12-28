@@ -34,6 +34,40 @@ pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::Po
             .is_none_or(|class| super::great_people::can_earn_class(r, s, p.id, class))
 }
 
+/// Player::Units accumulates the positive and negative percentages separately.
+/// The active modifier is evaluated from the current loadout. Keep only the
+/// part of a completed pair that does not cancel in Q8 (30% gives +76, −77).
+pub(crate) fn retract_unit_production(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    card: PolicyKind,
+) {
+    use c6_rules::{Channel, ModifierOp};
+    for row in &r.policy(card).modifiers {
+        let ModifierOp::AddPercent(percent) = row.op else {
+            continue;
+        };
+        if row.channel != Channel::UnitProductionPercent {
+            continue;
+        }
+        let ticks = percent * 256;
+        let delta = ticks.div_euclid(100) + (-ticks).div_euclid(100);
+        if delta == 0 {
+            continue;
+        }
+        let mut ctx = crate::modifiers::EvalContext::for_player(actor);
+        for unit in &r.units {
+            ctx.target_unit_kind = Some(unit.kind);
+            if crate::modifiers::predicate_matches(r, w.state(), &ctx, &row.predicate) {
+                w.player_mut(actor)
+                    .unwrap()
+                    .record_unit_production_rounding(unit.kind, delta);
+            }
+        }
+    }
+}
+
 /// DoCulture and GrantRandomCivics expire cards after completing their
 /// respective batches. Losing a card makes refilling free via the open
 /// position alone. It neither grants a government switch nor resets its price history.
@@ -55,6 +89,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
                 .requires_available_person
                 .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class))
         {
+            retract_unit_production(r, w, actor, def.kind);
             w.player_mut(actor).unwrap().remove_policy(i);
             dropped = true;
         }
@@ -191,6 +226,9 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     let turns = anarchy_turns(p, gov);
     let previous = assignments(r, s, p);
     let former = p.government;
+    for &(_, card) in &previous {
+        retract_unit_production(r, w, actor, card);
+    }
     let mut player = w.player_mut(actor).unwrap();
     if former.is_some() {
         player.remember_government(r.government(former).tier, former);
@@ -320,6 +358,11 @@ impl Layout {
             }
         }
         {
+            for old in placements(r, s, p) {
+                if !lost_slot || !cards.contains(&old) {
+                    retract_unit_production(r, w, actor, old.policy);
+                }
+            }
             let mut p = w.player_mut(actor).unwrap();
             p.set_additional_policy_slots(grants);
             if !lost_slot {

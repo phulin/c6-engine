@@ -468,3 +468,30 @@ fn exhausted_great_person_class_releases_exactly_its_own_slot_during_culture() {
         [later]
     );
 }
+
+#[test]
+fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse() {
+    let (r, i) = stock_rules();
+    let card = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
+    let (mut sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        ready(w, A, 2);
+        ready(w, B, 19);
+        let mut p = w.player_mut(A).unwrap();
+        p.insert_civic(i.c_code_of_laws);
+        p.insert_civic(card.prereq_civic.unwrap());
+        p.set_government(i.autocracy);
+        p.set_gold(1_000_000);
+    });
+    for (cards, ticks) in [
+        (vec![i.discipline, card.kind], 0),
+        (vec![card.kind], 0),
+        (vec![i.discipline, i.urban_planning], -1),
+        (vec![i.discipline, card.kind], -1),
+        (vec![i.discipline, i.god_king], -2),
+    ] {
+        sim.execute(A, policies(&cards)).unwrap();
+        let p = sim.state().players().get(A).unwrap();
+        assert_eq!(p.unit_production_rounding_q8(i.builder), ticks);
+        assert_eq!(p.unit_production_rounding_q8(i.settler), 0);
+    }
+}

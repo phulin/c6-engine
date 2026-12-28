@@ -292,6 +292,14 @@ impl Simulator {
                     world.state(),
                     world.state().players().get(actor).unwrap(),
                 );
+                for removed in old.iter().filter(|entry| !policies.contains(entry)) {
+                    government::retract_unit_production(
+                        &self.rules,
+                        &mut world,
+                        actor,
+                        removed.policy,
+                    );
+                }
                 for assignment in &policies {
                     let kind = assignment.policy;
                     if old.contains(assignment) {

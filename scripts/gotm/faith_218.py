@@ -135,6 +135,44 @@ def build_queue(save, core, city, end):
             print(plot, "Harbor progress", districts[kind] / 256, "Monument credit", 45)
 
 
+def builder_production(save, core, pair):
+    check = save.require
+    # Culture has consecutive 140-row policy tables for prior and active cards.
+    for offset, expected in ((3148179, 1), (3148883, 0)):
+        reader = save.Reader(core, offset)
+        check(reader.count() == 140, "policy flags")
+        flags = dict(reader.read("IB") for _ in range(140))
+        for card in ("ILKUM", "SERFDOM", "PUBLIC_WORKS"):
+            check(flags[save.type_id("POLICY_" + card)] == expected, card)
+    # Stats and Player::Units v22 use the same 144 unit hashes.
+    check(save.Reader(core, 3167802).read("i")[0] == 22, "Units v22")
+    tables = []
+    for offset in (3161884, 3598472, 3599628, 3602855):
+        reader = save.Reader(core, offset)
+        check(reader.count() == 144, "unit table")
+        tables.append(dict(reader.read("Ii") for _ in range(144)))
+    built, costs, production, extra = tables
+    check(len(built) == 144 and all(t.keys() == built.keys() for t in tables), "unit keys")
+    builder = save.type_id("UNIT_BUILDER")
+    check(built[builder] == 37 and costs[builder] == 50 + 4 * built[builder], "Builder cost")
+    check(pair["totals"]["UnitsTrainedByType"]["UNIT_BUILDER"] == 55, "summary Builders")
+    check({k: v for k, v in production.items() if v != 256} == {builder: 254},
+          "unit production Q8")
+    check(extra[builder] == 2, "player extra charge counter")
+    # Seat 2 retains a Builder at its capital. The previous charge count
+    # and the time of capture for Indonesia's slot 70 are unavailable.
+    start = 7319633
+    check(struct.unpack_from("<4I", core, start - 8)[:2] == (12, 28)
+          and struct.unpack_from("<I", core, start + 4)[0] == builder
+          and struct.unpack_from("<ii", core, start + 36) == (2, 2)
+          and struct.unpack_from("<i", core, start + 85)[0] == 1, "Vietnamese Builder")
+    x, y = struct.unpack_from("<ii", core, start + 24)
+    check(x + y * 84 == 2543 and struct.unpack_from("<Ii", core, 7359352) == (builder, 0),
+          "Vietnamese Builder at capital and player charge counter")
+    print("Builder count, price, multiplier Q8, extra charge counter",
+          built[builder], costs[builder], production[builder], extra[builder])
+
+
 def submitted_upkeep(save, core, pair, buildings):
     """Inventory after activation. Values group the present XP2 types by base cost."""
     check = save.require
@@ -151,7 +189,7 @@ def submitted_upkeep(save, core, pair, buildings):
     # Units v28, including non-military formations (-1) at standard cost.
     # Check the slot and generated ID against the owner's container count.
     count, = struct.unpack_from("<I", core, 3167818)
-    slots, posts = set(), []
+    slots, posts, builders = set(), [], {}
     units = 0
     for match in re.compile(struct.pack("<I", 28)).finditer(core, 3167822, 3598000):
         start = match.end()
@@ -163,14 +201,25 @@ def submitted_upkeep(save, core, pair, buildings):
               "unit slot, formation or levy")
         slots.add(slot)
         units += (unit_cost[kind] * (3 if formation == 1 else 2) + 1) // 2
-        if slot == 18:
+        if kind == save.type_id("UNIT_BUILDER"):
             x, y = struct.unpack_from("<ii", core, start + 24)
-            check(kind == save.type_id("UNIT_BUILDER") and x + y * 84 == 3600,
-                  "Builder on Plains Hills")
+            owner, original = struct.unpack_from("<ii", core, start + 36)
+            fortify, _, movement, _, _, charges = struct.unpack_from("<6i", core, start + 65)
+            plot = x + y * 84
+            check(owner == 0 and original == (6 if slot == 70 else 0), "Builder owner")
+            check(movement == 256 * (5 if slot in (30, 62) else 2), "Builder moves")
+            check(fortify == (2 if slot in (29, 55) else 0), "Builder fortification")
+            builders[slot] = plot, charges
         if kind == save.type_id("UNIT_SPY"):
             x, y = struct.unpack_from("<ii", core, start + 24)
             posts.append((slot, x + y * pair["end"]["width"]))
-    check(18 in slots and len(slots) == count == 74 and units == 133, "unit inventory")
+    check(builders == {
+        3: (2904, 3), 4: (3379, 5), 14: (2229, 2), 15: (3400, 5), 18: (3600, 2),
+        26: (3568, 4), 28: (2650, 4), 29: (3433, 2), 30: (3314, 3), 41: (3647, 5),
+        49: (3567, 2), 55: (1860, 4), 58: (2736, 3), 62: (3149, 3), 65: (2570, 2),
+        70: (3506, 3), 71: (3637, 5),
+    }, "Builder locations and remaining charges")
+    check(len(slots) == count == 74 and units == 133, "unit inventory")
     check(posts == [(53, 2543)] and any(c["owner"] == 2 and c["plot"] == 2543
           and "147" in c.get("Population", {}) for c in pair["city_entities"]), "Spy post")
 
@@ -628,6 +677,7 @@ def audit(save, core, pair):
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
+    builder_production(save, core, pair)
     treasury(save, core, pair)
     dominance(save, core, pair)
     identity(save, core, pair)

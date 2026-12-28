@@ -308,6 +308,8 @@ pub struct Player {
     #[serde(default)]
     pub unique_buildings: BitMask128,
     pub unit_counts: Vec<u16>,
+    /// Q8 remainder after retracting production bonuses, by unit type.
+    pub(crate) unit_production_rounding: Vec<(UnitKind, i32)>,
     pub strategic_stock: Vec<i32>,
     /// Owned resource deductions shared by all production queues. A
     /// resumed project or interrupted non-major can leave lasting holds.
@@ -567,6 +569,7 @@ impl Player {
             district_discounts: None,
             unique_buildings: BitMask128::EMPTY,
             unit_counts: vec![0; unit_count],
+            unit_production_rounding: Vec::new(),
             extracted_resources: Vec::new(),
             unit_demand: Vec::new(),
             power_fuel: Vec::new(),

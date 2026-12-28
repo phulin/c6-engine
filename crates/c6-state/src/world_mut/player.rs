@@ -699,6 +699,15 @@ impl PlayerEdit<'_> {
         self.policies_changed();
         &mut self.player.active_policies
     }
+    pub fn record_unit_production_rounding(&mut self, kind: c6_core::UnitKind, delta: i32) {
+        let rows = &mut self.player.unit_production_rounding;
+        match rows.binary_search_by_key(&kind, |row| row.0) {
+            Ok(i) => rows[i].1 += delta,
+            Err(i) => rows.insert(i, (kind, delta)),
+        }
+        self.policies_changed();
+    }
+
     pub fn record_training(&mut self, kind: c6_core::UnitKind) {
         if let Some(count) = self.player.unit_counts.get_mut(kind.index()) {
             *count = count.saturating_add(1);

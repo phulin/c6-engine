@@ -175,3 +175,191 @@ fn gotm_218_previous_production_persists_through_successor_and_purchase() {
         None
     );
 }
+
+#[test]
+fn gotm_218_builder_production_after_ilkum_and_public_works() {
+    use crate::progression::government;
+    let (r, i) = stock_rules();
+    let owner = PlayerId::new(0);
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(3733),
+        String::new(),
+    );
+    let policy = |key| r.policies.iter().find(|d| d.key == key).unwrap();
+    // The submitted cost is 198. The summary's 55 training credits
+    // include other events and cannot establish each purchase.
+    let mut p = w.player_mut(owner).unwrap();
+    for _ in 0..37 {
+        p.record_training(i.builder);
+    }
+    let ilkum = policy("ilkum");
+    p.active_policies_mut().push(ilkum.kind);
+    p.insert_civic(ilkum.obsolete_civic.unwrap());
+    assert!(government::expire_policies(r, &mut w, owner));
+    assert!(!government::expire_policies(r, &mut w, owner));
+    let item = Item::Unit(i.builder);
+    enqueue(&mut w, home, item);
+    let public = policy("public_works");
+    let mut p = w.player_mut(owner).unwrap();
+    p.insert_civic(public.prereq_civic.unwrap());
+    p.active_policies_mut().push(public.kind);
+    // A government change clears the old slot even if it can restore it.
+    let credit = |w: &mut WorldMut<'_>, expected| {
+        let rt = SimRuntime::rebuild(w.state());
+        economy::credit_production(r, w, &rt, home, 100);
+        let order = w
+            .state()
+            .cities()
+            .get(home)
+            .unwrap()
+            .active_order()
+            .unwrap();
+        assert_eq!(order.cost, 19800);
+        assert_eq!(
+            order.progress * 64 + i32::from(order.fraction),
+            expected * 25
+        );
+    };
+    let branch = serde_json::to_vec(w.state()).unwrap();
+    credit(&mut w, 331);
+    government::adopt(r, &mut w, owner, i.merchant_republic);
+    assert!(
+        w.state()
+            .players()
+            .get(owner)
+            .unwrap()
+            .has_policy(public.kind)
+    );
+    credit(&mut w, 331 + 330);
+    // Independent branch: remove the second card without restoring it.
+    let mut s: GameState = serde_json::from_slice(&branch).unwrap();
+    let mut w = s.world_mut(&mut log);
+    government::retract_unit_production(r, &mut w, owner, public.kind);
+    w.player_mut(owner).unwrap().remove_policy(0);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    let p = w.state().players().get(owner).unwrap();
+    for unit in &r.units {
+        assert_eq!(
+            p.unit_production_rounding_q8(unit.kind),
+            if unit.kind == i.builder { -2 } else { 0 }
+        );
+    }
+    assert_eq!(
+        economy::production_turns(
+            r,
+            w.state(),
+            w.state().cities().get(home).unwrap(),
+            item,
+            9900
+        ),
+        Some(3)
+    );
+    credit(&mut w, 254);
+}
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 save pair"]
+fn gotm_218_builder_inventory_across_pyramids_transfer() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let plots = &pair["end"]["plots"];
+    assert_eq!(plots[3048]["wonder_type"], "BUILDING_PYRAMIDS");
+    assert_eq!(plots[3506]["im"], "IMPROVEMENT_LUMBER_MILL");
+    assert_eq!(pair["totals"]["UnitsTrainedByType"]["UNIT_BUILDER"], 55);
+    let (r, i) = stock_rules();
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [a, b, source] = [0, 2, 6].map(PlayerId::new);
+    for _ in 2..=6 {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            84 * 54,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+    }
+    let p = PlotId::new;
+    for (owner, plot) in [(a, 3733), (b, 2543)] {
+        lifecycle::apply_found_city(r, i, &mut w, owner, UnitId::NONE, p(plot), String::new());
+    }
+    w.player_mut(a).unwrap().set_government(i.merchant_republic);
+    w.player_mut(b).unwrap().set_government(i.oligarchy);
+    let city = lifecycle::apply_found_city(r, i, &mut w, b, UnitId::NONE, p(2880), String::new());
+    w.claim_plot_for_city(city, p(3048));
+    w.complete_wonder(i.pyramids, city, p(3048));
+    let outgoing = world::spawn_unit(r, &mut w, b, i.builder, p(2543), None);
+    w.edit_unit(outgoing, |u| u.charges = 2);
+    let exhausted = world::spawn_unit(r, &mut w, b, i.builder, p(2544), None);
+    w.edit_unit(exhausted, |u| u.charges = 1);
+    // Control the unknown order by capturing before the wonder. The
+    // predecessor's two charges overwrite the fresh unit's base three.
+    let captor = world::spawn_unit(r, &mut w, a, i.warrior, p(3505), None);
+    let old = world::spawn_unit(r, &mut w, source, i.builder, p(3506), None);
+    w.edit_unit(old, |u| u.charges = 2);
+    let prize = crate::movement::capture::replace(r, &mut w, captor, old).unwrap();
+    assert_eq!(w.state().units().get(prize).unwrap().charges, 2);
+    // For the other survivors back out one charge from each v28 record.
+    // No earlier inventories or individual expenditures were recorded.
+    let mut builders = vec![(prize, 3)];
+    for (plot, charges) in [
+        (2904usize, 3),
+        (3379, 5),
+        (2229, 2),
+        (3400, 5),
+        (3600, 2),
+        (3568, 4),
+        (2650, 4),
+        (3433, 2),
+        (3314, 3),
+        (3647, 5),
+        (3567, 2),
+        (1860, 4),
+        (2736, 3),
+        (3149, 3),
+        (2570, 2),
+        (3637, 5),
+    ] {
+        if plots[plot]["w"] == true {
+            w.set_terrain(p(plot as u32), Terrain::Coast, false);
+        }
+        let id = world::spawn_unit(r, &mut w, a, i.builder, p(plot as u32), None);
+        w.edit_unit(id, |u| {
+            u.charges = charges - 1;
+            u.embarked = plots[plot]["w"] == true;
+        });
+        builders.push((id, charges));
+    }
+    lifecycle::ownership::transfer(r, &mut w, city, a, 50);
+    let s = w.state();
+    assert_eq!(s.captured_from(prize), Some(source));
+    assert_eq!(s.players().get(a).unwrap().units.len(), 18);
+    assert_eq!(s.units().get(outgoing).unwrap().charges, 1);
+    assert!(s.units().get(exhausted).is_none());
+    let mut total = 0;
+    for (id, charges) in builders {
+        let u = s.units().get(id).unwrap();
+        assert_eq!(u.charges, charges);
+        total += u.charges;
+    }
+    assert_eq!(total, 57);
+    let late = world::spawn_unit(r, &mut w, source, i.builder, p(3507), None);
+    let late = crate::movement::capture::replace(r, &mut w, captor, late).unwrap();
+    assert_eq!(w.state().units().get(late).unwrap().charges, 3);
+}

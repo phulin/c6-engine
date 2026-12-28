@@ -374,15 +374,24 @@ pub(crate) fn production_bonus_q8(
     channel: Channel,
     ctx: &EvalContext,
 ) -> i32 {
-    matching_modifiers(rules, state, TargetKind::City, channel, ctx)
-        .map(|m| match m.def.op {
-            ModifierOp::PerTechCompletion(k, pct) => {
-                tech_completions(state, ctx, k) * (pct * 256).div_euclid(100)
-            }
-            ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
-            _ => 0,
-        })
-        .sum()
+    let rounding = if channel == Channel::UnitProductionPercent
+        && let Some(kind) = ctx.target_unit_kind
+        && let Some(player) = state.players().get(ctx.player)
+    {
+        player.unit_production_rounding_q8(kind)
+    } else {
+        0
+    };
+    rounding
+        + matching_modifiers(rules, state, TargetKind::City, channel, ctx)
+            .map(|m| match m.def.op {
+                ModifierOp::PerTechCompletion(k, pct) => {
+                    tech_completions(state, ctx, k) * (pct * 256).div_euclid(100)
+                }
+                ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
+                _ => 0,
+            })
+            .sum::<i32>()
 }
 
 fn tech_completions(s: &GameState, ctx: &EvalContext, k: c6_core::TechKind) -> i32 {

@@ -1,6 +1,13 @@
 use super::{Player, PolicyKind};
 
 impl Player {
+    pub fn unit_production_rounding_q8(&self, kind: c6_core::UnitKind) -> i32 {
+        self.unit_production_rounding
+            .iter()
+            .find(|row| row.0 == kind)
+            .map_or(0, |row| row.1)
+    }
+
     pub fn additional_policy_slots(&self) -> &[c6_rules::PolicySlotKind] {
         &self.additional_policy_slots
     }
