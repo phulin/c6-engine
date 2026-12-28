@@ -2,7 +2,10 @@ mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
 use c6_core::{BuildingKind, MovementPoints, PlayerId, ResourceKind, UnitId, UnitKind};
-use c6_rules::{CompiledRules, WorkKind};
+use c6_rules::{
+    CompiledRules, WorkKind,
+    archaeology::{ARTIFACTS_PER_ERA, artifact_era},
+};
 use c6_state::{
     City, GameState, StandingOrder, WorldMut,
     archaeology::{Artifact, Assignment, Record},
@@ -106,10 +109,10 @@ pub(crate) fn extract(
         .filter(|&owner| owner != actor && !w.state().is_at_war(actor, owner));
     w.set_resource(plot, ResourceKind::NONE);
     // Draw uniformly among the least common definitions in the older era.
-    let start = site.oldest() as usize * 5;
-    let counts = &w.state().archaeology().created[start..start + 5];
+    let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
+    let counts = &w.state().archaeology().created[start..start + ARTIFACTS_PER_ERA];
     let min = counts.iter().min().unwrap();
-    let mut options = [0; 5];
+    let mut options = [0; ARTIFACTS_PER_ERA];
     let mut count = 0;
     for (offset, n) in counts.iter().enumerate() {
         if n == min {
@@ -265,14 +268,18 @@ pub(crate) fn themed(city: &City, museum: BuildingKind) -> bool {
         let Some(artifact) = work.artifact else {
             return false;
         };
-        let oldest = artifact.site.oldest();
-        if era.is_some_and(|e| e != oldest) {
+        // The excavation record selects a pool at discovery. The museum
+        // compares the era on each displayed Great Work definition.
+        let Some(displayed) = artifact_era(artifact.kind) else {
+            return false;
+        };
+        if era.is_some_and(|e| e != displayed) {
             return false;
         }
         if artifact.origin.is_some() && !origins.insert(artifact.origin.index()) {
             return false;
         }
-        era = Some(oldest);
+        era = Some(displayed);
     }
     era.is_some()
 }

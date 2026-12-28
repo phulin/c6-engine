@@ -1,5 +1,5 @@
 //! Standard XP2 archaeology definitions.
-use crate::{Feature, ResourceClass, ResourceDef, Ruleset, Terrain};
+use crate::{Era, Feature, ResourceClass, ResourceDef, Ruleset, Terrain};
 use c6_core::{BuildingKind, CivicKind, ImprovementKind, ResourceKind, UnitKind, Yields};
 use serde::{Deserialize, Serialize};
 
@@ -12,6 +12,21 @@ pub struct Archaeology {
     pub combustion: c6_core::TechKind,
     pub antiquity: ResourceKind,
     pub shipwreck: ResourceKind,
+}
+
+/// GREATWORK_ARTIFACT_1 through _25, in definition order.
+pub const ARTIFACTS_PER_ERA: usize = 5;
+
+pub fn artifact_era(kind: u8) -> Option<Era> {
+    [
+        Era::Ancient,
+        Era::Classical,
+        Era::Medieval,
+        Era::Renaissance,
+        Era::Industrial,
+    ]
+    .get(usize::from(kind) / ARTIFACTS_PER_ERA)
+    .copied()
 }
 
 pub(crate) fn install(r: &mut Ruleset) {

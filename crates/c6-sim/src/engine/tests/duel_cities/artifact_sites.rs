@@ -318,3 +318,30 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
         .count();
     assert_eq!(prizes, vec![PenBrushAndVoice; inspirations + 2]);
 }
+
+#[test]
+fn artifact_theme_compares_work_definitions_even_without_distinct_site_records() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, ROME);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    tourism::theater(&mut w, city);
+    economy::create_building(r, &mut w, city, r.archaeology.unwrap().museum);
+    // Use the same recorded event era for every site. The displayed
+    // artifacts straddle the Ancient/Classical definition boundary.
+    work(&mut w, city, ROME, 3);
+    work(&mut w, city, CHINA, 4);
+    work(&mut w, city, BOLOGNA, 5);
+    let output = |s: &GameState| {
+        let (y, t) = crate::progression::works::owner_output(r, s, s.cities().get(city).unwrap());
+        (y.culture, t)
+    };
+    assert_eq!(output(w.state()), (900, 9));
+    w.edit_works(city, |v| v[2].artifact.as_mut().unwrap().kind = 2);
+    assert_eq!(output(w.state()), (1800, 18));
+    w.edit_works(city, |v| {
+        v[2].artifact.as_mut().unwrap().site.era = Era::Industrial
+    });
+    assert_eq!(output(w.state()), (1800, 18));
+}

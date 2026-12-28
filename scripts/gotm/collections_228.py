@@ -123,17 +123,72 @@ def attach_routes(save, core, pair):
                            position=pos, forward=bool(forward)))
     require(len(routes) == len({t["id"] for t in routes}) == 21, "unexpected routes")
 
-    # Foreign player 6. As in the map reader, v15 records give the city
-    # component, type and completion flag, including the Theater at 2394.
-    for offset, plot, key in [(16391286, 2395, "CITY_CENTER"), (16401806, 2394, "THEATER")]:
+    # Match each foreign Theater Square to its city by v15 component ID.
+    for offset, uid, plot, key in [
+        (16391286, 65536, 2395, "CITY_CENTER"), (16401806, 65536, 2394, "THEATER"),
+        (16391721, 131073, 2560, "CITY_CENTER"), (16396570, 131073, 2643, "THEATER"),
+        (11743495, 655367, 1247, "CITY_CENTER"), (11746540, 655367, 1162, "THEATER"),
+        (20845252, 65536, 1736, "CITY_CENTER"),
+        (18724764, 524295, 2220, "CITY_CENTER"),
+    ]:
         r = save.Reader(core, offset)
         version, _, x, y, city, kind = r.read("iiiiiI")
         require((version, city, x + 84 * y, kind, core[offset + 44]) ==
-                (15, 65536, plot, code("DISTRICT_" + key), 1), "bad trade district")
+                (15, uid, plot, code("DISTRICT_" + key), 1), "bad trade district")
+
+
+def attach_power(save, core, pair):
+    """Read the five Film Studio cities' v10 City::Power records."""
+    cities = {city["plot"]: city for city in pair["cities"]}
+    for plot, start in [(2741, 3429074), (2905, 3452320), (2578, 3498752),
+                        (3586, 3568468), (3151, 3614818)]:
+        r = save.Reader(core, start)
+        version, free, temporary, demand, modifier, ever, _ = r.read("5iBi")
+        save.require(version == 10 and not free and not modifier and ever <= 1,
+                     "unexpected power header")
+        save.require(not r.count(), "unexpected free sources")
+        delivered = 0
+        for _ in range(r.count()):
+            version, amount, _, _, _ = r.read("5i")
+            save.require(version == 10, "bad delivery")
+            delivered += amount
+        city = cities[plot]
+        buildings = {code(k): k for k in city["buildings"]}
+        loads = {}
+        for _ in range(r.count()):
+            version, amount, building, project = r.read("iiIi")
+            save.require(version == 10 and project == -1 and amount % 256 == 0,
+                         "bad building demand")
+            loads[buildings[building]] = amount // 256
+        save.require(sum(loads.values()) * 256 == demand and loads["BUILDING_FILM_STUDIO"] == 3
+                     and delivered == temporary and temporary % 256 == 0, "power mismatch")
+        city["power"] = dict(delivered=temporary // 256, loads=loads)
+
+
+def attach_festivals(save, core, pair):
+    # m_aProjectYield and m_uiProjectYieldProjectHash in City::Instance.
+    marker = re.escape(struct.pack("<I", code("PROJECT_ENHANCE_DISTRICT_THEATER")))
+    cities = {city["plot"]: city for city in pair["cities"]}
+    for hit in re.compile(marker).finditer(core, 3380000, 3730000):
+        start = hit.start() - 120
+        if struct.unpack_from("<i", core, start)[0] != 6:
+            continue  # also appears in project progress and queue records
+        r = save.Reader(core, start + 4)
+        for name in "FOOD PRODUCTION GOLD SCIENCE CULTURE FAITH".split():
+            h, value = r.read("Ii")
+            save.require(h == code("YIELD_" + name), "bad project yield")
+            if name == "CULTURE":
+                plot = {3407480: 2741, 3477095: 2578}[start]
+                cities[plot]["festival_q8"] = value
+            else:
+                save.require(value == 0, "unexpected Festival yield")
+    save.require(sum("festival_q8" in c for c in cities.values()) == 2, "Festival count")
 
 
 def attach(save, core, pair):
     attach_routes(save, core, pair)
+    attach_festivals(save, core, pair)
+    attach_power(save, core, pair)
     attach_culture(save, core, pair)
     require = save.require
     r = save.Reader(core, 31928930)

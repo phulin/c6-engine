@@ -27,13 +27,7 @@ fn work(row: &Value, slot: Slot) -> Work {
     let relic = row["relic"].as_u64().map(|n| n as u8);
     let artifact = row["artifact"].as_u64().map(|n| {
         // The work definition fixes era. The original dig site is unknown.
-        let era = [
-            Era::Ancient,
-            Era::Classical,
-            Era::Medieval,
-            Era::Renaissance,
-            Era::Industrial,
-        ][n as usize / 5];
+        let era = c6_rules::archaeology::artifact_era(n as u8).unwrap();
         Artifact {
             kind: n as u8,
             origin,
