@@ -152,7 +152,7 @@ fn gotm_228_opening_gold() {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
     };
     w.set_treasury_precise(actor, gold(1), 0);
-    for q in [2826, 2828] {
+    for q in [2826, 2828, 3080] {
         let key = d["start"]["plots"][q]["r"].as_str().unwrap();
         let res = r
             .resources
@@ -175,16 +175,21 @@ fn gotm_228_opening_gold() {
     );
     // Reconstruct the jobs from the opening terrain and city samples.
     // The first civic and simultaneous +1 Faith and Gold suggest God King.
-    for turn in 3..=11 {
+    for turn in 3..=12 {
         w.set_turn(turn as u32);
         let t = turn.to_string();
         let population = num(&history["Population"][&t]) as u16;
         if turn == 9 {
             w.claim_plot_for_city(city, PlotId::new(2826));
         }
+        // The Stone between the mountains supplies the same Food and
+        // Production as Cocoa, plus two Science in place of three Gold.
+        if turn == 12 {
+            w.claim_plot_for_city(city, PlotId::new(3080));
+        }
         w.edit_city(city, |c| {
-            c.population = population;
-            c.worked_plots = vec![PlotId::new(2828)];
+            assert_eq!(c.population, population);
+            c.worked_plots = vec![PlotId::new(if turn == 12 { 3080 } else { 2828 })];
             if population == 2 {
                 c.worked_plots.push(PlotId::new(2826));
             }
@@ -217,7 +222,28 @@ fn gotm_228_opening_gold() {
             w.state().players().get(actor).unwrap().gold_precise(),
             gold(turn + 1)
         );
+        growth::capital(&d, &mut w, city, turn);
     }
+    assert_eq!(
+        w.state().cities().get(city).unwrap().population,
+        history["Population"]["13"]
+    );
+    let rewards: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|e| match e {
+            c6_state::Delta::VillageReward(v) => Some(v),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rewards.len(), 1);
+    let reward = rewards[0];
+    assert_eq!(reward.category, c6_rules::villages::Category::Survivors);
+    assert!(matches!(
+        reward.reward,
+        c6_rules::villages::Reward::Population { .. }
+    ));
+    assert_eq!(reward.nearest_city, Some(city));
 }
 
 #[test]

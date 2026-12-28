@@ -63,6 +63,9 @@ impl Simulator {
                         c6_state::Delta::MeteorClaimed { player, plot } => {
                             Some(GameEvent::MeteorClaimed { player, plot })
                         }
+                        c6_state::Delta::VillageReward(reward) => {
+                            Some(GameEvent::VillageReward(reward))
+                        }
                         c6_state::Delta::VillageClaimed { player, plot } => {
                             Some(GameEvent::VillageClaimed { player, plot })
                         }

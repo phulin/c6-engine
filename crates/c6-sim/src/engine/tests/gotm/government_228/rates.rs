@@ -136,6 +136,7 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     sources::points(d, w);
     sources::production(d, w);
     sources::trade(d, w);
+    growth::balances(d, w.state());
     let mut faith = 0;
     let mut science = 0;
     let mut city_ticks = 0;

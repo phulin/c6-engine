@@ -5,6 +5,27 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
+/// Component receiving XP2's goody notification. A raid can trigger it
+/// from another plot, and annexation has no activating unit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VillageTrigger {
+    Unit(UnitId),
+    City(CityId),
+}
+
+/// The chosen subtype, independent of whether it could pay out (e.g.
+/// a Eureka with no remaining technologies). Only for the receiving seat.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VillageReward {
+    pub player: PlayerId,
+    pub plot: PlotId,
+    pub trigger: VillageTrigger,
+    pub category: c6_rules::villages::Category,
+    pub reward: c6_rules::villages::Reward,
+    /// Target of a nearest-city grant, resolved at activation.
+    pub nearest_city: Option<CityId>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResearchCompletion {
     Technology {
@@ -304,6 +325,7 @@ pub enum Delta {
         player: PlayerId,
         plot: PlotId,
     },
+    VillageReward(VillageReward),
     VillageClaimed {
         player: PlayerId,
         plot: PlotId,
@@ -372,6 +394,7 @@ impl DeltaLog {
             }
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
+            | Delta::VillageReward(_)
             | Delta::VillageClaimed { .. } => self.dirty.set(DirtyMask::SITE_REWARD),
             Delta::ResearchBoosted { .. }
             | Delta::OrderChanged { .. }

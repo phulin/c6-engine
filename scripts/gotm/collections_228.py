@@ -71,6 +71,28 @@ def attach_culture(save, core, pair):
             v[i] == 0 for i in (8, 15, 16, 18, 24, 25, 26, 27, 28, 30, 31, 32)),
             "unexpected additional growth modifiers")
         c["amenities"] = dict(civics=v[9], parks=v[17], improvements=v[19])
+        require(v[1] >= 0 and not any(v[i] for i in (2, 3, 5, 6, 7, 11, 12, 13, 14, 29)),
+                "unexpected growth or housing modifier")
+        notices = [None if t == -(1 << 31) else t for t in v[20:24]]
+        require(all(t is None or c["founded"] <= t <= 203 for t in notices),
+                "unexpected growth notice date")
+        c["growth"] = dict(food=v[1], building_housing=v[4], notices=notices)
+
+    villages = pair["villages"] = []
+    for offset in (31390852, 31392381, 31394091, 31400291):
+        version, key, turn, x, y, seat = save.Reader(core, offset).read("iIiiii")
+        require((version, key, seat) == (8, code("MOMENT_GOODY_HUT_TRIGGERED"), 0),
+                "unexpected village moment")
+        villages.append([turn, y * pair["start"]["width"] + x])
+    require(save.Reader(core, 3382774).read("Ii") == (code("GOODYHUT_SURVIVORS"), 1),
+            "unexpected Survivors count")
+    for offset, size, key in ((31462976, 10, "SMALL"), (31515433, 15, "MEDIUM")):
+        version, kind, turn, _, _, seat = save.Reader(core, offset).read("iIiiii")
+        require((version, kind, seat) == (8, code(f"MOMENT_CITY_SIZE_{key}_FIRST"), 0),
+                "unexpected size moment")
+        first = min(int(t) for c in pair["cities"] for t, pop in c["population"].items()
+                    if pop >= size)
+        require(first == turn + 1, "unexpected population sample timing")
 
     # Influence stores the suzerain, change count, disable count and levy
     # timer just before the six yield modifiers per tributary.
@@ -338,6 +360,8 @@ def attach_workshops(save, core, pair):
 def attach_progress(save, core, pair):
     import great_people
     people = great_people.timeline(core, save)
+    save.require((91, 0, "marco_polo", 155) in people and (126, 0, "zheng_he", 120) in people,
+                 "unexpected incoming route merchants or admirals")
     save.require((159, 0, "john_spilsbury", 545) in people, "unexpected Toys merchant")
     save.require((181, 0, "john_rockefeller", 855) in people, "unexpected merchant")
     save.require((203, 0, "ada_lovelace", 420) in people, "unexpected last recruitment")

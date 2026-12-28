@@ -264,10 +264,10 @@ fn razing_moves_only_the_ship_and_counts_peaceful_foreign_aircraft_against_the_l
 #[test]
 fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
     let i = stock_rules().1;
-    for village in [true, false] {
+    for (village, owner, host) in [(true, A, B), (true, B, A), (false, A, B)] {
         let (mut sim, guard) = scenario(&[MAJOR; 2], |w| {
-            found(w, A, 2);
-            found(w, B, 15);
+            found(w, owner, 2);
+            found(w, host, 15);
             w.set_met(A, B);
             for p in w.state().board().geometry().neighbors_raw(plot(14)) {
                 if p != plot(15) && p != plot(13) {
@@ -279,8 +279,8 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
             } else {
                 w.place_camp(plot(13), 1);
             }
-            let guard = spawn(w, A, i.warrior, 14);
-            let partner = spawn(w, A, i.builder, 14);
+            let guard = spawn(w, owner, i.warrior, 14);
+            let partner = spawn(w, owner, i.builder, 14);
             w.link_escort(guard, partner);
             guard
         });
@@ -293,14 +293,34 @@ fn diplomatic_placement_activates_the_exit_site_once_for_the_whole_group() {
         let s = sim.state();
         assert_eq!(s.units().get(guard).unwrap().plot, plot(13));
         assert!(!s.board().has_camp(plot(13)) && !s.board().has_goody(plot(13)));
+        let rewards: Vec<_> = report
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::VillageReward(v) => Some(v),
+                _ => None,
+            })
+            .collect();
+        if village && owner == A {
+            assert_eq!(rewards.len(), 1);
+            assert_eq!(rewards[0].player, owner);
+            assert_eq!(
+                rewards[0].trigger,
+                c6_state::delta::VillageTrigger::Unit(guard)
+            );
+        } else {
+            // A declaration can expel the other player's escort. Their
+            // selected reward and activating component are private.
+            assert!(rewards.is_empty());
+        }
         let event = if village {
             GameEvent::VillageClaimed {
-                player: A,
+                player: owner,
                 plot: plot(13),
             }
         } else {
             GameEvent::CampCleared {
-                player: A,
+                player: owner,
                 plot: plot(13),
             }
         };

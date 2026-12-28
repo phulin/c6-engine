@@ -177,7 +177,22 @@ fn activate(
         {
             experience::recon(r, w, unit.id, table.recon_experience);
         }
-        apply(r, w, owner, unit.as_ref(), resource, reward);
+        use c6_state::delta::{VillageReward, VillageTrigger};
+        let trigger = match unit {
+            Some(u) => Some(VillageTrigger::Unit(u.id)),
+            None => w.state().board().city_owner(plot).map(VillageTrigger::City),
+        };
+        let nearest_city = apply(r, w, owner, unit.as_ref(), resource, reward);
+        if let Some(trigger) = trigger {
+            w.report_village_reward(VillageReward {
+                player: owner,
+                plot,
+                trigger,
+                category: *category,
+                reward,
+                nearest_city,
+            });
+        }
     }
     w.take_goody(plot)
 }
@@ -208,7 +223,7 @@ fn apply(
     unit: Option<&Unit>,
     resource: Option<ResourceKind>,
     reward: Reward,
-) {
+) -> Option<CityId> {
     let required_unit = || unit.expect("unit-only reward selected without unit");
     let s = w.state();
     let p = s.players().get(owner).unwrap();
@@ -242,6 +257,7 @@ fn apply(
             let city = nearest(s, required_unit());
             progression::religion::benefits::change(r, w, city, |c| c.population += 1);
             progression::boosts::empire_population(r, w, owner, inspiration);
+            return Some(city);
         }
         Reward::BestUnit(class) => {
             let best = r
@@ -256,17 +272,22 @@ fn apply(
                 })
                 .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
             if let Some(def) = best {
-                construction::grant_exact_in_city(r, w, nearest(s, required_unit()), def.kind);
+                let city = nearest(s, required_unit());
+                construction::grant_exact_in_city(r, w, city, def.kind);
+                return Some(city);
             }
         }
         Reward::Trader(k) | Reward::Unit(k) => {
-            construction::grant_exact_in_city(r, w, nearest(s, required_unit()), k);
+            let city = nearest(s, required_unit());
+            construction::grant_exact_in_city(r, w, city, k);
+            return Some(city);
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
         Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),
         Reward::Eurekas(n) => eurekas(r, w, owner, n),
         Reward::Inspirations(n) => inspirations(r, w, owner, n),
     }
+    None
 }
 
 pub(crate) fn eurekas(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId, n: u8) {

@@ -119,6 +119,22 @@ impl Simulator {
         command: Command,
         cursor: Option<c6_core::StockRng>,
     ) -> Result<CommandReport, CommandError> {
+        let mut report = self.execute_order(actor, command, cursor)?;
+        // Turn advances and forced relocations can activate a village for
+        // another player. Keep its private reward out of the caller's report.
+        report.events.retain(|event| {
+            !matches!(event,
+            GameEvent::VillageReward(reward) if reward.player != actor)
+        });
+        Ok(report)
+    }
+
+    fn execute_order(
+        &mut self,
+        actor: PlayerId,
+        command: Command,
+        cursor: Option<c6_core::StockRng>,
+    ) -> Result<CommandReport, CommandError> {
         if let Some((mut staged, mut events)) = self.direct_barbarian_order(actor, &command, cursor)
         {
             events.extend(staged.execute(actor, command)?.events);

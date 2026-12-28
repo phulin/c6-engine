@@ -107,6 +107,10 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::MeteorClaimed { player, plot });
     }
 
+    pub fn report_village_reward(&mut self, reward: crate::delta::VillageReward) {
+        self.deltas.push(Delta::VillageReward(reward));
+    }
+
     pub fn report_village_claimed(&mut self, player: PlayerId, plot: PlotId) {
         self.deltas.push(Delta::VillageClaimed { player, plot });
     }

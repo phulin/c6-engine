@@ -206,6 +206,22 @@ fn movement_claims_once_and_replays_category_history_and_human_recon_xp() {
             .count(),
         1
     );
+    let reward = c6_state::delta::VillageReward {
+        player: ACTOR,
+        plot: HUT,
+        trigger: c6_state::delta::VillageTrigger::Unit(id),
+        category: Category::Gold,
+        reward: Reward::Gold(40),
+        nearest_city: None,
+    };
+    assert_eq!(
+        report
+            .events
+            .iter()
+            .filter(|e| **e == GameEvent::VillageReward(reward))
+            .count(),
+        1
+    );
     let after = sim.state();
     assert!(!after.board().has_village(HUT));
     assert_eq!(after.rng().gameplay, rng);
@@ -304,6 +320,12 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
             rng.below(5600);
             rng.below(100);
             assert!(enter(r, &mut w, HUT, id));
+            assert!(log.entries().iter().any(|entry| matches!(entry,
+                c6_state::Delta::VillageReward(v)
+                if v.category == Category::TRIBAL[group]
+                    && v.reward == r.villages.as_ref().unwrap().choices[group][row].reward
+                    && v.nearest_city == matches!((group,row),(3,0)|(5,_)).then_some(near)
+            )));
             assert!(!s.board().has_village(HUT));
             let p = s.players().get(ACTOR).unwrap();
             assert_eq!(p.village_history.count(Category::TRIBAL[group]), 1);
@@ -555,6 +577,10 @@ fn annexation_omits_unit_rewards_but_allows_envoys_and_unusable_strategics() {
         assert!(!s.board().has_village(HUT));
         let after = s.players().get(ACTOR).unwrap();
         assert_eq!(after.village_history.count(category), 1);
+        assert!(log.entries().iter().any(|e| matches!(e,
+            c6_state::Delta::VillageReward(v) if v.category == category
+            && v.trigger == c6_state::delta::VillageTrigger::City(p.capital)
+        )));
         assert_eq!(after.strategic_stock, p.strategic_stock);
         assert_eq!(
             after.envoys_available,

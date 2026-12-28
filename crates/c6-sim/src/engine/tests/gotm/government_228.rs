@@ -1,6 +1,8 @@
 use super::*;
 #[path = "government_228/climate.rs"]
 mod climate;
+#[path = "government_228/growth.rs"]
+mod growth;
 #[path = "government_228/rates.rs"]
 mod rates;
 #[path = "government_228/sources.rs"]
