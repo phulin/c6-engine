@@ -453,24 +453,41 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
-/// The owner can forecast local credits without applying foreign modifiers,
-/// changing anyone's visitor count or touching the historical ledger.
-pub(crate) fn local_credits(
-    r: &CompiledRules,
-    s: &GameState,
-    actor: PlayerId,
-) -> Vec<(c6_core::PlotId, i32)> {
-    let Some(p) = s
-        .players()
-        .get(actor)
-        .filter(|p| p.alive && p.kind == PlayerKind::Major)
-    else {
-        return Vec::new();
-    };
-    output(r, s, p, true).records.entries
+/// Owner's international ledger against a living major already contacted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TourismProjection {
+    pub source: PlayerId,
+    /// This activation's international Tourism, in 1/256 units.
+    pub gain_q8: i64,
+    /// Total visitors from this source after allocation.
+    pub visitors: i32,
+    pub dominant: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Forecast {
+    pub locations: Vec<(c6_core::PlotId, i32)>,
+    pub international: Vec<TourismProjection>,
+}
+
+/// Only the new dominance flags affect subsequent owner yields. Preserve
+/// historical locations, visitor counts and every foreign player's clocks.
+pub(crate) fn forecast(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) -> Forecast {
+    let mut prediction = Forecast::default();
+    apply_tourism(r, world, actor, Some(&mut prediction));
+    prediction
 }
 
 pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
+    apply_tourism(r, world, actor, None)
+}
+
+fn apply_tourism(
+    r: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    forecast: Option<&mut Forecast>,
+) {
     let s = world.state();
     let Some(p) = s
         .players()
@@ -480,6 +497,18 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         return;
     };
     let out = output(r, s, p, true);
+    apply_output(r, world, actor, out, forecast);
+}
+
+fn apply_output(
+    r: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    out: Output,
+    mut forecast: Option<&mut Forecast>,
+) {
+    let s = world.state();
+    let p = s.players().get(actor).unwrap();
     // The cultural alliance adds its share after all destination modifiers.
     // GetTourismFromAlliances uses city output, excluding reciprocal sharing.
     let shared_q8 = s
@@ -487,7 +516,8 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         .map_or(0, |ally| {
             i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)
         });
-    if out.cities.is_empty()
+    if forecast.is_none()
+        && out.cities.is_empty()
         && out.records.entries.is_empty()
         && p.tourism.locations.is_empty()
         && p.tourism.alliance_q8 == 0
@@ -510,8 +540,9 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     for other in rivals(s, actor) {
         targets.insert(other.id.index());
     }
-    if !out.records.entries.is_empty()
-        || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8)
+    if forecast.is_none()
+        && (!out.records.entries.is_empty()
+            || (!targets.is_empty() && p.tourism.alliance_q8 != shared_q8))
     {
         let mut p = world.player_mut(actor).unwrap();
         let progress = p.tourism_mut();
@@ -520,6 +551,7 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
             progress.alliance_q8 = shared_q8;
         }
     }
+    let mut departures = [0; 64];
     for i in targets.iter_ones() {
         let s = world.state();
         let id = PlayerId::new(i as u32);
@@ -527,10 +559,30 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
             continue;
         };
         let gain = gain_q8(r, s, p, other, &out, protected) + shared_q8;
-        credit(world, actor, id, gain);
+        if let Some(prediction) = forecast.as_deref_mut() {
+            let (_, flow, delta) = projected_flow(s, p, other, gain);
+            departures[i] = delta;
+            prediction.international.push(TourismProjection {
+                source: id,
+                gain_q8: gain,
+                visitors: flow.visitors,
+                dominant: false,
+            });
+        } else {
+            credit(world, actor, id, gain);
+        }
     }
     let s = world.state();
-    let visitors = visiting_tourists(s, actor);
+    let visitors = forecast.as_ref().map_or_else(
+        || visiting_tourists(s, actor),
+        |prediction| {
+            prediction
+                .international
+                .iter()
+                .map(|row| i64::from(row.visitors))
+                .sum()
+        },
+    );
     let previous = &s.players().get(actor).unwrap().tourism;
     let last = i64::from(previous.last_visitors);
     let mut mask = previous.dominant_over;
@@ -542,7 +594,7 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         }
         let i = id.index();
         let old = previous.from.get(i).and_then(|f| f.turns_until_dominant);
-        let domestic = domestic_tourists(s, id);
+        let domestic = domestic_tourists(s, id) - i64::from(departures[i]);
         let known = !s.same_team(actor, id) && s.diplomacy().has_met(actor, id);
         if known && visitors > domestic {
             mask.insert(i);
@@ -560,6 +612,16 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
         if timers[i] != old {
             changed.insert(i);
         }
+    }
+    if let Some(prediction) = forecast {
+        prediction.locations = out.records.entries;
+        for row in &mut prediction.international {
+            row.dominant = mask.contains(row.source.index());
+        }
+        if previous.dominant_over != mask {
+            world.player_mut(actor).unwrap().tourism_mut().dominant_over = mask;
+        }
+        return;
     }
     if !changed.is_empty()
         || last != visitors
@@ -584,36 +646,51 @@ pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: Player
     }
 }
 
+fn projected_flow(
+    s: &GameState,
+    p: &Player,
+    other: &Player,
+    gain: i64,
+) -> (i64, c6_state::entities::TourismFlow, i32) {
+    let i = other.id.index();
+    let prev = p.tourism.from.get(i).copied().unwrap_or_default();
+    let raw = gain + i64::from(prev.fraction_q8);
+    let whole = p.cumulative_tourism[i] + raw.div_euclid(256);
+    if gain == 0 && whole == 0 && prev.visitors == 0 {
+        return (whole, prev, 0);
+    }
+    let desired = visitors_for_tourism(s, whole);
+    let visitors = allocated(s, other, p.id, desired);
+    (
+        whole,
+        c6_state::entities::TourismFlow {
+            fraction_q8: raw as u8,
+            visitors,
+            ..prev
+        },
+        visitors - prev.visitors,
+    )
+}
+
 pub(super) fn credit(world: &mut WorldMut<'_>, actor: PlayerId, id: PlayerId, gain: i64) {
     let s = world.state();
     let i = id.index();
     let (Some(p), Some(other)) = (s.players().get(actor), s.players().get(id)) else {
         return;
     };
-    let prev = p.tourism.from.get(i).copied().unwrap_or_default();
-    let raw = gain + i64::from(prev.fraction_q8);
-    let whole = p.cumulative_tourism[i] + raw.div_euclid(256);
-    if gain == 0 && whole == 0 && prev.visitors == 0 {
-        return;
-    }
-    let desired = visitors_for_tourism(s, whole);
-    let visitors = allocated(s, other, actor, desired);
-    if (gain != 0 || visitors != prev.visitors)
+    let (whole, flow, delta) = projected_flow(s, p, other, gain);
+    if (gain != 0 || delta != 0)
         && let Some(mut p) = world.player_mut(actor)
     {
         p.cumulative_tourism_mut()[i] = whole;
         let n = p.cumulative_tourism.len();
         p.tourism_mut().from.resize(n, Default::default());
-        p.tourism_mut().from[i] = c6_state::entities::TourismFlow {
-            fraction_q8: raw as u8,
-            visitors,
-            ..prev
-        };
+        p.tourism_mut().from[i] = flow;
     }
-    if visitors != prev.visitors
+    if delta != 0
         && let Some(mut source) = world.player_mut(id)
     {
-        source.tourism_mut().departed += visitors - prev.visitors;
+        source.tourism_mut().departed += delta;
     }
 }
 
@@ -680,3 +757,6 @@ pub fn evaluate_culture_victory(state: &GameState) -> Option<Victory> {
         })
         .min_by_key(|v| state.victory_priority(v.winner))
 }
+
+#[cfg(test)]
+pub(crate) mod gotm_218;

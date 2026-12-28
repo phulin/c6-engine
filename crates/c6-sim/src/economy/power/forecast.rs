@@ -119,6 +119,8 @@ pub struct OpeningSettlement {
     /// Separate additions on one plot round independently. Does not include
     /// international influence or the subsequent era change.
     pub tourism_credits: Vec<(PlotId, i32)>,
+    /// New dominance affects closing route yields, after opening tax.
+    pub international_tourism: Vec<progression::culture::TourismProjection>,
     pub tax: treasury::GoldBudget,
     pub gold_precise: i64,
     pub faith_precise: i64,
@@ -337,7 +339,8 @@ fn project(
     );
     let p = w.state().players().get(actor)?;
     let mut opening = OpeningSettlement {
-        tourism_credits: statement.tourism_credits,
+        tourism_credits: statement.tourism.locations,
+        international_tourism: statement.tourism.international,
         tax: statement.tax,
         gold_precise: p.gold_precise(),
         faith_precise: p.faith_precise(),

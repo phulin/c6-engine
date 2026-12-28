@@ -247,6 +247,23 @@ fn dominance_pays_only_the_origin_of_routes_to_that_rival() {
     let mut w = s.world_mut(&mut log);
     w.player_mut(B).unwrap().set_lifetime_culture(10_000);
     w.player_mut(A).unwrap().cumulative_tourism_mut()[B.index()] = 400;
+    // Before DoCulture the new visitor has not yet left B. At that
+    // point one visitor would only tie B's domestic count.
+    let view_sim = Simulator::from_snapshot(w.state().clone());
+    let view = PlayerView::from_simulator(&view_sim, A).unwrap();
+    let preview = view.power_forecast(None).unwrap();
+    let rows = &preview.opening.international_tourism;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        (rows[0].source, rows[0].visitors, rows[0].dominant),
+        (B, 1, true)
+    );
+    assert_eq!(view.visiting_tourists(), 0);
+    assert!(!view.culturally_dominant_over(B));
+    assert_eq!(
+        preview.closing_income_q8.gold - preview.opening_income_q8.gold,
+        4 * 256
+    );
     c6_sim::progression::culture::settle_tourism(sim.rules(), &mut w, A);
     let sim = Simulator::from_snapshot(s);
     assert_eq!(income(&sim, start), old.0 + Yields::whole(0, 0, 4, 0, 0, 0));

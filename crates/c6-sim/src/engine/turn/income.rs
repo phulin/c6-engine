@@ -60,7 +60,7 @@ pub(crate) enum Scope {
 
 pub(crate) struct Statement {
     pub gross: economy::IncomeQ8,
-    pub tourism_credits: Vec<(c6_core::PlotId, i32)>,
+    pub tourism: progression::culture::Forecast,
     pub tax: economy::treasury::GoldBudget,
     pub net_precise: i64,
 }
@@ -129,12 +129,12 @@ pub(crate) fn opening_income(
     let culture = opening.total.culture;
     let completed = progression::credit_culture_q8(rules, world, actor, opening.total.culture);
     report_progress(world, events);
-    let tourism_credits = match scope {
+    let tourism = match scope {
         Scope::Live => {
             progression::culture::settle_tourism(rules, world, actor);
-            Vec::new()
+            Default::default()
         }
-        Scope::OwnerForecast => progression::culture::local_credits(rules, world.state(), actor),
+        Scope::OwnerForecast => progression::culture::forecast(rules, world, actor),
     };
     let expired = progression::expire_policies(rules, world, actor);
     if expired || completed.is_some() {
@@ -146,7 +146,7 @@ pub(crate) fn opening_income(
         opening.total.faith * c6_state::income::TICK,
     ));
     Statement {
-        tourism_credits,
+        tourism,
         gross: economy::IncomeQ8 {
             science,
             gold,

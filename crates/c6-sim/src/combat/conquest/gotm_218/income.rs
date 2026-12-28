@@ -167,7 +167,7 @@ pub(super) fn pyramids(s: &GameState) {
         &mut vec![],
         engine::IncomeScope::OwnerForecast,
     );
-    assert_eq!(preview.tourism_credits, [(plot, 8)]);
+    assert_eq!(preview.tourism.locations, [(plot, 8)]);
     assert!(
         w.state()
             .players()

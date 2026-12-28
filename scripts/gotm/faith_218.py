@@ -49,7 +49,7 @@ def city_activation(save, core, width, city, rates):
     return population
 
 
-def dominance(save, core):
+def dominance(save, core, pair):
     # Player::Culture vectors in 771432, in major seat order.
     rows = []
     for seat, offset in enumerate((3151506, 6627362, 7276663, 8091830,
@@ -63,7 +63,8 @@ def dominance(save, core):
         tourism = vector("i")
         flags = vector("B")
         timers = vector("i")
-        modifier, *_ = reader.read("i" * 6)
+        modifier, ally, _, _, reduction, _ = reader.read("i" * 6)
+        save.require(reduction == 0, "overall Tourism reduction")
         lifetime, domestic, _, visitors = reader.read("iiii")
         sources = vector("i")
         save.require(not any(tourism[8:] + sources[8:]) and not tourism[seat]
@@ -72,9 +73,30 @@ def dominance(save, core):
                      "visitor thresholds")
         save.require(sum(sources) == visitors, "visiting tourists")
         rows.append((lifetime, domestic, sources[:8]))
+        if seat == 7:
+            save.require(tourism[:7] == (668810, 764387, 667808, 584795, 854577, 1156765, 768623),
+                         "other visitor destination")
         if seat == 0:
-            save.require(modifier == 25, "tourism modifier")
-            reader.read("ii")  # Route bonus, automatic theme
+            save.require(modifier == 25 and ally == 0, "tourism modifier and alliance")
+            save.require(tourism[1:8] == (4703198, 4602231, 3881529, 4332603,
+                                           4770270, 4298910, 4779244), "international Tourism")
+            # No founded religion, no held relics. Hold city output fixed
+            # and isolate the four monopoly bonuses from bilateral changes.
+            local = [c["Tourism"]["147"] for c in pair["city_entities"]
+                     if c["owner"] == 0 and "147" in c.get("Population", {})]
+            base = sum(n * (100 + modifier) // 100 for n in local)
+            save.require((len(local), sum(local), base) == (27, 305, 372), "city forecasts")
+            gain = base * 331 * 256 // 100
+            prior = [(n - gain) // (1600 * 256) for n in tourism[1:8]]
+            save.require(prior == [10, 10, 8, 9, 10, 9, 10], "controlled prior visitors")
+            print("Tourism Q8", tourism[1:8], "controlled gain", gain, "prior visitors", prior)
+            save.require(reader.read("ii") == (0, -1), "extra trade Tourism and auto theme")
+            # At most two -20 governments, or +25 each from open borders
+            # and a route. Both endpoints yield the same threshold counts.
+            for percent in (291, 381):
+                low_or_high = base * percent * 256 // 100
+                save.require([(n - low_or_high) // (1600 * 256) for n in tourism[1:8]]
+                             == prior, "bilateral Tourism thresholds")
             locations = {}
             for _ in range(reader.count(4536)):
                 plot, amount = reader.read("ii")
@@ -91,6 +113,11 @@ def dominance(save, core):
     for seat, (lifetime, domestic, _) in enumerate(rows):
         departures = sum(sources[seat] for _, _, sources in rows)
         save.require(lifetime // (256 * 100) - departures == domestic, "domestic tourists")
+    save.require([r[0] for r in rows] == [4752976, 964629, 1990698, 786263,
+                                         983951, 1042272, 1652894, 1767360],
+                 "lifetime Culture Q8")
+    save.require([r[1] for r in rows] == [184, 25, 65, 20, 26, 27, 53, 58],
+                 "submitted domestic counts")
     print("Indonesia visitors", sum(rows[0][2]), "by source", rows[0][2],
           "domestic by seat", [row[1] for row in rows])
 
@@ -302,7 +329,7 @@ def audit(save, core, pair):
     city = sum(row[-1] for row in rows)
     raj = rates[-1] * patrons.count(0)
     unused = points[1]["PROPHET"]
-    dominance(save, core)
+    dominance(save, core, pair)
     identity(save, core, pair)
     base = prophet_sources(save, core, pair, local)
     check(base * 256 + points[2]["PROPHET"] == unused, "earned Prophet points")
