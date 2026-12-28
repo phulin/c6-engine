@@ -203,7 +203,7 @@ pub(crate) fn grant_at_origin(
         level: 0,
         promotions: Default::default(),
         promotion_choices: None,
-        formation: rank,
+        formation: c6_rules::MilitaryFormation::Single,
         escort: None,
         fortified_turns: 0,
         embarked: false,
@@ -238,9 +238,7 @@ pub(crate) fn grant_at_origin(
         world.edit_unit_grants(unit, |g| g.training.merge(training));
     }
     crate::progression::unit_created(rules, world, unit);
-    if rank != c6_rules::MilitaryFormation::Single {
-        crate::progression::ages::military::formed(rules, world, unit);
-    }
+    crate::combat::formations::set_rank(rules, world, unit, rank);
     crate::progression::archaeology::assign(rules, world, city_id, kind, unit);
     crate::movement::placement::finish_placement(rules, world, unit);
     if promotion {

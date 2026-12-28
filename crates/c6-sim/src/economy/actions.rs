@@ -183,9 +183,6 @@ pub fn apply_upgrade(
     plan: UpgradePlan,
 ) -> UnitId {
     let new_def = rules.unit(plan.next_kind);
-    if let Some(mut p) = world.player_mut(actor) {
-        p.change_gold(-plan.gold_cost_hundredths);
-    }
     // XP2 destroys the old unit and creates its successor. Preserve the
     // military rank and permanent grants, but discard movement orders and
     // escort membership. XP2 restores both the air parent and intercept activity.
@@ -206,14 +203,23 @@ pub fn apply_upgrade(
         .remove_for_replacement(plan.unit)
         .expect("validated upgrade");
     let id = crate::world::spawn_unit(rules, world, actor, plan.next_kind, old.plot, None);
+    // Upgrade initializes a standard unit before the gold debit. Unlike
+    // ChangeOwner, it restores levy status only after setting the rank.
+    crate::progression::unit_created(rules, world, id);
     crate::movement::placement::finish_placement(rules, world, id);
+    world
+        .player_mut(actor)
+        .unwrap()
+        .change_gold(-plan.gold_cost_hundredths);
     if let Some(name) = name {
         world.name_veteran(id, name);
     }
     world.edit_unit(id, |u| {
         u.embarked = old.embarked;
         u.hp = old.hp;
-        u.formation = old.formation;
+    });
+    crate::combat::formations::set_rank(rules, world, id, old.formation);
+    world.edit_unit(id, |u| {
         u.xp = old.xp;
         u.level = old.level;
         u.promotion_choices = old.promotion_choices;
@@ -232,7 +238,7 @@ pub fn apply_upgrade(
         crate::progression::choices::set(rules, world, id, c6_core::PromotionKind::new(i as u16));
     }
     world.edit_unit_grants(id, |g| {
-        g.training = training;
+        g.training.merge(training);
         g.experience_percent = experience_percent;
     });
     crate::combat::history::trained(rules, world, id);
@@ -259,7 +265,6 @@ pub fn apply_upgrade(
         super::allocate_luxuries(rules, world, actor);
         consume(rules, world, actor, resource, amount, Usage::Unit);
     }
-    crate::progression::unit_created(rules, world, id);
     id
 }
 

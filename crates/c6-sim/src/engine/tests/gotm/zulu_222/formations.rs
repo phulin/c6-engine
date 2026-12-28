@@ -1,0 +1,170 @@
+//! The ledger reports formation awards, not the units in the levy.
+//! Vary the cohort separately from the observed event sequence.
+use super::*;
+use crate::diplomacy::levy;
+use c6_rules::MilitaryFormation::{Army, Corps, Single};
+use c6_state::MomentKey;
+
+#[test]
+fn gotm_222_levy_restores_rank_before_upgrade_and_counts_the_third_formation() {
+    let (r, i) = stock_rules();
+    for rank in [Single, Corps, Army] {
+        let mut s = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(10, 8, false, Terrain::Grassland),
+            r.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let [actor, minor] = [PlayerKind::Major, PlayerKind::CityState].map(|kind| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                kind,
+                80,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                i.chiefdom,
+            ))
+        });
+        crate::traits::initialize(r, &mut w, actor, r.leader(Some(Leader::Shaka)).unwrap());
+        let center = PlotId::new(44);
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            minor,
+            UnitId::NONE,
+            center,
+            String::new(),
+        );
+        w.set_met(actor, minor);
+        w.add_envoys(actor, minor, 3);
+        let mut player = w.player_mut(actor).unwrap();
+        player.set_gold(500000);
+        let impi = r.units.iter().find(|u| u.key == "zulu_impi").unwrap();
+        player.insert_tech(impi.prereq_tech.unwrap());
+        let combined = r
+            .techs
+            .iter()
+            .find(|t| t.key == "combined_arms")
+            .unwrap()
+            .kind;
+        for plot in [44, 45, 43] {
+            let unit =
+                crate::world::spawn_unit(r, &mut w, minor, i.spearman, PlotId::new(plot), None);
+            w.edit_unit(unit, |u| u.formation = rank);
+        }
+        let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
+        let before = score(w.state());
+        let price = levy::prepare(r, w.state(), actor, minor).unwrap();
+        levy::apply(r, &mut w, actor, minor, price);
+        let p = w.state().players().get(actor).unwrap();
+        let formed = rank != Single;
+        assert_eq!(score(w.state()) - before, 1 + 2 * u32::from(formed));
+        assert_eq!(
+            w.state()
+                .history()
+                .contains(&(actor, MomentKey::Formation { naval: false, rank })),
+            formed
+        );
+        assert_eq!(
+            p.civic_boosts.contains(i.c_mobilization.index()),
+            rank == Corps
+        );
+        assert_eq!(p.tech_boosts.contains(combined.index()), rank == Army);
+        let unit = levy::contract(w.state(), actor, minor).unwrap().units[0];
+        let encoded = serde_json::to_vec(w.state()).unwrap();
+        let mut restored: GameState = serde_json::from_slice(&encoded).unwrap();
+        let mut changes = DeltaLog::new();
+        let mut w = restored.world_mut(&mut changes);
+        w.edit_unit(unit, |u| u.movement = u.movement_start);
+        let order = economy::actions::prepare_upgrade(r, w.state(), actor, unit).unwrap();
+        let previous = score(w.state());
+        let new = economy::actions::apply_upgrade(r, &mut w, actor, order);
+        assert_eq!(w.state().units().get(new).unwrap().kind, impi.kind);
+        assert_eq!(w.state().units().get(new).unwrap().formation, rank);
+        assert!(w.state().diplomacy().is_levied(new));
+        // The Impi is created before levy status returns. Reapplying
+        // a previously awarded rank awards no second formation moment.
+        assert_eq!(score(w.state()) - previous, 4);
+        assert!(
+            w.state()
+                .history()
+                .contains(&(actor, MomentKey::UniqueUnit(impi.kind)))
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires C6_GOTM_222 and C6_GOTM_222_MOMENTS from extract.py and moments.py"]
+fn gotm_222_historic_moments() {
+    let read = |k| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let moments = read("C6_GOTM_222_MOMENTS");
+    let rows = moments.as_array().unwrap();
+    let (r, i) = stock_rules();
+    let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap();
+    for (turn, key, index) in [
+        (
+            57,
+            "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST",
+            r.tech(i.horseback_riding).collection_index,
+        ),
+        (
+            78,
+            "MOMENT_CIVIC_CULTURVATED_IN_ERA_FIRST",
+            feudalism.collection_index,
+        ),
+        (
+            79,
+            "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST",
+            r.tech(i.apprenticeship).collection_index,
+        ),
+    ] {
+        let row = rows
+            .iter()
+            .find(|m| m["seat"] == 0 && m["turn"] == turn && m["kind"] == key)
+            .unwrap();
+        assert_eq!(row["extra"][1][1], index);
+    }
+    for (turn, key, plot, points) in [
+        (
+            82,
+            "DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_CAMPUS",
+            Some(1648),
+            3,
+        ),
+        (99, "BUILDING_CONSTRUCTED_PAST_ERA_WONDER", Some(1510), 3),
+        (99, "GREAT_PERSON_CREATED_GAME_ERA", Some(1578), 1),
+        (102, "DISTRICT_CONSTRUCTED_FIRST_UNIQUE", Some(1654), 4),
+        (116, "FORMATION_CORPS_FIRST_IN_WORLD", None, 2),
+        (121, "UNIT_CREATED_FIRST_UNIQUE", None, 4),
+        (127, "CITY_TRANSFERRED_DISLOYAL_FREE_CITY", Some(2322), 2),
+        (154, "PLAYER_LEVIED_MILITARY", None, 1),
+        (169, "FORMATION_ARMY_FIRST_IN_WORLD", None, 2),
+    ] {
+        let name = format!("MOMENT_{key}");
+        let row = rows
+            .iter()
+            .find(|m| m["seat"] == 0 && m["turn"] == turn && m["kind"] == name)
+            .unwrap();
+        assert_eq!(row["score"], points);
+        if let Some(n) = plot {
+            assert_eq!(num(&row["x"]) + 74 * num(&row["y"]), n);
+        }
+        let total: i64 = rows
+            .iter()
+            .filter(|m| m["seat"] == 0 && m["turn"] == turn)
+            .map(|m| m["score"].as_i64().unwrap())
+            .sum();
+        let score = |t: usize| pair["graphs"]["ERASCORE"][t - 1][1].as_f64().unwrap();
+        assert_eq!(score(turn + 1) - score(turn), total as f64, "T{turn}");
+    }
+}

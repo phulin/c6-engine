@@ -73,6 +73,11 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
         let mut completed = None;
         for turn in 88..=99 {
             w.set_turn(turn);
+            if turn == 88 {
+                w.set_world_era(c6_rules::Era::Medieval);
+                crate::progression::activate_era(r, &mut w, actor);
+            }
+            let prior = w.state().players().get(actor).unwrap().ages.era_score;
             let rt = SimRuntime::rebuild(w.state());
             let result = if turn <= 90 {
                 let c = w.state().cities().get(city).unwrap();
@@ -112,6 +117,13 @@ pub(super) fn compare(pair: &Value, state: &GameState, city: CityId) {
             }
             if let Some(produced) = result {
                 assert_eq!(produced, item);
+                assert_eq!(
+                    w.state().players().get(actor).unwrap().ages.era_score - prior,
+                    3
+                );
+                let tourism =
+                    crate::progression::culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+                assert_eq!(record["Tourism"]["100"], tourism);
                 completed = Some(turn);
                 break;
             }

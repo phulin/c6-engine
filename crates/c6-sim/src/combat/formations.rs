@@ -70,7 +70,26 @@ pub(super) fn on_conquest(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
     {
         return;
     }
+    set_rank(r, w, id, rank);
+}
+
+/// SetMilitaryFormation fires synchronously on a rank change, including
+/// restoration on a fresh unit. The rank signals have no levy exclusion.
+pub(crate) fn set_rank(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    id: UnitId,
+    rank: MilitaryFormation,
+) {
+    let u = w.state().units().get(id).unwrap();
+    if u.formation == rank {
+        return;
+    }
+    let owner = u.owner;
     w.edit_unit(id, |u| u.formation = rank);
+    if rank == MilitaryFormation::Single {
+        return;
+    }
     crate::progression::ages::military::formed(r, w, id);
     crate::progression::boosts::formations(r, w, owner, rank);
 }
@@ -129,8 +148,8 @@ pub(crate) fn begin_merge(
         .units()
         .get(plan.reinforcement)
         .expect("validated reinforcement");
+    set_rank(rules, world, plan.primary, plan.formation);
     world.edit_unit(plan.primary, |a| {
-        a.formation = plan.formation;
         let def = rules.unit(a.kind);
         if def.build_charges || def.flags.can_create_park {
             a.charges = a.charges.max(b.charges);

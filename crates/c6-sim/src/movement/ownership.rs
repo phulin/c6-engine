@@ -81,8 +81,8 @@ pub(crate) fn change(
             u.charges = old.charges;
         }
         u.hp = old.hp;
-        u.formation = old.formation;
     });
+    crate::combat::formations::set_rank(r, w, new, old.formation);
     // ChangeOwner restores promotions before the saved level and XP.
     // SetPromotion emits the earned signal on the fresh unit.
     for i in old.promotions.iter_ones() {

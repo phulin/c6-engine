@@ -2,6 +2,7 @@
 use super::*;
 mod artemis;
 mod controls;
+mod formations;
 use crate::progression::great_people as gp;
 use crate::{SimRuntime, economy};
 use c6_rules::GreatPersonClass::{Merchant, Scientist};
@@ -288,7 +289,14 @@ fn gotm_222_opening() {
         }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
+            let prior = w.state().players().get(actor).unwrap().ages.era_score;
             let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            if turn == 82 && id == cities[2] {
+                assert_eq!(
+                    w.state().players().get(actor).unwrap().ages.era_score - prior,
+                    3
+                );
+            }
             // Test a possible expenditure of 140 of 145 production.
             // Three more Scouts fit the recorded total, but neither
             // their dates nor the order of purchases is observed.
@@ -597,12 +605,16 @@ fn gotm_222_opening() {
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1505), 1);
             }
             56 => {
+                // Supply the prerequisite before Horseback Riding.
+                w.player_mut(actor).unwrap().insert_tech(i.archery);
                 improve(&mut w, cities[1], 1438, i.plantation);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1508), 0);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1438), 1);
                 economy::citizens::lock(r, &mut w, cities[0], PlotId::new(1577), 1);
             }
             57 => {
+                // First Classical tech in the historic moments ledger.
+                w.player_mut(actor).unwrap().insert_tech(i.horseback_riding);
                 // The rival earned Hypatia. Supply the successor identity
                 // from the timeline, leaving the drawn Classical price intact.
                 let euclid = c6_rules::great_people::individuals()
@@ -726,14 +738,7 @@ fn gotm_222_opening() {
                 // Match both observed tree counts for the price. The save
                 // does not establish the individual advances.
                 let mut p = w.player_mut(actor).unwrap();
-                for tech in [
-                    i.currency,
-                    i.archery,
-                    i.wheel,
-                    i.bronze_working,
-                    i.masonry,
-                    i.horseback_riding,
-                ] {
+                for tech in [i.currency, i.wheel, i.bronze_working, i.masonry] {
                     p.insert_tech(tech);
                 }
                 for civic in [
