@@ -617,8 +617,6 @@ pub struct TechDef {
     #[serde(default)]
     pub barbarian_free: bool,
     pub allows_embark: bool,
-    #[serde(default)]
-    pub boosts_embarked_movement: bool,
     pub allows_ocean: bool,
 }
 

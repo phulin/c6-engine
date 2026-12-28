@@ -310,11 +310,13 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
     let mut state = sim.snapshot();
     let mut rt = SimRuntime::rebuild(&state);
     let mut log = DeltaLog::new();
-    for (i, key) in ["", "square_rigging", "steam_power", "combustion"]
-        .iter()
-        .enumerate()
-    {
-        if let Some(t) = rules.techs.iter().find(|t| t.key == *key) {
+    for (key, moves) in [
+        ("", 2),
+        ("square_rigging", 3),
+        ("steam_power", 5),
+        ("combustion", 6),
+    ] {
+        if let Some(t) = rules.techs.iter().find(|t| t.key == key) {
             state
                 .world_mut(&mut log)
                 .player_mut(A)
@@ -324,12 +326,12 @@ fn embarked_technology_bonuses_change_both_refill_and_search() {
         }
         assert_eq!(
             c6_sim::movement::max_movement(rules, &state, unit),
-            MovementPoints::from_whole(2 + i as u32)
+            MovementPoints::from_whole(moves)
         );
         let path = route(rules, &state, &mut rt, unit, plot(4), NavView::Actual, 32).unwrap();
         assert_eq!(
             (path[0].turn, path[0].remaining),
-            (1, MovementPoints::from_whole(1 + i as u32))
+            (1, MovementPoints::from_whole(moves - 1))
         );
     }
 }

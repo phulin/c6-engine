@@ -233,14 +233,20 @@ pub(crate) fn install(r: &mut Ruleset) {
             prereqs: edges(TECHS, n),
             barbarian_free: matches!(n.key, "sailing" | "bronze_working" | "shipbuilding"),
             allows_embark: n.key == "shipbuilding",
-            boosts_embarked_movement: matches!(
-                n.key,
-                "square_rigging" | "steam_power" | "combustion"
-            ),
             allows_ocean: n.key == "cartography",
             repeatable: n.key == "future_tech",
         })
         .collect();
+    // Each technology adjusts the owner's embarked base by its own amount.
+    for (key, amount) in [("square_rigging", 1), ("steam_power", 2), ("combustion", 1)] {
+        let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
+        r.global_modifiers.push(crate::ModifierDef {
+            target: crate::TargetKind::Player,
+            channel: crate::Channel::EmbarkedMovement,
+            predicate: crate::Predicate::HasTech(tech),
+            op: crate::ModifierOp::Add(amount),
+        });
+    }
     r.global_modifiers.push(crate::ModifierDef {
         target: crate::TargetKind::City,
         channel: crate::Channel::ProjectProductionPercent,

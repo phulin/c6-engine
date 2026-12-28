@@ -252,6 +252,16 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     assert_eq!(battles, [2602, 1238, 2602]);
     let mut player = w.player_mut(actor).unwrap();
     player.set_era(Era::Atomic);
+    let known = saved["techs"][0]["known"].as_array().unwrap();
+    for index in [31, 39, 49] {
+        assert!(known.iter().any(|v| num(v) == index));
+        let tech = r
+            .techs
+            .iter()
+            .find(|t| u32::from(t.collection_index) == index)
+            .unwrap();
+        player.insert_tech(tech.kind);
+    }
     // Use only the reported whole gold. The sub-gold remainder is unknown.
     player.set_gold(
         pair["turns"].as_array().unwrap().last().unwrap()["stats"]["Gold"]
@@ -262,6 +272,7 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
     let mut ranks = [0; 3];
     let mut ready = vec![];
     let mut promotions = 0;
+    let mut spent = Vec::new();
     for row in saved["combat"].as_array().unwrap() {
         let def = r.units.iter().find(|d| row["kind"] == d.key).unwrap();
         let plot = PlotId::new(num(&row["plot"]));
@@ -286,7 +297,23 @@ fn gotm_222_submission_force_after_the_activation_snapshot() {
                 ready.push(num(&row["slot"]));
             }
         });
+        if embarked {
+            assert_eq!(plot, PlotId::new(1921));
+            assert_eq!(row["moves_q8"], 6 * 256);
+            let u = w.state().units().get(id).unwrap();
+            assert_eq!(crate::movement::base_moves(r, w.state(), u), 6);
+            assert_eq!(
+                crate::movement::max_movement(r, w.state(), id).q8(),
+                num(&row["moves_q8"])
+            );
+        }
+        if row["attacks"] == 0 {
+            assert_eq!(row["moves_q8"], 0);
+            spent.push((num(&row["slot"]), plot.raw()));
+        }
     }
+    // These are the counters at submission, not a log of attack orders.
+    assert_eq!(spent, [(9, 1238), (12, 2602), (38, 2678)]);
     assert_eq!(ranks, [5, 2, 16]);
     assert_eq!(promotions, 39);
     assert_eq!(ready, [12, 38, 46]);

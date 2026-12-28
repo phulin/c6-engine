@@ -144,8 +144,8 @@ def research(core, save, opening, science=False):
         labels = {
             0: "POTTERY", 3: "SAILING", 4: "ASTROLOGY", 5: "IRRIGATION",
             18: "ENGINEERING", 25: "CASTLES", 26: "CARTOGRAPHY", 31: "SQUARE_RIGGING",
-            35: "INDUSTRIALIZATION", 36: "SCIENTIFIC_THEORY", 41: "ECONOMICS",
-            42: "RIFLING", 55: "COMPUTERS",
+            35: "INDUSTRIALIZATION", 36: "SCIENTIFIC_THEORY", 39: "STEAM_POWER", 41: "ECONOMICS",
+            42: "RIFLING", 49: "COMBUSTION", 55: "COMPUTERS",
         }
     size, prefix = (77, "TECH_") if science else (61, "CIVIC_")
     header = struct.pack("<II", size, save.type_id(prefix + labels[0]))
@@ -312,6 +312,9 @@ def roster(core, pair, save, names):
         rank, _, _, damage = struct.unpack_from("<iIIi", core, i + 57)
         check(rank in range(3) and 0 <= damage < 100 and 0 <= x < 74 and 0 <= y < 46,
               "combat header")
+        # v28 stores individual moves in Q8, then remaining attacks.
+        moves_q8, attacks = struct.unpack_from("<ii", core, i + 81)
+        check(moves_q8 >= 0 and attacks in (0, 1), "combat action counters")
         # Variable-length records precede Experience. Locate the v7
         # promotion array by count and first key, then read its prefix.
         first = struct.pack("<II", 145, save.type_id("PROMOTION_RANGER"))
@@ -326,7 +329,8 @@ def roster(core, pair, save, names):
         check(version == 7 and level == len(promotions) + 1, "experience prefix")
         check(ready == (xp == 15 * level * (level + 1) // 2), "promotion threshold")
         combat.append(dict(slot=slot, kind=key.lower(), plot=x + 74*y, rank=rank,
-                           damage=damage, xp=xp, level=level, promotions=promotions))
+                           damage=damage, xp=xp, level=level, promotions=promotions,
+                           moves_q8=moves_q8, attacks=attacks))
     check(slots == [n for n in range(50) if n != 7], "unexpected unit slots")
     check(len(combat) == 23, "combat roster size")
     return combat

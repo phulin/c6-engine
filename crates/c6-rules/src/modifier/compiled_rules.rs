@@ -18,7 +18,6 @@ pub struct CompiledRules {
     pub spy_routes: Vec<DistrictKind>,
     pub embark_tech: Option<TechKind>,
     pub trader_embark_tech: Option<TechKind>,
-    pub embark_speed_techs: c6_core::BitMask128,
     pub ocean_tech: Option<TechKind>,
     pub great_people_units: [Option<UnitKind>; crate::GreatPersonClass::COUNT],
     pub urban_defenses: Option<(TechKind, i16)>,
@@ -33,12 +32,6 @@ impl CompiledRules {
 
     pub fn try_new(rules: Ruleset) -> Result<Self, (ModifierSource, Channel, ModifierOp)> {
         let modifiers = CompiledModifiers::try_compile(&rules)?;
-        let mut embark_speed_techs = c6_core::BitMask128::EMPTY;
-        for t in &rules.techs {
-            if t.boosts_embarked_movement {
-                embark_speed_techs.insert(t.kind.index());
-            }
-        }
         let embark_tech = rules.techs.iter().find(|t| t.allows_embark).map(|t| t.kind);
         let ocean_tech = rules.techs.iter().find(|t| t.allows_ocean).map(|t| t.kind);
         let flanking_civic = rules
@@ -99,7 +92,6 @@ impl CompiledRules {
             rules,
             modifiers,
             embark_tech,
-            embark_speed_techs,
             ocean_tech,
             flanking_civic,
         })

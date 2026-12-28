@@ -182,9 +182,6 @@ fn embarked_base(r: &CompiledRules, s: &GameState, u: &c6_state::Unit) -> u32 {
     );
     let bonus = bonus + modifiers::unit_bonus(r, s, u, Channel::EmbarkedMovement);
     2 + bonus.max(0) as u32
-        + s.players()
-            .get(owner)
-            .map_or(0, |p| (p.techs.0 & r.embark_speed_techs.0).count_ones())
 }
 
 /// Current domain's base moves before individual bonuses and escort limits.
