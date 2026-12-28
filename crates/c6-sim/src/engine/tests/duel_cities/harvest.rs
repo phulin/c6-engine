@@ -99,6 +99,28 @@ fn pyramids_pay_the_last_charge_worker_before_the_charge_is_spent() {
                 .events
                 .contains(&GameEvent::ProductionCompleted { city, item })
         );
+        let changes: Vec<_> = report
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::Builder(row) if row.unit == builder => Some(row.change),
+                _ => None,
+            })
+            .collect();
+        use c6_state::delta::BuilderChange::Charges;
+        assert_eq!(
+            changes,
+            [
+                Charges {
+                    previous: 1,
+                    remaining: 2
+                },
+                Charges {
+                    previous: 2,
+                    remaining: 1
+                }
+            ]
+        );
         let s = sim.state();
         assert_eq!(s.wonder_city(i.pyramids), Some(city));
         let old = s.units().get(builder).unwrap();
@@ -294,14 +316,48 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
     let builder = spawn_unit(r, &mut w, ROME, i.builder, plot, None);
     let mut sim = load(w.state());
     let before = economy::plot_yields(r, sim.state(), plot, Some(ROME));
-    sim.execute(
-        ROME,
-        Command::Unit(UnitOrder::ImproveTile {
-            builder,
-            improvement: i.camp,
-        }),
-    )
-    .unwrap();
+    let result = sim
+        .execute(
+            ROME,
+            Command::Unit(UnitOrder::ImproveTile {
+                builder,
+                improvement: i.camp,
+            }),
+        )
+        .unwrap();
+    use c6_state::delta::{BuilderChange, BuilderReport};
+    let event = |change| {
+        GameEvent::Builder(BuilderReport {
+            player: ROME,
+            unit: builder,
+            change,
+        })
+    };
+    let start = result
+        .events
+        .iter()
+        .position(|e| {
+            *e == event(BuilderChange::Improved {
+                plot,
+                improvement: i.camp,
+            })
+        })
+        .unwrap();
+    let end = result
+        .events
+        .iter()
+        .position(|e| {
+            *e == event(BuilderChange::Charges {
+                previous: 3,
+                remaining: 2,
+            })
+        })
+        .unwrap();
+    assert!(
+        result.events[start + 1..end]
+            .iter()
+            .any(|e| matches!(e,GameEvent::CityPlot(row) if row.plot==plot))
+    );
     assert_eq!(sim.state().cities().get(city).unwrap().worked_plots, [plot]);
     assert_eq!(
         economy::plot_yields(r, sim.state(), plot, Some(ROME)),
@@ -321,7 +377,13 @@ fn camp_creation_reallocates_but_maintenance_preserves_jobs_and_charges() {
             assert!(sim.execute(ROME, act(builder, blocked)).is_err());
         }
         assert_eq!(sim.state(), &s);
-        sim.execute(ROME, act(builder, action)).unwrap();
+        let result = sim.execute(ROME, act(builder, action)).unwrap();
+        assert!(
+            result
+                .events
+                .iter()
+                .all(|e| !matches!(e, GameEvent::Builder(_)))
+        );
         let unit = sim.state().units().get(builder).unwrap();
         assert_eq!(unit.charges, 2);
         assert!(unit.movement.is_zero());

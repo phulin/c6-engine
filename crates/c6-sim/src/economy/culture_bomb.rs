@@ -12,12 +12,15 @@ pub(super) fn improvement(
     actor: PlayerId,
     city: CityId,
     plot: PlotId,
+    origin: PlotId,
 ) {
+    // Adjacent construction tests the new improvement but triggers
+    // DoCultureBombAt at the unit's location.
     let mut ctx = EvalContext::for_player(actor);
     ctx.plot = Some(plot);
     let capture = modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombOwned, &ctx);
     if capture || modifiers::has_flag(r, w.state(), RuleFlag::ImprovementCultureBombUnowned, &ctx) {
-        annex(r, w, city, plot, capture);
+        annex(r, w, city, origin, capture);
     }
 }
 

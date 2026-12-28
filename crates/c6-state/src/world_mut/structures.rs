@@ -6,6 +6,36 @@ use c6_core::{
 use c6_rules::CompiledRules;
 
 impl WorldMut<'_> {
+    pub fn report_builder(&mut self, unit: c6_core::UnitId, change: crate::delta::BuilderChange) {
+        if let Some(u) = self.state.units.get(unit) {
+            self.deltas
+                .push(Delta::Builder(crate::delta::BuilderReport {
+                    player: u.owner,
+                    unit,
+                    change,
+                }));
+        }
+    }
+
+    /// Adjust the stored build allowance. Great People keep their
+    /// independent action counter in Unit::charges and bypass this path.
+    pub fn change_build_charges(&mut self, unit: c6_core::UnitId, amount: i32) -> u8 {
+        let previous = self.state.units.get(unit).unwrap().charges;
+        if amount == 0 {
+            return previous;
+        }
+        let remaining = i32::from(previous).saturating_add(amount).clamp(0, 255) as u8;
+        self.edit_unit(unit, |u| u.charges = remaining);
+        self.report_builder(
+            unit,
+            crate::delta::BuilderChange::Charges {
+                previous,
+                remaining,
+            },
+        );
+        remaining
+    }
+
     pub fn report_city_population(&mut self, city: CityId) {
         if let Some(c) = self.state.cities.get(city) {
             self.deltas

@@ -410,6 +410,7 @@ pub enum GameEvent {
     VillageReward(c6_state::delta::VillageReward),
     CityPlot(c6_state::delta::CityPlotReport),
     CityPopulation(c6_state::delta::CityPopulationReport),
+    Builder(c6_state::delta::BuilderReport),
     VillageClaimed {
         player: PlayerId,
         plot: PlotId,

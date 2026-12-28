@@ -272,11 +272,15 @@ pub(crate) fn change_existing(
         };
         if applies {
             let delta = if gained { amount } else { -amount };
-            let n = (i32::from(u.charges) + delta).clamp(0, 255) as u8;
+            let n = if m.channel == Channel::BuilderCharges {
+                w.change_build_charges(id, delta)
+            } else {
+                let n = (i32::from(u.charges) + delta).clamp(0, 255) as u8;
+                w.edit_unit(id, |u| u.charges = n);
+                n
+            };
             if n == 0 && def.melee == 0 {
                 w.delay_unit_death(id);
-            } else {
-                w.edit_unit(id, |u| u.charges = n);
             }
         }
     }

@@ -411,6 +411,20 @@ pub fn apply_build_improvement(
     {
         routes::tunnel(rules, ids, world, actor, plot);
     }
+    // XP2 sends the operation report after annexation, before
+    // fortifying units or reallocating the target city's workers.
+    if let Some(u) = world.state().units().get(builder_id)
+        && let Some(city) = world.state().board().city_owner(u.plot)
+    {
+        culture_bomb::improvement(rules, world, u.owner, city, plot, u.plot);
+    }
+    world.report_builder(
+        builder_id,
+        c6_state::delta::BuilderChange::Improved {
+            plot,
+            improvement: kind,
+        },
+    );
     let turns = rules.improvement(kind).grant_fortification;
     if turns != 0 {
         let targets: Vec<_> = world
@@ -429,54 +443,57 @@ pub fn apply_build_improvement(
         if rules.improvement(kind).renewable_power > 0 {
             crate::economy::power::free_source_changed(rules, world, city);
         }
-        if let Some(actor) = owner {
-            culture_bomb::improvement(rules, world, actor, city, plot);
-        }
         reassign_citizens(rules, world, city);
     }
-    if world
-        .state()
-        .units()
-        .get(builder_id)
-        .is_some_and(|u| rules.unit(u.kind).great_person)
-    {
-        // The build charge retires even an individual with several activations.
+    let unit = world.state().units().get(builder_id).unwrap();
+    let def = rules.unit(unit.kind);
+    if def.great_person {
+        // The independent build charge retires the Great Person even
+        // when it has multiple activation charges.
+        world.report_builder(
+            builder_id,
+            c6_state::delta::BuilderChange::Charges {
+                previous: unit.build_charges(rules),
+                remaining: 0,
+            },
+        );
         world.delay_unit_death(builder_id);
-    } else {
-        finish_tile_work(rules, world, builder_id);
+        return;
     }
+    let last = if unit.embarked || !def.is_combat() {
+        LastCharge::Retire
+    } else if rules.improvement(kind).adjacent_build {
+        LastCharge::KeepMoves
+    } else {
+        LastCharge::FinishMoves
+    };
+    spend_charge(world, builder_id, last);
 }
 
-pub(in crate::economy) fn finish_tile_work(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    builder_id: UnitId,
-) {
-    // XP2 exhausts a combat builder's movement on its last charge.
-    // Embarked builders and civilians are consumed.
-    let unit = world.state().units().get(builder_id).unwrap();
-    if unit.charges == 1 && !unit.embarked && rules.unit(unit.kind).is_combat() {
-        world.edit_unit(builder_id, |u| {
-            u.charges = 0;
-            u.movement = MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
-    } else {
-        consume_builder_charge(world, builder_id);
-    }
+pub(in crate::economy) enum LastCharge {
+    Retire,
+    FinishMoves,
+    KeepMoves,
 }
 
 pub fn consume_builder_charge(world: &mut WorldMut<'_>, builder_id: UnitId) {
-    let mut remove = false;
-    world.edit_unit(builder_id, |u| {
-        u.charges = u.charges.saturating_sub(1);
-        u.movement = MovementPoints::ZERO;
-        u.acted_this_turn = true;
-        if u.charges == 0 {
-            remove = true;
-        }
-    });
-    if remove {
+    spend_charge(world, builder_id, LastCharge::Retire);
+}
+
+pub(in crate::economy) fn spend_charge(
+    world: &mut WorldMut<'_>,
+    builder_id: UnitId,
+    last: LastCharge,
+) {
+    let remaining = world.change_build_charges(builder_id, -1);
+    if remaining == 0 && matches!(last, LastCharge::Retire) {
         world.delay_unit_death(builder_id);
+    } else {
+        world.edit_unit(builder_id, |u| {
+            if remaining > 0 || !matches!(last, LastCharge::KeepMoves) {
+                u.movement = MovementPoints::ZERO;
+            }
+            u.acted_this_turn = true;
+        });
     }
 }

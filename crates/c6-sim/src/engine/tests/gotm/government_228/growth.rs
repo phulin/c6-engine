@@ -18,15 +18,27 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
             c.production_overflow = 0;
             c.overflow_fraction = 0;
         });
-        queue_unit(w, city, settler);
+        order(w, city, settler);
         assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 8000);
+    }
+    let trader = ProductionItem::Unit(ids.trader);
+    if turn == 24 {
+        order(w, city, trader);
     }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
     let rt = SimRuntime::rebuild(w.state());
     let step = economy::settle_opening(r, w, &rt, city, opening).unwrap();
     assert_eq!(step.food_change_q8, if turn <= 8 { 512 } else { 768 });
-    assert_eq!(step.completed, (turn == 23).then_some(settler), "T{turn}");
+    assert_eq!(
+        step.completed,
+        match turn {
+            23 => Some(settler),
+            27 => Some(trader),
+            _ => None,
+        },
+        "T{turn}"
+    );
     if turn == 23 {
         let c = w.state().cities().get(city).unwrap();
         assert_eq!((c.population, c.food_stored, c.food_fraction), (3, 900, 0));
@@ -284,29 +296,6 @@ pub(super) fn borders(d: &Value, s: &GameState) {
     assert_ne!(claimed[1], shared);
 }
 
-fn queue_unit(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
-    let (r, _) = stock_rules();
-    economy::can_produce(r, w.state(), city, item).unwrap();
-    let cost = economy::city_production_cost_hundredths(
-        r,
-        w.state(),
-        w.state().cities().get(city).unwrap(),
-        item,
-    );
-    economy::queue::place_order(
-        r,
-        w,
-        city,
-        c6_state::ProductionOrder {
-            item,
-            cost,
-            progress: 0,
-            fraction: 0,
-        },
-        false,
-    );
-}
-
 #[test]
 fn training_population_retries_idle_workers_before_food() {
     let (r, ids) = stock_rules();
@@ -314,7 +303,7 @@ fn training_population_retries_idle_workers_before_food() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let item = ProductionItem::Unit(ids.warrior);
-    queue_unit(&mut w, city, item);
+    order(&mut w, city, item);
     w.edit_city(city, |c| {
         c.population = 2;
         c.queue[0].progress = c.queue[0].cost - 100;
@@ -378,7 +367,7 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         if purchased {
             economy::purchase(r, &mut w, &rt, city, item);
         } else {
-            queue_unit(&mut w, city, item);
+            order(&mut w, city, item);
             w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
             let opening =
                 economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
@@ -398,7 +387,12 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
     }
 }
 
-pub(super) fn second_city(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
+pub(super) fn second_city(
+    d: &Value,
+    w: &mut WorldMut<'_>,
+    capital: CityId,
+    trade_envoy: impl Fn(&mut WorldMut<'_>),
+) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let row = &d["cities"][1];
@@ -416,36 +410,238 @@ pub(super) fn second_city(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
         site
     );
     let second = crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
-    w.set_turn(28);
-    let e = report(d, row);
-    let city = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), second);
-    assert_eq!(city.food_q8 / 256, e["Food"]["28"]);
-    assert_eq!(city.production_q8 / 256, e["Production"]["28"]);
-    let budget = economy::treasury::budget(r, ids, w.state(), actor, |_, _| {});
-    for (key, amount) in [
-        ("SCIENCEPERTURN", budget.total.science),
-        ("CULTURE", budget.total.culture),
-    ] {
-        assert_eq!(
-            amount,
-            (d["graphs"][key][27][1].as_f64().unwrap() * 256.) as i64
-        );
+    let settler = ProductionItem::Unit(ids.settler);
+    order(w, capital, settler);
+    let find = |s: &GameState, k| {
+        s.units()
+            .iter()
+            .find(|(_, u)| u.owner == actor && u.kind == k)
+            .unwrap()
+            .0
+    };
+    let builder = find(w.state(), ids.builder);
+    let trader = find(w.state(), ids.trader);
+    w.move_unit(builder, PlotId::new(2828));
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_tech(ids.pottery);
+    p.insert_tech(ids.irrigation);
+    let granary = ProductionItem::Building(ids.granary);
+    order(w, second, granary);
+
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, w, &mut rt);
+    for turn in 28..=48 {
+        w.set_turn(turn);
+        let t = turn.to_string();
+        let n = if turn <= 41 { 2 } else { 3 };
+        let cities = &w.state().players().get(actor).unwrap().cities;
+        assert_eq!(cities.len(), n);
+        let b = economy::treasury::budget(r, ids, w.state(), actor, |id, y| {
+            let c = w.state().cities().get(id).unwrap();
+            let row = d["cities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["plot"] == c.plot.index())
+                .unwrap();
+            let e = report(d, row);
+            assert_eq!(c.population, e["Population"][&t], "T{turn} {:?}", c.plot);
+            // After the second Settler the order is unknown. Quote the
+            // militaristic envoy rate without committing further production.
+            let production = if id == capital && turn > 36 {
+                i64::from(economy::production_yield(r, w.state(), capital, settler)) / 100
+            } else {
+                y.production_q8 / 256
+            };
+            for (k, amount) in [
+                ("Food", y.food_q8 / 256),
+                ("Production", production),
+                ("Gold", y.income.gold / 256),
+                ("Science", y.income.science / 256),
+                ("Culture", y.income.culture / 256),
+                ("Faith", y.income.faith / 256),
+            ] {
+                assert_eq!(amount, e[k][&t], "T{turn} {:?} {k}", c.plot);
+            }
+            if id == second {
+                assert_eq!(c.has_building(ids.granary), turn >= 45);
+                assert_eq!(
+                    u8::from(c.has_building(ids.granary)),
+                    e["BuildingsConstructed"][&t]
+                );
+                assert_eq!(
+                    c.luxury_amenities,
+                    if (29..=34).contains(&turn) { 1 } else { 0 }
+                );
+            }
+        });
+        for (k, amount) in [
+            ("SCIENCEPERTURN", b.total.science),
+            ("CULTURE", b.total.culture),
+        ] {
+            assert_eq!(
+                amount,
+                (d["graphs"][k][turn as usize - 1][1].as_f64().unwrap() * 256.) as i64,
+                "{k} T{turn}"
+            );
+        }
+        if turn == 48 {
+            let third = w.state().city_at_plot(PlotId::new(2905)).unwrap().1;
+            for plot in [2989, 2821] {
+                assert!(third.worked_plots.contains(&PlotId::new(plot)));
+            }
+            break;
+        }
+        if turn <= 29 {
+            economy::treasury::settle_precise(
+                r,
+                w,
+                actor,
+                b.net_precise(),
+                b.unit_disc,
+                &mut Vec::new(),
+            );
+            assert_eq!(
+                w.state().players().get(actor).unwrap().gold_precise(),
+                (d["graphs"]["TOTALGOLD"][turn as usize][1].as_f64().unwrap() * 256.) as i64
+                    * c6_state::income::TICK
+            );
+        }
+        for id in w.state().players().get(actor).unwrap().cities.clone() {
+            let opening =
+                economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
+            let rt = SimRuntime::rebuild(w.state());
+            let step = economy::settle_opening(r, w, &rt, id, opening).unwrap();
+            let expected = if turn == 36 && id == capital {
+                Some(settler)
+            } else if turn == 44 && id == second {
+                Some(granary)
+            } else {
+                None
+            };
+            assert_eq!(step.completed, expected, "T{turn} {id:?}");
+        }
+        let c = w.state().cities().get(capital).unwrap();
+        if turn == 31 {
+            assert_eq!((c.food_stored, c.food_fraction), (300, 0));
+            assert!(c.worked_plots.contains(&PlotId::new(2996)));
+        }
+        if turn == 36 {
+            assert_eq!(c.culture_border_count, 5);
+            assert_eq!((c.food_stored, c.food_fraction), (2300, 0));
+        }
+        economy::trade::settle_routes(r, w, actor);
+        if turn == 28 {
+            let route = economy::trade::prepare_route(r, w.state(), actor, trader, second).unwrap();
+            economy::trade::apply_establish_route(r, ids, w, route);
+        }
+        if let Some(plot) = match turn {
+            28 => Some(2828),
+            31 => Some(2826),
+            34 => Some(2824),
+            _ => None,
+        } {
+            let site = PlotId::new(plot);
+            assert_eq!(
+                d["end"]["plots"][site.index()]["im"],
+                "IMPROVEMENT_PLANTATION"
+            );
+            // Supply locations and fresh movement. Travel is not logged.
+            w.move_unit(builder, site);
+            w.edit_unit(builder, |u| {
+                u.movement = c6_core::MovementPoints::from_whole(2)
+            });
+            assert_eq!(
+                economy::can_build_improvement(r, w.state(), actor, builder, ids.plantation)
+                    .unwrap(),
+                site
+            );
+            economy::apply_build_improvement(r, ids, w, builder, site, ids.plantation);
+        }
+        if turn == 32 {
+            let mut p = w.player_mut(actor).unwrap();
+            p.active_policies_mut().retain(|&k| k != ids.god_king);
+            p.active_policies_mut().push(ids.urban_planning);
+        }
+        if turn == 34 {
+            assert!(w.state().units().get(builder).is_none());
+            // A loss of Cocoa access would explain the second city's
+            // fall back to Displeased. The partner and price are unknown.
+            let mut terms = c6_state::diplomacy::Terms::default();
+            terms
+                .give
+                .resources
+                .push((w.state().board().resource(PlotId::new(2828)).unwrap(), 1));
+            w.add_deal(c6_state::diplomacy::Deal {
+                from: actor,
+                to: PlayerId::new(1),
+                active: true,
+                expires: 64,
+                terms,
+            });
+            economy::allocate_luxuries(r, w, actor);
+        }
+        if turn == 42 {
+            trade_envoy(w);
+        }
+        if turn == 41 {
+            assert_eq!(turn, d["cities"][2]["founded"]);
+            // Supply Animal Husbandry by the third founding. At size
+            // two, Horses plus Honey account for seven Food.
+            w.player_mut(actor)
+                .unwrap()
+                .insert_tech(ids.animal_husbandry);
+            let site = PlotId::new(num(&d["cities"][2]["plot"]));
+            let unit = find(w.state(), ids.settler);
+            w.move_unit(unit, site);
+            crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
+            crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
+        }
     }
-    // Continue with the measured Food only. Unknown new construction,
-    // trade and improvement orders prevent reconstructing the whole yield.
-    let e = report(d, &d["cities"][0]);
-    let rt = SimRuntime::rebuild(w.state());
-    for t in 28..=31 {
-        w.set_turn(t);
-        let opening = economy::OpeningYields {
-            food_q8: i64::from(num(&e["Food"][t.to_string()])) * 256,
-            ..Default::default()
-        };
-        economy::settle_opening(r, w, &rt, capital, opening).unwrap();
-        assert_eq!(
-            w.state().cities().get(capital).unwrap().population,
-            e["Population"][(t + 1).to_string()]
-        );
-    }
-    assert_eq!(w.state().cities().get(capital).unwrap().food_stored, 300);
+}
+
+#[test]
+fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
+    use c6_state::delta::{BuilderChange, CityPlotChange, Delta};
+    let (r, ids) = stock_rules();
+    let (mut state, actor, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_leader(Some(Leader::JohnCurtin));
+    p.insert_tech(ids.animal_husbandry);
+    let site = PlotId::new(41);
+    let claim = PlotId::new(42);
+    w.set_resource(site, ids.cattle);
+    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.builder, site, None);
+    w.edit_unit(unit, |u| u.charges = 1);
+    assert_eq!(
+        economy::can_build_improvement(r, w.state(), actor, unit, ids.pasture),
+        Ok(site)
+    );
+    assert_eq!(w.state().board().city_owner(claim), None);
+    economy::apply_build_improvement(r, ids, &mut w, unit, site, ids.pasture);
+    assert_eq!(w.state().board().city_owner(claim), Some(city));
+    assert!(w.state().units().get(unit).is_none());
+    let entries = log.entries();
+    let acquired=entries.iter().position(|d|matches!(d,Delta::CityPlot(row) if row.plot==claim && row.change==CityPlotChange::Acquired)).unwrap();
+    let reported = |change| {
+        entries
+            .iter()
+            .position(|d| matches!(d,Delta::Builder(row) if row.unit==unit && row.change==change))
+            .unwrap()
+    };
+    let built = reported(BuilderChange::Improved {
+        plot: site,
+        improvement: ids.pasture,
+    });
+    let spent = reported(BuilderChange::Charges {
+        previous: 1,
+        remaining: 0,
+    });
+    let retired = entries
+        .iter()
+        .position(|d| matches!(d,Delta::UnitRemoved{id,..} if *id==unit))
+        .unwrap();
+    assert!(acquired < built && built < spent && spent < retired);
 }

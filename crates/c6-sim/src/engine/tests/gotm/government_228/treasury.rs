@@ -161,7 +161,7 @@ fn gotm_228_opening_gold() {
         .state()
         .board()
         .geometry()
-        .neighborhood(center, 4)
+        .neighborhood(center, 10)
         .collect();
     for q in vicinity {
         let Some(key) = d["start"]["plots"][q.index()]["r"].as_str() else {
@@ -233,6 +233,11 @@ fn gotm_228_opening_gold() {
         if turn == 17 {
             envoy(&mut w, c6_rules::CityState::Jerusalem);
         }
+        if turn == 24 {
+            let mut p = w.player_mut(actor).unwrap();
+            p.insert_civic(ids.c_foreign_trade);
+            p.set_trade_capacity(1);
+        }
         if turn == 10 {
             assert_eq!(d["turns"][turn - 1]["stats"]["CivicsAcquired"], 1);
             let mut p = w.player_mut(actor).unwrap();
@@ -303,7 +308,7 @@ fn gotm_228_opening_gold() {
                 religion::can_found_pantheon(r, w.state(), actor, belief).unwrap();
                 religion::apply_found_pantheon(&mut w, actor, belief);
                 assert_eq!(w.state().players().get(actor).unwrap().faith, 200);
-                // The debit matches a first Builder. Check the price only.
+                // Supply the Builder purchase matching the debit.
                 let item = ProductionItem::Unit(ids.builder);
                 // The center must be clear. Supply the Settler's next
                 // recorded destination without reconstructing the path.
@@ -323,6 +328,8 @@ fn gotm_228_opening_gold() {
                     economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
                 assert_eq!(cost, 20000);
                 *w.player_mut(actor).unwrap().gold_mut() -= cost;
+                let rt = crate::SimRuntime::rebuild(w.state());
+                economy::purchase(r, &mut w, &rt, city, item);
             }
             _ => {}
         }
@@ -332,7 +339,30 @@ fn gotm_228_opening_gold() {
             "T{turn}"
         );
     }
-    growth::second_city(&d, &mut w, city);
+    envoy(&mut w, c6_rules::CityState::Akkad);
+    growth::second_city(&d, &mut w, city, |w| envoy(w, c6_rules::CityState::Muscat));
+    use c6_state::delta::BuilderChange::{Charges, Improved};
+    let mut changes = log.entries().iter().filter_map(|delta| match delta {
+        c6_state::Delta::Builder(row) => Some(row.change),
+        _ => None,
+    });
+    for (plot, previous) in [(2828, 3), (2826, 2), (2824, 1)] {
+        assert_eq!(
+            changes.next(),
+            Some(Improved {
+                plot: PlotId::new(plot),
+                improvement: ids.plantation
+            })
+        );
+        assert_eq!(
+            changes.next(),
+            Some(Charges {
+                previous,
+                remaining: previous - 1
+            })
+        );
+    }
+    assert!(changes.next().is_none());
     let sizes: Vec<_> = log
         .entries()
         .iter()
@@ -341,9 +371,9 @@ fn gotm_228_opening_gold() {
             _ => None,
         })
         .collect();
-    // Initial placement, Survivors, growth, Settler payment, training
-    // modifier (zero), growth. The graph misses both size-two reports.
-    assert_eq!(sizes, [1, 2, 3, 2, 2, 3, 4]);
+    // Both Settler payments, plus the zero-modifier callbacks on
+    // the first Settler, Trader, and second Settler.
+    assert_eq!(sizes, [1, 2, 3, 2, 2, 3, 3, 4, 3, 3, 4]);
     use c6_state::delta::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = log
         .entries()

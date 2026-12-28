@@ -830,18 +830,18 @@ pub fn apply_builder_action(
     actor: PlayerId,
     plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
+    use super::construction::{LastCharge, spend_charge};
     match plan.action {
         BuilderAction::CleanFallout => {
             world.set_fallout(plan.plot, 0);
             let u = world.state().units().get(plan.builder).unwrap();
-            if u.charges == 1 && rules.unit(u.kind).is_combat() {
-                world.edit_unit(plan.builder, |u| {
-                    u.charges = 0;
-                    u.acted_this_turn = true;
-                });
+            // ClearContamination keeps movement on a combat unit's last charge.
+            let last = if rules.unit(u.kind).is_combat() {
+                LastCharge::KeepMoves
             } else {
-                super::consume_builder_charge(world, plan.builder);
-            }
+                LastCharge::Retire
+            };
+            spend_charge(world, plan.builder, last);
             if !plan.city.is_none() {
                 super::reassign_citizens(rules, world, plan.city);
             }
@@ -898,6 +898,13 @@ pub fn apply_builder_action(
         p.change_gold(i64::from(plan.yields.gold));
         p.change_faith(i64::from(plan.yields.faith));
     }
-    super::finish_tile_work(rules, world, plan.builder);
+    let u = world.state().units().get(plan.builder).unwrap();
+    // XP2 RemoveFeature checks combat status even while embarked.
+    let last = if plan.action == BuilderAction::RemoveFeature && rules.unit(u.kind).is_combat() {
+        LastCharge::FinishMoves
+    } else {
+        LastCharge::Retire
+    };
+    spend_charge(world, plan.builder, last);
     finished
 }

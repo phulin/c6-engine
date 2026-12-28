@@ -5,6 +5,27 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
+/// Reports from unit operations. The last charge is reported even
+/// when the worker is removed before the command returns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuilderReport {
+    pub player: PlayerId,
+    pub unit: UnitId,
+    pub change: BuilderChange,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BuilderChange {
+    Improved {
+        plot: PlotId,
+        improvement: c6_core::ImprovementKind,
+    },
+    Charges {
+        previous: u8,
+        remaining: u8,
+    },
+}
+
 /// Private city reports in plot processing order. Worker counts include
 /// locks. An owned improvement receives a separate start/stop signal at zero.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -358,6 +379,7 @@ pub enum Delta {
     },
     CityPlot(CityPlotReport),
     CityPopulation(CityPopulationReport),
+    Builder(BuilderReport),
     VillageReward(VillageReward),
     VillageClaimed {
         player: PlayerId,
@@ -376,6 +398,7 @@ impl DirtyMask {
     pub const EMPTY: Self = Self(0);
     pub const VISIBILITY: u32 = 1 << 1;
     pub const AMENITIES: u32 = 1 << 3;
+    pub const BUILDER: u32 = 1 << 7;
     pub const CITY_PLOT: u32 = 1 << 6;
     pub const SITE_REWARD: u32 = 1 << 5;
 
@@ -426,6 +449,7 @@ impl DeltaLog {
             | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
+            Delta::Builder(_) => self.dirty.set(DirtyMask::BUILDER),
             Delta::CityPlot(_) | Delta::CityPopulation(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }

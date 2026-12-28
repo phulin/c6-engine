@@ -124,6 +124,7 @@ impl Simulator {
         report.events.retain(|event| match event {
             GameEvent::VillageReward(reward) => reward.player == actor,
             GameEvent::CityPlot(report) => report.player == actor,
+            GameEvent::Builder(report) => report.player == actor,
             GameEvent::CityPopulation(report) => report.player == actor,
             _ => true,
         });
