@@ -46,6 +46,10 @@ impl Simulator {
         self.resolve_arrivals();
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         self.publish_contact_effects(events);
+        crate::economy::luxuries::monopolies::record(
+            &self.rules,
+            &mut self.state.world_mut(&mut self.deltas),
+        );
         self.settle_round_boundary(events);
     }
 

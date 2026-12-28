@@ -11,6 +11,7 @@ struct Output {
     cities: Vec<CityTourism>,
     records: locations::Records,
     religious: bool,
+    monopoly_percent: i32,
 }
 
 // City subtotals round independently and can be negative. Only a positive
@@ -47,7 +48,10 @@ pub(super) fn religious_tourism_bonus(
 }
 
 fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Output {
-    let mut total = Output::default();
+    let mut total = Output {
+        monopoly_percent: crate::economy::luxuries::monopolies::bonus(r, s, player).tourism_percent,
+        ..Default::default()
+    };
     let actor = player.id;
     let percent = (100 + bonus(r, s, actor, Channel::TourismPercent)).max(0);
     total.records.percent = record.then_some(percent);
@@ -319,7 +323,7 @@ fn gain_q8(
     if base <= 0 {
         return 0;
     }
-    let mut pct = 100 - bonus(r, s, id, Channel::TourismReduction);
+    let mut pct = 100 + out.monopoly_percent - bonus(r, s, id, Channel::TourismReduction);
     if s.diplomacy().has_open_borders(id, p.id) {
         pct += 25;
     }

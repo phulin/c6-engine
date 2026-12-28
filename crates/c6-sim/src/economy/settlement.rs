@@ -211,6 +211,7 @@ pub fn reconcile_luxury_amenities(rules: &CompiledRules, world: &mut WorldMut<'_
 /// General plot and diplomacy deltas can signal a change in supply. They
 /// do not, by themselves, redistribute the owner's existing allocations.
 pub(crate) fn reconcile_resource_changes(rules: &CompiledRules, world: &mut WorldMut<'_>) {
+    super::luxuries::monopolies::record(rules, world);
     distribute(rules, world, false);
 }
 

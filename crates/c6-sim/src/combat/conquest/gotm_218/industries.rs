@@ -316,3 +316,5 @@ fn gotm_218_industry_foreign_sites() {
         w.set_improvement(p, c6_core::ImprovementKind::NONE);
     }
 }
+
+mod monopolies;

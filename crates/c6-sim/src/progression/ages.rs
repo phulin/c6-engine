@@ -248,7 +248,9 @@ pub(crate) fn record_with_rules(
                 | MomentKey::UniqueImprovement(_) => (4, 0),
                 MomentKey::Canal | MomentKey::ReturnedCity(_) => (2, 0),
                 MomentKey::FirstSuzerain(_) => (0, 2),
-                MomentKey::DiscoveredWonder(_) => (1, 2),
+                MomentKey::Industry
+                | MomentKey::LuxuryMonopoly
+                | MomentKey::DiscoveredWonder(_) => (1, 2),
                 MomentKey::ForeignPost(_) => (1, 0),
                 MomentKey::Circumnavigated | MomentKey::PostInEveryEmpire => (3, 2),
                 MomentKey::Neighborhood

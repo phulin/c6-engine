@@ -1,5 +1,6 @@
 //! XP2 distinguishes domestic copies available for export from imports
 //! consumed at home. A treaty keeps delivering if its supplier is pillaged.
+pub(crate) mod monopolies;
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass};
 use c6_state::{GameState, Player, PlayerKind};
@@ -174,32 +175,15 @@ pub(super) fn industry_site(
     {
         return Err("requires an owned luxury site");
     }
-    let mut controlled = 0;
-    for (_, p) in s.players().iter() {
-        if p.id != player.id
-            && !(p.alive && p.kind == PlayerKind::CityState && s.suzerain(p.id) == Some(player.id))
-        {
-            continue;
-        }
-        for c in p.cities.iter().filter_map(|&id| s.cities().get(id)) {
-            for &site in &c.territory {
-                // Pillage suspends effects but does not allow a duplicate.
-                if p.id == player.id
-                    && b.improvement(site) == Some(industry.kind)
-                    && (c.id == city.id || b.resource(site) == Some(k))
-                {
-                    return Err("industry already established in city or on luxury");
-                }
-                if b.resource(site) == Some(k)
-                    && s.sees_resource(p, r.resource(k))
-                    && extracted(r, s, site, k)
-                {
-                    controlled += 1;
-                }
-            }
+    for c in player.cities.iter().filter_map(|&id| s.cities().get(id)) {
+        if c.territory.iter().any(|&site| {
+            b.improvement(site) == Some(industry.kind)
+                && (c.id == city.id || b.resource(site) == Some(k))
+        }) {
+            return Err("industry already established in city or on luxury");
         }
     }
-    if controlled < 2 {
+    if monopolies::holdings(r, s, player, industry).controlled[k.index()] < 2 {
         return Err("requires two controlled luxury deposits");
     }
     Ok(plot)

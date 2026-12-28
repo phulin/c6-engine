@@ -144,6 +144,7 @@ pub(crate) fn improvement_signal(
     {
         gossip::notify(w, Gossip::Resort, owner, None);
     }
+    crate::economy::luxuries::monopolies::record(rules, w);
     if !city_transfer {
         ages::settlement::improvement(rules, w, plot);
     }

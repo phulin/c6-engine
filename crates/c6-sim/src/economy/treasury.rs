@@ -299,6 +299,8 @@ pub(crate) fn budget(
     } else {
         incoming += diplomacy::congress::emergency::hostile::envoy_gold(state, actor);
         total.gold += incoming * 256 / 100;
+        total.gold +=
+            i64::from(economy::luxuries::monopolies::bonus(rules, state, player).gold) * 256;
         total.faith += crate::progression::great_people::unused_faith_q8(rules, state, player);
         diplomacy::alliances::add_yields(rules, state, actor, &mut total, pct);
     }
