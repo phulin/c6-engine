@@ -31,6 +31,8 @@ pub enum Legacy {
     NavalFlanking,
     LandFlanking,
     ReducedWeariness,
+    GeneralWeariness,
+    CityStateTradeFaith,
     RaiderProduction,
     MilitaryProduction,
     IroncladCoal,
@@ -52,6 +54,12 @@ pub enum Surrounding {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Site {
     Any,
+    Owned,
+    ForeignCampus,
+    Enemy,
+    Minor,
+    PeacefulMinor,
+    Suzerainty,
     District(D),
     Near(Surrounding),
     SpaceProject,
@@ -71,6 +79,8 @@ pub enum Site {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Technology {
     Mathematics,
+    Engineering,
+    CelestialNavigation,
     Chemistry,
     Computers,
     Printing,
@@ -96,6 +106,17 @@ pub enum Effect {
     Inspirations(Era, Era, u8),
     AllEurekas(Era),
     Eureka(Technology),
+    BoostOrGrant(Technology),
+    CampusWelfare,
+    ScienceCulture(i32),
+    WonderProduction(i32, i32),
+    PurchaseProduction,
+    AdjacencyTourism,
+    FreeEnvoysHere(u8),
+    TakeSuzerainty,
+    AbsorbMinor(i16),
+    ReinforceDistricts,
+    NavalMeleeMovement(i32),
     Grant(Building),
     Retire(Legacy),
     Faith(i32),
@@ -120,7 +141,6 @@ pub enum Effect {
     RegionalProduction,
     RegionalEntertainment,
     Promote,
-    ExperienceBonus(i32),
     TrainingAbility(crate::training::Training),
     Form(crate::MilitaryFormation),
     Spawn(Reinforcement, bool),
@@ -146,6 +166,7 @@ pub struct Action {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Reinforcement {
+    WarriorMonk,
     Bombard,
     Cavalry,
     SpecOps,
@@ -161,6 +182,7 @@ impl Reinforcement {
     pub(crate) fn stock(key: &str) -> Option<Self> {
         use Reinforcement::*;
         Some(match key {
+            "warrior_monk" => WarriorMonk,
             "bombard" => Bombard,
             "cavalry" | "russian_cossack" | "hungary_huszar" => Cavalry,
             "spec_ops" => SpecOps,
@@ -195,7 +217,34 @@ impl super::Individual {
             "hannibal_barca" | "artemisia" => (Experience, &[Promote]),
             "aethelflaed" => (center, &[Loyalty(2)]),
             "el_cid" | "gaius_duilius" => (Single, &[Form(Corps)]),
-            "genghis_khan" => (Experience, &[Promote, ExperienceBonus(25)]),
+            "trung_trac" => (District(D::Encampment), &[Retire(GeneralWeariness)]),
+            "dandara" => (Vacant, &[Spawn(WarriorMonk, true)]),
+            "tupac_amaru" => (Enemy, &[ReinforceDistricts]),
+            "hanno_the_navigator" => (Vacant, &[NavalMeleeMovement(2)]),
+            "himerios" => (
+                Experience,
+                &[
+                    Promote,
+                    TrainingAbility(crate::training::Training::Himerios),
+                ],
+            ),
+            "matthew_perry" => (Minor, &[TakeSuzerainty]),
+            "imhotep" => (Wonder, &[WonderProduction(350, 175)]),
+            "shah_jahan" => (Wonder, &[PurchaseProduction]),
+            "kenzo_tange" => (Owned, &[AdjacencyTourism]),
+            "zhou_daguan" => (PeacefulMinor, &[FreeEnvoysHere(3)]),
+            "ibn_fadlan" => (hub, &[TradeCapacity, Retire(CityStateTradeFaith)]),
+            "stamford_raffles" => (Suzerainty, &[AbsorbMinor(10)]),
+            "zhang_heng" => (
+                campus,
+                &[
+                    BoostOrGrant(Technology::Mathematics),
+                    BoostOrGrant(Technology::CelestialNavigation),
+                    BoostOrGrant(Technology::Engineering),
+                ],
+            ),
+            "ibn_khaldun" => (campus, &[HousingAmenities(2, 1), CampusWelfare]),
+            "margaret_mead" => (ForeignCampus, &[ScienceCulture(1000)]),
             "timur" => (
                 Experience,
                 &[Promote, TrainingAbility(crate::training::Training::Timur)],
@@ -399,6 +448,9 @@ impl super::Individual {
         };
         Some(Action { site, effects })
     }
+    pub fn enters_foreign_lands(&self) -> bool {
+        matches!(self.key, "zhou_daguan" | "matthew_perry")
+    }
     pub fn adjacent_healing(&self) -> i16 {
         match self.key {
             "abu_al_qasim_al_zahrawi" => 20,
@@ -502,6 +554,21 @@ pub(crate) fn install(r: &mut Ruleset, ids: StockIds) {
                 AbilityTags(crate::AbilityTags::LAND_TRAINING),
             ]),
             AddPercent(50),
+        ),
+        add(
+            Player,
+            WearinessPercent,
+            Retired(GeneralWeariness),
+            AddPercent(-25),
+        ),
+        add(
+            City,
+            TradeSent,
+            All(vec![Retired(CityStateTradeFaith), CityStateRoute]),
+            AddYields(c6_core::Yields {
+                faith: 200,
+                ..c6_core::Yields::ZERO
+            }),
         ),
         add(
             Player,

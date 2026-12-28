@@ -81,7 +81,7 @@ pub(crate) fn grant_best_unit(
     );
 }
 
-fn grant_at_origin(
+pub(crate) fn grant_at_origin(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
     city_id: CityId,

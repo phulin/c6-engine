@@ -83,7 +83,7 @@ pub(super) fn create(s: &mut Simulator, creator: UnitId) -> Work {
     work
 }
 
-fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
+pub(super) fn advance(s: &Simulator, turn: u32, edit: impl FnOnce(&mut WorldMut<'_>)) -> Simulator {
     let mut state = s.snapshot();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -475,4 +475,36 @@ fn hermitage_keeps_full_duplicate_artist_output() {
     }
     let (y, t) = works::output(s.state().cities().get(home).unwrap());
     assert_eq!((y.culture, t), (900, 6));
+}
+
+#[test]
+fn babylon_artists_theme_three_landscapes_after_reload() {
+    let (mut sim, (city, museum, first)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 18);
+        let museum = venue(w, city, 4, "museum_art");
+        (city, museum, creator(w, 4, "kamal_ud_din_behzad"))
+    });
+    let turn = sim.state().turn();
+    let mut artist = first;
+    for (i, name) in ["hasegawa_tohaku", "wassily_kandinsky"]
+        .into_iter()
+        .enumerate()
+    {
+        create(&mut sim, artist);
+        sim = advance(&sim, turn + i as u32 + 1, |w| {
+            w.move_unit(artist, plot(3 + 2 * i as u32));
+            artist = creator(w, 4, name);
+        });
+    }
+    create(&mut sim, artist);
+    sim = advance(&sim, turn + 3, |_| {});
+    let c = sim.state().cities().get(city).unwrap();
+    assert!(works::themed(
+        stock_rules().0,
+        c,
+        c6_state::works::Venue::Building(museum)
+    ));
+    let (y, t) = works::output(c);
+    assert_eq!((y.culture, t), (1800, 24));
 }

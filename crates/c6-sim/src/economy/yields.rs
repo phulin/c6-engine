@@ -9,6 +9,7 @@ use c6_state::GameState;
 
 mod buildings;
 mod districts;
+pub(crate) use districts::adjacency_tourism;
 pub use districts::district_output;
 mod income;
 pub use buildings::building_output;
@@ -488,6 +489,17 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
     supply - demand - i32::from(city.weariness_amenities)
 }
 
+/// Happiness grants change non-food rates only. The growth modifier
+/// still uses the original tier value.
+fn happiness_yield(city: &c6_state::City, net: i32) -> i32 {
+    let percent = amenity_modifiers(net).1;
+    if city.engineers.happiness_yields && percent > 0 {
+        percent + percent / 5
+    } else {
+        percent
+    }
+}
+
 /// (growth_percent, non_food_yield_percent) from net amenities (verified GS table).
 #[inline]
 pub fn amenity_modifiers(net: i32) -> (i32, i32) {
@@ -730,7 +742,7 @@ pub(super) fn opening_for_workers(
     // XP2 combines local, production-kind, happiness and loyalty modifiers
     // in one attribute, then clamps the combined percentage once.
     let amenities = city_net_amenities(rules, state, city_id);
-    let (_, amenity_pct) = amenity_modifiers(amenities);
+    let amenity_pct = happiness_yield(city, amenities);
     let non_food_pct = amenity_pct
         + modifiers::sum_i32(rules, state, TargetKind::City, Channel::YieldPercent, &ctx);
     let overflow_cap_q8 = rate(

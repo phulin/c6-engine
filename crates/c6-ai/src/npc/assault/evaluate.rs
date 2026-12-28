@@ -34,7 +34,7 @@ impl AssaultProposal {
 }
 
 fn work_value(v: &PlayerView<'_>, work: &KnownWork) -> i32 {
-    let (y, t) = work.kind.yield_and_tourism();
+    let (y, t) = work.kind.base_output(work.author);
     let mut flow = value::normalize(y) + t * 256;
     if matches!(work.kind, WorkKind::Artifact | WorkKind::Art) {
         // CultureAI values an incoming work by the receiving collection.

@@ -213,7 +213,7 @@ fn city_value(v: &PlayerView<'_>, c: &City) -> i32 {
     }
     let mut total = points * 256;
     for work in &c.works {
-        let (y, t) = work.kind.yield_and_tourism();
+        let (y, t) = work.kind.base_output(work.authorship.map(|a| a.id));
         let themed = c6_sim::progression::works::themed(v.rules(), c, work.slot.venue);
         let stream = (value::normalize(y) + 256 * t) * (1 + i32::from(themed));
         total += value::income(

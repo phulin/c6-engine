@@ -654,8 +654,8 @@ pub fn trained_builder_bonus(r: &CompiledRules, s: &GameState, ctx: &EvalContext
 mod grants;
 pub use grants::{ReligiousPurchase, religious_purchase};
 pub(crate) use grants::{
-    grant_best_unit, grant_exact_in_city, grant_formation, grant_founding, grant_in_city,
-    grant_meteor_unit,
+    grant_at_origin, grant_best_unit, grant_exact_in_city, grant_formation, grant_founding,
+    grant_in_city, grant_meteor_unit,
 };
 
 /// Set default production order for a newly founded city (helper for initial setup).

@@ -487,6 +487,7 @@ fn merchants_grant_gold_titles_envoys_and_trade_capacity() {
         ("adam_smith", 500, 1, 0, 0),
         ("john_jacob_astor", 500, 0, 2, 0),
         ("zhang_qian", 0, 0, 0, 1),
+        ("ibn_fadlan", 0, 0, 0, 1),
         ("marco_polo", 0, 0, 0, 1),
         ("melitta_bentz", 0, 0, 0, 1),
     ] {
@@ -732,3 +733,5 @@ fn luxury_grants_prioritize_high_need_cities_without_stacking_duplicates() {
         [1, 1, 2, 2, 2, 2]
     );
 }
+#[path = "actions/babylon.rs"]
+mod babylon;

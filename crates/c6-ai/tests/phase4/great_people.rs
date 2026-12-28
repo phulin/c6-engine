@@ -55,7 +55,12 @@ fn claims(b_balance: i32) -> Simulator {
 #[test]
 fn pool_draws_from_each_first_era_and_reserves_the_highest_balance() {
     let sim = claims(6000);
-    assert_eq!(individuals().count(), 179);
+    assert_eq!(individuals().count(), 202);
+    assert_eq!(
+        individuals().filter(|(_, d)| d.class == G::Prophet).count(),
+        16
+    );
+    assert!(!individuals().any(|(_, d)| d.key == "genghis_khan"));
     for (id, def) in individuals() {
         assert_eq!(id.definition(), Some(def));
         assert_eq!(individuals().filter(|(_, d)| d.key == def.key).count(), 1);
@@ -480,3 +485,69 @@ mod placement_slots;
 mod succession;
 #[path = "great_people/wonder_rewards.rs"]
 mod wonder_rewards;
+
+#[test]
+fn third_composition_waits_for_space_and_preserves_its_identity_after_reload() {
+    use super::collections::{advance, create};
+    use c6_sim::progression::works::{self, Order};
+    use c6_state::works::{Slot, Venue};
+
+    let (r, ids) = stock_rules();
+    let broadway = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
+    for name in ["dimitrie_cantemir", "scott_joplin"] {
+        let (mut sim, city, creator) = actions::setup(name, None, |w, c| {
+            w.complete_wonder(broadway, c, plot(3));
+        });
+        let turn = sim.state().turn();
+        let person = sim.state().great_people().individual(creator).unwrap();
+        let refresh = |w: &mut WorldMut<'_>| {
+            w.edit_unit(creator, |u| u.movement = u.movement_start);
+        };
+        assert_eq!(sim.state().units().get(creator).unwrap().charges, 3);
+        let first = create(&mut sim, creator);
+        assert_eq!(first.authorship.unwrap().id.ordinal, 0);
+        sim = advance(&sim, turn + 1, refresh);
+        assert_eq!(sim.state().units().get(creator).unwrap().charges, 2);
+        let second = create(&mut sim, creator);
+        assert_eq!(second.authorship.unwrap().id.ordinal, 1);
+        sim = advance(&sim, turn + 2, refresh);
+        assert_eq!(sim.state().units().get(creator).unwrap().charges, 1);
+        assert!(works::creation(r, sim.state(), A, creator).is_none());
+        assert!(
+            sim.execute(
+                A,
+                Command::GreatWork(Order::Create {
+                    creator,
+                    slot: first.slot
+                })
+            )
+            .is_err()
+        );
+        let to = Slot {
+            city,
+            venue: Venue::Building(ids.palace),
+            index: 0,
+        };
+        sim.execute(
+            A,
+            Command::GreatWork(Order::Move {
+                from: first.slot,
+                to,
+            }),
+        )
+        .unwrap();
+        let last = create(&mut sim, creator);
+        assert_eq!(last.slot, first.slot);
+        assert_eq!(
+            last.authorship.unwrap().id,
+            c6_rules::works::WorkId { person, ordinal: 2 }
+        );
+        sim = advance(&sim, turn + 3, |_| {});
+        assert!(sim.state().units().get(creator).is_none());
+        assert_eq!(sim.state().great_people().created.len(), 3);
+        let c = sim.state().cities().get(city).unwrap();
+        assert!(c.works.contains(&last));
+        let (y, t) = works::owner_output(r, sim.state(), c);
+        assert_eq!((y.culture, t), (1200, 12));
+    }
+}

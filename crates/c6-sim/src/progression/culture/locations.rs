@@ -151,6 +151,9 @@ pub(super) fn districts(
             );
             total += value;
         }
+        let adjacency = crate::economy::adjacency_tourism(r, s, d, ctx);
+        total += adjacency;
+        value += adjacency;
         value += changes
             .iter()
             .filter(|(plot, _)| *plot == d.plot)

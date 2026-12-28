@@ -30,29 +30,7 @@ pub(super) fn output(
 ) -> (Yields, Yields) {
     let (rules, state) = batch.snapshot();
     let role = rules.district(d.kind).role;
-    let pct = modifiers::sum_i32(
-        rules,
-        state,
-        TargetKind::City,
-        Channel::DistrictAdjacencyPercent,
-        &ctx,
-    );
-    let raw = crate::economy::district_adjacency_yields(rules, state, d.kind, d.plot);
-    let mut adj = raw.scale_percent(pct);
-    // Collectivism changes the production adjacency modifier. It adds
-    // to Craftsmen / Five-Year Plan before a coal plant reads GetYield.
-    // Production mirrored from other yields and direct grants come later.
-    if raw.production != 0 {
-        adj.production += raw.production
-            * modifiers::sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::DistrictProductionYieldPercent,
-                &ctx,
-            )
-            / 100;
-    }
+    let (raw, mut adj) = adjacency(rules, state, d, ctx);
     if role == HolySite && adj.faith > 0 {
         adj.food += adj.faith
             * modifiers::sum_i32(
@@ -100,4 +78,60 @@ pub(super) fn output(
     // Direct district yield changes are separate from mirrored and scaled adjacency.
     adj += batch.sum(TargetKind::City, Channel::DistrictYieldFlat, &ctx);
     (raw, adj)
+}
+
+fn adjacency(
+    rules: &CompiledRules,
+    state: &GameState,
+    d: &District,
+    ctx: EvalContext,
+) -> (Yields, Yields) {
+    let pct = modifiers::sum_i32(
+        rules,
+        state,
+        TargetKind::City,
+        Channel::DistrictAdjacencyPercent,
+        &ctx,
+    );
+    let raw = crate::economy::district_adjacency_yields(rules, state, d.kind, d.plot);
+    let mut adj = raw.scale_percent(pct);
+    // Collectivism changes the production adjacency modifier. It adds
+    // to Craftsmen / Five-Year Plan before a coal plant reads GetYield.
+    // Production mirrored from other yields and direct grants come later.
+    if raw.production != 0 {
+        adj.production += raw.production
+            * modifiers::sum_i32(
+                rules,
+                state,
+                TargetKind::City,
+                Channel::DistrictProductionYieldPercent,
+                &ctx,
+            )
+            / 100;
+    }
+    (raw, adj)
+}
+
+/// GetAdjacencyYield includes multipliers but excludes mirrors and flat
+/// grants. Sum the modifier on each yield before truncating separately.
+pub(crate) fn adjacency_tourism(
+    r: &CompiledRules,
+    s: &GameState,
+    d: &District,
+    mut ctx: EvalContext,
+) -> i32 {
+    let copies = s
+        .great_people()
+        .adjacency_tourism
+        .iter()
+        .filter(|&&id| id == d.id)
+        .count() as i32;
+    if copies == 0 || d.pillaged {
+        return 0;
+    }
+    ctx.plot = Some(d.plot);
+    let (_, y) = adjacency(r, s, d, ctx);
+    (y.production / 100 + y.culture / 100 + y.science / 100) * copies
+        + y.gold / 100 * copies / 2
+        + y.faith / 100 * copies / 2
 }

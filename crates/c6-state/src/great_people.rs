@@ -23,6 +23,8 @@ pub struct Past {
 pub struct GreatPeople {
     /// District grants stay with their recipients after retirement.
     pub extra_air_slot: Option<c6_core::DistrictId>,
+    /// One entry per completed district per activation, including repeated grants.
+    pub adjacency_tourism: Vec<c6_core::DistrictId>,
     pub holy_science: Option<c6_core::DistrictId>,
     pub initialized: bool,
     pub current: [Option<Offer>; GreatPersonClass::COUNT],
@@ -57,9 +59,11 @@ pub struct Fractions {
     pub earned: [u8; GreatPersonClass::COUNT],
 }
 
-/// Great Engineer retirement bonuses tied to this city.
+/// Great Person retirement bonuses tied to this city.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineerBonuses {
+    /// Ibn Khaldun attaches to the cities in the collection at activation.
+    pub happiness_yields: bool,
     pub districts: u8,
     pub appeal: i16,
     pub housing: i16,

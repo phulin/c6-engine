@@ -80,6 +80,11 @@ pub(super) fn exempt(def: &UnitDef, s: &GameState, id: UnitId) -> bool {
     s.unit_grants(id)
         .training
         .has(c6_rules::training::Training::ArchaeologistPassage)
+        || (def.great_person
+            && s.great_people()
+                .individual(id)
+                .and_then(|person| person.definition())
+                .is_some_and(|d| d.enters_foreign_lands()))
         || def.flags.ignores_closed_borders
         || def.flags.is_trader
         || def.flags.spy

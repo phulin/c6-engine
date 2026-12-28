@@ -12,6 +12,7 @@ use c6_state::works::Slot;
 fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     let (r, ids) = stock_rules();
     let (mut sim, (city, venue)) = scenario(&[PlayerKind::Major; 2], |w| {
+        c6_sim::progression::great_people::initialize(r, w);
         let city = found(w, A, 3);
         let venue = found(w, A, 9);
         found(w, B, 18);
@@ -22,6 +23,8 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
         (city, venue)
     });
     let creator = sim.state().players().get(A).unwrap().units[0];
+    let author = sim.state().great_people().individual(creator).unwrap();
+    assert_eq!(author.definition().unwrap().key, "valmiki");
     let v = PlayerView::from_simulator(&sim, A).unwrap();
     let from = Slot {
         city,
@@ -47,7 +50,7 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
     )
     .unwrap();
     assert_eq!(sim.state().units().get(creator).unwrap().charges, 1);
-    assert_eq!(player_tourism_per_turn(r, sim.state(), A), tourism + 2);
+    assert_eq!(player_tourism_per_turn(r, sim.state(), A), tourism + 4);
     let order = Command::GreatWork(Order::Move { from, to });
     // Only visual art has a post-creation lock.
     sim.execute(A, order).unwrap();
@@ -56,13 +59,13 @@ fn recruited_writer_creates_and_transfers_only_to_compatible_slots() {
         works::output(sim.state().cities().get(venue).unwrap())
             .0
             .culture,
-        200
+        400
     );
     let mut state = sim.snapshot();
     state
         .world_mut(&mut DeltaLog::new())
         .pillage_building(venue, ids.amphitheater);
-    assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 2);
+    assert_eq!(player_tourism_per_turn(r, &state, A), tourism + 4);
 }
 
 #[test]

@@ -295,3 +295,41 @@ pub(crate) fn nalanda(r: &c6_rules::CompiledRules, w: &mut c6_state::WorldMut<'_
         }
     }
 }
+
+/// Perry sets a real delegation against the highest effective total (even
+/// his own). Policy bonuses apply to free envoys, not to this assignment.
+pub(crate) fn take_suzerainty(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    minor: PlayerId,
+    events: &mut Vec<crate::GameEvent>,
+) {
+    super::war::peace(r, w, actor, minor, events);
+    let s = w.state();
+    if s.players()
+        .iter()
+        .any(|(id, _)| super::check_influence(s, actor, id).is_ok())
+    {
+        let desired = (s.most_envoys(minor) + 1).clamp(3, i32::from(u16::MAX)) as u16;
+        grant(
+            r,
+            w,
+            actor,
+            minor,
+            desired.saturating_sub(s.diplomacy().get(actor, minor).envoys_sent),
+        );
+    }
+    let patron = w.state().suzerain(minor);
+    for i in 0..w.state().players().slot_count() {
+        let id = PlayerId::from_index(i);
+        if Some(id) == patron || id == minor {
+            continue;
+        }
+        let before = Influence::before(w.state(), minor, id);
+        if before.sent != 0 {
+            w.remove_envoys(id, minor, before.sent);
+            before.resolve(r, w, id);
+        }
+    }
+}

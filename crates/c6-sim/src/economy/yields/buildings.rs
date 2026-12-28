@@ -109,7 +109,7 @@ pub fn building_output(
     let flat = |channel, ctx: &EvalContext| modifiers::sum_i32(r, s, City, channel, ctx);
     let local = modifiers::sum_yields(r, s, City, LocalYieldPercent, &ctx);
     let pct =
-        flat(YieldPercent, &ctx) + super::amenity_modifiers(super::city_net_amenities(r, s, id)).1;
+        flat(YieldPercent, &ctx) + super::happiness_yield(c, super::city_net_amenities(r, s, id));
     // No new fuel conversion takes place in a preview. Add the load
     // exactly once, including when repairing a pillaged building.
     let demand = c

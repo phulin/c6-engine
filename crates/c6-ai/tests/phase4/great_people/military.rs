@@ -70,14 +70,17 @@ fn production(sim: &Simulator, city: CityId, k: UnitKind) -> i32 {
 }
 
 #[test]
-fn every_military_person_has_one_charge_or_one_work() {
+fn military_people_have_one_charge_or_one_work_except_dandara() {
     let mut total = 0;
     for (id, d) in individuals().filter(|(_, d)| matches!(d.class, G::Admiral | G::General)) {
         total += 1;
-        assert_eq!(id.works().len() + usize::from(d.action_charges), 1);
+        assert_eq!(
+            id.works().len() + usize::from(d.action_charges),
+            if d.key == "dandara" { 2 } else { 1 }
+        );
         assert_eq!(d.action().is_some(), id.works().is_empty(), "{}", d.key);
     }
-    assert_eq!(total, 42);
+    assert_eq!(total, 47);
 }
 
 #[test]
@@ -134,7 +137,7 @@ fn promotion_requires_matching_domain_and_persists_training_on_one_unit() {
     for (name, k, percent) in [
         ("artemisia", ids.galley, 0),
         ("hannibal_barca", ids.warrior, 0),
-        ("genghis_khan", ids.warrior, 25),
+        ("himerios", ids.galley, 25),
         ("timur", ids.warrior, 25),
         ("john_monash", ids.warrior, 75),
         ("vijaya_wimalaratne", ids.warrior, 100),

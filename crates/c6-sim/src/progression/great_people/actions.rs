@@ -57,6 +57,23 @@ pub fn prepare(
     };
     match action.site {
         Site::Any => (),
+        Site::Owned | Site::Minor | Site::PeacefulMinor | Site::Suzerainty | Site::Enemy => {
+            let owner = b.owner(plot)?;
+            let minor = s.players().get(owner)?.kind == c6_state::PlayerKind::CityState;
+            let war = s.is_at_war(actor, owner);
+            let valid = match action.site {
+                Site::Owned => owner == actor,
+                Site::Minor => minor,
+                Site::PeacefulMinor => minor && !war && owner != actor,
+                Site::Suzerainty => minor && s.suzerain(owner) == Some(actor),
+                Site::Enemy => war,
+                _ => unreachable!(),
+            };
+            if !valid {
+                return None;
+            }
+            host = b.city_owner(plot);
+        }
         Site::Vacant => {
             if military().next().is_some() {
                 return None;
@@ -128,11 +145,17 @@ pub fn prepare(
             let id = b.district(plot)?;
             let d = s.districts().get(id)?;
             let city = s.cities().get(d.city)?;
-            if city.owner != actor || b.owner(plot) != Some(actor) || !d.completed || d.pillaged {
+            let valid_owner = if site == Site::ForeignCampus {
+                city.owner != actor && !s.is_at_war(actor, city.owner)
+            } else {
+                city.owner == actor
+            };
+            if !valid_owner || b.owner(plot) != Some(city.owner) || !d.completed || d.pillaged {
                 return None;
             }
             let required = match site {
                 Site::District(role) => role,
+                Site::ForeignCampus => DistrictRole::Campus,
                 Site::NoCastle => {
                     if city.has_building(ids.medieval_walls) {
                         return None;
@@ -251,19 +274,75 @@ impl Activation {
                 Inspirations(lo, hi, n) => {
                     progression::boosts::inspirations(r, w, actor, lo, hi, Some(n));
                 }
-                Eureka(tech) => {
-                    progression::boost_tech(
-                        r,
-                        w,
-                        actor,
-                        match tech {
-                            Technology::Chemistry => ids.chemistry,
-                            Technology::Printing => ids.printing,
-                            Technology::Rocketry => ids.rocketry,
-                            Technology::Mathematics => ids.mathematics,
-                            Technology::Computers => ids.computers,
-                        },
-                    );
+                Eureka(tech) | BoostOrGrant(tech) => {
+                    let k = match tech {
+                        Technology::Chemistry => ids.chemistry,
+                        Technology::Printing => ids.printing,
+                        Technology::Rocketry => ids.rocketry,
+                        Technology::Mathematics => ids.mathematics,
+                        Technology::Computers => ids.computers,
+                        Technology::Engineering => ids.engineering,
+                        Technology::CelestialNavigation => ids.celestial_navigation,
+                    };
+                    if matches!(effect, BoostOrGrant(_)) && p.tech_boosts.contains(k.index()) {
+                        progression::grant_technology(r, w, actor, k);
+                    } else {
+                        progression::boost_tech(r, w, actor, k);
+                    }
+                }
+                CampusWelfare => {
+                    let cities = p.cities.clone();
+                    for id in cities {
+                        w.edit_city(id, |c| c.engineers.happiness_yields = true);
+                    }
+                }
+                ScienceCulture(n) => {
+                    let amount = speed.adjust(n) * 100;
+                    progression::instant_science(r, w, actor, amount);
+                    progression::instant_culture(r, w, actor, amount);
+                }
+                FreeEnvoysHere(n) => {
+                    let host = w.state().board().owner(plot).unwrap();
+                    for _ in 0..n {
+                        crate::diplomacy::give_free_envoy(r, w, actor, host);
+                    }
+                }
+                TakeSuzerainty => {
+                    let minor = w.state().board().owner(plot).unwrap();
+                    crate::diplomacy::influence::take_suzerainty(r, w, actor, minor, events);
+                }
+                AbsorbMinor(amount) => {
+                    if let Some(id) = self.city {
+                        // A direct gift keeps current loyalty. Only a deal item
+                        // performs the extra expulsion sweep over all plots.
+                        let loyalty = w.state().cities().get(id).unwrap().loyalty_q8();
+                        crate::lifecycle::ownership::transfer(r, w, id, actor, 100);
+                        w.edit_city(id, |c| {
+                            c.owner_before_occupation = Some(actor);
+                            c.set_loyalty_q8(loyalty);
+                            c.military_loyalty += amount;
+                        });
+                        economy::reassign_citizens(r, w, id);
+                    }
+                }
+                AdjacencyTourism => {
+                    if let Some(c) = self.city.and_then(|id| w.state().cities().get(id)) {
+                        let districts: Vec<_> = c
+                            .districts
+                            .iter()
+                            .copied()
+                            .filter(|&id| {
+                                w.state().districts().get(id).is_some_and(|d| d.completed)
+                            })
+                            .collect();
+                        w.edit_great_people(|gp| gp.adjacency_tourism.extend(districts));
+                    }
+                }
+                NavalMeleeMovement(n) => super::military::grant_ship(r, w, actor, plot, n),
+                ReinforceDistricts => {
+                    if let Some(id) = self.city {
+                        super::military::reinforce_districts(r, w, rt, actor, id, ids.musketman);
+                    }
                 }
                 Grant(building) => {
                     let base = match building {
@@ -386,9 +465,6 @@ impl Activation {
                     crate::progression::boosts::formations(r, w, actor, rank);
                 }
                 Promote => progression::experience::promote(r, w, self.target.unwrap()),
-                ExperienceBonus(amount) => {
-                    w.edit_unit_grants(self.target.unwrap(), |g| g.experience_percent += amount)
-                }
                 TrainingAbility(ability) => {
                     let id = self.target.unwrap();
                     if ability.accepts(r.unit(w.state().units().get(id).unwrap().kind)) {
@@ -422,10 +498,38 @@ impl Activation {
                         progression::instant_science(r, w, actor, amount * 100);
                     }
                 }
-                Production(n) => {
-                    let city = self.city.unwrap();
-                    if let Some(item) = economy::grant_production(r, w, rt, city, speed.adjust(n)) {
+                Production(_) | PurchaseProduction | WonderProduction(..) => {
+                    let city = city();
+                    let amount = match effect {
+                        Production(n) => speed.adjust(n),
+                        WonderProduction(early, late) => {
+                            let kind = w.state().board().wonder_site(plot).unwrap().kind;
+                            speed.adjust(if r.wonder(kind).era <= c6_rules::Era::Classical {
+                                early
+                            } else {
+                                late
+                            })
+                        }
+                        PurchaseProduction => {
+                            let order = w
+                                .state()
+                                .cities()
+                                .get(city)
+                                .unwrap()
+                                .active_order()
+                                .unwrap();
+                            let remaining = order.cost / 100 - order.progress / 100;
+                            i64::from(remaining).min(p.gold / 200) as i32
+                        }
+                        _ => unreachable!(),
+                    };
+                    if let Some(item) = economy::grant_production(r, w, rt, city, amount) {
                         events.push(GameEvent::ProductionCompleted { city, item });
+                    }
+                    if effect == PurchaseProduction {
+                        w.player_mut(actor)
+                            .unwrap()
+                            .change_gold(-200 * i64::from(amount));
                     }
                 }
             }

@@ -100,6 +100,7 @@ fn great_engineers_can_only_rush_the_active_wonder_on_its_own_site() {
         .kind;
     for (key, amount) in [
         ("isidore_of_miletus", 21500),
+        ("imhotep", 35000),
         ("filippo_brunelleschi", 31500),
         ("gustave_eiffel", 48000),
     ] {

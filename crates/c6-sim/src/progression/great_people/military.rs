@@ -138,3 +138,70 @@ pub(super) fn reinforce(
     crate::combat::history::trained(r, w, new);
     economy::construction::record_training(r, w, owner, def.kind);
 }
+
+/// Hanno's CreateUnit uses the capital as the training city and the
+/// admiral's position as the fallback spawn location.
+pub(super) fn grant_ship(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: PlotId,
+    movement: i32,
+) {
+    let p = w.state().players().get(owner).unwrap();
+    let ships = r.units.iter().filter(|d| {
+        d.promotion_class == UnitClass::NavalMelee
+            && economy::construction::trainable_unit_type(r, p, d.kind)
+    });
+    let Some(ship) = ships
+        .clone()
+        .filter(|d| p.has_unit_prerequisites(d))
+        .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index))
+        .or_else(|| ships.min_by_key(|d| (d.melee.max(d.ranged), d.collection_index)))
+    else {
+        return;
+    };
+    let capital = p.capital;
+    if let Some(id) = economy::construction::grant_at_origin(
+        r,
+        w,
+        capital,
+        ship.kind,
+        Some(plot),
+        c6_rules::MilitaryFormation::Single,
+    ) {
+        w.edit_unit_grants(id, |g| g.sea_movement += movement);
+    }
+}
+
+pub(super) fn reinforce_districts(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    owner: PlayerId,
+    city: c6_core::CityId,
+    base: c6_core::UnitKind,
+) {
+    let s = w.state();
+    let kind = r
+        .leader(s.players().get(owner).unwrap().leader)
+        .map_or(base, |l| l.unit(base));
+    let districts = s.cities().get(city).unwrap().districts.clone();
+    for id in districts {
+        let s = w.state();
+        let Some(d) = s.districts().get(id) else {
+            continue;
+        };
+        if !d.completed
+            || r.district(d.kind).defensible
+            || crate::combat::garrison(r, s, rt, d.plot, false).is_some()
+        {
+            continue;
+        }
+        let plot = d.plot;
+        let unit = world::spawn_unit(r, w, owner, kind, plot, None);
+        crate::progression::unit_created(r, w, unit);
+        crate::combat::history::trained(r, w, unit);
+        economy::construction::record_training(r, w, owner, kind);
+    }
+}

@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 /// rules. Only abilities transfer unchanged on upgrade or from a reinforcement.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitGrants {
+    /// A modifier attached to this ship, separate from inheritable abilities.
+    pub sea_movement: i32,
     pub experience_percent: i32,
     pub training: TrainingFlags,
     pub stored_promotions: u8,
@@ -14,6 +16,11 @@ pub struct UnitGrants {
     pub ignore_resource_maintenance: bool,
     /// RangedAttackInto suspends stealth until this owner's next activation.
     pub concealment_forfeited: bool,
+}
+impl UnitGrants {
+    pub fn movement(self) -> i32 {
+        self.training.movement() + self.sea_movement
+    }
 }
 impl GameState {
     pub fn unit_name(&self, id: UnitId) -> Option<&str> {

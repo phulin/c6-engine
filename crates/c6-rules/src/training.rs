@@ -33,6 +33,7 @@ pub enum Training {
     GuruGuidance = 25,
     ArchaeologistPassage = 26,
     Dockyard,
+    Himerios,
 }
 
 impl Training {
@@ -56,7 +57,7 @@ impl Training {
     pub fn accepts(self, unit: &UnitDef) -> bool {
         let tags = unit.flags.ability_tags;
         match self {
-            Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => {
+            Self::Himerios | Self::Dockyard | Self::Lighthouse | Self::Shipyard | Self::Seaport => {
                 tags.matches(Tags::ADMIRAL)
             }
             Self::Barracks => tags.matches(Tags::BARRACKS),
@@ -145,6 +146,7 @@ impl TrainingFlags {
             GuruGuidance,
             ArchaeologistPassage,
             Dockyard,
+            Himerios,
         ] {
             if self.has(ability) && ability.accepts(unit) {
                 next.insert(ability);
@@ -173,6 +175,7 @@ impl TrainingFlags {
             return 0;
         }
         [
+            (Himerios, 25),
             (Timur, 25),
             (Basilikoi, 25),
             (Lighthouse, 25),

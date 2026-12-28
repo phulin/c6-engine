@@ -58,6 +58,8 @@ fn draw(
     {
         return None;
     }
+    // RollNewPerson scans eras in ascending order and draws once from the
+    // first nonempty one. Retain collection order, including later DLC rows.
     let mut candidates = Vec::new();
     let mut era = Era::Future;
     for (id, d) in individuals() {
@@ -166,6 +168,82 @@ pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn duel_rolls_in_collection_order_until_only_unavailable_prophets_remain() {
+        let rules = c6_rules::stock_rules().0;
+        let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
+        let mut state = GameState::new(1, 1, 500, board, rules.wonders.len());
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.edit_climate(|c| c.map_size = Some(MapSize::Duel));
+        initialize(rules, &mut w);
+        let keys = |s: &GameState| {
+            Class::TIMELINE.map(|class| {
+                s.great_people()
+                    .offer(class)
+                    .unwrap()
+                    .person
+                    .definition()
+                    .unwrap()
+                    .key
+            })
+        };
+        assert_eq!(
+            keys(w.state()),
+            [
+                "hannibal_barca",
+                "themistocles",
+                "bi_sheng",
+                "zhang_qian",
+                "simon_peter",
+                "hypatia",
+                "valmiki",
+                "michelangelo",
+                "yatsuhashi_kengyo"
+            ]
+        );
+        assert_eq!(w.state().rng().gameplay.seed(), 3210001534);
+        for class in Class::TIMELINE {
+            let current = w.state().great_people().offer(class).unwrap();
+            replace(rules, &mut w, current.person, None);
+        }
+        assert_eq!(
+            keys(w.state()),
+            [
+                "boudica",
+                "artemisia",
+                "isidore_of_miletus",
+                "colaeus",
+                "siddhartha_gautama",
+                "euclid",
+                "qu_yuan",
+                "kamal_ud_din_behzad",
+                "dimitrie_cantemir"
+            ]
+        );
+        assert_eq!(w.state().rng().gameplay.seed(), 3535774167);
+        for class in Class::TIMELINE {
+            let mut era = Era::Ancient;
+            while let Some(next) = w.state().great_people().offer(class) {
+                let d = next.person.definition().unwrap();
+                assert_eq!(d.class, class);
+                assert!(d.era >= era);
+                assert!(
+                    !w.state()
+                        .great_people()
+                        .past
+                        .iter()
+                        .any(|p| p.person == next.person)
+                );
+                era = d.era;
+                replace(rules, &mut w, next.person, None);
+            }
+        }
+        assert_eq!(past_prophets(w.state()), 2);
+        assert_eq!(w.state().great_people().past.len(), 188);
+        assert_eq!(w.state().rng().gameplay.call_count(), 188);
+    }
+
     #[test]
     fn prices_compound_the_entire_gap_before_rounding_to_five() {
         let price = |era| {

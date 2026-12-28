@@ -569,3 +569,25 @@ fn recycled_city_slots_drive_deal_validation_delivery_and_view() {
         Some(gift)
     );
 }
+
+#[test]
+fn joplins_third_work_follows_its_new_owner_through_a_checkpoint() {
+    let (mut sim, (a, b, item)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let a = found(w, A, 3);
+        let b = found(w, B, 17);
+        w.set_met(A, B);
+        let item = authored(w, slot(a, stock_rules().1.palace, 0), "scott_joplin", 2);
+        (a, b, item)
+    });
+    sim.execute(A, propose(B, works(&[item]))).unwrap();
+    let mut sim = reload(&sim, B, 1);
+    sim.execute(B, accept(A)).unwrap();
+    let sim = reload(&sim, B, 2);
+    let state = sim.state();
+    assert!(state.cities().get(a).unwrap().works.is_empty());
+    let c = state.cities().get(b).unwrap();
+    assert_eq!(c.works[0].identity(), Some(item));
+    assert_eq!(c.works[0].authorship.unwrap().origin, A);
+    let (y, t) = c6_sim::progression::works::owner_output(stock_rules().0, state, c);
+    assert_eq!((y.culture, t), (400, 4));
+}

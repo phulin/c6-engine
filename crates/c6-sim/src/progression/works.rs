@@ -345,7 +345,7 @@ fn output_with_theme(
         if rows == 0 && matches!(venue,Venue::Building(kind) if !city.has_building(kind)) {
             continue;
         }
-        let (mut y, mut t) = work.kind.yield_and_tourism();
+        let (mut y, mut t) = work.kind.base_output(work.authorship.map(|a| a.id));
         let (flat, percent) = bonus(work.kind);
         y += flat;
         let mut scale = 100 + percent;

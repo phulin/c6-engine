@@ -255,8 +255,12 @@ impl WorldMut<'_> {
     /// specific district instances end with the old site, as on removal.
     pub fn forget_district_grants(&mut self, id: DistrictId) {
         let gp = &self.state.great_people;
-        if gp.holy_science == Some(id) || gp.extra_air_slot == Some(id) {
+        if gp.holy_science == Some(id)
+            || gp.extra_air_slot == Some(id)
+            || gp.adjacency_tourism.contains(&id)
+        {
             self.edit_great_people(|gp| {
+                gp.adjacency_tourism.retain(|&site| site != id);
                 if gp.holy_science == Some(id) {
                     gp.holy_science = None;
                 }

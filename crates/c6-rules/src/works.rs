@@ -39,6 +39,23 @@ impl WorkId {
     }
 }
 
+impl WorkKind {
+    /// GreatWorks and GreatWork_YieldChanges set values per work. The Babylon
+    /// pack adds writings and artworks after XP2 reduces earlier works.
+    pub fn base_output(self, author: Option<WorkId>) -> (c6_core::Yields, i32) {
+        let creator = author.and_then(|id| id.person.definition()).map(|d| d.key);
+        match (self, creator) {
+            (Self::Writing, Some("beatrix_potter" | "valmiki" | "rumi" | "gabriela_mistral")) => {
+                (c6_core::Yields::whole(0, 0, 0, 0, 4, 0), 4)
+            }
+            (Self::Art, Some("hasegawa_tohaku" | "kamal_ud_din_behzad" | "wassily_kandinsky")) => {
+                (c6_core::Yields::whole(0, 0, 0, 0, 3, 0), 4)
+            }
+            _ => self.yield_and_tourism(),
+        }
+    }
+}
+
 impl IndividualId {
     pub fn works(self) -> &'static [Object] {
         use Artwork::*;
@@ -48,7 +65,10 @@ impl IndividualId {
         };
         match definition.class {
             GreatPersonClass::Writer => &[Writing; 2],
-            GreatPersonClass::Musician => &[Music; 2],
+            GreatPersonClass::Musician => match definition.key {
+                "dimitrie_cantemir" | "scott_joplin" => &[Music; 3],
+                _ => &[Music; 2],
+            },
             GreatPersonClass::General if definition.key == "sun_tzu" => &[Writing],
             GreatPersonClass::Artist => match definition.key {
                 "andrey_rublev" | "hieronymus_bosch" => &[Art(Religious); 3],
@@ -60,7 +80,9 @@ impl IndividualId {
                 | "amrita_sher_gil"
                 | "mary_cassatt" => &[Art(Portrait); 3],
                 "qiu_ying" | "jang_seung_eop" | "katsushika_hokusai" | "vincent_van_gogh"
-                | "claude_monet" => &[Art(Landscape); 3],
+                | "claude_monet" | "hasegawa_tohaku" => &[Art(Landscape); 3],
+                "kamal_ud_din_behzad" => &[Art(Landscape), Art(Landscape), Art(Portrait)],
+                "wassily_kandinsky" => &[Art(Landscape), Art(Portrait), Art(Landscape)],
                 "michelangelo" => &[Art(Religious), Art(Sculpture), Art(Sculpture)],
                 "titian" => &[Art(Religious), Art(Religious), Art(Portrait)],
                 "el_greco" => &[Art(Religious), Art(Religious), Art(Landscape)],
@@ -110,6 +132,11 @@ fn catalogue_has_the_stock_number_of_works_per_creator() {
     let mut counts = [0; 3];
     for (id, person) in crate::great_people::individuals() {
         let expected = match person.class {
+            GreatPersonClass::Musician
+                if matches!(person.key, "dimitrie_cantemir" | "scott_joplin") =>
+            {
+                3
+            }
             GreatPersonClass::Writer | GreatPersonClass::Musician => 2,
             GreatPersonClass::Artist => 3,
             GreatPersonClass::General if person.key == "sun_tzu" => 1,
@@ -124,5 +151,5 @@ fn catalogue_has_the_stock_number_of_works_per_creator() {
             }] += 1;
         }
     }
-    assert_eq!(counts, [51, 32, 60]);
+    assert_eq!(counts, [59, 38, 69]);
 }
