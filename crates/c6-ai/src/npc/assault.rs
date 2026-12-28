@@ -76,6 +76,7 @@ struct Connections {
 /// Discovery order matters both to the connection budget and to equal bids.
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityTargets {
+    started: Option<u32>,
     turn: Option<u32>,
     reports: Vec<Report>,
     paths: Vec<Connections>,

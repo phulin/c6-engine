@@ -299,6 +299,8 @@ pub struct Player {
     pub techs: BitMask128,
     pub tech_boosts: BitMask128,
     pub nalanda_reward: NalandaReward,
+    /// Minor discoveries in grant order since last deactivation.
+    pub research_reports: Vec<crate::delta::ResearchCompletion>,
     pub repeated_techs: u32,
     pub repeated_civics: u32,
     pub current_tech: Option<TechKind>,
@@ -542,6 +544,7 @@ impl Player {
             techs: BitMask128::EMPTY,
             tech_boosts: BitMask128::EMPTY,
             nalanda_reward: NalandaReward::default(),
+            research_reports: Vec::new(),
             repeated_techs: 0,
             repeated_civics: 0,
             current_tech: None,

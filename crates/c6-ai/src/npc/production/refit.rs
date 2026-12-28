@@ -71,11 +71,17 @@ impl MinorSeat {
             self.activation.done.push(id);
         }
         let current = completed(v);
-        if let Some(previous) = self.savings.refits.research.replace(current) {
-            for _ in previous..current {
-                let slot = self.controllers.create();
-                self.controllers.refits.push(slot);
-            }
+        // A driver can first attach after the opening income dispatch.
+        // Initial grants lack reports and do not start Upgrade Units.
+        let previous = self
+            .savings
+            .refits
+            .research
+            .replace(current)
+            .unwrap_or_else(|| current.saturating_sub(v.player().research_reports.len() as u64));
+        for _ in previous..current {
+            let slot = self.controllers.create();
+            self.controllers.refits.push(slot);
         }
     }
 }

@@ -382,14 +382,12 @@ impl Simulator {
             .state
             .players()
             .get(actor)
-            .is_some_and(|p| !p.training_reports.is_empty())
+            .is_some_and(|p| !p.training_reports.is_empty() || !p.research_reports.is_empty())
         {
-            self.state
-                .world_mut(&mut self.deltas)
-                .player_mut(actor)
-                .unwrap()
-                .training_reports_mut()
-                .clear();
+            let mut world = self.state.world_mut(&mut self.deltas);
+            let mut p = world.player_mut(actor).unwrap();
+            p.training_reports_mut().clear();
+            p.clear_research_reports();
         }
         self.settle_after_action(events);
         if self.state.phase() == Phase::Finished {

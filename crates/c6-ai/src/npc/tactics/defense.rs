@@ -92,6 +92,12 @@ impl Pass {
         }
     }
 
+    pub(in crate::npc) fn add_assault(&mut self, operation: &NpcOperation) {
+        if let Some(previous) = &mut self.previous {
+            previous.push(operation.clone());
+        }
+    }
+
     pub(in crate::npc) fn remove_home(&mut self, home: PlotId) {
         if let Some(ops) = &mut self.previous {
             ops.retain(|op| !op.at_home(home));

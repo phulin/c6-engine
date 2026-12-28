@@ -322,6 +322,9 @@ impl PlayerEdit<'_> {
     pub fn set_alive(&mut self, alive: bool) {
         if self.player.alive != alive {
             self.player.alive = alive;
+            if !alive {
+                self.player.research_reports.clear();
+            }
             self.log.push(Delta::FullRebuild);
         }
     }
@@ -391,6 +394,22 @@ impl PlayerEdit<'_> {
         changed
     }
 
+    pub fn clear_research_reports(&mut self) {
+        self.player.research_reports.clear();
+    }
+
+    fn report_completion(&mut self, item: ResearchCompletion) {
+        if self.alive
+            && matches!(
+                self.kind,
+                crate::PlayerKind::CityState | crate::PlayerKind::FreeCities
+            )
+        {
+            self.player.research_reports.push(item);
+        }
+        self.log.push(Delta::ResearchCompleted(item));
+    }
+
     /// A completion is distinct from setting known research during setup.
     pub fn complete_tech(&mut self, kind: TechKind) {
         self.insert_tech(kind);
@@ -400,11 +419,10 @@ impl PlayerEdit<'_> {
                 known.contains(item.index())
             });
         }
-        self.log
-            .push(Delta::ResearchCompleted(ResearchCompletion::Technology {
-                player: self.player.id,
-                tech: kind,
-            }));
+        self.report_completion(ResearchCompletion::Technology {
+            player: self.player.id,
+            tech: kind,
+        });
     }
     pub fn complete_civic(&mut self, kind: CivicKind) {
         self.insert_civic(kind);
@@ -414,11 +432,10 @@ impl PlayerEdit<'_> {
                 known.contains(item.index())
             });
         }
-        self.log
-            .push(Delta::ResearchCompleted(ResearchCompletion::Civic {
-                player: self.player.id,
-                civic: kind,
-            }));
+        self.report_completion(ResearchCompletion::Civic {
+            player: self.player.id,
+            civic: kind,
+        });
     }
 
     pub fn insert_tech(&mut self, kind: TechKind) -> bool {

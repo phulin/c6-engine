@@ -465,39 +465,30 @@ impl MinorSeat {
         self.review_training(v);
     }
 
-    pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
+    // UpdateOps starts the winning tree before UpgradeUnits. Recruitment
+    // waits for priority three, after defense has borrowed and released units.
+    pub(in crate::npc) fn start_assault(&mut self, v: &PlayerView<'_>) {
         use NpcOperation::*;
-        self.check_assaults(v);
-
-        // Check surviving teams after higher-priority relief has borrowed
-        // its units. A backup search used the previous recorded strength.
-        let mut reserved = Vec::new();
-        self.operations.retain_mut(|op| {
-            let Assault(f) = op else { return true };
-            let p = f.proposal;
-            f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);
-            if let Some(b) = f.backup {
-                let peak = self.city_targets.report(p).unwrap().peak;
-                let base = i32::from(v.player().highest_melee_strength).min(peak);
-                let opposition = self.city_targets.resistance(v, p, &self.observations, peak);
-                if reserved.contains(&b.plot) {
-                    f.backup = None;
-                } else if f.outmatched(opposition, base) && !f.change_target(v, &self.city_targets)
-                {
-                    return false;
-                }
-            }
-            reserved.push(f.proposal.plot);
-            true
-        });
+        if self.city_targets.started == Some(v.turn()) {
+            return;
+        }
+        self.city_targets.started = Some(v.turn());
+        let active = self
+            .operations
+            .iter()
+            .filter(|op| matches!(op, Assault(_)))
+            .count();
         let limit = 1 + v
             .iter_known_players()
             .filter(|(_, k, war)| *k == PlayerKind::Major && *war)
             .count();
         if self.city_targets.turn == Some(v.turn())
             && let Some(p) = self.city_targets.proposal()
-            && reserved.len() < limit
-            && !reserved.contains(&p.plot)
+            && active < limit
+            && !self
+                .operations
+                .iter()
+                .any(|op| matches!(op, Assault(f) if f.proposal.plot == p.plot))
             && let Some((home, city)) = v.owned_cities().find(|(_, c)| c.plot == p.rally)
         {
             let mut force = AssaultForce {
@@ -521,10 +512,39 @@ impl MinorSeat {
                 breach_checked: None,
             };
             if force.valid(v, &self.city_targets) {
-                reserved.push(p.plot);
-                self.operations.push(Assault(force))
+                let operation = Assault(force);
+                self.activation.defense.add_assault(&operation);
+                self.operations.push(operation);
             }
         }
+    }
+
+    pub(in crate::npc) fn schedule_assaults(&mut self, v: &PlayerView<'_>) -> Vec<usize> {
+        use NpcOperation::*;
+        self.check_assaults(v);
+        self.start_assault(v);
+
+        // Check surviving teams after higher-priority relief has borrowed
+        // its units. A backup search used the previous recorded strength.
+        let mut reserved = Vec::new();
+        self.operations.retain_mut(|op| {
+            let Assault(f) = op else { return true };
+            let p = f.proposal;
+            f.last_power = f.power(v, Domain::Land) + f.power(v, Domain::Sea);
+            if let Some(b) = f.backup {
+                let peak = self.city_targets.report(p).unwrap().peak;
+                let base = i32::from(v.player().highest_melee_strength).min(peak);
+                let opposition = self.city_targets.resistance(v, p, &self.observations, peak);
+                if reserved.contains(&b.plot) {
+                    f.backup = None;
+                } else if f.outmatched(opposition, base) && !f.change_target(v, &self.city_targets)
+                {
+                    return false;
+                }
+            }
+            reserved.push(f.proposal.plot);
+            true
+        });
         let mut slots = self
             .operations
             .iter_mut()

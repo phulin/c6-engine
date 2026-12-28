@@ -565,3 +565,5 @@ fn siege_rally_counts_chains_and_requires_a_strict_majority_on_both_duel_seats()
         }
     }
 }
+
+mod discoveries;

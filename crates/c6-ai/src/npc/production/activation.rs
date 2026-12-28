@@ -322,6 +322,7 @@ impl MinorSeat {
                 }
                 Upgrade => {
                     *step = Defense;
+                    self.start_assault(v);
                     if let Some(order) =
                         military::upgrade(v, &mut self.savings, &self.observations, prior)
                     {

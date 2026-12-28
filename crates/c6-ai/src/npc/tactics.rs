@@ -40,6 +40,7 @@ use serde::{Deserialize, Serialize};
 pub struct Activation {
     pub(super) progress: Progress,
     pub(super) review: super::dispatch::Review,
+    pub(super) research_reports_read: usize,
     // CalculateBestUnits precedes this activation's research proposals.
     // Keep its unlock set stable across research, upgrade and production.
     pub(super) efficiency_techs: c6_core::BitMask128,
