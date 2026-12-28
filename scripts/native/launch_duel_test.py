@@ -53,6 +53,24 @@ class DuelTest(unittest.TestCase):
         subprocess.run(["cc", "-x", "c", "-fsyntax-only", "-"], input=source,
                        text=True, check=True)
 
+    def test_opening_trace_is_isolated_and_synchronous(self):
+        arena = stage(self.arena.with_name("opening"), SIBLINGS, True, trace_opening=True)
+        self.assertEqual(stage(arena, SIBLINGS, True, trace_opening=True), arena)
+        with self.assertRaisesRegex(ValueError, "configuration changed"):
+            stage(arena, SIBLINGS, True)
+        with self.assertRaisesRegex(ValueError, "configuration changed"):
+            stage(self.arena, SIBLINGS, True, trace_opening=True)
+        source = (arena / "native/arena.c").read_text()
+        prepare = source[source.index("int c6_arena_native_prepare("):]
+        block = prepare[prepare.index('if(!status&&getenv("C6_ARENA_TRACE_RNG"))'):].split("}", 1)[0]
+        self.assertLess(block.index("c6_rng_trace_install(module)"),
+                        block.index("if(!status&&c6_rng_trace_start)c6_rng_trace_start();"))
+        trace = (arena / "native/rng_trace.c").read_text()
+        original = (self.arena / "native/rng_trace.c").read_text()
+        self.assertNotEqual(trace, original)
+        self.assertEqual(trace.replace("||!state_of(object).sync", ""), original)
+        subprocess.run(["cc", "-fsyntax-only", "native/rng_trace.c"], cwd=arena, check=True)
+
     def test_reuse_checks_selection(self):
         self.assertEqual(stage(self.arena, SIBLINGS, True), self.arena)
         with self.assertRaisesRegex(ValueError, "configuration changed"):

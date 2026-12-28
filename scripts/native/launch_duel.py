@@ -102,7 +102,27 @@ def select_content(source, ids):
             + block + "    }\n" + source[end:])
 
 
-def stage(work, siblings, all_dlc):
+def opening_trace(arena):
+    # Native preparation installs the optional observer before LinuxPre.
+    # Enable it at installation and select synchronous GameCore draws so
+    # map generation cannot exhaust the arena's bounded observation buffer.
+    result = {}
+    for name, anchor, replacement in (
+        ("native/arena.c", "status=c6_rng_trace_install?c6_rng_trace_install(module):197;",
+         "status=c6_rng_trace_install?c6_rng_trace_install(module):197;\n"
+         "        if(!status&&c6_rng_trace_start)c6_rng_trace_start();"),
+        ("native/rng_trace.c", "if(!atomic_load(&enabled))return body(object,bound,log);",
+         "if(!atomic_load(&enabled)||!state_of(object).sync)return body(object,bound,log);"),
+    ):
+        source = subprocess.check_output(["git", "show", f"{ARENA}:{name}"],
+                                         cwd=arena, text=True)
+        if source.count(anchor) != 1:
+            raise ValueError(f"unexpected arena RNG observer in {name}")
+        result[name] = source.replace(anchor, replacement)
+    return result
+
+
+def stage(work, siblings, all_dlc, trace_opening=False):
     arena = work
     reuse = arena.exists()
     if reuse:
@@ -143,14 +163,19 @@ def stage(work, siblings, all_dlc):
     content = private / 'native/linux/new_game_content.c'
     content.write_text(select_content(content.read_text(), """ + repr(ids) + """))
 """)
+    files = {helper: source, runner: benchmark}
+    if trace_opening:
+        files.update(opening_trace(arena))
     if not reuse:
-        (arena / helper).write_text(source)
-        (arena / runner).write_text(benchmark)
+        for name, data in files.items():
+            (arena / name).write_text(data)
         subprocess.run(["git", "-c", "user.name=c6-engine fixture",
                         "-c", "user.email=fixture@localhost", "commit", "-m",
-                        "Configure the c6-engine README Duel", "--", helper, runner],
+                        "Configure the c6-engine README Duel", "--", *files],
                        cwd=arena, check=True)
-    elif (arena / helper).read_text() != source or (arena / runner).read_text() != benchmark:
+    elif (any((arena / name).read_text() != data for name, data in files.items())
+          or set(subprocess.check_output(["git", "diff", "--name-only", ARENA, "HEAD"],
+                                        cwd=arena, text=True).splitlines()) != set(files)):
         raise ValueError("Duel configuration changed, use a fresh directory")
     subprocess.run(["git", "diff", "--exit-code", "--quiet", "HEAD"], cwd=arena, check=True)
     return arena
@@ -167,13 +192,17 @@ def main():
     parser.add_argument("--build-cache", choices=("off", "ccache"), default="off")
     parser.add_argument("--snapshot", action="store_true")
     parser.add_argument("--trace-rng", action="store_true")
+    parser.add_argument("--trace-opening", action="store_true",
+                        help="trace synchronous RNG from native preparation through play in a fresh clone")
     args = parser.parse_args()
+    if args.trace_opening:
+        args.trace_rng = True
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.tag):
         parser.error("use letters, digits, underscores and hyphens in the tag")
     siblings = Path(__file__).resolve().parents[3]
     if args.work.is_symlink() or args.work.resolve().parent != siblings:
         parser.error("choose a new sibling directory beside c6-native-arena for native host discovery")
-    arena = stage(args.work.resolve(), siblings, args.all_dlc)
+    arena = stage(args.work.resolve(), siblings, args.all_dlc, args.trace_opening)
     tools = arena / "target/build-tools"
     local = siblings / "c6-native-arena/target/build-tools"
     if args.build_cache == "ccache" and not tools.exists() and local.is_dir():
