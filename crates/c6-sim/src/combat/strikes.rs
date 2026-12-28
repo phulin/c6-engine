@@ -35,6 +35,16 @@ pub(crate) fn allowance(s: &GameState, city: CityId) -> u8 {
 }
 
 pub(crate) fn restore(w: &mut WorldMut<'_>, city: CityId) {
+    restore_sites(w, city, false);
+}
+
+/// Player::Districts::Create restores the attack allowance before
+/// Manager::Transfer copies damage. The new sites start at full health.
+pub(crate) fn restore_created(w: &mut WorldMut<'_>, city: CityId) {
+    restore_sites(w, city, true);
+}
+
+fn restore_sites(w: &mut WorldMut<'_>, city: CityId, created: bool) {
     let c = w.state().cities().get(city).unwrap();
     if c.outer_max_hp <= 0 {
         return;
@@ -43,14 +53,18 @@ pub(crate) fn restore(w: &mut WorldMut<'_>, city: CityId) {
     let capacity = c.outer_max_hp;
     let center = c.plot;
     let districts = c.districts.clone();
-    if c.outer_hp > 0 && c.strikes_remaining != count {
+    if (created || c.outer_hp > 0) && c.strikes_remaining != count {
         w.edit_city(city, |c| c.strikes_remaining = count);
     }
     for id in districts {
         if let Some(d) = w.state().districts().get(id)
             && d.plot != center
             && d.strikes_remaining != count
-            && district::outer_hp(d, capacity) > 0
+            && if created {
+                d.max_hp > 0
+            } else {
+                district::outer_hp(d, capacity) > 0
+            }
         {
             w.edit_district(id, |d| d.strikes_remaining = count);
         }

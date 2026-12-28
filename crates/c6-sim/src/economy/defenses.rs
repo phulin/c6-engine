@@ -62,7 +62,7 @@ pub(crate) fn acquired(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pr
     // therefore start intact, even on a gift or rebellion.
     resize(r, w, city, urban);
     if urban > 0 {
-        crate::combat::strikes::restore(w, city);
+        crate::combat::strikes::restore_created(w, city);
     } else if capacity > 0 {
         resize(r, w, city, capacity);
     }
