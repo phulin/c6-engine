@@ -80,7 +80,11 @@ fn load_map(pair: &Value, snapshot: &str, leader: Leader) -> GameState {
                     .position(|d| d.name.eq_ignore_ascii_case(name))
                     .unwrap_or_else(|| panic!("unknown feature {t}"));
                 w.set_natural_wonder(q, NaturalWonderKind::new(index as u16));
-                Feature::None
+                if r.natural_wonders[index].eruption.is_some() {
+                    Feature::Volcano
+                } else {
+                    Feature::None
+                }
             }
         };
         w.set_feature(q, feature);

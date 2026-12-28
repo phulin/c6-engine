@@ -85,14 +85,24 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             .unwrap()
             .kind,
     );
-    for t in 47..=95usize {
+    // The T29 eruption at 3168 removed Stone before any later jobs.
+    // Restore its footprint here without attempting the original RNG.
+    volcanoes::restore_eruption(pair, &mut w);
+    for t in 47..=96usize {
         w.set_turn(t as u32);
+        if t > 68 {
+            economy::trade::settle_routes(r, &mut w, A);
+        }
+        if t == 90 {
+            w.set_world_era(Era::Medieval);
+        }
         if (77..=89).contains(&t) {
             // Keep the growth ledger independent of the supplied jobs.
             let jobs = match t {
-                77 | 78 => [3504, 3337, 3170, 3507, 3591],
-                79 => [3504, 3337, 3252, 3507, 3591],
-                _ => [3504, 3337, 3506, 3507, 3591],
+                77 | 78 => [3504, 3337, 3507, 3421, 3420],
+                79 => [3504, 3507, 3591, 3253, 3336],
+                80 => [3504, 3337, 3506, 3421, 3420],
+                _ => [3504, 3506, 3507, 3253, 3336],
             };
             assign(&mut w, second, &jobs);
         }
@@ -335,7 +345,10 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 p.insert_tech(i.currency);
                 p.insert_civic(i.c_military_tradition);
             }
-            68 => staff(&mut w, third, &[3008, 2840, 2839, 2925]),
+            68 => {
+                staff(&mut w, third, &[3008, 2840, 2839, 2925]);
+                volcanoes::start_route(&mut w, second, capital);
+            }
             69 | 70 => {
                 // Both sites have Mines at submission. A pair beside the
                 // Campus raises its adjacency even without a new building.
@@ -464,7 +477,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             89 => {
                 progression::grant_technology(r, &mut w, A, i.stirrups);
                 order(&mut w, second, ProductionItem::Building(i.granary));
-                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3252, 3421]);
                 staff(&mut w, cities[3], &[3179, 3014, 3097, 3012, 3011]);
                 assign(
                     &mut w,
@@ -514,6 +527,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 let science = minor(&mut w, CityState::Fez);
                 w.add_envoys(A, science, 1);
                 order(&mut w, capital, chamber);
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
                 assign(
                     &mut w,
                     capital,
@@ -530,7 +544,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             92 => {
                 progression::grant_technology(r, &mut w, A, i.shipbuilding);
-                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3591, 3170]);
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
                 assert_eq!(pair["end"]["plots"][3007]["im"], "IMPROVEMENT_MINE");
                 w.set_improvement(PlotId::new(3007), i.mine);
                 assign(&mut w, third, &[3008, 2840, 3007, 2923, 2757]);
@@ -545,6 +559,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     &mut w,
                     capital,
                     &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3597],
+                );
+            }
+            95 => {
+                volcanoes::improve_iron(&mut w, second);
+                assign(&mut w, second, &[3504, 3337, 3085, 3507, 3253, 3420]);
+                assign(
+                    &mut w,
+                    capital,
+                    &[3342, 3426, 3596, 3425, 3260, 3261, 3594, 3175],
                 );
             }
             _ => {}

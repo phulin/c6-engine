@@ -39,7 +39,17 @@ pub(crate) fn founded(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, 
         // Only the last natural wonder in neighborhood order is considered.
         wonder = b.natural_wonder(n).or(wonder);
         river |= b.floodplain(n).is_some();
-        volcano |= s.climate().disasters.volcanoes.iter().any(|v| v.plot == n);
+        // CityBuiltMomentDispatcher overwrites the candidate on every
+        // volcanic plot. GetVolcanoType returns no name for natural
+        // wonders (including the second rim) and undiscovered volcanoes.
+        if b.feature(n) == c6_rules::Feature::Volcano {
+            volcano = b.natural_wonder(n).is_none()
+                && s.climate()
+                    .disasters
+                    .volcanoes
+                    .iter()
+                    .any(|v| v.plot == n && v.named);
+        }
     }
     let rival = s.cities().iter().any(|(_, c)| {
         c.owner != actor
