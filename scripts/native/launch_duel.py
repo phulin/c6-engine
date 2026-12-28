@@ -157,7 +157,71 @@ unlock(control); } """
     return benchmark.replace("def native_startup_overlay(text):\n", hook)
 
 
-def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False):
+def order_trace(source, opening):
+    """Log bounded submissions after the arena's existing success checks.
+
+    C6_DUEL_ORDER seq half owner kind name actor ox oy x y actual_x actual_y
+    Coordinates are native, with -1 for absent fields. A move's physical
+    endpoint may differ from the target. With opening tracing, C6_DUEL_RNG
+    gives [before, after) row offsets per sequence. C6_DUEL_BOUNDARY gives
+    the offset after controller updates for the indicated half.
+    """
+    logger = ("""extern unsigned duel_rng_count(void);
+""" if opening else """static unsigned duel_rng_count(void) { return 0; }
+""") + r"""
+static unsigned duel_seq, duel_half;
+static void duel_order(unsigned before, int owner, const char *kind, const char *name,
+                       long long actor, int ox, int oy, int x, int y, int ax, int ay) {
+    if(owner != 0 && owner != 1) return;
+    fprintf(stderr,"C6_DUEL_ORDER %u %u %d %s %s %lld %d %d %d %d %d %d\n",
+            duel_seq,duel_half,owner,kind,name,actor,ox,oy,x,y,ax,ay);
+"""
+    if opening:
+        logger += r'    fprintf(stderr,"C6_DUEL_RNG %u %u %u\n",duel_seq,before,duel_rng_count());'
+    else:
+        logger += "    (void)before;"
+    logger += "\n    ++duel_seq;\n}\n"
+    marker = "unsigned duel_before=duel_rng_count();\n    "
+    hooks = [
+        ("static int research(int owner,int kind) {", logger, ""),
+        ("crash_context(half,1,updates);", "duel_half=half;\n        ", ""),
+        ("int previous=perf_select(1),token=function_enter(C6_P_NATIVE);struct clock_pair start=now();select[kind]",
+         marker, ""),
+        ("return current[kind](component)==chosen?0:298;",
+         """if(current[kind](component)!=chosen)return 298;
+    duel_order(duel_before,owner,kind?"civic":"research",options[selected].name,-1,-1,-1,-1,-1,-1,-1);
+    return 0;""", None),
+        ("int kind=legal[chosen],index=indices[chosen];", marker, ""),
+        ("if(!selected){return 298;}++choices;", "", """
+        duel_order(duel_before,owner,"production",options[chosen].name,-1,-1,-1,
+                   options[chosen].x,options[chosen].y,-1,-1);"""),
+        ("struct candidate c=all[selected];", "", "\n    " + marker.rstrip()),
+        ("    last->c=c;last->ordinal=actions;", """
+    if(!c.extended){
+        bool moving=c.hash==UINT32_C(0x580f2f68);
+        int ox=c.origin_known?c.origin[0]:-1, oy=c.origin_known?c.origin[1]:-1;
+        bool target=moving||c.hash==UINT32_C(0x5733ac6c);
+        duel_order(duel_before,owner,"unit",options[selected].name,c.id,ox,oy,
+                   target?c.xy[0]:ox,target?c.xy[1]:oy,
+                   moving?movement.current[0]:-1,moving?movement.current[1]:-1);
+    }
+""", ""),
+        ("status=finish(current,true);", marker, """
+        if(!status)duel_order(duel_before,current,"end_turn","end_turn",-1,-1,-1,-1,-1,-1,-1);
+        """),
+    ]
+    if opening:
+        hooks.append(('fprintf(stderr,"C6_ARENA half %u owner',
+                      r'fprintf(stderr,"C6_DUEL_BOUNDARY %u %u\n",half,duel_rng_count());' + "\n        ", ""))
+    for anchor, before, after in hooks:
+        if source.count(anchor) != 1:
+            raise ValueError(f"unexpected arena decision hook for {anchor}")
+        source = source.replace(anchor, before if after is None else before + anchor + after)
+    return source
+
+
+def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False,
+          trace_orders=False):
     arena = work
     reuse = arena.exists()
     if reuse:
@@ -203,6 +267,14 @@ def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False):
     files = {helper: source, runner: benchmark}
     if trace_opening:
         files.update(opening_trace(arena))
+    if trace_orders:
+        name = "native/arena.c"
+        if trace_opening:
+            files["native/rng_trace.c"] += "\nunsigned duel_rng_count(void) { return atomic_load(&used); }\n"
+        else:
+            files[name] = subprocess.check_output(["git", "show", f"{ARENA}:{name}"],
+                                                  cwd=arena, text=True)
+        files[name] = order_trace(files[name], trace_opening)
     if not reuse:
         for name, data in files.items():
             (arena / name).write_text(data)
@@ -233,6 +305,8 @@ def main():
                         help="trace synchronous RNG from native preparation through play in a fresh clone")
     parser.add_argument("--trace-identities", action="store_true",
                         help="record resolved civilization names after LinuxPost in a fresh clone")
+    parser.add_argument("--trace-orders", action="store_true",
+                        help="record bounded major orders and turn boundaries in a fresh clone")
     args = parser.parse_args()
     if args.trace_opening:
         args.trace_rng = True
@@ -242,7 +316,7 @@ def main():
     if args.work.is_symlink() or args.work.resolve().parent != siblings:
         parser.error("choose a new sibling directory beside c6-native-arena for native host discovery")
     arena = stage(args.work.resolve(), siblings, args.all_dlc, args.trace_opening,
-                  args.trace_identities)
+                  args.trace_identities, args.trace_orders)
     tools = arena / "target/build-tools"
     local = siblings / "c6-native-arena/target/build-tools"
     if args.build_cache == "ccache" and not tools.exists() and local.is_dir():

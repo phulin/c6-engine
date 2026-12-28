@@ -86,6 +86,50 @@ class DuelTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "configuration changed"):
             stage(arena, SIBLINGS, True, trace_opening=True)
 
+    def test_orders_and_rng_checkpoints(self):
+        arena = stage(self.arena.with_name("orders"), SIBLINGS, True,
+                      trace_opening=True, trace_identities=True, trace_orders=True)
+        with self.assertRaisesRegex(ValueError, "configuration changed"):
+            stage(arena, SIBLINGS, True, trace_opening=True, trace_identities=True)
+        subprocess.run(["cc", "-fsyntax-only", "native/arena.c", "native/rng_trace.c"],
+                       cwd=arena, check=True)
+        source = (arena / "native/arena.c").read_text()
+        self.assertIn("C6_DUEL_BOUNDARY", source)
+        self.assertIn("C6_DUEL_CIV", (arena / "tools/benchmark.py").read_text())
+        for hook in ('"unit",options[selected]', '"production",options[chosen]',
+                     'kind?"civic":"research",options[selected].name,-1', '"end_turn","end_turn"'):
+            self.assertEqual(source.count(hook), 1)
+        logger = source[source.index("extern unsigned duel_rng_count"):
+                        source.index("static int research(int owner,int kind)")]
+        harness = """
+unsigned duel_rng_count(void) { return 920; }
+int main(void) {
+    duel_half=1;
+    duel_order(918,62,"research","TECH_MINING",-1,-1,-1,-1,-1,-1,-1);
+    duel_order(919,1,"unit","move",4294967295LL,2,3,3,3,2,3);
+    duel_order(920,1,"end_turn","end_turn",-1,-1,-1,-1,-1,-1,-1);
+}
+"""
+        binary = arena / "logger"
+        subprocess.run(["cc", "-x", "c", "-", "-o", binary], check=True,
+                       input="#include <stdio.h>\n" + logger + harness, text=True)
+        result = subprocess.run([binary], check=True, text=True, capture_output=True)
+        self.assertEqual(result.stderr.splitlines(), [
+            "C6_DUEL_ORDER 0 1 1 unit move 4294967295 2 3 3 3 2 3",
+            "C6_DUEL_RNG 0 919 920",
+            "C6_DUEL_ORDER 1 1 1 end_turn end_turn -1 -1 -1 -1 -1 -1 -1",
+            "C6_DUEL_RNG 1 920 920",
+        ])
+
+    def test_orders_without_opening_observer(self):
+        arena = stage(self.arena.with_name("orders-only"), SIBLINGS, True, trace_orders=True)
+        self.assertEqual(stage(arena, SIBLINGS, True, trace_orders=True), arena)
+        source = (arena / "native/arena.c").read_text()
+        self.assertIn("C6_DUEL_ORDER", source)
+        self.assertNotIn("C6_DUEL_RNG", source)
+        self.assertNotIn("C6_DUEL_ORDER", (self.arena / "native/arena.c").read_text())
+        subprocess.run(["cc", "-fsyntax-only", "native/arena.c"], cwd=arena, check=True)
+
     def test_reuse_checks_selection(self):
         self.assertEqual(stage(self.arena, SIBLINGS, True), self.arena)
         with self.assertRaisesRegex(ValueError, "configuration changed"):
