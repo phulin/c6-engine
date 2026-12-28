@@ -303,3 +303,125 @@ fn assault_ram_meets_the_selected_guard_midway_before_leaving_the_rally() {
         c6_state::ExpeditionProgress::Recruited
     );
 }
+
+#[test]
+fn only_the_active_tribal_scout_gets_terrain_aware_counts_at_known_stops() {
+    let (sim, scout) = frontier(100);
+    let count = |sim: &Simulator| {
+        let view = PlayerView::from_simulator(sim, C).unwrap();
+        let mut score = None;
+        view.spatial_queries()
+            .barbarian_scout_outlooks(scout, |p, new, _, _| {
+                assert!(view.is_discovered(p));
+                assert_ne!(p, plot(9));
+                if p == plot(11) {
+                    score = Some(new);
+                }
+            });
+        assert!(!view.is_discovered(plot(12)));
+        score.unwrap()
+    };
+    let mut hidden = sim.snapshot();
+    hidden
+        .world_mut(&mut DeltaLog::new())
+        .set_terrain(plot(12), Terrain::Mountain, false);
+    assert_eq!(count(&sim), count(&resume(hidden)) + 1);
+    let (major, unit) = scenario(PLAYERS, |w| {
+        w.set_active_player(A);
+        spawn(w, A, stock_rules().1.scout, 9)
+    });
+    PlayerView::from_simulator(&major, A)
+        .unwrap()
+        .spatial_queries()
+        .barbarian_scout_outlooks(unit, |_, _, _, _| panic!("major got a tribal forecast"));
+}
+
+#[test]
+fn galley_exploration_keeps_the_first_of_equal_reveals_in_partial_stop_order() {
+    // The two straight channels give the same ten new tiles. The pending
+    // voluntary stop changes where the second equal key is inserted.
+    let cell = |x: u32, y: u32| PlotId::new(24 * (y + 2) + x);
+    let (sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let ids = stock_rules().1;
+        w.player_mut(C).unwrap().insert_tech(ids.sailing);
+        for (x, y) in [
+            (12, 3),
+            (12, 4),
+            (12, 2),
+            (13, 2),
+            (13, 3),
+            (14, 3),
+            (13, 1),
+            (12, 1),
+            (14, 2),
+            (11, 5),
+        ] {
+            w.set_terrain(cell(x, y), Terrain::Coast, false);
+        }
+        w.place_camp(plot(4), 1);
+        let tribe = w
+            .start_tribe(
+                plot(4),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let id = spawn_at(w, C, ids.galley, cell(12, 3));
+        w.edit_unit(id, |u| u.tribe = Some(tribe));
+        w.edit_tribe(tribe, |t| t.scout = id);
+        id
+    });
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    let mut tied = vec![];
+    view.spatial_queries()
+        .barbarian_scout_outlooks(scout, |p, new, _, _| {
+            if p == cell(13, 1) || p == cell(14, 3) {
+                tied.push((p, new));
+            }
+        });
+    assert_eq!(tied, [(cell(13, 1), 10), (cell(14, 3), 10)]);
+}
+
+#[test]
+fn second_pass_keeps_activation_influence_after_sighting_and_reload() {
+    let (mut sim, scout) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        found(w, A, 1);
+        found(w, B, 22);
+        w.set_war(A, C, true);
+        for x in 4..18 {
+            for y in [2, 4] {
+                w.set_terrain(PlotId::new(24 * y + x), Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(plot(8), Terrain::Mountain, false);
+        spawn(w, A, stock_rules().1.warrior, 13);
+        camp(w, 5, 9).1
+    });
+    let mut ai = NpcDriver::new();
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    assert!(!view.is_visible(plot(13)));
+    for x in [10, 11, 12] {
+        if x == 12 {
+            let view = PlayerView::from_simulator(&sim, C).unwrap();
+            assert!(view.is_visible(plot(13)));
+            assert!(view.spatial_queries().observed_influence()[plot(x).index()] > 0);
+            ai = NpcDriver::from_state(
+                bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+            );
+            sim = resume(sim.snapshot());
+        }
+        let cmd = choose(&sim, &mut ai);
+        assert_eq!(
+            cmd,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: scout,
+                to: plot(x)
+            })
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+}

@@ -247,6 +247,7 @@ pub(super) enum Target<'a> {
     Plan,
     MoveTo(PlotId),
     Reach(u32),
+    Scout,
     ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
@@ -435,8 +436,10 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     limit: usize,
     prepared: Option<&mut Start>,
 ) -> bool {
-    let automated = matches!(target, Target::ExplorationReach(_) | Target::Explore(..))
-        || u.standing_order == c6_state::StandingOrder::AutomateExploration;
+    let automated = matches!(
+        target,
+        Target::Scout | Target::ExplorationReach(_) | Target::Explore(..)
+    ) || u.standing_order == c6_state::StandingOrder::AutomateExploration;
     let ordinary = matches!(target, Target::MoveTo(_));
     let mut mode = None;
     let mut avoid = None;
@@ -473,12 +476,13 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             (Some(goal), None, None)
         }
         Target::Plan
+        | Target::Scout
         | Target::MoveTo(_)
         | Target::Attack(..)
         | Target::Projected(..)
         | Target::Explore(..) => {
             let goal = match target {
-                Target::Plan => None,
+                Target::Plan | Target::Scout => None,
                 Target::MoveTo(p)
                 | Target::Attack(p, _)
                 | Target::Projected(p, _)
@@ -486,6 +490,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 _ => unreachable!(),
             };
             let (explore, avoid_hostile, future) = match target {
+                Target::Scout => (true, false, false),
                 Target::Plan | Target::MoveTo(_) | Target::Attack(..) => (false, false, false),
                 Target::Projected(_, exposure) => {
                     avoid = exposure;
@@ -526,7 +531,11 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     && (r.unit(u.kind).domain == c6_rules::Domain::Land
                         || prepared.land_remaining.is_some()),
             });
-            (goal, goal.is_none().then_some(2), None)
+            (
+                goal,
+                goal.is_none().then_some(if explore { 1 } else { 2 }),
+                None,
+            )
         }
         Target::Restricted(p, levels, water_only) => {
             if levels.len() != state.board().plot_count() {

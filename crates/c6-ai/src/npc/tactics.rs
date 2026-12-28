@@ -56,6 +56,8 @@ pub struct Activation {
     pub(super) active: Option<super::schedule::Job>,
     pub(super) completed: Vec<super::schedule::Job>,
     pub(super) recruit_detach: Vec<UnitId>,
+    // Homeland uses the influence map sampled before AI activation.
+    pub(super) scout_danger: c6_core::BitSet,
     tribal_moves: progress::MovementBatch,
     // A raid phase has at most one Attack Units and one Attack City
     // node. Keep their cursors separate from interrupted travel.
@@ -321,7 +323,7 @@ impl MinorSeat {
             {
                 return Some(cmd);
             }
-            if !self.explore(v, scratch, &mut targets.influence) {
+            if !self.explore(v, scratch) {
                 return None;
             }
         }

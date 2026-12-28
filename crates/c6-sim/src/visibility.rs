@@ -8,6 +8,7 @@ mod forecast;
 mod oracle;
 mod rays;
 pub use forecast::projected_sight;
+pub(crate) use forecast::scout_counts;
 pub(crate) mod units;
 use crate::progression::ages::exploration::Discoveries;
 use crate::runtime::SimRuntime;

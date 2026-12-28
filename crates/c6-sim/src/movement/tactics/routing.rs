@@ -120,6 +120,66 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_policy(unit, Target::Projected(goal, exposure))
     }
 
+    /// Only an active barbarian scout receives Homeland's expected new
+    /// and unseen counts and known-road flag for its reachable stops.
+    /// Equal scores are resolved in exploration path-cost order.
+    pub fn barbarian_scout_outlooks(
+        &mut self,
+        unit: UnitId,
+        mut visit: impl FnMut(PlotId, u32, u32, bool),
+    ) {
+        let Some(u) = self.own(unit) else { return };
+        let Some(player) = self.state.players().get(self.actor) else {
+            return;
+        };
+        if player.kind != c6_state::PlayerKind::Barbarian
+            || self.actor != self.state.active_player()
+            || self.next_activation
+            || u.movement.is_zero()
+            || u.hp < Unit::MAX_HP / 2
+            || !u
+                .tribe
+                .and_then(|t| self.state.tribes().get(t.index()))
+                .is_some_and(|t| t.scout == unit && t.report.is_none())
+        {
+            return;
+        }
+        self.indexed_reach = false;
+        self.last_path = None;
+        self.last_reach = None;
+        self.observe();
+        if !search::run::<true>(
+            self.rules,
+            self.state,
+            &mut self.scratch.nav,
+            &mut self.scratch.paths,
+            u,
+            NavView::Observed(self.actor),
+            Target::Scout,
+            usize::MAX,
+        ) {
+            return;
+        }
+        let range = crate::visibility::sight_range(self.rules, self.state, u);
+        for a in &self.scratch.paths.results {
+            let p = a.plot;
+            if !a.can_stop
+                || p == u.plot
+                || !player.discovered.contains(p.index())
+                || self.runtime.units_at(p).any(|id| {
+                    self.state.units().get(id).is_some_and(|other| {
+                        crate::visibility::sees_unit(self.rules, self.state, player, other)
+                    })
+                })
+            {
+                continue;
+            }
+            let (fresh, unseen, road) =
+                crate::visibility::scout_counts(self.rules, self.state, player, p, range);
+            visit(p, fresh, unseen, road);
+        }
+    }
+
     pub(in crate::movement) fn exploration_reach(
         &mut self,
         unit: UnitId,

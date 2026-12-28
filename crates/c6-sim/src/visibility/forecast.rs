@@ -62,3 +62,45 @@ pub fn projected_sight(
         &mut |i| visit(PlotId::from_index(i)),
     );
 }
+
+// Homeland asks for ordinary terrain sight even on units with special
+// vision. Only the aggregate is used for scouting, never the footprint.
+pub(crate) fn scout_counts(
+    r: &CompiledRules,
+    s: &GameState,
+    player: &Player,
+    origin: PlotId,
+    range: u32,
+) -> (u32, u32, bool) {
+    let b = s.board();
+    let mut fresh = 0;
+    let mut unseen = 0;
+    let mut road = false;
+    let mut count = |i: usize| {
+        unseen += u32::from(!player.visible.contains(i));
+        if player.discovered.contains(i) {
+            road |= player.remembered[i].route != c6_core::RouteTier::None;
+        } else {
+            fresh += 1;
+        }
+    };
+    if range > 0 {
+        count(origin.index());
+        for p in b.geometry().neighbors_raw(origin) {
+            if p.is_some() {
+                count(p.index());
+            }
+        }
+    }
+    if range > 1 {
+        rays::scan::<true>(
+            b,
+            origin,
+            range,
+            elevation(r, b, s.districts(), origin, &[]),
+            |p| rays::level(b, p),
+            &mut count,
+        );
+    }
+    (fresh, unseen, road)
+}

@@ -8,45 +8,18 @@ pub(super) struct Exploration {
     forbidden: Vec<PlotId>,
 }
 
-#[derive(Default)]
-struct Outlook {
-    new: u32,
-    unseen: u32,
-    road: bool,
-}
-
-fn outlook(v: &PlayerView<'_>, unit: UnitId, p: PlotId) -> Outlook {
-    let mut result = Outlook::default();
-    v.projected_sight(unit, p, |tile| {
-        if !v.is_visible(tile) {
-            result.unseen += 1;
-        }
-        if let Some(m) = v.remembered_plot(tile) {
-            result.road |= m.route != c6_core::RouteTier::None;
-        } else {
-            result.new += 1;
-        }
-    });
-    if v.is_visible_goody(p) {
-        // The hut shortcut is only an objective for major players.
-        result.new = 0;
-        result.road = false;
-    }
-    result
-}
-
 fn destination(
     v: &PlayerView<'_>,
     u: &Unit,
     q: &mut SpatialQueries<'_>,
     routes: &mut routes::Routes,
     pass: &Exploration,
-    danger: &[u16],
+    danger: &c6_core::BitSet,
     occupied: &[PlotId],
 ) -> Option<PlotId> {
     let valid = |p: PlotId| {
         p != u.plot
-            && danger[p.index()] == 0
+            && !danger.contains(p.index())
             && !pass.forbidden.contains(&p)
             && !occupied.contains(&p)
             && v.storms_at(p).next().is_none()
@@ -54,13 +27,15 @@ fn destination(
                 .is_some_and(|m| m.owner().is_none_or(|o| o == v.actor()))
     };
     let mut choices = c6_sim::movement::exploration::Outlook::default();
-    for a in q.reach(u.id, 1) {
-        if !a.can_stop || !valid(a.plot) {
-            continue;
+    q.barbarian_scout_outlooks(u.id, |p, fresh, unseen, road| {
+        if valid(p) {
+            if v.is_visible_goody(p) {
+                choices.consider(p, 0, unseen, false);
+            } else {
+                choices.consider(p, fresh, unseen, road);
+            }
         }
-        let score = outlook(v, u.id, a.plot);
-        choices.consider(a.plot, score.new, score.unseen, score.road);
-    }
+    });
     let (best, fallback) = choices.choices();
     if best.is_some() || pass.pass != 0 {
         return best
@@ -127,12 +102,7 @@ fn destination(
 }
 
 impl MinorSeat {
-    pub(super) fn explore(
-        &mut self,
-        v: &PlayerView<'_>,
-        scratch: &mut SpatialScratch,
-        influence: &mut Influence,
-    ) -> bool {
+    pub(super) fn explore(&mut self, v: &PlayerView<'_>, scratch: &mut SpatialScratch) -> bool {
         if v.player().kind != c6_state::PlayerKind::Barbarian
             || self
                 .activation
@@ -175,7 +145,7 @@ impl MinorSeat {
             if !eligible(self, u) || reserved.pass != 0 && q.in_enemy_zone_of_control(id) {
                 continue;
             }
-            let danger = influence.get(&mut q);
+            let danger = &self.activation.scout_danger;
             let goal = destination(v, u, &mut q, &mut self.routes, &reserved, danger, &occupied);
             reserved.forbidden.push(u.plot);
             if let Some(to) = goal

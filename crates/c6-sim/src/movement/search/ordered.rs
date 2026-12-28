@@ -129,6 +129,12 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
         open: true,
     });
     while let Some((id, node)) = queue.pop() {
+        // A voluntary stop has no children in a one-turn scout flood.
+        // It still participates in the open-list ordering of equal costs.
+        // PlotsOnly publishes each position once, at the full node.
+        if planning && mode.explore && node.known != node.total {
+            continue;
+        }
         let p = node.at.plot;
         if Some(p) == q.goal && node.at.can_stop {
             let mut end = node;
@@ -218,7 +224,11 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         return;
                     }
                     *slot = (s.generation, queue.push(child));
-                    if !planning && at.can_stop && !at.remaining.is_zero() && Some(to) != q.goal {
+                    if (!planning || mode.explore)
+                        && at.can_stop
+                        && !at.remaining.is_zero()
+                        && Some(to) != q.goal
+                    {
                         let mut partial = child;
                         partial.known = add(known, at.remaining.q8().saturating_mul(1000));
                         partial.at.remaining = Mp::ZERO;
