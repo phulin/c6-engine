@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
     parser.add_argument("--finish", type=Path, required=True)
+    parser.add_argument("--data", type=Path, help="Installed DLC/expansion2/data for historic moments")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(args.reader / "tools/gotm"))
@@ -18,6 +19,39 @@ def main():
 
     core, seat = save.game_core(args.finish)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
+    if args.data:
+        import moments
+        ledger = moments.timeline(core, save, args.data)
+        local = [m for m in ledger if m["seat"] == 0]
+        structures = [(m["turn"], m["y"] * 84 + m["x"], m["extra"][0][1], m["score"])
+                      for m in local if m["kind"].startswith(("MOMENT_DISTRICT_CONSTRUCTED_",
+                                                             "MOMENT_BUILDING_CONSTRUCTED_"))]
+        save.require(structures == [
+            (53, 2974, 29, 4), (84, 2804, 2, 3), (108, 3059, 54, 3),
+            (123, 3142, 8, 3), (150, 3807, 9, 3), (151, 2973, 1, 3),
+            (173, 3059, 96, 4), (178, 3555, 92, 4), (180, 2708, 52, 4),
+            (216, 3977, 28, 4), (224, 3059, 72, 5), (224, 3976, 38, 4),
+            (233, 3809, 75, 5),
+        ], "unexpected construction moments")
+        print("Structure moments (turn, reported plot, index, points)", structures)
+        save.require([(m["x"], m["y"], m["extra"][0][1], m["score"]) for m in local
+                      if m["turn"] == 83 and m["kind"] == "MOMENT_TRADING_POST_CONSTRUCTED_IN_OTHER_CIV"]
+                     == [(47, 42, 3, 1)], "missing Memphis post")
+        save.require([(m["turn"], m["seat"]) for m in ledger
+                      if m["kind"] == "MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC_IN_WORLD"
+                      and [v for _, v in m["extra"]] == [34, 42]] == [(60, 6)],
+                     "unexpected world-first Horseman")
+        save.require([(m["turn"], m["kind"].split("_WITH_")[1]) for m in local
+                      if m["kind"].startswith("MOMENT_GAME_ERA_STARTED_WITH_")] == [
+            (49, "NORMAL_AGE"), (89, "GOLDEN_AGE"), (129, "GOLDEN_AGE"),
+            (169, "DARK_AGE"), (209, "HEROIC_AGE"),
+        ], "unexpected ages")
+        save.require([(m["kind"], m["x"], m["y"], [v for _, v in m["extra"]], m["score"])
+                      for m in local if m["turn"] == 128] == [
+            ("MOMENT_PLAYER_LEVIED_MILITARY", 34, 24, [10], 1),
+            ("MOMENT_UNIT_CREATED_FIRST_REQUIRING_STRATEGIC", -9999, -9999, [34, 42], 1),
+            ("MOMENT_CITY_BUILT_BECAME_LARGEST_CIV_BY_MARGIN", 40, 26, [6], 3),
+        ], "unexpected levy, Horseman or settlement")
     history = save.history(core)
     cities = {city["id"]: city["plot"] for city in history["cities"]}
     techs = [history["stats"]["TechsAcquired"][t] for t in range(92, 109)]
@@ -53,12 +87,13 @@ def main():
     for row in people[:5]:
         print(*row)
     awards = [(turn, key, cost) for turn, owner, key, cost in people
-              if owner == 0 and turn <= 114]
+              if owner == 0 and turn <= 126]
     save.require(awards == [
         (73, "colaeus", 60), (79, "zhang_qian", 60),
         (82, "marcus_licinius_crassus", 60), (93, "ibn_fadlan", 155),
         (100, "marco_polo", 120), (107, "piero_de_bardi", 120),
-        (114, "irene_of_athens", 120),
+        (114, "irene_of_athens", 120), (115, "emilie_du_chatelet", 310),
+        (126, "zhou_daguan", 310),
     ], "unexpected early Mali timeline")
     for row in awards:
         print(*row)
@@ -87,6 +122,7 @@ def main():
         (25766305, 2984, "DISTRICT_COMMERCIAL_HUB", True),
     ))
 
+    foreign_city(25001523, (65536, 34, 24, "LOC_CITY_NAME_ZANZIBAR"), ())
     foreign_city(11720075, (196610, 47, 42, "LOC_CITY_NAME_MEMPHIS"), (
         (11946850, 3575, "DISTRICT_CITY_CENTER", True),
         (11949895, 3577, "DISTRICT_CAMPUS", True),
@@ -116,6 +152,8 @@ def main():
         path = struct.unpack_from(f"<{n}i", core, i + 117)
         if (path[0], path[-1]) in ((3059, 3649), (3476, 2900)):
             later.append((turn, route, starts, finishes, active, path))
+        if path[0] == 3059 and path[-1] in (3575, 3823):
+            later.append((turn, route, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] == 2212:
             vatican.append((route, turn, starts, finishes, active, path))
         if path[0] == 2888 and path[-1] == 2900:
@@ -134,6 +172,10 @@ def main():
         (99, 38, 2, 2, 0, (3059, 3143, 3144, 3229, 3230, 3314, 3399, 3482, 3566, 3649)),
         (103, 41, 1, 1, 0, (3476, 3477, 3478, 3395, 3396, 3312, 3229, 3230,
                              3231, 3147, 3064, 2980, 2981, 2982, 2899, 2900)),
+        (204, 137, 5, 4, 1, (3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316,
+                             3401, 3402, 3403, 3487, 3488, 3489, 3490, 3575)),
+        (231, 165, 4, 3, 1, (3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316,
+                             3401, 3485, 3570, 3654, 3739, 3823)),
     ], "unexpected routes from Niani or Tadmekka")
     for row in sorted(later):
         print(*row)

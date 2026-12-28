@@ -5,7 +5,8 @@ use c6_core::{BuildingKind, DistrictKind, WonderKind, Yields};
 // The XP2 definition collection interleaves buildings and wonders.
 // Catalog IDs remain stable across additions to the installed content.
 fn building_index(key: &str) -> u16 {
-    match key {
+    // Database row numbers start at one. XP2 moments store zero-based slots.
+    let row: u16 = match key {
         "monument" => 1,
         "palace" => 2,
         "barracks" => 3,
@@ -141,8 +142,9 @@ fn building_index(key: &str) -> u16 {
         "navigation_school" => 136,
         "etemenanki" => 137,
         "torre_de_belem" => 138,
-        _ => u16::MAX,
-    }
+        _ => return u16::MAX,
+    };
+    row - 1
 }
 
 fn specialist(key: &str, worship: bool) -> (u8, Yields) {
@@ -294,7 +296,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
                 "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
-            },
+            } - 1,
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
             entertainment_complex:key=="entertainment_complex",
             city_strength: match key {

@@ -265,3 +265,4 @@ fn gotm_226_tadmekka_prayers() {
         prior = current;
     }
 }
+mod history;
