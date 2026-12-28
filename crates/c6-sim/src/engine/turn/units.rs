@@ -206,14 +206,35 @@ impl Simulator {
                         self.finish_front_operation(id);
                     }
                 }
-                StandingOrder::HeldRangeAttack { plot } | StandingOrder::HeldAirAttack { plot } => {
-                    let order = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
+                StandingOrder::HeldRangeAttack { plot }
+                | StandingOrder::HeldAirAttack { plot, .. } => {
+                    let command = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
                         crate::CombatOrder::AirAttack { attacker: id, plot }
                     } else {
                         crate::CombatOrder::RangeAttack { attacker: id, plot }
                     };
-                    if let Ok(plan) = self.prepare_combat(actor, &order) {
+                    if let Ok(plan) = self.prepare_combat(actor, &command) {
+                        let updated =
+                            matches!(plan, crate::engine::domains::combat::Plan::Attack(_));
                         self.apply_combat(actor, plan, events);
+                        // Only Update restores INTERCEPT. A canceled or invalid
+                        // order never reaches it. MoveChildren may have placed
+                        // the fighter on its carrier while the order was held.
+                        if updated
+                            && matches!(
+                                order,
+                                StandingOrder::HeldAirAttack {
+                                    resume_patrol: true,
+                                    ..
+                                }
+                            )
+                            && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
+                        {
+                            let plot = u.plot;
+                            self.state
+                                .world_mut(&mut self.deltas)
+                                .patrol(id, Some(plot));
+                        }
                         self.publish_unit_arrivals();
                     } else {
                         self.finish_front_operation(id);

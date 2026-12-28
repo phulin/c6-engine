@@ -663,6 +663,8 @@ fn duel_peace_moves_both_sides_and_keeps_the_patrol_parent_across_a_checkpoint()
     assert_eq!(sim.state(), other.state());
 }
 
+#[path = "duel/deployment.rs"]
+mod deployment;
 #[path = "duel/missions.rs"]
 mod missions;
 

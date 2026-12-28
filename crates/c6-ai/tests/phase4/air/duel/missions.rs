@@ -3,7 +3,7 @@ use super::*;
 use c6_rules::Device;
 use c6_sim::combat::weapons::{Launcher, Strike};
 
-fn issue(game: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
+pub(super) fn issue(game: &mut Simulator, cmd: Command) -> Vec<GameEvent> {
     let actor = game.state().active_player();
     let mut resumed = checkpoint(game);
     let report = game

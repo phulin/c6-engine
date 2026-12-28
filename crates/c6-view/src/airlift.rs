@@ -23,6 +23,8 @@ impl PlayerView<'_> {
         combat::air::rebase_targets(self.rules, self.state, self.actor, unit)
     }
 
+    /// Legal deployment requests. A spent fighter starts intercepting on its
+    /// current tile. Use forecast_air_order for the resulting position.
     pub fn iter_patrol_targets(&self, unit: UnitId) -> impl Iterator<Item = PlotId> + '_ {
         combat::air::patrol_targets(self.rules, self.state, self.actor, unit)
     }

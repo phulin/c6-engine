@@ -39,6 +39,8 @@ pub enum StandingOrder {
     },
     HeldAirAttack {
         plot: PlotId,
+        /// AirAttack::Update restores the activity saved at insertion.
+        resume_patrol: bool,
     },
     HeldStrike {
         device: c6_rules::Device,

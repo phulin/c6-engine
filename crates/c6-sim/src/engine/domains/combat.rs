@@ -91,7 +91,13 @@ impl Simulator {
                         None => Plan::HoldAttack(
                             *attacker,
                             if air {
-                                c6_state::StandingOrder::HeldAirAttack { plot: *plot }
+                                c6_state::StandingOrder::HeldAirAttack {
+                                    plot: *plot,
+                                    resume_patrol: self
+                                        .state
+                                        .flight(*attacker)
+                                        .is_some_and(|f| f.patrol.is_some()),
+                                }
                             } else {
                                 c6_state::StandingOrder::HeldRangeAttack { plot: *plot }
                             },
@@ -181,9 +187,17 @@ impl Simulator {
     ) {
         match plan {
             Plan::HoldAttack(unit, order) => {
-                self.state
-                    .world_mut(&mut self.deltas)
-                    .edit_unit(unit, |u| u.standing_order = order);
+                let mut world = self.state.world_mut(&mut self.deltas);
+                if matches!(
+                    order,
+                    c6_state::StandingOrder::HeldAirAttack {
+                        resume_patrol: true,
+                        ..
+                    }
+                ) {
+                    world.suspend_patrol(unit);
+                }
+                world.edit_unit(unit, |u| u.standing_order = order);
             }
             Plan::Attack(atk_plan) => {
                 let outcome: CombatOutcome = {

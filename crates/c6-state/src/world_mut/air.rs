@@ -36,6 +36,16 @@ impl WorldMut<'_> {
         }
     }
 
+    /// HOLD replaces INTERCEPT without returning the aircraft to its base.
+    pub fn suspend_patrol(&mut self, unit: UnitId) {
+        if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit)
+            && f.patrol.take().is_some()
+        {
+            let owner = self.state.units.get(unit).unwrap().owner;
+            self.deltas.push(Delta::SightChanged { owner });
+        }
+    }
+
     pub fn record_interception(&mut self, unit: UnitId) {
         if let Some(f) = self.state.flights.iter_mut().find(|f| f.unit == unit) {
             f.last_intercept = Some(self.state.turn);

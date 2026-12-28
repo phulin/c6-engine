@@ -298,11 +298,7 @@ pub fn patrol_targets<'a>(
         .units()
         .get(unit)
         .into_iter()
-        .filter(move |u| {
-            u.owner == actor
-                && rules.unit(u.kind).class == UnitClass::AirFighter
-                && !u.movement.is_zero()
-        })
+        .filter(move |u| u.owner == actor && rules.unit(u.kind).class == UnitClass::AirFighter)
         .flat_map(move |u| {
             let range = crate::movement::allowance(rules, state, u, u.plot, false).q8() / 256;
             state
@@ -342,7 +338,8 @@ fn plan(
         .filter(|u| u.owner == actor)
         .ok_or("unavailable aircraft")?;
     let def = rules.unit(u.kind);
-    if def.domain != Domain::Air || u.movement.is_zero() {
+    if def.domain != Domain::Air || (u.movement.is_zero() && !matches!(order, Order::Patrol { .. }))
+    {
         return Err("aircraft unavailable");
     }
     let current = position(rules, state, u);
@@ -409,7 +406,11 @@ fn plan(
             {
                 return Err("invalid deployment site");
             }
-            plot
+            // Manager::Start sets HOLD at zero moves but still calls Deploy::Start.
+            // It sets INTERCEPT before MoveTo and deletes the node immediately.
+            // A spent formation cannot pay even the minimum step cost. Validate
+            // the requested site above, then patrol in place without retrying.
+            if u.movement.is_zero() { current } else { plot }
         }
         Order::Return { .. } => {
             let flight = flight.ok_or("aircraft has no base")?;
@@ -486,18 +487,21 @@ pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: Plan)
             world.base_aircraft(unit, base);
             (unit, from)
         }
-        Order::Patrol { unit, plot } => {
+        Order::Patrol { unit, .. } => {
             let from = world.state().units().get(unit).unwrap().plot;
-            world.patrol(unit, Some(plot));
+            world.patrol(unit, Some(plan.destination));
             (unit, from)
         }
     };
     arrival(rules, world, unit, from);
-    let eligible = crate::engine::healing::after_action(
-        rules,
-        world.state(),
-        world.state().units().get(unit).unwrap(),
-    );
+    // Only Formation::ChangeMovesRemaining resamples healing. FinishMoves
+    // alone leaves the existing flag intact when MoveTo did not place a unit.
+    let u = world.state().units().get(unit).unwrap();
+    let eligible = if from == plan.destination {
+        u.eligible_to_heal
+    } else {
+        crate::engine::healing::after_action(rules, world.state(), u)
+    };
     world.edit_unit(unit, |u| {
         u.eligible_to_heal = eligible;
         u.acted_this_turn = true;
