@@ -53,13 +53,13 @@ def identity(save, core, pair):
     # Submission-specific City::CulturalIdentity v14. No accumulated
     # identities in these cities. The loyalty level is a definition hash.
     width = pair["end"]["width"]
-    for plot in (2543, 1882, 1969, 3464, 3636, 2880, 2214):
+    for plot in (2543, 1882, 2332, 3008, 1969, 3464, 3636, 2880, 2214):
         city, = [c for c in pair["city_entities"]
                  if c["plot"] == plot and "147" in c.get("Population", {})]
         header = struct.pack("<IIII", 51, city["id"], plot % width, plot // width)
         save.require(core.count(header) == 1, "identity city header")
         start = core.index(header)
-        owner, founder, _, _, uid, pop, capital = struct.unpack_from("<6i?", core, start + 16)
+        owner, founder, _, liberator, uid, pop, capital = struct.unpack_from("<6i?", core, start + 16)
         save.require(owner == city["owner"] and uid == city["id"], "identity city ID")
         levels = {save.type_id(f"LOYALTY_LEVEL_{i}"): i for i in range(4)}
         records = []
@@ -69,6 +69,13 @@ def identity(save, core, pair):
                 records.append(row)
         row, = records
         print(plot, "population", pop, "capital", capital, "extra pressure", row[16] / 256)
+        if plot in (1882, 2332, 2880, 2214):
+            expected = {1882: (25600, 7168, 2, 0), 2332: (25600, 2928, 2, 0),
+                        2880: (5888, -6912, 1, 1), 2214: (10768, -2032, 1, 6)}
+            save.require((row[1], row[2], row[4], row[5]) == expected[plot],
+                         f"loyalty change and trend at {plot}")
+            print(plot, "founder", founder, "liberator", liberator, "last change",
+                  row[2] / 256, "outcome", row[4], "turns", row[5])
         if plot in (2880, 2214):
             save.require(founder == row[12] == 2 and core[start + 58] == 1, "occupation")
             save.require(row[1] - row[2] == 50 * 256, "capture loyalty")

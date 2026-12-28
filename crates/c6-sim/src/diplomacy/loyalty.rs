@@ -415,8 +415,37 @@ pub fn loyalty_per_turn_q8(
     let Some(c) = state.cities().get(city_id) else {
         return 0;
     };
+    // The cache displays zero under a full loyalty guarantee. The turn
+    // update can still restore a shortfall left by an immediate effect.
+    if loyalty_floor(rules, state, c) == 100 {
+        return 0;
+    }
     identity_pressure_q8(rules, state, c)
         + local(rules, state, runtime, c, opening(rules, state, city_id))
+}
+
+/// Recalculate the trend at the current rate. XP2 divides in fixed point
+/// before rounding up. A city at its destination can still have a direction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoyaltyTrend {
+    Stable,
+    Gaining { turns: u32 },
+    Losing { turns: u32 },
+}
+
+impl LoyaltyTrend {
+    pub fn at_rate(balance_q8: i32, rate_q8: i32) -> Self {
+        let turns = |distance: i32| (distance as u32 * 256 / rate_q8.unsigned_abs()).div_ceil(256);
+        match rate_q8.cmp(&0) {
+            std::cmp::Ordering::Equal => Self::Stable,
+            std::cmp::Ordering::Greater => Self::Gaining {
+                turns: turns(100 * ONE - balance_q8),
+            },
+            std::cmp::Ordering::Less => Self::Losing {
+                turns: turns(balance_q8),
+            },
+        }
+    }
 }
 
 /// Whole points for display. Settlement retains the fractional balance.
@@ -528,13 +557,22 @@ pub(crate) fn settle(
     let city = state.cities().get(id)?;
     let free = state.players().get(city.owner)?.kind == PlayerKind::FreeCities;
     let mut totals = [0; 64];
-    let delta = pressure(rules, state, city, &mut totals).delta()
-        + local(rules, state, runtime, city, opening);
     let floor = loyalty_floor(rules, state, city);
+    // Independent cities accumulate foreign contributions even while
+    // protected. A guarantee restores only the missing balance.
+    let pressure = pressure(rules, state, city, &mut totals);
+    let delta = if floor == 100 {
+        100 * ONE - city.loyalty_q8()
+    } else {
+        pressure.delta() + local(rules, state, runtime, city, opening)
+    };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
-    if next != city.loyalty_q8() || free {
+    if next != city.loyalty_q8() || free || (delta != 0 && delta != city.identity.last_change_q8) {
         world.edit_city(id, |c| {
-            c.set_loyalty_q8(next);
+            c.change_loyalty_q8(delta);
+            if c.loyalty_q8() < floor * ONE {
+                c.set_loyalty_q8(floor * ONE);
+            }
             if free {
                 for (i, &n) in totals.iter().enumerate() {
                     if n != 0 {

@@ -251,6 +251,15 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
     // The two cities share a founder and the same capped grievance loss.
     // At 2880 the new population no longer starves, so no extra -4.
     let pressure = crate::diplomacy::loyalty::identity_pressure_q8(r, w.state(), c);
+    let change = if sea { -2032 } else { -6912 };
+    assert_eq!(c.identity.last_change_q8, change);
+    use crate::diplomacy::loyalty::LoyaltyTrend;
+    assert_eq!(
+        LoyaltyTrend::at_rate(c.loyalty_q8(), change),
+        LoyaltyTrend::Losing {
+            turns: if sea { 6 } else { 1 }
+        }
+    );
     assert_eq!(pressure, if sea { -240 } else { -20 * 256 });
     if sea {
         assert_eq!(c.loyalty_q8(), 10768);
@@ -433,4 +442,86 @@ fn gotm_218_harbor_transfer_remembers_only_live_requirements_until_the_next_dist
     assert_eq!(rates(&w), attached);
     w.damage_district(r, harbor);
     assert_eq!(rates(&w), absent);
+}
+
+#[test]
+fn gotm_218_revival_and_gift_record_pressure_even_at_full_loyalty() {
+    use crate::diplomacy::loyalty::{LoyaltyTrend, identity_pressure_q8, settle_city_loyalty};
+    use c6_rules::GovernorKind::{Magnus, Reyna};
+    let (r, ids) = stock_rules();
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [indonesia, revived] = [PlayerId::new(0), PlayerId::new(1)];
+    let found = |w: &mut WorldMut<'_>, owner, center| {
+        lifecycle::apply_found_city(
+            r,
+            ids,
+            w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(center),
+            String::new(),
+        )
+    };
+    found(&mut w, indonesia, 3733);
+    let capital = found(&mut w, revived, 1882);
+    let gift = found(&mut w, indonesia, 2332);
+    let nearby = found(&mut w, indonesia, 1969);
+    found(&mut w, indonesia, 3008);
+    w.edit_city(nearby, |c| c.population = 12);
+    w.edit_city(capital, |c| {
+        c.identity.liberator = Some(indonesia);
+        c.population = 3;
+        c.luxury_amenities = 1;
+    });
+    w.edit_city(gift, |c| c.change_loyalty_q8(100));
+    ownership::transfer(r, &mut w, gift, revived, 100);
+    assert_eq!(
+        w.state()
+            .cities()
+            .get(gift)
+            .unwrap()
+            .identity
+            .last_change_q8,
+        0
+    );
+    w.set_met(indonesia, revived);
+    w.edit_age(indonesia, |age| age.age = Age::Golden);
+    w.edit_age(revived, |age| age.age = Age::Dark);
+    // Control the sources independently of the observed city balances.
+    w.player_mut(indonesia)
+        .unwrap()
+        .tourism_mut()
+        .dominant_over
+        .insert(revived.index());
+    w.player_mut(revived).unwrap().set_governor_titles(2);
+    w.assign_governor(revived, Magnus, capital);
+    w.assign_governor(revived, Reyna, gift);
+    economy::reassign_citizens(r, &mut w, capital);
+    w.edit_city(gift, |c| c.luxury_amenities = 1);
+    assert_eq!(economy::city_net_amenities(r, w.state(), gift), 0);
+    let rt = SimRuntime::rebuild(w.state());
+    // The liberator cannot pressure 1882. At 2332, one local citizen
+    // contributes 128 ticks against 95 from plot 3008 at distance eight.
+    for (city, pressure, change) in [(capital, 5120, 7168), (gift, 880, 2928)] {
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(identity_pressure_q8(r, w.state(), c), pressure);
+        assert!(!settle_city_loyalty(r, &mut w, &rt, city));
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!((c.loyalty_q8(), c.identity.last_change_q8), (25600, change));
+        assert_eq!(
+            LoyaltyTrend::at_rate(c.loyalty_q8(), change),
+            LoyaltyTrend::Gaining { turns: 0 }
+        );
+    }
+    // The XP2 quotient truncates to Q8 before taking the ceiling.
+    assert_eq!(
+        LoyaltyTrend::at_rate(513, -512),
+        LoyaltyTrend::Losing { turns: 1 }
+    );
+    assert_eq!(
+        LoyaltyTrend::at_rate(514, -512),
+        LoyaltyTrend::Losing { turns: 2 }
+    );
 }

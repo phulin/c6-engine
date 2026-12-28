@@ -124,7 +124,7 @@ pub(super) fn finish(
     }
     if pdef.completion_loyalty != 0 {
         world.edit_city(city_id, |c| {
-            c.set_loyalty_q8(c.loyalty_q8() + i32::from(pdef.completion_loyalty) * 256)
+            c.change_loyalty_q8(i32::from(pdef.completion_loyalty) * 256)
         });
     }
     if let Some(mission) = pdef.space {

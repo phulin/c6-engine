@@ -317,7 +317,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
                     }
                 }
             }
-            Effect::Loyalty(n) => w.edit_city(city, |c| c.set_loyalty_q8(c.loyalty_q8() + 256 * n)),
+            Effect::Loyalty(n) => w.edit_city(city, |c| c.change_loyalty_q8(256 * n)),
             Effect::Gold(pct) => {
                 if let Some(mut p) = w.player_mut(owner) {
                     *p.gold_mut() += i64::from(tourism * pct / 100) * 100;

@@ -6,6 +6,7 @@ import re
 import struct
 import sys
 
+import era_scores
 import great_people
 import moments
 
@@ -55,6 +56,24 @@ def audit(save, core, data, pair):
         if event["kind"] == "MOMENT_UNIT_KILLED_ASSISTED_BY_ADMIRAL":
             individual = dict(event["extra"])[save.type_id("MOMENT_DATA_GREAT_PERSON_INDIVIDUAL")]
             print(event["turn"], names[individual], event["x"] + 84*event["y"], event["score"])
+    # The hostile emergency resolves before the opening graph is sampled.
+    # Remaining T131 points follow it, including Magellan's assisted kill.
+    ledgers = era_scores.scores(core, save)
+    for span, expected in zip(("previous_previous", "previous", "current"),
+                              (38, 122, 177), strict=True):
+        score = ledgers[span][0]
+        check(score["historic_moment"] == expected and score["eureka"] == 10
+              and sum(score.values()) == expected + 10, f"{span} era breakdown")
+    days = []
+    for turn, graph in pair["graphs"]["ERASCORE"]:
+        before = sum(e["score"] for e in events if e["turn"] < turn or
+                     (e["turn"] == turn and e["kind"] == "MOMENT_EMERGENCY_WON_AS_TARGET"))
+        extra = graph - before - len(days)
+        check(extra in (0, 1), f"era score on {turn}")
+        if extra:
+            days.append(turn - 1)
+    check(days == [51, 62, 64, 65, 71, 72, 77, 78, 79, 86], "Eureka intervals")
+    print("Eureka points by preceding turn", days)
     for row in pair["turns"][-2:]:
         turn = row["turn"]
         prior = sum(e["score"] for e in events if e["turn"] < turn)

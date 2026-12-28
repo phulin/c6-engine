@@ -492,6 +492,7 @@ impl<'a> WorldMut<'a> {
                 city.owner_before_occupation = None;
                 city.identity.liberator = None;
                 city.identity.fraction_q8 = 0;
+                city.identity.last_change_q8 = 0;
                 city.identity.rebelled_from = None;
                 city.identity.gifted_from = None;
                 city.occupied = false;

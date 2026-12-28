@@ -368,6 +368,17 @@ impl<'a> PlayerView<'a> {
             city,
         ))
     }
+
+    /// Estimate from the owner's current aggregate rate. Never expose the
+    /// individual foreign sources or advance an unseen opponent.
+    pub fn current_loyalty_trend(&self, city: CityId) -> Option<diplomacy::loyalty::LoyaltyTrend> {
+        let rate = self.current_loyalty_rate_q8(city)?;
+        Some(diplomacy::loyalty::LoyaltyTrend::at_rate(
+            self.state.cities().get(city)?.loyalty_q8(),
+            rate,
+        ))
+    }
+
     pub fn can_train_naval(&self, city: CityId) -> bool {
         self.state.cities().get(city).is_some_and(|c| {
             c.owner == self.actor && economy::can_train_naval(self.rules, self.state, c)

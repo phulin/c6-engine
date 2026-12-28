@@ -473,7 +473,7 @@ fn reward(
                 .get(s.owner)
                 .is_some_and(|p| p.kind == PlayerKind::FreeCities);
             world.edit_city(s.city, |c| {
-                c.set_loyalty_q8(c.loyalty_q8() + briefing::loyalty_change(rank) * 256);
+                c.change_loyalty_q8(briefing::loyalty_change(rank) * 256);
                 if free {
                     crate::diplomacy::loyalty::accumulate(
                         c,

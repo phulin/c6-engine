@@ -712,6 +712,8 @@ pub struct CityIdentity {
     pub gifted_from: Option<PlayerId>,
     pub inherited_urban_defenses: i16,
     pub fraction_q8: u8,
+    /// Most recent nonzero ChangeLoyalty input, before clamping the balance.
+    pub last_change_q8: i32,
     pub liberator: Option<PlayerId>,
     /// Major civilizations' cumulative influence during independence.
     pub accumulated: Vec<(PlayerId, i64)>,
@@ -857,6 +859,14 @@ impl City {
         i32::from(self.loyalty) * 256 + i32::from(self.identity.fraction_q8)
     }
 
+    pub fn change_loyalty_q8(&mut self, delta: i32) {
+        if delta != 0 {
+            self.identity.last_change_q8 = delta;
+            self.set_loyalty_q8(self.loyalty_q8() + delta);
+        }
+    }
+
+    /// Initialize or restore a balance without recording a loyalty event.
     pub fn set_loyalty_q8(&mut self, value: i32) {
         let value = value.clamp(0, 100 * 256);
         self.loyalty = (value / 256) as i16;

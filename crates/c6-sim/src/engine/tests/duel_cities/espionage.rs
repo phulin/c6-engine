@@ -341,6 +341,7 @@ fn zero_loyalty_waits_for_the_hosts_city_phase_and_a_flat_turn_preserves_the_fli
     let (after, _) = resolve(sim.state(), end(sim.state(), 0), 215);
     let c = after.state().cities().get(city).unwrap();
     assert_eq!((c.owner, c.loyalty_q8()), (CHINA, 0));
+    assert_eq!(c.identity.last_change_q8, -20 * 256);
     let rate = diplomacy::loyalty::loyalty_per_turn_q8(r, after.state(), after.runtime(), city);
     assert_eq!(rate % 256, 0);
     for gain in [0, 1] {

@@ -35,6 +35,10 @@ fn pressure_requires_contact_and_interpolates_in_fixed_point() {
     let mut saved: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     assert_eq!(saved.cities().get(city).unwrap().loyalty_q8(), 12);
+    assert_eq!(
+        saved.cities().get(city).unwrap().identity.last_change_q8,
+        -500
+    );
     assert!(settle_city_loyalty(
         sim.rules(),
         &mut saved.world_mut(&mut log),
@@ -275,6 +279,28 @@ fn dido_only_protects_founded_coastal_cities_on_the_home_continent() {
             city,
         );
         assert_eq!(rebel, !protected);
+        if protected {
+            use c6_sim::diplomacy::loyalty::LoyaltyTrend;
+            let owner = PlayerView::from_simulator(&sim, A).unwrap();
+            let rival = PlayerView::from_simulator(&sim, B).unwrap();
+            assert_eq!(owner.current_loyalty_rate_q8(city), Some(0));
+            assert_eq!(
+                owner.current_loyalty_trend(city),
+                Some(LoyaltyTrend::Stable)
+            );
+            assert_eq!(rival.current_loyalty_trend(city), None);
+            // Restore 99, then retain that change on a zero-delta turn.
+            settle_city_loyalty(
+                sim.rules(),
+                &mut state.world_mut(&mut DeltaLog::new()),
+                sim.runtime(),
+                city,
+            );
+            assert_eq!(
+                state.cities().get(city).unwrap().identity.last_change_q8,
+                99 * 256
+            );
+        }
         assert_eq!(
             state.cities().get(city).unwrap().loyalty_q8(),
             if protected { 100 * 256 } else { 0 }
