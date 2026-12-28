@@ -150,7 +150,7 @@ pub(super) fn grant_ship(
 ) {
     let p = w.state().players().get(owner).unwrap();
     let ships = r.units.iter().filter(|d| {
-        d.promotion_class == UnitClass::NavalMelee
+        d.promotion_class == c6_rules::UnitClass::NavalMelee
             && economy::construction::trainable_unit_type(r, p, d.kind)
     });
     let Some(ship) = ships
