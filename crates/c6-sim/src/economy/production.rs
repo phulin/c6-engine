@@ -470,9 +470,15 @@ pub(super) fn invest(
             cost_hundredths: cost,
         });
     }
-    if (progress == 0 || replacement.is_some())
-        && (progress + credit > 0 || matches!(item, ProductionItem::Project(_)))
-    {
+    // XP2 charges ordinary orders before adding production. A zero
+    // credit leaves them uninvested and chargeable again. The replacement
+    // path instead tests the new unit's carryover after adding this credit.
+    let charge = if replacement.is_some() {
+        progress + credit > 0
+    } else {
+        progress == 0
+    };
+    if charge {
         super::stockpile::spend(
             rules,
             w,
@@ -554,3 +560,6 @@ fn project_conversion(
             )
         })
 }
+
+#[cfg(test)]
+mod oil_training;
