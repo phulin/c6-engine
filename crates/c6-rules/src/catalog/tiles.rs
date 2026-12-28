@@ -592,7 +592,9 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
     def.prereq_civic = Some(civic("professional_sports"));
     def.excludes_adjacent_copy = true;
     def.clear_site_hills = Some(terrain_mask(&[Terrain::Mountain]));
-    for kind in [pasture, plantation] {
+    // Byzantium/Gaul adds Mines for every owner. XP2 reads the yield
+    // difference directly, even for the row with ScalingFactor zero.
+    for kind in [mine, pasture, plantation] {
         r.improvements[kind.index()].culture_tourism_tech = Some(tech("flight"));
     }
     let def = &mut r.improvements[pairidaeza.index()];

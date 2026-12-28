@@ -1,6 +1,10 @@
 //! Final-map controls, not a reconstruction of the lost construction orders.
 use super::*;
-use crate::{CultureOrder, progression::parks, world::spawn_unit};
+use crate::{
+    CultureOrder,
+    progression::{culture, parks},
+    world::spawn_unit,
+};
 use c6_rules::{GovernorKind, GovernorPromotion};
 use c6_state::works::Park;
 
@@ -225,4 +229,119 @@ fn gotm_228_mountain_appeal_and_park_selection() {
         total += value;
     }
     assert_eq!(total, 248);
+    tourism_controls(&d, state);
+}
+
+fn tourism_controls(d: &Value, mut state: GameState) {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Supply Flight, one global +25% bonus and Information-era Potala
+    // tourism. These controls don't establish the exact research path.
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_tech(ids.flight);
+    p.insert_tech(ids.computers);
+    p.set_era(c6_rules::Era::Information);
+    let check = |s: &GameState, center, first, last, expected| {
+        let (id, _) = s.city_at_plot(PlotId::new(center)).unwrap();
+        let entity = d["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["owner"] == 0 && e["plot"] == center)
+            .unwrap();
+        assert_eq!(
+            culture::city_tourism_per_turn(r, s, id),
+            Some(expected),
+            "center {center}"
+        );
+        for turn in first..=last {
+            assert_eq!(
+                entity["Tourism"][format!("{turn}")],
+                expected,
+                "center {center}, turn {turn}"
+            );
+        }
+    };
+    check(w.state(), 3991, 194, 203, 32); // Park 3822 alone.
+    check(w.state(), 2916, 197, 203, 48); // Park 26, Potala 6, inner resort 7.
+    check(w.state(), 4169, 195, 203, 10); // Mine 2 and resort 6 round together.
+    culture::settle_tourism(r, &mut w, actor);
+    let rows = &w.state().players().get(actor).unwrap().tourism.locations;
+    let at = |i| {
+        rows.iter()
+            .find(|row| row.plot == PlotId::new(i))
+            .map(|row| row.lifetime)
+    };
+    // Plot records round separately. Resort 3087 is outside radius three.
+    assert_eq!((at(4255), at(4002)), (Some(2), Some(7)));
+    assert_eq!((at(3169), at(3087)), (Some(8), None));
+    w.set_improvement(PlotId::new(4002), c6_core::ImprovementKind::NONE);
+    check(w.state(), 4169, 194, 194, 2);
+}
+
+#[test]
+fn flight_mine_tourism_uses_plot_culture_and_records_zero() {
+    let (r, ids) = stock_rules();
+    let board = Board::new(9, 9, false, Terrain::Grassland);
+    let mut state = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        81,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        ids.chiefdom,
+    ));
+    w.player_mut(actor)
+        .unwrap()
+        .set_leader(Some(Leader::BullMoose));
+    let center = PlotId::new(40);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    let mine = PlotId::new(41);
+    let bare = PlotId::new(39);
+    for plot in [mine, bare] {
+        w.set_terrain(plot, Terrain::Grassland, true);
+        w.set_improvement(plot, ids.mine);
+    }
+    for i in [31, 32, 42, 49, 50] {
+        w.set_feature(PlotId::new(i), Feature::Woods);
+    }
+    assert!(parks::appeal(r, w.state(), mine) >= 4);
+    assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(0));
+    culture::settle_tourism(r, &mut w, actor);
+    assert!(
+        w.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .tourism
+            .locations
+            .is_empty()
+    );
+    w.player_mut(actor).unwrap().insert_tech(ids.flight);
+    assert_eq!(culture::city_tourism_per_turn(r, w.state(), city), Some(2));
+    culture::settle_tourism(r, &mut w, actor);
+    let rows = &w.state().players().get(actor).unwrap().tourism.locations;
+    assert_eq!(rows.len(), 2);
+    for (plot, amount) in [(mine, 2), (bare, 0)] {
+        assert!(
+            rows.iter()
+                .any(|row| row.plot == plot && row.lifetime == amount)
+        );
+    }
 }
