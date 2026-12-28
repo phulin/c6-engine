@@ -150,6 +150,18 @@ fn gotm_227_gaul_unit_history() {
             .as_object()
             .unwrap()
     );
+    let score = crate::lifecycle::live_score(r, &state, A);
+    assert_eq!(score.era_score, 4);
+    assert_eq!(score.total(), 4);
+    for t in 1..=18 {
+        assert_eq!(
+            pair["graphs"]["ERASCORE"][t - 1],
+            serde_json::json!([t, score.era_score as f64])
+        );
+        if t <= 4 {
+            assert_eq!(pair["turns"][t - 1]["score"], score.total());
+        }
+    }
     let totals = pair["totals"]["UnitsTrainedByType"].as_object().unwrap();
     let replacement = r.leader(p.leader).unwrap().unit(ids.warrior);
     let key = format!("UNIT_{}", r.unit(replacement).key.to_ascii_uppercase());
@@ -229,6 +241,50 @@ fn neighbor_bonus_counts_both_sides_and_checks_ability_tags() {
                 "{kind:?}, attacking={atk}"
             );
         }
+    }
+}
+
+#[test]
+fn starting_unique_unit_scores_once_per_owner_even_before_founding() {
+    let (r, ids) = stock_rules();
+    let guard = r.leader(Some(Leader::Ambiorix)).unwrap().unit(ids.warrior);
+    let key = c6_state::MomentKey::UniqueUnit(guard);
+    let mut state = field(GameSpeed::Standard);
+    let mut log = DeltaLog::new();
+    // The Deity computer gets five guards. The second seat's ordinary
+    // Warriors do not earn a moment. The human gets just one guard.
+    participants(
+        r,
+        ids,
+        &mut state.world_mut(&mut log),
+        StockSetup {
+            leaders: &[Leader::Ambiorix, Leader::Trajan, Leader::Ambiorix],
+            difficulty: Deity,
+            seats: &[
+                SeatDifficulty::default(),
+                SeatDifficulty::default(),
+                SeatDifficulty {
+                    human: true,
+                    difficulty: None,
+                },
+            ],
+            ..Default::default()
+        },
+        3,
+        &[],
+        &[at(2, 3), at(8, 3), at(5, 7)],
+    );
+    let human = PlayerId::new(2);
+    assert_eq!(state.players().get(A).unwrap().units.len(), 6);
+    assert_eq!(state.history(), &[(A, key), (human, key)]);
+    for (id, expected) in [(A, 4), (PlayerId::new(1), 0), (human, 4)] {
+        assert_eq!(crate::lifecycle::victory_score(r, &state, id), expected);
+    }
+    for purchase in [true, false] {
+        let mut s = opening();
+        assert_eq!(s.history(), &[(A, key)]);
+        train(&mut s, guard, purchase);
+        assert_eq!(s.players().get(A).unwrap().ages.era_score, 4);
     }
 }
 

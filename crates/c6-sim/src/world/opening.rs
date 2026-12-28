@@ -169,6 +169,10 @@ pub(super) fn participants(
             };
             for _ in 0..count {
                 let id = spawn_unit(r, w, owner, kind, start, None);
+                // Player::Units::Create raises OnUnitCreated even without
+                // a producing city, before alternate placement. Record the
+                // resolved starting type just like a later trained copy.
+                crate::progression::ages::military::created(r, w, owner, kind);
                 if w.state().board().terrain(start).is_water() {
                     w.edit_unit(id, |u| u.embarked = true);
                 }
