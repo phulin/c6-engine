@@ -1,5 +1,5 @@
 use super::*;
-use c6_core::{DistrictKind, ReligionId, WonderKind};
+use c6_core::{DistrictKind, ReligionId, RouteTier, WonderKind};
 use c6_rules::Feature;
 use c6_sim::CityOrder;
 use c6_sim::movement::infrastructure;
@@ -91,6 +91,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
         .unwrap();
     assert!(sim.state().board().district(plot(3)).is_none());
     assert_eq!(sim.state().board().feature(plot(3)), Feature::Woods);
+    assert_eq!(sim.state().board().route(plot(3)), RouteTier::None);
     assert!(
         sim.validate(
             A,
@@ -113,6 +114,7 @@ fn first_in_queue_clears_and_reserves_the_site_and_a_suspended_wonder_keeps_it()
     let s = sim.state();
     let b = s.board();
     assert_eq!(b.wonder_site(plot(3)).unwrap().kind, k);
+    assert_eq!(b.route(plot(3)), RouteTier::Ancient);
     assert!(b.district(plot(3)).is_none());
     // This campus would count the city center and a second district if
     // the reserved wonder leaked into district adjacency.
@@ -210,6 +212,7 @@ fn losing_an_active_or_suspended_wonder_salvages_half_of_whole_progress_once() {
         let mut state = credit(&sim, rival, 29000);
         assert_eq!(state.wonder_city(k), Some(rival));
         assert_eq!(state.board().wonder_site(plot(3)), None);
+        assert_eq!(state.board().route(plot(3)), RouteTier::Ancient);
         assert!(state.cities().get(city).unwrap().suspended.is_empty());
         let c = state.cities().get(city).unwrap();
         assert_eq!(c.production_salvage, 550);
@@ -680,3 +683,37 @@ mod frontier;
 
 #[path = "wonder_sites/duel.rs"]
 mod duel;
+
+#[test]
+fn wonder_district_protects_an_existing_railroad_from_activation_onward() {
+    let k = kind("oracle");
+    let (mut sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        found(w, B, 17);
+        unlock(w, A, k);
+        w.set_terrain(plot(3), Terrain::Grassland, true);
+        w.set_route(plot(3), RouteTier::Railroad);
+        w.set_met(A, B);
+        w.set_war(A, B, true);
+        city
+    });
+    set(&mut sim, city, site(k, 3));
+    for mut state in [sim.snapshot(), credit(&sim, city, 29000)] {
+        assert_eq!(state.board().route(plot(3)), RouteTier::Railroad);
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let unit = spawn(&mut w, B, stock_rules().1.warrior, 3);
+        w.set_active_player(B);
+        let mut other = Simulator::from_snapshot(state).with_runtime_verification(true);
+        assert!(
+            !PlayerView::from_simulator(&other, B)
+                .unwrap()
+                .can_pillage_route(unit)
+        );
+        assert!(
+            other
+                .execute(B, Command::Combat(CombatOrder::PillageRoute { unit }))
+                .is_err()
+        );
+    }
+}

@@ -189,3 +189,111 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
         (charges, MovementPoints::ZERO)
     );
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_panama_roads_precede_navigation_and_the_canal_scores_first() {
+    use c6_core::{MovementPoints, RouteTier};
+    use c6_rules::Era;
+    use c6_state::Delta;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let entity = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["owner"] == 1 && c["plot"] == 1858)
+        .unwrap();
+    assert_eq!(entity["WondersConstructed"]["215"], 0);
+    assert_eq!(entity["WondersConstructed"]["216"], 1);
+    let (r, i) = stock_rules();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let owner = PlayerId::new(1);
+    crate::traits::initialize(r, &mut w, owner, r.leader(Some(Leader::Hammurabi)).unwrap());
+    let [center, coast, plot, extension] = [1858, 1771, 1772, 1773].map(PlotId::new);
+    let settler = spawn_unit(r, &mut w, owner, i.settler, center, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, i, &mut w, owner, settler, center, String::new());
+    w.claim_plot_for_city(city, plot);
+    // T193 Satellites and T222's first Future tech bracket the player era.
+    // Computers supplies a controlled +25% tourism modifier.
+    w.set_world_era(Era::Modern);
+    let mut p = w.player_mut(owner).unwrap();
+    p.set_era(Era::Information);
+    for tech in r.techs.iter().filter(|t| t.era <= Era::Modern) {
+        p.insert_tech(tech.kind);
+    }
+    p.insert_tech(i.computers);
+    let kind = r
+        .wonders
+        .iter()
+        .find(|w| w.collection_index == 126)
+        .unwrap()
+        .kind;
+    let item = ProductionItem::Wonder { kind, plot };
+    // Without the surviving Aqueduct, the northeast axis to the reef
+    // wins first and reserves 1857 instead of the recorded Canal.
+    let aqueduct = PlotId::new(1857);
+    let mut empty = w.state().clone();
+    order(&mut empty.world_mut(&mut DeltaLog::new()), city, item);
+    assert!(empty.board().district(aqueduct).is_some());
+    assert!(empty.board().district(extension).is_none());
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: i.aqueduct,
+            plot: aqueduct,
+        },
+    );
+    order(&mut w, city, item);
+    let b = w.state().board();
+    let d = b.district(extension).unwrap();
+    assert!(!w.state().districts().get(d).unwrap().completed);
+    assert_eq!(b.route(plot), RouteTier::Modern);
+    assert_eq!(b.route(extension), RouteTier::None);
+    assert!(!b.center_sea_access(center));
+    let ship = spawn_unit(r, &mut w, owner, i.galley, coast, None);
+    let rt = SimRuntime::rebuild(w.state());
+    assert!(crate::movement::prepare_step(r, w.state(), &rt, owner, ship, plot).is_err());
+    w.set_turn(215);
+    w.take_progress().count();
+    assert_eq!(
+        economy::credit_production(r, &mut w, &rt, city, 92000),
+        Some(item)
+    );
+    let scores: Vec<_> = w
+        .take_progress()
+        .filter_map(|delta| match delta {
+            Delta::EraScoreAwarded { player, points, .. } if player == owner => Some(points),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(scores, [2, 3]);
+    assert!(w.state().history().contains(&(owner, MomentKey::Canal)));
+    assert_eq!(
+        crate::progression::culture::city_tourism_per_turn(r, w.state(), city),
+        Some(6)
+    );
+    assert_eq!(entity["Tourism"]["216"], 6);
+    let s = w.state();
+    assert!(s.districts().get(d).unwrap().completed);
+    assert_eq!(s.board().route(extension), RouteTier::Modern);
+    assert!(s.board().center_sea_access(center));
+    let rt = SimRuntime::rebuild(s);
+    for (a, b) in [(coast, plot), (plot, extension), (extension, center)] {
+        crate::movement::evaluate_step(r, s, &rt, ship, a, b, false, false).unwrap();
+    }
+    let soldier = spawn_unit(r, &mut w, owner, i.warrior, plot, None);
+    let rt = SimRuntime::rebuild(w.state());
+    let step = crate::movement::prepare_step(r, w.state(), &rt, owner, soldier, extension).unwrap();
+    assert_eq!(step.cost, MovementPoints::HALF);
+    assert!(!step.next_embarked);
+}

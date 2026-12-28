@@ -73,6 +73,10 @@ pub(super) fn start(
     }
     gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
     super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
+    // SetWonderType completes the internal wonder district immediately.
+    // Its road survives suspension and losing the race. Panama's adjacent
+    // districts are still reservations until OnConstructionComplete.
+    super::routes::automatic(rules, w, owner, plot);
     w.place_wonder_site(WonderSite {
         kind,
         city,

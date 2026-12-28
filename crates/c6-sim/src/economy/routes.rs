@@ -29,10 +29,9 @@ pub fn pillage(
 ) -> Result<PillageRoute, &'static str> {
     let (plot, cost) = super::actions::pillage_cost(r, s, actor, unit)?;
     let b = s.board();
-    if b.district(plot).is_some()
-        || s.city_at_plot(plot).is_some()
-        || b.route(plot) == RouteTier::None
-    {
+    // PillageRoute excludes every district, including the internal
+    // district underlying both active and completed wonders.
+    if b.has_structure(plot) || s.city_at_plot(plot).is_some() || b.route(plot) == RouteTier::None {
         return Err("no pillageable route");
     }
     Ok(PillageRoute { unit, plot, cost })
