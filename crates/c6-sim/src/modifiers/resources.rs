@@ -80,3 +80,26 @@ pub(crate) fn improved_types(
     }
     counted
 }
+
+pub(super) fn industry(
+    rules: &CompiledRules,
+    state: &GameState,
+    ctx: &super::EvalContext,
+    required: Option<c6_rules::IndustryEffect>,
+) -> bool {
+    let Some(mode) = &rules.industry else {
+        return false;
+    };
+    let Some(city) = ctx.city.and_then(|id| state.cities().get(id)) else {
+        return false;
+    };
+    let b = state.board();
+    city.owner == ctx.player
+        && city.territory.iter().any(|&plot| {
+            b.improvement(plot) == Some(mode.kind)
+                && !b.is_improvement_pillaged(plot)
+                && b.resource(plot)
+                    .and_then(|k| mode.effects[k.index()])
+                    .is_some_and(|effect| required.is_none_or(|e| e == effect))
+        })
+}

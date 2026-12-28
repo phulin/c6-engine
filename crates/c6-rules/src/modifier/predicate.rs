@@ -13,6 +13,7 @@ pub enum Predicate {
     PlayerEraAtLeast(Era),
     OnOrAdjacentToCoast,
     Always,
+    CityIndustry(Option<crate::IndustryEffect>),
     Alliance(crate::Alliance),
     CommonMilitaryEnemy,
     MilitaryAllianceProduction,

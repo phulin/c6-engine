@@ -17,6 +17,7 @@ pub fn predicate_matches(
             .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
+        Predicate::CityIndustry(effect) => resources::industry(rules, state, ctx, *effect),
         Predicate::MajorHandicap { human, min, max } => {
             state.players().get(ctx.player).is_some_and(|p| {
                 p.kind == PlayerKind::Major

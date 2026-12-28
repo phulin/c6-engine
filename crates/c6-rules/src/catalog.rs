@@ -5,6 +5,7 @@
 mod buildings;
 mod dedications;
 mod global;
+mod industries;
 mod projects;
 mod suzerains;
 mod tiles;
@@ -951,6 +952,7 @@ pub fn build_stock_rules_with_content(content: Content) -> (Arc<CompiledRules>, 
     crate::wonders::populate(&mut r, ids);
     crate::great_people::actions::install(&mut r, ids);
     crate::opening::install(&mut r, ids);
+    industries::install(&mut r, ids);
     (Arc::new(CompiledRules::new(r)), ids)
 }
 

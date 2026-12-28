@@ -568,6 +568,25 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
+    if r.content.monopolies {
+        let kind = add_imp(
+            "industry",
+            "Industry",
+            Some(tech("currency")),
+            Yields::whole(2, 2, 1, 0, 0, 0),
+            0,
+            0,
+            PlunderKind::Gold,
+            false,
+            false,
+            0,
+        );
+        r.improvements[kind.index()].requires_resource = true;
+        r.industry = Some(IndustryRules {
+            kind,
+            effects: Vec::new(),
+        });
+    }
     let def = &mut r.improvements[feitoria.index()];
     def.civilization = Some(crate::Civilization::Portugal);
     def.adjacent_land = true;

@@ -103,12 +103,21 @@ pub struct PlotSwap {
 
 /// The recipient must already border the tile. Another city center
 /// reserves its first ring, including when it belongs to a third city.
-pub fn swap(s: &GameState, actor: PlayerId, destination: CityId, plot: PlotId) -> Option<PlotSwap> {
+pub fn swap(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    destination: CityId,
+    plot: PlotId,
+) -> Option<PlotSwap> {
     let target = s.cities().get(destination).filter(|c| c.owner == actor)?;
     let b = s.board();
     if plot.index() >= b.plot_count()
         || b.owner(plot) != Some(actor)
         || b.has_structure(plot)
+        || r.industry
+            .as_ref()
+            .is_some_and(|i| b.improvement(plot) == Some(i.kind))
         || b.geometry().distance(target.plot, plot) > super::CITY_WORK_RADIUS
     {
         return None;

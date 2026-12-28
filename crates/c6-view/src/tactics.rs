@@ -127,7 +127,9 @@ impl<'a> PlayerView<'a> {
             .filter(|c| c.owner == self.actor)
             .into_iter()
             .flat_map(|c| self.state.board().geometry().city_plots(c.plot))
-            .filter(move |&p| economy::citizens::swap(self.state, self.actor, city, p).is_some())
+            .filter(move |&p| {
+                economy::citizens::swap(self.rules, self.state, self.actor, city, p).is_some()
+            })
     }
 
     /// City center and workable plots in city index order.

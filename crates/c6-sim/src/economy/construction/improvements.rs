@@ -230,6 +230,11 @@ pub fn projected_improvement_site(
     if !valid_territory {
         return Err("improvement cannot be built in this territory");
     }
+    if let Some(industry) = rules.industry.as_ref().filter(|i| i.kind == kind) {
+        return crate::economy::luxuries::industry_site(
+            rules, state, player, plot, resource, industry,
+        );
+    }
     if b.terrain(plot).is_water() != idef.water_only
         || (!idef.adjacent_build && !b.is_passable_land(plot) && !b.is_navigable_water(plot))
     {

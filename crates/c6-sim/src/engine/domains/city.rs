@@ -357,7 +357,7 @@ impl Simulator {
                 })
             }
             CityOrder::SwapTileOwner { city, plot } => {
-                economy::citizens::swap(&self.state, actor, *city, *plot)
+                economy::citizens::swap(&self.rules, &self.state, actor, *city, *plot)
                     .map(Plan::SwapTileOwner)
                     .ok_or_else(|| CommandError::Rule("cannot swap tile owner".into()))
             }

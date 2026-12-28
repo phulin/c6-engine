@@ -857,6 +857,24 @@ pub struct DistrictActivity {
     pub amenities: i8,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IndustryEffect {
+    Growth,
+    Military,
+    Civilian,
+    Buildings,
+    Gold,
+    Science,
+    Faith,
+    Culture,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IndustryRules {
+    pub kind: ImprovementKind,
+    pub effects: Vec<Option<IndustryEffect>>,
+}
+
 mod ruleset;
 pub use ruleset::{Content, Ruleset};
 

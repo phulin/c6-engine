@@ -3,6 +3,9 @@ use super::*;
 /// Rules differences between installed Gathering Storm content packs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Content {
+    /// The Monopolies and Corporations game mode is opt-in even with every pack installed.
+    #[serde(default)]
+    pub monopolies: bool,
     pub ethiopia: bool,
     pub maya_gran_colombia: bool,
 }
@@ -10,6 +13,7 @@ pub struct Content {
 impl Content {
     pub const INSTALLED: Self = Self {
         ethiopia: true,
+        monopolies: false,
         maya_gran_colombia: true,
     };
 }
@@ -45,6 +49,8 @@ pub struct Ruleset {
     pub units: Vec<UnitDef>,
     pub districts: Vec<DistrictDef>,
     pub buildings: Vec<BuildingDef>,
+    #[serde(default)]
+    pub industry: Option<IndustryRules>,
     pub improvements: Vec<ImprovementDef>,
     pub resources: Vec<ResourceDef>,
     #[serde(default)]

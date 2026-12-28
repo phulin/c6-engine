@@ -1,0 +1,318 @@
+use super::*;
+use crate::modifiers::{self, EvalContext};
+use c6_core::{ResourceKind, Yields};
+use c6_rules::{Channel, CompiledRules, Content, Feature, GreatPersonClass, TargetKind};
+
+fn enabled() -> (std::sync::Arc<CompiledRules>, c6_rules::StockIds) {
+    c6_rules::catalog::build_stock_rules_with_content(Content {
+        monopolies: true,
+        ..Content::INSTALLED
+    })
+}
+
+fn resource(r: &CompiledRules, key: &str) -> ResourceKind {
+    r.resources.iter().find(|k| k.key == key).unwrap().kind
+}
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 save pair"]
+fn gotm_218_final_industries() {
+    let path = std::env::var("C6_GOTM_218").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (rules, ids) = enabled();
+    let r = &*rules;
+    let industry = r.industry.as_ref().unwrap().kind;
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = PlayerId::new(0);
+    let plots = d["end"]["plots"].as_array().unwrap();
+    assert_eq!(
+        plots
+            .iter()
+            .filter(|p| p["im"] == "IMPROVEMENT_INDUSTRY")
+            .count(),
+        8
+    );
+    for (index, center, key, terrain) in [
+        (788, 872, "cotton", Terrain::Grassland),
+        (892, 893, "jade", Terrain::Plains),
+        (1972, 2057, "cocoa", Terrain::Plains),
+        (3234, 3319, "tobacco", Terrain::Plains),
+        (3908, 3824, "silver", Terrain::Tundra),
+    ] {
+        let p = PlotId::new(index);
+        let row = &plots[p.index()];
+        assert_eq!(row["im"], "IMPROVEMENT_INDUSTRY");
+        assert_eq!(row["r"], format!("RESOURCE_{}", key.to_uppercase()));
+        assert_eq!(row["o"], 0);
+        assert_eq!(row["p"], false);
+        assert!(
+            d["cities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["plot"] == center && c["id"] == row["oc"])
+        );
+        let city = lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(center),
+            String::new(),
+        );
+        // Reconstruct outer-ring assignment from the recorded owning-city ID.
+        if w.state().board().city_owner(p).is_none() {
+            w.claim_plot_for_city(city, p);
+        }
+        assert_eq!(w.state().board().city_owner(p), Some(city));
+        w.set_terrain(p, terrain, false);
+        if index == 1972 {
+            assert_eq!(row["f"], "FEATURE_JUNGLE");
+            w.set_feature(p, Feature::Rainforest);
+        }
+        let k = resource(r, key);
+        w.set_resource(p, k);
+        let base = economy::plot_yields(r, w.state(), p, Some(owner));
+        let housing = economy::city_housing(r, w.state(), city);
+        let mut ctx = EvalContext::for_city(owner, city);
+        let percent = |s: &GameState| {
+            modifiers::sum_yields(
+                r,
+                s,
+                TargetKind::City,
+                Channel::LocalYieldPercent,
+                &EvalContext::for_city(owner, city),
+            )
+        };
+        let previous = percent(w.state());
+        w.set_improvement(p, industry);
+        assert_eq!(
+            economy::plot_yields(r, w.state(), p, Some(owner)),
+            base + Yields::whole(2, 2, 1, 0, 0, 0)
+        );
+        assert_eq!(
+            economy::city_housing(r, w.state(), city) - housing,
+            if index == 1972 { 3 } else { 0 }
+        );
+        assert_eq!(
+            percent(w.state()).gold - previous.gold,
+            if matches!(index, 892 | 3908) { 25 } else { 0 }
+        );
+        assert_eq!(percent(w.state()).faith, previous.faith);
+        ctx.target_unit_kind = Some(ids.galley);
+        assert_eq!(
+            modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
+            if matches!(index, 788 | 3234) { 76 } else { 0 }
+        );
+        ctx.target_unit_kind = Some(ids.builder);
+        assert_eq!(
+            modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
+            0
+        );
+    }
+    crate::progression::great_people::settle_great_people(r, ids, &mut w, owner);
+    assert_eq!(
+        w.state().players().get(owner).unwrap().gp_earned[GreatPersonClass::Merchant as usize],
+        500
+    );
+}
+
+#[test]
+fn gotm_218_industry_construction_and_transfer() {
+    let (plain, _) = stock_rules();
+    assert!(plain.industry.is_none());
+    let (rules, ids) = enabled();
+    let r = &*rules;
+    let industry = r.industry.as_ref().unwrap();
+    assert_eq!(industry.kind.index(), plain.improvements.len());
+    assert_eq!(industry.effects.iter().flatten().count(), 28);
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let (owner, recipient) = (PlayerId::new(1), PlayerId::new(0));
+    let found = |w: &mut c6_state::WorldMut<'_>, owner, plot| {
+        lifecycle::apply_found_city(
+            r,
+            ids,
+            w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(plot),
+            String::new(),
+        )
+    };
+    found(&mut w, owner, 2482);
+    found(&mut w, recipient, 3733);
+    let city = found(&mut w, owner, 2057);
+    let p = PlotId::new(1972);
+    let other = PlotId::new(2058);
+    let k = resource(r, "cocoa");
+    w.set_feature(p, Feature::Rainforest);
+    w.set_resource(p, k);
+    w.set_improvement(p, ids.plantation);
+    let site = |s: &GameState| economy::improvement_site(r, s, owner, p, industry.kind);
+    let supply = |s: &GameState, player| {
+        economy::luxuries::supply(r, s, s.players().get(player).unwrap(), k)
+            .unwrap()
+            .domestic
+    };
+    w.set_resource(other, k);
+    w.set_improvement(other, ids.plantation);
+    assert!(site(w.state()).is_err());
+    w.player_mut(owner).unwrap().complete_tech(ids.currency);
+    w.damage_improvement_with_rules(r, other);
+    assert!(site(w.state()).is_err());
+    w.set_improvement_pillaged(other, false);
+    assert_eq!(site(w.state()), Ok(p));
+    let unit = world::spawn_unit(r, &mut w, owner, ids.builder, p, None);
+    assert_eq!(
+        economy::can_build_improvement(r, w.state(), owner, unit, industry.kind),
+        Ok(p)
+    );
+    economy::apply_build_improvement(r, ids, &mut w, unit, p, industry.kind);
+    assert_eq!(supply(w.state(), owner), 2);
+    assert_eq!(w.state().board().feature(p), Feature::Rainforest);
+    assert!(economy::improvement_site(r, w.state(), owner, other, industry.kind).is_err());
+    let growth = |s: &GameState, player| {
+        modifiers::sum_i32(
+            r,
+            s,
+            TargetKind::City,
+            Channel::GrowthPercent,
+            &EvalContext::for_city(player, city),
+        )
+    };
+    assert_eq!(growth(w.state(), owner), 20);
+    w.damage_improvement_with_rules(r, p);
+    assert_eq!(growth(w.state(), owner), 0);
+    assert_eq!(supply(w.state(), owner), 1);
+    lifecycle::ownership::transfer(r, &mut w, city, recipient, 50);
+    assert!(w.state().board().is_improvement_pillaged(p));
+    assert_eq!(growth(w.state(), recipient), 0);
+    w.set_improvement_pillaged(p, false);
+    assert_eq!(growth(w.state(), recipient), 20);
+    assert_eq!(supply(w.state(), recipient), 2);
+    assert_eq!(supply(w.state(), owner), 0);
+    let duplicate = PlotId::new(2483);
+    w.set_resource(duplicate, k);
+    w.set_improvement(duplicate, industry.kind);
+    lifecycle::ownership::transfer(r, &mut w, city, owner, 50);
+    assert_eq!(w.state().board().improvement(p), None);
+    assert_eq!(
+        w.state().board().improvement(duplicate),
+        Some(industry.kind)
+    );
+}
+
+#[test]
+fn industry_mode_and_water_site() {
+    let (base, _) = c6_rules::catalog::build_stock_rules_with_content(Content {
+        monopolies: true,
+        ..Default::default()
+    });
+    assert!(base.industry.as_ref().unwrap().effects[resource(&base, "honey").index()].is_none());
+    let (r, ids) = enabled();
+    let industry = r.industry.as_ref().unwrap().kind;
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = PlayerId::new(0);
+    let found = |w: &mut c6_state::WorldMut<'_>, n| {
+        lifecycle::apply_found_city(
+            &r,
+            ids,
+            w,
+            owner,
+            UnitId::NONE,
+            PlotId::new(n),
+            String::new(),
+        )
+    };
+    let city = found(&mut w, 3733);
+    let target = found(&mut w, 3737);
+    let p = PlotId::new(3735);
+    w.claim_plot_for_city(city, p);
+    w.player_mut(owner).unwrap().complete_tech(ids.currency);
+    for site in [p, PlotId::new(3734)] {
+        w.set_terrain(site, Terrain::Coast, false);
+        w.set_resource(site, resource(&r, "pearls"));
+        w.set_improvement(site, ids.fishing_boats);
+    }
+    let swappable = |s: &GameState| economy::citizens::swap(&r, s, owner, target, p).is_some();
+    assert!(swappable(w.state()));
+    assert_eq!(
+        economy::improvement_site(&r, w.state(), owner, p, industry),
+        Ok(p)
+    );
+    w.set_improvement(p, industry);
+    assert!(!swappable(w.state()));
+    let ctx = EvalContext::for_city(owner, city);
+    let faith = |s: &GameState| {
+        modifiers::sum_yields(&r, s, TargetKind::City, Channel::LocalYieldPercent, &ctx).faith
+    };
+    assert_eq!(faith(w.state()), 25);
+    w.damage_improvement_with_rules(&r, p);
+    assert!(!swappable(w.state()));
+    assert_eq!(faith(w.state()), 0);
+}
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 save pair"]
+fn gotm_218_industry_foreign_sites() {
+    let path = std::env::var("C6_GOTM_218").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = enabled();
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = PlayerId::new(1);
+    // The map gives foreign seats but no purchased-city IDs. Use one
+    // controlled city for the modifier check, one deposit at a time.
+    let city = lifecycle::apply_found_city(
+        &r,
+        ids,
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(2482),
+        String::new(),
+    );
+    let p = PlotId::new(2483);
+    let mut ctx = EvalContext::for_city(owner, city);
+    ctx.target_unit_kind = Some(ids.builder);
+    for (i, key, seat, pillaged) in [
+        (567, "furs", 7, false),
+        (1024, "tea", 4, true),
+        (1153, "mercury", 7, false),
+    ] {
+        let row = &d["end"]["plots"][i as usize];
+        assert_eq!(row["im"], "IMPROVEMENT_INDUSTRY");
+        assert_eq!(row["saved_owner"], seat);
+        assert_eq!(row["r"], format!("RESOURCE_{}", key.to_uppercase()));
+        assert_eq!(row["p"], pillaged);
+        w.set_resource(p, resource(&r, key));
+        w.set_improvement(p, r.industry.as_ref().unwrap().kind);
+        if pillaged {
+            w.damage_improvement_with_rules(&r, p);
+        }
+        assert_eq!(
+            modifiers::production_bonus_q8(&r, w.state(), Channel::UnitProductionPercent, &ctx),
+            if i == 567 { 76 } else { 0 }
+        );
+        assert_eq!(
+            modifiers::sum_yields(
+                &r,
+                w.state(),
+                TargetKind::City,
+                Channel::LocalYieldPercent,
+                &ctx
+            )
+            .science,
+            if i == 1153 { 15 } else { 0 }
+        );
+        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+    }
+}

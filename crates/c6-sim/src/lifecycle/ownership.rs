@@ -166,6 +166,7 @@ fn transfer_with_identity(
     cultural: bool,
 ) {
     crate::progression::ages::ownership::transferred(rules, world, city, recipient);
+    economy::borders::remove_duplicate_industries(rules, world, city, recipient);
     let old = world.state().cities().get(city).unwrap().owner;
     let lost_capital = world
         .state()

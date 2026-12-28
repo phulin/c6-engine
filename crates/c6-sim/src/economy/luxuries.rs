@@ -1,6 +1,6 @@
 //! XP2 distinguishes domestic copies available for export from imports
 //! consumed at home. A treaty keeps delivering if its supplier is pillaged.
-use c6_core::ResourceKind;
+use c6_core::{PlotId, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass};
 use c6_state::{GameState, Player, PlayerKind};
 
@@ -63,15 +63,7 @@ fn domestic(
             {
                 continue;
             }
-            let district = b
-                .district(plot)
-                .and_then(|d| s.districts().get(d))
-                .is_some_and(|d| d.completed && !d.pillaged);
-            if district
-                || b.wonder(plot).is_some()
-                || b.improvement(plot) == Some(def.improvement_on(b.terrain(plot)))
-                    && !b.is_improvement_pillaged(plot)
-            {
+            if b.wonder(plot).is_some() || extracted(r, s, plot, k) {
                 add(k, 1);
             }
         }
@@ -140,4 +132,75 @@ pub fn supply(r: &CompiledRules, s: &GameState, p: &Player, k: ResourceKind) -> 
         return None;
     }
     inventory(r, s, p).get(k.index()).copied()
+}
+
+fn extracted(r: &CompiledRules, s: &GameState, plot: PlotId, k: ResourceKind) -> bool {
+    let b = s.board();
+    b.district(plot)
+        .and_then(|d| s.districts().get(d))
+        .is_some_and(|d| d.completed && !d.pillaged)
+        || b.improvement(plot).is_some_and(|kind| {
+            !b.is_improvement_pillaged(plot)
+                && (kind == r.resource(k).improvement_on(b.terrain(plot))
+                    || r.industry
+                        .as_ref()
+                        .is_some_and(|i| i.kind == kind && i.effects[k.index()].is_some()))
+        })
+}
+
+/// Economic::Manager counts controlled deposits, including those of
+/// suzerained minors. Imports, grants and exports do not enter that count.
+pub(super) fn industry_site(
+    r: &CompiledRules,
+    s: &GameState,
+    player: &Player,
+    plot: PlotId,
+    resource: Option<ResourceKind>,
+    industry: &c6_rules::IndustryRules,
+) -> Result<PlotId, &'static str> {
+    let b = s.board();
+    let k = resource
+        .filter(|k| industry.effects[k.index()].is_some())
+        .ok_or("requires a luxury deposit")?;
+    let city = b
+        .city_owner(plot)
+        .and_then(|id| s.cities().get(id))
+        .ok_or("requires an owning city")?;
+    if player.kind != PlayerKind::Major
+        || city.owner != player.id
+        || b.has_structure(plot)
+        || b.has_camp(plot)
+        || b.has_goody(plot)
+    {
+        return Err("requires an owned luxury site");
+    }
+    let mut controlled = 0;
+    for (_, p) in s.players().iter() {
+        if p.id != player.id
+            && !(p.alive && p.kind == PlayerKind::CityState && s.suzerain(p.id) == Some(player.id))
+        {
+            continue;
+        }
+        for c in p.cities.iter().filter_map(|&id| s.cities().get(id)) {
+            for &site in &c.territory {
+                // Pillage suspends effects but does not allow a duplicate.
+                if p.id == player.id
+                    && b.improvement(site) == Some(industry.kind)
+                    && (c.id == city.id || b.resource(site) == Some(k))
+                {
+                    return Err("industry already established in city or on luxury");
+                }
+                if b.resource(site) == Some(k)
+                    && s.sees_resource(p, r.resource(k))
+                    && extracted(r, s, site, k)
+                {
+                    controlled += 1;
+                }
+            }
+        }
+    }
+    if controlled < 2 {
+        return Err("requires two controlled luxury deposits");
+    }
+    Ok(plot)
 }

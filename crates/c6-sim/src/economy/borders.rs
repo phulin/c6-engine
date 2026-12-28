@@ -357,3 +357,44 @@ pub(super) fn activate(
     w.edit_city(city, |c| c.next_culture_plot = next);
     Some(())
 }
+
+/// Economic::Manager receives the city-transfer signal before ownership
+/// changes. Its radius-three scan includes other cities' plots and treats
+/// even a pillaged Industry of the recipient as a duplicate.
+pub(crate) fn remove_duplicate_industries(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    recipient: PlayerId,
+) {
+    let Some(mode) = &r.industry else { return };
+    let s = w.state();
+    let b = s.board();
+    let Some(player) = s.players().get(recipient) else {
+        return;
+    };
+    let mut known = c6_core::BitMask64::EMPTY;
+    for c in player.cities.iter().filter_map(|&id| s.cities().get(id)) {
+        for &p in &c.territory {
+            if b.improvement(p) == Some(mode.kind)
+                && let Some(k) = b.resource(p)
+            {
+                known.insert(k.index());
+            }
+        }
+    }
+    let center = s.cities().get(city).unwrap().plot;
+    let duplicates: Vec<_> = b
+        .geometry()
+        .neighborhood(center, super::CITY_WORK_RADIUS as u16)
+        .filter(|&p| {
+            b.owner(p) != Some(recipient)
+                && b.improvement(p) == Some(mode.kind)
+                && b.resource(p).is_some_and(|k| known.contains(k.index()))
+        })
+        .collect();
+    for p in duplicates {
+        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+        super::site_supply_changed(r, w, p);
+    }
+}

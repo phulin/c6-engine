@@ -5,6 +5,7 @@ use c6_core::{Direction, EntityId, PlayerId, PlotId, UnitId};
 use c6_rules::{Leader, Terrain, stock_rules};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 use serde_json::Value;
+mod industries;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 218 save pair"]
@@ -48,6 +49,7 @@ fn gotm_218_first_conquest() {
         );
     }
     let plot = PlotId::new(2817);
+    coastline(&mut w, &d["end"], plot);
     let city =
         lifecycle::apply_found_city(r, ids, &mut w, defender, UnitId::NONE, plot, String::new());
     w.set_turn(94);
@@ -77,6 +79,24 @@ fn gotm_218_first_conquest() {
     assert_eq!(
         after["BuildingsConstructed"]["95"],
         captured.buildings.count()
+    );
+    assert_eq!(captured.loyalty, 50);
+    assert_eq!(center_faith(w.state(), plot), 200);
+    // The history does not identify luxury assignments. Isolate the
+    // loyalty bracket at neutral amenities in this occupied city.
+    w.edit_city(city, |c| {
+        c.occupied = true;
+        c.luxury_amenities = 3;
+    });
+    assert_eq!(economy::city_net_amenities(r, w.state(), city), 0);
+    let ticks =
+        economy::treasury::income_with_production(r, ids, w.state(), owner, |_, _, _, _| {}).faith;
+    assert_eq!(ticks, 256);
+    assert_eq!(after["Faith"]["95"], ticks / 256);
+    let graph = &d["graphs"]["FAITHPERTURN"];
+    assert_eq!(
+        graph[94][1].as_f64().unwrap() - graph[93][1].as_f64().unwrap(),
+        ticks as f64 / 256.
     );
 }
 
