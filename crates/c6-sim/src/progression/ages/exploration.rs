@@ -146,7 +146,7 @@ impl Discovery {
 #[derive(Default)]
 pub(crate) struct Discoveries {
     wonders: BitMask64,
-    hazard_sites: Vec<c6_core::PlotId>,
+    geographic_sites: Vec<c6_core::PlotId>,
     continents: [BitMask64; 4],
     pending: Vec<Discovery>,
     new_visible: bool,
@@ -166,9 +166,11 @@ impl Discoveries {
     ) -> Option<Discovery> {
         let plot = c6_core::PlotId::new(i as u32);
         if witness.is_some()
-            && (b.has_any_river(plot) || b.feature(plot) == c6_rules::Feature::Volcano)
+            && (b.has_any_river(plot)
+                || b.feature(plot) == c6_rules::Feature::Volcano
+                || b.territory(plot).is_some_and(|t| t.name.is_none()))
         {
-            self.hazard_sites.push(plot);
+            self.geographic_sites.push(plot);
         }
         // Mapping can discover wonders. Continents require visibility,
         // including on previously surveyed terrain.
@@ -203,8 +205,8 @@ impl Discoveries {
     }
 
     pub(crate) fn finish(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
-        for plot in self.hazard_sites {
-            w.discover_hazards(plot);
+        for plot in self.geographic_sites {
+            crate::world::geography::discover(r, w, actor, plot);
         }
         for found in self.pending {
             found.apply(r, w, actor);

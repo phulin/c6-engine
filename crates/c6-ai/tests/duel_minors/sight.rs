@@ -267,6 +267,7 @@ fn a_scientist_quest_introduces_a_concealed_owner_then_an_envoy_tie_removes_the_
     let r = opening.rules();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
+    super::rounds::assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
     let camo = r
         .promotions
         .iter()

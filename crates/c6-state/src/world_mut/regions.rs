@@ -3,6 +3,26 @@ use super::{Delta, WorldMut};
 use c6_core::{PlayerId, PlotId};
 
 impl WorldMut<'_> {
+    pub fn set_territories(&mut self, ids: Vec<u16>, classes: Vec<c6_rules::TerritoryClass>) {
+        assert_eq!(ids.len(), self.state.board.plot_count());
+        assert!(ids.iter().all(|&i| usize::from(i) <= classes.len()));
+        self.state.board.territory_ids = ids;
+        self.state.board.territories = classes
+            .into_iter()
+            .map(|class| crate::board::Territory { class, name: None })
+            .collect();
+        self.deltas.push(Delta::RegionsChanged);
+    }
+
+    pub fn name_territory(&mut self, plot: PlotId, player: PlayerId, name: u16) {
+        let board = &mut self.state.board;
+        let i = usize::from(board.territory_ids[plot.index()]) - 1;
+        let t = &mut board.territories[i];
+        assert!(t.name.is_none() && name < t.class.name_count());
+        t.name = Some((name, player));
+        self.deltas.push(Delta::RegionsChanged);
+    }
+
     pub fn set_camp_regions(&mut self, labels: Vec<u16>) {
         let count = labels.iter().copied().max().unwrap_or_default();
         self.set_map_regions(labels, vec![true; usize::from(count)]);

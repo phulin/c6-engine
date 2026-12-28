@@ -125,13 +125,21 @@ fn opening() -> Simulator {
         finish(&mut sim)
     }
     step(&mut sim, 651);
-    contact(&mut sim, ROME, MOHENJO, 606, Quest::Eureka(i.wheel));
+    contact(
+        &mut sim,
+        ROME,
+        MOHENJO,
+        606,
+        Quest::Inspiration(i.c_mysticism),
+    );
+    let rng = sim.state().rng().gameplay;
+    assert_eq!((rng.call_count(), rng.seed()), (112, 3684228113));
     finish(&mut sim);
     step(&mut sim, 540);
     until(&mut sim, BOLOGNA);
     step(&mut sim, 498);
     until(&mut sim, QIN);
-    contact(&mut sim, QIN, BOLOGNA, 541, Quest::Recruit(Scientist));
+    contact(&mut sim, QIN, BOLOGNA, 541, Quest::SendTradeRoute);
     assert_eq!(
         view(&sim, ROME).city_state(MOHENJO),
         Some(CityState::MohenjoDaro)
@@ -152,6 +160,20 @@ fn send(sim: &mut Simulator, city_state: PlayerId) {
 }
 
 #[test]
+fn opening_quests_follow_the_actual_first_contacts() {
+    let sim = opening();
+    let s = sim.state();
+    let rng = s.rng().gameplay;
+    assert_eq!((rng.call_count(), rng.seed()), (123, 273032060));
+    assert_eq!(
+        s.quest(ROME, MOHENJO),
+        Some(Quest::Inspiration(sim.stock_ids().c_mysticism))
+    );
+    assert_eq!(s.quest(QIN, BOLOGNA), Some(Quest::SendTradeRoute));
+    assert_eq!(s.quests().active().len(), 2);
+}
+
+#[test]
 fn first_contacts_quests_influence_and_city_bonuses() {
     let sim = opening();
     let i = sim.stock_ids();
@@ -159,6 +181,10 @@ fn first_contacts_quests_influence_and_city_bonuses() {
     let cost = view(&sim, ROME).technology_cost(i.wheel).unwrap();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
+    // This scenario tests expiration on research and fulfillment on
+    // patronage. Only these two objectives change after the real meetings.
+    rounds::assign(&mut w, ROME, MOHENJO, Quest::Eureka(i.wheel));
+    rounds::assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
     let prereqs = w.state().technology_node(sim.rules().tech(i.wheel)).prereqs;
     let mut p = w.player_mut(ROME).unwrap();
     p.set_techs(prereqs);

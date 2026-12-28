@@ -97,7 +97,16 @@ pub struct Floodplain {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Territory {
+    pub class: c6_rules::TerritoryClass,
+    /// Index in the corresponding named collection and first discoverer.
+    pub name: Option<(u16, PlayerId)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Board {
+    pub(crate) territories: Vec<Territory>,
+    pub(crate) territory_ids: Vec<u16>,
     pub(crate) geometry: HexGeometry,
     #[serde(with = "crate::sparse::terrain")]
     pub(crate) terrain: Vec<Terrain>,
@@ -171,6 +180,8 @@ impl Board {
         let n = geometry.plot_count();
         Self {
             geometry,
+            territories: Vec::new(),
+            territory_ids: Vec::new(),
             camp_regions: Vec::new(),
             choke_links: Vec::new(),
             camp_eligible: Vec::new(),
@@ -509,6 +520,19 @@ impl Board {
                 .get(usize::from(region) - 1)
                 .copied()
                 .unwrap_or(false)
+    }
+
+    pub fn has_territory_map(&self) -> bool {
+        !self.territory_ids.is_empty()
+    }
+
+    pub fn territories(&self) -> &[Territory] {
+        &self.territories
+    }
+
+    pub fn territory(&self, plot: PlotId) -> Option<&Territory> {
+        let id = *self.territory_ids.get(plot.index())?;
+        self.territories.get(usize::from(id.checked_sub(1)?))
     }
 
     pub fn camp_regions(&self) -> &[u16] {

@@ -6,7 +6,10 @@ pub(crate) mod barbarians;
 pub use barbarians::raids::{at_objective as expedition_at_objective, can_release_raider};
 pub use barbarians::rallied as tribe_rallied;
 mod coast;
+#[cfg(test)]
+mod duel;
 mod features;
+pub(crate) mod geography;
 mod hydrology;
 mod landscape;
 pub use features::Rainfall;
@@ -416,6 +419,18 @@ pub(crate) fn generate_seats(
             &biases,
         )
     };
+    // Territory names use the participating civilizations' reserved pools.
+    // Only the supported Duel rosters have those name associations.
+    let configured = leaders.get(..usize::from(cfg.major_players));
+    if configured.is_some_and(|seats| {
+        seats.iter().all(|leader| {
+            rules
+                .leader(Some(*leader))
+                .is_some_and(|d| d.civilization.has_territory_names())
+        })
+    }) {
+        geography::assign(&mut world, stock);
+    }
     opening::participants(
         rules,
         ids,

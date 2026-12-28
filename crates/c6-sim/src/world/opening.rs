@@ -72,6 +72,7 @@ pub(super) fn participants(
     }
     let majors = usize::from(majors);
     let mut seen = BitSet::new(count);
+    let mut discoveries = Vec::new();
     for index in 0..majors + minors.len() {
         let (kind, name, minor) = if index < majors {
             (PlayerKind::Major, format!("Player {}", index + 1), None)
@@ -171,7 +172,7 @@ pub(super) fn participants(
                 if w.state().board().terrain(start).is_water() {
                     w.edit_unit(id, |u| u.embarked = true);
                 }
-                reveal(r, w.state(), id, &mut seen);
+                reveal(r, w.state(), id, &mut seen, &mut discoveries);
                 let conflict = !first
                     && (forced
                         || (!r.unit(kind).flags.is_trader
@@ -199,7 +200,7 @@ pub(super) fn participants(
                     ) {
                         movement::placement::relocate(r, w, id, to);
                         {
-                            reveal(r, w.state(), id, &mut seen);
+                            reveal(r, w.state(), id, &mut seen, &mut discoveries);
                         }
                     }
                 }
@@ -211,13 +212,29 @@ pub(super) fn participants(
             }
         }
     }
+    // Replay placements in unit order after both historical and random
+    // agendas. Reserve names for every major before the first discovery.
+    for (actor, plot) in discoveries {
+        super::geography::discover(r, w, actor, plot);
+    }
 }
 
 // The setup pass needs revealed tiles before SimRuntime publishes visibility.
 // Reuse the same unit footprint, including elevation and obscuring features.
-fn reveal(r: &CompiledRules, s: &GameState, id: UnitId, seen: &mut BitSet) {
-    Source::resolve(r, s, s.units().get(id).unwrap()).visit(r, s.board(), s.districts(), |i, _| {
-        seen.insert(i);
+fn reveal(
+    r: &CompiledRules,
+    s: &GameState,
+    id: UnitId,
+    seen: &mut BitSet,
+    discoveries: &mut Vec<(PlayerId, PlotId)>,
+) {
+    let u = s.units().get(id).unwrap();
+    let names = s.board().has_territory_map()
+        && s.players().get(u.owner).unwrap().kind == PlayerKind::Major;
+    Source::resolve(r, s, u).visit(r, s.board(), s.districts(), |i, _| {
+        if seen.insert(i) && names {
+            discoveries.push((u.owner, PlotId::from_index(i)));
+        }
     });
 }
 

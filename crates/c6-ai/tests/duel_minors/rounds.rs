@@ -76,7 +76,7 @@ fn classical(w: &mut WorldMut<'_>) {
     w.set_met(ROME, QIN);
 }
 
-fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
+pub(super) fn assign(w: &mut WorldMut<'_>, actor: PlayerId, minor: PlayerId, objective: Quest) {
     w.set_met(actor, minor);
     w.edit_quests(|log| {
         if let Some(q) = log
@@ -106,6 +106,8 @@ fn passed_claim() -> Simulator {
             .unwrap()
             .set_human_difficulty(Some(Difficulty::Prince));
     }
+    // The rival keeps an unfulfilled objective through the rollover.
+    assign(&mut w, QIN, BOLOGNA, Quest::Recruit(Scientist));
     for minor in [MOHENJO, BOLOGNA] {
         assign(&mut w, ROME, minor, Quest::Recruit(Scientist));
         let sent = w.state().diplomacy().get(ROME, minor).envoys_sent;
