@@ -38,3 +38,45 @@ Composites. Waiting until after the sweep leaves only two copies and
 no boost at that step. General land and formation counts still omit
 delayed deaths. Separate tests distinguish Machinery from Mercenaries
 and check Steel when an Ironclad disappears before a Coal Mine is built.
+
+## Remaining awards and simultaneous aid
+
+The two intervening modifier serials 7309 and 7310 refer to ability
+objects 8734 and 8736. Both resolve to unit 7077925. They give clear
+terrain movement and ignore zones of control. Neither records an
+additional unit. The other surviving Gaul village modifiers attach
+two civic boosts and Favor to the Man-at-Arms, large Gold and a
+governor title to the Horseman, and Favor to the Scout. The final
+Tank at 3638 has allocation serial 131 and the Modern Armor at 4294
+has 174, both later than the Army's 108. No surviving exemption
+identifies either as a meteor grant. The two Knights, four Tanks,
+one Modern Armor, no reported heavy cavalry loss and 33 cumulative
+Oil still leave room for an earlier grant consumed by a merge or
+replaced on upgrade.
+
+Regenerate the volcanoes extract and select
+`gotm_227_simultaneous_aid_awards`. The same modifier registry links
+two disaster aid requests to recipients. Objects 11840 and 11841
+record targets 7 and 0 with start turn 186. Both give the top Favor
+award to player object 340, seat 6. Only the second awards bottom
+tier Favor, to seat 7. Seat 6 has both Canadian Favor modifiers.
+
+| Seat | T215 | T216 | T217 | Emergency Favor |
+| --- | ---: | ---: | ---: | ---: |
+| 6 | 296 | 303 | 710 | 400 |
+| 7 | 21 | 22 | 73 | 50 |
+
+The control supplies positive scores that produce those tiers. Repeat
+the prior net change of seven and one respectively for other income
+and transactions. Standard duration places settlement on 217. Both
+resulting balances agree. Actual scores, individual gifts and ordinary
+income components are unknown.
+
+XP2 AddFavor uses the member modifier whenever the source implements
+the emergency interface. Canada's 100 percent bonus doubles both
+100-point grants. It also applies to other scored competitions and
+hostile emergency rewards, including the target's. Village Favor
+has a different source. The separate recurring conversion uses one
+Favor per 100 Tourism, after Stats converts a cultural ally's share
+to a percentage of city output. The synthetic World Games control
+checks this threshold separately from the doubled competition award.

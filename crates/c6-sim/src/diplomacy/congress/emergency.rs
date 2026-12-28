@@ -449,7 +449,7 @@ pub(crate) fn settle(
                 }
             }
             if success {
-                super::rewards::aid(w, &entrants)
+                super::rewards::aid(rules, w, &entrants)
             }
         } else {
             hostile::reward(rules, w, key, entrants.clone(), success);

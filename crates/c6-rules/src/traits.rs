@@ -413,6 +413,8 @@ pub(crate) fn populate(
             abilities
         }
         C::Canada => vec![
+            player(EmergencyFavorPercent, 100),
+            player(TourismPerFavor, 100),
             ModifierDef::flag(crate::RuleFlag::NoSurpriseWar, Always),
             plot(
                 All(vec![

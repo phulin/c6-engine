@@ -263,6 +263,8 @@ pub enum Channel {
     FormationStrength,
     CultureOnBuildingPercent,
     CultureOnWonderPercent,
+    EmergencyFavorPercent,
+    TourismPerFavor,
 }
 }
 
@@ -338,6 +340,7 @@ impl Channel {
             | TradeTourismPercent
             | DistrictProductionYieldPercent
             | BuildingYieldPercent
+            | EmergencyFavorPercent
             | DiplomaticVoteRefundPercent
             | UpgradeGoldDiscount
             | UnitCo2Reduction

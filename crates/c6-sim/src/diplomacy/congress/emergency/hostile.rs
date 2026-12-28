@@ -352,12 +352,10 @@ pub(super) fn reward(
             if key.kind == Kind::Religious {
                 crate::progression::works::relic(r, w, m.player, UnitId::NONE)
             }
-            let mut p = w.player_mut(m.player).unwrap();
-            p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(100));
+            super::super::rewards::favor(r, w, m.player, 100);
         }
     } else {
-        let mut p = w.player_mut(key.target).unwrap();
-        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(200));
+        super::super::rewards::favor(r, w, key.target, 200);
     }
     if key.kind.armed() {
         access(r, w);

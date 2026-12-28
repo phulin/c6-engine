@@ -288,6 +288,29 @@ pub fn player_tourism_per_turn(r: &CompiledRules, s: &GameState, actor: PlayerId
     out.cities.iter().map(|c| c.secular + c.religious).sum()
 }
 
+fn alliance_tourism_q8(r: &CompiledRules, s: &GameState, actor: PlayerId) -> i64 {
+    s.ally_at_level(actor, c6_rules::Alliance::Cultural, 3)
+        .map_or(0, |ally| {
+            i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)
+        })
+}
+
+/// Stats::CalculateTourism re-expresses the alliance share as a Q8
+/// percentage of domestic output. Without local tourism it adds no share.
+pub(crate) fn tourism_favor(r: &CompiledRules, s: &GameState, actor: PlayerId) -> i32 {
+    let divisor = bonus(r, s, actor, Channel::TourismPerFavor);
+    if divisor <= 0 {
+        return 0;
+    }
+    let local = i64::from(player_tourism_per_turn(r, s, actor));
+    if local == 0 {
+        return 0;
+    }
+    let percent_q8 = 100 * alliance_tourism_q8(r, s, actor) / local;
+    let total_q8 = local * 256 + local * percent_q8 / 100;
+    (total_q8 / i64::from(divisor) >> 8) as i32
+}
+
 pub(crate) fn majority_religion(s: &GameState, p: &Player) -> Option<ReligionId> {
     s.religions().iter().find_map(|(id, _)| {
         let cities = p
@@ -528,11 +551,7 @@ fn apply_output(
     let p = s.players().get(actor).unwrap();
     // The cultural alliance adds its share after all destination modifiers.
     // GetTourismFromAlliances uses city output, excluding reciprocal sharing.
-    let shared_q8 = s
-        .ally_at_level(actor, c6_rules::Alliance::Cultural, 3)
-        .map_or(0, |ally| {
-            i64::from(player_tourism_per_turn(r, s, ally)) * (20 * 256 / 100)
-        });
+    let shared_q8 = alliance_tourism_q8(r, s, actor);
     if forecast.is_none()
         && out.cities.is_empty()
         && out.records.entries.is_empty()

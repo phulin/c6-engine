@@ -343,6 +343,7 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
         &crate::modifiers::EvalContext::for_player(actor),
     );
     let extra = missions::favor(rules, state, actor)
+        + crate::progression::culture::tourism_favor(rules, state, actor)
         + crate::modifiers::sum_i32(
             rules,
             state,

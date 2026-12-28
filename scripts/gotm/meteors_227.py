@@ -31,17 +31,24 @@ def attach_meteors(core, save, pair):
             r.string()
         r.read("BHHB")
     mods = {}
+    aid = {}
     for _ in range(r.count()):
         owner, key = r.read("ii")
         subjects = r.read("i" * r.count())
         active, was, serial = r.read("BBi")
         tracked = r.read("i" * r.count())
         ignored = r.read("i" * r.count())
+        if names[key] in ("TRAIT_EMERGENCY_FAVOR_MODIFIER", "TRAIT_TOURISM_INTO_FAVOR") or (
+                names[key].startswith("AID_REQUEST_") and names[key].endswith("_FAVOR")):
+            check(active == was == 1 and subjects == tracked, "inactive Favor modifier")
+            aid[owner, names[key]] = list(subjects)
         if names[key].startswith("GOODY_METEOR_"):
             check(active == was == 1 and len(subjects) == 1 and subjects == tracked
                   and not ignored and names[key] not in mods, "unexpected meteor modifier")
             mods[names[key]] = (owner, subjects[0], serial)
     check(r.string() == "GAME_EFFECTS", "bad modifier tail")
+
+    attach_aid(core, save, pair, aid)
 
     def component(offset, instance):
         obj = save.Reader(core, offset)
@@ -62,3 +69,30 @@ def attach_meteors(core, save, pair):
               "unexpected meteor unit")
     center, = [c["plot"] for c in pair["cities"] if c["id"] == city]
     pair["meteor_grant"] = [grant, refund, trigger, center, recipient]
+
+
+def attach_aid(core, save, pair, awards):
+    """Emergency references carry the target, type and start turn."""
+    check = save.require
+    for seat in (0, 6, 7):
+        p = save.Reader(core, 33881696 + 38 * seat)
+        check(p.read("iBB16x4i") == (334 + seat, 1, 1, 2, seat, 0, 0), "bad player reference")
+    for trait in ("TRAIT_EMERGENCY_FAVOR_MODIFIER", "TRAIT_TOURISM_INTO_FAVOR"):
+        check(awards.pop((340, trait)) == [340], "unexpected Canadian trait")
+    records = pair["aid"] = []
+    for index in range(2):
+        event = save.Reader(core, 33987936 + 38 * index)
+        uid, live, version, v, target, kind, start = event.read("iBB16xiiIi")
+        check((uid, live, version, v, kind) ==
+              (11840 + index, 1, 1, 1, save.type_id("EMERGENCY_SEND_AID")), "bad aid object")
+        top, bottom = [[subject - 334 for subject in awards.pop((uid, name))]
+                       for name in ("AID_REQUEST_TOP_TIER_FAVOR", "AID_REQUEST_BOTTOM_TIER_FAVOR")]
+        records.append([target, start, top, bottom])
+    check(not awards, "extra Favor awards")
+    pair["aid_favor"] = []
+    for seat in (6, 7):
+        r = save.Reader(core, 35514721 + 7160 * seat)
+        check(r.read("5siii") == (b"Favor", seat + 1, 0, 221), "bad Favor series")
+        values = [r.read("ii") for _ in range(221)]
+        check([t for t, _ in values] == list(range(1, 222)), "missing Favor sample")
+        pair["aid_favor"].append([v for _, v in values[214:217]])

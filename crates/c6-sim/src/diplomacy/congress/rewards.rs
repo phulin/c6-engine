@@ -7,20 +7,45 @@ use c6_state::{
     congress::{Competition, Standing, standings},
 };
 
-pub(super) fn aid(w: &mut WorldMut<'_>, entrants: &[c6_state::congress::Entrant]) {
+/// AddFavor checks the modifier owner. All rewards owned by an
+/// emergency use the member bonus, even when the recipient is its target.
+pub(super) fn favor(r: &CompiledRules, w: &mut WorldMut<'_>, actor: c6_core::PlayerId, base: i32) {
+    if base == 0 {
+        return;
+    }
+    let bonus = crate::modifiers::sum_i32(
+        r,
+        w.state(),
+        c6_rules::TargetKind::Player,
+        c6_rules::Channel::EmergencyFavorPercent,
+        &crate::modifiers::EvalContext::for_player(actor),
+    );
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_diplomatic_favor(
+        p.diplomatic_favor
+            .saturating_add(base * (100 + bonus) / 100),
+    );
+}
+
+pub(super) fn aid(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    entrants: &[c6_state::congress::Entrant],
+) {
     for place in standings(entrants) {
-        let mut p = w.player_mut(place.actor).unwrap();
         if place.first {
-            p.change_diplomatic_victory_points(2);
+            w.player_mut(place.actor)
+                .unwrap()
+                .change_diplomatic_victory_points(2);
         }
-        let favor = if place.top {
+        let base = if place.top {
             100
         } else if place.bottom {
             50
         } else {
             0
         };
-        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(favor));
+        favor(r, w, place.actor, base);
     }
 }
 
@@ -34,22 +59,24 @@ pub(super) fn grant(r: &CompiledRules, w: &mut WorldMut<'_>, event: &Competition
         bottom,
     } in &places
     {
-        let mut p = w.player_mut(actor).unwrap();
         let points = match event.kind {
             NobelPhysics | NobelLiterature => 0,
             ClimateAccords => 2,
             _ => 1,
         };
         if first {
-            p.change_diplomatic_victory_points(points);
+            w.player_mut(actor)
+                .unwrap()
+                .change_diplomatic_victory_points(points);
         }
-        let favor = match event.kind {
+        let base = match event.kind {
             ClimateAccords if top => 100,
             ClimateAccords if bottom => 50,
             WorldGames | WorldsFair | SpaceStation if top => 50,
             _ => 0,
         };
-        p.set_diplomatic_favor(p.diplomatic_favor.saturating_add(favor));
+        favor(r, w, actor, base);
+        let mut p = w.player_mut(actor).unwrap();
         let b = p.competition_rewards_mut();
         match event.kind {
             SpaceStation => {
