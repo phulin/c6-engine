@@ -52,12 +52,11 @@ fn water_mill_needs_a_river_at_the_center_and_feeds_local_grain_without_farms() 
             };
             let base = food(w, 4, A);
             w.add_city_building(city, i.water_mill);
-            assert_eq!(
-                food(w, 4, A),
-                base + if key == "cattle" { 0 } else { 100 },
-                "{key}"
-            );
-            assert_eq!(food(w, 4, B), base);
+            // The mill adjusts its city's plots for every observer.
+            let local = base + if key == "cattle" { 0 } else { 100 };
+            assert_eq!(food(w, 4, A), local, "{key}");
+            assert_eq!(food(w, 4, B), local, "{key}");
+            assert_eq!(food(w, 17, A), base);
             assert_eq!(food(w, 17, B), base);
             w.pillage_building(city, i.water_mill);
             assert_eq!(food(w, 4, A), base);

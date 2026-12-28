@@ -516,6 +516,10 @@ pub(super) fn apply_production(
                 super::construction::grant_formation(rules, world, city_id, kind, item.rank());
             report(world, copy);
         }
+        // CheckIfUnitFinished charges once after all creation signals.
+        if let Some(kind) = item.unit() {
+            super::construction::pay_population(rules, world, city_id, kind);
+        }
         super::queue::activate_front(rules, world, city_id);
     }
     finished

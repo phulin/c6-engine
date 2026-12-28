@@ -291,7 +291,37 @@ pub(super) fn complete_immediate(
         item,
         stockpile::Funding::Immediate,
     );
+    // Purchase::Start pays before CreateUnit for both currencies.
+    if let Some(kind) = item.unit() {
+        pay_population(rules, world, city_id, kind);
+    }
     finish_funded(rules, world, runtime, city_id, item)
+}
+
+/// Provision suppresses the payment, leaving CanTrain's minimum intact.
+pub(super) fn pay_population(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    kind: UnitKind,
+) {
+    let cost = u16::from(rules.unit(kind).population_cost);
+    if cost == 0 {
+        return;
+    }
+    let Some(c) = world.state().cities().get(city) else {
+        return;
+    };
+    if !world
+        .state()
+        .players()
+        .get(c.owner)
+        .is_some_and(|p| p.has_established_promotion(city, c6_rules::GovernorPromotion::Provision))
+    {
+        crate::progression::religion::benefits::change(rules, world, city, |c| {
+            c.population = c.population.saturating_sub(cost).max(1);
+        });
+    }
 }
 
 /// GrantFreeBuildingIgnore requests a refund when CreateBuilding
@@ -477,21 +507,6 @@ pub(super) fn finish_order(
         }
         ProductionItem::RepairBuilding(kind) => commission(rules, world, city_id, kind),
         ProductionItem::Unit(kind) | ProductionItem::Formation { kind, .. } => {
-            let def = rules.unit(kind);
-            // Provision suppresses payment at completion (including purchases).
-            // CanTrain still requires the normal minimum population.
-            if def.population_cost > 0
-                && !world.state().players().get(owner).is_some_and(|p| {
-                    p.has_established_promotion(city_id, c6_rules::GovernorPromotion::Provision)
-                })
-            {
-                crate::progression::religion::benefits::change(rules, world, city_id, |c| {
-                    c.population = c
-                        .population
-                        .saturating_sub(def.population_cost as u16)
-                        .max(1);
-                });
-            }
             return grant_formation(rules, world, city_id, kind, item.rank());
         }
         ProductionItem::Building(kind) => {

@@ -3,9 +3,7 @@ use super::*;
 use crate::{SimRuntime, economy};
 use c6_rules::Difficulty;
 
-#[test]
-#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
-fn gotm_226_growth() {
+fn through_third_founding() -> (Value, GameState, Vec<c6_core::CityId>) {
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
     )
@@ -43,7 +41,7 @@ fn gotm_226_growth() {
         .as_array()
         .unwrap()
         .iter()
-        .take(2)
+        .take(3)
         .map(|city| {
             pair["city_entities"]
                 .as_array()
@@ -54,7 +52,7 @@ fn gotm_226_growth() {
         })
         .collect();
     let mut cities = vec![];
-    for turn in 2..=44 {
+    for turn in 2..=49 {
         w.set_turn(turn);
         if turn >= 3 {
             let index = (turn - 1) as usize;
@@ -111,7 +109,8 @@ fn gotm_226_growth() {
                     3..=5 => (turn - 3) * 500,
                     6..=11 => (turn - 6) * 400,
                     12..=22 => (turn - 12) * 300,
-                    _ => (turn - 23) * 200,
+                    23..=38 => (turn - 23) * 200,
+                    _ => (turn - 39) * 200,
                 } as i32
             );
             if matches!(turn, 10 | 21 | 23) {
@@ -132,12 +131,24 @@ fn gotm_226_growth() {
                 assert_eq!(economy::city_housing(r, w.state(), id), 5);
             }
         }
-        if turn == 44 {
+        if turn == 49 {
             break;
+        }
+        // First possible hidden population payment. Three citizens work
+        // nine food and consume six, so 30 stored fills the 33 food bar.
+        // Supply a nearly complete order. No queue history was recorded.
+        if turn == 38 {
+            let capital = cities[0];
+            assert_eq!(economy::food_threshold_hundredths(3), 3300);
+            assert_eq!(w.state().cities().get(capital).unwrap().food_stored, 3000);
+            ready_settler(&mut w, capital);
         }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
-            economy::settle_city_activation(r, &mut w, &rt, id);
+            let completed = economy::settle_city_activation(r, &mut w, &rt, id);
+            if turn == 38 && id == cities[0] {
+                assert_eq!(completed, Some(ProductionItem::Unit(i.settler)));
+            }
         }
         // Capital building count stays one. The second city's first
         // building coincides with a culture increase and a 240 gold
@@ -188,11 +199,22 @@ fn gotm_226_growth() {
             crate::climate::coast::claim(r, &mut w, cities[1], sugar);
             economy::reassign_citizens(r, &mut w, cities[1]);
         }
-        if matches!(turn, 2 | 12) {
+        if matches!(turn, 2 | 12 | 45) {
             let entry = &pair["cities"][cities.len()];
             assert_eq!(entry["founded"], turn);
             let site = PlotId::new(num(&entry["plot"]));
-            let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, site, None);
+            let settler = if turn == 45 {
+                let reports = &w.state().players().get(actor).unwrap().training_reports;
+                let &[(city, kind, unit)] = reports.as_slice() else {
+                    panic!("expected one training report")
+                };
+                assert_eq!((city, kind), (cities[0], i.settler));
+                // Supply the recorded destination without simulating travel.
+                w.move_unit(unit, site);
+                unit
+            } else {
+                crate::world::spawn_unit(r, &mut w, actor, i.settler, site, None)
+            };
             cities.push(crate::lifecycle::apply_found_city(
                 r,
                 i,
@@ -205,6 +227,17 @@ fn gotm_226_growth() {
             economy::reconcile_luxury_amenities(r, &mut w);
         }
     }
+    (pair, s, cities)
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_growth() {
+    let (pair, mut s, cities) = through_third_founding();
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
     // Separate end-map observation, evaluated at base mine technology.
     let mine = PlotId::new(2887);
     let q = &pair["end"]["plots"][2887];
@@ -215,5 +248,142 @@ fn gotm_226_growth() {
     for viewer in [None, Some(actor), Some(PlayerId::new(1))] {
         let y = economy::plot_yields(r, w.state(), mine, viewer);
         assert_eq!((y.production, y.gold), (100, 400));
+    }
+}
+
+fn ready_settler(w: &mut c6_state::WorldMut<'_>, city: c6_core::CityId) {
+    let (r, i) = stock_rules();
+    let item = ProductionItem::Unit(i.settler);
+    economy::can_produce(r, w.state(), city, item).unwrap();
+    let cost = economy::city_production_cost_hundredths(
+        r,
+        w.state(),
+        w.state().cities().get(city).unwrap(),
+        item,
+    );
+    economy::queue::place_order(
+        r,
+        w,
+        city,
+        c6_state::ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    w.edit_city(city, |c| {
+        c.production_overflow = 0;
+        c.overflow_fraction = 0;
+        c.queue[0].progress = cost - 100;
+    });
+}
+
+#[test]
+fn gotm_226_settler_payment_sequence() {
+    use c6_state::Delta;
+    let (r, i) = stock_rules();
+    let board = Board::new(10, 10, false, Terrain::Grassland);
+    let mut base = GameState::new(1, 1, 500, board, r.wonders.len());
+    let mut log = DeltaLog::new();
+    let mut w = base.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(actor)
+        .unwrap()
+        .set_leader(Some(Leader::MansaMusa));
+    let site = PlotId::new(55);
+    let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, site, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, i, &mut w, actor, settler, site, String::new());
+    let item = ProductionItem::Unit(i.settler);
+    assert!(economy::can_produce(r, w.state(), city, item).is_err());
+    w.edit_city(city, |c| {
+        c.population = 4;
+        c.food_stored = 3000;
+    });
+    economy::reassign_citizens(r, &mut w, city);
+
+    for purchase in [true, false] {
+        let mut s = base.clone();
+        if !purchase {
+            ready_settler(&mut s.world_mut(&mut log), city);
+        }
+        let rt = SimRuntime::rebuild(&s);
+        log.clear();
+        let mut w = s.world_mut(&mut log);
+        if purchase {
+            economy::purchase(r, &mut w, &rt, city, item);
+        } else {
+            assert_eq!(
+                economy::credit_production(r, &mut w, &rt, city, 200),
+                Some(item)
+            );
+        }
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(
+            (c.population, c.food_stored, c.worked_plots.len()),
+            (3, 3000, 3)
+        );
+        // With an empty follow-up queue, the last city edit is the
+        // population payment and worker reassignment.
+        let deltas = log.entries();
+        let payment = deltas
+            .iter()
+            .rposition(|d| matches!(d, Delta::CityChanged { city: id } if *id == city))
+            .unwrap();
+        let creation = deltas
+            .iter()
+            .position(|d| matches!(d, Delta::UnitSpawned { .. }))
+            .unwrap();
+        assert_eq!(payment < creation, purchase, "{deltas:?}");
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_food_projection() {
+    // T50 changes the second city's non-food income. Continue with no
+    // further orders to check the payment's prediction for natural growth.
+    let (pair, mut s, cities) = through_third_founding();
+    let (r, _) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for turn in 50..=61 {
+        for &id in &cities {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::settle_city_activation(r, &mut w, &rt, id);
+        }
+        w.set_turn(turn);
+        let row = &pair["turns"][(turn - 1) as usize];
+        for (index, &id) in cities.iter().enumerate() {
+            let city = w.state().cities().get(id).unwrap();
+            let entity = pair["city_entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["uid"] == pair["cities"][index]["uid"])
+                .unwrap();
+            assert_eq!(
+                row["population"][index], city.population,
+                "T{turn} city {index}"
+            );
+            let food = economy::city_yields(r, w.state(), id).food;
+            assert_eq!(
+                entity["Food"][turn.to_string()],
+                food / 100,
+                "T{turn} city {index}"
+            );
+        }
     }
 }
