@@ -186,3 +186,97 @@ fn rejected_overlap_cannot_block_a_third_park() {
     w.move_unit(unit, c);
     assert!(prepare(r, w.state(), actor, unit, c).is_some());
 }
+
+#[test]
+fn park_ties_include_candidates_from_other_cities() {
+    let (r, ids) = stock_rules();
+    let (mut game, actor) = america(40, 12, false);
+    let mut log = DeltaLog::new();
+    let mut w = game.world_mut(&mut log);
+    let [home, other] = [364, 380].map(|i| {
+        let id = apply_found_city(
+            r,
+            ids,
+            &mut w,
+            actor,
+            UnitId::NONE,
+            PlotId::new(i),
+            String::new(),
+        );
+        w.edit_city(id, |c| c.engineers.appeal = 2);
+        id
+    });
+    // Two overlapping diamonds at home. A strip in another city supplies
+    // the other 27. Each is worth eight Appeal.
+    let [west, east, last] = [164, 165, 195].map(PlotId::new);
+    for i in (169..=195).rev().chain([165, 164]) {
+        for q in site(w.state(), PlotId::new(i)).unwrap() {
+            w.transfer_territory(if i <= 165 { home } else { other }, q);
+        }
+    }
+    let shared = site(w.state(), west).unwrap()[2];
+    let unit = crate::world::spawn_unit(r, &mut w, actor, ids.naturalist, shared, None);
+    let wins =
+        |s: &GameState| [west, east].map(|north| prepare(r, s, actor, unit, north).is_some());
+    assert_eq!(wins(w.state()), [false, true]);
+    // A goody counts as an improvement and removes exactly one site.
+    w.place_village(last);
+    assert_eq!(wins(w.state()), [true, false]);
+    assert!(w.take_goody(last));
+    w.place_camp(last, 1);
+    assert_eq!(wins(w.state()), [true, false]);
+}
+
+#[test]
+fn park_amenities_reorder_large_equidistant_city_lists() {
+    let (r, ids) = stock_rules();
+    let (mut game, actor) = america(65, 65, false);
+    let mut log = DeltaLog::new();
+    let mut w = game.world_mut(&mut log);
+    let base = PlotId::new(32 * 65 + 32);
+    let geometry = w.state().board().geometry();
+    let sites: Vec<_> = geometry
+        .neighborhood(base, 30)
+        .filter(|&q| geometry.distance(base, q) == 30)
+        .step_by(6)
+        .take(29)
+        .collect();
+    let host = apply_found_city(
+        r,
+        ids,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(base.raw() + 3),
+        String::new(),
+    );
+    let plots = site(w.state(), PlotId::new(base.raw() + 130)).unwrap();
+    for q in plots {
+        w.transfer_territory(host, q);
+    }
+    w.create_park(Park {
+        founder: actor,
+        city: host,
+        plots,
+    });
+    for (i, q) in sites.into_iter().enumerate() {
+        apply_found_city(r, ids, &mut w, actor, UnitId::NONE, q, String::new());
+        if i >= 27 {
+            let grants = awards(w.state(), actor);
+            assert_eq!(grants[0], (host, 2));
+            let recipients: Vec<_> = grants
+                .iter()
+                .enumerate()
+                .filter_map(|(j, &(_, n))| (n == 1).then_some(j))
+                .collect();
+            assert_eq!(
+                recipients,
+                if i == 27 {
+                    [1, 2, 3, 4]
+                } else {
+                    [26, 27, 28, 29]
+                }
+            );
+        }
+    }
+}

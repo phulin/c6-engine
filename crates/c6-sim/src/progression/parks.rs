@@ -198,13 +198,10 @@ pub fn prepare(
         return None;
     }
     let city = b.city_owner(north)?;
-    let owner = state.cities().get(city)?;
-    if owner.owner != actor {
+    if state.cities().get(city)?.owner != actor {
         return None;
     }
-    // XP2 GetPossibleParks selects non-overlapping diamonds before looking
-    // at the unit. Only diamonds of this city can intersect one another.
-    let score = |tiles: [PlotId; 4]| {
+    let score = |city: CityId, tiles: [PlotId; 4]| {
         if tiles.iter().all(|&q| b.is_impassable(q)) {
             return None;
         }
@@ -215,6 +212,8 @@ pub fn prepare(
                 || state.in_park(q)
                 || b.has_structure(q)
                 || b.improvement(q).is_some()
+                || b.has_camp(q)
+                || b.has_goody(q)
             {
                 return None;
             }
@@ -226,23 +225,28 @@ pub fn prepare(
         }
         Some(sum)
     };
-    let requested = (std::cmp::Reverse(score(plots)?), plots[3]);
-    let mut earlier = Vec::new();
-    for &tip in &owner.territory {
-        if tip != north
-            && let Some(candidate) = site(state, tip)
-            && let Some(value) = score(candidate)
-        {
-            let rank = (std::cmp::Reverse(value), candidate[3]);
-            if rank < requested {
-                earlier.push((rank, candidate));
+    // GetPossibleParks scans southern tips in map order. Above 28 sites,
+    // even disjoint candidates in another city can reorder equal scores.
+    let mut candidates = vec![(score(city, plots)?, plots)];
+    for id in state.players().get(actor)?.cities_in_slot_order() {
+        for &tip in &state.cities().get(id)?.territory {
+            if tip != north
+                && let Some(candidate) = site(state, tip)
+                && let Some(value) = score(id, candidate)
+            {
+                candidates.push((value, candidate));
             }
         }
     }
-    earlier.sort_unstable_by_key(|&(rank, _)| rank);
+    candidates.sort_unstable_by_key(|(_, tiles)| tiles[3]);
+    super::ranking::descending(&mut candidates, |row| row.0);
+    // Once ranked, only sites in the requested city can block this park.
     let mut taken = Vec::new();
-    for (_, candidate) in earlier {
-        if candidate.iter().any(|q| taken.contains(q)) {
+    for (_, candidate) in candidates {
+        if candidate[0] == north {
+            break;
+        }
+        if b.city_owner(candidate[0]) != Some(city) || candidate.iter().any(|q| taken.contains(q)) {
             continue;
         }
         if candidate.iter().any(|q| plots.contains(q)) {
@@ -328,7 +332,7 @@ fn awards(state: &GameState, owner: PlayerId) -> Vec<(CityId, u16)> {
                 nearby.push((state.board().geometry().distance(base, center), index));
             }
         }
-        nearby.sort_unstable();
+        super::ranking::descending(&mut nearby, |row| std::cmp::Reverse(row.0));
         for &(_, i) in nearby.iter().take(4) {
             grants[i].1 += 1;
         }

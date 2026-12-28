@@ -42,7 +42,20 @@ fn gotm_228_mountain_appeal_and_park_selection() {
         if w.state().board().terrain(q) == Terrain::Mountain {
             mountains.push(q);
         }
+    }
+    // Improvements and pillage contribute even across a foreign border.
+    for (i, t) in ps.iter().enumerate() {
         if let Some(key) = t["im"].as_str() {
+            let q = PlotId::new(i as _);
+            if !w
+                .state()
+                .board()
+                .geometry()
+                .neighborhood(q, 1)
+                .any(|n| ps[n.index()]["o"] == 0)
+            {
+                continue;
+            }
             let key = key.trim_start_matches("IMPROVEMENT_").to_ascii_lowercase();
             let k = r
                 .improvements
@@ -55,11 +68,27 @@ fn gotm_228_mountain_appeal_and_park_selection() {
             }
         }
     }
-    // FeatureAdded bit on the park tiles and their competing sites.
-    for i in [3411, 3495, 3658] {
+    // FeatureAdded in the v6 plot flags. One additional planted tile
+    // (2748) has since been cleared for an Aerodrome.
+    for i in [
+        2489, 2491, 2492, 2573, 2575, 2652, 2738, 2743, 2748, 2749, 2823, 2987, 2988, 2990, 3068,
+        3074, 3237, 3319, 3320, 3411, 3488, 3495, 3496, 3581, 3587, 3658, 3667, 3752, 3830, 3908,
+        3918, 3923, 3926, 3927, 3992, 4000, 4010, 4085, 4094, 4174,
+    ] {
         let plot = PlotId::new(i);
-        assert_eq!(w.state().board().feature(plot), Feature::Woods);
+        let feature = w.state().board().feature(plot);
+        assert_eq!(
+            feature,
+            if i == 2748 {
+                Feature::None
+            } else {
+                Feature::Woods
+            }
+        );
         w.plant_forest(plot);
+        if feature == Feature::None {
+            w.set_feature(plot, feature);
+        }
     }
     for (c, city) in cities {
         let center = w.state().cities().get(city).unwrap().districts[0];
@@ -99,15 +128,35 @@ fn gotm_228_mountain_appeal_and_park_selection() {
                 .kind;
             w.complete_wonder(kind, city, PlotId::new(num(&t["plot"])));
         }
-        if c["id"] == 851980 {
-            let governor = GovernorKind::Reyna;
-            w.edit_governors(actor, |gov, posts| {
-                posts[governor as usize] = city;
-                gov.earned[governor as usize] = 1 | GovernorPromotion::ForestryManagement.bit();
-                gov.sites
-                    .push((governor, city, governor.turns_to_establish()));
-            });
-        }
+        use GovernorPromotion::*;
+        let (governor, promotions): (_, &[GovernorPromotion]) = match num(&c["id"]) {
+            327684 => (GovernorKind::Magnus, &[]),
+            65536 => (
+                GovernorKind::Pingala,
+                &[Connoisseur, Researcher, Grants, Curator],
+            ),
+            720906 => (
+                GovernorKind::Liang,
+                &[ZoningCommissioner, ReinforcedMaterials, ParksAndRecreation],
+            ),
+            851980 => (
+                GovernorKind::Reyna,
+                &[
+                    Harbormaster,
+                    ForestryManagement,
+                    TaxCollector,
+                    Contractor,
+                    RenewableEnergy,
+                ],
+            ),
+            _ => continue,
+        };
+        w.edit_governors(actor, |gov, posts| {
+            posts[governor as usize] = city;
+            gov.earned[governor as usize] = promotions.iter().fold(1, |mask, p| mask | p.bit());
+            gov.sites
+                .push((governor, city, governor.turns_to_establish()));
+        });
     }
     let north = |base: u32| PlotId::new(base + 2 * num(&d["end"]["width"]));
     // At the finish the first park already exists. In its absence the
@@ -154,12 +203,21 @@ fn gotm_228_mountain_appeal_and_park_selection() {
     assert_eq!(mountains.len(), 68);
     assert_eq!(mountains.iter().filter(|&&q| expected(q) == 7).count(), 39);
     assert_eq!(state.parks().len(), 9);
-    for q in mountains
-        .into_iter()
-        .chain(state.parks().iter().flat_map(|park| park.plots))
-    {
-        assert_eq!(parks::appeal(r, &state, q), expected(q), "plot {q:?}");
+    let mut counts = [0; 2];
+    let mut differences = vec![];
+    for (i, t) in ps.iter().enumerate().filter(|(_, t)| t["o"] == 0) {
+        let q = PlotId::new(i as _);
+        counts[usize::from(t["w"] == true)] += 1;
+        let actual = parks::appeal(r, &state, q);
+        if actual != expected(q) {
+            differences.push((i, actual, expected(q)));
+        }
     }
+    assert_eq!(counts, [381, 22]);
+    assert!(
+        differences.is_empty(),
+        "(plot, actual, saved) {differences:?}"
+    );
     let mut total = 0;
     for park in state.parks() {
         let value = parks::tourism(r, &state, park, parks::appeal);
