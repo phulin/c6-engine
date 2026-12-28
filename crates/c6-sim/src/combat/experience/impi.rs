@@ -148,6 +148,7 @@ fn shaka_ratings_feed_militia_garrison_strikes_and_military_power_but_exclude_bo
         let p = w.state().players().get(owner).unwrap();
         assert_eq!(i32::from(p.highest_melee_strength), melee);
         assert_eq!(p.land_military_strength, melee.max(ranged));
+        assert_eq!(i32::from(p.highest_bombard_strength), bombard);
         if ranged > 0 {
             assert_eq!(city_strike_strength(r, w.state(), city), ranged);
         }

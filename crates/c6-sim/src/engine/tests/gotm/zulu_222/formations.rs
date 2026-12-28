@@ -195,6 +195,7 @@ fn gotm_222_trained_weapon_peaks() {
         let id = crate::world::spawn_unit(r, &mut w, actor, kind, at, None);
         for rank in [Single, Corps, Army] {
             w.edit_unit(id, |u| u.formation = rank);
+            crate::combat::history::trained(r, &mut w, id);
             let s = w.state();
             let unit = s.units().get(id).unwrap();
             let rating = |method| crate::combat::weapon_strength(r, s, unit, method);
@@ -206,4 +207,138 @@ fn gotm_222_trained_weapon_peaks() {
         }
     }
     assert_eq!(matches, [("artillery", Army, 97, 82)]);
+    assert_eq!(
+        peaks["bombard"],
+        w.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .highest_bombard_strength
+    );
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair, ratings and moments"]
+fn gotm_222_submission_force_after_the_activation_snapshot() {
+    use crate::combat::history;
+    use c6_rules::Era;
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let saved = read("C6_GOTM_222_RATINGS");
+    let moments = read("C6_GOTM_222_MOMENTS");
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut battles = Vec::new();
+    for m in moments
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["turn"] == 211 && m["seat"] == 0 && m["kind"] == "MOMENT_BATTLE_FOUGHT")
+    {
+        assert!(
+            m["extra"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e[0] == 1306798379 && e[1] == Era::Atomic as u32)
+        );
+        battles.push(num(&m["x"]) + 74 * num(&m["y"]));
+    }
+    assert_eq!(battles, [2602, 1238, 2602]);
+    let mut player = w.player_mut(actor).unwrap();
+    player.set_era(Era::Atomic);
+    // Use only the reported whole gold. The sub-gold remainder is unknown.
+    player.set_gold(
+        pair["turns"].as_array().unwrap().last().unwrap()["stats"]["Gold"]
+            .as_i64()
+            .unwrap()
+            * 100,
+    );
+    let mut ranks = [0; 3];
+    let mut ready = vec![];
+    let mut promotions = 0;
+    for row in saved["combat"].as_array().unwrap() {
+        let def = r.units.iter().find(|d| row["kind"] == d.key).unwrap();
+        let plot = PlotId::new(num(&row["plot"]));
+        let rank = num(&row["rank"]) as usize;
+        ranks[rank] += 1;
+        let embarked = w.state().board().is_navigable_water(plot);
+        assert_eq!(embarked, row["slot"] == 39);
+        let id = crate::world::spawn_unit(r, &mut w, actor, def.kind, plot, None);
+        w.edit_unit(id, |u| {
+            u.formation = [Single, Corps, Army][rank];
+            u.hp -= num(&row["damage"]) as i16;
+            u.embarked = embarked;
+            u.xp = num(&row["xp"]) as u16;
+            u.level = num(&row["level"]) as u8 - 1;
+            for key in row["promotions"].as_array().unwrap() {
+                let p = r.promotions.iter().find(|p| key == &p.key).unwrap();
+                assert_eq!(p.unit_class, def.promotion_class);
+                u.promotions.insert(p.kind.index());
+                promotions += 1;
+            }
+            if u.can_promote() {
+                ready.push(num(&row["slot"]));
+            }
+        });
+    }
+    assert_eq!(ranks, [5, 2, 16]);
+    assert_eq!(promotions, 39);
+    assert_eq!(ready, [12, 38, 46]);
+    // Recompute on the submitted force. This is later than the actual
+    // Stats snapshot. Three battle locations cannot recover starting HP.
+    history::snapshot(r, &mut w, actor);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(p.land_military_strength, 1392);
+    assert_eq!(p.military_strength_without_gold, 1393);
+    assert_eq!(p.military_strength, 1568);
+    assert_eq!(saved["air"], p.air_military_strength);
+    assert_eq!(saved["naval"], p.naval_military_strength);
+    assert_eq!(
+        saved["gold"],
+        p.military_strength - p.military_strength_without_gold
+    );
+    assert_eq!(saved["land"], 1346);
+    assert_eq!(saved["total"], 1521);
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings extracted with --start"]
+fn gotm_222_opening_military_snapshot() {
+    let read = |k| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let saved = &read("C6_GOTM_222_RATINGS")["opening"];
+    let (r, _) = stock_rules();
+    let mut s = opening(&pair, Leader::Shaka);
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for row in saved["units"].as_array().unwrap() {
+        let kind = r.units.iter().find(|d| row["kind"] == d.key).unwrap().kind;
+        let at = PlotId::new(num(&row["plot"]));
+        crate::world::spawn_unit(r, &mut w, actor, kind, at, None);
+    }
+    w.player_mut(actor)
+        .unwrap()
+        .set_gold(pair["turns"][0]["stats"]["Gold"].as_i64().unwrap() * 100);
+    crate::combat::history::snapshot(r, &mut w, actor);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(saved["total"], p.military_strength);
+    assert_eq!(
+        saved["gold"],
+        p.military_strength - p.military_strength_without_gold
+    );
+    assert_eq!(saved["land"], p.land_military_strength);
+    assert_eq!(saved["air"], p.air_military_strength);
+    assert_eq!(saved["naval"], p.naval_military_strength);
+    assert_eq!(saved["melee"], p.highest_melee_strength);
+    assert_eq!(saved["ranged"], p.highest_ranged_strength);
+    assert_eq!(saved["bombard"], p.highest_bombard_strength);
 }

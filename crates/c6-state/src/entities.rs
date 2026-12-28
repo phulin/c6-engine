@@ -324,12 +324,18 @@ pub struct Player {
     pub power_fuel: Vec<(ResourceKind, i32)>,
     #[serde(default)]
     pub shortages: BitMask64,
-    /// HP-weighted land force on the most recent Stats activation.
+    /// HP-weighted forces on the most recent Stats activation.
+    /// The combined score includes gold and rounds down only after
+    /// adding all domains and the treasury share.
+    pub military_strength: i32,
+    pub air_military_strength: i32,
+    pub naval_military_strength: i32,
     pub land_military_strength: i32,
     /// Stats activation across all domains, net of the integer gold contribution.
     pub military_strength_without_gold: i32,
     pub highest_melee_strength: i16,
     pub highest_ranged_strength: i16,
+    pub highest_bombard_strength: i16,
     pub envoys_available: u16,
     /// Influence review persists until a new token or a new eligible contact.
     pub envoys_considered: bool,
@@ -562,10 +568,14 @@ impl Player {
             strategic_reservations: Vec::new(),
             shortages: BitMask64::EMPTY,
             // Ancient EraStartRows initialize the trained strength records.
+            military_strength: 0,
+            air_military_strength: 0,
+            naval_military_strength: 0,
             land_military_strength: 0,
             military_strength_without_gold: 0,
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,
+            highest_bombard_strength: 0,
             envoys_available: 0,
             envoys_considered: true,
             influence_points: 0,

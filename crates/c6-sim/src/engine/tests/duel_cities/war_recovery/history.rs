@@ -235,6 +235,26 @@ fn formation_training_and_upgrade_keep_peaks_after_losses_and_strength_waits_for
     let p = w.state().players().get(ROME).unwrap();
     assert_eq!(p.land_military_strength, 20 + 37);
     assert_eq!(p.military_strength_without_gold, 88);
+    assert_eq!(p.military_strength, 89);
+    assert_eq!(p.naval_military_strength, 30);
+    assert_eq!(p.air_military_strength, 0);
+    assert_eq!(p.highest_melee_strength, 32);
+    // Aircraft contribute to power without setting any trained peak.
+    let bomber = r.units.iter().find(|d| d.key == "bomber").unwrap();
+    let id = spawn_unit(r, &mut w, ROME, bomber.kind, plots[0], None);
+    w.edit_unit(id, |u| u.hp = 51);
+    history::trained(r, &mut w, id);
+    assert_eq!(
+        w.state().players().get(ROME).unwrap().air_military_strength,
+        0
+    );
+    history::snapshot(r, &mut w, ROME);
+    let p = w.state().players().get(ROME).unwrap();
+    assert_eq!(
+        p.air_military_strength,
+        i32::from(bomber.melee.max(bomber.ranged)) * 51 / 100
+    );
+    assert_eq!(p.highest_bombard_strength, 0);
     assert_eq!(p.highest_melee_strength, 32);
 }
 

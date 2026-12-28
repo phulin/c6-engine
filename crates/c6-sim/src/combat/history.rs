@@ -4,12 +4,11 @@ use super::*;
 use c6_core::BitMask64;
 
 /// Player::Stats runs before production. Each fraction truncates separately
-/// in Q8, then AsInt drops the fractional part of the entire land force.
+/// in Q8, then AsInt drops the fractional part of each aggregate.
 pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     let s = w.state();
     let p = s.players().get(actor).unwrap();
-    let mut land = 0;
-    let mut total = 0;
+    let mut domains = [0; 3];
     for unit in p.units.iter().filter_map(|&id| s.units().get(id)) {
         let power = weapon_strength(r, s, unit, AttackMode::Melee).max(weapon_strength(
             r,
@@ -18,18 +17,26 @@ pub(crate) fn snapshot(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId)
             AttackMode::Ranged,
         ));
         let weighted = power * i32::from(unit.hp) * 256 / i32::from(Unit::MAX_HP);
-        total += weighted;
-        if r.unit(unit.kind).domain == Domain::Land {
-            land += weighted;
-        }
+        domains[r.unit(unit.kind).domain as usize] += weighted;
     }
     // Stats adds treasury/12 before truncating total power, then subtracts
     // the separately truncated treasury share for GetMilitaryStrength(false).
     let gold = (p.gold_precise() / c6_state::income::TICK / 12) as i32;
-    let net = ((total + gold) >> 8) - (gold >> 8);
-    let land = land >> 8;
-    if p.land_military_strength != land || p.military_strength_without_gold != net {
+    let total = (domains.iter().sum::<i32>() + gold) >> 8;
+    let net = total - (gold >> 8);
+    let land = domains[Domain::Land as usize] >> 8;
+    let sea = domains[Domain::Sea as usize] >> 8;
+    let air = domains[Domain::Air as usize] >> 8;
+    if p.land_military_strength != land
+        || p.military_strength_without_gold != net
+        || p.military_strength != total
+        || p.air_military_strength != air
+        || p.naval_military_strength != sea
+    {
         let mut player = w.player_mut(actor).unwrap();
+        player.set_military_strength(total);
+        player.set_air_military_strength(air);
+        player.set_naval_military_strength(sea);
         player.set_land_military_strength(land);
         player.set_military_strength_without_gold(net);
     }
@@ -45,7 +52,11 @@ pub(crate) fn trained(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
     }
     let melee = weapon_strength(r, s, u, AttackMode::Melee) as i16;
     let ranged = weapon_strength(r, s, u, AttackMode::Ranged) as i16;
+    let bombard = weapon_strength(r, s, u, AttackMode::Bombard) as i16;
     let mut p = w.player_mut(u.owner).unwrap();
+    if bombard > p.highest_bombard_strength {
+        p.set_highest_bombard_strength(bombard);
+    }
     if melee > p.highest_melee_strength {
         p.set_highest_melee_strength(melee);
     }
