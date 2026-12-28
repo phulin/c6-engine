@@ -191,9 +191,8 @@ fn nearest(s: &GameState, unit: &Unit) -> CityId {
     s.players()
         .get(unit.owner)
         .unwrap()
-        .cities
-        .iter()
-        .copied()
+        // Cities::FindClosest keeps the first equally close city in local slot order.
+        .cities_in_slot_order()
         .min_by_key(|&city| {
             s.board()
                 .geometry()

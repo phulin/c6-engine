@@ -635,3 +635,18 @@ fn annexation_grants_meteor_cavalry_even_without_a_triggering_unit() {
             .any(|(_, u)| u.kind == ids.heavy_chariot && u.owner == ACTOR)
     );
 }
+
+#[test]
+fn village_rewards_break_distance_ties_by_recycled_city_slot() {
+    let (_, ids) = stock_rules();
+    let (mut s, id) = setup(ids.warrior, &[102, 108]);
+    let home = s.players().get(ACTOR).unwrap().cities[0];
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.move_unit(id, HUT);
+    w.transfer_city(home, MINOR);
+    w.transfer_city(home, ACTOR);
+    let s = w.state();
+    assert_ne!(s.players().get(ACTOR).unwrap().cities[0], home);
+    assert_eq!(nearest(s, s.units().get(id).unwrap()), home);
+}

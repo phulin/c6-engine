@@ -37,11 +37,24 @@ fn gotm_226_growth() {
         }
     }
 
-    // Controlled activations only. No builds, purchases, locks, policies,
-    // pantheon, research, other players or deals. Compare summaries before
-    // each activation, with the two observed settlements after activation.
+    // The summary samples precede activation. Settlement dates are recorded.
+    // Other inputs below form a controlled explanation, not a command log.
+    let entities: Vec<_> = pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .take(2)
+        .map(|city| {
+            pair["city_entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|e| e["uid"] == city["uid"])
+                .unwrap()
+        })
+        .collect();
     let mut cities = vec![];
-    for turn in 2..=36 {
+    for turn in 2..=44 {
         w.set_turn(turn);
         if turn >= 3 {
             let index = (turn - 1) as usize;
@@ -52,6 +65,23 @@ fn gotm_226_growth() {
                 .map(|&id| w.state().cities().get(id).unwrap().population)
                 .collect::<Vec<_>>();
             assert_eq!(row["population"], serde_json::json!(pops), "T{turn}");
+            for (&id, entity) in cities.iter().zip(&entities) {
+                let y = economy::city_yields(r, w.state(), id);
+                let key = turn.to_string();
+                for (name, amount) in [
+                    ("Food", y.food),
+                    ("Culture", y.culture),
+                    ("Faith", y.faith),
+                    ("Science", y.science),
+                ] {
+                    assert_eq!(
+                        entity[name][&key],
+                        amount / 100,
+                        "T{turn} {} {name}",
+                        entity["plot"]
+                    );
+                }
+            }
             let income =
                 economy::treasury::income_with_production(r, i, w.state(), actor, |_, _, _, _| {});
             for (graph, rate) in [
@@ -59,10 +89,6 @@ fn gotm_226_growth() {
                 ("CULTURE", income.culture),
                 ("SCIENCEPERTURN", income.science),
             ] {
-                // A second building first appears in the T35 summary.
-                if turn >= 35 && graph == "CULTURE" {
-                    continue;
-                }
                 let sample = &pair["graphs"][graph][index];
                 assert_eq!(sample[0], turn);
                 assert_eq!(
@@ -104,15 +130,63 @@ fn gotm_226_growth() {
             if turn >= 13 {
                 let id = cities[1];
                 assert_eq!(economy::city_housing(r, w.state(), id), 5);
-                assert_eq!(economy::city_yields(r, w.state(), id).food, 700);
             }
         }
-        if turn == 36 {
+        if turn == 44 {
             break;
         }
         for &id in &cities {
             let rt = SimRuntime::rebuild(w.state());
             economy::settle_city_activation(r, &mut w, &rt, id);
+        }
+        // Capital building count stays one. The second city's first
+        // building coincides with a culture increase and a 240 gold
+        // difference relative to the preceding turn's treasury change.
+        if turn == 34 {
+            let gold = &pair["graphs"]["TOTALGOLD"];
+            let balance = |i: usize| gold[i - 1][1].as_f64().unwrap();
+            assert_eq!(2.0 * balance(34) - balance(33) - balance(35), 240.0);
+            assert_eq!(entities[0]["BuildingsConstructed"]["35"], 1);
+            let second = entities[1];
+            assert_eq!(second["BuildingsConstructed"]["34"], 0);
+            assert_eq!(second["BuildingsConstructed"]["35"], 1);
+            assert_eq!(second["BuildingsBuiltByType"]["BUILDING_MONUMENT"], 1);
+            economy::create_building(r, &mut w, cities[1], i.monument);
+        }
+        if turn == 36 {
+            // At one gross surplus food before happiness, natural growth
+            // cannot fill the 33 food bar in thirteen activations.
+            let before = w.state().cities().get(cities[1]).unwrap();
+            assert_eq!(before.population, 3);
+            let food = (before.food_stored, before.food_fraction);
+            assert!(food.0 < economy::food_threshold_hundredths(3));
+            assert_eq!(pair["turns"][35]["stats"]["GoodyHutsPopped"], 1);
+            // Test the Survivors population reward from a nearby opening village.
+            // Neither the site, entering unit nor the RNG stream was recorded.
+            assert_eq!(pair["start"]["plots"][2884]["im"], "IMPROVEMENT_GOODY_HUT");
+            let hut = PlotId::new(2884);
+            w.place_village(hut);
+            let u = crate::world::spawn_unit(r, &mut w, actor, i.warrior, hut, None);
+            *w.gameplay_rng() = (0..1000)
+                .map(c6_core::StockRng::from_seed)
+                .find(|rng| {
+                    let mut rng = *rng;
+                    rng.below(5600) / 800 == 5 && rng.below(100) < 40
+                })
+                .unwrap();
+            assert!(crate::movement::villages::enter(r, &mut w, hut, u));
+            let after = w.state().cities().get(cities[1]).unwrap();
+            assert_eq!(after.population, 4);
+            assert_eq!((after.food_stored, after.food_fraction), food);
+        }
+        // Isolate the food contribution of the unimproved floodplain
+        // Sugar. Its final owner is known, its acquisition date is not.
+        if turn == 43 {
+            let sugar = PlotId::new(3054);
+            assert_eq!(pair["start"]["plots"][3054]["r"], "RESOURCE_SUGAR");
+            assert_eq!(pair["end"]["plots"][3054]["oc"], pair["cities"][1]["id"]);
+            crate::climate::coast::claim(r, &mut w, cities[1], sugar);
+            economy::reassign_citizens(r, &mut w, cities[1]);
         }
         if matches!(turn, 2 | 12) {
             let entry = &pair["cities"][cities.len()];

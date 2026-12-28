@@ -43,6 +43,7 @@ def city_entities(core):
         uid, _ = reader.read("ii")
         n = reader.count(10000)
         if uid not in by_uid or key not in (
+            "Food", "Gold", "Production", "Culture", "Science", "Faith", "Tourism",
             "Population", "BuildingsConstructed", "WondersConstructed", "DistrictsConstructed",
         ):
             reader.read(f"{8 * n}s")
