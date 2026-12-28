@@ -739,7 +739,6 @@ fn enter_plot(rules: &CompiledRules, world: &mut WorldMut<'_>, plan: StepPlan) {
         if !world.state().flights().is_empty() {
             crate::combat::air::carrier_moved(rules, world, id, plan.to);
         }
-        crate::visibility::scout_discoveries(rules, world, id);
     }
 }
 

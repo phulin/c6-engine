@@ -4,6 +4,7 @@ use super::*;
 pub(crate) mod geometry;
 use c6_state::UnitInstance;
 mod shared;
+mod tribes;
 use c6_core::{UnitId, UnitKind};
 use geometry::Projection;
 pub(crate) use geometry::terrain_at;
@@ -390,7 +391,13 @@ pub(crate) fn stage(
     let Some(first) = steps.next() else {
         return false;
     };
-    if steps.clone().next().is_none() {
+    // A cold single placement normally takes the full refresh shortcut.
+    // Tribal reports need the actual unit and its ordered visibility edges.
+    let tribal = !incremental
+        && matches!(first.1,
+        Delta::UnitMoved { owner, .. } | Delta::UnitSpawned { owner, .. }
+        if s.players().get(owner).is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian));
+    if !tribal && steps.clone().next().is_none() {
         if let Delta::UnitSpawned { owner, plot, .. }
         | Delta::UnitMoved {
             owner, to: plot, ..
@@ -743,6 +750,19 @@ pub(crate) fn publish(
                     });
                 }
             });
+            if ch.id.is_some()
+                && let Some(src) = ch.after
+                && src.owner.index() == i
+            {
+                tribes::observe(
+                    rules,
+                    world,
+                    ch,
+                    src,
+                    &changes[index + 1..],
+                    &rt.scratch.introductions,
+                );
+            }
             rt.scratch.introductions.collect(
                 world.state(),
                 PlayerId::from_index(i),

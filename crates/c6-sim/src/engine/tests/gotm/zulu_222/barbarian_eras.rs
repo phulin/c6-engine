@@ -460,3 +460,138 @@ fn gotm_222_clan_bribes_after_retirement() {
     }
     assert_eq!(count, 4);
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and clan ledger"]
+fn gotm_222_clan_replacement_sight() {
+    use c6_rules::barbarians::{ClanKind, TribeKind, TribeName};
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ledger = read("C6_GOTM_222_CLANS");
+    let records = ledger[1].as_array().unwrap();
+    let weights = records
+        .iter()
+        .flat_map(|row| row["targets"].as_array().unwrap());
+    assert_eq!(weights.clone().count(), 97);
+    assert_eq!(weights.map(|v| num(&v[1])).sum::<u32>(), 2651);
+    let old = &records[24];
+    let new = &records[25];
+    assert_eq!(
+        old["targets"],
+        serde_json::json!([[5, 207], [0, 120], [3, 96]])
+    );
+    assert_eq!(new["targets"], serde_json::json!([[0, 25], [5, 4]]));
+    assert_eq!((&old["x"], &old["y"]), (&new["x"], &new["y"]));
+    let camp = PlotId::new(num(&old["x"]) + num(&pair["start"]["width"]) * num(&old["y"]));
+    let mut state = opening(&pair, Leader::Shaka);
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let barb = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Barbarian,
+        w.state().board().plot_count(),
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let actor = PlayerId::new(0);
+    let other = PlayerId::new(5);
+    w.set_clan_claim_counter(0);
+    w.place_camp(camp, 1);
+    let first = w
+        .start_tribe(
+            camp,
+            TribeName {
+                kind: TribeKind::Clan(ClanKind::Hills),
+                number: 5,
+            },
+        )
+        .unwrap();
+    w.remove_camp(r, camp);
+    w.place_camp(camp, 2);
+    let second = w
+        .start_tribe(
+            camp,
+            TribeName {
+                kind: TribeKind::Clan(ClanKind::Open),
+                number: 2,
+            },
+        )
+        .unwrap();
+    // Controlled placements, not inferred orders. A new clan's roster
+    // must be able to gain weight independently of the original tribe.
+    let target = PlotId::new(1464);
+    let hidden = crate::world::spawn_unit(r, &mut w, actor, i.scout, target, None);
+    let camo = r
+        .promotions
+        .iter()
+        .find(|p| p.key == "camouflage")
+        .unwrap()
+        .kind;
+    w.edit_unit(hidden, |u| {
+        u.promotions.insert(camo.index());
+    });
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    let guard = crate::world::spawn_unit(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        barb,
+        i.warrior,
+        camp,
+        Some(second),
+    );
+    sim.publish_sight();
+    let s = sim.state();
+    let viewer = s.players().get(barb).unwrap();
+    assert!(viewer.visible.contains(target.index()));
+    assert!(!visibility::sees_unit(
+        r,
+        s,
+        viewer,
+        s.units().get(hidden).unwrap()
+    ));
+    assert_eq!(s.tribes()[second.index()].incite_targets, [(actor, 1)]);
+    assert!(s.tribes()[first.index()].incite_targets.is_empty());
+    // Another unit entering that visible plot is not a ViewUnit from
+    // this camp. Entering an adjacent plot credits only the old record.
+    let trader = crate::world::spawn_unit(
+        r,
+        &mut sim.state.world_mut(&mut sim.deltas),
+        other,
+        i.trader,
+        target,
+        None,
+    );
+    sim.publish_sight();
+    assert_eq!(
+        sim.state().tribes()[second.index()].incite_targets,
+        [(actor, 1)]
+    );
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .move_unit(trader, PlotId::new(1463));
+    sim.publish_sight();
+    assert_eq!(
+        sim.state().tribes()[first.index()].incite_targets,
+        [(other, 1)]
+    );
+    // The camp hill cuts off the Trader as well as the more distant
+    // Scout. Returning to the hill reacquires both in one batch.
+    assert!(sim.state().board().is_hills(camp));
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.move_unit(guard, PlotId::new(1461));
+    w.move_unit(guard, camp);
+    sim.publish_sight();
+    assert_eq!(
+        sim.state().tribes()[second.index()].incite_targets,
+        [(actor, 2), (other, 1)]
+    );
+}

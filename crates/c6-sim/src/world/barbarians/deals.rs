@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn reused_site_directs_operations_and_adjacent_movement_to_original_tribe() {
-        let (r, i) = stock_rules();
+        let r = stock_rules().0;
         let mut s = setup();
         let mut log = c6_state::DeltaLog::new();
         let mut w = s.world_mut(&mut log);
@@ -442,8 +442,7 @@ mod tests {
             .unwrap();
         w.set_turn(182);
         assert!(bribe(w.state()).is_none());
-        let unit = crate::world::spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(104), None);
-        crate::visibility::scout_discoveries(r, &mut w, unit);
+        interaction::arrival(&mut w, actor, PlotId::new(104));
         w.set_turn(201);
         clans::advance(r, &mut w, BARB, first);
         bribe(w.state()).unwrap().apply(r, &mut w);
@@ -533,5 +532,76 @@ mod tests {
         assert_eq!(w.state().units().get(guard).unwrap().plot, edge);
         assert_eq!(w.state().players().get(actor).unwrap().gold, 0);
         assert_eq!(w.state().tribes()[id.index()].protection(actor), 20);
+    }
+
+    #[test]
+    fn bribe_cancels_active_force_and_queues_a_returning_scout_without_erasing_sight() {
+        use super::super::raids;
+        let (r, i) = stock_rules();
+        for assault in [false, true] {
+            let mut s = setup();
+            let mut log = c6_state::DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            let actor = PlayerId::new(1);
+            w.set_turn(181);
+            w.set_clan_claim_counter(0);
+            let id = w
+                .start_tribe(
+                    CAMP,
+                    TribeName {
+                        kind: TribeKind::Clan(ClanKind::Hills),
+                        number: 5,
+                    },
+                )
+                .unwrap();
+            let plot = PlotId::new(153);
+            let city = crate::lifecycle::apply_found_city(
+                r,
+                i,
+                &mut w,
+                actor,
+                UnitId::NONE,
+                plot,
+                String::new(),
+            );
+            let target = c6_state::ScoutReport {
+                city,
+                plot,
+                owner: actor,
+                difficulty: Default::default(),
+            };
+            let scout =
+                crate::world::spawn_unit(r, &mut w, BARB, i.scout, PlotId::new(104), Some(id));
+            w.edit_tribe(id, |t| {
+                t.boldness = t.name.raid_boldness();
+                t.scout = scout;
+                t.report = Some(target);
+                t.add_incite_target(actor);
+                t.muster = Some(c6_state::Muster {
+                    target,
+                    started: 180,
+                    assault,
+                });
+            });
+            w.set_treasury(actor, 50000, 0);
+            prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+                .unwrap()
+                .apply(r, &mut w);
+            let t = &w.state().tribes()[id.index()];
+            assert!(t.muster.is_none());
+            assert_eq!(t.incite_targets, [(actor, 1)]);
+            assert_eq!(raids::delivery(w.state(), BARB, scout), Some(id));
+            raids::deliver(&mut w, id);
+            let t = &w.state().tribes()[id.index()];
+            assert!(t.muster.is_none());
+            assert_eq!(t.delivered, [target]);
+            // XP2 checks the bribe on the notice. The activation lookup
+            // tests boldness and military handles, without repeating it.
+            w.set_turn(182);
+            raids::activate_queue(&mut w, id);
+            let t = &w.state().tribes()[id.index()];
+            assert!(t.protection(actor) > 0);
+            assert_eq!(t.muster.unwrap().target, target);
+        }
     }
 }

@@ -511,3 +511,61 @@ fn clan_deals_online_prices_and_funds() {
         .is_err()
     );
 }
+
+#[test]
+fn stacked_clan_viewers_share_unit_sight_but_only_the_scout_reports_the_farm() {
+    use c6_core::TribeId;
+    let (r, i) = stock_rules();
+    let (mut sim, (scout, city)) = scenario(
+        &[PlayerKind::Major, PlayerKind::Major, PlayerKind::Barbarian],
+        |w| {
+            w.set_active_player(C);
+            found(w, A, 20);
+            let city = found(w, B, 4);
+            w.set_improvement(plot(5), i.farm);
+            spawn(w, A, i.trader, 5);
+            clan(w, 12);
+            clan(w, 17);
+            let builder = spawn(w, C, i.builder, 8);
+            w.edit_unit(builder, |u| u.tribe = Some(TribeId::new(0)));
+            let scout = spawn(w, C, i.scout, 9);
+            let spyglass = r
+                .promotions
+                .iter()
+                .find(|p| p.key == "spyglass")
+                .unwrap()
+                .kind;
+            let tribe = TribeId::new(1);
+            w.edit_unit(scout, |u| {
+                u.tribe = Some(tribe);
+                u.promotions.insert(spyglass.index());
+            });
+            w.edit_tribe(tribe, |t| {
+                t.scout = scout;
+                t.bribes.push((B, 20));
+            });
+            (scout, city)
+        },
+    );
+    assert!(
+        sim.state()
+            .tribes()
+            .iter()
+            .all(|t| t.incite_targets.is_empty())
+    );
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: scout,
+            to: plot(8),
+        }),
+    )
+    .unwrap();
+    let tribes = sim.state().tribes();
+    assert_eq!(tribes[0].incite_targets, [(A, 1)]);
+    assert_eq!(tribes[1].incite_targets, [(A, 1), (B, 1)]);
+    assert_eq!(tribes[1].report.unwrap().city, city);
+    assert_eq!(tribes[1].protection(B), 20);
+    assert!(tribes[0].report.is_none());
+    assert_eq!(sim.state().raid_allowed_turn(B), sim.state().turn() + 9);
+}

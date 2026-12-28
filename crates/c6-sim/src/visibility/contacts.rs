@@ -63,6 +63,10 @@ impl Batch {
         });
     }
 
+    pub(super) fn revealed(&self) -> impl Iterator<Item = PlotId> + '_ {
+        self.views.iter().map(|v| v.plot)
+    }
+
     pub(super) fn collect(&mut self, s: &GameState, viewer: PlayerId, future: &[units::Change]) {
         let mut known = s.diplomacy().met_mask(viewer);
         known.insert(viewer.index());
@@ -157,6 +161,7 @@ impl Batch {
             && let Some(p) = w.state().players().get(owner).filter(|p| p.alive)
         {
             let human = p.human_difficulty.is_some();
+            crate::world::barbarians::interaction::arrival(w, owner, plot);
             for i in 0..w.state().players().slot_count() {
                 let viewer = PlayerId::from_index(i);
                 if viewer != owner

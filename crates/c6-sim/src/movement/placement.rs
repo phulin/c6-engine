@@ -126,9 +126,6 @@ pub(crate) fn place_valid_prefix(r: &CompiledRules, w: &mut WorldMut<'_>, id: Un
         .count();
     let group = s.escort_group(id);
     relocate_prefix(r, w, id, to, Some(accepted));
-    for member in group.members().take(accepted) {
-        crate::visibility::scout_discoveries(r, w, member);
-    }
     if accepted > 0 {
         crate::world::activate_site(r, w, to, Some(group.first()));
     }
