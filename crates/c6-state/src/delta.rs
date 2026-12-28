@@ -5,6 +5,19 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
+/// Owner reports from Culture and the batch policy command. A restored
+/// slot has no new enactment, even if the card moves within its class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GovernmentEvent {
+    PolicyCleared(c6_core::PolicyKind),
+    PolicyEnacted(c6_core::PolicyKind),
+    PolicyObsoleted(c6_core::PolicyKind),
+    PoliciesChanged,
+    AnarchyStarted,
+    AnarchyEnded,
+    GovernmentChanged(c6_core::GovernmentKind),
+}
+
 /// Reports from unit operations. The last charge is reported even
 /// when the worker is removed before the command returns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -245,6 +258,10 @@ pub enum Delta {
         player: PlayerId,
         reward: c6_rules::boosts::Reward,
     },
+    Government {
+        player: PlayerId,
+        event: GovernmentEvent,
+    },
     ResearchCompleted(ResearchCompletion),
     GovernorChanged {
         player: PlayerId,
@@ -476,7 +493,8 @@ impl DeltaLog {
     #[inline]
     pub fn push(&mut self, delta: Delta) {
         match delta {
-            Delta::ResearchCompleted(_)
+            Delta::Government { .. }
+            | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
             | Delta::GovernorChanged { .. }
             | Delta::PatronageWar { .. } => {
@@ -606,7 +624,8 @@ impl DeltaLog {
         self.entries[start..].iter().copied().filter(|d| {
             matches!(
                 d,
-                Delta::ResearchCompleted(_)
+                Delta::Government { .. }
+                    | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }
                     | Delta::GovernorChanged { .. }
                     | Delta::PatronageWar { .. }

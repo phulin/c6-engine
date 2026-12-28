@@ -2,6 +2,7 @@
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use c6_core::{GovernmentKind, PlayerId, PolicyKind};
 use c6_rules::{CompiledRules, PolicySlotKind as Slot};
+use c6_state::delta::GovernmentEvent;
 use c6_state::{Anarchy, GameState, GovernmentReview, Player, PolicyPlacement, WorldMut};
 mod positions;
 pub(crate) use positions::{Loadout, prepare};
@@ -79,24 +80,36 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
     let Some(p) = w.state().players().get(actor) else {
         return false;
     };
+    let slots = p.active_policies.len();
     let mut dropped = false;
-    for i in (0..p.active_policies.len()).rev() {
+    // ObsoletePolicies walks physical slots forward. Compaction removes
+    // entries from our occupied list, but does not move the next slot.
+    let mut i = 0;
+    for _ in 0..slots {
         let s = w.state();
         let p = s.players().get(actor).unwrap();
         let def = r.policy(p.active_policies[i]);
-        let age_expired = matches!(def.restriction, c6_rules::PolicyRestriction::DarkAge(_, max)
-            if p.ages.age != c6_rules::Age::Dark || s.world_era() > max);
-        if age_expired
-            || def.obsolete_civic.is_some_and(|c| p.has_civic(c))
+        let obsolete = def.obsolete_civic.is_some_and(|c| p.has_civic(c))
             || def.alternate_obsolete_civic.is_some_and(|c| p.has_civic(c))
             || def
                 .requires_available_person
-                .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class))
-        {
-            retract_policy_production(r, w, actor, def.kind);
-            w.player_mut(actor).unwrap().remove_policy(i);
-            dropped = true;
+                .is_some_and(|class| !super::great_people::can_earn_class(r, s, actor, class));
+        // XP2 tests age loss and the era ceiling independently even
+        // after clearing the slot. Only the first signal detaches effects.
+        let mut reports = u8::from(obsolete);
+        if let c6_rules::PolicyRestriction::DarkAge(_, max) = def.restriction {
+            reports += u8::from(p.ages.age != c6_rules::Age::Dark) + u8::from(s.world_era() > max);
         }
+        if reports == 0 {
+            i += 1;
+            continue;
+        }
+        retract_policy_production(r, w, actor, def.kind);
+        w.player_mut(actor).unwrap().remove_policy(i);
+        for _ in 0..reports {
+            w.report_government(actor, GovernmentEvent::PolicyObsoleted(def.kind));
+        }
+        dropped = true;
     }
     if dropped {
         crate::movement::borders::policies(r, w, actor);
@@ -214,15 +227,17 @@ pub fn anarchy_turns(p: &Player, gov: GovernmentKind) -> u32 {
 }
 
 fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, PolicyKind)> {
-    let mut previous: Vec<_> = placements(r, s, p)
+    placements(r, s, p)
         .into_iter()
         .map(|entry| (entry.position.slot, entry.policy))
-        .collect();
-    previous.sort_by_key(|&(_, card)| {
-        std::cmp::Reverse(r.policy(card).prereq_civic.map(|k| r.civic(k).cost))
-    });
-    previous
+        .collect()
 }
+
+fn clear_card(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
+    retract_policy_production(r, w, actor, card);
+    w.report_government(actor, GovernmentEvent::PolicyCleared(card));
+}
+
 pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, gov: GovernmentKind) {
     let s = w.state();
     let turn = s.turn();
@@ -233,8 +248,10 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     if former.is_some() {
         projects::retract(r, w, actor, &r.government(former).modifiers);
     }
+    // ClearPolicies uses the original order. Only the later restoration
+    // follows the cost-sorted list.
     for &(_, card) in &previous {
-        retract_policy_production(r, w, actor, card);
+        clear_card(r, w, actor, card);
     }
     let mut player = w.player_mut(actor).unwrap();
     if former.is_some() {
@@ -252,6 +269,11 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
             }),
         );
         gossip::notify(w, Gossip::Anarchy(gov), actor, None);
+        w.report_government(actor, GovernmentEvent::AnarchyStarted);
+        w.report_government(
+            actor,
+            GovernmentEvent::GovernmentChanged(GovernmentKind::NONE),
+        );
         crate::movement::borders::policies(r, w, actor);
     } else {
         enact(r, w, actor, gov, previous);
@@ -268,7 +290,9 @@ pub(crate) fn restore(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     else {
         return false;
     };
-    enact(r, w, actor, pending.government, pending.previous.clone());
+    let (gov, previous) = (pending.government, pending.previous.clone());
+    w.report_government(actor, GovernmentEvent::AnarchyEnded);
+    enact(r, w, actor, gov, previous);
     true
 }
 
@@ -298,6 +322,7 @@ fn enact(
     let tier = r.government(gov).tier;
     super::ages::record_with_rules(r, w, actor, super::ages::Moment::GovernmentTier(tier));
     super::boosts::government(r, w, actor, tier);
+    w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
 }
 
 pub(crate) struct Layout {
@@ -322,7 +347,7 @@ impl Layout {
     pub(crate) fn rebuild(self, r: &CompiledRules, w: &mut WorldMut<'_>) {
         let Self {
             actor,
-            previous,
+            mut previous,
             wonder_slots,
         } = self;
         // BuildSlots restores cards in their former slot class, leaving at
@@ -345,6 +370,23 @@ impl Layout {
             }
         }
         let lost_slot = lost.contains(&true);
+        let gov = p.government;
+        // Adoption cleared the old cards before changing government. A
+        // changed slot count instead needs the pre-change assignments,
+        // since they may no longer fit in the new layout.
+        if !p.active_policies.is_empty() {
+            for &(_, card) in previous.iter().filter(|(kind, _)| lost[*kind as usize]) {
+                clear_card(r, w, actor, card);
+            }
+            for &(_, card) in previous.iter().filter(|(kind, _)| !lost[*kind as usize]) {
+                clear_card(r, w, actor, card);
+            }
+        }
+        previous.sort_by_key(|&(_, card)| {
+            std::cmp::Reverse(r.policy(card).prereq_civic.map(|k| r.civic(k).cost))
+        });
+        let s = w.state();
+        let p = s.players().get(actor).unwrap();
         for position in positions.iter().copied() {
             if positions.len() - cards.len() < 2 {
                 break;
@@ -365,21 +407,15 @@ impl Layout {
             }
         }
         {
-            for old in placements(r, s, p) {
-                if !lost_slot || !cards.contains(&old) {
-                    retract_policy_production(r, w, actor, old.policy);
-                }
-            }
             let mut p = w.player_mut(actor).unwrap();
             p.set_additional_policy_slots(grants);
-            if !lost_slot {
-                // SetModifiedPolicySlot retracts cards before restoring them.
-                p.set_policy_slots(&[]);
-            }
+            p.set_policy_slots(&[]);
             p.set_policy_slots(&cards);
             p.set_last_policy_change(None);
             if !lost_slot {
                 p.set_policy_unlocked_this_turn(true);
+            } else if gov.is_some() {
+                w.report_government(actor, GovernmentEvent::GovernmentChanged(gov));
             }
         }
         crate::movement::borders::policies(r, w, actor);

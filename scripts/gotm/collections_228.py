@@ -93,6 +93,27 @@ def attach_culture(save, core, pair):
                 "unexpected growth notice date")
         c["growth"] = dict(food=v[1], building_housing=v[4], notices=notices)
 
+    # The v8 moment tail has a one-byte flag before the era hash,
+    # a map of data keys and integer values, then three empty vectors.
+    first = pair["classical"] = []
+    for offset, name, data in (
+        (31407310, "GAME_ERA_STARTED_WITH_GOLDEN_AGE", {"PLAYER_ERA": 1}),
+        (31407798, "CIVIC_CULTURVATED_IN_ERA_FIRST",
+         {"PLAYER_ERA": code("ERA_CLASSICAL"), "CIVIC": 8}),
+        (31407867, "GOVERNMENT_ENACTED_TIER_1_FIRST", {"GOVERNMENT": 1}),
+        (31408738, "PLAYER_GAVE_ENVOY_BECAME_SUZERAIN_FIRST_IN_WORLD",
+         {"CITY_STATE_PLAYER": 19}),
+    ):
+        r = save.Reader(core, offset)
+        version, key, turn, _, _, player, _, _, era = r.read("iIiiiiiBI")
+        require((version, key, player, era) == (8, code("MOMENT_" + name), 0,
+                code("ERA_CLASSICAL")), "unexpected Classical moment")
+        entries = dict(r.read("II") for _ in range(r.count()))
+        require(entries == {code("MOMENT_DATA_" + k): v for k, v in data.items()},
+                "unexpected Classical moment data")
+        _, _, _, points = r.read("4i")
+        first.append([turn, points])
+
     # A camp moment contains the coordinates of the clearing unit.
     version, kind, turn, x, y, player = save.Reader(core, 31395341).read("iIiiii")
     require((version, kind, player) == (8, code("MOMENT_BARBARIAN_CAMP_DESTROYED"), 0),

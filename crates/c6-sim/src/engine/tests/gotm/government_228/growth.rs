@@ -391,7 +391,7 @@ pub(super) fn second_city(
     d: &Value,
     w: &mut WorldMut<'_>,
     capital: CityId,
-    trade_envoy: impl Fn(&mut WorldMut<'_>),
+    trade_envoy: impl Fn(&mut WorldMut<'_>) -> PlayerId,
 ) {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
@@ -430,7 +430,7 @@ pub(super) fn second_city(
 
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, w, &mut rt);
-    for turn in 28..=48 {
+    for turn in 28..=49 {
         w.set_turn(turn);
         let t = turn.to_string();
         let n = if turn <= 41 { 2 } else { 3 };
@@ -490,6 +490,10 @@ pub(super) fn second_city(
             for plot in [2989, 2821] {
                 assert!(third.worked_plots.contains(&PlotId::new(plot)));
             }
+        }
+        if turn == 49 {
+            let minor = trade_envoy(w);
+            plaza(d, w, capital, minor);
             break;
         }
         if turn <= 29 {
@@ -581,8 +585,11 @@ pub(super) fn second_city(
             });
             economy::allocate_luxuries(r, w, actor);
         }
+        if turn == 48 {
+            classical(d, w);
+        }
         if turn == 42 {
-            trade_envoy(w);
+            district(d, w, capital, 0, ids.commercial_hub);
         }
         if turn == 41 {
             assert_eq!(turn, d["cities"][2]["founded"]);
@@ -596,6 +603,158 @@ pub(super) fn second_city(
             w.move_unit(unit, site);
             crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap();
             crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
+        }
+    }
+}
+
+// Summary district counts include placed sites. The separate empire
+// completion graph dates the first two finishes. Supply the final sites
+// and their ownership without inferring construction orders.
+fn district(
+    d: &Value,
+    w: &mut WorldMut<'_>,
+    capital: CityId,
+    index: usize,
+    kind: c6_core::DistrictKind,
+) {
+    let (r, _) = stock_rules();
+    let row = &d["cities"][0]["districts"][index];
+    assert_eq!(
+        row["type"],
+        if index == 0 {
+            "DISTRICT_COMMERCIAL_HUB"
+        } else {
+            "DISTRICT_GOVERNMENT"
+        }
+    );
+    assert_eq!(
+        d["graphs"]["TOTALDISTRICTSBUILT"][index][0],
+        w.state().turn()
+    );
+    let plot = PlotId::new(num(&row["plot"]));
+    w.claim_plot_for_city(capital, plot);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, w, &rt, capital, ProductionItem::District { kind, plot });
+}
+
+fn classical(d: &Value, w: &mut WorldMut<'_>) {
+    use crate::progression::{ages, grant_civic};
+    use c6_rules::Era;
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let rival = PlayerId::new(1);
+    let turn = w.state().turn();
+    let moments = &d["classical"];
+    for n in 0..3 {
+        assert_eq!(moments[n][0], turn);
+    }
+    assert_eq!(
+        d["totals"]["GovernmentInUseByType"]["GOVERNMENT_CHIEFDOM"],
+        turn
+    );
+    // Both recorded moments are personal firsts. Supply a prior rival
+    // achievement and the cumulative score before the transition.
+    let score = num(&d["turns"][turn as usize - 1]["era"]);
+    w.edit_age(actor, |a| a.era_score = score);
+    w.remember_moment(rival, c6_state::MomentKey::GovernmentTier(1));
+    w.player_mut(rival)
+        .unwrap()
+        .insert_civic(i.c_political_philosophy);
+    assert!(ages::advance(w, Era::Classical).contains(&(actor, Age::Golden)));
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(p.ages.era_start_score, score);
+    assert_eq!(ages::thresholds(p), (48, 62));
+    grant_civic(r, w, actor, i.c_political_philosophy);
+    assert_eq!(
+        w.state().players().get(actor).unwrap().ages.era_score,
+        score + num(&moments[1][1])
+    );
+    government::can_adopt_government(r, w.state(), actor, i.autocracy).unwrap();
+    government::adopt(r, w, actor, i.autocracy);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(government::policy_slots(r, w.state(), p), [1, 1, 0, 2]);
+    assert_eq!(p.active_policies, [i.urban_planning]);
+    assert_eq!(
+        p.ages.era_score,
+        score + num(&moments[1][1]) + num(&moments[2][1])
+    );
+    assert_eq!(p.ages.era_score, d["turns"][turn as usize]["era"]);
+    let dedication = Dedication::PenBrushAndVoice;
+    assert!(ages::available(p, Era::Classical).any(|v| v == dedication));
+    w.edit_age(actor, |a| {
+        a.dedications.insert(dedication as usize);
+        a.dedication_choices -= 1;
+    });
+}
+
+fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let moment = &d["classical"][3];
+    w.set_turn(num(&moment[0]));
+    // Hold the jobs fixed after T49. The first trade envoy supplies the
+    // capital Gold step. The second city's worker change is unresolved.
+    let before = economy::city_yields(r, w.state(), capital);
+    let e = report(d, &d["cities"][0]);
+    assert_eq!(before.gold / 100, e["Gold"]["50"]);
+    assert_eq!(d["graphs"]["GOVERNORTITLES"][2][0], w.state().turn());
+    let titles = w.state().players().get(actor).unwrap().governor_titles;
+    district(d, w, capital, 1, i.government_plaza);
+    assert_eq!(
+        w.state().players().get(actor).unwrap().governor_titles,
+        titles + 1
+    );
+    assert_eq!(
+        economy::city_yields(r, w.state(), capital).culture - before.culture,
+        100
+    );
+    let score = w.state().players().get(actor).unwrap().ages.era_score;
+    for _ in 0..2 {
+        diplomacy::give_free_envoy(r, w, actor, minor);
+    }
+    assert_eq!(w.state().suzerain(minor), Some(actor));
+    let total = w.state().players().get(actor).unwrap().ages.era_score;
+    assert_eq!(total, score + num(&moment[1]));
+    assert_eq!(total, d["turns"][50]["era"]);
+    // Isolate the next building increments. The dates and Governor
+    // Title constrain their identities without identifying the queues.
+    let mut control = w.state().clone();
+    let mut log = DeltaLog::new();
+    let mut w = control.world_mut(&mut log);
+    let hall = r
+        .buildings
+        .iter()
+        .find(|b| b.key == "gov_wide")
+        .unwrap()
+        .kind;
+    let counts = &e["BuildingsConstructed"];
+    for (index, (turn, building)) in [(54u32, i.monument), (59, i.market), (62, hall)]
+        .into_iter()
+        .enumerate()
+    {
+        w.set_turn(turn);
+        assert_eq!(counts[turn.to_string()], index + 1);
+        assert_eq!(counts[(turn + 1).to_string()], index + 2);
+        let before = economy::city_yields(r, w.state(), capital);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, &mut w, &rt, capital, ProductionItem::Building(building));
+        let after = economy::city_yields(r, w.state(), capital);
+        if building == hall {
+            let p = w.state().players().get(actor).unwrap();
+            assert_eq!(d["graphs"]["GOVERNORTITLES"][3][0], turn);
+            assert_eq!(p.governor_titles, titles + 2);
+            assert!(p.government_legacies.contains(i.autocracy.index()));
+            assert_eq!(after, before + c6_core::Yields::whole(1, 1, 1, 1, 1, 1));
+        } else {
+            let (k, gain) = if building == i.market {
+                ("Gold", after.gold - before.gold)
+            } else {
+                ("Culture", after.culture - before.culture)
+            };
+            assert_eq!(
+                gain / 100,
+                (num(&e[k][(turn + 1).to_string()]) - num(&e[k][turn.to_string()])) as i32
+            );
         }
     }
 }
@@ -644,4 +803,80 @@ fn pasture_reports_annexation_before_spending_the_builders_last_charge() {
         .position(|d| matches!(d,Delta::UnitRemoved{id,..} if *id==unit))
         .unwrap();
     assert!(acquired < built && built < spent && spent < retired);
+}
+
+#[test]
+fn policy_expiry_reports_each_condition_in_physical_order() {
+    use c6_state::delta::GovernmentEvent::PolicyObsoleted;
+    let (r, i) = stock_rules();
+    let (mut s, actor, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let dark = r
+        .policies
+        .iter()
+        .find(|d| d.key == "monasticism")
+        .unwrap()
+        .kind;
+    w.set_world_era(c6_rules::Era::Information);
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_government(i.autocracy);
+    p.insert_civic(r.policy(i.god_king).obsolete_civic.unwrap());
+    *p.active_policies_mut() = vec![i.god_king, dark];
+    assert!(government::expire_policies(r, &mut w, actor));
+    assert!(!government::expire_policies(r, &mut w, actor));
+    let reports: Vec<_> = w
+        .take_progress()
+        .filter_map(|v| match v {
+            c6_state::Delta::Government { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reports,
+        [
+            PolicyObsoleted(i.god_king),
+            PolicyObsoleted(dark),
+            PolicyObsoleted(dark)
+        ]
+    );
+}
+
+#[test]
+fn potala_loss_retracts_retained_builder_policy_once() {
+    use c6_state::delta::GovernmentEvent::*;
+    let (r, i) = stock_rules();
+    let (mut s, actor, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = PlotId::new(41);
+    let wonder = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "potala_palace")
+        .unwrap()
+        .kind;
+    w.complete_wonder(wonder, city, site);
+    let card = r.policies.iter().find(|d| d.key == "ilkum").unwrap();
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_government(i.autocracy);
+    p.insert_civic(card.prereq_civic.unwrap());
+    p.active_policies_mut().push(card.kind);
+    let layout = government::Layout::before(r, w.state(), actor);
+    w.set_wonder_pillaged(site, true);
+    layout.rebuild(r, &mut w);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(p.active_policies, [card.kind]);
+    assert_eq!(p.unit_production_rounding_q8(i.builder), -1);
+    let reports: Vec<_> = w
+        .take_progress()
+        .filter_map(|v| match v {
+            c6_state::Delta::Government { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reports,
+        [PolicyCleared(card.kind), GovernmentChanged(i.autocracy)]
+    );
 }

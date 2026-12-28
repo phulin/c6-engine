@@ -7,6 +7,21 @@ use c6_state::{
     intelligence::{Contact, Gossip, Source},
 };
 
+use c6_state::delta::GovernmentEvent::{self, *};
+
+fn government_events(events: &[c6_sim::GameEvent]) -> Vec<GovernmentEvent> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            c6_sim::GameEvent::Government { player, event } => {
+                assert_eq!(*player, A);
+                Some(*event)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 fn govern(government: GovernmentKind) -> Command {
     Command::Progression(ProgressionOrder::SetGovernment { government })
 }
@@ -94,7 +109,15 @@ fn paid_unlock_allows_one_government_change_and_reuses_compatible_cards() {
         sim.validate(A, &Command::Progression(ProgressionOrder::UnlockPolicies))
             .is_err()
     );
-    sim.execute(A, govern(i.autocracy)).unwrap();
+    let report = sim.execute(A, govern(i.autocracy)).unwrap();
+    assert_eq!(
+        government_events(&report.events),
+        [
+            PolicyCleared(i.discipline),
+            PolicyCleared(i.god_king),
+            GovernmentChanged(i.autocracy)
+        ]
+    );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.gold, 100000 - price);
     assert_eq!(p.active_policies, [i.discipline, i.god_king]);
@@ -144,7 +167,11 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
                 .anarchy_turns(i.chiefdom),
             3
         );
-        sim.execute(A, govern(i.chiefdom)).unwrap();
+        let report = sim.execute(A, govern(i.chiefdom)).unwrap();
+        assert!(
+            government_events(&report.events)
+                .ends_with(&[AnarchyStarted, GovernmentChanged(GovernmentKind::NONE)])
+        );
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.anarchy.as_ref().unwrap().ends, start + 3);
         assert_eq!(p.government, GovernmentKind::NONE);
@@ -167,7 +194,9 @@ fn anarchy_ends_at_culture_after_three_turns_at_both_extreme_speeds() {
             .with_runtime_verification(true);
         for turn in 1..=3 {
             for id in [A, B] {
-                sim.execute(id, Command::EndTurn).unwrap();
+                let report = sim.execute(id, Command::EndTurn).unwrap();
+                // Restoration during A's activation is private to A.
+                assert!(government_events(&report.events).is_empty());
                 loaded.execute(id, Command::EndTurn).unwrap();
                 assert_eq!(sim.state(), loaded.state());
             }
@@ -489,7 +518,12 @@ fn builder_production_retracts_only_changed_slots_and_accumulates_across_reuse()
         (vec![i.discipline, card.kind], -1),
         (vec![i.discipline, i.god_king], -2),
     ] {
-        sim.execute(A, policies(&cards)).unwrap();
+        let report = sim.execute(A, policies(&cards)).unwrap();
+        let events = government_events(&report.events);
+        assert_eq!(events.last(), Some(&PoliciesChanged));
+        if cards == [card.kind] {
+            assert_eq!(events, [PolicyCleared(i.discipline), PoliciesChanged]);
+        }
         let p = sim.state().players().get(A).unwrap();
         assert_eq!(p.unit_production_rounding_q8(i.builder), ticks);
         assert_eq!(p.unit_production_rounding_q8(i.settler), 0);

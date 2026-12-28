@@ -203,6 +203,7 @@ fn gotm_228_opening_gold() {
         w.player_mut(minor).unwrap().set_city_state(Some(kind));
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, 1);
+        minor
     };
     for turn in 3..=27 {
         w.set_turn(turn as u32);
@@ -340,7 +341,25 @@ fn gotm_228_opening_gold() {
         );
     }
     envoy(&mut w, c6_rules::CityState::Akkad);
-    growth::second_city(&d, &mut w, city, |w| envoy(w, c6_rules::CityState::Muscat));
+    growth::second_city(&d, &mut w, city, |w| {
+        envoy(w, c6_rules::CityState::Mogadishu)
+    });
+    use c6_state::delta::GovernmentEvent::{GovernmentChanged, PolicyCleared};
+    let changes: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|e| match e {
+            c6_state::Delta::Government { player, event } if *player == actor => Some(*event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            PolicyCleared(ids.urban_planning),
+            GovernmentChanged(ids.autocracy)
+        ]
+    );
     use c6_state::delta::BuilderChange::{Charges, Improved};
     let mut changes = log.entries().iter().filter_map(|delta| match delta {
         c6_state::Delta::Builder(row) => Some(row.change),

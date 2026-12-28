@@ -13,6 +13,7 @@ pub(in crate::engine) fn report_progress(
     use c6_state::delta::ResearchCompletion;
     for delta in world.take_progress() {
         events.push(match delta {
+            Delta::Government { player, event } => GameEvent::Government { player, event },
             Delta::GovernorChanged { player, event } => {
                 GameEvent::GovernorChanged { player, event }
             }

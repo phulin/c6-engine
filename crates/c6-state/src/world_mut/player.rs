@@ -27,6 +27,10 @@ fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
 }
 
 impl WorldMut<'_> {
+    pub fn report_government(&mut self, player: PlayerId, event: crate::delta::GovernmentEvent) {
+        self.deltas.push(Delta::Government { player, event });
+    }
+
     /// Consume the newly completed research in grant order, including
     /// repeated Future items and boosts triggered in the other tree.
     pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {

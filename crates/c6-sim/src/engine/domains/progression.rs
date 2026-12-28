@@ -285,6 +285,7 @@ impl Simulator {
                     .set_government_review(c6_state::GovernmentReview::Considered);
             }
             Plan::SetPolicies(policies, price) => {
+                use c6_state::delta::GovernmentEvent::*;
                 let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let old = government::placements(
@@ -299,6 +300,7 @@ impl Simulator {
                         actor,
                         removed.policy,
                     );
+                    world.report_government(actor, PolicyCleared(removed.policy));
                 }
                 for assignment in &policies {
                     let kind = assignment.policy;
@@ -315,7 +317,9 @@ impl Simulator {
                     ) {
                         gossip::notify(&mut world, Gossip::Policy(kind), actor, None);
                     }
+                    world.report_government(actor, PolicyEnacted(kind));
                 }
+                world.report_government(actor, PoliciesChanged);
                 let mut p = world.player_mut(actor).unwrap();
                 if price > 0 {
                     *p.gold_mut() -= price;
