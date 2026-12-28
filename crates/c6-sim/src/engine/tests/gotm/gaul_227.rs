@@ -7,6 +7,7 @@ use c6_state::WorldMut;
 mod districts;
 mod grants;
 mod history;
+mod launches;
 mod volcanoes;
 
 const A: PlayerId = PlayerId::new(0);

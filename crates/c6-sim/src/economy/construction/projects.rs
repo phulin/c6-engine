@@ -82,6 +82,9 @@ pub(super) fn finish(
     owner: PlayerId,
     kind: ProjectKind,
 ) {
+    // PostCreateProject increments the owner's count before dispatching
+    // completion effects, including on repeated advances and free grants.
+    world.player_mut(owner).unwrap().record_project(kind);
     let pdef = rules.project(kind);
     if rules
         .leader(world.state().players().get(owner).and_then(|p| p.leader))

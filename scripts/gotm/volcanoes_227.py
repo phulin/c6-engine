@@ -15,6 +15,7 @@ def placement(core, save, pair, moments, reader):
     # District v15 uses the owner's serial in the high half and the
     # recycled slot in the low half. Match by plot, packed city and type.
     sites = {}
+    pair["district_prices"] = {}
     for city in pair["cities"]:
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for row in [center] + city["districts"] + city["wonders"]:
@@ -24,6 +25,10 @@ def placement(core, save, pair, moments, reader):
             save.require(core.count(key) == 1, f"district at {plot}")
             version, uid = struct.unpack_from("<II", core, core.index(key)-8)
             save.require(version == 15 and uid >> 16 not in sites, "district serial")
+            if kind == "DISTRICT_HARBOR":
+                cost, complete = struct.unpack_from("<ii", core, core.index(key) + 32)
+                save.require(cost > 0 and complete == 1, "Harbor construction account")
+                pair["district_prices"][plot] = cost
             sites[uid >> 16] = [plot, uid & 65535]
     save.require(len({s[1] for s in sites.values()}) == len(sites), "district slots")
     pair["district_slots"] = [sites.get(n) for n in range(1, 21)]
@@ -42,6 +47,22 @@ def placement(core, save, pair, moments, reader):
         if cached[0] == 6 and cached[1::2] == keys:
             lost, = struct.unpack_from(f"<{count}I", core, start + 4)
             save.require(lost == 3341, "lost wonder")
+            # The two live Science VP attributes follow the Favor fields
+            # and precede the save's 144 keyed unit counters.
+            units = match.start() - 4 - 144 * 8
+            favor, _, distance, speed, size, first = struct.unpack_from("<6I", core, units - 16)
+            save.require((size, first) == (144, save.type_id("UNIT_SETTLER")), "unit counters")
+            save.require(favor == pair["turns"][-1]["stats"]["Favor"], "last Favor")
+            pair["expedition_q8"] = [distance, speed]
+            counts = dict(struct.iter_unpack("<II", core[match.start()+4:start]))
+            save.require(len(counts) == 38, "duplicate project counter")
+            pair["project_counts"] = {
+                key: counts[save.type_id("PROJECT_" + key)] for key in (
+                    "ENHANCE_DISTRICT_CAMPUS", "LAUNCH_EARTH_SATELLITE",
+                    "LAUNCH_MOON_LANDING", "LAUNCH_MARS_BASE",
+                    "LAUNCH_EXOPLANET_EXPEDITION", "ORBITAL_LASER", "TERRESTRIAL_LASER",
+                )
+            }
             break
     else:
         raise ValueError("missing Stats block")
@@ -96,6 +117,10 @@ def main(reader, finish, data):
             paths.append(struct.unpack_from("<6i", core, i+117))
     save.require(paths == [(3338, 3339, 3340, 3425, 3426, 3427)], "route 19 path")
     moments = timeline(core, save, data)
+    pair["wonder_firsts"] = [
+        [m["seat"], m["extra"][0][1]] for m in moments
+        if m["kind"] == "MOMENT_FIND_NATURAL_WONDER_FIRST_IN_WORLD" and m["turn"] < 192
+    ]
     placement(core, save, pair, moments, reader)
     pair["gaul_moments"] = [row for row in moments if row["seat"] == 0]
     # Check the founded religion containing Divine Inspiration against

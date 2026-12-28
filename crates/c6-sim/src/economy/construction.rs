@@ -190,6 +190,9 @@ pub(super) fn check_item(
                 }
             }
             // Move Capital has a simultaneous limit but no lifetime limit.
+            if def.once_per_player && player.project_completions(kind) > 0 {
+                return Err("project already completed");
+            }
             if (def.once_per_player || moves_capital)
                 && player.cities.iter().any(|&id| {
                     id != city_id

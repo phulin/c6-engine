@@ -40,6 +40,10 @@ fn conversion_uses_q8_rate_and_whole_price_cap_then_expires_at_next_build() {
             20 * rate
         );
         assert_eq!(credit(&mut sim, city, 3000), Some(Project(k)));
+        assert_eq!(
+            sim.state().players().get(A).unwrap().project_completions(k),
+            1
+        );
         let c = sim.state().cities().get(city).unwrap();
         assert_eq!(c.project_yields_q8[kind as usize], 45 * rate);
         assert_eq!(c.production_overflow, 2500);

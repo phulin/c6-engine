@@ -3,6 +3,7 @@
 //! the first size ten moment. The reports constrain but do not establish
 //! the production orders, envoy counts or dedication.
 use super::*;
+mod credits;
 
 pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
     let (r, i) = stock_rules();
@@ -53,6 +54,9 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
         w.set_turn(t as u32);
         for &city in cities {
             w.edit_city(city, |c| c.luxury_amenities = 10);
+        }
+        if t >= 109 {
+            credits::run(w, pair, t, cities, &history, project);
         }
         match t {
             97 => {
@@ -122,15 +126,22 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 // Supply the last 12 Food deficit and use the reported intake.
                 assert_eq!(history[0]["Food"]["109"], 27);
                 w.edit_city(capital, |c| {
-                    c.queue.clear();
                     c.food_stored = economy::food_threshold_hundredths(9) - 1200;
                     c.food_fraction = 0;
                 });
+                // The project changes live income, so growth samples the
+                // tiles again. Swap four Plains jobs for Grassland hills.
+                assign(
+                    w,
+                    capital,
+                    &[3342, 3426, 3511, 3512, 3260, 3261, 3429, 3176, 3597],
+                );
                 let mut opening = economy::opening_yields(
                     &mut crate::modifiers::YieldBatch::new(r, w.state()),
                     capital,
                 );
-                opening.food_q8 = 27 * 256;
+                credits::production(&mut opening, history[0], t, 38);
+                assert_eq!(opening.food_q8, 27 * 256);
                 let rt = SimRuntime::rebuild(w.state());
                 let step = economy::settle_opening(r, w, &rt, capital, opening).unwrap();
                 assert_eq!(step.food_change_q8, 9 * 345);
@@ -198,7 +209,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                     mine(w, second, site);
                 }
                 w.transfer_territory(second, PlotId::new(3256));
-                complete(w, 1, i.harbor, 3172);
+
                 staff(
                     w,
                     second,
@@ -230,7 +241,7 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                     pair["graphs"]["TOTALDISTRICTSBUILT"][9],
                     serde_json::json!([120, 1.0])
                 );
-                w.add_city_building(second, i.lighthouse);
+
                 complete(w, 3, i.harbor, 3013);
                 mine(w, fourth, 2845);
                 // Replace one Mine with a non-Mine. Jade also supplies Culture.
@@ -282,8 +293,6 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 w.edit_city(city, |c| c.luxury_amenities = 10);
             }
         }
-        // Additional Science in the first two cities remains unresolved
-        // on reports 110–118. Retain the other cities and yields throughout.
         let sample = t + 1;
         let mut total = economy::IncomeQ8::default();
         for (n, &city) in cities.iter().enumerate() {
@@ -298,9 +307,6 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
                 ("Culture", y.culture / 256),
                 ("Faith", y.faith / 256),
             ] {
-                if k == "Science" && (110..119).contains(&sample) && n < 2 {
-                    continue;
-                }
                 let expected = &history[n][k][sample.to_string()];
                 assert_eq!(*expected, v, "T{sample} city {n} {k}");
             }
@@ -310,9 +316,6 @@ pub(super) fn compare(pair: &Value, w: &mut WorldMut<'_>, cities: &[CityId]) {
             ("CULTURE", total.culture),
             ("FAITHPERTURN", total.faith),
         ] {
-            if key == "SCIENCEPERTURN" && (110..119).contains(&sample) {
-                continue;
-            }
             let expected = pair["graphs"][key][sample - 1][1].as_f64().unwrap() * 256.;
             assert_eq!(expected, v as f64, "T{sample} {key}");
         }

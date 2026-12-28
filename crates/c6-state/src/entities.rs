@@ -217,6 +217,7 @@ pub struct AllocationResource {
 pub struct Player {
     #[serde(default)]
     pub village_history: VillageHistory,
+    pub(crate) project_counts: Vec<u32>,
     pub id: PlayerId,
     pub team: c6_core::TeamId,
     pub name: String,
@@ -496,6 +497,7 @@ impl Player {
             espionage: Default::default(),
             promotion_history: Vec::new(),
             village_history: VillageHistory::default(),
+            project_counts: Vec::new(),
             faith: 0,
             era: Era::Ancient,
             ages: AgeProgress {

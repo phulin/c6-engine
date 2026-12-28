@@ -240,6 +240,16 @@ fn capture_removes_city_launch_effects_but_keeps_project_history_and_other_citie
     assert_eq!((speed(&sim, A), speed(&sim, B)), (1, 1));
     let p = sim.state().players().get(B).unwrap();
     assert_eq!((p.space.space_stage, p.space.expedition_distance), (4, 24));
+    for (kind, expected) in [(i.lagrange_laser, 2), (i.terrestrial_laser, 1)] {
+        assert_eq!(p.project_completions(kind), expected);
+        assert_eq!(
+            PlayerView::from_simulator(&sim, A)
+                .unwrap()
+                .player()
+                .project_completions(kind),
+            0
+        );
+    }
     economy::can_produce(r, sim.state(), p.capital, Project(i.terrestrial_laser)).unwrap();
 }
 

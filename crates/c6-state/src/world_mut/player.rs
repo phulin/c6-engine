@@ -133,6 +133,25 @@ impl WorldMut<'_> {
     }
 }
 
+impl Player {
+    /// Lifetime advances by this player. Transferring the host city has
+    /// no effect on the count or on eligibility for successor projects.
+    pub fn project_completions(&self, kind: c6_core::ProjectKind) -> u32 {
+        self.project_counts.get(kind.index()).copied().unwrap_or(0)
+    }
+}
+
+impl PlayerEdit<'_> {
+    pub fn record_project(&mut self, kind: c6_core::ProjectKind) {
+        let i = kind.index();
+        let counts = &mut self.player.project_counts;
+        if i >= counts.len() {
+            counts.resize(i + 1, 0);
+        }
+        counts[i] = counts[i].wrapping_add(1);
+    }
+}
+
 impl Deref for PlayerEdit<'_> {
     type Target = Player;
     fn deref(&self) -> &Player {
