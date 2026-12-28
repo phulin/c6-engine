@@ -151,3 +151,82 @@ fn gotm_222_first_conquest() {
     assert_eq!(city["population"][(turn + 1).to_string()], result.2);
     assert_eq!(result, (Corps, 2, 5));
 }
+
+/// The T175 site and army buildings are from the two city histories.
+/// Only the Encampment line and the Oracle are supplied. The unit,
+/// condition of the sites and alternate recipients are controlled inputs.
+#[test]
+fn captured_oracle_grants_general_points_even_without_base_points() {
+    use crate::{economy, progression::great_people::settle_great_people};
+    use c6_rules::GreatPersonClass as G;
+    use c6_state::ProductionItem;
+    let (r, ids) = stock_rules();
+    let center = PlotId::new(1235);
+    let camp = PlotId::new(1307);
+    let oracle = PlotId::new(1161);
+    for (leader, base) in [(Leader::Shaka, 1), (Leader::LadyTrieu, 0)] {
+        let board = Board::new(74, 46, true, Terrain::Grassland);
+        let mut s = GameState::new(1, 1, 500, board, r.wonders.len());
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let [owner, defender] = [0, 1].map(|_| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                PlayerKind::Major,
+                74 * 46,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                ids.chiefdom,
+            ))
+        });
+        let recipient = r.leader(Some(leader)).unwrap();
+        traits::initialize(r, &mut w, owner, recipient);
+        let settler = world::spawn_unit(r, &mut w, defender, ids.settler, center, None);
+        let city =
+            lifecycle::apply_found_city(r, ids, &mut w, defender, settler, center, String::new());
+        w.set_turn(175);
+        w.edit_city(city, |c| c.population = 13);
+        w.claim_plot_for_city(city, camp);
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(
+            r,
+            &mut w,
+            &rt,
+            city,
+            ProductionItem::District {
+                kind: ids.encampment,
+                plot: camp,
+            },
+        );
+        for key in ["barracks", "armory", "military_academy"] {
+            let k = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+            economy::create_building(r, &mut w, city, k);
+        }
+        w.complete_wonder(ids.oracle, city, oracle);
+        w.set_war(owner, defender, true);
+        let unit = world::spawn_unit(r, &mut w, owner, ids.warrior, PlotId::new(1236), None);
+        let rt = SimRuntime::rebuild(w.state());
+        assert_eq!(super::take_city(r, &mut w, &rt, unit, city), Some(city));
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!((c.owner, c.population), (owner, 9));
+        let district = w.state().board().district(camp).unwrap();
+        assert_eq!(
+            w.state().districts().get(district).unwrap().kind,
+            recipient.district(ids.encampment)
+        );
+        let points = |w: &mut c6_state::WorldMut<'_>| {
+            settle_great_people(r, ids, w, owner);
+            w.state().players().get(owner).unwrap().gp_earned[G::General as usize]
+        };
+        // Each of the three operating buildings contributes one point.
+        assert_eq!(points(&mut w), (3 + base + 2) * 100);
+        economy::wonders::set_damage(r, &mut w, oracle, true);
+        assert_eq!(points(&mut w), (3 + base) * 100);
+        economy::wonders::set_damage(r, &mut w, oracle, false);
+        w.damage_district(r, district);
+        assert_eq!(points(&mut w), 300);
+    }
+}

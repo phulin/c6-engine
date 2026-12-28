@@ -174,21 +174,28 @@ pub(crate) fn populate(r: &mut Ruleset, ids: StockIds) {
                 ));
                 vec![]
             }
-            "oracle" => vec![
-                player(FaithPatronageDiscount, 25),
-                effect(
-                    Player,
-                    GreatPersonPointsFlat,
-                    All(vec![
-                        here(),
-                        Not(Box::new(Any(vec![
-                            GpClass(G::Artist),
-                            GpClass(G::Musician),
-                        ]))),
-                    ]),
-                    Add(2),
-                ),
-            ],
+            "oracle" => {
+                // These are class-specific changes on matching districts.
+                // They apply even without a base points row (e.g. Thành).
+                let mut bonuses = vec![player(FaithPatronageDiscount, 25)];
+                for (district, class) in [
+                    (ids.encampment, G::General),
+                    (ids.harbor, G::Admiral),
+                    (ids.industrial_zone, G::Engineer),
+                    (ids.commercial_hub, G::Merchant),
+                    (ids.holy_site, G::Prophet),
+                    (ids.campus, G::Scientist),
+                    (ids.theater_square, G::Writer),
+                ] {
+                    bonuses.push(effect(
+                        City,
+                        GreatPersonFlat,
+                        All(vec![here(), HasDistrict(district)]),
+                        GreatPersonPoints(class, 2),
+                    ));
+                }
+                bonuses
+            }
             "hanging_gardens" => vec![effect(City, GrowthPercent, Always, AddPercent(15))],
             "great_lighthouse" => vec![
                 effect(Unit, MovementAllowance, naval_combat(), Add(1)),
