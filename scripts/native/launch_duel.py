@@ -157,6 +157,31 @@ unlock(control); } """
     return benchmark.replace("def native_startup_overlay(text):\n", hook)
 
 
+def capital_selection(source):
+    """Override only the first unit pick in each opening half, after policy RNG."""
+    hooks = (
+        ("static int research(int owner,int kind) {", "static bool duel_found_pending;\n"),
+        ("crash_context(half,1,updates);", "duel_found_pending=half<2;\n        "),
+        ("struct candidate c=all[selected];", """
+    if(duel_found_pending){
+        duel_found_pending=false;
+        unsigned i=0;
+        while(i<used && strcmp(options[i].name,"found_city")!=0)++i;
+        if(i==used){
+            fprintf(stderr,"C6_DUEL missing legal found_city for owner %d\\n",owner);
+            api.release(ops);policy_end(t);return 298;
+        }
+        selected=i;
+    }
+    """),
+    )
+    for anchor, before in hooks:
+        if source.count(anchor) != 1:
+            raise ValueError(f"unexpected arena capital hook for {anchor}")
+        source = source.replace(anchor, before + anchor)
+    return source
+
+
 def order_trace(source, opening):
     """Log bounded submissions after the arena's existing success checks.
 
@@ -243,7 +268,7 @@ extern void duel_order(unsigned, int, const char *, const char *, long long,
 
 
 def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False,
-          trace_orders=False):
+          trace_orders=False, found_capitals=False):
     arena = work
     reuse = arena.exists()
     if reuse:
@@ -289,17 +314,20 @@ def stage(work, siblings, all_dlc, trace_opening=False, trace_identities=False,
     files = {helper: source, runner: benchmark}
     if trace_opening:
         files.update(opening_trace(arena))
-    if trace_orders:
+    if found_capitals or trace_orders:
         name = "native/arena.c"
-        if trace_opening:
-            files["native/rng_trace.c"] += "\nunsigned duel_rng_count(void) { return atomic_load(&used); }\n"
-        else:
+        if not trace_opening:
             files[name] = subprocess.check_output(["git", "show", f"{ARENA}:{name}"],
                                                   cwd=arena, text=True)
-        files[name] = order_trace(files[name], trace_opening)
-        name = "native/government_policy.c"
-        files[name] = government_order_trace(subprocess.check_output(
-            ["git", "show", f"{ARENA}:{name}"], cwd=arena, text=True))
+        if found_capitals:
+            files[name] = capital_selection(files[name])
+        if trace_orders:
+            if trace_opening:
+                files["native/rng_trace.c"] += "\nunsigned duel_rng_count(void) { return atomic_load(&used); }\n"
+            files[name] = order_trace(files[name], trace_opening)
+            name = "native/government_policy.c"
+            files[name] = government_order_trace(subprocess.check_output(
+                ["git", "show", f"{ARENA}:{name}"], cwd=arena, text=True))
     if not reuse:
         for name, data in files.items():
             (arena / name).write_text(data)
@@ -332,6 +360,8 @@ def main():
                         help="record resolved civilization names after LinuxPost in a fresh clone")
     parser.add_argument("--trace-orders", action="store_true",
                         help="record bounded major orders and turn boundaries in a fresh clone")
+    parser.add_argument("--found-capitals", action="store_true",
+                        help="choose legal found_city first for both majors on turn one in a fresh clone")
     args = parser.parse_args()
     if args.trace_opening:
         args.trace_rng = True
@@ -341,7 +371,7 @@ def main():
     if args.work.is_symlink() or args.work.resolve().parent != siblings:
         parser.error("choose a new sibling directory beside c6-native-arena for native host discovery")
     arena = stage(args.work.resolve(), siblings, args.all_dlc, args.trace_opening,
-                  args.trace_identities, args.trace_orders)
+                  args.trace_identities, args.trace_orders, args.found_capitals)
     tools = arena / "target/build-tools"
     local = siblings / "c6-native-arena/target/build-tools"
     if args.build_cache == "ccache" and not tools.exists() and local.is_dir():

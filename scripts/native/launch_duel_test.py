@@ -10,7 +10,7 @@ from unittest.mock import patch
 from identity_replay import compare, participants
 from map_replay import OPTIONS
 
-from launch_duel import duel_overlay, packages, select_content, stage
+from launch_duel import capital_selection, duel_overlay, packages, select_content, stage
 
 SIBLINGS = Path(__file__).resolve().parents[3]
 
@@ -129,6 +129,59 @@ int main(void) {
         self.assertNotIn("C6_DUEL_RNG", source)
         self.assertNotIn("C6_DUEL_ORDER", (self.arena / "native/arena.c").read_text())
         subprocess.run(["cc", "-fsyntax-only", "native/arena.c"], cwd=arena, check=True)
+
+    def test_capitals_are_opt_in_and_traceable(self):
+        for tracing in (False, True):
+            arena = self.arena.with_name(f"capitals-{tracing}")
+            flags = dict(trace_opening=tracing, trace_orders=tracing)
+            stage(arena, SIBLINGS, True, **flags, found_capitals=True)
+            with self.assertRaisesRegex(ValueError, "configuration changed"):
+                stage(arena, SIBLINGS, True, **flags)
+            source = (arena / "native/arena.c").read_text()
+            self.assertNotIn("duel_found_pending", (self.arena / "native/arena.c").read_text())
+            self.assertLess(source.index('external_policy_choose("unit"'),
+                            source.index('if(duel_found_pending)'))
+            self.assertLess(source.index('if(duel_found_pending)'),
+                            source.index('struct candidate c=all[selected];'))
+            subprocess.run(["cc", "-fsyntax-only", "native/arena.c"], cwd=arena, check=True)
+
+    def test_capitals_override_once_per_opening_half(self):
+        harness = """
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#include <assert.h>
+#define crash_context(...) ((void)0)
+#define policy_end(t) ((void)0)
+static void noop(int ops) {}
+static struct { void (*release)(int); } api = { noop };
+static int ops;
+static int research(int owner,int kind) { return owner+kind; }
+static void activate(unsigned half) {
+    crash_context(half,1,updates);
+}
+static int pick(int owner, unsigned used) {
+    struct { const char *name; } options[]={{"move"},{"found_city"}};
+    struct candidate { int id; } all[]={{5},{9}};
+    unsigned selected=0;
+    struct candidate c=all[selected];
+    return c.id;
+}
+int main(void) {
+    for(unsigned half=0;half<4;++half) {
+        activate(half);
+        assert(pick(half%2,2)==(half<2?9:5));
+        assert(pick(half%2,2)==5);
+    }
+    activate(0);
+    assert(pick(0,1)==298);
+}
+"""
+        binary = self.arena / "capital-test"
+        subprocess.run(["cc", "-x", "c", "-", "-o", binary], check=True,
+                       input=capital_selection(harness), text=True)
+        result = subprocess.run([binary], check=True, text=True, capture_output=True)
+        self.assertIn("missing legal found_city", result.stderr)
 
     def test_reuse_checks_selection(self):
         self.assertEqual(stage(self.arena, SIBLINGS, True), self.arena)

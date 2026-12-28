@@ -24,6 +24,20 @@ clone. Add `--prepare-only` to check setup without playing.
 The default horizon is one round. Both hotseat majors use external arena
 controllers. Later choices can diverge from c6-engine's heuristic drivers.
 
+For a second fixture where Rome and China both settle in place on turn one,
+use a separate clone.
+
+```sh
+python3 scripts/native/launch_duel.py --work ../c6-replay-found \
+  --tag capitals-a --all-dlc --trace-opening --trace-identities --trace-orders \
+  --snapshot --rounds 20 --build-cache ccache --found-capitals
+```
+
+`--found-capitals` keeps the external policy draw for each major's first unit
+order but selects the legal `found_city` option instead. The fixture fails if
+that choice is missing. The policy selects all subsequent orders normally.
+Use `run=../c6-replay-found/artifacts/capitals-a` for the checks below.
+
 ## Compare the opening offline
 
 ```sh
