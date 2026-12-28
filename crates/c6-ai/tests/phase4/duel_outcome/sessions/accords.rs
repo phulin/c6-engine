@@ -79,7 +79,9 @@ fn session() -> Simulator {
         // Stage high production in Rome to finish several 400-cost projects.
         if actor == A {
             w.add_fertility(center, Yields::whole(0, 55, 0, 0, 0, 0));
-            spawn_at(&mut w, A, i.infantry, center);
+            // Guard the Industrial Zone throughout conversion, retirement and
+            // recapture. This infantry also supplies the unit emissions under test.
+            spawn_at(&mut w, A, i.infantry, plot);
         }
         let mut p = w.player_mut(actor).unwrap();
         p.set_current_tech(Some(i.rocketry));
