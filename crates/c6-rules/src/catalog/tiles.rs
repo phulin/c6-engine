@@ -568,6 +568,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
+    add_imp(
+        "mekewap",
+        "Mekewap",
+        Some(pottery),
+        Yields::whole(0, 1, 0, 0, 0, 0),
+        100,
+        0,
+        PlunderKind::Heal,
+        false,
+        false,
+        land,
+    );
     if r.content.monopolies {
         let kind = add_imp(
             "industry",
@@ -686,20 +698,6 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             None,
         ),
     ];
-    let def = &mut r.improvements[kampung.index()];
-    def.civilization = Some(crate::Civilization::Indonesia);
-    def.adjacent_sea_resource = true;
-    def.adjacency
-        .push(adjacent(fishing_boats, 1, food, None, None));
-    def.production_civic = Some(
-        r.civics
-            .iter()
-            .find(|c| c.key == "civil_engineering")
-            .unwrap()
-            .kind,
-    );
-    def.housing_tech = Some(tech("mass_production"));
-    def.food_tourism_tech = Some(tech("flight"));
     let harvest = |tech, food, production, gold| HarvestDef {
         tech,
         yields: Yields::whole(food, production, gold, 0, 0, 0),

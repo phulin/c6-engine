@@ -921,6 +921,12 @@ pub fn improvement_adjacency_with_site(
         // two plot modifiers are predicates, each payable once.
         let n = match row.neighbor {
             Coastal => usize::from(neighbors().any(|p| b.terrain(p) == c6_rules::Terrain::Coast)),
+            // PlotAdjacentResourceClassTypeMatches tests the actual deposit
+            // once. Ordinary adjacency rows below count revealed deposits.
+            AnyAdjacentResource(class) => usize::from(neighbors().any(|p| {
+                b.resource(p)
+                    .is_some_and(|k| rules.resource(k).class == class)
+            })),
             VolcanicSoilNearby => usize::from(
                 neighbors()
                     .chain(std::iter::once(plot))
@@ -958,7 +964,7 @@ pub fn improvement_adjacency_with_site(
                                     _ => b.owner(p) == Some(owner.id),
                                 }
                         }),
-                    Coastal | VolcanicSoilNearby => unreachable!(),
+                    Coastal | VolcanicSoilNearby | AnyAdjacentResource(_) => unreachable!(),
                 })
                 .count(),
         };

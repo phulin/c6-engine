@@ -3,7 +3,7 @@ use crate::modifiers::{self, EvalContext};
 use c6_core::{ResourceKind, Yields};
 use c6_rules::{Channel, CompiledRules, Content, Feature, GreatPersonClass, TargetKind};
 
-fn enabled() -> (std::sync::Arc<CompiledRules>, c6_rules::StockIds) {
+pub(super) fn enabled() -> (std::sync::Arc<CompiledRules>, c6_rules::StockIds) {
     c6_rules::catalog::build_stock_rules_with_content(Content {
         monopolies: true,
         ..Content::INSTALLED

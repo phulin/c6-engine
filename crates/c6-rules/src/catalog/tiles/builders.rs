@@ -71,6 +71,34 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 imp.allowed_terrains = 0;
             }
             "solar_farm" => imp.clear_site_hills = Some(0),
+            "kampung" => {
+                imp.civilization = Some(crate::Civilization::Indonesia);
+                imp.adjacent_sea_resource = true;
+                imp.adjacency
+                    .push(row(Improvement(ids.fishing_boats), 1, food, None, None));
+                imp.production_civic = Some(civic("civil_engineering"));
+                imp.housing_tech = Some(tech("mass_production"));
+                imp.food_tourism_tech = Some(ids.flight);
+            }
+            "mekewap" => {
+                use ImprovementNeighbor::{AnyAdjacentResource, Resource};
+                use ResourceClass::{Bonus, Luxury};
+                imp.civilization = Some(crate::Civilization::Cree);
+                imp.requires_adjacent_bonus_or_luxury = true;
+                imp.excludes_adjacent_copy = true;
+                imp.clear_site_hills = Some(imp.allowed_terrains);
+                imp.production_civic = Some(civic("civil_service"));
+                imp.housing_civic = imp.production_civic;
+                let conservation = Some(Civic(civic("conservation")));
+                let cartography = Some(Tech(tech("cartography")));
+                let gold = Yields::whole(0, 0, 1, 0, 0, 0);
+                imp.adjacency.extend([
+                    row(Resource(Bonus), 2, food, None, conservation),
+                    row(Resource(Bonus), 1, food, conservation, None),
+                    row(AnyAdjacentResource(Luxury), 1, gold, None, None),
+                    row(Resource(Luxury), 1, gold + gold, cartography, None),
+                ]);
+            }
             "fishery" => {
                 imp.governor = Some((GovernorPromotion::Aquaculture, production));
                 imp.adjacency.push(row(SeaResource, 1, food, None, None));

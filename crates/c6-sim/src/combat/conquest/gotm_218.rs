@@ -6,6 +6,7 @@ use c6_rules::{Leader, Terrain, stock_rules};
 use c6_state::{Board, DeltaLog, GameState, Player, PlayerKind};
 use serde_json::Value;
 mod industries;
+mod mekewap;
 
 #[test]
 #[ignore = "requires the prepared Game of the Month 218 save pair"]
