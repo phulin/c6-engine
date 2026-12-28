@@ -12,6 +12,27 @@ use c6_state::{
     works::{Slot, Work},
 };
 
+/// Resources::OnDistrictConstructed removes an artifact only if the
+/// district owner can now see it. The archaeology list survives both
+/// construction and excavation. A live deposit gates further extraction.
+pub(crate) fn district_completed(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: c6_core::PlotId,
+) {
+    let s = w.state();
+    if let Some(kind) = s.board().resource(plot)
+        && r.resource(kind).class == c6_rules::ResourceClass::Artifact
+        && s.board().owner(plot) == Some(owner)
+        && s.players()
+            .get(owner)
+            .is_some_and(|p| s.sees_resource(p, r.resource(kind)))
+    {
+        w.set_resource(plot, ResourceKind::NONE);
+    }
+}
+
 fn available(r: &CompiledRules, c: &City, museum: BuildingKind) -> Option<Slot> {
     if !c.has_building(museum) {
         return None;
@@ -132,7 +153,6 @@ pub(crate) fn extract(
     let world_first = first && previous.is_empty();
     w.edit_archaeology(|a| {
         a.created[kind as usize] += 1;
-        a.sites.retain(|site| site.plot != plot);
         a.assignments
             .iter_mut()
             .find(|a| a.unit == unit)

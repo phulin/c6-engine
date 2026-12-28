@@ -404,6 +404,19 @@ fn barbarian_research_is_adopted_on_activation_without_unlocking_embarkation() {
     assert!(v.player().has_tech(ids.archery));
     assert!(v.player().has_tech(ids.shipbuilding));
     assert!(!v.iter_legal_step_moves(unit).any(|p| p == plot(11)));
+    // TurnManager samples player era before the first Shipbuilding grant.
+    assert_eq!(v.player().era, c6_rules::Era::Ancient);
+    let mut resumed = Simulator::from_snapshot(sim.snapshot()).with_runtime_verification(true);
+    for game in [&mut sim, &mut resumed] {
+        for actor in [C, A, B] {
+            game.execute(actor, Command::ForceEndTurn).unwrap();
+        }
+        assert_eq!(
+            game.state().players().get(C).unwrap().era,
+            c6_rules::Era::Classical
+        );
+    }
+    assert_eq!(sim.state(), resumed.state());
 }
 
 #[test]

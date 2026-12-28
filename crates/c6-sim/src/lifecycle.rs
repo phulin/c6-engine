@@ -195,7 +195,7 @@ pub fn apply_found_city(
         economy::reassign_citizens(rules, world, old);
     }
     // Center placement clears removable features without harvest income
-    // or a technology requirement. The underlying resource remains.
+    // or a technology requirement. Visible artifacts clear on completion.
     let feature = world.state().board().feature(plot);
     if rules.feature_removal.iter().any(|&(f, _)| f == feature) {
         world.set_feature(plot, c6_rules::Feature::None);
@@ -228,6 +228,7 @@ pub fn apply_found_city(
         outer_max_hp: 0,
     });
 
+    crate::progression::archaeology::district_completed(rules, world, actor, plot);
     crate::progression::boosts::population(rules, world, city_id);
     victory::city_acquired(world);
     // FoundCity::Start consumes the founder after the city exists. Release

@@ -1,6 +1,7 @@
 //! GOTM 222. Controlled inputs between observed city and empire samples.
 use super::*;
 mod artemis;
+mod barbarian_eras;
 mod controls;
 mod formations;
 mod scores;
@@ -316,7 +317,20 @@ fn gotm_222_opening() {
                 assert_eq!(after.quests.points(EraQuest::ScienceBuilding), 1);
                 assert_eq!(after.total - prior.total, 1);
             }
-            if turn == 85 && id == cities[1] {
+            if (turn == 83 && id == cities[0]) || (turn == 85 && id == cities[1]) {
+                let tech = if turn == 83 {
+                    i.construction
+                } else {
+                    i.engineering
+                };
+                assert!(
+                    w.state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .tech_boosts
+                        .contains(tech.index())
+                );
                 assert_eq!(
                     after.quests.points(EraQuest::Eureka),
                     prior.quests.points(EraQuest::Eureka) + 1
@@ -362,6 +376,7 @@ fn gotm_222_opening() {
                         52 => Some(settler),
                         71 => Some(hub),
                         77 => Some(library),
+                        83 => Some(ProductionItem::Building(i.water_mill)),
                         _ => None,
                     }
                 } else if id == cities[1] {
@@ -823,7 +838,13 @@ fn gotm_222_opening() {
             }
             77 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
-                w.player_mut(actor).unwrap().insert_tech(i.mathematics);
+                // The twelfth discovery is unidentified. Leave Mathematics
+                // open for Euclid rather than assuming it was researched.
+                w.player_mut(actor).unwrap().insert_tech(i.iron_working);
+                assert_eq!(
+                    row["stats"]["TechsAcquired"],
+                    w.state().players().get(actor).unwrap().techs.count()
+                );
                 for n in [1799, 1872, 1724] {
                     economy::citizens::lock(r, &mut w, cities[2], PlotId::new(n), 1);
                 }
@@ -871,8 +892,12 @@ fn gotm_222_opening() {
             82 => {
                 assert_eq!(row["stats"]["DistrictsConstructed"], 1);
                 improve(&mut w, cities[2], 1649, i.camp);
+                // Accumulated idle production tests the completion only.
+                order(&mut w, cities[0], ProductionItem::Building(i.water_mill));
             }
             83 => {
+                assert_eq!(row["stats"]["BuildingsConstructed"], 1);
+                assert_eq!(records[0]["BuildingsBuiltByType"]["BUILDING_WATER_MILL"], 1);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 1);
                 w.player_mut(actor)
                     .unwrap()
@@ -881,6 +906,29 @@ fn gotm_222_opening() {
             84 => order(&mut w, cities[1], ProductionItem::Building(i.ancient_walls)),
             85 => {
                 assert_eq!(row["stats"]["BuildingsConstructed"], 1);
+                let before = w.state().players().get(actor).unwrap().ages.scores();
+                let unit = w
+                    .state()
+                    .great_people()
+                    .past
+                    .iter()
+                    .find(|p| p.turn == 67)
+                    .unwrap()
+                    .recipient
+                    .unwrap()
+                    .1;
+                w.move_unit(unit, PlotId::new(1651));
+                let rt = SimRuntime::rebuild(w.state());
+                gp::actions::prepare(i, r, w.state(), &rt, actor, unit)
+                    .unwrap()
+                    .apply(r, i, &mut w, &rt, actor, &mut Vec::new());
+                let p = w.state().players().get(actor).unwrap();
+                assert_eq!(
+                    p.ages.quest_scores.points(EraQuest::Eureka),
+                    before.quests.points(EraQuest::Eureka) + 2
+                );
+                assert!(p.tech_boosts.contains(i.mathematics.index()));
+                assert_eq!(p.ages.era_score, before.total + 2);
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 0);
             }
             86 => {

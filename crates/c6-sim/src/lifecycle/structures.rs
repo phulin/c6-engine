@@ -53,6 +53,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .and_then(|p| acquired_kind(rules, p, d.kind))
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
+            crate::progression::archaeology::district_completed(rules, w, owner, d.plot);
             kept.insert(kind.index());
             w.forget_district_grants(id);
             if !d.pillaged && rules.district(kind).role == DistrictRole::Canal {

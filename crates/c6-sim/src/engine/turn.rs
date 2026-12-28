@@ -856,7 +856,7 @@ impl Simulator {
                 self.runtime.sync_spatial(&self.state, &mut self.deltas);
             }
         } else {
-            crate::world::barbarians::share_research(
+            crate::world::barbarians::activate_research(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,

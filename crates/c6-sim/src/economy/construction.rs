@@ -621,6 +621,7 @@ pub(super) fn finish_district(
         world.mark_adjacent_cities_navigable(plot);
     }
     if original {
+        crate::progression::archaeology::district_completed(rules, world, owner, plot);
         super::site_supply_changed(rules, world, plot);
         if let Some(tech) = rules.district(kind).completion_tech {
             crate::progression::grant_technology(rules, world, owner, tech);

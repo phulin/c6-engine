@@ -382,3 +382,93 @@ fn gotm_222_first_activation_allocates_even_without_strategic_deposits() {
     assert_eq!(before.surplus_q8, after.surplus_q8);
     assert!(before.change_q8 < after.change_q8);
 }
+
+// The T164 Neighborhood covers the T7 village. The site record survives,
+// so vary when the plot owner learns Natural History, including transfer.
+#[test]
+fn gotm_222_neighborhood_over_antiquity() {
+    use c6_rules::Era;
+    use c6_state::archaeology::{Record, Source};
+    let (r, i) = stock_rules();
+    let a = r.archaeology.unwrap();
+    let plot = PlotId::new(58 + 21 * 74);
+    let d = r
+        .districts
+        .iter()
+        .find(|d| d.key == "neighborhood")
+        .unwrap();
+    for visible in [true, false] {
+        let mut s = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(74, 46, true, Terrain::Plains),
+            r.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let [zulu, old] = [0, 1].map(|_| {
+            w.add_player(Player::new(
+                PlayerId::NONE,
+                String::new(),
+                PlayerKind::Major,
+                74 * 46,
+                r.techs.len(),
+                r.civics.len(),
+                r.units.len(),
+                r.resources.len(),
+                i.chiefdom,
+            ))
+        });
+        w.player_mut(zulu).unwrap().set_leader(Some(Leader::Shaka));
+        w.player_mut(zulu).unwrap().insert_civic(a.history);
+        w.player_mut(old)
+            .unwrap()
+            .insert_civic(d.prereq_civic.unwrap());
+        let record = Record {
+            plot,
+            source: Source::Village,
+            actor: old,
+            era: Era::Industrial,
+            opponent: None,
+        };
+        w.edit_archaeology(|data| data.sites.push(record));
+        w.set_resource(plot, a.antiquity);
+        let center = PlotId::new(1762);
+        w.set_resource(center, a.antiquity);
+        let city = crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            old,
+            UnitId::NONE,
+            center,
+            String::new(),
+        );
+        w.claim_plot_for_city(city, plot);
+        assert_eq!(w.state().board().resource(center), Some(a.antiquity));
+        let item = ProductionItem::District { kind: d.kind, plot };
+        order(&mut w, city, item);
+        if visible {
+            w.player_mut(old).unwrap().insert_civic(a.history);
+        }
+        assert_eq!(w.state().board().resource(plot), Some(a.antiquity));
+        let rt = SimRuntime::rebuild(w.state());
+        assert_eq!(
+            economy::credit_production(r, &mut w, &rt, city, 100000),
+            Some(item)
+        );
+        assert_eq!(
+            w.state().board().resource(plot),
+            (!visible).then_some(a.antiquity)
+        );
+        let saved = serde_json::to_vec(w.state()).unwrap();
+        let mut restored: GameState = serde_json::from_slice(&saved).unwrap();
+        let mut w = restored.world_mut(&mut log);
+        crate::lifecycle::ownership::transfer(r, &mut w, city, zulu, 100);
+        assert_eq!(w.state().board().resource(plot), None);
+        assert_eq!(w.state().board().resource(center), None);
+        assert_eq!(w.state().archaeology().site(plot), Some(record));
+        assert_eq!(w.state().archaeology().created, [0; 25]);
+    }
+}

@@ -201,6 +201,7 @@ fn transfer_with_identity(
     let faith = crate::progression::religion::benefits::Majority::of(c);
     let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
     world.begin_city_replacement(city, recipient);
+    crate::progression::archaeology::district_completed(rules, world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
     let mut faiths = Vec::new();

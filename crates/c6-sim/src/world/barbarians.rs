@@ -12,9 +12,17 @@ use c6_rules::{CompiledRules, barbarians::ResearchSharing};
 use c6_state::{PlayerKind, WorldMut};
 pub(crate) use recruitment::{activate, combat_loss};
 
+/// TurnManager samples the era even for barbarians, before AI control
+/// adopts free and shared research. Newly acquired knowledge affects
+/// the next activation, including the target era saved for archaeology.
+pub(crate) fn activate_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+    crate::progression::activate_era(rules, w, actor);
+    share_research(rules, w, actor);
+}
+
 /// XP2 Barbarian::Manager::AcquireTechsAndCivics, on first activation.
 /// Only knowledge gained since the previous activation needs counting.
-pub(crate) fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     let Some(p) = w.state().players().get(actor) else {
         return;
     };

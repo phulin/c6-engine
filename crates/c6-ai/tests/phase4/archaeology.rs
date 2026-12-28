@@ -516,3 +516,21 @@ fn spent_extraction_completes_before_choosing_and_leaves_hold_without_a_pending_
     assert!(v.can_wake(unit) && !v.can_cancel(unit));
     assert!(sim.state().archaeology().assignments[0].pending.is_some());
 }
+
+#[test]
+fn extraction_keeps_the_site_record_after_the_map_deposit_is_gone() {
+    let (mut sim, city) = setup();
+    sim.execute(A, purchase(city)).unwrap();
+    let unit = sim.state().archaeology().assignments[0].unit;
+    sim = relocate(&sim, unit, 3);
+    let before = sim.state().archaeology().sites.clone();
+    sim.execute(A, Command::Culture(CultureOrder::ExtractArtifact { unit }))
+        .unwrap();
+    assert_eq!(sim.state().board().resource(plot(3)), None);
+    assert_eq!(sim.state().archaeology().sites, before);
+    assert!(
+        !PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .can_extract_artifact(unit)
+    );
+}
