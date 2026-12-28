@@ -150,3 +150,118 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
         );
     }
 }
+
+fn project(key: &str) -> ProductionItem {
+    ProductionItem::Project(
+        stock_rules()
+            .0
+            .projects
+            .iter()
+            .find(|p| p.key == key)
+            .unwrap()
+            .kind,
+    )
+}
+
+#[test]
+fn gotm_226_project_uses_unlocked_suguba_and_rechecks_damage() {
+    let (r, _) = stock_rules();
+    let (mut state, city) = synthetic_capital();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let plot = PlotId::new(54);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District { kind: hub(), plot },
+    );
+    let item = project("commercial_hub_investment");
+    // The leader alone does not populate the district build map in a partial import.
+    assert!(economy::can_produce(r, w.state(), city, item).is_err());
+    w.player_mut(ACTOR)
+        .unwrap()
+        .unique_districts_mut()
+        .insert(hub().index());
+    order(&mut w, city, item);
+    let id = w.state().board().district(plot).unwrap();
+    w.edit_district(id, |d| d.pillaged = true);
+    let rt = SimRuntime::rebuild(w.state());
+    assert!(economy::credit_production(r, &mut w, &rt, city, 1000).is_none());
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.queue.is_empty());
+    assert_eq!(c.project_yields_q8, [0; 4]);
+    w.edit_district(id, |d| d.pillaged = false);
+    w.set_fallout(plot, 2);
+    assert!(economy::can_produce(r, w.state(), city, item).is_err());
+    w.set_fallout(plot, 0);
+    assert!(economy::can_produce(r, w.state(), city, item).is_ok());
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_tadmekka_prayers() {
+    use crate::progression::great_people as gp;
+    use c6_rules::{GreatPersonClass::Prophet, ProjectYield};
+    let (pair, mut state, _) = through_t90();
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = w.state().city_at_plot(PlotId::new(3476)).unwrap().0;
+    crate::climate::coast::claim(r, &mut w, city, PlotId::new(3308));
+    district(&pair, &mut w, city, 3308, i.holy_site, "DISTRICT_HOLY_SITE");
+    gp::initialize(r, &mut w);
+    // The five recorded Prophet awards fill the Standard map limit at T47.
+    w.edit_great_people(|g| g.current[Prophet as usize] = None);
+    let history = series(&pair, 3);
+    let prayers = project("holy_site_prayers");
+    let sample = |t| recorded(&pair, "FAITHPERTURN", t);
+    let mut prior = 0;
+    // Supply the recorded tech counts, not a reconstruction of tech choices.
+    // A single constant production input isolates project conversion and price.
+    for (turn, techs) in (92..=108).zip([
+        16, 16, 17, 18, 18, 18, 18, 18, 19, 19, 19, 19, 20, 21, 21, 21, 21,
+    ]) {
+        w.set_turn(turn);
+        w.player_mut(ACTOR)
+            .unwrap()
+            .set_techs(c6_core::BitMask128((1u128 << techs) - 1));
+        if turn == 92 {
+            order(&mut w, city, prayers);
+        }
+        gp::settle_great_people(r, i, &mut w, ACTOR);
+        let unused = |s: &GameState| gp::unused_faith_q8(r, s, s.players().get(ACTOR).unwrap());
+        let before = unused(w.state());
+        let mut opening =
+            economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
+        opening.production_q8 = 1971;
+        opening.overflow_cap_q8 = 1971;
+        assert_eq!(
+            history["Production"][turn.to_string()],
+            opening.production_q8 / 256
+        );
+        let rt = SimRuntime::rebuild(w.state());
+        let step = economy::settle_opening(r, &mut w, &rt, city, opening).unwrap();
+        assert_eq!(step.completed, (turn == 107).then_some(prayers), "T{turn}");
+        let award = unused(w.state()) - before;
+        assert_eq!(award, if turn == 107 { 28 * 256 } else { 0 });
+        let conversion =
+            w.state().cities().get(city).unwrap().project_yields_q8[ProjectYield::Faith as usize];
+        assert_eq!(conversion, if turn < 108 { 292 } else { 0 });
+        let mut output = economy::IncomeQ8 {
+            faith: if turn < 103 { 7 * 256 } else { 9 * 256 },
+            ..Default::default()
+        };
+        output.faith += i64::from(conversion);
+        output.modify(Yields::ZERO, 10);
+        assert_eq!(history["Faith"][(turn + 1).to_string()], output.faith / 256);
+        let current = output.faith + award;
+        if turn >= 103 {
+            let t = turn as usize;
+            assert_eq!(sample(t + 1) - sample(t), current - prior, "T{turn}");
+        }
+        prior = current;
+    }
+}

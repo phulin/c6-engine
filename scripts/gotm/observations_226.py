@@ -18,7 +18,14 @@ def main():
 
     core, seat = save.game_core(args.finish)
     save.require(seat["leader"] == "LEADER_MANSA_MUSA", "expected Mali")
-    cities = {city["id"]: city["plot"] for city in save.history(core)["cities"]}
+    history = save.history(core)
+    cities = {city["id"]: city["plot"] for city in history["cities"]}
+    techs = [history["stats"]["TechsAcquired"][t] for t in range(92, 109)]
+    save.require(techs == [16, 16, 17, 18, 18, 18, 18, 18, 19, 19, 19, 19, 20, 21, 21, 21, 21],
+                 "unexpected technology progression")
+    save.require(all(history["stats"]["CivicsAcquired"][t] * 100 // 61 <= n * 100 // 77
+                     for t, n in enumerate(techs, 92)), "civics lead project price")
+    print("T92–108 technologies", *techs)
     # Offsets are specific to this submission. Join the component IDs
     # to the history instead of inferring city sites from file order.
     plots = []
@@ -38,7 +45,14 @@ def main():
     print(key)
 
     from great_people import timeline
-    awards = [(turn, key, cost) for turn, owner, key, cost in timeline(core, save)
+    people = timeline(core, save)
+    save.require(people[:5] == [
+        (25, 4, "zoroaster", 60), (33, 1, "confucius", 60), (41, 6, "laozi", 60),
+        (46, 2, "simon_peter", 60), (47, 7, "john_the_baptist", 60),
+    ], "unexpected Prophet awards")
+    for row in people[:5]:
+        print(*row)
+    awards = [(turn, key, cost) for turn, owner, key, cost in people
               if owner == 0 and turn <= 114]
     save.require(awards == [
         (73, "colaeus", 60), (79, "zhang_qian", 60),

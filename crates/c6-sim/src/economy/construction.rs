@@ -157,15 +157,6 @@ pub(super) fn check_item(
             {
                 return Err("missing prerequisite technology");
             }
-            let has_dist = city.districts.iter().any(|&did| {
-                state.districts().get(did).is_some_and(|d| {
-                    (d.kind == def.district
-                        || leader.is_some_and(|l| l.district(def.district) == d.kind))
-                        && d.completed
-                        && !d.pillaged
-                        && state.fallout(d.plot) == 0
-                })
-            });
             if let Some(plant) = def.plant {
                 if let c6_rules::PlantProject::Convert { create, .. } = plant
                     && state
@@ -178,7 +169,7 @@ pub(super) fn check_item(
                 }
                 projects::eligible(city, plant)?;
             }
-            if !has_dist {
+            if !projects::district_available(rules, state, city, player, def.district) {
                 return Err("missing required district for project");
             }
             let moves_capital = leader.and_then(|l| l.move_capital_project) == Some(kind);

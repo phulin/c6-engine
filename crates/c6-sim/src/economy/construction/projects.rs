@@ -1,9 +1,41 @@
 //! XP2 building costs are paid on project completion.
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::runtime::SimRuntime;
-use c6_core::{BuildingKind, CityId, PlayerId, ProjectKind};
+use c6_core::{BuildingKind, CityId, DistrictKind, PlayerId, ProjectKind};
 use c6_rules::{CompiledRules, PlantProject};
-use c6_state::{City, ProductionItem, WorldMut, disasters::Reactor};
+use c6_state::{City, GameState, Player, ProductionItem, WorldMut, disasters::Reactor};
+
+/// CanAdvance resolves the completed prerequisite before checking damage.
+/// A pillaged base district still takes priority over any replacement.
+pub(super) fn district_available(
+    rules: &CompiledRules,
+    state: &GameState,
+    city: &City,
+    player: &Player,
+    required: DistrictKind,
+) -> bool {
+    let completed = city
+        .districts
+        .iter()
+        .filter_map(|&id| state.districts().get(id))
+        .filter(|d| d.completed);
+    let selected = if completed.clone().any(|d| d.kind == required) {
+        required
+    } else {
+        let Some(replacement) = player
+            .unique_districts
+            .iter_ones()
+            .filter_map(|i| rules.districts.get(i))
+            .find(|d| d.replaces == Some(required))
+        else {
+            return false;
+        };
+        replacement.kind
+    };
+    completed
+        .filter(|d| d.kind == selected)
+        .any(|d| !d.pillaged && state.fallout(d.plot) == 0)
+}
 
 pub(super) fn eligible(city: &City, plant: PlantProject) -> Result<(), &'static str> {
     // Projects_XP2.RequiredBuilding checks possession, even if damaged.
