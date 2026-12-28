@@ -484,6 +484,17 @@ pub enum GameEvent {
         progress: i64,
         cost_hundredths: i32,
     },
+    VolcanoActivityNotice {
+        recipient: PlayerId,
+        plot: PlotId,
+        active: bool,
+    },
+    EruptionNotice {
+        recipient: PlayerId,
+        /// The first revealed rim can differ from the historical origin.
+        anchor: PlotId,
+        event: c6_state::disasters::Occurrence,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

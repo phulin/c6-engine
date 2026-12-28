@@ -8,6 +8,7 @@ mod coast;
 mod districts;
 mod fuel;
 mod grants;
+mod hazards;
 mod history;
 mod launches;
 mod volcanoes;

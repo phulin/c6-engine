@@ -83,20 +83,7 @@ fn gotm_227_sea_level_and_late_founding() {
     w.edit_climate(|c| {
         c.map_size = Some(MapSize::Standard);
         c.modifier_percent = num(&pair["climate_tail"][3]) as i32;
-        for row in pair["global_fuel"].as_array().unwrap() {
-            let resource = [ids.coal, ids.oil, ids.uranium]
-                .into_iter()
-                .find(|&k| row[1] == r.resource(k).key)
-                .unwrap();
-            c.account_mut(PlayerId::new(num(&row[0]))).fuels.push(Fuel {
-                resource,
-                total: Consumption {
-                    weighted_q8: num(&row[2]) as i32,
-                    raw_q8: num(&row[3]) as i32,
-                },
-                turn: Default::default(),
-            });
-        }
+        restore_fuel(&pair, c);
     });
     for (seat, value) in pair["current_footprints"]
         .as_array()
@@ -340,5 +327,23 @@ fn gotm_227_settler_clears_marsh_before_annexation() {
         assert!(!w.state().board().is_submerged(site));
         let d = w.state().board().district(site).unwrap();
         assert!(w.state().districts().get(d).unwrap().completed);
+    }
+}
+
+pub(super) fn restore_fuel(pair: &Value, c: &mut c6_state::climate::Climate) {
+    let (r, ids) = stock_rules();
+    for row in pair["global_fuel"].as_array().unwrap() {
+        let resource = [ids.coal, ids.oil, ids.uranium]
+            .into_iter()
+            .find(|&k| row[1] == r.resource(k).key)
+            .unwrap();
+        c.account_mut(PlayerId::new(num(&row[0]))).fuels.push(Fuel {
+            resource,
+            total: Consumption {
+                weighted_q8: num(&row[2]) as i32,
+                raw_q8: num(&row[3]) as i32,
+            },
+            turn: Default::default(),
+        });
     }
 }

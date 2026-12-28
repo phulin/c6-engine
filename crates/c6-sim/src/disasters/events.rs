@@ -22,7 +22,7 @@ fn expected_turns(state: &GameState) -> u32 {
         .unwrap_or_else(|| state.game_speed().turn_limit())
 }
 
-fn activity(w: &mut WorldMut<'_>, turns: u32) {
+fn activity(w: &mut WorldMut<'_>, turns: u32, events: &mut Vec<GameEvent>) {
     let s = w.state();
     let sites = &s.climate().disasters;
     let mut named = 0u32;
@@ -68,8 +68,10 @@ fn activity(w: &mut WorldMut<'_>, turns: u32) {
         .nth(index)
         .unwrap()
         .0;
+    let plot = s.climate().disasters.volcanoes[chosen].plot;
     let turn = s.turn();
     w.edit_climate(|c| c.disasters.volcanoes[chosen].active_since = activate.then_some(turn));
+    super::reports::activity(w.state(), events, plot, activate);
 }
 
 #[derive(Clone, Copy)]
@@ -202,7 +204,7 @@ pub(crate) fn advance(
 
 fn draw(r: &CompiledRules, w: &mut WorldMut<'_>, forced: bool, events: &mut Vec<GameEvent>) {
     let turns = expected_turns(w.state());
-    activity(w, turns);
+    activity(w, turns, events);
     let choices = candidates(r, w.state());
     let weather: Vec<_> = super::weather::candidates(r, w.state()).collect();
     let accidents = accidents::candidates(w.state());
@@ -289,7 +291,17 @@ fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, choice: Candidate) -> Occurren
     apply_at(r, w, choice.event, choice.site)
 }
 
-pub(super) fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
+pub(super) fn other_rims(b: &c6_state::Board, p: PlotId) -> impl Iterator<Item = PlotId> + '_ {
+    b.natural_wonder(p).into_iter().flat_map(move |k| {
+        b.geometry()
+            .neighbors_raw(p)
+            .into_iter()
+            .filter_map(PlotId::into_option)
+            .filter(move |&q| b.natural_wonder(q) == Some(k))
+    })
+}
+
+fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, usize) {
     let ring = |center| {
         b.geometry()
             .neighbors_raw(center)
@@ -311,17 +323,9 @@ pub(super) fn eruption_plots(b: &c6_state::Board, p: PlotId) -> (Vec<PlotId>, us
     };
     let mut plots: Vec<_> = ring(p).collect();
     let split = plots.len();
-    if let Some(k) = b.natural_wonder(p) {
-        for q in b
-            .geometry()
-            .neighbors_raw(p)
-            .into_iter()
-            .filter_map(PlotId::into_option)
-            .filter(|&q| b.natural_wonder(q) == Some(k))
-        {
-            // Both rims affect shared neighbors independently.
-            plots.extend(ring(q));
-        }
+    for q in other_rims(b, p) {
+        // Both rims affect shared neighbors independently.
+        plots.extend(ring(q));
     }
     (plots, split)
 }
@@ -426,6 +430,8 @@ pub(crate) fn resolve_at(
     };
     if river.is_some() {
         super::reports::flood(w.state(), events, record, &targets, prevention);
+    } else {
+        super::reports::eruption(w.state(), events, record);
     }
     if let Some(owner) = prevention.and_then(|p| w.state().board().owner(p)) {
         crate::progression::ages::record_with_rules(

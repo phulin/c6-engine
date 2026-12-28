@@ -56,9 +56,14 @@ def attach_fuel(core, save, pair):
     save.require((level, phase, flooded, submerged) == (4, 3, 37, 0), "unexpected sea level")
     pair["flooded"] = flooded
     pair["climate_tail"] = climate.read("4i")
-    climate.read("3iBBi")
+    category, ice, sea = climate.read("Iii")
+    save.require(category == save.type_id("DEFORESTATION_EXTREME"), "bad deforestation category")
+    pair["forecast"] = [ice, sea]
+    climate.read("BBi")
     save.require(climate.count() == 64, "missing current footprints")
     pair["current_footprints"] = climate.read("64i")[:pair["seat"]["players"]]
+    from hazards_227 import attach_hazards
+    attach_hazards(core, save, pair, climate)
     attach_coast(core, save, pair, phase)
 
 

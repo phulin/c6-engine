@@ -20,7 +20,7 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
     let ds = &s.climate().disasters;
     let b = s.board();
     let mut cities = Vec::new();
-    let visit = |p| {
+    let mut visit = |p| {
         if b.owner(p).is_some()
             && let Some(id) = b.city_owner(p)
             && !cities.contains(&id)
@@ -56,15 +56,70 @@ pub fn current_affected_cities(s: &GameState) -> Vec<CityId> {
         }
         Volcano | Vesuvius | Kilimanjaro | Eyjafjallajokull if event.current.is_some() => {
             if let Some(site) = s.volcano_at(event.current) {
-                events::eruption_plots(b, site.plot)
-                    .0
-                    .into_iter()
-                    .for_each(visit);
+                if b.natural_wonder(site.plot).is_none() {
+                    // StoreVolcanoData includes the cone, water and impassable
+                    // neighbors in IterateNeighbors order, before any damage.
+                    b.geometry().neighborhood(site.plot, 1).for_each(visit);
+                } else {
+                    // GetAffectedNaturalWonderPlots uses the rim index as
+                    // direction on all six iterations. Cities deduplicate.
+                    for (i, rim) in std::iter::once(site.plot)
+                        .chain(events::other_rims(b, site.plot))
+                        .enumerate()
+                    {
+                        if let Some(&p) = b.geometry().neighbors_raw(rim).get(i)
+                            && p.is_some()
+                            && !b.is_impassable(p)
+                            && b.has_feature(p)
+                        {
+                            visit(p);
+                        }
+                    }
+                }
             }
         }
         _ => {}
     }
     cities
+}
+
+fn revealed_majors(s: &GameState, plot: PlotId) -> impl Iterator<Item = PlayerId> + '_ {
+    s.players().iter().filter_map(move |(id, p)| {
+        (p.alive && p.kind == PlayerKind::Major && p.discovered.contains(plot.index()))
+            .then_some(id)
+    })
+}
+
+pub(super) fn activity(s: &GameState, events: &mut Vec<GameEvent>, plot: PlotId, active: bool) {
+    events.extend(
+        revealed_majors(s, plot).map(|recipient| GameEvent::VolcanoActivityNotice {
+            recipient,
+            plot,
+            active,
+        }),
+    );
+}
+
+pub(super) fn eruption(s: &GameState, events: &mut Vec<GameEvent>, event: Occurrence) {
+    // The wonder's notification loop stops after the first rim with
+    // any recipients, even when other players know only its second rim.
+    for anchor in std::iter::once(event.plot).chain(events::other_rims(s.board(), event.plot)) {
+        let before = events.len();
+        events.extend(
+            revealed_majors(s, anchor).map(|recipient| GameEvent::EruptionNotice {
+                recipient,
+                anchor,
+                event: Occurrence {
+                    plot: anchor,
+                    current: anchor,
+                    ..event
+                },
+            }),
+        );
+        if events.len() != before {
+            break;
+        }
+    }
 }
 
 /// A flood's summary is anchored on the first bank, but discovery
