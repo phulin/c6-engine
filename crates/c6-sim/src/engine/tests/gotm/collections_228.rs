@@ -324,36 +324,83 @@ fn gotm_228_tourists_and_concert_history() {
         }
     }
 
-    // Restore the Amphitheater at the first shared venue. Supply open
-    // borders and fresh movement to isolate the per-band exclusion.
-    let owner = PlayerId::new(4);
-    let host = crate::lifecycle::apply_found_city(
-        r,
-        ids,
-        &mut w,
-        owner,
-        UnitId::NONE,
-        PlotId::new(1247),
-        String::new(),
-    );
-    let plot = PlotId::new(num(&d["concert_venue"]));
-    w.transfer_territory(host, plot);
-    let center = w.state().cities().get(host).unwrap().districts[0];
-    let mut theater = *w.state().districts().get(center).unwrap();
-    theater.kind = ids.theater_square;
-    theater.plot = plot;
-    w.insert_district(theater);
-    crate::economy::create_building(r, &mut w, host, ids.amphitheater);
-    w.set_open_borders(owner, actor, true);
+    use crate::progression::concerts::{
+        activation_plots, nearby_activation_plots, prepare, preview,
+    };
+    // Use final infrastructure throughout. The histories have no performance dates.
+    let venues = d["concert_sites"].as_array().unwrap();
+    let plots: Vec<_> = venues
+        .iter()
+        .map(|v| PlotId::new(num(&v["plot"])))
+        .collect();
+    w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
+    for (site, &plot) in venues.iter().zip(&plots) {
+        let owner = PlayerId::new(num(&site["owner"]));
+        w.set_open_borders(owner, actor, true);
+        let center = PlotId::new(num(&site["center"]));
+        let host = w
+            .state()
+            .city_at_plot(center)
+            .map(|(id, _)| id)
+            .unwrap_or_else(|| {
+                crate::lifecycle::apply_found_city(
+                    r,
+                    ids,
+                    &mut w,
+                    owner,
+                    UnitId::NONE,
+                    center,
+                    String::new(),
+                )
+            });
+        w.transfer_territory(host, plot);
+        let buildings = site["buildings"].as_array().unwrap();
+        if site["kind"] == "wonder" {
+            let kind = r
+                .wonders
+                .iter()
+                .find(|d| buildings[0] == d.key)
+                .unwrap()
+                .kind;
+            w.complete_wonder(kind, host, plot);
+        } else {
+            let center = w.state().cities().get(host).unwrap().districts[0];
+            let mut district = *w.state().districts().get(center).unwrap();
+            district.kind = match site["kind"].as_str().unwrap() {
+                "campus" => ids.campus,
+                "theater" => ids.theater_square,
+                "entertainment_complex" => ids.entertainment_complex,
+                _ => unreachable!(),
+            };
+            district.plot = plot;
+            w.insert_district(district);
+            for key in buildings {
+                let building = r.buildings.iter().find(|b| *key == b.key).unwrap().kind;
+                crate::economy::create_building(r, &mut w, host, building);
+                assert_eq!(
+                    w.state()
+                        .cities()
+                        .get(host)
+                        .unwrap()
+                        .building_plot(building),
+                    Some(plot)
+                );
+            }
+        }
+    }
+    w.update_player_sight(actor, |p, _, _| {
+        for &plot in &plots {
+            p.discovered.insert(plot.index());
+        }
+    });
     let kind = r
         .units
         .iter()
         .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
         .unwrap()
         .kind;
-    let unit = spawn_unit(r, &mut w, actor, kind, plot, None);
     let mut played = 0;
-    let mut repeats = 0;
+    let mut offers = 0;
     for row in d["bands"].as_array().unwrap() {
         let history: Vec<_> = row["played"]
             .as_array()
@@ -362,18 +409,54 @@ fn gotm_228_tourists_and_concert_history() {
             .map(|p| PlotId::new(num(p)))
             .collect();
         played += history.len();
-        let repeat = history.contains(&plot);
-        repeats += usize::from(repeat);
+        let current = PlotId::new(num(&row["plot"]));
+        let unit = spawn_unit(r, &mut w, actor, kind, current, None);
+        w.edit_unit(unit, |u| {
+            for key in row["promotions"].as_array().unwrap() {
+                let promotion = r.promotions.iter().find(|p| *key == p.key).unwrap();
+                u.promotions.insert(promotion.kind.index());
+            }
+            u.movement = c6_core::MovementPoints::ZERO;
+        });
         let mut p = w.player_mut(actor).unwrap();
-        p.tourism_mut().bands = vec![c6_state::works::Band {
+        p.tourism_mut().bands.push(c6_state::works::Band {
             unit,
             name: String::from("Test"),
             level: num(&row["level"]) as i32,
             sales: num(&row["sales"]) as i32,
-            played: history,
-        }];
-        let plan = crate::progression::concerts::prepare(r, w.state(), actor, unit);
-        assert_eq!(plan.map(|v| v.base_tourism), (!repeat).then_some(250));
+            played: history.clone(),
+        });
+        let s = w.state();
+        assert!(prepare(r, s, actor, unit).is_none());
+        let sites: Vec<_> = activation_plots(r, s, actor, unit).collect();
+        for &plot in &plots {
+            let offer = preview(r, s, actor, unit, plot);
+            assert_eq!(
+                offer.is_some(),
+                !history.contains(&plot),
+                "{current:?} at {plot:?}"
+            );
+            assert_eq!(sites.contains(&plot), offer.is_some());
+            let Some(q) = offer else { continue };
+            offers += 1;
+            let base = match plot.index() {
+                1007 | 1519 | 1799 if current.index() != 1573 => 500,
+                1162 | 760 | 1185 | 921 | 1970 | 1882 | 1969 => 250,
+                _ => 1000,
+            };
+            assert_eq!((q.base_tourism, q.sales), (base, num(&row["sales"]) as i32));
+        }
+        if current.index() == 2644 {
+            let near: Vec<_> = nearby_activation_plots(r, s, actor, unit, 1).collect();
+            assert_eq!(near, [current, PlotId::new(2643)]);
+            let oracle = preview(r, s, actor, unit, current).unwrap();
+            let theater = preview(r, s, actor, unit, near[1]).unwrap();
+            assert_eq!((oracle.effective_level, theater.effective_level), (2, 1));
+            assert_eq!(
+                (oracle.retirement_percent(), theater.retirement_percent()),
+                (37, 50)
+            );
+        }
     }
-    assert_eq!((played, repeats), (22, 3));
+    assert_eq!((played, offers), (22, 90));
 }

@@ -322,22 +322,61 @@ def attach(save, core, pair):
                            last_visitors=last_visitors, visitors=visitors[:8],
                            dominant=dominant[:8], timers=timers[:8]))
 
-    district = save.Reader(core, 11746540)
-    version, _, x, y, city, kind = district.read("iiiiiI")
-    require((version, city, kind) == (15, 655367, code("DISTRICT_THEATER"))
-            and core[11746584] == 1, "bad theater")
-    building, site = save.Reader(core, 11597076).read("Ih")
-    flag, damaged = save.Reader(core, 11597894).read("IB")
-    require(building == flag == code("BUILDING_AMPHITHEATER") and not damaged
-            and site == y * pair["end"]["width"] + x, "bad concert venue")
-    pair["concert_venue"] = site
+    # District v15 records for all locations in the seven concert histories.
+    venues = pair["concert_sites"] = []
+    districts = {code("DISTRICT_" + key.upper()): key for key in
+                 ("wonder", "campus", "entertainment_complex", "theater")}
+    for offset in (11740450, 11740885, 11743060, 11744365, 11744800, 11745670,
+                   11746540, 11755240, 16393042, 16396570, 18713889, 18726504,
+                   18728244, 18730419, 18730854, 18735639):
+        version, _, x, y, city, kind = save.Reader(core, offset).read("iiiiiI")
+        require(version == 15 and kind in districts and core[offset + 44] == 1,
+                "bad concert district")
+        plot = y * pair["end"]["width"] + x
+        owner = pair["end"]["plots"][plot]["saved_owner"]
+        center, = (c["plot"] for c in pair["city_entities"]
+                   if c["id"] == city and c["owner"] == owner)
+        venues.append(dict(plot=plot, owner=owner, center=center, kind=districts[kind],
+                           buildings=[]))
 
-    # Unit version 28. The two offsets identify the unit type and the
-    # RockBand component after the variable length name and promotion data.
+    # The location and damage arrays have different strides.
+    for key, sites in {
+        "amphitheater": (11458294, 11481455, 11504624, 11597076, 16157406, 18540864),
+        "arena": (18418694, 18540828), "university": (11504636, 11573961, 18418742),
+        "broadcast_center": (16157526,), "great_bath": (11528428,),
+        "apadana": (11435567,), "oracle": (16157628,), "chichen_itza": (18541146,),
+        "huey_teocalli": (18590119,),
+    }.items():
+        for offset in sites:
+            building, site = save.Reader(core, offset).read("Ih")
+            require(building == code("BUILDING_" + key.upper()), "bad venue building")
+            venue, = (v for v in venues if v["plot"] == site)
+            if venue["kind"] != "wonder":
+                delta = {"amphitheater": 818, "arena": 824, "university": 816,
+                         "broadcast_center": 798}[key]
+                flag, damaged = save.Reader(core, offset + delta).read("IB")
+                require(flag == building and not damaged, "bad venue damage")
+            venue["buildings"].append(key)
+    require(all(v["buildings"] for v in venues), "missing concert building")
+
+    # Unit v28. Offsets are relative to the unit type. Promotion flags
+    # precede the variable length name and the RockBand component.
     bands = pair["bands"] = []
-    for unit, level_offset in ((3824319, 3552), (3835851, 3566), (3847409, 3617),
-                               (3899552, 3624), (3916994, 3591), (4015371, 3613),
-                               (4033134, 3609)):
+    for unit, flags, level_offset in ((3824319, 3325, 3552), (3835851, 3341, 3566),
+                                      (3847409, 3389, 3617), (3899552, 3397, 3624),
+                                      (3916994, 3365, 3591), (4015371, 3389, 3613),
+                                      (4033134, 3381, 3609)):
+        x, y = save.Reader(core, unit + 20).read("ii")
+        plot = y * pair["end"]["width"] + x
+        promotions = []
+        r = save.Reader(core, unit + flags)
+        for name in ("album_cover_art arena_rock glam_rock goes_to indie music_festival "
+                     "pop reggae_rock religious_rock roadies space_rock surf_rock").split():
+            kind, enabled = r.read("IB")
+            require(kind == code("PROMOTION_" + name.upper()) and enabled <= 1,
+                    "bad band promotion")
+            if enabled:
+                promotions.append(name)
         r = save.Reader(core, unit - 8)
         version, uid, kind = r.read("iiI")
         require(version == 28 and kind == code("UNIT_ROCK_BAND"), "bad band")
@@ -348,7 +387,10 @@ def attach(save, core, pair):
         r.read("Ii" * 6)
         played = r.read("i" * r.count(8))
         require(r.count() == 36 and len(set(played)) == len(played), "bad band history")
-        bands.append(dict(uid=uid, level=level, sales=sales, played=played))
+        bands.append(dict(uid=uid, level=level, sales=sales, played=played,
+                          plot=plot, promotions=promotions))
+    require({p for band in bands for p in band["played"]} == {v["plot"] for v in venues},
+            "unmatched concert district")
 
 
 if __name__ == "__main__":

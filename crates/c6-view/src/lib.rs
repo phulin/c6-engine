@@ -507,6 +507,23 @@ impl<'a> PlayerView<'a> {
         progression::concerts::activation_plots(self.rules, self.state, self.actor, unit)
     }
 
+    /// Revealed eligible venues in the band's neighborhood, in ring order.
+    pub fn iter_concert_sites_in_range(
+        &self,
+        unit: UnitId,
+        range: u16,
+    ) -> impl Iterator<Item = PlotId> + '_ {
+        progression::concerts::nearby_activation_plots(
+            self.rules, self.state, self.actor, unit, range,
+        )
+    }
+
+    /// Evaluate a revealed destination with current promotions, sales and host diplomacy.
+    pub fn concert_at(&self, unit: UnitId, plot: PlotId) -> Option<progression::concerts::Concert> {
+        progression::concerts::preview(self.rules, self.state, self.actor, unit, plot)
+    }
+
+    /// The concert the band can perform now, on its current plot.
     pub fn concert(&self, unit: UnitId) -> Option<progression::concerts::Concert> {
         progression::concerts::prepare(self.rules, self.state, self.actor, unit)
     }

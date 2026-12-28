@@ -172,16 +172,7 @@ fn gotm_228_policy_positions_and_city_culture() {
     theater.kind = ids.theater_square;
     theater.plot = PlotId::new(2394);
     w.insert_district(theater);
-    for (q, key) in [(3822, "marble"), (3666, "coffee"), (3583, "coffee")] {
-        assert_eq!(
-            d["end"]["plots"][q]["r"],
-            format!("RESOURCE_{}", key.to_uppercase())
-        );
-        w.set_resource(
-            PlotId::new(q as u32),
-            r.resources.iter().find(|v| v.key == key).unwrap().kind,
-        );
-    }
+    culture_resources(&d, &mut w);
     let mut government_culture = 0;
     let mut observed = [0; 3];
     for (c, e) in d["cities"].as_array().unwrap().iter().zip(
@@ -400,7 +391,7 @@ fn gotm_228_studio_power_and_festivals() {
     // Restore just the districts paying route Culture. Player 8 is
     // the trade city-state at 1736, with no Theater Square.
     use c6_rules::CityState;
-    for index in 8..=15 {
+    for index in 8..=19 {
         let minor = w.add_player(Player::new(
             PlayerId::NONE,
             String::new(),
@@ -487,23 +478,13 @@ fn gotm_228_studio_power_and_festivals() {
             }
         }
     }
-    assert_eq!(d["end"]["plots"][3654]["r"], "RESOURCE_COFFEE");
-    w.set_resource(
-        PlotId::new(3654),
-        r.resources.iter().find(|v| v.key == "coffee").unwrap().kind,
-    );
+    culture_resources(&d, &mut w);
     // Supply both permanent grants. The save establishes their sum,
     // without identifying the Industrial Zone used for either activation.
     w.retire_person(actor, Legacy::WorkshopCulture);
     w.retire_person(actor, Legacy::AdditionalWorkshopCulture);
     let mut checked = 0;
-    for c in d["cities"].as_array().unwrap().iter().filter(|c| {
-        c["power"].is_object()
-            || matches!(
-                num(&c["plot"]),
-                2916 | 3662 | 4169 | 4009 | 2912 | 3329 | 3657
-            )
-    }) {
+    for c in d["cities"].as_array().unwrap() {
         let e = d["city_entities"]
             .as_array()
             .unwrap()
@@ -581,10 +562,10 @@ fn gotm_228_studio_power_and_festivals() {
         }
         let (expected, trade_culture) = match num(&c["plot"]) {
             2741 => (3, 900),
-            3662 | 2912 => (1, 300),
+            3662 | 2912 | 3750 | 3991 => (1, 300),
             3329 => (1, 0),
             4009 => (2, 200),
-            4169 | 3657 => (0, 0),
+            4169 | 3657 | 4090 => (0, 0),
             2578 => (2, 500),
             2905 => (2, 300), // One domestic and one international route.
             _ => (1, 200),
@@ -706,7 +687,29 @@ fn gotm_228_studio_power_and_festivals() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 12);
+    assert_eq!(checked, 15);
+    for (index, suzerain) in d["suzerains"].as_array().unwrap().iter().enumerate() {
+        if let Some(id) = suzerain.as_u64() {
+            w.add_envoys(PlayerId::new(id as _), PlayerId::new(8 + index as u32), 3);
+        }
+    }
+    let mut city_ticks = 0;
+    let mut whole = 0;
+    let total = economy::treasury::budget(r, ids, w.state(), actor, |_, output| {
+        city_ticks += output.income.culture;
+        whole += output.income.culture / 256;
+    })
+    .total
+    .culture;
+    assert_eq!(whole, 1267);
+    assert_eq!(city_ticks, 326474);
+    assert_eq!(total, city_ticks + city_ticks * 20 / 100);
+    assert_eq!(
+        total / 256,
+        d["turns"].as_array().unwrap().last().unwrap()["stats"]["Culture"]
+            .as_i64()
+            .unwrap()
+    );
     let id = w.state().city_at_plot(PlotId::new(2741)).unwrap().0;
     assert_eq!(
         economy::trade::city_trade_route_yields(r, w.state(), id).culture,
@@ -826,4 +829,23 @@ fn preserve_buildings_require_a_commissioned_location_at_the_adjacent_site() {
         economy::yields::developed_yields(r, w.state(), district.plot, actor).culture,
         200
     );
+}
+
+fn culture_resources(d: &Value, w: &mut c6_state::WorldMut<'_>) {
+    let (r, _) = stock_rules();
+    for (q, key) in [
+        (3822, "marble"),
+        (3666, "coffee"),
+        (3583, "coffee"),
+        (3654, "coffee"),
+    ] {
+        assert_eq!(
+            d["end"]["plots"][q]["r"],
+            format!("RESOURCE_{}", key.to_uppercase())
+        );
+        w.set_resource(
+            PlotId::new(q as u32),
+            r.resources.iter().find(|v| v.key == key).unwrap().kind,
+        );
+    }
 }

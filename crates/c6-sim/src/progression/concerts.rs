@@ -74,7 +74,33 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
     if u.movement.is_zero() {
         return None;
     }
-    let plot = u.plot;
+    quote(r, s, u, band, u.plot)
+}
+
+/// Like activation_plots, this is a destination query. It neither commits
+/// a move nor requires movement to remain on the current turn.
+pub fn preview(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: UnitId,
+    plot: PlotId,
+) -> Option<Concert> {
+    let (u, band) = named_band(r, s, actor, id)?;
+    if !s.players().get(actor)?.discovered.contains(plot.index()) {
+        return None;
+    }
+    quote(r, s, u, band, plot)
+}
+
+fn quote(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    band: &c6_state::works::Band,
+    plot: PlotId,
+) -> Option<Concert> {
+    let actor = u.owner;
     let (city, target, base, level) = venue(r, s, u, band, plot)?;
     let peace_percent = if s
         .players()
@@ -86,7 +112,7 @@ pub fn prepare(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) ->
         modifiers::unit_bonus(r, s, u, Channel::PeaceConcertPercent)
     };
     Some(Concert {
-        unit: id,
+        unit: u.id,
         owner: actor,
         target,
         city,
@@ -137,6 +163,26 @@ pub fn activation_plots<'a>(
                 .iter_ones()
                 .map(|i| PlotId::new(i as u32))
                 .filter(move |&p| venue(r, s, u, band, p).is_some())
+        })
+}
+
+/// RockBand::GetActivationPlots uses IterateNeighbors for bounded queries.
+/// Its ring order differs from the map index order of the unbounded list.
+pub fn nearby_activation_plots<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+    id: UnitId,
+    range: u16,
+) -> impl Iterator<Item = PlotId> + 'a {
+    named_band(r, s, actor, id)
+        .into_iter()
+        .flat_map(move |(u, band)| {
+            let known = &s.players().get(actor).unwrap().discovered;
+            s.board()
+                .geometry()
+                .neighborhood(u.plot, range)
+                .filter(move |&p| known.contains(p.index()) && venue(r, s, u, band, p).is_some())
         })
 }
 
