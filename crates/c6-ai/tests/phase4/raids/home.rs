@@ -652,9 +652,11 @@ fn duel_opening_camps_raise_defenders_and_launch_reports_against_both_majors() {
             assert_eq!(seen, 2);
         }
         if launched.len() == 2 {
+            // The last reinforcement is processed on creation and can join
+            // the raid on the following activation.
             assert_eq!(
                 launched,
-                [(PlotId::new(433), A, 6, 9), (PlotId::new(762), B, 19, 22)]
+                [(PlotId::new(433), A, 6, 10), (PlotId::new(762), B, 19, 23)]
             );
             return;
         }

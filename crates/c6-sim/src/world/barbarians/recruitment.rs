@@ -153,8 +153,9 @@ impl Activation<'_> {
                     &recruit,
                 )
             })?;
-        // AI Control::OnUnitCreated finishes moves for recruits created
-        // during their owner's active turn. Keep the full start allowance.
+        // AI Control::OnUnitCreated marks new units processed and finishes moves
+        // during their owner's active turn. Recruitment skips processed units.
+        recruit.acted_this_turn = true;
         recruit.movement = c6_core::MovementPoints::ZERO;
         let id = self
             .state

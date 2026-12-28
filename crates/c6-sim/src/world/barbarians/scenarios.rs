@@ -136,6 +136,7 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     let scout = s.units().get(t.scout).unwrap();
     assert_eq!((scout.kind, scout.plot), (ids.scout, PlotId::new(126)));
     for u in [guard, scout] {
+        assert!(u.acted_this_turn);
         assert!(u.movement.is_zero());
         assert!(!u.movement_start.is_zero());
         assert_eq!(u.fortified_turns, 0);
@@ -151,6 +152,7 @@ fn defender_scout_and_reinforcements_share_the_live_occupancy_index() {
     };
     let reinforcement = s.units().get(UnitId::new(2)).unwrap();
     assert_eq!(reinforcement.kind, kind);
+    assert!(reinforcement.acted_this_turn);
     assert!(reinforcement.movement.is_zero());
     assert_eq!(s.rng().gameplay, draws);
     assert_eq!(s.units().len(), 3);
@@ -370,6 +372,16 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
         assert_eq!(s.tribes()[0].needed, [0; 4]);
         let turn = s.turn();
         s.world_mut(&mut log).set_turn(turn + 10);
+        // This fixture ticks only the camp. Restore the earlier recruits as
+        // unit activation would, leaving the final spawn processed.
+        let (&last, previous) = recruits.split_last().unwrap();
+        let mut w = s.world_mut(&mut log);
+        for &id in previous {
+            w.edit_unit(id, |u| u.acted_this_turn = false);
+        }
+        assert!(deficits(r, w.state(), BARB, ID, previous).is_some());
+        assert!(deficits(r, w.state(), BARB, ID, &recruits).is_none());
+        w.edit_unit(last, |u| u.acted_this_turn = false);
         let needed = deficits(r, &s, BARB, ID, &recruits).unwrap();
         assert_eq!(needed, [0; 4]);
         recruit(&mut s.world_mut(&mut log), ID, needed, recruits);
