@@ -335,6 +335,12 @@ fn two_pillages_recall_the_survivors_then_unlock_a_separate_assault_after_regrou
     );
     sim.execute(C, cmd).unwrap();
     assert_eq!(sim.state().tribes()[0].raid_score, 0);
+    // A seeded Duel can launch only naval raids. Exercise the same live
+    // membership checks on a guaranteed land launch and its restored state.
+    assert_eq!(sim.state().tribes()[id.index()].name.kind, TribeKind::Melee);
+    team_actions::assert_live_expedition(sim.state(), id);
+    sim = resume(sim.snapshot());
+    team_actions::assert_live_expedition(sim.state(), id);
     let arrival = choose(&sim, &mut driver);
     assert_eq!(
         arrival,
