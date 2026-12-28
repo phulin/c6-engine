@@ -179,6 +179,63 @@ def check_rail(core, save):
     print("Rail plots", rail, "tunnels", tunnels)
 
 
+def check_concerts(core, save):
+    from collections import Counter
+
+    # XP2 Gossip occurrences repeat the type hash before the turn, host,
+    # and v6 payload. A band name is a counted string, including on retirement.
+    tag = struct.pack("<I", save.type_id("GOSSIP_ROCK_CONCERT"))
+    keys = ("LEGENDS_OF_ROCK", "HEADLINERS", "RISING_STARS", "OPENING_ACT",
+            "CREATIVE_DIFFERENCES", "AGING_ROCKERS")
+    stars = {save.type_id("RESULT_" + key): 6 - n for n, key in enumerate(keys)}
+    shows = []
+    for match in re.finditer(re.escape(tag * 2), core):
+        start = match.end()
+        turn, host, version, owner, city, size = struct.unpack_from("<6I", core, start)
+        name = core[start + 24:start + 24 + size].decode()
+        result, = struct.unpack_from("<I", core, start + 24 + size)
+        save.require(version == 6 and name and result in stars, "unexpected concert payload")
+        shows.append((turn, host, owner, city, name, stars[result]))
+    save.require(Counter((s[1], s[2]) for s in shows) == {(1, 0): 26, (0, 1): 16, (0, 6): 16}
+                 and Counter(s[-1] for s in shows) == dict(enumerate([4, 9, 23, 12, 6, 4], 1)),
+                 "unexpected host, band owner or concert results")
+    save.require([(s[3], s[4], s[5]) for s in shows if s[:3] == (222, 1, 0)]
+                 == [(65536, "Middle Beats", 2), (393221, "Petit Books", 2)],
+                 "unexpected T222 concert order")
+    petit = [(s[0], s[3], s[-1]) for s in shows if s[4] == "Petit Books"]
+    save.require(petit == [(215, 262147, 4), (216, 262147, 3), (217, 65536, 3),
+                           (219, 131073, 5), (221, 131073, 4), (222, 393221, 2)],
+                 "unexpected Petit Books tour")
+    arctic = [(s[0], s[-1]) for s in shows if s[4] == "Arctic Buffalo"]
+    save.require(arctic == [(t, 3) for t in (225, 226, 227, 228, 230, 231)]
+                 + [(232, 4), (233, 3), (234, 2)]
+                 and [(s[0], s[4]) for s in shows if s[1:4] == (1, 0, 393221)]
+                 == [(222, "Petit Books"), (231, "Arctic Buffalo")], "unexpected Borsippa tour")
+    # The final occurrence array is followed by counted TurnVisibility v3
+    # entries and an empty pending list. A visibility change replaces the
+    # current source for that pair but does not remove the earlier entry.
+    header = struct.pack("<5I", 288, 3, 15, 7, 6)
+    save.require(core.count(header) == 1, "missing visibility array")
+    start = core.index(header) + 4
+    end = start + 288 * 28
+    rows = list(struct.iter_unpack("<7I", core[start:end]))
+    save.require(all(v == 3 for v, *_ in rows) and core[end:end+4] == bytes(4),
+                 "unexpected turn visibility or queued gossip")
+    access = [(t, viewer, level, source, citizen)
+              for _, t, viewer, host, level, source, citizen in rows
+              if viewer in (0, 5, 6) and host == 1 and t >= 129]
+    save.require(access == [(129, 6, 1, save.type_id("SOURCE_TECH"), 20),
+                            (134, 0, 1, save.type_id("SOURCE_DELEGATE"), 5),
+                            (139, 0, 2, save.type_id("SOURCE_DELEGATE"), 4),
+                            (160, 0, 3, save.type_id("SOURCE_DELEGATE"), 3),
+                            (201, 0, 2, save.type_id("SOURCE_DELEGATE"), 16),
+                            (203, 0, 3, save.type_id("SOURCE_DELEGATE"), 35),
+                            (229, 5, 2, save.type_id("SOURCE_GREAT_PERSON_JOURNALISM"), 10),
+                            (230, 5, 3, save.type_id("SOURCE_GREAT_PERSON_JOURNALISM"), 31)],
+                 "unexpected visibility into Babylon")
+    print("Concerts", len(shows), "Petit Books", petit, "visibility changes", len(rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
@@ -215,6 +272,7 @@ def main():
     check_rail(core, save)
     check_tourism(core, save)
     check_borsippa(core, save)
+    check_concerts(core, save)
     check_beliefs(core, save)
     save.require(struct.unpack_from("<IiiiiIIIIII", core, 3784048) ==
                  (save.type_id("RELIGION_ORTHODOXY"), 4, 25, 53, 8, 0, 4,
@@ -373,6 +431,10 @@ def main():
         save.require(archers == [(85, 22, 7, 100, 4), (112, 29, 6, 133, 4)],
                      "unexpected archer moments")
         print("Archer moments", archers)
+        concerts = [(m["serial"], m["turn"], m["seat"], m["y"] * 84 + m["x"], m["score"])
+                    for m in ledger if m["kind"].startswith("MOMENT_UNIT_TOURISM_BOMB")]
+        save.require(concerts == [(1884, 215, 0, 1779, 4), (1936, 219, 1, 2204, 2),
+                                  (1958, 221, 6, 2791, 2)], "unexpected first concerts")
         local = [m for m in ledger if m["seat"] == 0]
         unit_events = [(m["turn"], m["kind"], m["extra"][0][1]) for m in local
                        if m["kind"].startswith(("MOMENT_UNIT_CREATED_", "MOMENT_FORMATION_",

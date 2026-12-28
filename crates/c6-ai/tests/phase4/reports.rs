@@ -227,6 +227,7 @@ fn city_raze_qualifies_via_the_previous_owner_but_conquest_and_liberation_do_not
                 Gossip::Razed,
             ] {
                 i.pending.push(Incident {
+                    concert: None,
                     turn: 1,
                     kind,
                     subject: C,
@@ -363,4 +364,48 @@ fn first_construction_is_global_and_older_units_do_not_generate_news() {
         })
         .collect();
     assert_eq!(units, vec![(A, ids.archer)]);
+}
+
+#[test]
+fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
+    use c6_state::intelligence::ConcertRecord;
+
+    let sim = setup(|w| {
+        contact(w, A, B, 2);
+        // Access to the performer alone never qualifies a second observer.
+        contact(w, C, A, 4);
+        contact(w, C, B, 1);
+        w.edit_intelligence(|i| {
+            for (city, name) in [
+                (CityId::new(1), "Middle Beats"),
+                (CityId::new(2), "Petit Books"),
+            ] {
+                i.pending.push(Incident {
+                    concert: Some(i.concerts.len()),
+                    turn: 1,
+                    kind: Gossip::Concert(city, 2),
+                    subject: B,
+                    other: Some(A),
+                });
+                i.concerts.push(ConcertRecord {
+                    turn: 1,
+                    host: B,
+                    performer: A,
+                    city,
+                    name: name.into(),
+                    stars: 2,
+                });
+            }
+        });
+    });
+    let mut sim = reload(&sim, B, 1);
+    sim.execute(B, Command::EndTurn).unwrap();
+    assert_eq!(sim.state().intelligence().concerts.len(), 2);
+    assert_eq!(view(&sim, A).gossip_reports().len(), 1);
+    assert_eq!(view(&sim, A).gossip_band_name(0), Some("Middle Beats"));
+    assert_eq!(view(&sim, A).gossip_band_name(1), None);
+    for observer in [B, C] {
+        assert!(view(&sim, observer).gossip_reports().is_empty());
+        assert_eq!(view(&sim, observer).gossip_band_name(0), None);
+    }
 }

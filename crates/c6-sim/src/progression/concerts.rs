@@ -1,5 +1,5 @@
 //! Concert offers, 3d6 outcome weights and one-time tourism.
-use crate::diplomacy::intelligence::gossip::{self, Gossip};
+use crate::diplomacy::intelligence::gossip;
 use crate::{GameEvent, modifiers};
 use c6_core::{CityId, MovementPoints, PlayerId, PlotId, UnitId};
 use c6_rules::{Channel, CompiledRules, ConcertEffect as Effect, ConcertResult, UnitClass, Venue};
@@ -141,7 +141,7 @@ fn named_band<'s>(
         .tourism
         .bands
         .iter()
-        .find(|b| b.unit == id)?;
+        .find(|b| b.unit == id && !b.name.is_empty())?;
     Some((u, band))
 }
 
@@ -218,11 +218,16 @@ fn venue(
             valid |= value > 0 && !c.pillaged_buildings.contains(kind.index());
         }
     }
-    if let Some(d) = district.filter(|d| d.completed) {
+    if let Some(d) = district {
         venues[0] = r.district(d.kind).venue;
     }
-    if s.completed_wonder_at(plot).is_some() && district.is_none_or(|d| !d.pillaged) {
+    // The internal Wonder district exists from placement. Completion
+    // controls the award, while level modifiers read the district type.
+    let complete = s.completed_wonder_at(plot).is_some();
+    if complete || b.wonder_site(plot).is_some() {
         venues[1] = Some(Venue::Wonder);
+    }
+    if complete && district.is_none_or(|d| !d.pillaged) {
         base += 1000;
         valid = true;
     }
@@ -234,7 +239,6 @@ fn venue(
     }
     if b.improvement(plot)
         .is_some_and(|k| r.improvement(k).seaside_resort)
-        && !b.is_improvement_pillaged(plot)
     {
         venues[4] = Some(Venue::Resort);
     }
@@ -244,6 +248,13 @@ fn venue(
             for &venue in venues.iter().flatten() {
                 if allowed.contains(&Some(venue)) {
                     level += bonus;
+                    // CalculateLevel uses plot types even when a separate
+                    // feature supplies access to a damaged venue.
+                    if (venues[0] == Some(venue) && district.is_some_and(|d| !d.completed))
+                        || (venue == Venue::Resort && b.is_improvement_pillaged(plot))
+                    {
+                        continue;
+                    }
                     base += amount;
                     valid |= amount > 0
                         && (venues[0] != Some(venue) || district.is_some_and(|d| !d.pillaged));
@@ -290,51 +301,64 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
     if result.advances && u.level < ConcertResult::MAX_PROMOTIONS - 1 {
         super::choices::offer(r, w, unit);
     }
+    // Post-show effects have their own sequence, independent of the
+    // promotion collection order. Each has one stock source.
+    let mut share = None;
+    let mut convert = false;
+    let mut gold = None;
     for effect in effects(r, &u) {
         match effect {
             Effect::Venue(..) => {}
-            Effect::Share { range, percent } => {
-                for i in 0..w.state().players().slot_count() {
-                    let id = PlayerId::new(i as u32);
-                    let s = w.state();
-                    if id != owner
-                        && id != target
-                        && s.players().get(id).is_some_and(|p| {
-                            p.alive
-                                && p.kind == PlayerKind::Major
-                                && p.cities
-                                    .iter()
-                                    .filter_map(|&id| s.cities().get(id))
-                                    .any(|c| s.board().geometry().distance(plot, c.plot) <= range)
-                        })
-                    {
-                        super::culture::credit(
-                            w,
-                            owner,
-                            id,
-                            i64::from(tourism * percent / 100) * 256,
-                        );
-                    }
-                }
-            }
             Effect::Loyalty(n) => w.edit_city(city, |c| c.change_loyalty_q8(256 * n)),
-            Effect::Gold(pct) => {
-                if let Some(mut p) = w.player_mut(owner) {
-                    *p.gold_mut() += i64::from(tourism * pct / 100) * 100;
-                }
-            }
-            Effect::Convert => {
-                if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
-                    super::religion::benefits::change(r, w, city, |c| {
-                        if c.majority_religion() != Some(rel) && c.population > 0 {
-                            c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
-                        }
-                    });
-                }
+            Effect::Share { range, percent } => share = Some((range, percent)),
+            Effect::Convert => convert = true,
+            Effect::Gold(pct) => gold = Some(pct),
+        }
+    }
+    if let Some((range, percent)) = share {
+        for i in 0..w.state().players().slot_count() {
+            let id = PlayerId::new(i as u32);
+            let s = w.state();
+            if id != owner
+                && id != target
+                && s.players().get(id).is_some_and(|p| {
+                    p.alive
+                        && p.kind == PlayerKind::Major
+                        && p.cities
+                            .iter()
+                            .filter_map(|&id| s.cities().get(id))
+                            .any(|c| s.board().geometry().distance(plot, c.plot) <= range)
+                })
+            {
+                super::culture::credit(w, owner, id, i64::from(tourism * percent / 100) * 256);
             }
         }
     }
-    gossip::notify(w, Gossip::Concert(city, result.stars), target, Some(owner));
+    if convert {
+        if let Some(rel) = w.state().players().get(owner).and_then(|p| p.religion) {
+            super::religion::benefits::change(r, w, city, |c| {
+                if c.majority_religion() != Some(rel) && c.population > 0 {
+                    c.add_pressure_q8(rel, c.pressure_needed_q8(rel));
+                }
+            });
+        }
+    }
+    if let Some(pct) = gold
+        && let Some(mut p) = w.player_mut(owner)
+    {
+        *p.gold_mut() += i64::from(tourism * pct / 100) * 100;
+    }
+    gossip::concert(
+        w,
+        c6_state::intelligence::ConcertRecord {
+            turn: w.state().turn(),
+            host: target,
+            performer: owner,
+            city,
+            name: w.state().unit_name(unit).expect("named band").to_owned(),
+            stars: result.stars,
+        },
+    );
     crate::progression::ages::record_with_rules(
         r,
         w,

@@ -224,6 +224,8 @@ impl Gossip {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Incident {
+    /// Private occurrence index, never sent to an observer.
+    pub concert: Option<usize>,
     pub turn: u32,
     pub kind: Gossip,
     pub subject: PlayerId,
@@ -239,7 +241,9 @@ pub struct Report {
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Observer {
-    contacts: Vec<Option<Contact>>,
+    contacts: Vec<Vec<Contact>>,
+    /// Delivered report position and occurrence position.
+    concerts: Vec<(usize, usize)>,
     reports: Vec<Report>,
     usage: Vec<u32>,
 }
@@ -247,6 +251,17 @@ struct Observer {
 pub struct Intelligence {
     observers: Vec<Observer>,
     pub pending: Vec<Incident>,
+    /// All shows, including those filtered out before delivery.
+    pub concerts: Vec<ConcertRecord>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConcertRecord {
+    pub turn: u32,
+    pub host: PlayerId,
+    pub performer: PlayerId,
+    pub city: CityId,
+    pub name: String,
+    pub stars: u8,
 }
 impl Intelligence {
     fn observer_mut(&mut self, id: PlayerId) -> &mut Observer {
@@ -257,19 +272,23 @@ impl Intelligence {
         &mut self.observers[id.index()]
     }
     pub fn contact(&self, id: PlayerId, other: PlayerId) -> Option<Contact> {
+        self.contact_history(id, other).last().copied()
+    }
+    pub fn contact_history(&self, id: PlayerId, other: PlayerId) -> &[Contact] {
         self.observers
-            .get(id.index())?
-            .contacts
-            .get(other.index())
-            .copied()
-            .flatten()
+            .get(id.index())
+            .and_then(|o| o.contacts.get(other.index()))
+            .map_or(&[], Vec::as_slice)
+    }
+    pub fn has_contacts(&self) -> bool {
+        self.observers.iter().any(|o| !o.contacts.is_empty())
     }
     pub fn record(&mut self, id: PlayerId, other: PlayerId, contact: Contact) {
         let row = &mut self.observer_mut(id).contacts;
         if other.index() >= row.len() {
-            row.resize(other.index() + 1, None);
+            row.resize_with(other.index() + 1, Vec::new);
         }
-        row[other.index()] = Some(contact);
+        row[other.index()].push(contact);
     }
     pub fn reports(&self, id: PlayerId) -> &[Report] {
         self.observers
@@ -278,6 +297,18 @@ impl Intelligence {
     }
     pub fn deliver(&mut self, id: PlayerId, report: Report) {
         self.observer_mut(id).reports.push(report)
+    }
+    pub fn deliver_filtered(&mut self, id: PlayerId, report: Report, concert: Option<usize>) {
+        let o = self.observer_mut(id);
+        if let Some(index) = concert {
+            o.concerts.push((o.reports.len(), index));
+        }
+        o.reports.push(report);
+    }
+    pub fn band_name(&self, id: PlayerId, report: usize) -> Option<&str> {
+        let indices = &self.observers.get(id.index())?.concerts;
+        let pos = indices.binary_search_by_key(&report, |&(r, _)| r).ok()?;
+        Some(&self.concerts.get(indices[pos].1)?.name)
     }
     pub fn usage(&self, id: PlayerId) -> &[u32] {
         self.observers

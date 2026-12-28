@@ -4,7 +4,7 @@ use c6_core::{EntityId, PlayerId};
 pub(crate) use c6_state::intelligence::Gossip;
 use c6_state::{
     GameState, PlayerKind, WorldMut,
-    intelligence::{Incident, Report},
+    intelligence::{ConcertRecord, Incident, Report},
 };
 
 fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
@@ -49,17 +49,40 @@ pub(crate) fn notify(
     other: Option<PlayerId>,
 ) {
     let item = Incident {
+        concert: None,
         turn: w.state().turn(),
         kind,
         subject,
         other,
     };
+    publish(w, item);
+}
+
+/// The venue owner is the sole visibility subject. Save the performance
+/// before filtering, while the band still exists even on its final show.
+pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
+    let intel = w.state().intelligence();
+    if !intel.has_contacts() {
+        return;
+    }
+    let item = Incident {
+        turn: show.turn,
+        kind: Gossip::Concert(show.city, show.stars),
+        subject: show.host,
+        other: Some(show.performer),
+        concert: Some(intel.concerts.len()),
+    };
+    w.edit_intelligence(|i| i.concerts.push(show));
+    publish(w, item);
+}
+
+fn publish(w: &mut WorldMut<'_>, item: Incident) {
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         let Some(news) = report(w.state(), id, item) else {
             continue;
         };
-        if kind.filtered() {
+        if item.kind.filtered() {
             w.edit_intelligence(|intel| intel.pending.push(item));
             return;
         }
@@ -91,8 +114,8 @@ pub(crate) fn flush(w: &mut WorldMut<'_>) {
                     .count();
                 (std::cmp::Reverse(item.kind.level()), prior)
             });
-        if let Some((_, news)) = best {
-            w.edit_intelligence(|intel| intel.deliver(id, news));
+        if let Some((item, news)) = best {
+            w.edit_intelligence(|intel| intel.deliver_filtered(id, news, item.concert));
         }
     }
     w.edit_intelligence(|intel| intel.pending.clear());

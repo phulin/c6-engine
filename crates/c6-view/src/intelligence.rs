@@ -31,6 +31,11 @@ impl<'a> PlayerView<'a> {
         self.state.intelligence().reports(self.actor)
     }
 
+    /// Band name at performance time, indexed by position in our own reports.
+    pub fn gossip_band_name(&self, report: usize) -> Option<&'a str> {
+        self.state.intelligence().band_name(self.actor, report)
+    }
+
     /// Surveyed city centers in plot order. Amani may be posted under fog.
     /// Keep the last known owner and city ID until the plot is seen again.
     pub fn remembered_city_state_centers(

@@ -21,7 +21,7 @@ impl Venue {
             "theater_square" | "acropolis" => Theater,
             "water_entertainment_complex" | "water_street_carnival" => WaterPark,
             "spaceport" => Spaceport,
-            "campus" => Campus,
+            "campus" | "seowon" => Campus,
             "harbor" | "royal_navy_dockyard" | "cothon" => Harbor,
             _ => return None,
         })

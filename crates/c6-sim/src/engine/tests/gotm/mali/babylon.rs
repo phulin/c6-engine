@@ -578,21 +578,32 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     let first_park = found(849);
     let games = found(1612);
     let city = found(1858);
-    w.set_turn(228);
+    w.set_turn(216);
     let mut p = w.player_mut(actor).unwrap();
     p.set_computer_difficulty(Some(Difficulty::Deity));
-    p.set_era(Era::Future);
+    p.set_era(Era::Information);
     for t in r.techs.iter().filter(|t| t.era <= Era::Information) {
         p.insert_tech(t.kind);
     }
     p.insert_civic(r.civics.iter().find(|c| c.key == "feudalism").unwrap().kind);
-    p.active_policies_mut().push(
-        r.policies
+    let policy = |key| r.policies.iter().find(|d| d.key == key).unwrap();
+    p.set_government(
+        r.governments
             .iter()
-            .find(|p| p.key == "third_alternative")
+            .find(|g| g.key == "fascism")
             .unwrap()
             .kind,
     );
+    let research = policy("military_research");
+    for card in [policy("third_alternative"), research] {
+        p.insert_civic(card.prereq_civic.unwrap());
+        assert!(crate::progression::policy_available(
+            &p,
+            Era::Information,
+            card
+        ));
+        p.active_policies_mut().push(card.kind);
+    }
     // Surviving market, bank and stock exchange adjustments are +4/+8/+6.
     // Supply representative Trade tokens without asserting diplomatic history.
     for (name, n) in [(CityState::Cahokia, 3), (CityState::Zanzibar, 6)] {
@@ -645,7 +656,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
     }
     w.add_city_building(factory, i.factory);
     w.edit_city(factory, |c| c.power_supplied = 2);
-    for index in [2, 6, 10, 15, 19, 22, 28] {
+    for index in [2, 6, 10, 15, 19, 22] {
         let k = r
             .buildings
             .iter()
@@ -686,7 +697,7 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                 .unwrap();
             w.set_resource(plot, res.kind);
         }
-        if q != 2111 {
+        if q != 2111 && q != 2028 {
             w.set_improvement(plot, k);
         }
     }
@@ -703,9 +714,23 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
         c.population = 8;
         c.luxury_amenities = 1;
     });
-    for turn in 228..=243 {
+    let academy = ProductionItem::Building(building(28));
+    let repair = ProductionItem::RepairBuilding(building(10));
+    let bank = ProductionItem::Building(building(21));
+    w.pillage_building(city, building(10));
+    for turn in 216..=243 {
         w.set_turn(turn);
         match turn {
+            223 => w.player_mut(actor).unwrap().set_era(Era::Future),
+            225 => {
+                // Space Race would obsolete Military Research. The save
+                // does not distinguish obsolescence from manual removal.
+                w.player_mut(actor)
+                    .unwrap()
+                    .insert_civic(research.obsolete_civic.unwrap());
+                assert!(crate::progression::expire_policies(r, &mut w, actor));
+            }
+            228 => w.set_improvement(PlotId::new(2028), solar),
             230 => {
                 // The earlier Water Park at 680 took Babylon's free Ferris Wheel.
                 let kind = r.building(building(99)).district;
@@ -733,7 +758,6 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
                         .unwrap()
                         .has_building(building(99))
                 );
-                w.add_city_building(city, building(21));
             }
             231 | 235 => {
                 let q = PlotId::new(if turn == 231 { 1941 } else { 1860 });
@@ -747,6 +771,33 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             _ => {}
         }
         economy::reassign_citizens(r, &mut w, city);
+        let start = match turn {
+            216 => Some((academy, 8)),
+            224 => Some((repair, 1)),
+            225 => Some((bank, 5)),
+            _ => None,
+        };
+        if let Some((item, turns)) = start {
+            economy::can_produce(r, w.state(), city, item).unwrap();
+            let c = w.state().cities().get(city).unwrap();
+            let cost = economy::city_production_cost_hundredths(r, w.state(), c, item);
+            assert_eq!(
+                economy::forecast_turns(r, w.state(), c, item, 0),
+                Some(turns)
+            );
+            economy::queue::place_order(
+                r,
+                &mut w,
+                city,
+                c6_state::ProductionOrder {
+                    item,
+                    cost,
+                    progress: 0,
+                    fraction: 0,
+                },
+                false,
+            );
+        }
         let actual = economy::city_output_whole(r, w.state(), city);
         let observed = ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
             .map(|k| num(&entity[k][turn.to_string()]) as i32);
@@ -760,6 +811,38 @@ fn gotm_226_borsippa_specialists_solar_power_and_ski_amenities() {
             entity["Tourism"][turn.to_string()],
             culture::city_tourism_per_turn(r, w.state(), city).unwrap()
         );
+        let c = w.state().cities().get(city).unwrap();
+        let specialists = c
+            .worked_plots
+            .iter()
+            .filter(|&&q| q == PlotId::new(2027))
+            .count();
+        if turn < 240 {
+            assert_eq!(specialists, if (224..228).contains(&turn) { 3 } else { 2 });
+        }
+        assert_eq!(
+            entity["BuildingsConstructed"][turn.to_string()],
+            c.buildings.iter_ones().count()
+        );
+        if turn < 230 {
+            let (expected, overflow) = match turn {
+                223 => (Some(academy), 600),
+                224 => (Some(repair), 2600),
+                229 => (Some(bank), 1600),
+                _ => (None, 0),
+            };
+            let rt = SimRuntime::rebuild(w.state());
+            let gain = economy::city_yields(r, w.state(), city).production;
+            assert_eq!(
+                economy::credit_production(r, &mut w, &rt, city, gain),
+                expected,
+                "T{turn}"
+            );
+            assert_eq!(
+                w.state().cities().get(city).unwrap().production_overflow,
+                overflow
+            );
+        }
     }
     let c = w.state().cities().get(city).unwrap();
     let mut worked = c.worked_plots.clone();
