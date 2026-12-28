@@ -97,6 +97,10 @@ pub struct Band {
     pub name: String,
     pub level: i32,
     pub sales: i32,
+    /// XP2 latches each flag on the first *unsuccessful* advancement
+    /// at that cap. Reaching level four alone sets neither flag.
+    pub max_level: bool,
+    pub max_promotions: bool,
     pub played: Vec<c6_core::PlotId>,
 }
 

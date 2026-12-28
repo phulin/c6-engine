@@ -424,6 +424,8 @@ fn gotm_228_tourists_and_concert_history() {
             name: String::from("Test"),
             level: num(&row["level"]) as i32,
             sales: num(&row["sales"]) as i32,
+            max_level: false,
+            max_promotions: false,
             played: history.clone(),
         });
         let s = w.state();

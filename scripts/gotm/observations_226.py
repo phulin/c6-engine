@@ -179,6 +179,107 @@ def check_rail(core, save):
     print("Rail plots", rail, "tunnels", tunnels)
 
 
+def check_survivors(core, save, shows):
+    # Match each surviving veteran string outside the gossip ledger. The
+    # Experience v7 table ends at the length of the name. RockBand v10
+    # has two bytes followed by level, sales, modifiers and a plot list.
+    survivors = [
+        (4496905, "Political Hippos", ["SPACE_ROCK", "REGGAE_ROCK", "SURF_ROCK"],
+         (1779, 1359, 1191, 1192, 1027), (1, 1)),
+        (4456201, "Stolen Penguin", ["MUSIC_FESTIVAL"], (1779, 1696, 1528), (0, 0)),
+        (4549267, "Political Jacket", ["GOES_TO"], (1779,), (0, 0)),
+        (7481559, "PREFIX_POLITICAL", ["ARENA_ROCK", "GLAM_ROCK", "ROADIES"],
+         (2204, 2539, 2545, 2549, 2470, 3143, 3060, 2976, 2979, 3142), (0, 1)),
+        (7534638, "PREFIX_MEGA", ["RELIGIOUS_ROCK"], (2204,), (0, 0)),
+        (19048803, "PREFIX_MENACING", ["POP"], (2539, 2791), (0, 0)),
+    ]
+    remaining = {s[4] for s in shows}
+    for s in shows:
+        save.require(s[4] in remaining, "show after retirement")
+        if s[-1] <= 2:
+            remaining.remove(s[4])
+    for pos, key, promotions, plots, flags in survivors:
+        length, = struct.unpack_from("<I", core, pos - 4)
+        name = core[pos:pos + length].decode()
+        save.require(key in name and name in remaining, "unexpected surviving band")
+        remaining.remove(name)
+        tour = [s for s in shows if s[4] == name]
+        table = pos - 4 - 145 * 5
+        earned = {h for h, active in struct.iter_unpack("<IB", core[table:pos - 4]) if active}
+        save.require(struct.unpack_from("<I", core, table - 4) == (145,) and
+                     earned == {save.type_id("PROMOTION_" + k) for k in promotions},
+                     "unexpected band promotions")
+        xp, level = struct.unpack_from("<ii", core, table - 24)
+        save.require((xp, level) == ((90, 4) if len(earned) == 3 else (15, 2)),
+                     "unexpected band experience")
+        start = pos + length + 187
+        version, full, capped, rank, sales = struct.unpack_from("<IBBii", core, start - 102)
+        save.require((version, full, capped) == (10, *flags) and
+                     rank == min(4, 1 + sum(s[-1] >= 5 for s in tour)) and
+                     sales == sum(50 * (s[-1] - 2) for s in tour), "unexpected band progression")
+        save.require(struct.unpack_from(f"<{len(plots)+1}I", core, start) == (len(tour), *plots),
+                     "unexpected concert sites")
+        # Scalar effects and the yield vector precede the played plots.
+        scalar = struct.unpack_from("<9i", core, start - 88)
+        festival = int("MUSIC_FESTIVAL" in promotions)
+        nearby = int("GOES_TO" in promotions)
+        save.require(scalar == (0, festival, festival * 1000, festival, festival * 1000,
+                                10 * nearby, -50 * nearby, int("RELIGIOUS_ROCK" in promotions), 0),
+                     "unexpected post-concert effect")
+        yields = dict(struct.iter_unpack("<Ii", core[start - 48:start]))
+        save.require(yields.get(save.type_id("YIELD_GOLD")) == (-75 if "POP" in promotions else 0),
+                     "unexpected concert gold modifier")
+        # Four dense vectors follow the sites, in district / improvement
+        # order for effective level and then additional tourism.
+        r = save.Reader(core, start + 4 * (1 + len(plots)))
+        for size, domain, effect in [(36, "DISTRICT", "rank"), (59, "IMPROVEMENT", "rank"),
+                                     (36, "DISTRICT", "award"), (59, "IMPROVEMENT", "award")]:
+            save.require(r.count() == size, "unexpected venue table")
+            values = dict(r.read("Ii") for _ in range(size))
+            expected = {}
+            if "SPACE_ROCK" in promotions:
+                venues = (["CAMPUS", "SEOWON", "SPACEPORT", "HARBOR", "ROYAL_NAVY_DOCKYARD",
+                           "COTHON", "OBSERVATORY"] if size == 36 else ["BEACH_RESORT"])
+                expected = dict.fromkeys(venues, 1 if effect == "rank" else 500)
+                if size == 36 and effect == "rank":
+                    expected.update(dict.fromkeys(["WATER_ENTERTAINMENT_COMPLEX",
+                                                   "WATER_STREET_CARNIVAL"], 2))
+            if "ARENA_ROCK" in promotions and size == 36 and effect == "rank":
+                expected = dict.fromkeys(["THEATER", "ACROPOLIS", "ENTERTAINMENT_COMPLEX",
+                                          "STREET_CARNIVAL", "HIPPODROME"], 2)
+            actual = {h: value for h, value in values.items() if value}
+            save.require(actual == {save.type_id(domain + "_" + k): v for k, v in expected.items()},
+                         f"unexpected {domain} {effect} effects for {key}: {actual}")
+        for plot, show in zip(plots, tour):
+            kind = ("WONDER" if plot in (1779, 1528, 2539, 3143, 3060, 2976) else
+                    "CAMPUS" if plot in (1359, 1192) else
+                    "SPACEPORT" if plot in (1191, 1027) else "THEATER")
+            district = struct.pack("<IIII", plot % 84, plot // 84, show[3],
+                                   save.type_id("DISTRICT_" + kind))
+            save.require(core.count(district) == 1, "unexpected concert district")
+        print(key, xp, level, rank, sales, flags, plots)
+    save.require(not remaining, "unaccounted surviving band")
+    # Seat 6 has six potential Space Rock venues and a seventh
+    # Observatory still being built. None hosted a recorded show.
+    for plot, city in [(3365, 131073), (2529, 393221), (2614, 327684), (2867, 196610),
+                       (2947, 65536), (2353, 524295), (2536, 655369)]:
+        district = struct.pack("<IIII", plot % 84, plot // 84, city,
+                               save.type_id("DISTRICT_OBSERVATORY"))
+        pos = core.index(district)
+        save.require(core.count(district) == 1 and core[pos + 36] == int(plot != 2536)
+                     and core[pos + 422] == 0, "unexpected Observatory state")
+        for kind in ("LIBRARY", "UNIVERSITY", "RESEARCH_LAB"):
+            entry = struct.pack("<Ih", save.type_id("BUILDING_" + kind), plot)
+            save.require((entry in core) == (plot != 2536), "unexpected Observatory building")
+    # Whole empire totals include ordinary tourism as well as concerts.
+    for offset in (4261677, 7440442):
+        values = struct.unpack_from("<8I", core, offset + 4)
+        visits = struct.unpack_from("<8I", core, offset + 632)
+        save.require(tuple(v // (256 * 200 * 8) for v in values) == visits,
+                     "unexpected visitors by source")
+        print("Cumulative tourism Q8", values, "visitors", visits)
+
+
 def check_concerts(core, save):
     from collections import Counter
 
@@ -211,6 +312,7 @@ def check_concerts(core, save):
                  + [(232, 4), (233, 3), (234, 2)]
                  and [(s[0], s[4]) for s in shows if s[1:4] == (1, 0, 393221)]
                  == [(222, "Petit Books"), (231, "Arctic Buffalo")], "unexpected Borsippa tour")
+    check_survivors(core, save, shows)
     # The final occurrence array is followed by counted TurnVisibility v3
     # entries and an empty pending list. A visibility change replaces the
     # current source for that pair but does not remove the earlier entry.
@@ -301,7 +403,8 @@ def main():
         print(plot, district, "last hit", last, "intact at submission")
     # City building plot arrays use six bytes per entry. The wonder
     # moment itself points to the city center.
-    for start, buildings in [(7070376, [(69, "OXFORD_UNIVERSITY", 1443)]),
+    for start, buildings in [(7117795, [(16, "UNIVERSITY", 1192)]),
+                           (7070376, [(16, "UNIVERSITY", 1359), (69, "OXFORD_UNIVERSITY", 1443)]),
                            (7211757, [(99, "FERRIS_WHEEL", 680)]),
                            (7094098, [(25, "FACTORY", 1607)]),
                            (7141368, [(55, "COLOSSEUM", 1779)]),

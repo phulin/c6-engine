@@ -289,16 +289,24 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
     let u = *w.state().units().get(unit).expect("validated concert");
     super::culture::credit(w, owner, target, i64::from(tourism) * 256);
     let retired = result.retires;
+    // XP2 counts the initial unit level. An unspent promotion locks XP,
+    // but only an actual level at the cap sets the promotion flag.
+    let capped = u.level >= ConcertResult::MAX_PROMOTIONS - 1;
     if let Some(mut p) = w.player_mut(owner)
         && let Some(b) = p.tourism_mut().bands.iter_mut().find(|b| b.unit == unit)
     {
         b.sales += result.album_sales;
         b.played.push(plot);
         if result.advances {
-            b.level = (b.level + 1).min(ConcertResult::MAX_LEVEL);
+            b.max_promotions |= capped;
+            if b.level < ConcertResult::MAX_LEVEL {
+                b.level += 1;
+            } else {
+                b.max_level = true;
+            }
         }
     }
-    if result.advances && u.level < ConcertResult::MAX_PROMOTIONS - 1 {
+    if result.advances && !capped {
         super::choices::offer(r, w, unit);
     }
     // Post-show effects have their own sequence, independent of the

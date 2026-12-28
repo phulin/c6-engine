@@ -601,3 +601,33 @@ fn concert_checks_actual_building_sites_for_eligibility_and_value() {
     w.add_city_building(host, broadcast);
     assert_eq!(value(w.state()), Some(750));
 }
+
+#[test]
+fn concert_caps_are_independent_of_locked_promotion_experience() {
+    let (r, _) = stock_rules();
+    let mut s = duel();
+    let host = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let plot = tourism::theater(&mut s.world_mut(&mut log), host);
+    let unit = concert_at(&mut s, plot);
+    let mut sim = ready(s);
+    replay(&mut sim, name(unit));
+    let mut s = sim.snapshot();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ROME).unwrap().tourism_mut().bands[0].level = 4;
+    w.edit_unit(unit, |u| {
+        u.level = 2;
+        u.xp = 90;
+    });
+    let q = prepare(r, w.state(), ROME, unit).unwrap();
+    seed(&mut w, q.weights.iter().sum(), 0);
+    let mut sim = ready(s);
+    replay(&mut sim, play(unit));
+    let b = &sim.state().players().get(ROME).unwrap().tourism.bands[0];
+    assert_eq!(
+        (b.level, b.sales, b.max_level, b.max_promotions),
+        (4, 200, true, false)
+    );
+    assert_eq!(sim.state().units().get(unit).unwrap().xp, 90);
+    let _ = tourism::checkpoint(sim.state());
+}

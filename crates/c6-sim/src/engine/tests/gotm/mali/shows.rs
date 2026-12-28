@@ -39,6 +39,8 @@ fn band(w: &mut WorldMut<'_>, plot: PlotId, name: &str, level: i32, sales: i32) 
         name: name.into(),
         level,
         sales,
+        max_level: false,
+        max_promotions: false,
         played: vec![],
     });
     unit
@@ -51,7 +53,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let (r, _) = stock_rules();
-    let [mali, host, korea, norway] = [0, 1, 5, 6].map(PlayerId::new);
+    let [mali, host, korea, maya] = [0, 1, 5, 6].map(PlayerId::new);
     let games = found(&mut w, host, 1612);
     let borsippa = found(&mut w, host, 1858);
     for (city, q, index) in [(games, 1779, 55), (borsippa, 1772, 126)] {
@@ -66,8 +68,8 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         w.complete_wonder(kind, city, plot);
     }
     w.set_met(mali, host);
-    w.set_met(norway, host);
-    w.set_met(norway, mali);
+    w.set_met(maya, host);
+    w.set_met(maya, mali);
     w.set_open_borders(host, mali, true);
     let contact = |since, level, source, citizen| Contact {
         since,
@@ -76,7 +78,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         citizen: Some(CitizenId(citizen)),
     };
     w.edit_intelligence(|i| {
-        i.record(norway, host, contact(129, 1, Source::Printing, 20));
+        i.record(maya, host, contact(129, 1, Source::Printing, 20));
         i.record(mali, host, contact(203, 3, Source::Mission, 35));
     });
     // Supply pre-show levels and album sales accumulated from previous
@@ -142,7 +144,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
         assert_eq!(reports.last().unwrap().kind, Gossip::Concert(city, stars));
         assert_eq!(intel.band_name(mali, reports.len() - 1), Some(name));
         assert_eq!(intel.reports(korea).len(), usize::from(turn == 231));
-        assert!(intel.reports(host).is_empty() && intel.reports(norway).is_empty());
+        assert!(intel.reports(host).is_empty() && intel.reports(maya).is_empty());
         // Stage the next independent observation without earlier units.
         if !retired {
             w.remove_unit(unit);
@@ -156,7 +158,7 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
     assert_eq!(loaded.reports(korea)[0].contact.since, 230);
     assert_eq!(loaded.band_name(korea, 0), Some("Arctic Buffalo"));
     assert_eq!(loaded.band_name(mali, 1), Some("Petit Books"));
-    assert_eq!(loaded.band_name(norway, 0), None);
+    assert_eq!(loaded.band_name(maya, 0), None);
     assert_eq!(loaded.concerts.len(), 3);
 }
 
@@ -200,4 +202,177 @@ fn gotm_226_concert_space_rock_can_play_the_seowon() {
     let id = w.state().board().district(plot).unwrap();
     w.edit_district(id, |d| d.pillaged = true);
     assert!(concerts::prepare(r, w.state(), mali, unit).is_none());
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_concert_political_hippos_tour() {
+    let mut state = load();
+    let mut log = DeltaLog::new();
+    let (r, ids) = stock_rules();
+    let [mali, host] = [0, 1].map(PlayerId::new);
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(mali);
+    w.edit_intelligence(|i| {
+        i.record(
+            mali,
+            host,
+            Contact {
+                since: 203,
+                level: 3,
+                source: Some(Source::Mission),
+                citizen: Some(CitizenId(35)),
+            },
+        );
+    });
+    // Keep all eight majors alive through the promotion command barriers.
+    for (seat, center) in [
+        (0, 3059),
+        (2, 1296),
+        (3, 3830),
+        (4, 896),
+        (5, 1989),
+        (6, 3115),
+        (7, 3438),
+    ] {
+        found(&mut w, PlayerId::new(seat), center);
+    }
+    w.set_met(mali, host);
+    w.set_open_borders(host, mali, true);
+    w.player_mut(host).unwrap().set_lifetime_culture(100_000);
+    let games = found(&mut w, host, 1612);
+    let first = PlotId::new(1779);
+    w.transfer_territory(games, first);
+    let wonder = r
+        .wonders
+        .iter()
+        .find(|d| d.collection_index == 55)
+        .unwrap()
+        .kind;
+    w.complete_wonder(wonder, games, first);
+    for (center, campus, space) in [(1358, 1359, 1191), (1193, 1192, 1027)] {
+        let city = found(&mut w, host, center);
+        for (kind, site) in [(ids.campus, campus), (ids.spaceport, space)] {
+            let plot = PlotId::new(site);
+            w.transfer_territory(city, plot);
+            let rt = SimRuntime::rebuild(w.state());
+            economy::complete_item(
+                r,
+                &mut w,
+                &rt,
+                city,
+                ProductionItem::District { kind, plot },
+            );
+        }
+        economy::create_building(r, &mut w, city, ids.university);
+    }
+    // The save records the final set. Supply Hallyu and a compatible
+    // promotion order, with a free turn to promote between early shows.
+    let policy = r
+        .policies
+        .iter()
+        .find(|p| p.key == "future_victory_culture")
+        .unwrap()
+        .kind;
+    w.player_mut(mali)
+        .unwrap()
+        .active_policies_mut()
+        .push(policy);
+    let unit = band(&mut w, first, "Political Hippos", 1, 0);
+    crate::progression::choices::offer(r, &mut w, unit);
+    let mut total = 0;
+    for (turn, site, promotion, stars, award, sales, rank, xp, flags) in [
+        (
+            229,
+            1779,
+            Some("space_rock"),
+            5,
+            1000,
+            150,
+            2,
+            45,
+            (false, false),
+        ),
+        (
+            231,
+            1359,
+            Some("reggae_rock"),
+            5,
+            2500,
+            300,
+            3,
+            90,
+            (false, false),
+        ),
+        (
+            233,
+            1191,
+            Some("surf_rock"),
+            6,
+            3000,
+            500,
+            4,
+            90,
+            (false, true),
+        ),
+        (234, 1192, None, 5, 6000, 650, 4, 90, (true, true)),
+        (236, 1027, None, 4, 4500, 750, 4, 90, (true, true)),
+    ] {
+        if let Some(key) = promotion {
+            let promotion = r.promotions.iter().find(|p| p.key == key).unwrap().kind;
+            let mut w = state.world_mut(&mut log);
+            w.set_turn(turn - 1);
+            w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+            let mut sim = Simulator::from_snapshot(state);
+            sim.execute(
+                mali,
+                Command::Unit(UnitOrder::PromoteUnit { unit, promotion }),
+            )
+            .unwrap();
+            state = sim.snapshot();
+        }
+        let mut w = state.world_mut(&mut log);
+        w.set_turn(turn);
+        let plot = PlotId::new(site);
+        if plot != first {
+            w.move_unit(unit, plot);
+        }
+        w.edit_unit(unit, |u| u.movement = MovementPoints::ONE);
+        let q = concerts::prepare(r, w.state(), mali, unit).unwrap();
+        let draw: u32 = q.weights[..6 - stars as usize].iter().sum();
+        *w.gameplay_rng() = (0..)
+            .map(StockRng::from_seed)
+            .find(|&rng| {
+                let mut copy = rng;
+                copy.below(q.weights.iter().sum()) == draw
+            })
+            .unwrap();
+        assert_eq!(
+            concerts::apply(r, &mut w, q),
+            GameEvent::ConcertPerformed {
+                unit,
+                plot,
+                stars,
+                tourism: award,
+                retired: false
+            }
+        );
+        let u = w.state().units().get(unit).unwrap();
+        assert_eq!((u.xp, u.can_promote()), (xp, turn < 233));
+        let actor = w.state().players().get(mali).unwrap();
+        let b = &actor.tourism.bands[0];
+        assert_eq!((b.sales, b.level), (sales, rank));
+        assert_eq!((b.max_level, b.max_promotions), flags);
+        total += i64::from(award);
+        assert_eq!(actor.cumulative_tourism[host.index()], total);
+        assert_eq!(
+            i64::from(actor.tourism.from[host.index()].visitors),
+            total / 1600
+        );
+    }
+    let b = &state.players().get(mali).unwrap().tourism.bands[0];
+    assert_eq!(b.played, [1779, 1359, 1191, 1192, 1027].map(PlotId::new));
+    assert_eq!(state.units().get(unit).unwrap().level, 3);
+    assert_eq!(state.intelligence().concerts.len(), 5);
+    assert_eq!(total, 17000);
 }

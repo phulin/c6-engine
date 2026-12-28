@@ -35,6 +35,8 @@ impl Simulator {
                     name,
                     level: 1,
                     sales: 0,
+                    max_level: false,
+                    max_promotions: false,
                     played: Vec::new(),
                 });
         } else {
