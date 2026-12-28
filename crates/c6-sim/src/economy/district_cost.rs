@@ -5,13 +5,23 @@ use c6_rules::{CompiledRules, DistrictCost};
 use c6_state::{GameState, Player, WorldMut};
 
 fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 {
+    // Stats::GetAverageNumConstructableDistricts only counts specialties.
+    // RecomputeCost compares every under-average district to that average,
+    // including those which do not consume a population slot.
+    let mut specialties = BitMask64::EMPTY;
     let mut eligible = BitMask64::EMPTY;
     for def in &rules.districts {
-        if def.specialty && super::sites::unlocked(rules, p, def.kind).is_ok() {
+        if super::sites::unlocked(rules, p, def.kind).is_err() {
+            continue;
+        }
+        if def.specialty {
+            specialties.insert(def.kind.index());
+        }
+        if matches!(def.pricing, DistrictCost::UnderAverage(_)) {
             eligible.insert(def.kind.index());
         }
     }
-    let types = eligible.0.count_ones();
+    let types = specialties.0.count_ones();
     if types == 0 {
         return BitMask64::EMPTY;
     }
@@ -24,11 +34,9 @@ fn discounts(rules: &CompiledRules, state: &GameState, p: &Player) -> BitMask64 
             continue;
         };
         for &id in &c.districts {
-            if let Some(d) = state.districts().get(id)
-                && eligible.contains(d.kind.index())
-            {
+            if let Some(d) = state.districts().get(id) {
                 placed[d.kind.index()] += 1;
-                completed += u32::from(d.completed);
+                completed += u32::from(d.completed && specialties.contains(d.kind.index()));
             }
         }
     }

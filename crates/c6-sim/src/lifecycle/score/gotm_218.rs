@@ -65,7 +65,11 @@ fn gotm_218_observed_scores() {
     let mut active: Vec<(u32, CityId)> = vec![];
     let mut observations = 0;
     let mut scores = 0;
-    let mut before_capture = true;
+    let first_capture = rows
+        .iter()
+        .find(|row| row["stats"]["CitiesConquered"].is_number())
+        .unwrap();
+    let mut district_history_complete = true;
     for (index, row) in rows.iter().enumerate() {
         let turn = number(&row["turn"]);
         assert_eq!(turn as usize, index + 1);
@@ -118,10 +122,10 @@ fn gotm_218_observed_scores() {
                 .map(number)
                 .sum::<u32>()
         );
-        if before_capture {
-            // The graph counts completed districts without city centers
-            // or wonder sites. All ordinary districts built here are
-            // specialties. The building graph already includes wonders.
+        if district_history_complete {
+            // The graph includes restored specialties but omits centers,
+            // wonder sites and the captured Aqueduct. Per-city building
+            // stocks include inherited buildings and exclude wonders.
             let count = |key: &str| {
                 d["graphs"][key]
                     .as_array()
@@ -135,12 +139,18 @@ fn gotm_218_observed_scores() {
                     })
                     .sum()
             };
+            let wonders = number(&row["WondersConstructed"]);
+            let buildings = number(&row["BuildingsConstructed"]) + wonders;
+            if turn <= number(&first_capture["turn"]) {
+                assert_eq!(buildings, count("TOTALBUILDINGSBUILT"));
+                assert_eq!(wonders, number(&row["wonders"]));
+            }
             let score = ScoreBreakdown {
                 cities: live.cities,
                 population: live.population,
                 specialty_districts: count("TOTALDISTRICTSBUILT"),
-                buildings: count("TOTALBUILDINGSBUILT"),
-                wonders: number(&row["wonders"]),
+                buildings,
+                wonders,
                 great_people: number(&row["people"]),
                 technologies: number(&row["techs"]),
                 civics: number(&row["civics"]),
@@ -149,8 +159,16 @@ fn gotm_218_observed_scores() {
             };
             assert_eq!(score.total(), number(&row["score"]) as i32, "turn {turn}");
             scores += 1;
-            before_capture = row["stats"]["CitiesConquered"].is_null();
+            // A conquest without a matching successor population record
+            // can credit districts that no longer belong to this player.
+            if let Some(taken) = row["stats"]["CitiesConquered"].as_u64() {
+                let observed = cities
+                    .iter()
+                    .filter(|c| c["founded"].is_null() && c["appeared"] == turn)
+                    .count();
+                district_history_complete = observed == taken as usize;
+            }
         }
     }
-    assert_eq!((observations, scores), (1057, 94));
+    assert_eq!((observations, scores), (1057, 111));
 }

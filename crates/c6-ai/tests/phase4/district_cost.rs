@@ -241,3 +241,29 @@ fn a_unique_replacement_is_one_unlocked_type_and_counts_its_own_copies() {
     assert_eq!(cost(sim.state(), site(ids.holy_site, 13)), 4000);
     assert_eq!(cost(sim.state(), site(seowon, 13)), 3400);
 }
+
+#[test]
+fn thanh_receives_but_does_not_raise_the_specialty_discount() {
+    let ids = stock_rules().1;
+    let thanh = kind("thanh");
+    scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 17);
+        let mut p = w.player_mut(A).unwrap();
+        p.set_leader(Some(c6_rules::Leader::LadyTrieu));
+        p.unique_districts_mut().insert(thanh.index());
+        p.insert_tech(ids.writing);
+        w.set_feature(plot(4), c6_rules::Feature::Woods);
+        build(w, city, ids.campus, 4);
+        research(w, ids.bronze_working);
+        // One Campus and one unlocked specialty. At 2% progress the
+        // discounted base of 16 costs 18, versus 31 at full price.
+        assert_eq!(cost(w.state(), site(thanh, 5)), 1800);
+        w.claim_plot_for_city(city, plot(5));
+        build(w, city, thanh, 5);
+        assert_eq!(cost(w.state(), site(thanh, 6)), 3100);
+        // A second specialty unlock drops the average to 1/2, not 2/2.
+        research(w, ids.astrology);
+        assert_eq!(cost(w.state(), site(ids.holy_site, 6)), 6800);
+    });
+}

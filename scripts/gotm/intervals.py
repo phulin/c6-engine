@@ -30,6 +30,27 @@ def city_entities(core):
         if kind == "City":
             require(owner == pid, "city seat mismatch")
             entities.append(dict(uid=uid, owner=owner, id=generation << 16 | slot, plot=plot))
+    by_uid = {e["uid"]: e for e in entities}
+    require(len(by_uid) == len(entities), "duplicate city uid")
+    for _ in range(reader.count()):
+        key = reader.string()
+        uid, _, _, value, _ = reader.read("iiBii")
+        item = reader.string()
+        if uid in by_uid and key == "BuildingsBuiltByType":
+            by_uid[uid].setdefault(key, {})[item] = value
+    for _ in range(reader.count()):
+        key = reader.string()
+        uid, _ = reader.read("ii")
+        n = reader.count(10000)
+        if uid not in by_uid or key not in (
+            "Population", "BuildingsConstructed", "WondersConstructed", "DistrictsConstructed",
+        ):
+            reader.read(f"{8 * n}s")
+            continue
+        points = dict(reader.read("ii") for _ in range(n))
+        require(len(points) == n and key not in by_uid[uid], "duplicate city observation")
+        by_uid[uid][key] = points
+    require(reader.read("16s")[0] == save.SUMMARY, "invalid summary boundary")
     return entities
 
 
@@ -49,6 +70,7 @@ def prepare(start, end):
         require(key == (entity["id"], entity["plot"]), "city identity mismatch")
         require(0 <= c["plot"] < len(board["plots"]), "invalid city plot")
         pop = c["population"]
+        require(pop == entity.get("Population", {}), "population join mismatch")
         t = c["founded"]
         if pop:
             require(max(pop) - min(pop) + 1 == len(pop), "gap in observed population")
@@ -76,6 +98,8 @@ def prepare(start, end):
         t = row["turn"]
         # observations sorts the roster but emits populations in object order.
         row["population"] = [by_id[i]["population"][t] for i in row["roster"]]
+        for key in ("BuildingsConstructed", "WondersConstructed"):
+            row[key] = sum(e[key][t] for e in local if t in e.get("Population", {}))
         row["stats"] = {k: s[t] for k, s in stats.items() if t in s}
     return dict(
         seat=final["state"]["seat"],

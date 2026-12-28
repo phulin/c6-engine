@@ -218,3 +218,6 @@ fn district_and_unit_overkill_use_the_same_tie_break() {
 
 #[cfg(test)]
 mod isibongo;
+
+#[cfg(test)]
+mod gotm_218;
