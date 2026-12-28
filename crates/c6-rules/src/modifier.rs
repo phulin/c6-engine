@@ -257,6 +257,8 @@ pub enum Channel {
     KillGoldPercent,
     NeighborCombatStrength,
     TrainedCulturePercent,
+    AllDiplomaticToWildcard,
+    FavorPerWildcard,
 }
 }
 

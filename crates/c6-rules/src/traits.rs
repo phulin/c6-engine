@@ -271,6 +271,10 @@ pub(crate) fn populate(
             ),
         ],
         C::Germany => vec![city(DistrictCapacity, Always, 1)],
+        C::America => vec![
+            player(AllDiplomaticToWildcard, 1),
+            player(FavorPerWildcard, 1),
+        ],
         C::Greece => vec![player(WildcardSlots, 1)],
         C::Egypt => vec![
             city(DistrictProductionPercent, ProducingNearRiver, 15),

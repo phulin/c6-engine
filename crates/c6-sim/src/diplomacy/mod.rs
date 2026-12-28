@@ -313,6 +313,21 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
     };
     let gov = rules.governments.get(p.government.index());
     let ctx = crate::modifiers::EvalContext::for_player(actor);
+    let government_favor = gov.filter(|_| p.anarchy.is_none()).map_or(0, |g| {
+        let per_slot = crate::modifiers::sum_i32(
+            rules,
+            state,
+            c6_rules::TargetKind::Player,
+            c6_rules::Channel::FavorPerWildcard,
+            &ctx,
+        );
+        if per_slot <= 0 {
+            return g.favor;
+        }
+        // Congress counts slot types, including empty positions.
+        let slots = crate::progression::government::policy_slots(rules, state, p);
+        g.favor + per_slot * i32::from(slots[c6_rules::PolicySlotKind::Wildcard as usize])
+    });
     let suzerainties = state
         .players()
         .iter()
@@ -389,7 +404,7 @@ fn favor_income(rules: &c6_rules::CompiledRules, world: &mut WorldMut<'_>, actor
     p.set_diplomatic_favor(
         p.diplomatic_favor
             .saturating_add(
-                gov.map_or(0, |g| g.favor)
+                government_favor
                     + favor * suzerainties as i32
                     + allies
                     + extra

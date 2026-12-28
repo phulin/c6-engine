@@ -249,3 +249,6 @@ fn tange_adjacency_alone_does_not_create_a_tourist_location() {
     assert_eq!(rows.len(), 1);
     assert_eq!((rows[0].plot, rows[0].lifetime), (wonder, 2));
 }
+
+#[path = "government_228.rs"]
+mod government_228;

@@ -1,4 +1,4 @@
-"""Join the final Great Work slots of attachment 791528 to a prepared pair."""
+"""Join the final collections, policies, workers and suzerains of 791528."""
 
 import argparse
 from collections import Counter
@@ -20,7 +20,69 @@ OFFSETS = {
 }
 
 
+def attach_culture(save, core, pair):
+    require = save.require
+    require(pair["totals"]["CurrentGovernment"] == {"GOVERNMENT_DIGITAL_DEMOCRACY": 0},
+            "unexpected government")
+    keys = (
+        "levee_en_masse ecommerce collective_activism online_communities "
+        "satellite_broadcasts market_economy colonial_taxes heritage_tourism "
+        "international_space_agency gov_democracy sports_media"
+    ).split()
+    names = {code("POLICY_" + key.upper()): key for key in keys}
+    r = save.Reader(core, 3793328)
+    require(r.read("ii") == (11, 11), "unexpected policy count")
+    cards = pair["policies"] = []
+    for _ in range(11):
+        key, slot = r.read("Ii")
+        require(key in names and slot in (0, 1, 4), "unexpected card or slot")
+        cards.append(dict(key=names.pop(key), slot=slot))
+
+    # Each local city has two radius-three vectors, ordinary and locked jobs.
+    offsets = [
+        3384406, 3407773, 3431016, 3454252, 3477399, 3500680, 3523860,
+        3547140, 3570397, 3593534, 3616747, 3639903, 3662941, 3686071, 3709195,
+    ]
+    for c, offset in zip(pair["cities"], offsets, strict=True):
+        r = save.Reader(core, offset)
+        counts = []
+        for _ in range(2):
+            require(r.count() == 37, "unexpected worker vector")
+            counts.append(r.read("i" * 37))
+        jobs = [a + b for a, b in zip(*counts)]
+        require(jobs[0] == 1 and min(jobs) >= 0 and sum(jobs) == c["pop"] + 1,
+                "worker count disagrees with population")
+        c["jobs"] = jobs
+
+    # Influence stores the suzerain, change count, disable count and levy
+    # timer just before the six yield modifiers per tributary.
+    def rates(offset):
+        r = save.Reader(core, offset)
+        require(r.count() == 6, "bad influence yield count")
+        values = {}
+        for key in "food production gold science culture faith".split():
+            h, value = r.read("Ii")
+            require(h == code("YIELD_" + key.upper()), "bad yield hash")
+            values[key] = value
+        return values
+
+    modifiers = rates(4066287)
+    require(modifiers["science"] == modifiers["culture"] == 5 * 256,
+            "unexpected suzerainty bonus")
+    minors = [
+        20910714, 21549023, 22205802, 22881367, 23516843, 24062578,
+        24708690, 25345038, 26022737, 26684096, 27347462, 27993930,
+    ]
+    pair["suzerains"] = []
+    for offset in minors:
+        rates(offset)
+        suzerain, = save.Reader(core, offset - 16).read("i")
+        require(-1 <= suzerain < 8, "bad suzerain")
+        pair["suzerains"].append(suzerain)
+
+
 def attach(save, core, pair):
+    attach_culture(save, core, pair)
     require = save.require
     r = save.Reader(core, 31928930)
     require(r.count() == 109, "unexpected work count")

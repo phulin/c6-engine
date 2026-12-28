@@ -79,9 +79,15 @@ pub(crate) fn needs_review(s: &GameState, p: &Player) -> bool {
 }
 
 pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Player) -> [u8; 4] {
+    slot_counts(rules, state, p).1
+}
+
+// RemoveModifiedPolicySlot clears cards of the original class. BuildSlots
+// applies replacements after wonder and Congress changes, including losses.
+fn slot_counts(rules: &CompiledRules, state: &GameState, p: &Player) -> ([u8; 4], [u8; 4]) {
     let actor = p.id;
     if p.government.is_none() {
-        return [0; 4];
+        return ([0; 4], [0; 4]);
     }
     let gov = rules.government(p.government);
     let bonus = |channel| {
@@ -97,8 +103,6 @@ pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Play
     let military_slots = gov
         .military_slots
         .saturating_add(bonus(c6_rules::Channel::MilitarySlots));
-    let converted = military_slots.min(bonus(c6_rules::Channel::MilitaryToWildcard));
-    let military_slots = military_slots - converted;
     let wildcard_slots = gov
         .wildcard_slots
         .saturating_add(bonus(c6_rules::Channel::WildcardSlots))
@@ -110,20 +114,36 @@ pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Play
                 Some(false) => -1,
                 None => 0,
             },
-        )
-        .saturating_add(converted);
+        );
     let economic_slots = gov
         .economic_slots
         .saturating_add(bonus(c6_rules::Channel::EconomicSlots));
     let diplomatic_slots = gov
         .diplomatic_slots
         .saturating_add(bonus(c6_rules::Channel::DiplomaticSlots));
-    [
+    let original = [
         military_slots,
         economic_slots,
         diplomatic_slots,
         wildcard_slots,
-    ]
+    ];
+    let military = military_slots.min(bonus(c6_rules::Channel::MilitaryToWildcard));
+    let diplomatic = if bonus(c6_rules::Channel::AllDiplomaticToWildcard) > 0 {
+        diplomatic_slots
+    } else {
+        0
+    };
+    (
+        original,
+        [
+            military_slots - military,
+            economic_slots,
+            diplomatic_slots - diplomatic,
+            wildcard_slots
+                .saturating_add(military)
+                .saturating_add(diplomatic),
+        ],
+    )
 }
 
 /// Gold in hundredths. XP2 escalates and truncates each speed parameter
@@ -294,7 +314,7 @@ pub(crate) struct Layout {
 impl Layout {
     pub(crate) fn before(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
         let mut layout = Self::before_resolution(r, s, actor);
-        layout.wonder_slots = Some(policy_slots(r, s, s.players().get(actor).unwrap()));
+        layout.wonder_slots = Some(slot_counts(r, s, s.players().get(actor).unwrap()).0);
         layout
     }
     pub(crate) fn before_resolution(r: &CompiledRules, s: &GameState, actor: PlayerId) -> Self {
@@ -314,14 +334,14 @@ impl Layout {
         // least one opening even when every previous card would still fit.
         let s = w.state();
         let p = s.players().get(actor).unwrap();
-        let slots = policy_slots(r, s, p);
+        let (original, slots) = slot_counts(r, s, p);
         let total = capacity(slots);
         let mut cards = Vec::new();
         let mut lost_slot = false;
         for (slot, n) in slots.into_iter().enumerate() {
             // RemoveModifiedPolicySlot clears the entire affected class
             // before copying the other classes back into the same government.
-            if wonder_slots.is_some_and(|old| old[slot] > n) {
+            if wonder_slots.is_some_and(|old| old[slot] > original[slot]) {
                 lost_slot = true;
                 continue;
             }
