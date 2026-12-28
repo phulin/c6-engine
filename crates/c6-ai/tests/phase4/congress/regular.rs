@@ -203,7 +203,28 @@ fn luxury_copies_wrap_to_the_same_city_and_bans_do_not_remove_the_resource() {
     assert!(s.validate(A, &vote(Luxury(ids.jeans), true, 1)).is_err());
     let s = enact(&sim, &[(Luxury(ids.silk), true)]);
     assert_eq!(s.state().cities().get(city).unwrap().luxury_amenities, 8);
+    let view = PlayerView::from_simulator(&s, A).unwrap();
+    assert_eq!(
+        view.city_resource_allocations(city)
+            .unwrap()
+            .collect::<Vec<_>>(),
+        vec![ids.silk; 8]
+    );
+    assert!(
+        PlayerView::from_simulator(&s, B)
+            .unwrap()
+            .city_resource_allocations(city)
+            .is_none()
+    );
     let s = enact(&s, &[(Luxury(ids.silk), false)]);
+    assert_eq!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .city_resource_allocations(city)
+            .unwrap()
+            .count(),
+        0
+    );
     assert_eq!(s.state().cities().get(city).unwrap().luxury_amenities, 0);
     assert_eq!(s.state().board().resource(plot(2)), Some(ids.silk));
     let s = enact(&s, &[(Trade(A), true)]);

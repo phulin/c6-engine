@@ -99,6 +99,31 @@ const ORDER: &[(&str,u8,u8,u32)] = &[
     ("honey", 2, 0, GRASS | PLAINS),
 ];
 
+/// The Great Merchant and Zanzibar resources precede the strategic
+/// resources in the database. They have no map distribution rows.
+pub(crate) fn definition_order(rules: &Ruleset) -> Vec<ResourceKind> {
+    let mut keys: Vec<_> = ORDER.iter().map(|row| row.0).collect();
+    let index = keys.iter().position(|&key| key == "aluminum").unwrap();
+    keys.splice(
+        index..index,
+        [
+            "jeans",
+            "perfume",
+            "cosmetics",
+            "toys",
+            "cinnamon",
+            "cloves",
+        ],
+    );
+    let mut order: Vec<_> = rules.resources.iter().map(|r| r.kind).collect();
+    order.sort_by_cached_key(|k| {
+        keys.iter()
+            .position(|&name| name == rules.resource(*k).key)
+            .unwrap_or(usize::MAX)
+    });
+    order
+}
+
 impl ResourceDef {
     /// Improvement_ValidResources.MustRemoveFeature for the ordinary
     /// resource connector. Amber uses a different row for each domain.

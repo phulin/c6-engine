@@ -57,6 +57,21 @@ impl<'a> PlayerView<'a> {
     pub fn winning_team(&self) -> Option<c6_core::TeamId> {
         self.state.winning_team()
     }
+    /// Resources assigned to this city at the last distribution, in grant
+    /// order. Repeated entries each supply one amenity.
+    pub fn city_resource_allocations(
+        &self,
+        city: c6_core::CityId,
+    ) -> Option<impl Iterator<Item = c6_core::ResourceKind> + '_> {
+        self.own_city(city)?;
+        Some(
+            self.player
+                .luxury_allocations
+                .iter()
+                .filter_map(move |&(id, kind)| (id == city).then_some(kind)),
+        )
+    }
+
     pub fn luxury_supply(
         &self,
         resource: c6_core::ResourceKind,

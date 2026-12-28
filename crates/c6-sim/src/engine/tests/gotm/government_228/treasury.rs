@@ -219,3 +219,68 @@ fn gotm_228_opening_gold() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires the prepared 228 pair with resource allocations"]
+fn gotm_228_resource_assignments() {
+    let (d, mut state) = restored();
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Relative pre-allocation net levels inferred from the changing order of
+    // the four recipients. Only differences matter. The editor supplies the
+    // missing local amenity sources as a single adjustment for this control.
+    for (q, level) in [
+        (2912, 8),
+        (2741, 6),
+        (2905, 5),
+        (2916, 5),
+        (2578, 6),
+        (3329, 8),
+        (3662, 5),
+        (3586, 7),
+        (3657, 2),
+        (3151, 3),
+        (3750, 3),
+        (4169, 1),
+        (4090, 0),
+        (4009, 1),
+        (3991, 2),
+    ] {
+        let (id, city) = w.state().city_at_plot(PlotId::new(q)).unwrap();
+        let net = economy::city_net_amenities(r, w.state(), id) - i32::from(city.luxury_amenities);
+        w.edit_city(id, |c| c.engineers.amenities += (level - net) as i16);
+    }
+    // Supply the recorded available copies without reconstructing deals.
+    let account = &d["treasury"];
+    let copies = account["luxuries"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(key, amounts)| {
+            let k = r.resources.iter().find(|v| v.key == *key).unwrap().kind;
+            (k, (num(&amounts[0]) + num(&amounts[1])) as u8)
+        })
+        .collect();
+    *w.player_mut(actor).unwrap().free_luxuries_mut() = copies;
+    economy::allocate_luxuries(r, &mut w, actor);
+    let s = w.state();
+    let grants = &s.players().get(actor).unwrap().luxury_allocations;
+    assert_eq!(grants.len(), 60);
+    for (&(id, kind), saved) in grants
+        .iter()
+        .zip(account["allocations"].as_array().unwrap())
+    {
+        let c = s.cities().get(id).unwrap();
+        assert_eq!(c.plot.index(), num(&saved[0]) as usize);
+        assert_eq!(r.resource(kind).key, saved[1]);
+    }
+    for &id in &s.players().get(actor).unwrap().cities {
+        let c = s.cities().get(id).unwrap();
+        assert_eq!(
+            grants.iter().filter(|row| row.0 == id).count(),
+            c.luxury_amenities as usize
+        );
+    }
+}

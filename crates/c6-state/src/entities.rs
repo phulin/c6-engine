@@ -351,6 +351,9 @@ pub struct Player {
     #[serde(default)]
     pub tourism: TourismProgress,
     pub gp_bonuses: BitMask64,
+    /// Ordered XP2 distribution at the last resource signal. Population and
+    /// local amenities can change before the next allocation.
+    pub luxury_allocations: Vec<(CityId, ResourceKind)>,
     pub allocation_resources: Vec<AllocationResource>,
     pub free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
     pub revealed_resources: BitMask64,
@@ -592,6 +595,7 @@ impl Player {
             cumulative_tourism: Vec::new(),
             tourism: TourismProgress::default(),
             gp_bonuses: BitMask64::EMPTY,
+            luxury_allocations: Vec::new(),
             allocation_resources: Vec::new(),
             free_luxuries: Vec::new(),
             revealed_resources: BitMask64::EMPTY,

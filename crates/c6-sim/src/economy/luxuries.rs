@@ -1,9 +1,11 @@
 //! XP2 distinguishes domestic copies available for export from imports
 //! consumed at home. A treaty keeps delivering if its supplier is pillaged.
 pub(crate) mod monopolies;
+mod ranking;
 use c6_core::{PlotId, ResourceKind};
 use c6_rules::{CompiledRules, ResourceClass};
 use c6_state::{GameState, Player, PlayerKind};
+pub(super) use ranking::rank;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Supply {

@@ -449,6 +449,26 @@ def attach_treasury(save, core, pair):
     require(lowlands == [[2244, 1]], "unexpected domestic lowlands")
     account["lowland"] = lowlands[0][0]
 
+    # Player::Resources saves the signed domestic balance after exports.
+    keys = {code("RESOURCE_" + name.upper()): name for name in (
+        "citrus cocoa coffee diamonds dyes incense marble mercury silk spices "
+        "wine toys amber olives honey").split()}
+    copies = account["luxuries"] = {}
+    for i in range(54):
+        key, n, domestic, imports, exports = save.Reader(core, 3798131 + i * 20).read("IIiii")
+        if key in keys:
+            require(n == 3 and domestic + imports > 0, "missing luxury supply")
+            copies[keys[key]] = [domestic, imports, exports]
+    require(len(copies) == 15, "missing resource ownership row")
+    cities = {city["id"]: city["plot"] for city in pair["cities"]}
+    r = save.Reader(core, 3799647)
+    rows = account["allocations"] = []
+    for _ in range(r.count()):
+        city, key = r.read("II")
+        require(city in cities and key in keys, "unknown luxury assignment")
+        rows.append([cities[city], keys[key]])
+    require(Counter(k for _, k in rows) == {k: 4 for k in copies}, "bad luxury grants")
+
     for name, offset, index in [("coal", 3798951, 0), ("oil", 3799031, 4)]:
         key, count, stock, imports, exports = save.Reader(core, offset).read("I4i")
         require(key == code("RESOURCE_" + name.upper()) and count == 3

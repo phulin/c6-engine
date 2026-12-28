@@ -802,6 +802,7 @@ player_fields! {
         cumulative_tourism_mut: cumulative_tourism: Vec<i64>,
         diplomatic_favor_mut: diplomatic_favor: i32,
         faith_mut: faith: i64,
+        luxury_allocations_mut: luxury_allocations: Vec<(c6_core::CityId, ResourceKind)>,
         allocation_resources_mut: allocation_resources: Vec<crate::entities::AllocationResource>,
         free_luxuries_mut: free_luxuries: Vec<(c6_core::ResourceKind, u8)>,
         gold_mut: gold: i64,

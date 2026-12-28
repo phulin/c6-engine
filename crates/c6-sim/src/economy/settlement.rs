@@ -338,9 +338,9 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
         .has_city_state_bonus(pid, c6_rules::CityState::BuenosAires);
     let available = super::luxuries::gather(rules, world.state(), player, true);
     let balances: Vec<_> = rules
-        .resources
+        .resource_order
         .iter()
-        .zip(available)
+        .map(|&k| (rules.resource(k), available[k.index()]))
         .filter(|(_, s)| *s != super::luxuries::Supply::default())
         .map(|(res, s)| c6_state::entities::AllocationResource {
             kind: res.kind,
@@ -380,18 +380,14 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
             };
             let amount = i32::from(rules.resource(b.kind).amenities) * copies
                 + if b.owned > 0 { b.extra } else { 0 };
-            (amount > 0).then_some((amount as usize, copies > 1))
+            (amount > 0).then_some((amount as usize, copies > 1, b.kind))
         })
         .collect();
-    resources.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
-    let rank = resources
-        .iter()
-        .any(|&(n, repeat)| n < cities.len() || repeat);
     let mut recipients: Vec<_> = player
         .cities_in_slot_order()
         .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
-            let net = if rank {
+            let net = if !resources.is_empty() && cities.len() > 1 {
                 city_net_amenities(rules, world.state(), cid) - i32::from(c.luxury_amenities)
             } else {
                 0
@@ -399,20 +395,24 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
             Some((cid, net, 0i16, c.luxury_amenities))
         })
         .collect();
+    let mut allocations = Vec::new();
+    if !recipients.is_empty() && !resources.is_empty() {
+        super::luxuries::rank(&mut resources, |row| std::cmp::Reverse(row.0));
+        for (n, repeat, kind) in resources {
+            super::luxuries::rank(&mut recipients, |row| row.1 + i32::from(row.2));
+            let len = recipients.len();
+            for i in 0..if repeat { n } else { n.min(len) } {
+                let recipient = &mut recipients[i % len];
+                recipient.2 += 1;
+                allocations.push((recipient.0, kind));
+            }
+        }
+    }
+    if allocations != player.luxury_allocations {
+        *world.player_mut(pid).unwrap().luxury_allocations_mut() = allocations;
+    }
     if changed {
         *world.player_mut(pid).unwrap().allocation_resources_mut() = balances;
-    }
-    if recipients.is_empty() {
-        return;
-    }
-    for (n, repeat) in resources {
-        if repeat || n < recipients.len() {
-            recipients.sort_by_key(|&(_, net, received, _)| net + i32::from(received));
-        }
-        let len = recipients.len();
-        for i in 0..if repeat { n } else { n.min(len) } {
-            recipients[i % len].2 += 1;
-        }
     }
     for (cid, _, received, previous) in recipients {
         if received != previous {

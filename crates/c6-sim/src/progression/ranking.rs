@@ -42,7 +42,7 @@ fn partition<T, K: Ord>(rows: &mut [T], budget: u32, score: impl Fn(&T) -> K + C
 
 // An exhausted partition budget switches to a min-heap. Equal children
 // promote the right child first, including equal scores at the root.
-fn heap_sort<T, K: Ord>(rows: &mut [T], score: impl Fn(&T) -> K + Copy) {
+pub(crate) fn heap_sort<T, K: Ord>(rows: &mut [T], score: impl Fn(&T) -> K + Copy) {
     fn repair<T, K: Ord>(rows: &mut [T], top: usize, score: impl Fn(&T) -> K) {
         let mut hole = top;
         while hole * 2 + 1 < rows.len() {

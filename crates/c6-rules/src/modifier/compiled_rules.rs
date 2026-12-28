@@ -11,6 +11,8 @@ pub struct CompiledRules {
     pub modifiers: CompiledModifiers,
     /// Generic production candidates in catalog order. Unique units come from player unlocks.
     pub trainable_units: Vec<UnitKind>,
+    /// XP2 resource definition order, including non-map luxury grants.
+    pub resource_order: Vec<c6_core::ResourceKind>,
     /// Travel routes in definition order for the weighted police draw.
     pub spy_routes: Vec<DistrictKind>,
     pub embark_tech: Option<TechKind>,
@@ -82,6 +84,7 @@ impl CompiledRules {
                 .find(|c| c.enforces_borders)
                 .map(|c| c.kind),
             great_people_units: crate::GreatPersonClass::ALL.map(|c| c.unit(&rules)),
+            resource_order: crate::resources::definition_order(&rules),
             spy_routes,
             trainable_units,
             trader_embark_tech: rules

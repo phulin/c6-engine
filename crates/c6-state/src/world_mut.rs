@@ -413,6 +413,7 @@ impl<'a> WorldMut<'a> {
         self.discard_city_sites(city_id);
         if let Some(p) = self.state.players.get_mut(owner) {
             p.detach_city(city_id);
+            p.luxury_allocations.retain(|&(id, _)| id != city_id);
             if p.capital == city_id {
                 // City::Manager::Transfer relocates the palace. Direct destruction
                 // (including non-major conquests) does not select a new capital.
