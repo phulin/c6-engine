@@ -46,7 +46,31 @@ def ledger(save, file, names):
                          bribes=bribes, targets=targets))
     if rows:
         save.require(len(rows) == count, "incomplete tribe list")
-    return rows
+        # Preserve graph ticks. Per-turn statistics only give whole Gold.
+        reader = save.Reader(core, core.index(save.SUMMARY) + len(save.SUMMARY))
+        save.require(reader.read("I") == (3,), "unsupported summary")
+        gold = {}
+        founded = {}
+        for _ in range(reader.count(256)):
+            key = reader.string().removeprefix("REPLAYDATASET_")
+            reader.string()
+            reader.read("iBi")
+            n = reader.count()
+            if key not in ("TOTALGOLD", "TOTALCITIESBUILT"):
+                reader.read(f"{12 * n}s")
+                continue
+            for _ in range(n):
+                seat, turn, value = reader.read("iii")
+                if key == "TOTALGOLD":
+                    gold[seat, turn] = value
+                elif value:
+                    founded.setdefault(seat, []).append(turn)
+        save.require(reader.read("40s")[0] == bytes(8) + save.SUMMARY * 2, "graph boundary")
+        for row in rows:
+            for payment in row["bribes"]:
+                seat, turn = payment["seat"], payment["last"]
+                payment["gold_ticks"] = [gold[seat, turn], gold[seat, turn + 1]]
+    return rows, founded if rows else {}
 
 
 def main():
@@ -62,7 +86,9 @@ def main():
     names = {save.type_id(name) & 0xffffffff: name
              for name in re.findall(r'TribeNameType="([^"]+)"', xml)}
     save.require(bool(names), "missing clan definitions")
-    json.dump([ledger(save, file, names) for file in (args.start, args.finish)], sys.stdout)
+    opening, _ = ledger(save, args.start, names)
+    finish, founded = ledger(save, args.finish, names)
+    json.dump([opening, finish, founded], sys.stdout)
     print()
 
 

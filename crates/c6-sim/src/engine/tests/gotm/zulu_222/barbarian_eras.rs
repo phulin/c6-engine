@@ -311,8 +311,13 @@ fn gotm_222_clan_bribe() {
         p.discovered.insert(camp.index());
         p.visible.insert(camp.index());
     });
-    let balance = i64::from(num(&sample["stats"]["Gold"])) * 100;
-    *w.player_mut(actor).unwrap().gold_mut() = balance;
+    use c6_state::income::TICK;
+    let ticks = |n: usize| (pair["graphs"]["TOTALGOLD"][n][1].as_f64().unwrap() * 256.) as i64;
+    let balance = ticks(turn as usize - 1);
+    let next = ticks(turn as usize);
+    assert_eq!(balance / 256, i64::from(num(&sample["stats"]["Gold"])));
+    assert_eq!(bribe["gold_ticks"], serde_json::json!([balance, next]));
+    w.set_treasury_precise(actor, balance * TICK, 0);
     let cmd = Command::Combat(CombatOrder::ClanDeal {
         camp,
         deal: ClanDeal::Bribe,
@@ -322,9 +327,136 @@ fn gotm_222_clan_bribe() {
     let t = &sim.state().tribes()[id.index()];
     assert_eq!(t.transactions[0].turn, turn);
     assert_eq!(t.protection(actor), 20);
-    assert_eq!(
-        sim.state().players().get(actor).unwrap().gold,
-        balance - 55000
-    );
+    let remaining = sim.state().players().get(actor).unwrap().gold_precise();
+    assert_eq!(remaining, (balance - 550 * 256) * TICK);
+    assert_eq!(next * TICK - remaining, -64080 * TICK);
     assert!(sim.validate(actor, &cmd).is_err());
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair, clan ledgers and moments"]
+fn gotm_222_clan_bribes_after_retirement() {
+    use c6_rules::barbarians::{ClanDeal, ClanKind, TribeKind, TribeName};
+    use c6_state::income::TICK;
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ledger = read("C6_GOTM_222_CLANS");
+    let moments = read("C6_GOTM_222_MOMENTS");
+    let (r, i) = stock_rules();
+    // Each branch isolates one last payment. Supply the payer's sampled
+    // city count before any same-turn foundation or conquest.
+    let mut count = 0;
+    for (index, kind, number, retired) in [
+        (4, ClanKind::Open, 6, 21),
+        (14, ClanKind::Forest, 4, 38),
+        (20, ClanKind::Open, 4, 129),
+    ] {
+        let record = &ledger[1][index];
+        let camp =
+            PlotId::new(num(&record["x"]) + num(&pair["start"]["width"]) * num(&record["y"]));
+        if index == 20 {
+            assert_eq!(ledger[2]["17"], serde_json::json!([retired]));
+            let p = &pair["end"]["plots"][camp.index()];
+            assert_eq!(p["saved_owner"], 17);
+            assert_eq!(p["placed"], true);
+        } else {
+            assert!(moments.as_array().unwrap().iter().any(|m| {
+                m["kind"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("MOMENT_BARBARIAN_CAMP_DESTROYED")
+                    && m["turn"] == retired
+                    && m["x"] == record["x"]
+                    && m["y"] == record["y"]
+            }));
+        }
+        for payment in record["bribes"].as_array().unwrap() {
+            let actor = PlayerId::new(num(&payment["seat"]));
+            let turn = num(&payment["last"]);
+            assert!(turn > retired);
+            assert_eq!(payment["left"], 20);
+            let mut state = opening(&pair, Leader::Shaka);
+            let mut log = DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            let player = |kind| {
+                Player::new(
+                    PlayerId::NONE,
+                    String::new(),
+                    kind,
+                    pair["start"]["plots"].as_array().unwrap().len(),
+                    r.techs.len(),
+                    r.civics.len(),
+                    r.units.len(),
+                    r.resources.len(),
+                    i.chiefdom,
+                )
+            };
+            w.add_player(player(PlayerKind::Barbarian));
+            w.set_clan_claim_counter(0);
+            w.set_turn(retired);
+            w.place_camp(camp, retired);
+            let id = w
+                .start_tribe(
+                    camp,
+                    TribeName {
+                        kind: TribeKind::Clan(kind),
+                        number,
+                    },
+                )
+                .unwrap();
+            assert!(w.remove_camp(r, camp));
+            if index == 20 {
+                let minor = w.add_player(player(PlayerKind::CityState));
+                crate::lifecycle::create_city(r, i, &mut w, minor, None, camp, String::new());
+            }
+            w.set_turn(turn);
+            for c in pair["city_entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|c| {
+                    c["owner"] == payment["seat"] && c["Population"][turn.to_string()].is_number()
+                })
+            {
+                crate::lifecycle::apply_found_city(
+                    r,
+                    i,
+                    &mut w,
+                    actor,
+                    UnitId::NONE,
+                    PlotId::new(num(&c["plot"])),
+                    String::new(),
+                );
+            }
+            let price = match index {
+                4 => 200,
+                14 => 250,
+                _ => 550,
+            };
+            // Some snapshots precede sufficient funds. Supply the shortfall
+            // without attributing it to a particular payment or income item.
+            let initial = payment["gold_ticks"][0].as_i64().unwrap().max(price * 256);
+            w.set_treasury_precise(actor, initial * TICK, 0);
+            w.set_active_player(actor);
+            let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+            let cmd = Command::Combat(CombatOrder::ClanDeal {
+                camp,
+                deal: ClanDeal::Bribe,
+            });
+            sim.execute(actor, cmd.clone()).unwrap();
+            let tribe = &sim.state().tribes()[id.index()];
+            assert!(!tribe.alive);
+            assert_eq!(tribe.transactions[0].turn, turn);
+            assert_eq!(tribe.protection(actor), num(&payment["left"]));
+            assert_eq!(
+                sim.state().players().get(actor).unwrap().gold_precise(),
+                (initial - price * 256) * TICK
+            );
+            assert!(sim.validate(actor, &cmd).is_err());
+            count += 1;
+        }
+    }
+    assert_eq!(count, 4);
 }

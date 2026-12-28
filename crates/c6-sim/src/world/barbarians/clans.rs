@@ -11,15 +11,20 @@ use c6_state::{Player, PlayerKind, WorldMut};
 pub(super) fn eligible(r: &CompiledRules, w: &WorldMut<'_>, barb: PlayerId, id: TribeId) -> bool {
     let s = w.state();
     let t = &s.tribes()[id.index()];
-    t.alive
-        && !s.clan_seats().is_empty()
+    // Conversion validity depends on the location and available seats.
+    // Only the per-turn roll, timer and theft require a living tribe.
+    !s.clan_seats().is_empty()
         && s.players().slot_count() < 64
         && s.board().owner(t.camp).is_none()
         && lifecycle::settlement::site(r, s, barb, t.camp, false).is_ok()
 }
 
 pub(super) fn advance(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id: TribeId) {
-    let Some(clan) = w.state().tribes()[id.index()].clan else {
+    let t = &w.state().tribes()[id.index()];
+    if !t.alive {
+        return;
+    }
+    let Some(clan) = t.clan else {
         return;
     };
     progress(r, w, barb, id, clan);

@@ -71,13 +71,7 @@ fn plans(r: &CompiledRules, s: &GameState, actor: PlayerId, camp: PlotId) -> Opt
         return None;
     };
     let p = s.players().get(actor)?;
-    if !t.alive
-        || t.clan.is_none()
-        || !p.alive
-        || p.kind == PlayerKind::Barbarian
-        || !p.discovered.contains(camp.index())
-        || (!p.visible.contains(camp.index()) && !p.remembered[camp.index()].has_camp())
-    {
+    if t.clan.is_none() || !p.alive || p.kind == PlayerKind::Barbarian {
         return None;
     }
     let (barb, _) = s
@@ -200,6 +194,22 @@ pub fn clan_offers(
     actor: PlayerId,
     camp: PlotId,
 ) -> Vec<ClanOffer> {
+    // Player operations take a plot index directly. Only enumerate offers
+    // for a camp in the player's current or last observed map.
+    let Some(p) = s.players().get(actor) else {
+        return Vec::new();
+    };
+    if camp.index() >= s.board().plot_count() || !p.discovered.contains(camp.index()) {
+        return Vec::new();
+    }
+    let known_camp = if p.visible.contains(camp.index()) {
+        s.board().has_camp(camp)
+    } else {
+        p.remembered[camp.index()].has_camp()
+    };
+    if !known_camp {
+        return Vec::new();
+    }
     plans(r, s, actor, camp)
         .unwrap_or_default()
         .into_iter()
@@ -314,7 +324,19 @@ pub(crate) fn city_built(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerI
     else {
         return;
     };
+    // A newly built city can invalidate conversion at a former camp
+    // before another player pays there. Protection survives the change.
     for n in 0..s.tribes().len() {
+        let id = TribeId::from_index(n);
+        if w.state().tribes()[n]
+            .clan
+            .is_some_and(|c| c.conversion_points > 0)
+            && !clans::eligible(r, w, barb, id)
+        {
+            w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 0);
+        }
+    }
+    for n in 0..w.state().tribes().len() {
         if w.state().tribes()[n].protection(owner) > 0 {
             expel(r, w, barb, TribeId::from_index(n), owner)
         }
@@ -361,5 +383,155 @@ mod tests {
         w.set_turn(221);
         bribe(w.state()).unwrap().apply(r, &mut w);
         assert_eq!(w.state().tribes()[id.index()].protection(actor), 40);
+    }
+
+    #[test]
+    fn reused_site_directs_operations_and_adjacent_movement_to_original_tribe() {
+        let (r, i) = stock_rules();
+        let mut s = setup();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let actor = PlayerId::new(1);
+        w.set_clan_claim_counter(0);
+        w.set_clan_seats(vec![(
+            c6_rules::CityState::Hunza,
+            c6_rules::Difficulty::Deity,
+        )]);
+        let first = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Hills),
+                    number: 5,
+                },
+            )
+            .unwrap();
+        w.remove_camp(r, CAMP);
+        w.set_turn(181);
+        assert!(clan_offers(r, w.state(), actor, CAMP).is_empty());
+        let bribe = |s: &GameState| prepare(r, s, actor, CAMP, ClanDeal::Bribe);
+        w.set_treasury_precise(actor, 50 * 6400 - 25, 0);
+        assert!(bribe(w.state()).is_none());
+        w.set_treasury(actor, 10000, 0);
+        w.update_player_sight(actor, |p, _, _| {
+            p.visible.remove(CAMP.index());
+        });
+        w.remember_plot(
+            actor,
+            CAMP,
+            c6_state::RememberedPlot {
+                navigation: c6_state::RememberedPlot::BARBARIAN_CAMP,
+                ..Default::default()
+            },
+        );
+        assert!(
+            clan_offers(r, w.state(), actor, CAMP)
+                .iter()
+                .any(|o| o.deal == ClanDeal::Bribe)
+        );
+        bribe(w.state()).unwrap().apply(r, &mut w);
+        w.place_camp(CAMP, 182);
+        let second = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Open),
+                    number: 2,
+                },
+            )
+            .unwrap();
+        w.set_turn(182);
+        assert!(bribe(w.state()).is_none());
+        let unit = crate::world::spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(104), None);
+        crate::visibility::scout_discoveries(r, &mut w, unit);
+        w.set_turn(201);
+        clans::advance(r, &mut w, BARB, first);
+        bribe(w.state()).unwrap().apply(r, &mut w);
+        let t = &w.state().tribes()[first.index()];
+        assert_eq!(t.incite_targets, [(actor, 1)]);
+        assert_eq!(t.protection(actor), 40);
+        assert_eq!(t.clan.unwrap().conversion_points, 16);
+        let replacement = &w.state().tribes()[second.index()];
+        assert!(replacement.transactions.is_empty() && replacement.incite_targets.is_empty());
+        assert_eq!(replacement.protection(actor), 0);
+        assert_eq!(w.state().camps()[0].tribe, Some(second));
+        assert_eq!(w.state().players().get(actor).unwrap().gold, 0);
+    }
+
+    #[test]
+    fn bribe_after_dispersal_can_finish_conversion_on_an_open_site() {
+        let (r, i) = stock_rules();
+        let mut s = setup();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let actor = PlayerId::new(1);
+        w.set_clan_claim_counter(0);
+        w.set_clan_seats(vec![(
+            c6_rules::CityState::Hunza,
+            c6_rules::Difficulty::Deity,
+        )]);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Open),
+                    number: 6,
+                },
+            )
+            .unwrap();
+        w.edit_tribe(id, |t| t.clan.as_mut().unwrap().conversion_points = 112);
+        w.remove_camp(r, CAMP);
+        w.set_treasury(actor, 5000, 0);
+        prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+            .unwrap()
+            .apply(r, &mut w);
+        clans::convert(r, i, &mut w, BARB);
+        let owner = w.state().city_at_plot(CAMP).unwrap().1.owner;
+        assert_eq!(
+            w.state().players().get(owner).unwrap().clan_origin,
+            Some(id)
+        );
+        let t = &w.state().tribes()[id.index()];
+        assert_eq!(t.clan.unwrap().conversion_points, 0);
+        assert_eq!(t.protection(actor), 20);
+    }
+
+    #[test]
+    fn a_stranded_survivor_does_not_cancel_a_retired_tribes_payment() {
+        let (r, i) = stock_rules();
+        let mut s = setup();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let actor = PlayerId::new(1);
+        w.set_clan_claim_counter(0);
+        let id = w
+            .start_tribe(
+                CAMP,
+                TribeName {
+                    kind: TribeKind::Clan(ClanKind::Open),
+                    number: 6,
+                },
+            )
+            .unwrap();
+        w.remove_camp(r, CAMP);
+        let center = PlotId::new(114);
+        let edge = PlotId::new(113);
+        for n in 0..240 {
+            let plot = PlotId::new(n);
+            if plot != center && plot != edge {
+                w.set_terrain(plot, c6_rules::Terrain::Mountain, false);
+            }
+        }
+        crate::lifecycle::create_city(r, i, &mut w, actor, None, center, String::new());
+        assert_eq!(w.state().board().owner(edge), Some(actor));
+        let guard = crate::world::spawn_unit(r, &mut w, BARB, i.warrior, edge, None);
+        w.edit_unit(guard, |u| u.tribe = Some(id));
+        w.set_treasury(actor, 10000, 0);
+        prepare(r, w.state(), actor, CAMP, ClanDeal::Bribe)
+            .unwrap()
+            .apply(r, &mut w);
+        assert_eq!(w.state().units().get(guard).unwrap().plot, edge);
+        assert_eq!(w.state().players().get(actor).unwrap().gold, 0);
+        assert_eq!(w.state().tribes()[id.index()].protection(actor), 20);
     }
 }

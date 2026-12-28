@@ -1,10 +1,16 @@
 //! XP2 RaidClan and DisperseClan unit commands.
-use c6_core::{MovementPoints, PlayerId, PlotId, TribeId, UnitId};
+use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ClanKind};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
 pub(crate) fn tribe(s: &GameState, plot: PlotId) -> Option<TribeId> {
-    s.camps().iter().find(|c| c.plot == plot)?.tribe
+    // XP2 GetTribeByCampLocation searches the chronological ledger. A
+    // replacement camp has its own recruits, but location-based actions
+    // still address the first tribe, even after dispersal or conversion.
+    s.tribes()
+        .iter()
+        .position(|t| t.camp == plot)
+        .map(TribeId::from_index)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
