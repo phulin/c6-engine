@@ -739,6 +739,36 @@ pub(crate) fn return_spies(
     changed
 }
 
+/// Pending operation handlers spend the restored movement in Update during
+/// Player::Processor::DoAutomation. Cancelling before then leaves it available.
+pub(crate) fn finish_operations(world: &mut WorldMut<'_>, actor: PlayerId) {
+    let pending = |spy: &Spy| {
+        !spy.moves_spent
+            && spy.on_map()
+            && spy.escape.is_none()
+            && spy.station.is_some_and(|s| s.assignment.is_some())
+    };
+    if world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .espionage
+        .spies
+        .iter()
+        .flatten()
+        .any(pending)
+    {
+        world.edit_spies(actor, |agents| {
+            for agent in agents.iter_mut().flatten() {
+                if pending(agent) {
+                    agent.moves_spent = true;
+                }
+            }
+        });
+    }
+}
+
 /// Unit::Operations::TurnStartCheck runs after city settlement and transfers.
 pub(crate) fn check_operation(
     rules: &CompiledRules,
@@ -756,14 +786,12 @@ pub(crate) fn check_operation(
     if spy.escape.is_some() {
         return;
     }
-    // RestoreMovement precedes TurnStartCheck. A continuing operation
-    // spends the move again in Update. Idle, completed and aborted
-    // assignments leave the unit ready.
+    // RestoreMovement precedes TurnStartCheck even for continuing orders.
+    let restored = spy.moves_spent;
+    spy.moves_spent = false;
     let Some((mut s, job)) = spy.station.and_then(|s| Some((s, s.assignment?))) else {
-        if spy.moves_spent {
-            world.edit_spies(actor, |agents| {
-                agents[index].as_mut().unwrap().moves_spent = false
-            });
+        if restored {
+            world.edit_spies(actor, |agents| agents[index] = Some(spy));
         }
         return;
     };
@@ -791,6 +819,7 @@ pub(crate) fn check_operation(
         }
     };
     if job.completes > turn && valid {
+        let original_station = spy.station;
         if mission == Mission::SiphonFunds {
             // TurnStartCheck resamples the full duration, even if a time
             // modifier changed after the end turn was set. A gain of one
@@ -803,12 +832,13 @@ pub(crate) fn check_operation(
                     ..job
                 });
                 spy.station = Some(s);
-                world.edit_spies(actor, |agents| agents[index] = Some(spy));
             }
+        }
+        if restored || spy.station != original_station {
+            world.edit_spies(actor, |agents| agents[index] = Some(spy));
         }
         return;
     }
-    spy.moves_spent = false;
     s.assignment = None;
     if !valid {
         world.spy_notice(

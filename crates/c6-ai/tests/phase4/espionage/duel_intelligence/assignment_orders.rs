@@ -136,7 +136,7 @@ fn cancelled_siphon_drops_its_peak_and_an_abort_restores_travel_before_the_next_
     assert!(peak.siphon > 0);
     assert_eq!(peak.completes, 13);
     run(&mut sim, A, CANCEL);
-    check(&sim, A, CANCEL, false);
+    check(&sim, A, CANCEL, true);
     run(&mut sim, A, job(Mission::SabotageProduction));
     assert_eq!(
         agent(&sim, A).station.unwrap().assignment.unwrap().siphon,
@@ -258,4 +258,52 @@ fn escape_is_the_only_order_until_the_route_is_chosen_and_no_promotions_apply_in
         false,
     );
     run(&mut sim, A, job(Mission::Counterspy));
+}
+
+#[test]
+fn ongoing_listening_post_can_be_cancelled_before_automation_for_promotion_or_travel() {
+    let mut sim = restore(&setup());
+    dispatch(&mut sim, A, B);
+    until(&mut sim, 8, A);
+    run(&mut sim, A, job(Mission::ListeningPost));
+    assert!(agent(&sim, A).moves_spent);
+    until(&mut sim, 9, A);
+    assert!(!agent(&sim, A).moves_spent);
+    let mut continuing = restore(sim.state());
+    until(&mut continuing, 9, B);
+    assert!(agent(&continuing, A).moves_spent);
+    assert_eq!(view(&continuing, A).diplomatic_visibility(B), Some(1));
+    // A pending choice is a separate control. An active assignment still
+    // blocks promotion, even after movement is restored.
+    let promotion = stock_rules()
+        .0
+        .promotions
+        .iter()
+        .find(|p| p.spy == Some(SpyEffect::EstablishReduction(100)))
+        .unwrap()
+        .kind;
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut DeltaLog::new())
+        .edit_spies(A, |agents| {
+            agents[0]
+                .as_mut()
+                .unwrap()
+                .choices
+                .insert(promotion.index());
+        });
+    let mut ready = restore(&state);
+    let promote = Order::Promote { spy: 0, promotion };
+    check(&ready, A, promote, false);
+    run(&mut ready, A, CANCEL);
+    run(&mut ready, A, promote);
+    check(&ready, A, CANCEL, false);
+    run(&mut sim, A, CANCEL);
+    assert_eq!(view(&sim, A).diplomatic_visibility(B), Some(0));
+    run(&mut sim, A, CANCEL);
+    assert_eq!(
+        agent(&sim, A).station.unwrap().assignment.unwrap().mission,
+        Mission::Travel
+    );
+    assert!(view(&sim, A).spy_history().is_empty());
 }

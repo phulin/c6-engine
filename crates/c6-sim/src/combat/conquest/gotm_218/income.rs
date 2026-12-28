@@ -424,3 +424,85 @@ fn gotm_218_forecast_prices_current_offers_after_project_credit_without_drawing(
         person
     );
 }
+
+#[test]
+fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
+    use crate::espionage::{self, Order};
+    use c6_state::espionage::{Mission, Spy, Station};
+    let (r, ids) = stock_rules();
+    let mut state = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [owner, host] = [0, 1].map(PlayerId::new);
+    w.set_turn(141);
+    w.set_active_player(owner);
+    w.set_met(owner, host);
+    let post = lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        host,
+        UnitId::NONE,
+        PlotId::new(2543),
+        String::new(),
+    );
+    w.edit_spies(owner, |agents| {
+        agents.push(Some(Spy {
+            station: Some(Station {
+                city: post,
+                owner: host,
+                assignment: None,
+            }),
+            ..Default::default()
+        }))
+    });
+    let agent = |s: &GameState| s.players().get(owner).unwrap().espionage.spies[0].unwrap();
+    let listen = Order::Operate {
+        spy: 0,
+        mission: Mission::ListeningPost,
+    };
+    espionage::validate(r, w.state(), owner, listen).unwrap();
+    espionage::apply(r, ids, &mut w, owner, listen, &mut vec![]);
+    let job = agent(w.state()).station.unwrap().assignment.unwrap();
+    assert_eq!(job.completes, 149);
+    // The queue records turn 141 and the submission records dominance.
+    // It does not date the change. Skip the intervening activations.
+    w.player_mut(owner)
+        .unwrap()
+        .tourism_mut()
+        .dominant_over
+        .insert(host.index());
+    for turn in 147..149 {
+        w.set_turn(turn);
+        espionage::settle(r, ids, &mut w, owner, &mut vec![]);
+        let spy = agent(w.state());
+        assert!(!spy.moves_spent);
+        assert_eq!(spy.station.unwrap().assignment, Some(job));
+        assert_eq!(spy.choices.count(), 0);
+        assert!(espionage::validate(r, w.state(), owner, listen).is_err());
+        espionage::finish_operations(&mut w, owner);
+        assert!(agent(w.state()).moves_spent);
+    }
+    // Project completion and the cost of a fresh order under dominance.
+    w.set_turn(149);
+    espionage::settle(r, ids, &mut w, owner, &mut vec![]);
+    let spy = agent(w.state());
+    assert!(!spy.moves_spent && spy.station.unwrap().assignment.is_none());
+    let history = w.state().players().get(owner).unwrap().espionage.missions();
+    assert_eq!(history.len(), 1);
+    assert_eq!(
+        (history[0].turn, history[0].level, history[0].plot),
+        (149, 1, PlotId::new(2543))
+    );
+    espionage::validate(r, w.state(), owner, listen).unwrap();
+    espionage::apply(r, ids, &mut w, owner, listen, &mut vec![]);
+    assert_eq!(
+        agent(w.state())
+            .station
+            .unwrap()
+            .assignment
+            .unwrap()
+            .completes,
+        153
+    );
+}

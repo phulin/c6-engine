@@ -159,7 +159,7 @@ def builder_production(save, core, pair):
     summary = pair["totals"]["UnitsTrainedByType"]
     for unit, counts in (("BUILDER", (55, 37)), ("SETTLER", (7, 3)), ("TRADER", (13, 13)),
                          ("CARAVEL", (4, 0)), ("INDONESIAN_JONG", (17, 11)),
-                         ("GREAT_MERCHANT", (2, 0))):
+                         ("GREAT_MERCHANT", (2, 0)), ("SPY", (4, 1))):
         key = "UNIT_" + unit
         check((summary[key], built[save.type_id(key)]) == counts, f"{key} credits")
     # RecycledIDContainer stores current ID bits just before the free list.
@@ -184,6 +184,28 @@ def builder_production(save, core, pair):
           "Vietnamese Builder at capital and player charge counter")
     print("Builder count, price, multiplier Q8, extra charge counter",
           built[builder], costs[builder], production[builder], extra[builder])
+
+
+def listening_post(save, core, records):
+    check = save.require
+    generation, start = records[53]
+    check((generation, start) == (155, 3470440)
+          and struct.unpack_from("<I", core, start + 4)[0] == save.type_id("UNIT_SPY"),
+          "Indonesian Spy")
+    check(struct.unpack_from("<i", core, start + 73) == (256,), "Spy movement Q8")
+    xp = save.Reader(core, start + 2806)
+    check(xp.read("IBBiiiiiI") == (7, 0, 0, 0, 1, 0, 0, 256, 145), "Spy experience")
+    promotions = dict(xp.read("IB") for _ in range(145))
+    check(len(promotions) == 145 and not any(promotions.values()), "Spy promotions")
+    operation = save.type_id("UNITOPERATION_SPY_LISTENING_POST")
+    # Espionage v7 has empty bonus and time-reduction vectors here.
+    check(struct.unpack_from("<iiiIi", core, start + 5416) == (7, 0, 0, operation, 149),
+          "Listening Post deadline")
+    # Queue v1, one node. BaseHandler v2 stores directive and flags
+    # before the original push turn.
+    check(struct.unpack_from("<iiIiiii", core, start + 5494)
+          == (1, 1, operation, 2, -1, 0, 141), "Listening Post queue")
+    print("Spy slot 53, generation", generation, "Listening Post 141 to 149, movement Q8", 256)
 
 
 def naval_experience(save, core, pair, records):
@@ -272,6 +294,7 @@ def submitted_upkeep(save, core, pair, buildings):
         if kind == save.type_id("UNIT_SPY"):
             x, y = struct.unpack_from("<ii", core, start + 24)
             posts.append((slot, x + y * pair["end"]["width"]))
+    listening_post(save, core, records)
     naval_experience(save, core, pair, records)
     # Unit::GreatPerson v1 follows a variable-length prefix. The unit
     # instance stores the build allowance separately at offset 85.

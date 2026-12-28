@@ -403,6 +403,7 @@ impl Simulator {
             self.publish_sight();
         }
 
+        crate::espionage::finish_operations(&mut self.state.world_mut(&mut self.deltas), actor);
         self.finish_fortifications(actor);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
