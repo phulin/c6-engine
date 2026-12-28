@@ -43,6 +43,105 @@ fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
     id
 }
 
+fn order(w: &mut WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
+    let (r, _) = stock_rules();
+    let city = w.state().cities().get(id).unwrap();
+    assert!(city.queue.is_empty());
+    economy::can_produce(r, w.state(), id, item).unwrap();
+    let cost = economy::city_production_cost_hundredths(r, w.state(), city, item);
+    economy::queue::place_order(
+        r,
+        w,
+        id,
+        c6_state::ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+}
+
+// Freeze the preview rate. Supply those exact credits to the live queue
+// without advancing growth or borders. A forecast factor is not a policy.
+fn campus_forecast(
+    s: &GameState,
+    id: c6_core::CityId,
+    plot: PlotId,
+    base: i32,
+    expected: [i32; 4],
+) {
+    let (r, i) = stock_rules();
+    let item = ProductionItem::District {
+        kind: i.campus,
+        plot,
+    };
+    let city = s.cities().get(id).unwrap();
+    for ((factor, credit), turns) in [(0, base), (100, base), (50, base / 2), (150, base * 3 / 2)]
+        .into_iter()
+        .zip(expected)
+    {
+        assert_eq!(
+            economy::production_turns_with_bonus(r, s, city, item, base, factor),
+            Some(turns),
+            "factor {factor}"
+        );
+        let mut trial = s.clone();
+        let mut log = DeltaLog::new();
+        let mut w = trial.world_mut(&mut log);
+        order(&mut w, id, item);
+        let rt = SimRuntime::rebuild(w.state());
+        for t in 1..=turns {
+            assert_eq!(
+                economy::credit_production(r, &mut w, &rt, id, credit),
+                (t == turns).then_some(item),
+                "factor {factor}, credit {t}"
+            );
+        }
+    }
+}
+
+#[test]
+fn district_forecast_uses_the_optional_factor_once() {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 10, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let owner = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    w.player_mut(owner).unwrap().insert_tech(i.writing);
+    let id = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(44),
+        String::new(),
+    );
+    let site = PlotId::new(46);
+    w.claim_plot_for_city(id, site);
+    w.edit_city(id, |c| c.production_overflow = 300);
+    // 58 Production, three carried forward. The same 55 remains at all rates.
+    campus_forecast(w.state(), id, site, 1000, [6, 6, 11, 4]);
+}
+
 #[test]
 #[ignore = "requires GOTM 227 C6_GOTM_JSON"]
 fn gotm_227_opening() {
@@ -81,15 +180,15 @@ fn gotm_227_opening() {
         String::new(),
     );
     assert_eq!(economy::city_housing(r, w.state(), id), 6);
-    let next = &pair["cities"][1];
+
     let founded = w.state().clone();
     // Compare automatic allocation with the effect of supplying the Jade
     // assignment evident in the yields. Neither branch issues worker orders.
     for supply_jade in [false, true] {
         let mut replay = founded.clone();
         let mut w = replay.world_mut(&mut log);
-        let mut second = None;
-        let last = if supply_jade { 29 } else { 28 };
+        let mut others = vec![];
+        let last = if supply_jade { 46 } else { 28 };
         for turn in 5..=last {
             w.set_turn(turn);
             let observed = |city: &Value| {
@@ -107,7 +206,7 @@ fn gotm_227_opening() {
                     *c.worked_plots.iter_mut().find(|p| **p == from).unwrap() = jade;
                 });
             };
-            if supply_jade && (turn == 20 || turn >= 25) {
+            if supply_jade && (turn == 20 || (25..=29).contains(&turn)) {
                 substitute(&mut w);
             }
             let current = w.state().cities().get(id).unwrap();
@@ -119,17 +218,14 @@ fn gotm_227_opening() {
             let actual = economy::city_output_whole(r, w.state(), id);
             let mut batch = crate::modifiers::YieldBatch::new(r, w.state());
             let mut income = economy::opening_yields(&mut batch, id).income;
-            if let Some(other) = second {
+            for &(other, next) in &others {
                 let sample = report(&pair, next);
                 assert_eq!(
                     u32::from(w.state().cities().get(other).unwrap().population),
                     num(&sample["Population"][turn.to_string()])
                 );
-                assert_eq!(
-                    economy::city_output_whole(r, w.state(), other),
-                    observed(sample),
-                    "T{turn}"
-                );
+                let other_actual = economy::city_output_whole(r, w.state(), other);
+                assert_eq!(other_actual, observed(sample), "T{turn}");
                 income += economy::opening_yields(&mut batch, other).income;
             }
             let graph = |key: &str, t: u32| {
@@ -141,13 +237,24 @@ fn gotm_227_opening() {
                 science: graph("SCIENCEPERTURN", turn),
                 culture: graph("CULTURE", turn),
                 faith: graph("FAITHPERTURN", turn),
-                gold: graph("TOTALGOLD", turn + 1) - graph("TOTALGOLD", turn),
+                // Treasury changes include one-off transactions absent
+                // from the city histories. Check their net residual explicitly.
+                gold: graph("TOTALGOLD", turn + 1)
+                    - graph("TOTALGOLD", turn)
+                    - 256
+                        * match turn {
+                            34 => 30,
+                            36 | 38 => -25,
+                            42 => 13,
+                            44 => -160,
+                            _ => 0,
+                        },
             };
             if turn == 19 {
                 assert_eq!(current.next_culture_plot, Some(PlotId::new(3344)));
                 assert!(current.worked_plots.contains(&PlotId::new(3596)));
             }
-            if !supply_jade && (turn == 20 || turn >= 25) {
+            if !supply_jade && (turn == 20 || (25..=29).contains(&turn)) {
                 assert_eq!(actual[0], observed(city)[0] + 1);
                 if turn == 20 {
                     assert_eq!(actual, [16, 10, 9, 4, 4, 1]);
@@ -164,27 +271,65 @@ fn gotm_227_opening() {
                 assert_eq!(actual, observed(city), "T{turn}");
                 assert_eq!(income, expected, "T{turn}");
             }
-            if turn == 24 {
-                super::mali::ready_settler(&mut w, id);
+            // A candidate build sequence. Every order starts at zero
+            // investment and keeps the actual overflow from its predecessor.
+            let unit = ProductionItem::Unit;
+            let monument = ProductionItem::Building(i.monument);
+            let start = match turn {
+                5 | 30 | 34 => Some(unit(i.builder)),
+                14 => Some(unit(i.slinger)),
+                18 | 38 => Some(unit(i.settler)),
+                25 => Some(monument),
+                _ => None,
+            };
+            if let Some(item) = start {
+                order(&mut w, id, item);
+            }
+            if turn > 32 {
+                w.advance_governors(A);
             }
             economy::allocate_luxuries(r, &mut w, A);
             let rt = SimRuntime::rebuild(w.state());
             let item = economy::settle_city_activation(r, &mut w, &rt, id);
-            if turn == 24 {
-                assert_eq!(item, Some(ProductionItem::Unit(i.settler)));
+            let finished = match turn {
+                13 | 33 | 37 => Some(unit(i.builder)),
+                17 => Some(unit(i.slinger)),
+                24 | 46 => Some(unit(i.settler)),
+                29 => Some(monument),
+                _ => None,
+            };
+            assert_eq!(item, finished, "T{turn}");
+            if matches!(turn, 24 | 29 | 46) {
+                let u = w.state().cities().get(id).unwrap();
+                assert_eq!(
+                    (u.production_overflow, u.overflow_fraction),
+                    (if turn == 29 { 570 } else { 770 }, 20),
+                    "T{turn}"
+                );
             }
-            if let Some(other) = second {
-                economy::settle_city_activation(r, &mut w, &rt, other);
+            for &(other, record) in &others {
+                if turn == num(&record["founded"]) + 1 {
+                    order(&mut w, other, monument);
+                }
+                let item = economy::settle_city_activation(r, &mut w, &rt, other);
+                assert_eq!(
+                    item,
+                    (turn == 46 && record["plot"] == 3338).then_some(monument)
+                );
             }
+            let next = &pair["cities"][1 + others.len()];
             if turn == num(&next["founded"]) {
-                second = Some(crate::lifecycle::apply_found_city(
-                    r,
-                    i,
-                    &mut w,
-                    A,
-                    UnitId::NONE,
-                    PlotId::new(num(&next["plot"])),
-                    String::new(),
+                others.push((
+                    crate::lifecycle::apply_found_city(
+                        r,
+                        i,
+                        &mut w,
+                        A,
+                        UnitId::NONE,
+                        PlotId::new(num(&next["plot"])),
+                        String::new(),
+                    ),
+                    next,
                 ));
             }
             // Supply possible intervening orders. The first Mine reaches Jade
@@ -193,23 +338,56 @@ fn gotm_227_opening() {
                 9 => {
                     w.add_envoys(A, faith, 1);
                 }
-                14 | 19 | 20 => {
-                    w.player_mut(A).unwrap().insert_tech(i.mining);
-                    let site = PlotId::new(match turn {
-                        14 => 3511,
-                        19 => 3512,
-                        _ => 3596,
-                    });
-                    assert_eq!(w.state().board().city_owner(site), Some(id));
+                14 | 19 | 20 | 39..=43 => {
+                    let (site, improvement, owner) = match turn {
+                        14 => {
+                            w.player_mut(A).unwrap().insert_tech(i.mining);
+                            (3511, i.mine, id)
+                        }
+                        19 => (3512, i.mine, id),
+                        20 => (3596, i.mine, id),
+                        39 => {
+                            assert_eq!(
+                                pair["graphs"]["GOVERNORTITLES"][1],
+                                serde_json::json!([39, 1.0])
+                            );
+                            w.player_mut(A).unwrap().set_governor_titles(1);
+                            w.promote_governor(A, c6_rules::GovernorPromotion::Researcher);
+                            (3337, i.farm, others[0].0)
+                        }
+                        40 => {
+                            w.player_mut(A).unwrap().insert_tech(i.irrigation);
+                            (3342, i.plantation, id)
+                        }
+                        41 => (3422, i.mine, others[0].0),
+                        42 => (3426, i.plantation, id),
+                        _ => (3506, i.mine, others[0].0),
+                    };
+                    let site = PlotId::new(site);
+                    assert_eq!(w.state().board().city_owner(site), Some(owner));
                     let builder = crate::world::spawn_unit(r, &mut w, A, i.builder, site, None);
-                    economy::apply_build_improvement(r, i, &mut w, builder, site, i.mine);
-                    economy::reconcile_resource_changes(r, &mut w);
+                    economy::apply_build_improvement(r, i, &mut w, builder, site, improvement);
+                    if turn == 41 {
+                        for plot in [3421, 3506] {
+                            assert_eq!(
+                                w.state().board().city_owner(PlotId::new(plot)),
+                                Some(owner)
+                            );
+                        }
+                    }
                 }
                 16 => w
                     .player_mut(A)
                     .unwrap()
                     .active_policies_mut()
                     .push(i.god_king),
+                32 => {
+                    assert_eq!(pair["graphs"]["GOVERNORS"][0], serde_json::json!([32, 1.0]));
+                    w.player_mut(A).unwrap().active_policies_mut().clear();
+                    w.player_mut(A).unwrap().set_governor_titles(1);
+                    w.appoint_governor(A, c6_rules::GovernorKind::Pingala);
+                    w.assign_governor(A, c6_rules::GovernorKind::Pingala, id);
+                }
                 26 => {
                     let mut player = w.player_mut(A).unwrap();
                     let policies = player.active_policies_mut();
@@ -227,7 +405,71 @@ fn gotm_227_opening() {
         }
         let current = w.state().cities().get(id).unwrap();
         assert_eq!(current.population, 5);
-        assert_eq!(num(&city["Population"][last.to_string()]), 4);
+        if supply_jade {
+            assert_eq!(city["BuildingsConstructed"]["29"], 1);
+            assert_eq!(city["BuildingsConstructed"]["30"], 2);
+            let second = report(&pair, others[0].1);
+            assert_eq!(second["BuildingsConstructed"]["46"], 0);
+            assert_eq!(second["BuildingsConstructed"]["47"], 1);
+            assert_eq!(
+                second["Culture"]["47"],
+                economy::city_output_whole(r, w.state(), others[0].0)[4]
+            );
+            // T47 records three placements, but the player graph
+            // has no new completion. Use one possible tech/civic set
+            // matching the counts and the submission's Campus site.
+            assert_eq!(pair["turns"][45]["techs"], 7);
+            assert_eq!(pair["turns"][45]["civics"], 5);
+            let mut player = w.player_mut(A).unwrap();
+            for tech in [
+                i.writing,
+                i.pottery,
+                i.animal_husbandry,
+                i.archery,
+                i.sailing,
+            ] {
+                player.insert_tech(tech);
+            }
+            for civic in [
+                i.c_code_of_laws,
+                i.c_craftsmanship,
+                i.c_foreign_trade,
+                i.c_state_workforce,
+                i.c_early_empire,
+            ] {
+                player.insert_civic(civic);
+            }
+            assert!(
+                c["districts"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|d| d["type"] == "DISTRICT_CAMPUS" && d["plot"] == 3344)
+            );
+            for &(_, record) in &others {
+                let sample = report(&pair, record);
+                assert_eq!(sample["DistrictsConstructed"]["47"], 2);
+            }
+            assert_eq!(city["DistrictsConstructed"]["47"], 2);
+            let item = ProductionItem::District {
+                kind: i.campus,
+                plot: PlotId::new(3344),
+            };
+            let capital = w.state().cities().get(id).unwrap();
+            assert_eq!(
+                economy::city_production_cost_hundredths(r, w.state(), capital, item),
+                9700
+            );
+            assert_eq!(
+                economy::forecast_turns(r, w.state(), capital, item, 0),
+                Some(7)
+            );
+            assert_eq!(
+                economy::forecast_turns(r, w.state(), capital, item, 150),
+                Some(5)
+            );
+            campus_forecast(w.state(), id, PlotId::new(3344), 1300, [7, 7, 14, 5]);
+        }
         assert_eq!(
             num(&city["Population"][(last + 1).to_string()]),
             if supply_jade { 5 } else { 4 }

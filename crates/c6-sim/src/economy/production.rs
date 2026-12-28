@@ -209,7 +209,13 @@ fn production_scale(
                 rate * (ONE + extra) / ONE * scale / ONE * adjacent / ONE
             }
             ProductionItem::Project(_) => rate * scale / ONE * (ONE + extra) / ONE,
-            _ => rate * adjacent / ONE * river / ONE * scale / ONE * (ONE + extra) / ONE,
+            // GetTurnsLeft(district) treats a nonzero extra modifier
+            // as a factor after the district multiplier. Zero skips it.
+            ProductionItem::District { .. } | ProductionItem::RepairDistrict(_) => {
+                let base = rate * adjacent / ONE * river / ONE * scale / ONE;
+                if extra == 0 { base } else { base * extra / ONE }
+            }
+            ProductionItem::Building(_) | ProductionItem::RepairBuilding(_) => unreachable!(),
         },
     }
 }
@@ -227,8 +233,9 @@ pub fn production_turns(
     production_turns_with_bonus(rules, state, city, item, production_hundredths, 0)
 }
 
-/// The optional preview bonus adds to the production multiplier before
-/// rounding the output. Existing investment and overflow stay unchanged.
+/// For districts a nonzero preview percentage is the entire factor
+/// (150 means 1.5x). Other orders take an additive bonus. Neither
+/// operation scales existing investment or overflow.
 pub fn production_turns_with_bonus(
     rules: &CompiledRules,
     state: &GameState,
