@@ -245,3 +245,50 @@ fn completed_order_keeps_its_handle_until_the_city_event_sweep() {
         },
     );
 }
+
+#[test]
+fn simultaneous_worker_and_district_triggers_compete_in_controller_order() {
+    with_city(
+        |_, _, _| {},
+        |eval| {
+            let city = eval.forecast.city().id;
+            let v = eval.v;
+            let mut active = Contracts::default();
+            active.reserve_worker(v, city, None, true);
+            let (plot, worker) = active.reservation(v, city).unwrap();
+            let district = Event::District(city);
+            let improvement = Event::Worker(city);
+            for (first, delta, holds, worker_wins) in [
+                (district, -21, Some(Reservation::Displaced), true),
+                (district, -20, Some(Reservation::Held), false),
+                (improvement, 20, None, true),
+                (improvement, 21, Some(Reservation::Held), false),
+            ] {
+                let mut goals = active.clone();
+                goals.districts.push(DistrictGoal {
+                    city,
+                    kind: v.stock_ids().campus,
+                    plot,
+                    value: worker + delta * 256,
+                    reservation: Reservation::Pending,
+                    stage: Stage::Unlock,
+                    waited: 0,
+                });
+                goals.claim_site(v, first);
+                let mut restored: Contracts =
+                    bincode::deserialize(&bincode::serialize(&goals).unwrap()).unwrap();
+                restored.claim_site(
+                    v,
+                    if first == district {
+                        improvement
+                    } else {
+                        district
+                    },
+                );
+                assert_eq!(restored, goals);
+                assert_eq!(goals.districts.first().map(|g| g.reservation), holds);
+                assert_eq!(goals.reservation(v, city).is_some(), worker_wins);
+            }
+        },
+    );
+}

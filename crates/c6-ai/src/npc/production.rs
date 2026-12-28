@@ -259,9 +259,19 @@ pub(super) struct DistrictGoal {
     kind: DistrictKind,
     plot: PlotId,
     value: i32,
+    reservation: Reservation,
     stage: Stage,
     waited: u8,
 }
+// Both triggers choose locations before either tree runs Reserve Plot.
+// Losing a reservation after a successful claim leaves the tree running.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+enum Reservation {
+    Pending,
+    Held,
+    Displaced,
+}
+
 /// Contract Manager Decorator checks elapsed updates before incrementing.
 /// Submission, completion and work in progress reset the timer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -437,7 +447,7 @@ impl Event {
 }
 
 impl Contracts {
-    fn events(&self, v: &PlayerView<'_>, city: CityId) -> Vec<Event> {
+    pub(in crate::npc) fn events(&self, v: &PlayerView<'_>, city: CityId) -> Vec<Event> {
         let mut active = Vec::new();
         if self.orders.iter().any(|g| g.city == city) {
             active.push(Event::Order(city));
@@ -489,17 +499,22 @@ impl Contracts {
         if !running(Event::Order(city)) || self.orders.iter().any(|g| g.city == city) {
             self.plan_order(v, c, eval, buildings);
         }
-        let site = if let Some(g) = self.districts.iter().find(|g| g.city == city) {
-            Some(g.plot)
-        } else if !expired
-            && let Some(g) = district(v, c, eval, buildings, self.reservation(v, city), rng)
-        {
-            self.districts.push(g);
-            Some(g.plot)
-        } else {
-            None
-        };
-        self.reserve_worker(v, city, site, !running(Event::Worker(city)));
+        let mut excluded = self
+            .districts
+            .iter()
+            .find(|g| g.city == city)
+            .and_then(|g| (g.reservation == Reservation::Held).then_some(g.plot));
+        if !expired && !self.districts.iter().any(|g| g.city == city) {
+            let worker = self.reservation(v, city);
+            if let Some(g) = district(v, c, eval, buildings, worker, rng) {
+                // An earlier worker reservation already competed in GetBestDistrict.
+                if worker.is_some_and(|(plot, _)| plot == g.plot) {
+                    excluded = Some(g.plot);
+                }
+                self.districts.push(g);
+            }
+        }
+        self.reserve_worker(v, city, excluded, !running(Event::Worker(city)));
     }
 }
 
@@ -543,6 +558,7 @@ fn district(
                     kind,
                     plot,
                     value,
+                    reservation: Reservation::Pending,
                     stage: DistrictGoal::stage(v, kind, plot),
                     waited: 0,
                 });
@@ -650,6 +666,7 @@ mod tests {
             kind: i.campus,
             plot: PlotId::new(1),
             value: 1,
+            reservation: Reservation::Held,
             stage: Stage::Unlock,
             waited: 0,
         };

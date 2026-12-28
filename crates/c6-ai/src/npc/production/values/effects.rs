@@ -668,6 +668,7 @@ pub(super) mod tests {
                     kind,
                     plot,
                     value: current - 1,
+                    reservation: crate::npc::production::Reservation::Held,
                     stage: Stage::Build,
                     waited: 0,
                 });

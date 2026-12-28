@@ -165,12 +165,45 @@ impl Contracts {
         });
     }
 
+    // Reserve Plot is evaluated in controller slot order, which can differ
+    // from trigger creation order after temporary slots are reused.
+    fn claim_site(&mut self, v: &PlayerView<'_>, event: Event) {
+        let city = event.city();
+        let Some(index) = self
+            .districts
+            .iter()
+            .position(|g| g.city == city && g.reservation == Reservation::Pending)
+        else {
+            return;
+        };
+        let district = self.districts[index];
+        self.districts[index].reservation = Reservation::Held;
+        let Some((plot, value)) = self
+            .reservation(v, city)
+            .filter(|(plot, _)| *plot == district.plot)
+        else {
+            return;
+        };
+        if event == Event::Worker(city) && !replaces(district.value, value) {
+            // District fails its first reservation.
+            self.districts.remove(index);
+        } else if event == Event::District(city) && replaces(value, district.value) {
+            self.districts[index].reservation = Reservation::Displaced;
+        } else {
+            self.workers.retain(|g| g.city != city);
+            self.retire(Source::Worker(city, plot));
+        }
+    }
+
     pub(in crate::npc) fn receive_event(
         &mut self,
         v: &PlayerView<'_>,
         reviews: &crate::npc::homeland::Reviews,
         event: Event,
     ) {
+        if matches!(event, Event::Worker(_) | Event::District(_)) {
+            self.claim_site(v, event);
+        }
         match event {
             Event::Attack(..) => unreachable!("handled by the city attack node"),
             Event::Order(city) => {

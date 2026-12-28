@@ -460,3 +460,28 @@ fn city_state_worker_charges_the_lost_luxury_before_replacing_an_improvement() {
     });
     assert_eq!(step(&mut sim, &mut NpcDriver::new()), Command::EndTurn);
 }
+
+#[test]
+fn city_state_worker_gets_a_new_site_immediately_after_completing_a_farm() {
+    let ids = stock_rules().1;
+    let (mut sim, builder) = town(10, |_, _| {});
+    let mut ai = NpcDriver::new();
+    assert!(
+        matches!(step(&mut sim,&mut ai),Command::Movement(MovementOrder::MoveUnit { unit,.. }) if unit==builder)
+    );
+    assert_eq!(
+        step(&mut sim, &mut ai),
+        Command::Unit(UnitOrder::ImproveTile {
+            builder,
+            improvement: ids.farm
+        })
+    );
+    let mut ai = NpcDriver::from_state(
+        bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+    );
+    assert_eq!(step(&mut sim, &mut ai), Command::EndTurn);
+    let mut sim = resume(&sim, C, &[builder], |_| {});
+    assert!(
+        matches!(step(&mut sim,&mut ai), Command::Movement(MovementOrder::MoveUnit{unit,..}|MovementOrder::MoveVia{unit,..}) if unit == builder)
+    );
+}

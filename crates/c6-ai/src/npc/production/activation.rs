@@ -412,12 +412,6 @@ impl MinorSeat {
                     if let Some(cmd) = self.city_events(v) {
                         return Some(cmd);
                     }
-                    let active = v
-                        .player()
-                        .cities_in_slot_order()
-                        .flat_map(|city| self.development.events(v, city))
-                        .collect::<Vec<_>>();
-                    self.controllers.finish_events(&active);
                     Complete
                 }
             };

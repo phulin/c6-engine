@@ -393,6 +393,15 @@ impl MinorSeat {
                         if let Some(cmd) = self.homeland_action(v, targets, scratch) {
                             return cmd;
                         }
+                        // The improvement tree ends with Build Improvement.
+                        // Sweep temporary slots after its command has resolved
+                        // so the next activation can issue a fresh trigger.
+                        let active = v
+                            .player()
+                            .cities_in_slot_order()
+                            .flat_map(|city| self.development.events(v, city))
+                            .collect::<Vec<_>>();
+                        self.controllers.finish_events(&active);
                     }
                     if kind != PlayerKind::Barbarian {
                         homeland::observe(v, &mut self.observations, false);
