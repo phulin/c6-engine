@@ -318,9 +318,8 @@ pub(super) fn pay_population(
         .get(c.owner)
         .is_some_and(|p| p.has_established_promotion(city, c6_rules::GovernorPromotion::Provision))
     {
-        crate::progression::religion::benefits::change(rules, world, city, |c| {
-            c.population = c.population.saturating_sub(cost).max(1);
-        });
+        let population = c.population.saturating_sub(cost).max(1);
+        crate::progression::religion::benefits::change_population(rules, world, city, population);
     }
 }
 

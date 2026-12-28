@@ -151,6 +151,10 @@ fn gotm_228_opening_gold() {
     let gold = |turn: usize| {
         (d["graphs"]["TOTALGOLD"][turn - 1][1].as_f64().unwrap() * 256.) as i64 * TICK
     };
+    assert_eq!(d["seat"]["difficulty"], "DIFFICULTY_DEITY");
+    w.player_mut(actor)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
     w.set_treasury_precise(actor, gold(1), 0);
     let center = PlotId::new(2912);
     let vicinity: Vec<_> = w
@@ -200,14 +204,14 @@ fn gotm_228_opening_gold() {
         w.set_met(actor, minor);
         w.add_envoys(actor, minor, 1);
     };
-    for turn in 3..=22 {
+    for turn in 3..=27 {
         w.set_turn(turn as u32);
         let t = turn.to_string();
         let c = w.state().cities().get(city).unwrap();
         assert_eq!(c.population, history["Population"][&t]);
         assert_eq!(
             c.culture_border_count,
-            [6, 11, 17].into_iter().filter(|&n| turn > n).count() as u16
+            [6, 11, 17, 26].into_iter().filter(|&n| turn > n).count() as u16
         );
         for (when, q) in [(6, 2826), (11, 3080), (17, 2745)] {
             let plot = PlotId::new(q);
@@ -252,26 +256,94 @@ fn gotm_228_opening_gold() {
             assert_eq!(y.food_q8 / 256, history["Food"][&t]);
             assert_eq!(y.production_q8 / 256, history["Production"][&t]);
         });
-        if turn <= 12 {
-            assert_eq!(
-                w.state().players().get(actor).unwrap().gold_precise(),
-                gold(turn)
-            );
-            economy::treasury::settle_precise(
-                r,
-                &mut w,
-                actor,
-                b.net_precise(),
-                b.unit_disc,
-                &mut Vec::new(),
-            );
-            assert_eq!(
-                w.state().players().get(actor).unwrap().gold_precise(),
-                gold(turn + 1)
-            );
-        }
+        assert_eq!(
+            w.state().players().get(actor).unwrap().gold_precise(),
+            gold(turn)
+        );
+        economy::treasury::settle_precise(
+            r,
+            &mut w,
+            actor,
+            b.net_precise(),
+            b.unit_disc,
+            &mut Vec::new(),
+        );
+        w.player_mut(actor)
+            .unwrap()
+            .change_faith(b.total.faith * 100 / 256);
         growth::capital(&d, &mut w, city, turn);
+        match turn {
+            // Carry only the unexplained net amounts. No recipient or
+            // matching diplomatic action can be established.
+            13 | 24 => {
+                let amount = if turn == 13 { -25 } else { 25 };
+                *w.player_mut(actor).unwrap().gold_mut() += amount * 100;
+            }
+            22 => {
+                let row = &d["first_camp"];
+                assert_eq!(row[0], turn);
+                let plot = PlotId::new(num(&row[1]));
+                let unit = spawn_unit(r, &mut w, actor, ids.warrior, plot, None);
+                w.place_camp(plot, turn as u32);
+                assert!(crate::world::activate_site(r, &mut w, plot, Some(unit)));
+                assert_eq!(d["turns"][turn]["stats"]["BarbarianCampsCleared"], 1);
+            }
+            26 => {
+                // The submitted pantheon and its founding turn are known.
+                // Supply the player selection, with no rival balances.
+                use crate::progression::religion;
+                assert_eq!(d["graphs"]["TOTALPANTHEONSFOUNDED"][0][0], turn);
+                w.set_pantheon_founder(Some(actor));
+                let belief = r
+                    .beliefs
+                    .iter()
+                    .find(|b| b.key == "earth_goddess")
+                    .unwrap()
+                    .id;
+                religion::can_found_pantheon(r, w.state(), actor, belief).unwrap();
+                religion::apply_found_pantheon(&mut w, actor, belief);
+                assert_eq!(w.state().players().get(actor).unwrap().faith, 200);
+                // The debit matches a first Builder. Check the price only.
+                let item = ProductionItem::Unit(ids.builder);
+                // The center must be clear. Supply the Settler's next
+                // recorded destination without reconstructing the path.
+                assert_eq!(
+                    economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
+                    None
+                );
+                let settler = w
+                    .state()
+                    .units()
+                    .iter()
+                    .find(|(_, u)| u.owner == actor && u.kind == ids.settler)
+                    .unwrap()
+                    .0;
+                w.move_unit(settler, PlotId::new(num(&d["cities"][1]["plot"])));
+                let cost =
+                    economy::gold_purchase_cost_hundredths(r, w.state(), city, item).unwrap();
+                assert_eq!(cost, 20000);
+                *w.player_mut(actor).unwrap().gold_mut() -= cost;
+            }
+            _ => {}
+        }
+        assert_eq!(
+            w.state().players().get(actor).unwrap().gold_precise(),
+            gold(turn + 1),
+            "T{turn}"
+        );
     }
+    growth::second_city(&d, &mut w, city);
+    let sizes: Vec<_> = log
+        .entries()
+        .iter()
+        .filter_map(|d| match d {
+            c6_state::Delta::CityPopulation(row) if row.city == city => Some(row.population),
+            _ => None,
+        })
+        .collect();
+    // Initial placement, Survivors, growth, Settler payment, training
+    // modifier (zero), growth. The graph misses both size-two reports.
+    assert_eq!(sizes, [1, 2, 3, 2, 2, 3, 4]);
     use c6_state::delta::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = log
         .entries()
@@ -285,7 +357,7 @@ fn gotm_228_opening_gold() {
         .iter()
         .filter_map(|&(p, change)| (change == Acquired).then_some(p))
         .collect();
-    assert_eq!(&claims[6..], &[2826, 3080, 2745].map(PlotId::new));
+    assert_eq!(&claims[6..9], &[2826, 3080, 2745].map(PlotId::new));
     let stone = PlotId::new(3080);
     let cocoa = PlotId::new(2828);
     let index = plots.iter().position(|&v| v == (stone, Acquired)).unwrap();

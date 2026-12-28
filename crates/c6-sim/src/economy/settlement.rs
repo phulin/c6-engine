@@ -575,10 +575,35 @@ pub(super) fn apply_production(
         // CheckIfUnitFinished charges once after all creation signals.
         if let Some(kind) = item.unit() {
             super::construction::pay_population(rules, world, city_id, kind);
+            training_population(rules, world, city_id, kind);
         }
         super::queue::activate_front(rules, world, city_id);
     }
     finished
+}
+
+// XP2 checks the remaining population after the ordinary cost.
+// Provision only suppresses that cost. Purchases skip this second pass.
+fn training_population(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    kind: c6_core::UnitKind,
+) {
+    let c = w.state().cities().get(city).unwrap();
+    let mut ctx = EvalContext::for_city(c.owner, city);
+    ctx.target_unit_kind = Some(kind);
+    let change = modifiers::sum_i32(
+        r,
+        w.state(),
+        TargetKind::City,
+        Channel::PopulationOnTraining,
+        &ctx,
+    );
+    let population = i32::from(c.population) + change;
+    if population >= 2 {
+        crate::progression::religion::benefits::change_population(r, w, city, population as u16);
+    }
 }
 
 // Award once for each queue completion copy, using base unit cost.

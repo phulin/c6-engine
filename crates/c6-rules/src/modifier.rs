@@ -265,6 +265,7 @@ pub enum Channel {
     CultureOnWonderPercent,
     EmergencyFavorPercent,
     TourismPerFavor,
+    PopulationOnTraining,
 }
 }
 

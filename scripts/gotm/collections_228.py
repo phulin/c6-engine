@@ -93,6 +93,12 @@ def attach_culture(save, core, pair):
                 "unexpected growth notice date")
         c["growth"] = dict(food=v[1], building_housing=v[4], notices=notices)
 
+    # A camp moment contains the coordinates of the clearing unit.
+    version, kind, turn, x, y, player = save.Reader(core, 31395341).read("iIiiii")
+    require((version, kind, player) == (8, code("MOMENT_BARBARIAN_CAMP_DESTROYED"), 0),
+            "unexpected first camp")
+    pair["first_camp"] = [turn, y * pair["start"]["width"] + x]
+
     villages = pair["villages"] = []
     for offset in (31390852, 31392381, 31394091, 31400291):
         version, key, turn, x, y, seat = save.Reader(core, offset).read("iIiiii")

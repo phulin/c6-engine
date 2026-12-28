@@ -164,12 +164,41 @@ pub(crate) fn change(
     let old_population = previous.population;
     let faith = Majority::of(previous);
     w.edit_city(city, edit);
-    let initiated = faith.changed(rules, w, city);
-    if w.state().cities().get(city)?.population != old_population {
-        crate::economy::citizens::population_changed(rules, w, city, old_population);
-        crate::progression::ages::settlement::growth(rules, w, city, old_population);
-        crate::progression::boosts::population(rules, w, city);
+    if w.state().cities().get(city)?.population == old_population {
+        return faith.changed(rules, w, city);
     }
+    population_signals(rules, w, city, old_population, faith)
+}
+
+/// CheckIfUnitFinished invokes ChangePopulation even when the amount is
+/// zero. This can employ idle citizens before the city's food is read.
+pub(crate) fn change_population(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    population: u16,
+) {
+    let c = w.state().cities().get(city).unwrap();
+    let old = c.population;
+    let faith = Majority::of(c);
+    if old != population {
+        w.edit_city(city, |c| c.population = population);
+    }
+    population_signals(rules, w, city, old, faith);
+}
+
+fn population_signals(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    old: u16,
+    faith: Majority,
+) -> Option<ReligionId> {
+    crate::economy::citizens::population_changed(rules, w, city, old);
+    let initiated = faith.changed(rules, w, city);
+    crate::progression::ages::settlement::growth(rules, w, city, old);
+    crate::progression::boosts::population(rules, w, city);
+    w.report_city_population(city);
     initiated
 }
 

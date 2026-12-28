@@ -9,11 +9,28 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     w.set_turn(turn as u32);
     let t = turn.to_string();
     let e = report(d, &d["cities"][0]);
+    // The intervening orders are unavailable. Supply a single unmodified
+    // Settler order using eight observed production credits, without overflow.
+    let settler = ProductionItem::Unit(ids.settler);
+    if turn == 16 {
+        // Empty-queue credits stand in for unknown earlier production.
+        w.edit_city(city, |c| {
+            c.production_overflow = 0;
+            c.overflow_fraction = 0;
+        });
+        queue_unit(w, city, settler);
+        assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 8000);
+    }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
     let rt = SimRuntime::rebuild(w.state());
     let step = economy::settle_opening(r, w, &rt, city, opening).unwrap();
     assert_eq!(step.food_change_q8, if turn <= 8 { 512 } else { 768 });
+    assert_eq!(step.completed, (turn == 23).then_some(settler), "T{turn}");
+    if turn == 23 {
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!((c.population, c.food_stored, c.food_fraction), (3, 900, 0));
+    }
     if turn == 8 {
         let site = &d["villages"][0];
         assert_eq!(site[0], turn);
@@ -265,4 +282,170 @@ pub(super) fn borders(d: &Value, s: &GameState) {
     }
     assert_eq!(claimed[0], shared);
     assert_ne!(claimed[1], shared);
+}
+
+fn queue_unit(w: &mut WorldMut<'_>, city: CityId, item: ProductionItem) {
+    let (r, _) = stock_rules();
+    economy::can_produce(r, w.state(), city, item).unwrap();
+    let cost = economy::city_production_cost_hundredths(
+        r,
+        w.state(),
+        w.state().cities().get(city).unwrap(),
+        item,
+    );
+    economy::queue::place_order(
+        r,
+        w,
+        city,
+        c6_state::ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+}
+
+#[test]
+fn training_population_retries_idle_workers_before_food() {
+    let (r, ids) = stock_rules();
+    let (mut state, _, city) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let item = ProductionItem::Unit(ids.warrior);
+    queue_unit(&mut w, city, item);
+    w.edit_city(city, |c| {
+        c.population = 2;
+        c.queue[0].progress = c.queue[0].cost - 100;
+        c.worked_plots.clear();
+    });
+    let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
+    assert_eq!(opening.food_q8, 512);
+    let rt = SimRuntime::rebuild(w.state());
+    let step = economy::settle_opening(r, &mut w, &rt, city, opening).unwrap();
+    assert_eq!(step.completed, Some(item));
+    // Two new grassland jobs give a surplus of two. The dry capital
+    // has one spare Housing, halving positive growth.
+    assert_eq!(economy::city_housing(r, w.state(), city), 3);
+    assert_eq!(step.food_change_q8, 256);
+    assert_eq!(w.state().cities().get(city).unwrap().worked_plots.len(), 2);
+    let reports: Vec<_> = log
+        .entries()
+        .iter()
+        .rev()
+        .filter_map(|d| match d {
+            c6_state::Delta::CityPlot(row) => Some((row.city, None)),
+            c6_state::Delta::CityPopulation(row) => Some((row.city, Some(row.population))),
+            _ => None,
+        })
+        .take(3)
+        .collect();
+    assert_eq!(reports, [(city, Some(2)), (city, None), (city, None)]);
+}
+
+#[test]
+fn training_population_obeys_original_owner_minimum_and_purchase_path() {
+    let (r, ids) = stock_rules();
+    let unit = r
+        .units
+        .iter()
+        .find(|u| u.key == "suleiman_janissary")
+        .unwrap();
+    let item = ProductionItem::Unit(unit.kind);
+    for (size, foreign, purchased, expected) in [
+        (3, false, false, 2),
+        (2, false, false, 2),
+        (3, true, false, 3),
+        (3, false, true, 3),
+    ] {
+        let (mut state, actor, city) = grassland_city();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let mut p = w.player_mut(actor).unwrap();
+        p.set_leader(Some(Leader::Suleiman));
+        p.unique_units_mut().insert(unit.kind.index());
+        p.insert_tech(unit.prereq_tech.unwrap());
+        p.strategic_stock_mut()[ids.niter.index()] = 20;
+        w.edit_city(city, |c| {
+            c.population = size;
+            if foreign {
+                c.original_owner = PlayerId::new(1);
+            }
+        });
+        economy::reassign_citizens(r, &mut w, city);
+        let rt = SimRuntime::rebuild(w.state());
+        if purchased {
+            economy::purchase(r, &mut w, &rt, city, item);
+        } else {
+            queue_unit(&mut w, city, item);
+            w.edit_city(city, |c| c.queue[0].progress = c.queue[0].cost - 100);
+            let opening =
+                economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
+            assert_eq!(
+                economy::settle_opening(r, &mut w, &rt, city, opening)
+                    .unwrap()
+                    .completed,
+                Some(item)
+            );
+        }
+        assert!(w.state().units().iter().any(|(_, u)| u.kind == unit.kind));
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!(
+            (c.population, c.worked_plots.len()),
+            (expected, usize::from(expected))
+        );
+    }
+}
+
+pub(super) fn second_city(d: &Value, w: &mut WorldMut<'_>, capital: CityId) {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let row = &d["cities"][1];
+    assert_eq!(row["founded"], w.state().turn());
+    let site = PlotId::new(num(&row["plot"]));
+    let unit = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == ids.settler)
+        .unwrap()
+        .0;
+    assert_eq!(
+        crate::lifecycle::can_found_city(r, w.state(), actor, unit).unwrap(),
+        site
+    );
+    let second = crate::lifecycle::apply_found_city(r, ids, w, actor, unit, site, String::new());
+    w.set_turn(28);
+    let e = report(d, row);
+    let city = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), second);
+    assert_eq!(city.food_q8 / 256, e["Food"]["28"]);
+    assert_eq!(city.production_q8 / 256, e["Production"]["28"]);
+    let budget = economy::treasury::budget(r, ids, w.state(), actor, |_, _| {});
+    for (key, amount) in [
+        ("SCIENCEPERTURN", budget.total.science),
+        ("CULTURE", budget.total.culture),
+    ] {
+        assert_eq!(
+            amount,
+            (d["graphs"][key][27][1].as_f64().unwrap() * 256.) as i64
+        );
+    }
+    // Continue with the measured Food only. Unknown new construction,
+    // trade and improvement orders prevent reconstructing the whole yield.
+    let e = report(d, &d["cities"][0]);
+    let rt = SimRuntime::rebuild(w.state());
+    for t in 28..=31 {
+        w.set_turn(t);
+        let opening = economy::OpeningYields {
+            food_q8: i64::from(num(&e["Food"][t.to_string()])) * 256,
+            ..Default::default()
+        };
+        economy::settle_opening(r, w, &rt, capital, opening).unwrap();
+        assert_eq!(
+            w.state().cities().get(capital).unwrap().population,
+            e["Population"][(t + 1).to_string()]
+        );
+    }
+    assert_eq!(w.state().cities().get(capital).unwrap().food_stored, 300);
 }

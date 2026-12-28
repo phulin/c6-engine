@@ -132,6 +132,7 @@ impl Simulator {
         if self.deltas.dirty().has(DirtyMask::CITY_PLOT) {
             events.extend(self.deltas.entries().iter().filter_map(|d| match d {
                 c6_state::Delta::CityPlot(report) => Some(GameEvent::CityPlot(*report)),
+                c6_state::Delta::CityPopulation(row) => Some(GameEvent::CityPopulation(*row)),
                 _ => None,
             }));
         }

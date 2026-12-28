@@ -107,6 +107,14 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
             }),
         );
         assert!(events.contains(&GameEvent::ProductionCompleted { city, item }));
+        let sizes: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(sizes, if paid { vec![1, 2] } else { vec![2] });
         let v = PlayerView::from_simulator(&sim, A).unwrap();
         let c = v.own_city(city).unwrap();
         assert_eq!(
@@ -566,6 +574,11 @@ fn qin_settler_completes_before_growth_then_the_annexation_reopens_jobs() {
     assert_eq!(v.border_turns(city), Some(1));
     let events = replay(&mut sim, A, Command::EndTurn);
     assert!(events.contains(&GameEvent::ProductionCompleted { city, item }));
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, GameEvent::CityPopulation(row) if row.player==B))
+    );
     let v = PlayerView::from_simulator(&sim, B).unwrap();
     let c = v.own_city(city).unwrap();
     // Losing the first lock leaves three surplus food at size one.

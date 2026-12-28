@@ -634,6 +634,14 @@ pub(crate) fn populate(
                 Y::whole(0, 0, 0, 2, 0, 0),
             ),
         ],
+        Leader::Suleiman => vec![city(
+            PopulationOnTraining,
+            All(vec![
+                UnitType(unit("suleiman_janissary")),
+                Not(Box::new(FoundedByAnotherPlayer)),
+            ]),
+            -1,
+        )],
         Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
         // Rulers of the Sahara grants 30% on both, then subtracts
         // 15% on ordinary buildings only.

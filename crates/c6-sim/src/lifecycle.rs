@@ -250,6 +250,7 @@ pub(crate) fn create_city(
 
     crate::progression::archaeology::district_completed(rules, world, actor, plot);
     crate::progression::boosts::population(rules, world, city_id);
+    world.report_city_population(city_id);
     victory::city_acquired(world);
     // FoundCity::Start consumes the founder after the city exists. Release
     // its civilian slot before resolving the new city's unit grants.

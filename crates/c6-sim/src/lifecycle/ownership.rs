@@ -214,6 +214,7 @@ fn transfer_with_identity(
         c.worked_plots.clear();
     });
     crate::progression::boosts::population(rules, world, city);
+    world.report_city_population(city);
     super::victory::city_acquired(world);
     movement::placement::lost_trade_center(rules, world, old, center);
     // Placement annexes the ring before it validates the center. Outer
@@ -303,6 +304,7 @@ fn transfer_with_identity(
     economy::citizens::population_changed(rules, world, city, initial);
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
+    world.report_city_population(city);
     // CulturalIdentity runs with restored districts but no improvements.
     // The additional deal-item sweep occurs after Transfer returns.
     if cultural {

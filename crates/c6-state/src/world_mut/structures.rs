@@ -6,6 +6,17 @@ use c6_core::{
 use c6_rules::CompiledRules;
 
 impl WorldMut<'_> {
+    pub fn report_city_population(&mut self, city: CityId) {
+        if let Some(c) = self.state.cities.get(city) {
+            self.deltas
+                .push(Delta::CityPopulation(crate::delta::CityPopulationReport {
+                    player: c.owner,
+                    city,
+                    population: c.population,
+                }));
+        }
+    }
+
     pub fn report_city_plot(
         &mut self,
         city: CityId,

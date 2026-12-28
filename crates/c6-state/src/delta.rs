@@ -23,6 +23,15 @@ pub struct CityPlotReport {
     pub change: CityPlotChange,
 }
 
+/// Snapshot after one ChangePopulation call. A completed unit can
+/// trigger several reports before the city's growth step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityPopulationReport {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub population: u16,
+}
+
 /// Component receiving XP2's goody notification. A raid can trigger it
 /// from another plot, and annexation has no activating unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,6 +353,7 @@ pub enum Delta {
         plot: PlotId,
     },
     CityPlot(CityPlotReport),
+    CityPopulation(CityPopulationReport),
     VillageReward(VillageReward),
     VillageClaimed {
         player: PlayerId,
@@ -412,7 +422,7 @@ impl DeltaLog {
             | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
-            Delta::CityPlot(_) => self.dirty.set(DirtyMask::CITY_PLOT),
+            Delta::CityPlot(_) | Delta::CityPopulation(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }
             | Delta::CampCleared { .. }
             | Delta::VillageReward(_)
