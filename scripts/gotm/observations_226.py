@@ -47,8 +47,11 @@ def check_technologies(core, save):
 def check_structures(core, save):
     # The counted eight-byte entries carry a hash and a value per definition.
     for size, first, expected in [
-        (138, "BUILDING_MONUMENT", {33: "BUILDING_POWER_PLANT", 115: "BUILDING_COAL_POWER_PLANT",
-                                    116: "BUILDING_FOSSIL_FUEL_POWER_PLANT"}),
+        (138, "BUILDING_MONUMENT", {33: "BUILDING_POWER_PLANT", 50: "BUILDING_PYRAMIDS",
+                                    58: "BUILDING_TERRACOTTA_ARMY", 115: "BUILDING_COAL_POWER_PLANT",
+                                    116: "BUILDING_FOSSIL_FUEL_POWER_PLANT",
+                                    121: "BUILDING_GREAT_BATH", 124: "BUILDING_UNIVERSITY_SANKORE"}),
+        (59, "IMPROVEMENT_BARBARIAN_CAMP", {22: "IMPROVEMENT_SPHINX"}),
         (36, "DISTRICT_CITY_CENTER", {22: "DISTRICT_SEOWON", 34: "DISTRICT_PRESERVE"}),
     ]:
         prefix = struct.pack("<II", size, save.type_id(first))
@@ -82,6 +85,7 @@ def main():
         values = re.findall(rb"\x01\x00\x00\x00((?:CIVILIZATION|LEADER)_[A-Z_]+)\x00",
                             path.read_bytes())
         for civ, leader in [(b"CIVILIZATION_MAYA", b"LEADER_LADY_SIX_SKY"),
+                            (b"CIVILIZATION_EGYPT", b"LEADER_RAMSES"),
                             (b"CIVILIZATION_KOREA", b"LEADER_SEJONG"),
                             (b"CIVILIZATION_NUBIA", b"LEADER_AMANITORE")]:
             save.require(civ in values and leader in values, f"missing participant {leader}")
@@ -92,9 +96,37 @@ def main():
     check_technologies(core, save)
     check_units(core, save)
     check_structures(core, save)
+    # District::Instance v15, ending at the final activation only.
+    for plot, district, last in [(1985, "SEOWON", -100), (2154, "CITY_CENTER", 70)]:
+        key = struct.pack("<IIII", plot % 84, plot // 84, 131073, save.type_id("DISTRICT_" + district))
+        pos = core.index(key)
+        save.require(core.count(key) == 1 and struct.unpack_from("<I", core, pos - 8)[0] == 15
+                     and struct.unpack_from("<iii", core, pos + 16) == (0, 0, last)
+                     and core[pos + 36] == 1 and core[pos + 422] == 0, "unexpected district state")
+        print(plot, district, "last hit", last, "intact at submission")
+    # City building plot arrays use six bytes per entry. The wonder
+    # moment itself points to the city center.
+    for start, wonders in [(11690652, [(121, "GREAT_BATH", 3831), (58, "TERRACOTTA_ARMY", 3914)]),
+                           (11736857, [(50, "PYRAMIDS", 3491), (124, "UNIVERSITY_SANKORE", 3492)])]:
+        save.require(struct.unpack_from("<II", core, start - 4) ==
+                     (138, save.type_id("BUILDING_MONUMENT")), "unexpected building locations")
+        for index, kind, plot in wonders:
+            save.require(struct.unpack_from("<Ih", core, start + index * 6) ==
+                         (save.type_id("BUILDING_" + kind), plot), "unexpected wonder site")
+            print(kind, plot)
     if args.data:
         import moments
         ledger = moments.timeline(core, save, args.data)
+        egypt = [(m["serial"], m["turn"], m["extra"][0][1], m["x"], m["y"], m["score"])
+                 for m in ledger if m["seat"] == 3 and
+                 (m["kind"].endswith("_FIRST_UNIQUE") or
+                  m["kind"].startswith("MOMENT_BUILDING_CONSTRUCTED_") and
+                  m["kind"].endswith("_ERA_WONDER"))]
+        save.require(egypt == [(67, 17, 22, 48, 46, 4), (115, 30, 121, 50, 45, 4),
+                               (169, 36, 41, -9999, -9999, 4), (351, 56, 50, 47, 42, 3),
+                               (1221, 149, 58, 50, 45, 3), (1416, 170, 124, 47, 42, 3)],
+                     "unexpected Egypt moments")
+        print("Egyptian unique and wonder moments", egypt)
         korea = [m for m in ledger if m["seat"] == 5]
         firsts = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
                    m["x"], m["y"], m["score"]) for m in korea

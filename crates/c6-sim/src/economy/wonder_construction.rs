@@ -192,6 +192,7 @@ pub(super) fn finish(
     if matches!(turn, super::production::CityTurn::Live) {
         super::borders::acquire(rules, w, city, 2);
     }
+    super::construction::completion_culture(rules, w, city, rules.wonder(kind).cost, true);
     use crate::progression::government::{Layout, changes_slots};
     let old = changes_slots(rules.wonder(kind)).then(|| {
         Layout::before(

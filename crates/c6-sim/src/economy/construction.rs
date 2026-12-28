@@ -372,6 +372,43 @@ pub(super) fn finish_building_grant(
     }
 }
 
+// BuildQueue::PostCreateBuilding aggregates all active percentages
+// before applying ScaleByPercentage to the speed-adjusted base cost.
+pub(super) fn completion_culture(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    city: CityId,
+    base: i32,
+    wonder: bool,
+) {
+    let s = world.state();
+    let owner = s.cities().get(city).unwrap().owner;
+    let channel = if wonder {
+        Channel::CultureOnWonderPercent
+    } else {
+        Channel::CultureOnBuildingPercent
+    };
+    let mut percent = modifiers::sum_i32(
+        rules,
+        s,
+        TargetKind::City,
+        channel,
+        &EvalContext::for_city(owner, city),
+    );
+    if !wonder && s.has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya) {
+        percent += 10;
+    }
+    if percent > 0 {
+        let cost = s.game_speed().adjust(base);
+        crate::progression::instant_culture_q8(
+            rules,
+            world,
+            owner,
+            i64::from(cost) * i64::from(percent) * 256 / 100,
+        );
+    }
+}
+
 /// The building-completion grant is based on the nominal production cost,
 /// independently of purchase currency, discounts or accumulated progress.
 pub(crate) fn create_building(
@@ -393,13 +430,8 @@ pub(crate) fn create_building(
             None,
         );
     }
-    if new
-        && world
-            .state()
-            .has_city_state_bonus(owner, c6_rules::CityState::Ayutthaya)
-    {
-        let cost = world.state().game_speed().adjust(rules.building(kind).cost);
-        crate::progression::instant_culture(rules, world, owner, cost * 10);
+    if new {
+        completion_culture(rules, world, city, d.cost, false);
     }
     commission(rules, world, city, kind);
     // PostCreateBuilding also fires for grants, including the new Palace

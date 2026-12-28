@@ -16,6 +16,8 @@ pub enum ImprovementNeighbor {
     VolcanicSoilNearby,
     /// A single plot modifier, independent of revealed-resource adjacency rows.
     AnyAdjacentResource(ResourceClass),
+    OnFeature(Feature),
+    AdjacentWonder,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

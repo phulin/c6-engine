@@ -614,6 +614,12 @@ pub(crate) fn populate(
             ),
         ],
         Leader::Frederick => vec![player(MilitarySlots, 1), combat(OpponentMinor, 7)],
+        // Rulers of the Sahara grants 30% on both, then subtracts
+        // 15% on ordinary buildings only.
+        Leader::Ramses => vec![
+            city(CultureOnBuildingPercent, Always, 15),
+            city(CultureOnWonderPercent, Always, 30),
+        ],
         Leader::Cleopatra => vec![
             player(AllianceTradePoints, 1),
             route(Y::whole(0, 0, 4, 0, 0, 0)),

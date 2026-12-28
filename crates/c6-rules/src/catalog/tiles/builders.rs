@@ -80,6 +80,31 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 imp.housing_tech = Some(tech("mass_production"));
                 imp.food_tourism_tech = Some(ids.flight);
             }
+            "sphinx" => {
+                imp.civilization = Some(crate::Civilization::Egypt);
+                imp.prereq_civic = Some(ids.c_craftsmanship);
+                imp.excludes_adjacent_copy = true;
+                imp.valid_features.push(feature(Floodplains));
+                imp.clear_site_hills = Some(imp.allowed_terrains);
+                imp.appeal = 2;
+                imp.bonus_yields
+                    .push((Civic(civic("natural_history")), culture));
+                imp.culture_tourism_tech = Some(ids.flight);
+                imp.adjacency.push(row(
+                    ImprovementNeighbor::OnFeature(Floodplains),
+                    1,
+                    culture,
+                    None,
+                    None,
+                ));
+                imp.adjacency.push(row(
+                    ImprovementNeighbor::AdjacentWonder,
+                    1,
+                    Yields::whole(0, 0, 0, 0, 0, 2),
+                    None,
+                    None,
+                ));
+            }
             "mekewap" => {
                 use ImprovementNeighbor::{AnyAdjacentResource, Resource};
                 use ResourceClass::{Bonus, Luxury};

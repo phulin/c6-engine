@@ -920,6 +920,8 @@ pub fn improvement_adjacency_with_site(
         // Feature and district rows are rounded independently. The Moai's
         // two plot modifiers are predicates, each payable once.
         let n = match row.neighbor {
+            OnFeature(f) => usize::from(b.feature(plot) == f),
+            AdjacentWonder => usize::from(neighbors().any(|p| b.operating_wonder(p).is_some())),
             Coastal => usize::from(neighbors().any(|p| b.terrain(p) == c6_rules::Terrain::Coast)),
             // PlotAdjacentResourceClassTypeMatches tests the actual deposit
             // once. Ordinary adjacency rows below count revealed deposits.
@@ -964,7 +966,11 @@ pub fn improvement_adjacency_with_site(
                                     _ => b.owner(p) == Some(owner.id),
                                 }
                         }),
-                    Coastal | VolcanicSoilNearby | AnyAdjacentResource(_) => unreachable!(),
+                    OnFeature(_)
+                    | AdjacentWonder
+                    | Coastal
+                    | VolcanicSoilNearby
+                    | AnyAdjacentResource(_) => unreachable!(),
                 })
                 .count(),
         };

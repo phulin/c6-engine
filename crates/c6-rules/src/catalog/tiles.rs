@@ -580,7 +580,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land,
     );
-    if r.content.monopolies {
+    let industry = if r.content.monopolies {
         let kind = add_imp(
             "industry",
             "Industry",
@@ -593,6 +593,23 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             false,
             0,
         );
+        Some(kind)
+    } else {
+        None
+    };
+    add_imp(
+        "sphinx",
+        "Sphinx",
+        None,
+        Yields::whole(0, 0, 0, 0, 1, 1),
+        0,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        land & !terrain_mask(&[Terrain::Snow]),
+    );
+    if let Some(kind) = industry {
         r.improvements[kind.index()].requires_resource = true;
         r.industry = Some(IndustryRules {
             kind,
