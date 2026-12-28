@@ -251,6 +251,7 @@ fn gotm_ordered_foundings() {
 mod gaul_227;
 mod mali;
 mod parks_228;
+mod zulu_222;
 
 #[test]
 #[ignore = "requires the full GOTM 227 save pair"]
@@ -386,4 +387,33 @@ fn gotm_227_acquired_campus_and_mine_border() {
         );
         assert_eq!(b.city_owner(n) == Some(city), saved["oc"] == acquired["id"]);
     }
+}
+
+fn report<'a>(pair: &'a Value, c: &Value) -> &'a Value {
+    pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["uid"] == c["uid"])
+        .unwrap()
+}
+
+fn order(w: &mut c6_state::WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
+    let (r, _) = stock_rules();
+    let city = w.state().cities().get(id).unwrap();
+    assert!(city.queue.is_empty());
+    crate::economy::can_produce(r, w.state(), id, item).unwrap();
+    let cost = crate::economy::city_production_cost_hundredths(r, w.state(), city, item);
+    crate::economy::queue::place_order(
+        r,
+        w,
+        id,
+        c6_state::ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
 }

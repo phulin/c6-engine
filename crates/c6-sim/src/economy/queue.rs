@@ -1,5 +1,5 @@
 //! District sites keep their initial price and invested production across queue edits.
-use c6_core::{CityId, DistrictId, DistrictKind, ImprovementKind, PlotId};
+use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder, WorldMut};
 
@@ -56,7 +56,6 @@ pub(super) fn reserve_district(
         ),
         plot,
     );
-    world.set_improvement(plot, ImprovementKind::NONE);
     let outer = if hp > 0 {
         world.state().cities().get(city).unwrap().outer_max_hp
     } else {

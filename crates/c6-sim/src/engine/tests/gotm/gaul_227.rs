@@ -18,15 +18,6 @@ fn pair() -> Value {
     pair
 }
 
-fn report<'a>(pair: &'a Value, c: &Value) -> &'a Value {
-    pair["city_entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["uid"] == c["uid"])
-        .unwrap()
-}
-
 fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
     let (r, i) = stock_rules();
     let id = w.add_player(Player::new(
@@ -43,26 +34,6 @@ fn minor(w: &mut WorldMut<'_>, name: CityState) -> PlayerId {
     w.player_mut(id).unwrap().set_city_state(Some(name));
     w.set_met(A, id);
     id
-}
-
-fn order(w: &mut WorldMut<'_>, id: c6_core::CityId, item: ProductionItem) {
-    let (r, _) = stock_rules();
-    let city = w.state().cities().get(id).unwrap();
-    assert!(city.queue.is_empty());
-    economy::can_produce(r, w.state(), id, item).unwrap();
-    let cost = economy::city_production_cost_hundredths(r, w.state(), city, item);
-    economy::queue::place_order(
-        r,
-        w,
-        id,
-        c6_state::ProductionOrder {
-            item,
-            cost,
-            progress: 0,
-            fraction: 0,
-        },
-        false,
-    );
 }
 
 // Freeze the preview rate. Supply those exact credits to the live queue

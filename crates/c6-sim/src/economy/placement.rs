@@ -1,5 +1,5 @@
 //! Construction terrain and resource checks shared by site selection and reservation.
-use c6_core::{DistrictKind, EntityId, PlayerId, PlotId, ResourceKind};
+use c6_core::{DistrictKind, EntityId, ImprovementKind, PlayerId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Feature, Terrain};
 use c6_state::{City, District, GameState, Player, WorldMut};
 
@@ -95,6 +95,17 @@ pub(super) fn clear_site(
     required_features: u16,
     plot: PlotId,
 ) {
+    // SetDistrictType and SetWonderType repair and then destroy the
+    // improvement while its resource is still present. Both changes
+    // can redistribute luxuries before the city assigns workers.
+    if world.state().board().improvement(plot).is_some() {
+        if world.state().board().is_improvement_pillaged(plot) {
+            world.set_improvement_pillaged(plot, false);
+            super::site_supply_changed(rules, world, plot);
+        }
+        world.set_improvement(plot, ImprovementKind::NONE);
+        super::site_supply_changed(rules, world, plot);
+    }
     let state = world.state();
     let Some(player) = state.players().get(owner) else {
         return;
