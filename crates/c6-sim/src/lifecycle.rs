@@ -93,11 +93,24 @@ pub fn apply_found_city(
     plot: PlotId,
     name: String,
 ) -> CityId {
+    create_city(rules, ids, world, actor, Some(settler_id), plot, name)
+}
+
+pub(crate) fn create_city(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+    settler_id: Option<UnitId>,
+    plot: PlotId,
+    name: String,
+) -> CityId {
     // FoundCity::Start clears the feature before Cities::Create assigns
     // ownership. The removal observer samples the plot owner immediately.
     let feature = world.state().board().feature(plot);
     let removable = rules.feature_removal.iter().any(|&(f, _)| f == feature);
-    if settler_id.is_some() && removable {
+    let has_settler = settler_id.is_some_and(|id| id.is_some());
+    if has_settler && removable {
         world.set_feature(plot, c6_rules::Feature::None);
     }
     let colonization =
@@ -204,7 +217,7 @@ pub fn apply_found_city(
         economy::reassign_citizens(rules, world, old);
     }
     // Direct City::Placement without a founding unit clears after claim.
-    if settler_id.is_none() && removable {
+    if !has_settler && removable {
         world.set_feature(plot, c6_rules::Feature::None);
     }
     if world.state().board().improvement(plot).is_some() {
@@ -240,7 +253,9 @@ pub fn apply_found_city(
     victory::city_acquired(world);
     // FoundCity::Start consumes the founder after the city exists. Release
     // its civilian slot before resolving the new city's unit grants.
-    destroy_unit(rules, world, settler_id);
+    if let Some(id) = settler_id {
+        destroy_unit(rules, world, id);
+    }
     if new_continent
         && world
             .state()
@@ -275,7 +290,11 @@ pub fn apply_found_city(
     crate::diplomacy::statements::founded(world, actor, plot, is_first_city);
     crate::diplomacy::congress::emergency::hostile::founded(rules, world, actor, city_id);
     economy::reassign_citizens(rules, world, city_id);
-    crate::movement::borders::center(rules, world, plot);
+    // During conversion the defending clan still occupies the center
+    // until ChangeOwner runs immediately after creation.
+    if settler_id.is_some() {
+        crate::movement::borders::center(rules, world, plot);
+    }
     city_id
 }
 

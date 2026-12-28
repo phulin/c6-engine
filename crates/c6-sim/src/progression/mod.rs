@@ -36,20 +36,28 @@ pub fn activate_era(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Play
     let Some(p) = world.state().players().get(actor) else {
         return;
     };
+    // A converted clan founds in the world era. CalculateEra then samples
+    // only completed research, even if this sends the player back to Ancient.
+    let converted = p.clan_origin.is_some();
     let era = rules
         .techs
         .iter()
-        .filter(|t| t.era > p.era && p.has_tech(t.kind))
+        .filter(|t| (converted || t.era > p.era) && p.has_tech(t.kind))
         .map(|t| t.era)
         .chain(
             rules
                 .civics
                 .iter()
-                .filter(|c| c.era > p.era && p.has_civic(c.kind))
+                .filter(|c| (converted || c.era > p.era) && p.has_civic(c.kind))
                 .map(|c| c.era),
         )
-        .max();
-    if let Some(era) = era {
+        .max()
+        .unwrap_or(if converted {
+            c6_rules::Era::Ancient
+        } else {
+            p.era
+        });
+    if era != p.era {
         world.player_mut(actor).unwrap().set_era(era);
         crate::economy::routes::upgrade(rules, world, actor, era);
     }

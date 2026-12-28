@@ -1,0 +1,195 @@
+use super::*;
+use crate::{progression, world};
+use c6_core::{RouteTier, TribeId};
+use c6_rules::{
+    CityState, Era,
+    barbarians::{TribeKind, TribeName},
+};
+use c6_state::{Clan, income::TICK};
+
+fn reserve(w: &mut WorldMut<'_>, plot: PlotId, points: u32) -> TribeId {
+    let (r, i) = stock_rules();
+    w.place_camp(plot, 1);
+    let id = w
+        .start_tribe(
+            plot,
+            TribeName {
+                kind: TribeKind::Melee,
+                number: 1,
+            },
+        )
+        .unwrap();
+    let unit = |index| {
+        r.units
+            .iter()
+            .find(|u| u.collection_index == index)
+            .map(|u| u.kind)
+    };
+    w.edit_tribe(id, |t| {
+        t.clan = Some(Clan {
+            conversion_points: points,
+            best_units: [Some(i.infantry), unit(58), None, None, unit(54), None],
+        })
+    });
+    w.set_clan_seats(vec![(CityState::Hunza, Difficulty::Deity)]);
+    id
+}
+
+#[test]
+fn conversion_enters_roster_after_barbarian_activation() {
+    let (r, i) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = add(&mut w, PlayerKind::Major);
+    let b = add(&mut w, PlayerKind::Major);
+    let barb = add(&mut w, PlayerKind::Barbarian);
+    w.set_active_player(barb);
+    w.set_turn(182);
+    w.set_world_era(Industrial);
+    let plot = PlotId::new(34);
+    w.update_player_sight(a, |p, _, _| {
+        p.discovered.insert(plot.index());
+    });
+    let tribe = reserve(&mut w, plot, 120);
+    let old = world::spawn_unit(r, &mut w, barb, i.warrior, plot, Some(tribe));
+    w.edit_unit(old, |u| u.hp = 54);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.continue_activation(barb, &mut vec![]);
+    let s = sim.state();
+    assert!(!s.board().has_camp(plot));
+    assert!(!s.tribes()[tribe.index()].alive);
+    assert!(s.clan_seats().is_empty());
+    assert!(s.units().get(old).is_none());
+    let minor = PlayerId::new(3);
+    let p = s.players().get(minor).unwrap();
+    assert_eq!(p.era, Industrial);
+    assert_eq!(p.city_state, Some(CityState::Hunza));
+    assert!(s.diplomacy().has_met(a, minor));
+    assert!(!s.diplomacy().has_met(b, minor));
+    let new = p.units[0];
+    let unit = s.units().get(new).unwrap();
+    assert_eq!((unit.hp, unit.plot, unit.tribe), (54, plot, None));
+    assert_eq!(s.captured_from(new), None);
+    sim.advance_roster(barb, &mut vec![]);
+    let p = sim.state().players().get(minor).unwrap();
+    assert_eq!(p.era, Era::Ancient);
+    assert_eq!(p.science_overflow_precise(), 640 * TICK);
+    assert_eq!(p.culture_overflow_precise(), 332 * TICK);
+    assert_eq!(sim.state().board().route_tier(plot), RouteTier::Industrial);
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair and Hunza ratings"]
+fn gotm_222_hunza() {
+    let read = |k| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(k).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let h = &ratings["hunza"];
+    let g = &h["graphs"];
+    let mut s = opening(&pair, Leader::Shaka);
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let barb = add(&mut w, PlayerKind::Barbarian);
+    let plot = PlotId::new(num(&h["plot"]));
+    assert_eq!(h["founded"], 182);
+    assert_eq!(h["road"], serde_json::json!([2, 4]));
+    assert_eq!(
+        g["TOTALBUILDINGSBUILT"],
+        serde_json::json!([[182, 512], [201, 256]])
+    );
+    // Supply an eligible clan at threshold. The six role choices are
+    // controlled inputs, not a reconstruction of the actual tribe.
+    w.set_turn(182);
+    w.set_world_era(Industrial);
+    reserve(&mut w, plot, 120);
+    let mut rt = SimRuntime::rebuild(&s);
+    world::barbarians::activate(r, i, &mut s, &mut log, &mut rt, barb, &mut vec![]);
+    rt.sync_spatial(&s, &mut log);
+    rt.verify_matches_rebuild(&s).unwrap();
+    let mut w = s.world_mut(&mut log);
+    let city = w.state().city_at_plot(plot).unwrap().0;
+    let owner = w.state().cities().get(city).unwrap().owner;
+    let p = w.state().players().get(owner).unwrap();
+    assert!(p.government.is_none() && p.units.is_empty());
+    assert_eq!(p.techs.count() + p.civics.count(), 0);
+    assert_eq!(
+        h["strengths"],
+        serde_json::json!([
+            p.highest_melee_strength,
+            p.highest_ranged_strength,
+            p.highest_bombard_strength
+        ])
+    );
+    assert_eq!(p.tech_progress[i.sailing.index()], 1500);
+    assert_eq!(p.tech_progress[i.engineering.index()], 6300);
+    // Supply research choices consistent with the score increments.
+    for turn in 182..=210 {
+        w.set_turn(turn);
+        let mut p = w.player_mut(owner).unwrap();
+        if turn > 182 && p.current_tech.is_none() {
+            let next = [i.astrology, i.sailing, i.pottery]
+                .into_iter()
+                .find(|&t| !p.has_tech(t))
+                .unwrap();
+            p.set_current_tech(Some(next));
+        }
+        if turn > 182 && p.current_civic.is_none() {
+            let next = [i.c_code_of_laws, i.c_craftsmanship, i.c_military_tradition]
+                .into_iter()
+                .find(|&c| !p.has_civic(c))
+                .unwrap();
+            p.set_current_civic(Some(next));
+        }
+        crate::engine::opening_income(
+            r,
+            i,
+            &mut w,
+            owner,
+            &mut vec![],
+            &mut vec![],
+            crate::engine::IncomeScope::Live,
+        );
+        progression::activate_era(r, &mut w, owner);
+        // Supply the growth and building after income. Their yield steps
+        // are observable in the next global turn's summary.
+        if turn == 196 {
+            w.edit_city(city, |c| c.population = 2);
+            economy::reassign_citizens(r, &mut w, city);
+        }
+        if turn == 201 {
+            economy::create_building(r, &mut w, city, i.monument);
+        }
+        let rates = economy::treasury::budget(r, i, w.state(), owner, |_, _| {}).total;
+        let score = lifecycle::live_score(r, w.state(), owner).total();
+        for (key, value) in [
+            ("SCIENCEPERTURN", rates.science),
+            ("CULTURE", rates.culture),
+            ("SCOREPERTURN", i64::from(score) * 256),
+        ] {
+            assert_eq!(
+                g[key][(turn - 182) as usize],
+                serde_json::json!([turn + 1, value]),
+                "{key} T{turn}"
+            );
+        }
+    }
+    let p = w.state().players().get(owner).unwrap();
+    assert_eq!(p.era, Era::Ancient);
+    assert_eq!(w.state().board().route_tier(plot), RouteTier::Industrial);
+    assert_eq!(
+        h["population"],
+        w.state().cities().get(city).unwrap().population
+    );
+    assert_eq!(
+        p.tech_progress_precise(i.pottery.index()),
+        i64::from(num(&ratings["techs"][20]["progress_q8"]["0"])) * TICK
+    );
+    assert_eq!(
+        p.civic_progress_precise(i.c_military_tradition.index()),
+        i64::from(num(&ratings["civics"][20]["progress_q8"]["3"])) * TICK
+    );
+}

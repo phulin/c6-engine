@@ -151,6 +151,12 @@ impl WorldMut<'_> {
         true
     }
 
+    /// Reserved player slots, in configuration order. Empty in standard games.
+    pub fn set_clan_seats(&mut self, seats: Vec<(c6_rules::CityState, c6_rules::Difficulty)>) {
+        self.state.clan_seats = seats;
+        self.deltas.push(Delta::CampsChanged);
+    }
+
     pub fn start_tribe(&mut self, camp: PlotId, name: TribeName) -> Option<TribeId> {
         let site = self
             .state
@@ -159,6 +165,7 @@ impl WorldMut<'_> {
             .find(|c| c.plot == camp && c.tribe.is_none())?;
         let tribe = TribeId::from_index(self.state.tribes.len());
         self.state.tribes.push(Tribe {
+            clan: None,
             name,
             camp,
             alive: true,

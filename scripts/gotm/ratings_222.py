@@ -111,7 +111,7 @@ def research(core, save, opening, science=False):
     """Technology or v45 Culture vectors in player creation order."""
     check = save.require
     labels = {
-        0: "CODE_OF_LAWS", 2: "FOREIGN_TRADE", 8: "POLITICAL_PHILOSOPHY",
+        0: "CODE_OF_LAWS", 1: "CRAFTSMANSHIP", 2: "FOREIGN_TRADE", 3: "MILITARY_TRADITION", 8: "POLITICAL_PHILOSOPHY",
         10: "MILITARY_TRAINING", 11: "DEFENSIVE_TACTICS", 15: "FEUDALISM", 21: "EXPLORATION",
         29: "NATIONALISM", 31: "NATURAL_HISTORY", 32: "SCORCHED_EARTH",
         33: "URBANIZATION", 35: "CAPITALISM", 36: "NUCLEAR_PROGRAM",
@@ -166,6 +166,52 @@ def research(core, save, opening, science=False):
     # and Barbarians. Their indices in the table are not their seat IDs.
     check(len(tables) == (14 if opening else 21), "research records")
     return tables
+
+
+def hunza(core, pair, save):
+    # Last player created. Match the v51 city, district, and the v45
+    # government before reading the final minor's PlayerStats prefix.
+    check = save.require
+    plots = pair["end"]["plots"]
+    centers = [n for n, p in enumerate(plots) if p.get("saved_owner") == 18 and p.get("placed")]
+    check(centers == [2765], "Hunza sites")
+    y, x = divmod(centers[0], pair["end"]["width"])
+    city = struct.pack("<9i", 51, 65536, x, y, 18, 18, 18, -1, 65536)
+    check(core.count(city) == 1, "Hunza header")
+    start = core.index(city)
+    pop, capital, original, founded = struct.unpack_from("<iBB12xi", core, start + len(city))
+    check(capital == original == 1 and b"LOC_CITY_NAME_HUNZA" in core[start:start + 1200],
+          "Hunza capital")
+    district = struct.pack("<iiiiiI", 15, 65536, x, y, 65536, save.type_id("DISTRICT_CITY_CENTER"))
+    check(district in core[start:start + 35000], "Hunza center")
+    check(struct.unpack_from("<iI", core, 18589862 - 238) == (45, 0xffffffff), "Hunza government")
+    version, melee, ranged, bombard = struct.unpack_from("<4i", core, 18602247)
+    check(version == 27, "Hunza stats")
+    # v6 plot vector. Route index and route era follow the improvement owner.
+    cursor = core.index(struct.pack("<II", 6, len(plots))) + 8
+    for n in range(len(plots)):
+        flags, count = struct.unpack_from("<HxI", core, cursor + 48)
+        if n == centers[0]:
+            road = struct.unpack_from("<bb", core, cursor + 38)
+        cursor += 55
+        if count:
+            cursor += 20 * count
+            cursor += 4 + 20 * struct.unpack_from("<I", core, cursor)[0]
+        if flags & 0x4000:
+            cursor += 17
+    check(struct.unpack_from("<III", core, cursor) == (1, 74, 46), "plot boundary")
+    reader = save.Reader(core, core.index(save.SUMMARY) + len(save.SUMMARY))
+    check(reader.read("I") == (3,), "graph version")
+    graphs = {}
+    for _ in range(reader.count(256)):
+        key = reader.string().removeprefix("REPLAYDATASET_")
+        reader.string()
+        reader.read("iBi")
+        rows = [reader.read("iii") for _ in range(reader.count())]
+        if key in ("SCIENCEPERTURN", "CULTURE", "SCOREPERTURN", "TOTALBUILDINGSBUILT"):
+            graphs[key] = sorted((t, v) for seat, t, v in rows if seat == 18)
+    return dict(plot=centers[0], founded=founded, population=pop, road=road,
+                strengths=[melee, ranged, bombard], graphs=graphs)
 
 
 def declarations(core, save):
@@ -287,6 +333,7 @@ if __name__ == "__main__":
     result["policies"] = policies(raw, save, 2313457, "FASCISM")
     result["civics"] = research(raw, save, False)
     result["techs"] = research(raw, save, False, science=True)
+    result["hunza"] = hunza(raw, pair, save)
     result["declarations"] = declarations(raw, save)
     result["eurekas"] = government_eurekas(result["techs"][0])
     result["combat"] = roster(raw, pair, save, save.vocabulary(args.reader))

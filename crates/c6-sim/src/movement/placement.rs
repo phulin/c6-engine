@@ -206,6 +206,20 @@ pub(super) fn alternate_for(
     )
 }
 
+pub(crate) fn expel_from_camp(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId) {
+    let s = w.state();
+    let Some(u) = s.units().get(id) else { return };
+    let to = Member::resolve(r, s, u)
+        .ok()
+        .and_then(|m| alternate_for(r, s, w.pending_changes(), u, &m, 2));
+    if let Some(to) = to {
+        relocate(r, w, id, to);
+        w.edit_unit(id, |u| u.movement = c6_core::MovementPoints::ZERO);
+    } else {
+        crate::lifecycle::destroy_unit(r, w, id);
+    }
+}
+
 pub(crate) fn recruit_location(
     r: &CompiledRules,
     s: &GameState,

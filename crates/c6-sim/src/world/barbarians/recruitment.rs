@@ -290,8 +290,12 @@ pub(crate) fn activate(
     turn.runtime.camp_map = Some(map);
     for i in 0..turn.state.camps().len() {
         if let Some(id) = turn.state.camps()[i].tribe {
+            super::clans::advance(rules, &mut turn.state.world_mut(turn.deltas), owner, id);
             turn.advance(id);
         }
+    }
+    if !turn.state.clan_seats().is_empty() {
+        super::clans::convert(rules, ids, &mut turn.state.world_mut(turn.deltas), owner);
     }
 }
 

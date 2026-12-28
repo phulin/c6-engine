@@ -2,10 +2,19 @@ use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::barbarians::{RecruitTag, TribeName};
 use serde::{Deserialize, Serialize};
 
+/// Imported clan state. Role choices are the clan's current best available
+/// melee, ranged, defender, support, siege and scout types, including claims.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Clan {
+    pub conversion_points: u32,
+    pub best_units: [Option<c6_core::UnitKind>; 6],
+}
+
 /// Stable chronological tribe records. Retired names matter to future draws,
 /// and surviving units still have a tribe after their outpost is destroyed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tribe {
+    pub clan: Option<Clan>,
     pub name: TribeName,
     pub camp: PlotId,
     pub alive: bool,

@@ -12,6 +12,7 @@ use c6_state::{Unit, WorldMut};
 pub(crate) enum Source {
     GreatPerson,
     HeathenConversion,
+    Clan,
     Levy,
     Recall,
 }
@@ -65,7 +66,7 @@ pub(crate) fn change(
     } else {
         w.spawn_unplaced(replacement)
     };
-    if original != recipient {
+    if original != recipient && source != Source::Clan {
         w.record_capture(new, original);
     }
     // Unit creation precedes placement. The initialization event follows

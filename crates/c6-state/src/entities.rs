@@ -295,6 +295,8 @@ pub struct Player {
     pub leader: Option<c6_rules::Leader>,
     pub opening_agenda: Option<c6_rules::OpeningAgenda>,
     pub city_state: Option<c6_rules::CityState>,
+    /// Retired tribe that became this city-state, if founded by clan conversion.
+    pub clan_origin: Option<c6_core::TribeId>,
     #[serde(default)]
     pub unique_units: BitMask192,
     #[serde(default)]
@@ -556,6 +558,7 @@ impl Player {
             leader: None,
             opening_agenda: None,
             city_state: None,
+            clan_origin: None,
             unique_units: BitMask192::default(),
             unique_districts: BitMask64::EMPTY,
             district_discounts: None,

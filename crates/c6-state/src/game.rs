@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 299;
+pub const SNAPSHOT_VERSION: u32 = 300;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -252,6 +252,7 @@ pub struct GameState {
     pub(crate) camps: Vec<BarbarianCamp>,
     #[serde(default)]
     pub(crate) tribes: Vec<crate::Tribe>,
+    pub(crate) clan_seats: Vec<(c6_rules::CityState, c6_rules::Difficulty)>,
     #[serde(default)]
     pub(crate) raid_cooldowns: Vec<u32>,
     /// Lifetime construction and current ownership indexed by `WonderKind::index()`.
@@ -371,6 +372,7 @@ impl GameState {
             diplomacy: DiplomacyMatrix::default(),
             camps: Vec::new(),
             tribes: Vec::new(),
+            clan_seats: Vec::new(),
             raid_cooldowns: Vec::new(),
             wonders_built: vec![WonderStatus::Unbuilt; wonder_count],
             starting_majors: 0,
@@ -669,6 +671,10 @@ impl GameState {
     }
 
     #[inline]
+    pub fn clan_seats(&self) -> &[(c6_rules::CityState, c6_rules::Difficulty)] {
+        &self.clan_seats
+    }
+
     pub fn tribes(&self) -> &[crate::Tribe] {
         &self.tribes
     }

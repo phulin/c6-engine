@@ -13,7 +13,7 @@ pub fn observed_found_site(
     site(r, s, actor, plot, true).is_ok()
 }
 
-pub(super) fn site(
+pub(crate) fn site(
     r: &CompiledRules,
     s: &GameState,
     actor: PlayerId,
