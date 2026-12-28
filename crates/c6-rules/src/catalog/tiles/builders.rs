@@ -80,6 +80,37 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                 imp.housing_tech = Some(tech("mass_production"));
                 imp.food_tourism_tech = Some(ids.flight);
             }
+            "ice_hockey_rink" => {
+                imp.civilization = Some(crate::Civilization::Canada);
+                imp.prereq_civic = Some(civic("colonialism"));
+                imp.culture_tourism_tech = Some(ids.flight);
+                imp.appeal = 2;
+                imp.amenities = 1;
+                imp.bonus_yields.push((
+                    Civic(civic("professional_sports")),
+                    Yields::whole(2, 2, 0, 0, 0, 0),
+                ));
+                imp.adjacency.push(row(
+                    ImprovementNeighbor::TerrainMask(imp.allowed_terrains),
+                    1,
+                    culture,
+                    None,
+                    None,
+                ));
+                let stadium = r
+                    .buildings
+                    .iter()
+                    .find(|d| d.key == "stadium")
+                    .unwrap()
+                    .kind;
+                imp.adjacency.push(row(
+                    ImprovementNeighbor::AdjacentBuilding(stadium),
+                    1,
+                    Yields::whole(0, 0, 0, 0, 4, 0),
+                    None,
+                    None,
+                ));
+            }
             "sphinx" => {
                 imp.civilization = Some(crate::Civilization::Egypt);
                 imp.prereq_civic = Some(ids.c_craftsmanship);

@@ -1,3 +1,5 @@
+mod production;
+pub(super) use production::production_resources;
 pub(super) mod builders;
 pub(super) mod sites;
 use super::*;
@@ -82,6 +84,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
      -> ImprovementKind {
         let kind = ImprovementKind::new(r.improvements.len() as u16);
         r.improvements.push(ImprovementDef {
+            one_per_city: key == "ice_hockey_rink",
             city_state: None,
             exclusive_builder: None,
             only_open_borders: false,
@@ -592,6 +595,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         land & !terrain_mask(&[Terrain::Snow]),
     );
+    add_imp(
+        "ice_hockey_rink",
+        "Ice Hockey Rink",
+        None,
+        Yields::ZERO,
+        0,
+        0,
+        PlunderKind::Heal,
+        false,
+        false,
+        terrain_mask(&[Terrain::Tundra, Terrain::Snow]),
+    );
     if r.content.monopolies {
         let kind = add_imp(
             "industry",
@@ -956,55 +971,4 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         cosmetics,
         perfume,
     }
-}
-
-/// The production bonus pool also includes Stone, already in the base catalog.
-pub(super) fn production_resources(
-    r: &mut Ruleset,
-    mine: ImprovementKind,
-    camp: ImprovementKind,
-    mining: TechKind,
-    animal_husbandry: TechKind,
-) -> [ResourceKind; 2] {
-    [
-        (
-            "copper",
-            "Copper",
-            mine,
-            Yields::whole(0, 0, 2, 0, 0, 0),
-            mining,
-            Yields::whole(0, 0, 40, 0, 0, 0),
-        ),
-        (
-            "deer",
-            "Deer",
-            camp,
-            Yields::whole(0, 1, 0, 0, 0, 0),
-            animal_husbandry,
-            Yields::whole(0, 20, 0, 0, 0, 0),
-        ),
-    ]
-    .map(|(key, name, improvement, yields, tech, harvest)| {
-        let kind = ResourceKind::new(r.resources.len() as u16);
-        r.resources.push(ResourceDef {
-            kind,
-            key: key.into(),
-            name: name.into(),
-            class: ResourceClass::Bonus,
-            water_improvement: None,
-            sea_resource: false,
-            co2_per_resource: 0,
-            extraction: 0,
-            amenities: 0,
-            reveal_tech: None,
-            reveal_civic: None,
-            improvement,
-            yields,
-            harvest: Some(HarvestDef {
-                tech,
-                yields: harvest,
-            }),
-        });
-        kind
-    })
 }

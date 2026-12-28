@@ -237,6 +237,17 @@ pub fn projected_improvement_site(
             rules, state, player, plot, resource, industry,
         );
     }
+    // OnePerCity counts all plots belonging to the builder's city, including
+    // pillaged improvements and plots outside the working radius.
+    if idef.one_per_city
+        && let Some(city) = b.city_owner(plot).and_then(|id| state.cities().get(id))
+        && city.owner == actor
+        && city.territory.iter().any(|&p| {
+            b.improvement(p) == Some(kind) && !(p == plot && clearing == Some(RemoveImprovement))
+        })
+    {
+        return Err("improvement already present in city");
+    }
     if b.terrain(plot).is_water() != idef.water_only
         || (!idef.adjacent_build && !b.is_passable_land(plot) && !b.is_navigable_water(plot))
     {

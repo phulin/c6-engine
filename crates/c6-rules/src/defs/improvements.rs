@@ -18,6 +18,8 @@ pub enum ImprovementNeighbor {
     AnyAdjacentResource(ResourceClass),
     OnFeature(Feature),
     AdjacentWonder,
+    TerrainMask(u8),
+    AdjacentBuilding(c6_core::BuildingKind),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,7 @@ pub struct ImprovementAdjacency {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImprovementDef {
+    pub one_per_city: bool,
     pub only_open_borders: bool,
     pub adjacent_land: bool,
     pub requires_adjacent_bonus_or_luxury: bool,

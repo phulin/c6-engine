@@ -32,6 +32,7 @@ def attach_meteors(core, save, pair):
         r.read("BHHB")
     mods = {}
     aid = {}
+    rinks = {}
     for _ in range(r.count()):
         owner, key = r.read("ii")
         subjects = r.read("i" * r.count())
@@ -42,6 +43,9 @@ def attach_meteors(core, save, pair):
                 names[key].startswith("AID_REQUEST_") and names[key].endswith("_FAVOR")):
             check(active == was == 1 and subjects == tracked, "inactive Favor modifier")
             aid[owner, names[key]] = list(subjects)
+        if names[key].startswith("ICEHOCKEYRINK_"):
+            check(active == was == 1 and subjects == tracked, "inactive rink effect")
+            rinks[owner, names[key]] = subjects
         if names[key].startswith("GOODY_METEOR_"):
             check(active == was == 1 and len(subjects) == 1 and subjects == tracked
                   and not ignored and names[key] not in mods, "unexpected meteor modifier")
@@ -49,6 +53,7 @@ def attach_meteors(core, save, pair):
     check(r.string() == "GAME_EFFECTS", "bad modifier tail")
 
     attach_aid(core, save, pair, aid)
+    attach_rinks(core, save, pair, rinks)
 
     def component(offset, instance):
         obj = save.Reader(core, offset)
@@ -96,3 +101,21 @@ def attach_aid(core, save, pair, awards):
         values = [r.read("ii") for _ in range(221)]
         check([t for t, _ in values] == list(range(1, 222)), "missing Favor sample")
         pair["aid_favor"].append([v for _, v in values[214:217]])
+
+
+def attach_rinks(core, save, pair, effects):
+    """Resolve active improvement objects to the owning Canadian city."""
+    cities = {c["id"]: c["plot"] for c in pair["city_entities"] if c["owner"] == 6}
+    pair["rinks"] = []
+    for offset in (33962656, 33965418, 33985076):
+        obj = save.Reader(core, offset)
+        uid, live, version, v, plot, kind, owner, ref, city, builder = obj.read("iBB16xiiIHHii")
+        save.require((live, version, v, owner, ref, builder) == (1, 1, 3, 6, 2, 6)
+                     and kind == save.type_id("IMPROVEMENT_ICE_HOCKEY_RINK"), "bad rink")
+        save.require(effects.pop((uid, "ICEHOCKEYRINK_AMENITY")) == (uid,)
+                     and not effects.pop((uid, "ICEHOCKEYRINK_CULTURE_STADIUM")), "rink effects")
+        site = pair["end"]["plots"][plot]
+        save.require(site["im"] == "IMPROVEMENT_ICE_HOCKEY_RINK"
+                     and not site["p"] and site["saved_owner"] == owner, "rink plot")
+        pair["rinks"].append([plot, cities[city]])
+    save.require(not effects, "unexpected rink effects")

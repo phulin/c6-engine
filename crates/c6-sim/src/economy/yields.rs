@@ -823,6 +823,16 @@ pub fn improvement_adjacency_with_site(
         // two plot modifiers are predicates, each payable once.
         let n = match row.neighbor {
             OnFeature(f) => usize::from(b.feature(plot) == f),
+            // PlotAdjacentBuildingTypeMatches checks location and damage
+            // in each adjacent plot's own city, without an owner filter.
+            AdjacentBuilding(k) => usize::from(neighbors().any(|p| {
+                b.city_owner(p)
+                    .and_then(|id| state.cities().get(id))
+                    .is_some_and(|city| {
+                        city.building_plot(k) == Some(p)
+                            && !city.pillaged_buildings.contains(k.index())
+                    })
+            })),
             AdjacentWonder => usize::from(neighbors().any(|p| b.operating_wonder(p).is_some())),
             Coastal => usize::from(neighbors().any(|p| b.terrain(p) == c6_rules::Terrain::Coast)),
             // PlotAdjacentResourceClassTypeMatches tests the actual deposit
@@ -839,6 +849,7 @@ pub fn improvement_adjacency_with_site(
             source => neighbors()
                 .filter(|&p| match source {
                     Improvement(k) => b.improvement(p) == Some(k) && !b.is_improvement_pillaged(p),
+                    TerrainMask(mask) => mask & (1u8 << b.terrain(p) as u8) != 0,
                     Feature(f) => b.feature(p) == f,
                     SeaResource => {
                         b.terrain(p).is_water()
@@ -869,6 +880,7 @@ pub fn improvement_adjacency_with_site(
                                 }
                         }),
                     OnFeature(_)
+                    | AdjacentBuilding(_)
                     | AdjacentWonder
                     | Coastal
                     | VolcanicSoilNearby

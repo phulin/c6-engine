@@ -114,6 +114,8 @@ pub fn swap(
     let b = s.board();
     if plot.index() >= b.plot_count()
         || b.owner(plot) != Some(actor)
+        || b.improvement(plot)
+            .is_some_and(|k| r.improvement(k).one_per_city)
         || b.has_structure(plot)
         || r.industry
             .as_ref()

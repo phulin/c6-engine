@@ -13,6 +13,7 @@ mod hazards;
 mod history;
 mod launches;
 mod meteors;
+mod rinks;
 mod volcanoes;
 
 const A: PlayerId = PlayerId::new(0);

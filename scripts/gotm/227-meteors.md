@@ -80,3 +80,43 @@ has a different source. The separate recurring conversion uses one
 Favor per 100 Tourism, after Stats converts a cultural ally's share
 to a percentage of city output. The synthetic World Games control
 checks this threshold separately from the doubled competition award.
+
+## Canadian Tourism and Favor
+
+Regenerate the volcanoes extract and select `gotm_227_canadian_rinks`.
+The three active Ice Hockey Rink Amenity modifiers in 789666 resolve to
+v3 improvements. Their saved city references match the city summaries.
+All three Stadium modifiers have empty subject lists. A fourth rink at
+682 is pillaged.
+
+| Plot | City center | Adjacent snow or tundra | T205 Tourism | T206 Tourism |
+| --- | --- | ---: | ---: | ---: |
+| 751 | 834 | 6 | 0 | 6 |
+| 754 | 838 | 6 | 0 | 6 |
+| 764 | 933 | 4 | 16 | 14 |
+
+The control gives Canada Colonialism, the three sites on the submission
+terrain, then Flight on turn 206. The first two cities match all 34
+Tourism observations from 205 through 221. At 933 the test checks the
+rink's four Culture only. Other city sources and the dates of Flight,
+construction and pillaging are unresolved.
+
+XP2 Map Improvement Builder counts pillaged copies toward OnePerCity.
+City Culture blocks swapping such a plot. PlotAdjacentBuildingTypeMatches
+checks each neighbor's building location and pillage state. Any qualifying
+Stadium adds four Culture once. A separate control checks both adjacent
+cities, pillage and Professional Sports.
+
+Canada's twelve cities report 144 total Tourism on each of 215–217.
+That accounts for one Favor before any cultural alliance contribution.
+At 221, object 351 grants the unique Nazca bonus to player 340 and
+modifier 9826 enables Nazca Lines. The snapshot cannot date that
+suzerainty. The eight CO2 series in hazards_227.py give Canadian
+changes of 3, 3 and 4 against world totals of 63, 59 and 58 on turns
+215–217. All three averages truncate to seven and none of the three
+intervals incurs a pollution penalty. The last change of 49 minus 41
+is also below the recorded average of ten.
+The T211 balance falls from 453 to 268. The net series does not separate
+Congress votes and refunds, deals, alliances or grievance penalties.
+The seven-point change used alongside the two aid awards remains a
+reconstruction.
