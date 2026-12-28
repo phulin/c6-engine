@@ -175,9 +175,8 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
         w.set_resource(p(2882), resource("maize"));
         w.set_improvement(p(2882), ids.farm);
         w.set_resource(p(2877), ids.oil);
-        w.player_mut(a)
-            .unwrap()
-            .complete_tech(r.resource(ids.oil).reveal_tech.unwrap());
+        // The save has free Oil visibility, not the Refining technology.
+        w.player_mut(a).unwrap().insert_revealed_resource(ids.oil);
         w.add_city_building(city, ids.monument);
         w.complete_wonder(ids.pyramids, city, p(3048));
     }
@@ -223,6 +222,9 @@ fn capture(plot: u32, gardens: bool) -> (i32, i32, i32, i32, i32) {
         assert_eq!(jobs, [p(2213), p(2297)]);
     } else {
         assert_eq!(jobs, [p(2877), p(2881), p(2882)]);
+    }
+    if !sea {
+        super::income::pyramids(w.state());
     }
     let y = economy::city_yields(r, w.state(), city);
     let opening = (

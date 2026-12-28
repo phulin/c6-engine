@@ -63,7 +63,7 @@ def dominance(save, core):
         tourism = vector("i")
         flags = vector("B")
         timers = vector("i")
-        reader.read("i" * 6)
+        modifier, *_ = reader.read("i" * 6)
         lifetime, domestic, _, visitors = reader.read("iiii")
         sources = vector("i")
         save.require(not any(tourism[8:] + sources[8:]) and not tourism[seat]
@@ -73,6 +73,19 @@ def dominance(save, core):
         save.require(sum(sources) == visitors, "visiting tourists")
         rows.append((lifetime, domestic, sources[:8]))
         if seat == 0:
+            save.require(modifier == 25, "tourism modifier")
+            reader.read("ii")  # Route bonus, automatic theme
+            locations = {}
+            for _ in range(reader.count(4536)):
+                plot, amount = reader.read("ii")
+                save.require(0 <= plot < 4536 and plot not in locations, "tourism location")
+                origin, count = reader.read("ii") if reader.count(1) else (-1, 0)
+                save.require(origin == -1 and count >= 0, "aggregate tourist count")
+                locations[plot] = amount, count
+            save.require(len(locations) == 144 and sum(v[0] for v in locations.values()) == 5212
+                         and sum(v[1] for v in locations.values()) == visitors, "tourism totals")
+            save.require(locations[3048] == (8, 0), "Pyramids lifetime and visitors")
+            print("Tourism locations", len(locations), "Pyramids", locations[3048])
             save.require(flags[:8] == (0,) + (1,) * 7 and timers[:8] == (-1,) + (0,) * 7,
                          "Indonesia dominance")
     for seat, (lifetime, domestic, _) in enumerate(rows):
@@ -141,11 +154,30 @@ def prophet_sources(save, core, pair, local):
     from great_people import timeline
 
     prophets = {"john_the_baptist", "laozi", "zoroaster", "songtsan_gampo", "o_no_yasumaro"}
-    claims = [row for row in timeline(core, save) if row[2] in prophets]
+    people = timeline(core, save)
+    claims = [row for row in people if row[2] in prophets]
     end = pair["end"]
     save.require((end["width"], end["height"]) == (84, 54) and len(claims) == 5,
                  "Standard Prophet cap")
     print("Prophets", claims)
+    check = save.require
+    check((140, 0, "james_young", 545) in people, "Young recruitment")
+    # Resources::m_aFreeResourceVisibility and Techs::m_abHasTech.
+    def flags(start, length):
+        reader = save.Reader(core, start)
+        check(reader.count() == length, "flag vector length")
+        values = dict(reader.read("IB") for _ in range(length))
+        check(len(values) == length and max(values.values()) == 1, "flag values")
+        return values
+    free = flags(3155127, 54)
+    tech = flags(3165532, 77)
+    check(sum(free.values()) == free[save.type_id("RESOURCE_OIL")] == 1, "free Oil")
+    boosts = flags(3165921, 77)
+    refining = save.type_id("TECH_REFINING")
+    check(not tech[refining] and boosts[refining], "Refining")
+    check(sum(tech.values()) == 42 and list(tech)[55] == save.type_id("TECH_COMPUTERS")
+          and tech[save.type_id("TECH_COMPUTERS")], "Computers")
+    print("Free Oil without Refining, known technologies", sum(tech.values()))
     totals = [0, 0, 0]
     for city in local:
         plot = city["plot"]
@@ -173,6 +205,8 @@ def prophet_sources(save, core, pair, local):
             key = struct.pack("<IIII", x % 84, x // 84, city["id"], save.type_id(site["type"]))
             position = core.index(key)
             save.require(core.count(key) == 1 and core[position + 422] == 0, "Holy Site")
+            check((building("TEMPLE") == (x, False)) == (plot in (1859, 1105, 1442)),
+                  "operating Temple")
             totals[0] += 1
             for i, name in enumerate(("SHRINE", "TEMPLE"), 1):
                 totals[i] += building(name) == (x, False)
@@ -215,6 +249,11 @@ def audit(save, core, pair):
     rates = ticks(yields.match(core, player.end() + 68))
     patrons = [struct.unpack_from("<i", core, m.end())[0] for m in influence[8:]]
     check(all(-1 <= n < 8 for n in patrons), "suzerain")
+    # The v51 capital's owner indexes the corresponding Influence component.
+    bologna = save.Reader(core, 15522342)
+    check(bologna.read("10i") == (51, 65536, 48, 40, 14, 14, 14, -1, 65536, 8)
+          and save.Reader(core, 15523465).string() == "LOC_CITY_NAME_BOLOGNA"
+          and patrons[14 - 8] == 0, "Bologna suzerainty")
     local = sorted((c for c in pair["city_entities"]
                     if c["owner"] == 0 and "147" in c.get("Population", {})),
                    key=lambda c: c["id"] & 65535)

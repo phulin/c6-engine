@@ -453,6 +453,23 @@ pub(crate) fn sample_domestic(world: &mut WorldMut<'_>, actor: PlayerId) {
     }
 }
 
+/// The owner can forecast local credits without applying foreign modifiers,
+/// changing anyone's visitor count or touching the historical ledger.
+pub(crate) fn local_credits(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+) -> Vec<(c6_core::PlotId, i32)> {
+    let Some(p) = s
+        .players()
+        .get(actor)
+        .filter(|p| p.alive && p.kind == PlayerKind::Major)
+    else {
+        return Vec::new();
+    };
+    output(r, s, p, true).records.entries
+}
+
 pub fn settle_tourism(r: &CompiledRules, world: &mut WorldMut<'_>, actor: PlayerId) {
     let s = world.state();
     let Some(p) = s

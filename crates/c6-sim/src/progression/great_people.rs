@@ -71,11 +71,27 @@ pub fn settle_great_people(
     actor: PlayerId,
 ) {
     initialize(rules, world);
-    let Some(p) = world.state().players().get(actor) else {
+    let Some(gains) = record_earnings(rules, world, actor) else {
         return;
     };
+    for class in Class::TIMELINE {
+        let amount = gains[class as usize];
+        if amount > 0 {
+            change_precise(rules, world, actor, class, i64::from(amount) * TICK);
+        }
+    }
+}
+
+/// Replace last activation's earnings after Faith has been paid. Forecasts
+/// need this ledger for the next rate without reserving or drawing offers.
+pub(crate) fn record_earnings(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    actor: PlayerId,
+) -> Option<[i32; Class::COUNT]> {
+    let p = world.state().players().get(actor)?;
     if !p.alive || p.kind != PlayerKind::Major {
-        return;
+        return None;
     }
     // CalculatePointsPerTurn accumulates local sources in Q8. Effects
     // attached to qualifying cities can instead grant player-wide points.
@@ -194,12 +210,7 @@ pub fn settle_great_people(
         p.set_gp_earned(earned);
         p.set_gp_fractions(fractions);
     }
-    for class in Class::TIMELINE {
-        let amount = gains[class as usize];
-        if amount > 0 {
-            change_precise(rules, world, actor, class, i64::from(amount) * 25);
-        }
-    }
+    Some(gains)
 }
 
 pub(crate) fn project_points(

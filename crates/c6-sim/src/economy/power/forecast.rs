@@ -115,6 +115,10 @@ pub struct CityActivation {
 /// Balances retain 1/6400 units. The tax bill is in display hundredths.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct OpeningSettlement {
+    /// Local contributions to the lifetime tourism ledger during DoCulture.
+    /// Separate additions on one plot round independently. Does not include
+    /// international influence or the subsequent era change.
+    pub tourism_credits: Vec<(PlotId, i32)>,
     pub tax: treasury::GoldBudget,
     pub gold_precise: i64,
     pub faith_precise: i64,
@@ -164,6 +168,9 @@ pub struct PowerForecast {
     pub project_accords_points: i32,
     /// Post-dispatch empire rates in hundredths. Gold includes maintenance and siphoning.
     pub net_yields: Yields,
+    /// Gross recurring rates after dispatch, including the refreshed
+    /// unused Great Person points, in the same units as opening_income_q8.
+    pub closing_income_q8: economy::IncomeQ8,
     pub gold_budget: treasury::GoldBudget,
 }
 
@@ -330,6 +337,7 @@ fn project(
     );
     let p = w.state().players().get(actor)?;
     let mut opening = OpeningSettlement {
+        tourism_credits: statement.tourism_credits,
         tax: statement.tax,
         gold_precise: p.gold_precise(),
         faith_precise: p.faith_precise(),
@@ -357,6 +365,7 @@ fn project(
         }
     }
     progression::religion::project_pressure(r, &mut w, actor)?;
+    progression::great_people::record_earnings(r, &mut w, actor)?;
     crate::diplomacy::weariness::settle(&mut w, actor);
     crate::climate::reset_consumption(&mut w, actor);
     let extracted = stockpile::collect(r, &mut w, actor);
@@ -486,6 +495,7 @@ fn project(
             unit_emissions: s.climate().unit_emissions - state.climate().unit_emissions,
             power_emissions: s.climate().power_emissions - state.climate().power_emissions,
             net_yields,
+            closing_income_q8: budget.total,
         },
         projected,
     ))

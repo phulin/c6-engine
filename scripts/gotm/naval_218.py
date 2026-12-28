@@ -79,6 +79,13 @@ def audit(save, core, data, pair):
         prior = sum(e["score"] for e in events if e["turn"] < turn)
         print(turn, "prior moment awards", prior, "graph", row["era"],
               "population", sum(row["population"]), "score", row["score"])
+    check(any(e["turn"] == 66 and e["kind"] == "MOMENT_PLAYER_GAVE_ENVOY_BECAME_SUZERAIN_FIRST_IN_WORLD"
+              and list(dict(e["extra"]).values()) == [14] for e in events), "Bologna on turn 66")
+    discovery, = [e for e in events if e["turn"] == 147 and e["score"]]
+    check(discovery["kind"] == "MOMENT_TECH_RESEARCHED_IN_ERA_FIRST_IN_WORLD"
+          and dict(discovery["extra"])[save.type_id("MOMENT_DATA_TECHNOLOGY")] == 55
+          and (save.type_id("MOMENT_DATA_PLAYER_ERA"), save.type_id("ERA_ATOMIC")) in discovery["extra"],
+          "first Atomic technology")
     for event in events:
         if event["turn"] >= 146 and event["score"]:
             print(event["turn"], event["kind"], event["score"])
