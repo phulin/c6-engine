@@ -10,6 +10,7 @@ pub(super) struct Mode<'a> {
     pub revealed: &'a BitSet,
     pub frontier_terrain: Option<&'a GameState>,
     pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
+    pub known_only: bool,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
     pub avoid_hostile: bool,
@@ -208,9 +209,9 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 continue;
             }
         }
-        // Planning flags 0x115 reject expansion *from* an unrevealed
+        // Flags 0x115 and 0x9001 reject expansion *from* an unrevealed
         // position. The position itself still participates in the list.
-        if mode.patrol.is_some() && !mode.revealed.contains(p.index()) {
+        if mode.known_only && !mode.revealed.contains(p.index()) {
             continue;
         }
         let controlled = planning

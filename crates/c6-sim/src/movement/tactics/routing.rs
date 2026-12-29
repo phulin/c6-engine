@@ -330,17 +330,18 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_view(unit, Target::ProjectedLeg(goal), true)
     }
 
-    // Issued known-terrain orders also check live stacking when pricing stops.
-    // Leave observed route previews on their own occupancy layer.
+    // An issued 0x9001 route may end on the first unrevealed tile.
+    // It also checks live stacking when pricing stops, unlike previews.
     pub(crate) fn known_move_to(
         &mut self,
         unit: UnitId,
         goal: PlotId,
         exposure: (&[u16], bool),
     ) -> Option<&[Arrival]> {
-        self.route_with_policy(
+        self.route_with_view(
             unit,
             Target::Projected(goal, Some(exposure), Some(self.runtime)),
+            true,
         )
     }
 

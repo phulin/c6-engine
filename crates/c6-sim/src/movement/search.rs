@@ -539,6 +539,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     target,
                     Target::Attack(_, _, true)
                         | Target::ProjectedLeg(_)
+                        | Target::Projected(_, _, Some(_))
                         | Target::Explore(.., true)
                         | Target::MoveTo(_, Some(_))
                 )
@@ -549,6 +550,10 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     }
                     _ => None,
                 },
+                known_only: matches!(
+                    target,
+                    Target::Projected(_, _, Some(_)) | Target::CampPatrol
+                ),
                 patrol: matches!(target, Target::CampPatrol).then_some((r, state)),
                 explore,
                 avoid_hostile,

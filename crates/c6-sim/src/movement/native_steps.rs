@@ -489,6 +489,50 @@ fn tactical_board() -> GameState {
     state
 }
 
+// Standard seed 45, 74147. The only route to the frontier passes
+// through a friendly stack on the second turn and then a defender.
+#[test]
+fn tactical_order_can_reach_but_not_traverse_unexplored_terrain() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let stack = PlotId::new(51);
+    let defender = PlotId::new(52);
+    let goal = PlotId::new(53);
+    w.set_terrain(stack, Terrain::Grassland, true);
+    let warrior = spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(49), None);
+    spawn_unit(r, &mut w, actor, ids.warrior, stack, None);
+    spawn_unit(r, &mut w, PlayerId::new(1), ids.warrior, defender, None);
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        s.discovered.remove(goal.index());
+        s.visible.remove(goal.index());
+    });
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let exposure = (&[0; 108][..], true);
+    assert!(
+        q.projected_route(warrior, goal, Some(exposure), &[])
+            .is_none()
+    );
+    let path = q.known_move_to(warrior, goal, exposure).unwrap();
+    assert_eq!((path[1].plot, path[1].turn), (stack, 1));
+    assert_eq!(path[2].plot, defender);
+    assert_eq!(path[3].plot, goal);
+    assert!(
+        q.known_move_to(warrior, PlotId::new(54), exposure)
+            .is_none()
+    );
+}
+
 // Standard seed 43, event 25060. A peaceful stack out of sight
 // makes a future stop costly on an issued order, but the planner's
 // observed preview must still see an empty straight route.

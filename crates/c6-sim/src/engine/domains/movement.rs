@@ -104,7 +104,7 @@ pub enum MovementOrder {
     },
     /// XP2 flag 0x1000 permits occupied goals on a future turn.
     ProjectedMove {
-        /// XP2 0x9001 also requires known terrain and avoids threatened water.
+        /// XP2 0x9001 requires known intermediate tiles and avoids threatened water.
         known_only: bool,
         /// 0x9009 avoids exposed land as well (Standard 59405).
         avoid_land_danger: bool,
