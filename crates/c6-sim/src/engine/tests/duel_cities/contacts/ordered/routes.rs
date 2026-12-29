@@ -670,6 +670,32 @@ fn a_village_claim_preserves_the_settlers_wait_but_a_terrain_edit_invalidates_it
     }
 }
 
+// Standard 45, 222728. A peaceful foreign archer occupies the requested
+// destination on the primary layer. A missionary shares the tile.
+#[test]
+fn projected_move_checks_occupants_on_the_moving_units_layer() {
+    let (r, ids) = stock_rules();
+    for (kind, allowed) in [(ids.builder, false), (ids.missionary, true)] {
+        let (mut sim, start) = field();
+        let destination = shift(start, 1);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        w.set_route(start, RouteTier::Classical);
+        w.set_route(destination, RouteTier::Classical);
+        spawn_unit(r, &mut w, CHINA, ids.archer, destination, None);
+        let unit = spawn_unit(r, &mut w, ROME, kind, start, None);
+        publish(&mut sim);
+        let order = Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination,
+            known_only: false,
+            avoid_land_danger: true,
+        });
+        let steps = leg(&mut sim, order);
+        assert_eq!(steps, if allowed { vec![destination] } else { vec![] });
+    }
+}
+
 // Standard 43, 116434. After a flat step the settler waits before
 // woods. Closing automation must not discard this known-terrain plan.
 #[test]

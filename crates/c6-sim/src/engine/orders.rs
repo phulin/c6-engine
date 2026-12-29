@@ -168,8 +168,11 @@ impl Simulator {
         );
         let ordinary =
             projection.is_none() && !allow_attack && player.human_difficulty.is_none() && !visible;
+        // A foreign military unit only blocks orders on its own layer.
+        // Standard 45, 222728 sends a missionary to an archer's tile.
         if (tactical || ordinary)
             && !u.movement.is_zero()
+            && self.rules.unit(u.kind).on_primary_layer()
             && self.runtime.units_at(destination).any(|id| {
                 self.state.units().get(id).is_some_and(|v| {
                     // A peaceful foreign warrior blocks a builder's
