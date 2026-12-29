@@ -276,7 +276,7 @@ pub(crate) fn install(r: &mut Ruleset) {
             training:(key=="royal_navy_dockyard").then_some(crate::training::Training::Dockyard),
             adjacent_district_culture: (key=="thanh").then_some((2,flight)),
             appeal: match key{
-                "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|
+                "holy_site"|"entertainment_complex"|"theater_square"|"acropolis"|"lavra"|"street_carnival"|"hippodrome"|
                 "water_entertainment_complex"|"water_street_carnival"|"canal"|"dam"|"preserve"=>1,
                 "encampment"|"aerodrome"|"industrial_zone"|"spaceport"|"hansa"|"ikanda"|"oppidum"|"thanh"=>-1,
                 _=>0,
@@ -294,7 +294,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 "acropolis"=>15,"bath"=>16,"hansa"=>17,"lavra"=>18,"mbanza"=>19,
                 "street_carnival"=>20,"royal_navy_dockyard"=>21,"ikanda"=>22,"seowon"=>23,
                 "government"=>24,"water_entertainment_complex"=>25,"water_street_carnival"=>26,
-                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"observatory"=>31,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
+                "canal"=>27,"dam"=>28,"cothon"=>29,"suguba"=>30,"observatory"=>31,"hippodrome"=>32,"oppidum"=>33,"thanh"=>34,"preserve"=>35,"diplomatic_quarter"=>36,
                 _=>unreachable!("unknown district"),
             } - 1,
             engineer_charge_percent: if matches!(key, "canal"|"dam"|"aqueduct"|"bath"){20}else{0},
@@ -372,6 +372,9 @@ pub(crate) fn install(r: &mut Ruleset) {
     if r.content.maya_gran_colombia {
         district("observatory", "Observatory", Tech("writing"), DistrictRole::Campus, PlunderKind::Science, true, false, false, true, 27, 1, 0, Yields::whole(0, 0, 0, 2, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(0, 0, 0, 1, 0, 0), Some(GreatPersonClass::Scientist));
     }
+    // The saved XP2 concert modifiers also reference foreign unique
+    // districts whose leaders are not playable in this ruleset.
+    district("hippodrome", "Hippodrome", Civic("games_and_recreation"), DistrictRole::General, PlunderKind::Heal, true, false, false, true, 27, 1, 0, Yields::ZERO, Yields::whole(1, 0, 0, 0, 0, 0), Yields::whole(1, 0, 0, 0, 0, 0), None);
     // Suguba covers every unit (including civilians), building and district.
     // Both currencies add this city discount to the government bonus.
     let suguba = r.districts.iter_mut().find(|d| d.key == "suguba").unwrap();
@@ -388,6 +391,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         let entertainment = match d.key.as_str() {
             "bath" | "dam" | "entertainment_complex" | "water_entertainment_complex" => 1,
             "street_carnival" | "water_street_carnival" => 2,
+            "hippodrome" => 3,
             _ => continue,
         };
         d.modifiers.push(ModifierDef {
@@ -810,6 +814,7 @@ pub(crate) fn install(r: &mut Ruleset) {
         predicate:Predicate::OldGrowthWoods,
     });
     let preserve=district_id("preserve");
+    let hippodrome = district_id("hippodrome");
     let exclusions = [
         ("entertainment_complex", "water_entertainment_complex"),
         ("street_carnival", "water_street_carnival"),
@@ -820,6 +825,9 @@ pub(crate) fn install(r: &mut Ruleset) {
         ("sanctuary",2,3,Yields::whole(0,0,1,1,0,0)),
         ("sanctuary",4,100,Yields::whole(0,2,2,2,0,0)),
     ].into_iter().map(|(key,minimum,maximum,yields)|AdjacentAppealYield{building:id(key),minimum,maximum,yields}).collect();
+    let (complex, park) = exclusions[0];
+    r.districts[hippodrome.index()].replaces = Some(complex);
+    r.districts[hippodrome.index()].exclusive_with = Some(park);
     for (land, water) in exclusions {
         r.districts[land.index()].exclusive_with = Some(water);
         r.districts[water.index()].exclusive_with = Some(land);

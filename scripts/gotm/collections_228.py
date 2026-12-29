@@ -1078,6 +1078,15 @@ def attach(save, core, pair):
 
     # Unit v28. Offsets are relative to the unit type. Promotion flags
     # precede the variable length name and the RockBand component.
+    names = ("album_cover_art arena_rock glam_rock goes_to indie music_festival "
+             "pop reggae_rock religious_rock roadies space_rock surf_rock").split()
+    selections = pair["band_selections"] = {}
+    r = save.Reader(core, 4044844)
+    for key in names:
+        group, kind, selected = r.read("iIi")
+        require(group == 22 and kind == code("PROMOTION_" + key.upper()) and selected >= 0,
+                "bad promotion selection")
+        selections[key] = selected
     bands = pair["bands"] = []
     for unit, flags, level_offset in ((3824319, 3325, 3552), (3835851, 3341, 3566),
                                       (3847409, 3389, 3617), (3899552, 3397, 3624),
@@ -1087,8 +1096,7 @@ def attach(save, core, pair):
         plot = y * pair["end"]["width"] + x
         promotions = []
         r = save.Reader(core, unit + flags)
-        for name in ("album_cover_art arena_rock glam_rock goes_to indie music_festival "
-                     "pop reggae_rock religious_rock roadies space_rock surf_rock").split():
+        for name in names:
             kind, enabled = r.read("IB")
             require(kind == code("PROMOTION_" + name.upper()) and enabled <= 1,
                     "bad band promotion")
@@ -1106,12 +1114,43 @@ def attach(save, core, pair):
         require(r.count() == 6, "bad band yields")
         r.read("Ii" * 6)
         played = r.read("i" * r.count(8))
-        require(r.count() == 36 and len(set(played)) == len(played), "bad band history")
+        require(len(set(played)) == len(played), "bad band history")
+        district_mods = []
+        for size in (36, 59, 36, 59):
+            require(r.count() == size, "bad venue modifier vector")
+            entries = [r.read("Ii") for _ in range(size)]
+            require(len(set(k for k, _ in entries)) == size, "duplicate venue modifier")
+            if size == 36:
+                district_mods.append([amount for _, amount in entries])
+                require(entries[31][0] == code("DISTRICT_HIPPODROME"), "wrong district order")
         bands.append(dict(uid=uid, name=name, moves=moves, level=level, sales=sales, played=played,
+                          district_levels=district_mods[0], district_values=district_mods[1],
                           plot=plot, promotions=promotions))
     require({p for band in bands for p in band["played"]} == {v["plot"] for v in venues},
             "unmatched concert district")
     attach_shows(save, core, pair)
+    # Additional venues in the retiring bands' host cities. These are
+    # closing inventories and do not identify the plot of a performance.
+    extra = pair["extra_venues"] = []
+    for district, building, role, key, host, center in (
+            (11750890, 11528092, "wonder", "forbidden_city", 4, 1339),
+            (16395233, 16157418, "campus", "university", 6, 2560)):
+        version, _, x, y, city, kind = save.Reader(core, district).read("iiiiiI")
+        plot = y * pair["end"]["width"] + x
+        require(version == 15 and kind == code("DISTRICT_" + role.upper())
+                and core[district + 44] == 1 and pair["end"]["plots"][plot]["saved_owner"] == host
+                and any((c["owner"], c["id"], c["plot"]) == (host, city, center)
+                        for c in pair["city_entities"]), "bad host district")
+        require(save.Reader(core, building).read("Ih") == (code("BUILDING_" + key.upper()), plot),
+                "bad additional venue")
+        extra.append(dict(plot=plot, city=city, owner=host, center=center, kind=role, buildings=[key]))
+    require(save.Reader(core, 16157418 + 816).read("IB") == (code("BUILDING_UNIVERSITY"), 0),
+            "damaged University")
+    require(save.Reader(core, 16139089).read("5i") == (51, 131073, 40, 30, 6),
+            "unexpected host city at 2560")
+    version, loyalty, change = save.Reader(core, 16161693).read("iii")
+    require(version == 14, "bad cultural identity")
+    pair["identity_2560"] = dict(loyalty=loyalty, change=change)
 
 
 def attach_shows(save, core, pair):
@@ -1144,6 +1183,8 @@ def attach_shows(save, core, pair):
             retired.add(name)
         shows.append(dict(turn=turn, host=host, city=city, name=name, stars=stars, plot=plot))
         counts[name] += 1
+    save.require(all(core.count(name.encode()) == counts[name] for name in retired),
+                 "additional retiring band name outside gossip")
     save.require(len(shows) == 26 and len(retired) == 2 and
                  len(bands) + len(retired) == pair["totals"]["UnitsTrainedByType"]["UNIT_ROCK_BAND"]
                  and all(counts[name] == len(b["played"]) for name, b in bands.items()),

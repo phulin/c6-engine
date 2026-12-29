@@ -143,7 +143,8 @@ pub(super) fn district(
         .iter()
         .filter_map(|&id| state.districts().get(id))
     {
-        if def.exclusive_with == Some(d.kind) {
+        if def.exclusive_with == Some(d.kind) || rules.district(d.kind).exclusive_with == Some(kind)
+        {
             return Err("mutually exclusive district");
         }
         if d.kind != kind {

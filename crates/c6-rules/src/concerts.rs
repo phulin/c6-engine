@@ -17,7 +17,7 @@ impl Venue {
     pub(crate) fn stock(key: &str) -> Option<Self> {
         use Venue::*;
         Some(match key {
-            "entertainment_complex" | "street_carnival" => Arena,
+            "entertainment_complex" | "street_carnival" | "hippodrome" => Arena,
             "theater_square" | "acropolis" => Theater,
             "water_entertainment_complex" | "water_street_carnival" => WaterPark,
             "spaceport" => Spaceport,

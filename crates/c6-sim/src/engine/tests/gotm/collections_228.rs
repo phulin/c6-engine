@@ -320,7 +320,8 @@ fn gotm_228_tourists_and_concert_history() {
         .map(|v| PlotId::new(num(&v["plot"])))
         .collect();
     w.player_mut(actor).unwrap().insert_tech(ids.shipbuilding);
-    for (site, &plot) in venues.iter().zip(&plots) {
+    for site in venues.iter().chain(d["extra_venues"].as_array().unwrap()) {
+        let plot = PlotId::new(num(&site["plot"]));
         let owner = PlayerId::new(num(&site["owner"]));
         w.set_open_borders(owner, actor, true);
         let center = PlotId::new(num(&site["center"]));
@@ -385,6 +386,7 @@ fn gotm_228_tourists_and_concert_history() {
         .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
         .unwrap()
         .kind;
+    final_shows::check(w.state(), &d, kind);
     replay_shows(w.state().clone(), &d, kind);
     let mut played = 0;
     let mut offers = 0;
@@ -460,6 +462,9 @@ fn gotm_228_tourists_and_concert_history() {
     assert_eq!((played, offers), (22, 90));
 }
 
+#[path = "final_shows_228.rs"]
+mod final_shows;
+
 /// Supply the observed results and places, without reverse engineering
 /// rolls or routes. Promotions and city inventories are held at closing
 /// values. Only the album sales, levels and played lists are compared.
@@ -469,6 +474,27 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
     let actor = PlayerId::new(0);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
+    // Two nearby cities from the same third party. With final locations
+    // held fixed the share is paid only once.
+    let neighbor = PlayerId::new(3);
+    for plot in [1242, 1154] {
+        assert!(
+            d["city_entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["owner"] == 3 && c["plot"] == plot && !c["Population"]["199"].is_null())
+        );
+        crate::lifecycle::apply_found_city(
+            r,
+            stock_rules().1,
+            &mut w,
+            neighbor,
+            UnitId::NONE,
+            PlotId::new(plot),
+            String::new(),
+        );
+    }
     let mut units = Vec::new();
     let mut count = 0;
     let mut last = 0;
@@ -517,7 +543,13 @@ fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
         };
         let q = concerts::prepare(r, w.state(), actor, unit).unwrap();
         let result = c6_rules::ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
+        let shared = |s: &GameState| s.players().get(actor).unwrap().cumulative_tourism[3];
+        let before = shared(w.state());
         let event = concerts::resolve(r, &mut w, q, result);
+        assert_eq!(
+            shared(w.state()) - before,
+            if name == "Epic Peacock" { 93 } else { 0 }
+        );
         let crate::GameEvent::ConcertPerformed {
             tourism,
             retired: false,
