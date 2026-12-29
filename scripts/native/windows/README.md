@@ -202,16 +202,19 @@ before continuing the unit's route. It also lets a player choose policies
 before cities count production.
 
 The Windows AI sometimes chooses a civic without calling the method being
-recorded. For seats 0 through 14, Python reads the pending choice at the
-next save, before that player's next activation. If no choice is active in
-the simulator, it issues the order before ending the player's turn.
+recorded. For seats 0 through 14 and the Free Cities (seat 62), Python
+reads the pending choice at the next save, before that player's next
+activation. If the simulator has no active choice, the replay issues
+the order before ending the player's turn.
 For example, a city-state chose Foreign Trade on Online turn 14 and
 completed it on turn 15 without reporting any intermediate progress.
 On Standard seed 44, seat 0 chose Military Tradition on turn 61 and
 finished it on turn 62 without a progress report. The next choice,
-Military Training, requires Military Tradition. Regenerate older
-`game.jsonl` files with `game.py` to include seat 0's pending choices.
-The simulator computes all progress, costs and completion itself.
+Military Training, requires Military Tradition. On Standard seed 42 the
+Free Cities chose four successive civics on turns 61 through 64 without
+reporting progress, then chose Games and Recreation. Run `game.py` on the
+current recording to include these choices in `game.jsonl`. The simulator
+computes all progress, costs and completion itself.
 
 The Windows AI orders troops privately. To recover the turn of the first
 request, Python reads the outstanding requests for each camp from the next
@@ -262,7 +265,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 66, event 202976 | 9,590 | At 205401 Windows reported progress on Games and Recreation for the Free Cities. The simulator rejected that research path. |
+| Standard | Turn 66, event 202976 | 9,672 | At 206994 the American Builder stayed at (26, 22) in Windows. The simulator moved it to (26, 21). |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

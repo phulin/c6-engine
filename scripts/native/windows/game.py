@@ -344,6 +344,10 @@ def with_camp_orders(rows):
                 owner = order["owner"]
                 if owner == 63:
                     order["camps"] = row.pop("camps")
+                elif owner == 62:
+                    # Windows stores Free Cities after the 15 regular seats
+                    # and before Barbarians, even while they own no cities.
+                    order["civic_queue"] = row["civic_queues"][15]
                 elif 0 <= owner < 15:
                     order["civic_queue"] = row["civic_queues"][owner]
             yield from pending

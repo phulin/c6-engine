@@ -214,6 +214,20 @@ class ContinuousReplay(unittest.TestCase):
             [order["civic_queue"] for order in rows[::2]], [[c] for c in choices]
         )
 
+    def test_free_cities_keep_their_civic_before_the_barbarian_turn(self):
+        # Standard 42. Four successive choices complete with no progress
+        # callback before Games and Recreation is reported at 205401.
+        free = {"kind": "action", "name": "deactivate", "owner": 62}
+        barbarians = {"kind": "action", "name": "deactivate", "owner": 63}
+        queues = [[] for _ in range(17)]
+        queues[14] = ["CIVIC_DRAMA_POETRY"]
+        queues[15] = ["CIVIC_GAMES_RECREATION"]
+        save = {"kind": "frame", "civic_queues": queues, "camps": []}
+        rows = list(game.with_camp_orders([free, barbarians, save]))
+        self.assertEqual(rows[0]["civic_queue"], ["CIVIC_GAMES_RECREATION"])
+        self.assertNotIn("civic_queue", rows[1])
+        self.assertEqual(rows[1]["camps"], [])
+
     def test_only_ai_choices_are_supplied(self):
         first = {"kind": "frame", "event_index": 1, "random": [2020680725, 2303]}
         last = {
