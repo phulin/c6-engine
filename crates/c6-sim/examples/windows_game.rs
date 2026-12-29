@@ -1132,18 +1132,11 @@ impl Game {
                     return Ok(());
                 }
                 if key == "UNITOPERATION_MOVE_TO" && plot(b) == plot(p) {
-                    // XP2 leaves the request in the queue if the unit
-                    // already spent movement (Online 28046 and 28049).
-                    let u = self.sim.state().units().get(unit).unwrap();
-                    // A fresh move to the current tile replaces the previous
-                    // route even though no step is needed (Standard 82782).
-                    if u.movement == u.movement_start && u.has_pending_operation() {
-                        return self.issue(actor, Command::Movement(Move::Cancel { unit }));
-                    }
-                    if u.movement < u.movement_start && !u.has_pending_operation() {
-                        self.waiting.insert(unit, Waiting::request(a));
-                    }
-                    return Ok(());
+                    // A move to the current tile replaces the old route.
+                    // With full movement it clears immediately (Standard
+                    // 82782). After moving, only the new request remains
+                    // queued and the unit wakes (Standard seed 44, 176182).
+                    return self.replace_unavailable(actor, unit, a);
                 }
                 if matches!(
                     key,
@@ -1815,6 +1808,56 @@ fn swap_clears_only_the_participating_formations_requests() {
     assert!(!game.mission_without_order.contains(&first));
     assert!(!game.waiting.contains_key(&second));
     assert!(game.waiting.contains_key(&other));
+}
+
+#[test]
+fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let mut state = sim.snapshot();
+    let (id, u) = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == seat(0) && u.kind == sim.stock_ids().warrior)
+        .unwrap();
+    let g = state.board().geometry();
+    let c = g.coord(u.plot);
+    let destination = g.neighborhood(u.plot, 1).find(|&p| p != u.plot).unwrap();
+    let mut log = c6_state::DeltaLog::new();
+    state.world_mut(&mut log).edit_unit(id, |u| {
+        u.movement = c6_core::MovementPoints::ZERO;
+        u.has_moved = true;
+        u.standing_order = c6_state::StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.units.insert((seat(0), 1), id);
+    let mut unit = json!({
+        "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 0,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "490cc8e1",
+        "queue": 1, "front": 19,
+    });
+    game.step(&json!({
+        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+        "type_key": "UNITOPERATION_MOVE_TO", "unit_key": "UNIT_WARRIOR",
+        "handler": 19, "parameters": {"x": c.x, "y": c.y}, "before": unit,
+    }))
+    .unwrap();
+    unit["activity"] = json!("6b25012e");
+    game.step(&json!({"kind":"result", "action":1, "after":unit}))
+        .unwrap();
+    assert!(
+        !game
+            .sim
+            .state()
+            .units()
+            .get(id)
+            .unwrap()
+            .has_pending_operation()
+    );
+    assert!(game.waiting.get(&id) == Some(&Waiting::Other(19)));
 }
 
 #[test]
