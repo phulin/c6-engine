@@ -359,14 +359,14 @@ def with_camp_orders(rows):
     yield from pending
 
 
-def founding_belief(row, owner, beliefs):
+def selected_belief(row, owner, beliefs):
     # The second and third fields carry the belief choice and player.
     payload = bytes.fromhex(row["payload"])
     if len(payload) != 64 or struct.unpack_from("<I", payload)[0] != 3:
         raise ValueError("invalid belief event")
     belief, player = struct.unpack_from("<i16xi", payload, 40)
     if player != owner or not 0 <= belief < len(beliefs):
-        raise ValueError("invalid founding belief")
+        raise ValueError("invalid belief selection")
     return beliefs[belief]
 
 
@@ -420,13 +420,14 @@ def prepare(run, limit=None, deals_from=None):
         active = None
         pending_deal = None
         founding = None
+        evangelize = None
         for event, line in enumerate(f, 1):
             # FoundReligion selects the identity, then the follower and
             # secondary beliefs before the prophet operation returns.
             if founding is not None:
                 if b'"hash":"486d648e"' in line:
                     founding["beliefs"].append(
-                        founding_belief(
+                        selected_belief(
                             json.loads(line), founding["owner"], catalogs["found_pantheon"]
                         )
                     )
@@ -436,6 +437,16 @@ def prepare(run, limit=None, deals_from=None):
                     continue
                 if b'"kind":"action"' in line or b'"kind":"result"' in line:
                     raise ValueError("missing founding beliefs")
+            # The Apostle operation has no parameters. Its nested belief
+            # selection uses the same event as a Prophet's founding choices.
+            # Rejected requests reach their result without a selection.
+            if evangelize is not None and b'"hash":"486d648e"' in line:
+                evangelize["belief"] = selected_belief(
+                    json.loads(line), evangelize["owner"], catalogs["found_pantheon"]
+                )
+                yield evangelize
+                evangelize = None
+                continue
             if event in deals:
                 if pending_deal:
                     raise ValueError("missing native deal confirmation")
@@ -512,6 +523,8 @@ def prepare(run, limit=None, deals_from=None):
                     continue
                 if "parent_action" in a:
                     continue
+                if evangelize is not None:
+                    raise ValueError("unexpected order during evangelization")
                 if a["name"] == "found_religion":
                     founding = dict(a, beliefs=[])
                     continue
@@ -538,11 +551,17 @@ def prepare(run, limit=None, deals_from=None):
                     stack.append(a["event_index"])
                 for k in ("tile", "bonuses", "nearby_commanders", "mathematics"):
                     a.pop(k, None)
+                if a.get("type_key") == "UNITOPERATION_EVANGELIZE_BELIEF":
+                    evangelize = a
+                    continue
                 yield a
             elif stack and b'"kind":"result"' in line:
                 r = json.loads(line)
                 if r["action"] == stack[-1]:
                     stack.pop()
+                    if evangelize is not None:
+                        yield evangelize
+                        evangelize = None
                     yield r
             elif b'"kind":"victory"' in line or b'"kind":"footer"' in line:
                 footer = json.loads(line)

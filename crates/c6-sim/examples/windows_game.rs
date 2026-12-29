@@ -1444,6 +1444,25 @@ impl Game {
                         }
                         Command::Religion(c6_sim::ReligionOrder::RemoveHeresy { inquisitor: unit })
                     }
+                    "UNITOPERATION_EVANGELIZE_BELIEF" => {
+                        use c6_sim::ReligionOrder;
+                        if a["belief"].is_null() {
+                            // A rejected request has no nested belief selection.
+                            let cmd =
+                                Command::Religion(ReligionOrder::Evangelize { apostle: unit });
+                            if let Err(c6_sim::CommandError::Rule(reason)) =
+                                self.sim.validate(actor, &cmd)
+                                && reason == "all beliefs already earned"
+                            {
+                                return self.replace_unavailable(actor, unit, a);
+                            }
+                            return Err("missing evangelization belief".into());
+                        }
+                        Command::Religion(ReligionOrder::EvangelizeBelief {
+                            apostle: unit,
+                            belief: belief_id(self.sim.rules(), &a["belief"])?,
+                        })
+                    }
                     "UNITOPERATION_SPREAD_RELIGION" => {
                         Command::Religion(c6_sim::ReligionOrder::SpreadReligion { unit })
                     }
@@ -2094,7 +2113,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 88);
+    check_opening("standard", 89);
 }
 
 #[test]
