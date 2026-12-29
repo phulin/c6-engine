@@ -369,6 +369,26 @@ pub(super) enum Credit<'a> {
     },
 }
 
+pub(super) struct Completion {
+    pub item: ProductionItem,
+    district_overflow: Option<(i32, u8)>,
+}
+
+impl Completion {
+    /// CheckIfDistrictFinished pops the zoning order after PostCreateDistrict
+    /// or the repair. AddProgress then publishes overflow before the next front.
+    pub fn pop_district(self, w: &mut WorldMut<'_>, city: CityId) {
+        if let Some(overflow) = self.district_overflow {
+            let previous = c6_state::PreviousProduction::from_item(w.state(), self.item);
+            w.edit_city(city, |c| {
+                c.queue.remove(0);
+                c.previous_production = previous;
+                (c.production_overflow, c.overflow_fraction) = overflow;
+            });
+        }
+    }
+}
+
 /// AddProgress applies item bonuses to the current credit plus any previous
 /// overflow. Only this credit, before item bonuses, can overflow again.
 pub(super) fn invest(
@@ -376,7 +396,7 @@ pub(super) fn invest(
     w: &mut WorldMut<'_>,
     id: CityId,
     gain: Credit<'_>,
-) -> Option<ProductionItem> {
+) -> Option<Completion> {
     use super::successors::{Progress, update_front};
     let replacement = match update_front(rules, w, id) {
         Progress::Normal => None,
@@ -537,7 +557,15 @@ pub(super) fn invest(
     };
     // The queue records the finished definition even if a queued successor
     // immediately starts. Direct purchases bypass this production step.
-    let previous = completed.then(|| c6_state::PreviousProduction::from_item(w.state(), item));
+    let zoning = district_plot.is_some();
+    let previous =
+        (completed && !zoning).then(|| c6_state::PreviousProduction::from_item(w.state(), item));
+    let carry = if completed {
+        let required = replacement.map_or(remaining, |_| (value(old_price, 0) - progress).max(0));
+        split(overflow.min(incoming) - required)
+    } else {
+        (0, 0)
+    };
     // Repair credits are converted to HP immediately, including
     // fractional production. Unspent sub-HP ticks do not carry forward.
     w.edit_city(id, |c| {
@@ -545,14 +573,9 @@ pub(super) fn invest(
             let slot = &mut c.project_yields_q8[kind as usize];
             *slot = slot.saturating_add(amount);
         }
-        (c.production_overflow, c.overflow_fraction) = if completed {
-            // AddProgress computes the overflow limit before the order changes.
-            let required =
-                replacement.map_or(remaining, |_| (value(old_price, 0) - progress).max(0));
-            split(overflow.min(incoming) - required)
-        } else {
-            (0, 0)
-        };
+        // Keep the funded district at the front while its construction
+        // signals run. They must not see the successor or the new overflow.
+        (c.production_overflow, c.overflow_fraction) = if zoning { (0, 0) } else { carry };
         if let Some(previous) = previous {
             c.previous_production = previous;
             c.queue.remove(0);
@@ -568,9 +591,10 @@ pub(super) fn invest(
     });
     if completed {
         let (progress, fraction) = split(progress + credit);
-        Some(super::zoning::completion(
-            w, id, item, cost, progress, fraction,
-        ))
+        Some(Completion {
+            item: super::zoning::completion(w, id, item, cost, progress, fraction),
+            district_overflow: zoning.then_some(carry),
+        })
     } else {
         None
     }

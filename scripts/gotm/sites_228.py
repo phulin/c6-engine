@@ -29,3 +29,35 @@ def opening_sites(save, core, pair):
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
+
+    # v8 moments record the two levies and the high adjacency district.
+    # City names distinguish them from unlocated strategic-unit moments.
+    def moment(offset, serial, kind, extra, city=""):
+        r = save.Reader(core, offset)
+        version, key, turn, x, y, seat, index, _, _ = r.read("iIiiiiiBI")
+        save.require((version, key, seat, index) ==
+                     (8, save.type_id("MOMENT_" + kind), 0, serial), "bad moment")
+        data = dict(r.read("Ii") for _ in range(r.count()))
+        expected = {save.type_id("MOMENT_DATA_" + k): v for k, v in extra.items()}
+        save.require(data == expected and r.string() == city, "bad moment data")
+        _, _, points = r.read("3i")
+        site = y * pair["start"]["width"] + x if city else None
+        return [turn, site, points]
+
+    iron = moment(31424266, 469, "UNIT_CREATED_FIRST_REQUIRING_STRATEGIC",
+                  dict(UNIT=33, RESOURCE=43))
+    vatican = moment(31424335, 470, "PLAYER_LEVIED_MILITARY",
+                     dict(CITY_STATE_PLAYER=15), "LOC_CITY_NAME_VATICAN_CITY")
+    suzerain = moment(31426653, 500, "PLAYER_GAVE_ENVOY_BECAME_SUZERAIN_FIRST_IN_WORLD",
+                      dict(CITY_STATE_PLAYER=12))
+    singapore = moment(31426714, 501, "PLAYER_LEVIED_MILITARY",
+                       dict(CITY_STATE_PLAYER=12), "LOC_CITY_NAME_SINGAPORE")
+    hub = moment(31427613, 513, "DISTRICT_CONSTRUCTED_HIGH_ADJACENCY_COMMERCIAL_HUB",
+                 dict(DISTRICT=6), "LOC_CITY_NAME_BOSTON")
+    for t, events in [(79, [iron, vatican]), (82, [suzerain, singapore]), (83, [hub])]:
+        gain = pair["turns"][t]["era"] - pair["turns"][t - 1]["era"]
+        save.require(all(row[0] == t for row in events) and
+                     sum(row[2] for row in events) == gain, "inconsistent era score")
+    save.require(hub[1] == rows[9][2] and [hub[0], 1] in pair["graphs"]["TOTALDISTRICTSBUILT"],
+                 "bad Hub completion")
+    pair["boston_hub"] = hub

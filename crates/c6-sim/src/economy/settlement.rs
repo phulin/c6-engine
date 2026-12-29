@@ -546,11 +546,13 @@ pub(super) fn apply_production(
         _ => CityTurn::Live,
     };
     let finished = super::production::invest(rules, world, city_id, gain);
-    if let Some(item) = finished {
+    if let Some(completion) = finished {
+        let item = completion.item;
         if let Some(kind) = item.unit() {
             trained_yields(rules, world, city_id, kind);
         }
         let trained = super::construction::finish_order(rules, world, runtime, city_id, item, turn);
+        completion.pop_district(world, city_id);
         let report = |world: &mut WorldMut<'_>, trained| {
             if let (Some(kind), Some(id)) = (item.unit(), trained)
                 && let Some(city) = world.state().cities().get(city_id)
@@ -586,8 +588,9 @@ pub(super) fn apply_production(
             unit_creation_population(rules, world, city_id, kind);
         }
         super::queue::activate_front(rules, world, city_id);
+        return Some(item);
     }
-    finished
+    None
 }
 
 // Even a zero adjustment dispatches ChangePopulation and retries idle

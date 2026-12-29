@@ -210,7 +210,25 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
             .contains(i.mathematics.index())
     );
     let mut events = DeltaLog::new();
-    finish(&mut s.world_mut(&mut events), i.campus, site);
+    let rt = SimRuntime::rebuild(&s);
+    let order = s.cities().get(city).unwrap().queue[0];
+    assert_eq!(
+        economy::credit_production(
+            r,
+            &mut s.world_mut(&mut events),
+            &rt,
+            city,
+            order.cost + 125
+        ),
+        Some(order.item)
+    );
+    let done = s.cities().get(city).unwrap();
+    assert!(done.queue.is_empty());
+    assert_eq!((done.production_overflow, done.overflow_fraction), (125, 0));
+    assert_eq!(
+        done.previous_production,
+        Some(c6_state::PreviousProduction::District(i.campus))
+    );
     assert_eq!(s.board().route_tier(site), c6_core::RouteTier::Ancient);
     let events = events.entries();
     let tech = events.iter().position(|e| matches!(e, Delta::ResearchCompleted(ResearchCompletion::Technology {tech,..}) if *tech==i.mathematics)).unwrap();
@@ -218,7 +236,11 @@ fn district_mathematics_eureka_and_completion_precede_the_new_road() {
         .iter()
         .position(|e| matches!(e, Delta::PlotChanged {plot} if *plot==site))
         .unwrap();
-    assert!(tech < road);
+    let popped = events
+        .iter()
+        .rposition(|e| matches!(e, Delta::CityChanged { city: id } if *id == city))
+        .unwrap();
+    assert!(tech < road && road < popped);
 }
 
 fn prime_math(w: &mut WorldMut<'_>, actor: PlayerId) {
@@ -425,6 +447,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
     w.set_turn(83);
     let p = w.state().players().get(actor).unwrap();
     assert_eq!(d["turns"][83]["civics"], p.civics.count());
+    boston(d, &mut w, cities[3]);
     let preserve = r
         .districts
         .iter()
@@ -476,4 +499,51 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
             .unwrap();
         assert!(placed < cleared);
     }
+}
+
+// The archive dates this completion and gives a locked price. Supply
+// the credit in one lump, without inferring its source or timing.
+fn boston(d: &Value, w: &mut WorldMut<'_>, city: CityId) {
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let moment = &d["boston_hub"];
+    let plot = PlotId::new(num(&moment[1]));
+    let kind = i.commercial_hub;
+    let item = ProductionItem::District { kind, plot };
+    assert_eq!(moment[0], w.state().turn());
+    assert_eq!(moment[1], d["opening_sites"][9][1]);
+    let score = num(&d["turns"][82]["era"]);
+    w.edit_age(actor, |a| a.era_score = score);
+    let row = report(d, &d["cities"][3]);
+    let income =
+        |s: &GameState| economy::opening_yields(&mut modifiers::YieldBatch::new(r, s), city).income;
+    let before = income(w.state());
+    order(w, city, item);
+    let cost = w.state().cities().get(city).unwrap().queue[0].cost;
+    assert_eq!(cost, 13100);
+    let rt = SimRuntime::rebuild(w.state());
+    assert_eq!(
+        economy::credit_production(r, w, &rt, city, cost),
+        Some(item)
+    );
+    assert_eq!(
+        economy::district_adjacency_yields(r, w.state(), kind, plot).gold,
+        400
+    );
+    let after = income(w.state());
+    for (key, gain) in [
+        ("Gold", after.gold - before.gold),
+        ("Culture", after.culture - before.culture),
+    ] {
+        let change = num(&row[key]["84"]) - num(&row[key]["83"]);
+        assert_eq!(gain, i64::from(change) * 256, "{key}");
+    }
+    assert!(
+        w.state()
+            .history()
+            .contains(&(actor, c6_state::MomentKey::HighAdjacency(kind)))
+    );
+    let total = w.state().players().get(actor).unwrap().ages.era_score;
+    assert_eq!(total, score + num(&moment[2]));
+    assert_eq!(total, d["turns"][83]["era"]);
 }
