@@ -53,17 +53,21 @@ fn building_kind(rules: &c6_rules::CompiledRules, key: &str) -> Option<c6_core::
         .find(|d| d.key.eq_ignore_ascii_case(key))
         .map(|d| d.kind)
 }
-fn patronage(a: &Value) -> Check<Command> {
-    use c6_sim::progression::great_people::{Currency, Order};
+fn individual(key: &Value) -> Check<c6_rules::great_people::IndividualId> {
     // The Windows database index depends on the installed content.
     // Resolve the individual by the Type recorded from that catalog.
-    let key = a["person"]
+    let key = key
         .as_str()
         .and_then(|s| s.strip_prefix("GREAT_PERSON_INDIVIDUAL_"))
         .ok_or("missing individual")?;
     let (person, _) = c6_rules::great_people::individuals()
         .find(|(_, p)| p.key.eq_ignore_ascii_case(key))
         .ok_or_else(|| format!("unknown individual {key}"))?;
+    Ok(person)
+}
+fn patronage(a: &Value) -> Check<Command> {
+    use c6_sim::progression::great_people::{Currency, Order};
+    let person = individual(&a["person"])?;
     let currency = match a["fields"]["2b8aba02"].as_u64() {
         Some(2) => Currency::Gold,
         Some(5) => Currency::Faith,
@@ -126,6 +130,7 @@ struct Game {
     waiting: HashMap<UnitId, Waiting>,
     previous_camps: Value,
     new_musters: BTreeSet<PlotId>,
+    confirmed_recruits: BTreeSet<UnitId>,
     results: usize,
     frames: u32,
     terminal: bool,
@@ -148,6 +153,7 @@ impl Game {
             waiting: HashMap::new(),
             previous_camps: Value::Null,
             new_musters: BTreeSet::new(),
+            confirmed_recruits: BTreeSet::new(),
             results: 0,
             frames: 0,
             terminal: false,
@@ -894,6 +900,26 @@ impl Game {
                     }
                     arg => return Err(format!("unknown declaration of war {arg:?}")),
                 }
+            }
+            "recruit_person" => {
+                // AI point claims resolve inside the simulator when points
+                // accrue. Check the recorded choice without a second grant.
+                let person = individual(&a["key"])?;
+                let state = self.sim.state();
+                let (owner, unit) = state
+                    .great_people()
+                    .past
+                    .iter()
+                    .find(|p| p.person == person && p.turn == state.turn() && a["turn"] == p.turn)
+                    .and_then(|p| p.recipient)
+                    .ok_or_else(|| format!("missing recruitment of {} by {actor:?}", a["key"]))?;
+                if owner != actor || !self.confirmed_recruits.insert(unit) {
+                    return Err(format!(
+                        "unexpected recruitment of {} by {actor:?}",
+                        a["key"]
+                    ));
+                }
+                return Ok(());
             }
             "PATRONIZE_GREAT_PERSON" => patronage(a)?,
             // The pinned XP2 Governments and CommemorationTypes tables
@@ -2516,4 +2542,35 @@ fn opening_policy_slots_can_follow_research_and_civic_choices() {
         let rows = [activation.clone(), barrier, first.clone()];
         assert!(opening_slots(rows.clone().into_iter()).eq(rows));
     }
+}
+
+#[test]
+fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
+    use serde_json::json;
+    let mut state = Simulator::new_stock(Default::default()).snapshot();
+    let person = individual(&json!("GREAT_PERSON_INDIVIDUAL_SIMON_PETER")).unwrap();
+    let turn = state.turn();
+    let mut log = c6_state::DeltaLog::new();
+    state.world_mut(&mut log).edit_great_people(|people| {
+        people.past.push(c6_state::great_people::Past {
+            cost: 60,
+            person,
+            turn,
+            recipient: Some((seat(0), UnitId::new(1))),
+        });
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let request = |owner, turn, name| {
+        json!({
+            "kind":"action", "name":"recruit_person", "owner":owner, "turn":turn,
+            "key":format!("GREAT_PERSON_INDIVIDUAL_{name}")
+        })
+    };
+    assert!(game.step(&request(1, turn, "SIMON_PETER")).is_err());
+    assert!(game.step(&request(0, turn + 1, "SIMON_PETER")).is_err());
+    assert!(game.step(&request(0, turn, "CONFUCIUS")).is_err());
+    let correct = request(0, turn, "SIMON_PETER");
+    game.step(&correct).unwrap();
+    assert!(game.step(&correct).is_err());
+    assert_eq!(game.orders, 0);
 }

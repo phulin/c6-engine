@@ -397,6 +397,7 @@ def prepare(run, limit=None, deals_from=None):
             "civic": keys("Civics", "CivicType"),
             "slot_policy": keys("Policies", "PolicyType"),
             "found_pantheon": keys("Beliefs", "BeliefType"),
+            "recruit_person": keys("GreatPersonIndividuals", "GreatPersonIndividualType"),
         }
         limits = dict(
             zip(
