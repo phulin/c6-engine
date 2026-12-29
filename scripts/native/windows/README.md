@@ -174,7 +174,8 @@ agreement options before settlement. Settlement calls such as declaring war or
 moving units when peace takes effect stay attached to the deal. Indexing
 preserves these records and replay stops at unsupported effects.
 Rust issues a proposal and a reply through the simulator.
-A duration of zero denotes a single gold or strategic resource payment.
+A duration of zero denotes a single payment of gold, Diplomatic Favor
+or strategic resources.
 A 30-turn term covers luxury copies and recurring gold. A single offer can
 include both forms of gold. Open borders uses the treaty duration. Missing
 terms or other item types stop the replay when reached. For example,

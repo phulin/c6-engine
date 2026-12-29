@@ -62,6 +62,16 @@ impl Game {
                         Exchange::RequestResource
                     }
                 }
+                (Some("89431d84"), Some("00000000"))
+                    if item["duration"] == 0 && payment.favor == 0 =>
+                {
+                    payment.favor = amount(item)?;
+                    if give {
+                        Exchange::GiveFavor
+                    } else {
+                        Exchange::RequestFavor
+                    }
+                }
                 (Some("05eb0df7"), Some("00000000"))
                     if item["duration"] == 0 && payment.gold == 0 =>
                 {
@@ -132,6 +142,55 @@ mod tests {
         }
         assert!(state.diplomacy().deals().is_empty());
         assert!(game.deal(seller, &order).is_err());
+    }
+
+    #[test]
+    fn favor_uses_the_working_offer_amount_once_and_requires_a_valid_balance() {
+        let mut state = Simulator::new_stock(Default::default()).snapshot();
+        let mut log = c6_state::DeltaLog::new();
+        let mut world = state.world_mut(&mut log);
+        let (buyer, seller) = (seat(0), seat(1));
+        world.set_met(buyer, seller);
+        world.player_mut(buyer).unwrap().set_diplomatic_favor(0);
+        world.player_mut(seller).unwrap().set_diplomatic_favor(18);
+        world.player_mut(buyer).unwrap().set_gold(5000);
+        let mut game = Game::new(Simulator::from_snapshot(state));
+        let mut order = json!({"owner":0,"target":1,"items":[
+            {"type":"89431d84","subtype":"00000000","duration":0,"from":1,"to":0},
+            {"type":"05eb0df7","subtype":"00000000","duration":0,"from":0,"to":1,"amount":7}
+        ]});
+        assert!(game.deal_terms(&order).is_err());
+        order["items"][0]["amount"] = json!(18);
+        game.deal(buyer, &order).unwrap();
+        assert_eq!(
+            game.sim
+                .state()
+                .players()
+                .get(buyer)
+                .unwrap()
+                .diplomatic_favor,
+            18
+        );
+        assert_eq!(
+            game.sim
+                .state()
+                .players()
+                .get(seller)
+                .unwrap()
+                .diplomatic_favor,
+            0
+        );
+        assert!(game.deal(buyer, &order).is_err());
+        order["owner"] = json!(1);
+        order["target"] = json!(0);
+        let terms = game.deal_terms(&order).unwrap();
+        assert_eq!(terms.give.favor, 18);
+        assert_eq!(
+            terms.exchange_order,
+            [Exchange::GiveFavor, Exchange::RequestGold]
+        );
+        order["items"][0]["duration"] = json!(30);
+        assert!(game.deal_terms(&order).is_err());
     }
 
     #[test]
