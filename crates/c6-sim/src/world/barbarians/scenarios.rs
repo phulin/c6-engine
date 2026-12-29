@@ -381,15 +381,10 @@ fn reported_at_speed(difficulty: c6_rules::Difficulty, speed: c6_rules::GameSpee
 
 #[test]
 fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
-    use super::raids::{deficits, recruit};
+    use super::raids::{muster, recruit};
     let mut s = reported_at_speed(c6_rules::Difficulty::Prince, c6_rules::GameSpeed::Marathon);
-    let needed = deficits(stock_rules().0, &s, BARB, ID, &[]).unwrap();
-    recruit(
-        &mut s.world_mut(&mut DeltaLog::new()),
-        ID,
-        needed,
-        Vec::new(),
-    );
+    let (needed, members) = muster(stock_rules().0, &s, BARB, ID, &[]).unwrap();
+    recruit(&mut s.world_mut(&mut DeltaLog::new()), ID, needed, members);
     run(&mut s, 4);
     assert_eq!(s.tribes()[0].military_turns, 5);
     assert_eq!(s.units().len(), 2);
@@ -400,17 +395,17 @@ fn a_raid_replaces_the_spawn_interval_at_the_current_game_speed() {
 
 #[test]
 fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
-    use super::raids::{deficits, recruit};
+    use super::raids::{muster, recruit};
     use c6_rules::Difficulty::*;
     let (r, ids) = stock_rules();
     for (difficulty, required, interval) in [(Prince, [2, 1, 0, 0], 2), (Immortal, [3, 2, 0, 0], 1)]
     {
         let mut s = reported(difficulty);
         let mut log = DeltaLog::new();
-        let needed = deficits(r, &s, BARB, ID, &[]).unwrap();
+        let (needed, members) = muster(r, &s, BARB, ID, &[]).unwrap();
         assert_eq!(needed, required);
-        recruit(&mut s.world_mut(&mut log), ID, needed, Vec::new());
-        assert!(deficits(r, &s, BARB, ID, &[]).is_none());
+        recruit(&mut s.world_mut(&mut log), ID, needed, members);
+        assert!(muster(r, &s, BARB, ID, &[]).is_none());
         let mut recruits = Vec::new();
         for i in 0..required[0] + required[1] {
             run(&mut s, if i == 0 { 1 } else { interval });
@@ -438,12 +433,12 @@ fn raid_orders_keep_elapsed_ticks_and_leave_the_ordinary_unit_count_alone() {
         for &id in previous {
             w.edit_unit(id, |u| u.acted_this_turn = false);
         }
-        assert!(deficits(r, w.state(), BARB, ID, previous).is_some());
-        assert!(deficits(r, w.state(), BARB, ID, &recruits).is_none());
+        assert!(muster(r, w.state(), BARB, ID, previous).is_some());
+        assert!(muster(r, w.state(), BARB, ID, &recruits).is_none());
         w.edit_unit(last, |u| u.acted_this_turn = false);
-        let needed = deficits(r, &s, BARB, ID, &recruits).unwrap();
+        let (needed, members) = muster(r, &s, BARB, ID, &recruits).unwrap();
         assert_eq!(needed, [0; 4]);
-        recruit(&mut s.world_mut(&mut log), ID, needed, recruits);
+        recruit(&mut s.world_mut(&mut log), ID, needed, members);
         assert!(s.tribes()[0].muster.is_none());
     }
 }
@@ -782,9 +777,9 @@ fn activation_reserves_a_target_and_refreshes_difficulty_before_recruitment() {
         t.boldness = 0;
         t.raid_score += 5;
     });
-    let needed = super::raids::deficits(stock_rules().0, &s, BARB, ID, &[]).unwrap();
+    let (needed, members) = super::raids::muster(stock_rules().0, &s, BARB, ID, &[]).unwrap();
     assert_eq!(needed, [3, 2, 0, 0]);
-    super::raids::recruit(&mut s.world_mut(&mut log), ID, needed, vec![]);
+    super::raids::recruit(&mut s.world_mut(&mut log), ID, needed, members);
     let t = &s.tribes()[0];
     assert_eq!((t.expedition_sequence, t.raid_score), (slot, 5));
 }

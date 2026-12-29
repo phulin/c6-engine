@@ -163,13 +163,13 @@ pub(crate) fn deliver(w: &mut WorldMut<'_>, id: TribeId) {
     }
 }
 
-pub(crate) fn deficits(
+pub(crate) fn muster(
     r: &c6_rules::CompiledRules,
     s: &GameState,
     actor: PlayerId,
     id: TribeId,
     recruits: &[UnitId],
-) -> Option<[u8; 4]> {
+) -> Option<([u8; 4], Vec<UnitId>)> {
     let player = s.players().get(actor)?;
     if player.kind != PlayerKind::Barbarian {
         return None;
@@ -182,39 +182,68 @@ pub(crate) fn deficits(
             .kind
             .force(target.difficulty, !assault)
             .available(r, player.techs, player.civics);
-    let mut needed = force.slots.map(|(_, n)| n);
-    for (i, &uid) in recruits.iter().enumerate() {
+    let role = |uid| {
         let u = s.units().get(uid)?;
         if u.owner != actor
             || u.tribe != Some(id)
             || u.hp <= 0
             || u.acted_this_turn
-            || s.barbarian_captures()
-                .iter()
-                .any(|e| e.blocks_recruitment(uid, assault))
-            || recruits[..i].contains(&uid)
             || t.scout == uid && (t.report.is_some() || t.last_delivery == Some(s.turn()))
         {
             return None;
         }
-        let slot = force.slot(r.unit(u.kind).recruit_tags)?;
+        force.slot(r.unit(u.kind).recruit_tags)
+    };
+    let captures = s.barbarian_captures();
+    let mut needed = force.slots.map(|(_, n)| n);
+    for (i, &uid) in recruits.iter().enumerate() {
+        if recruits[..i].contains(&uid)
+            || captures.iter().any(|e| e.blocks_recruitment(uid, assault))
+        {
+            return None;
+        }
+        let slot = role(uid)?;
         needed[slot] = needed[slot].checked_sub(1)?;
     }
-    Some(needed)
+    // A normal raid cannot bid for another controller's guard. The
+    // outpost still counts guards against unfilled roles when ordering
+    // troops. Standard 43 turns 32–35: one horseman guards a builder,
+    // so a second horseman leaves only a horse archer outstanding.
+    let mut guards = Vec::new();
+    if !assault && needed != [0; 4] && !captures.is_empty() {
+        for uid in player.units_in_slot_order() {
+            if captures.iter().any(|e| e.captor == uid)
+                && let Some(slot) = role(uid)
+                && needed[slot] != 0
+            {
+                guards.push(uid);
+                needed[slot] -= 1;
+            }
+        }
+    }
+    // GetMyUnits enumerates the winning team in player slot order.
+    let members = if needed == [0; 4] {
+        player
+            .units_in_slot_order()
+            .filter(|id| recruits.contains(id) || guards.contains(id))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some((needed, members))
 }
 
 pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], members: Vec<UnitId>) {
     let turn = w.state().turn();
     let speed = w.state().game_speed();
     activate_queue(w, id);
-    // Standard turns 27–31. A partial assault counts the guard but
-    // leaves him escorting the worker. Transfer control only when the
-    // full force is assigned, so the guard never serves two teams.
-    if needed == [0; 4]
-        && w.state().tribes()[id.index()]
+    // A full team takes over the guard. A priority-four assault breaks
+    // formation immediately. A normal raid marches first, then the
+    // civilian exits formation (Standard 43, events 90723 and 91232).
+    if needed == [0; 4] {
+        let assault = w.state().tribes()[id.index()]
             .muster
-            .is_some_and(|m| m.assault)
-    {
+            .is_some_and(|m| m.assault);
         for &guard in &members {
             if let Some(pair) = w
                 .state()
@@ -223,10 +252,11 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
                 .find(|e| e.captor == guard)
                 .copied()
             {
-                if w.state()
-                    .escort_group(guard)
-                    .members()
-                    .any(|id| id == pair.civilian)
+                if assault
+                    && w.state()
+                        .escort_group(guard)
+                        .members()
+                        .any(|id| id == pair.civilian)
                 {
                     w.break_escort(pair.civilian);
                 }

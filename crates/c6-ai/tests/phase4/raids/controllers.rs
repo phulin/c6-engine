@@ -377,3 +377,61 @@ fn assault_counts_a_guard_but_transfers_control_only_with_a_full_force() {
         }
     }
 }
+
+// Standard 43, turns 32, 34 and 36. A wounded guard remains linked
+// through the march even after the completed raid takes control.
+#[test]
+fn raid_counts_an_escort_without_assigning_the_guard_twice() {
+    let (r, ids) = stock_rules();
+    let kind = |key: &str| r.units.iter().find(|u| u.key == key).unwrap().kind;
+    let horse = kind("barbarian_horseman");
+    let bow = kind("barbarian_horse_archer");
+    let (mut sim, (tribe, guard, civilian, horseman, archer)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 12, 13);
+        let guard = spawn(w, C, horse, 9);
+        let civilian = spawn(w, C, ids.builder, 9);
+        let horseman = spawn(w, C, horse, 10);
+        let archer = spawn(w, C, bow, 14);
+        for uid in [guard, horseman, archer] {
+            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+        }
+        w.edit_unit(guard, |u| u.hp = 22);
+        w.record_capture(civilian, A);
+        w.record_barbarian_capture(civilian, guard);
+        w.link_escort(guard, civilian);
+        w.edit_tribe(tribe, |t| {
+            t.name.kind = TribeKind::Cavalry;
+            t.delivered.push(target(city));
+            t.boldness = 40;
+        });
+        (tribe, guard, civilian, horseman, archer)
+    });
+    let order = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe, recruits });
+    assert!(sim.validate(C, &order(vec![guard])).is_err());
+    for (turn, recruits, needed) in [(2, vec![], [1, 1, 0, 0]), (3, vec![horseman], [0, 1, 0, 0])] {
+        sim.execute(C, order(recruits)).unwrap();
+        let s = sim.state();
+        let camp = &s.tribes()[tribe.index()];
+        assert_eq!(camp.needed, needed);
+        assert!(camp.expedition.is_none());
+        assert_eq!(s.barbarian_captures()[0].captor, guard);
+        let mut state = sim.snapshot();
+        state.world_mut(&mut DeltaLog::new()).set_turn(turn);
+        sim = resume(state);
+    }
+    sim.execute(C, order(vec![horseman, archer])).unwrap();
+    let s = sim.state();
+    let team = s.tribes()[tribe.index()].expedition.as_ref().unwrap();
+    assert_eq!(team.members, [guard, horseman, archer]);
+    assert!(s.barbarian_captures().is_empty());
+    assert!(s.escort_group(guard).members().any(|id| id == civilian));
+    sim.execute(
+        C,
+        Command::Movement(MovementOrder::BreakEscort { unit: civilian }),
+    )
+    .unwrap();
+    assert!(sim.state().units().get(guard).unwrap().escort.is_none());
+}

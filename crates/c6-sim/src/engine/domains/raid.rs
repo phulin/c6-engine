@@ -151,32 +151,14 @@ impl Simulator {
                     Err(CommandError::Rule("raid force has not returned".into()))
                 }
             }
-            RaidOrder::MusterRaid { tribe, recruits } => crate::world::barbarians::raids::deficits(
+            RaidOrder::MusterRaid { tribe, recruits } => crate::world::barbarians::raids::muster(
                 &self.rules,
                 &self.state,
                 actor,
                 *tribe,
                 recruits,
             )
-            .map(|needed| {
-                Plan::MusterRaid(
-                    *tribe,
-                    needed,
-                    if needed == [0; 4] {
-                        // BarbarianRecruiter chooses by role and damage. GetMyUnits
-                        // then enumerates the winners in the player's unit order.
-                        self.state
-                            .players()
-                            .get(actor)
-                            .unwrap()
-                            .units_in_slot_order()
-                            .filter(|id| recruits.contains(id))
-                            .collect()
-                    } else {
-                        Vec::new()
-                    },
-                )
-            })
+            .map(|(needed, members)| Plan::MusterRaid(*tribe, needed, members))
             .ok_or_else(|| CommandError::Rule("invalid raid recruitment".into())),
         }
     }
