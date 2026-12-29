@@ -403,13 +403,20 @@ fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
 // past obstructions but only an attack may target a visible opponent.
 #[test]
 fn projected_move_cannot_approach_a_visible_enemy_as_an_empty_tile() {
-    projected_enemy_goal(true);
+    projected_enemy_goal(true, true);
 }
 
 // Online 48363. The warrior has explored the tile but lost sight of it.
 #[test]
 fn tactical_move_rejects_a_hostile_builder_in_fog() {
-    projected_enemy_goal(false);
+    projected_enemy_goal(false, true);
+}
+
+// Standard 37069. A projected move can cross unexplored terrain, but
+// an enemy on a discovered destination in fog stops it before departure.
+#[test]
+fn projected_move_rejects_a_hostile_warrior_in_fog() {
+    projected_enemy_goal(false, false);
 }
 
 fn tactical_board() -> GameState {
@@ -525,7 +532,7 @@ fn exploration_can_plan_through_a_city_out_of_sight() {
     assert!(q.ordered_route(scout, city).is_none());
 }
 
-fn projected_enemy_goal(visible: bool) {
+fn projected_enemy_goal(visible: bool, known_only: bool) {
     let (r, ids) = stock_rules();
     let mut state = tactical_board();
     let mut log = DeltaLog::new();
@@ -551,7 +558,11 @@ fn projected_enemy_goal(visible: bool) {
     if visible {
         spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(54), None);
     }
-    let kind = if visible { ids.warrior } else { ids.builder };
+    let kind = if visible || !known_only {
+        ids.warrior
+    } else {
+        ids.builder
+    };
     spawn_unit(r, &mut w, PlayerId::new(1), kind, destination, None);
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w, &mut rt);
@@ -573,7 +584,7 @@ fn projected_enemy_goal(visible: bool) {
         Command::Movement(MovementOrder::ProjectedMove {
             unit,
             destination,
-            known_only: true,
+            known_only,
             avoid_land_danger: false,
         }),
     )

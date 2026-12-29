@@ -155,9 +155,14 @@ impl Simulator {
         let projection =
             projection.or_else(|| u.avoid_capture.then_some(RouteOrder::KnownProjected(true)));
         let order = if let Some(projection) = projection {
+            let player = self.state.players().get(actor).unwrap();
+            let in_fog = player.discovered.contains(destination.index())
+                && !player.visible.contains(destination.index());
             // TestMoveTo checks the destination before generating a path.
             // A tactical order with 0x9001 also fails when a hostile
             // builder occupies a known tile in fog (Online 48363).
+            // Standard 37069 rejects a scout returning to its occupied
+            // camp in fog, even without the known-terrain requirement.
             // 0x1000 relaxes future *intermediate* steps, but does not
             // authorize attacking an occupied destination (0x10).
             if matches!(
@@ -173,10 +178,11 @@ impl Simulator {
                             && (self.state.is_at_war(actor, v.owner)
                                 || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
                             && (matches!(projection, RouteOrder::KnownProjected(_))
+                                || in_fog
                                 || crate::visibility::sees_unit(
                                     &self.rules,
                                     &self.state,
-                                    self.state.players().get(actor).unwrap(),
+                                    player,
                                     v,
                                 ))
                     })
