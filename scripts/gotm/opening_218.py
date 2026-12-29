@@ -193,6 +193,49 @@ def construction_tables(save, core, pair):
     pair["construction_q8"] = groups
 
 
+def trade_states(save, core, modifiers):
+    check = save.require
+    # DiplomaticRelations v16 stores symmetric pairs in reverse triangular
+    # order. Contact uses a byte and turn, war uses two integers.
+    start = core.index(struct.pack("<III", 16, 64, 2016))
+    check(struct.unpack_from("<i", core, start + 56476) == (2016,), "war table")
+    for seat, name, city, uid, plot, influence, met, peace, tokens in [
+            (10, "SAMARKAND", 13659207, 65536, 765, 13779844, 78, -1, 5),
+            (11, "ZANZIBAR", 14175249, 131072, 1978, 14256223, 71, 111, 4)]:
+        check(save.Reader(core, city).read("5i") == (51, uid, plot % 84, plot // 84, seat)
+              and save.Reader(core, city + 1123).string() == "LOC_CITY_NAME_" + name,
+              "Trade city")
+        index = 2016 - seat * (seat + 1) // 2
+        check(struct.unpack_from("<Bi", core, start + 12 + 5*index) == (1, met)
+              and struct.unpack_from("<ii", core, start + 56480 + 8*index) == (-1, peace),
+              "Trade state contact and last war change")
+        check(save.Reader(core, influence - 588).read("ii") == (64, tokens)
+              and save.Reader(core, influence - 328).read("ii") == (64, 0)
+              and save.Reader(core, influence + 52).read("i4xi") == (0, 0),
+              "Indonesia's real and virtual envoys, patron and disable count")
+    # Trade state 10 grants Indonesia the first two tiers at submission.
+    # Attachment to all cities does not mean each has the building.
+    for seat in (0, 3, 5, 7, 10, 11):
+        check(save.Reader(core, 18716235 + seat * 38).read("iBB16xii") ==
+              (334 + seat, 1, 1, 2, seat), "Trade player reference")
+    for seat, first, small, medium in [(10, 815, (334, 339, 341), (334, 341)),
+                                       (11, 832, (337,), ())]:
+        for step, key, recipients in [(0, "MEDIUM_INFLUENCE_SHIPYARD", medium),
+                                      (2, "SMALL_INFLUENCE_CAPITAL", small),
+                                      (4, "SMALL_INFLUENCE_LIGHTHOUSE", small)]:
+            check(modifiers[first + step] == (334 + seat, "MINOR_CIV_TRADE_" + key, recipients),
+                  "Trade recipients")
+    for serial, luxury in [(837, "CINNAMON"), (838, "CLOVES")]:
+        check(modifiers[serial] ==
+              (345, "MINOR_CIV_ZANZIBAR_UNIQUE_INFLUENCE_" + luxury + "_RESOURCE_BONUS", ()),
+              "Zanzibar grants")
+    for serial, target in [(4735, "CAPITAL"), (4737, "LIGHTHOUSE"), (5023, "SHIPYARD")]:
+        owner, key, cities = modifiers[serial]
+        check(owner == 334 and key == "MINOR_CIV_TRADE_YIELD_FOR_" + target + "_ETHIOPIA"
+              and (cities == (611,) if serial == 4735 else cities == modifiers[1252][2]),
+              "Trade city coverage")
+
+
 def harbors(save, core, pair, research, ledger, modifiers, actions):
     check = save.require
     check([e["turn"] for e in ledger if e["seat"] == 0 and
@@ -259,6 +302,7 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
           [(26, 14), (40, 14), (62, 12), (66, 14)], "influence reports")
     check(774 in modifiers[1049][2] and modifiers[1049][1] == "GIANTS_CAUSEWAY_GRANT_UNIT_ABILITY",
           "Causeway grant for first Scout")
+    trade_states(save, core, modifiers)
     sites = {c["id"]: d["plot"] for c in pair["cities"][:4] for d in c["districts"]
              if d["type"] == "DISTRICT_HARBOR" and d["complete"]}
     events = []
@@ -362,6 +406,22 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check(claims[0] == (78, 0, "gaius_duilius", 60) and
           (140, 0, "james_young", 545) in claims and (143, 0, "ching_shih", 545) in claims,
           "recruitments")
+    check((121, 0, "ferdinand_magellan", 310) in claims and (125, 0, "yi_sun_sin", 310) in claims,
+          "Renaissance Admirals")
+
+    # Unit v28. The formation is relative to the packed ID, and the
+    # Admiral's GreatPerson v1 component identifies the individual.
+    stack = []
+    for start, slot, kind in [(3226088, 10, "GREAT_ADMIRAL"), (3412350, 43, "INDONESIAN_JONG"),
+                              (3353848, 33, "ARCHER"), (3418155, 44, "INDONESIAN_JONG"),
+                              (3563570, 69, "GREAT_ADMIRAL")]:
+        index, v, uid, key, x, y, rank = struct.unpack_from("<iiII16xii17xi", core, start)
+        check(index == slot == uid & 65535 and v == 28 and key == save.type_id("UNIT_" + kind),
+              "Admiral and military units")
+        stack.append([slot, x + 84*y, rank])
+    check(struct.unpack_from("<I", core, 3226088 + 12 + 3530)[0] ==
+          save.type_id("GREAT_PERSON_INDIVIDUAL_GAIUS_DUILIUS"), "surviving Admiral")
+    pair["admiral_stacks"] = stack
 
     # The district reference joins the two scientists' actions to the capital Campus.
     check(save.Reader(core, 18730999).read("iBB16x4i") == (2286, 1, 1, 2, 0, 720906, 0)
@@ -432,6 +492,9 @@ def diplomacy(save, core, pair):
             check(version == 6, "gossip version")
             rows.append((hit.start(), (turn, name, seat, value)))
     ordered = [item for _, item in sorted(rows)]
+    check([(t, minor) for t, kind, seat, minor in ordered
+           if not seat and kind == "CITY_STATE_INFLUENCE" and minor in (10, 11)] ==
+          [(114, 11), (129, 10), (129, 10), (136, 10), (136, 11)], "Trade influence leads")
     wars = [row for row in ordered if row[1].endswith("_DOW")]
     check(len(wars) == 382 and all(
         first == (t, "RECEIVE_DOW", target, actor) and name == "MAKE_DOW"

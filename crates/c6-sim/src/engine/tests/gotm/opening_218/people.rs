@@ -133,3 +133,90 @@ fn gotm_218_opening_person_actions() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires the unit records in C6_GOTM_218_OPENING"]
+fn gotm_218_opening_admiral_retirements() {
+    use c6_rules::MilitaryFormation::{Corps, Single};
+    use c6_rules::great_people::{
+        actions::{Effect::*, Legacy::IroncladCoal, Reinforcement::Ironclad},
+        individuals,
+    };
+    use c6_state::great_people::Past;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        pair["admiral_stacks"],
+        serde_json::json!([
+            [10, 2045, -1],
+            [43, 2045, 1],
+            [33, 2629, 0],
+            [44, 2629, 1],
+            [69, 2629, -1]
+        ])
+    );
+    let admiral = |key: &str| individuals().find(|(_, d)| d.key == key).unwrap();
+    // Both modifiers attach to the retiring unit, in ModifierId order.
+    assert_eq!(
+        admiral("ferdinand_magellan").1.action().unwrap().effects,
+        &[Gold(300), CopyResource]
+    );
+    assert_eq!(
+        admiral("yi_sun_sin").1.action().unwrap().effects,
+        &[Retire(IroncladCoal), Spawn(Ironclad, true)]
+    );
+
+    let (r, i) = stock_rules();
+    let mut state = load_map(&pair, "end", Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let p = PlotId::new;
+    w.set_turn(147);
+    w.set_active_player(a);
+    let (person, d) = admiral("gaius_duilius");
+    let unit = world::spawn_unit(r, &mut w, a, i.great_admiral, p(2045), None);
+    w.edit_unit(unit, |u| u.charges = d.action_charges);
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            person,
+            turn: 78,
+            cost: 60,
+            recipient: Some((a, unit)),
+        })
+    });
+    let jong = r
+        .units
+        .iter()
+        .find(|d| d.key == "indonesian_jong")
+        .unwrap()
+        .kind;
+    let fleet = world::spawn_unit(r, &mut w, a, jong, p(2045), None);
+    w.edit_unit(fleet, |u| u.formation = Corps);
+    let archer = world::spawn_unit(r, &mut w, a, i.archer, p(2629), None);
+    w.edit_unit(archer, |u| u.embarked = true);
+    let other = world::spawn_unit(r, &mut w, a, jong, p(2629), None);
+    w.edit_unit(other, |u| u.formation = Corps);
+    let plan = |s: &GameState| {
+        progression::great_people::actions::prepare(i, r, s, &SimRuntime::rebuild(s), a, unit)
+    };
+    assert!(plan(w.state()).is_none());
+
+    // Replace Nelson with Gaius on the other fleet. Neither this swap
+    // nor a retirement is recorded. The Archer alone lacks the domain.
+    w.move_unit(unit, p(2629));
+    w.move_unit(other, p(2628));
+    assert!(plan(w.state()).is_none());
+    w.move_unit(other, p(2629));
+    let before = w.state().players().get(a).unwrap().ages.era_score;
+    let rt = SimRuntime::rebuild(w.state());
+    plan(w.state())
+        .unwrap()
+        .apply(r, i, &mut w, &rt, a, &mut Vec::new());
+    assert!(w.state().units().get(unit).is_none());
+    assert_eq!(w.state().units().get(other).unwrap().formation, Corps);
+    assert_eq!(w.state().units().get(archer).unwrap().formation, Single);
+    assert_eq!(w.state().players().get(a).unwrap().ages.era_score, before);
+}

@@ -60,14 +60,15 @@ pub fn prepare(
     let mut host = None;
     let mut count = 0;
     let mut target = None;
-    let military = || {
+    let combat = || {
         rt.units_at(plot)
             .filter_map(|id| s.units().get(id))
             .filter(|u| {
                 let d = r.unit(u.kind);
-                d.on_primary_layer() && d.domain == def.domain && d.is_combat()
+                d.on_primary_layer() && d.is_combat()
             })
     };
+    let military = || combat().filter(|u| r.unit(u.kind).domain == def.domain);
     match action.site {
         Site::Any => (),
         Site::Owned | Site::Minor | Site::PeacefulMinor | Site::Suzerainty | Site::Enemy => {
@@ -93,20 +94,27 @@ pub fn prepare(
             }
         }
         Site::Single | Site::Experience => {
-            target = Some(
-                military()
-                    .find(|u| {
-                        let d = r.unit(u.kind);
-                        u.owner == actor
-                            && if action.site == Site::Single {
-                                u.formation == c6_rules::MilitaryFormation::Single
-                                    && d.can_form_military_formation()
-                            } else {
-                                progression::experience::eligible(r, u)
-                            }
-                    })?
-                    .id,
-            );
+            // CanActivate checks the required domain (including experience)
+            // separately from the standard formation. An embarked land unit
+            // can satisfy the latter alongside an existing fleet.
+            if !military().any(|u| {
+                u.owner == actor
+                    && (action.site != Site::Experience || progression::experience::eligible(r, u))
+            }) {
+                return None;
+            }
+            if action.site == Site::Single
+                && !combat().any(|u| {
+                    u.owner == actor
+                        && u.formation == c6_rules::MilitaryFormation::Single
+                        && r.unit(u.kind).can_form_military_formation()
+                })
+            {
+                return None;
+            }
+            // GameEventHandler attaches to the first combat unit in the
+            // domain, without repeating the activation requirements.
+            target = Some(military().next()?.id);
         }
         Site::Barbarians => {
             if !super::military::barbarians(r, s, rt, plot).any(|u| u.plot != plot) {

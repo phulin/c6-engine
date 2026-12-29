@@ -312,7 +312,7 @@ impl super::Individual {
             // Trader. Both GOLD modifiers follow the unit grant.
             "zheng_he" => (harbor, &[TradeCapacity, Trader, IncomingGold]),
             "francis_drake" => (Vacant, &[Retire(DrakePlunder), Spawn(Privateer, true)]),
-            "yi_sun_sin" => (Vacant, &[Spawn(Ironclad, true), Retire(IroncladCoal)]),
+            "yi_sun_sin" => (Vacant, &[Retire(IroncladCoal), Spawn(Ironclad, true)]),
             "ching_shih" => (Any, &[Gold(500), Retire(ChingPlunder)]),
             "horatio_nelson" => (
                 harbor,
@@ -347,7 +347,7 @@ impl super::Individual {
                     TrainingAbility(crate::training::Training::ClancyFernando),
                 ],
             ),
-            "ferdinand_magellan" => (VisibleLuxury, &[CopyResource, Gold(300)]),
+            "ferdinand_magellan" => (VisibleLuxury, &[Gold(300), CopyResource]),
             "togo_heihachiro" => (harbor, &[Loyalty(6)]),
             "bi_sheng" => (center, &[ExtraDistrict, Eureka(Technology::Printing)]),
             "isidore_of_miletus" => (Wonder, &[Production(215)]),
