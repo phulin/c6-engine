@@ -89,13 +89,9 @@ impl Simulator {
             }
             _ => false,
         };
-        // Barbarian orders issued with no moves stay on hold until their
-        // controller replaces or continues them (Windows Standard 19815).
-        let held_by_controller = self
-            .state
-            .players()
-            .get(u.owner)
-            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian);
+        // Held moves wait for the controller to replace or continue them,
+        // including barbarian orders (Standard 19815) and moves held on a
+        // fortification (Standard 44, 230748).
         let defer_start = self.automation_after_orders(u.owner);
         let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
         let mut world = self.state.world_mut(&mut self.deltas);
@@ -120,16 +116,11 @@ impl Simulator {
                     StandingOrder::QueuedMoveTo {
                         destination,
                         allow_attack,
-                    } if !defer_start => {
-                        u.standing_order = StandingOrder::MoveTo {
-                            destination,
-                            allow_attack,
-                        };
                     }
-                    StandingOrder::HeldMoveTo {
+                    | StandingOrder::HeldMoveTo {
                         destination,
                         allow_attack,
-                    } if !held_by_controller => {
+                    } if !defer_start => {
                         u.standing_order = StandingOrder::MoveTo {
                             destination,
                             allow_attack,
@@ -787,6 +778,59 @@ fn a_move_issued_without_movement_survives_the_end_of_the_round() {
             allow_attack: false
         }
     );
+}
+
+#[test]
+fn fortified_builder_holds_its_move_until_the_controller_replaces_it() {
+    use crate::{Command, MovementOrder};
+
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let actor = sim.state.active_player();
+    let [origin, destination] = [0, 1].map(c6_core::PlotId::new);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    for plot in [origin, destination] {
+        w.set_terrain(plot, c6_rules::Terrain::Grassland, false);
+        w.set_feature(plot, c6_rules::Feature::None);
+    }
+    let unit = crate::world::spawn_unit(
+        &sim.rules,
+        &mut w,
+        actor,
+        sim.stock_ids.builder,
+        origin,
+        None,
+    );
+    w.edit_unit(unit, |u| {
+        u.fortified_turns = 2;
+        u.movement = c6_core::MovementPoints::ZERO;
+    });
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveTo { unit, destination }),
+    )
+    .unwrap();
+    sim.finish_unit_turn(actor);
+    let held = StandingOrder::HeldMoveTo {
+        destination,
+        allow_attack: false,
+    };
+    assert_eq!(sim.state.units().get(unit).unwrap().standing_order, held);
+    #[cfg(feature = "native-replay")]
+    {
+        sim.external_ai = true;
+        sim.activate_units(actor, &mut vec![]);
+        sim.resume_orders(actor, &mut vec![]);
+        let u = sim.state.units().get(unit).unwrap();
+        assert_eq!(u.standing_order, held);
+        assert!(!u.movement.is_zero());
+        sim.execute(actor, Command::Movement(MovementOrder::Cancel { unit }))
+            .unwrap();
+        assert_eq!(
+            sim.state.units().get(unit).unwrap().standing_order,
+            StandingOrder::Skip
+        );
+    }
 }
 
 #[test]

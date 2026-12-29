@@ -587,10 +587,12 @@ impl Simulator {
                 StandingOrder::HeldFortify if human || u.fortified_turns == 0 => {
                     Some(StandingOrder::QueuedFortify)
                 }
+                // A builder completing the Great Wall also receives
+                // fortification before its move is held (Standard 44, 226549).
                 StandingOrder::HeldMoveTo {
                     destination,
                     allow_attack,
-                } => Some(StandingOrder::QueuedMoveTo {
+                } if human || u.fortified_turns == 0 => Some(StandingOrder::QueuedMoveTo {
                     destination,
                     allow_attack,
                 }),
