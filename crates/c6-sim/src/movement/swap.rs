@@ -1,6 +1,6 @@
 use super::*;
 
-/// Both halves must be legal before the first unit moves.
+/// A tactical preview requires a complete exchange.
 pub fn prepare_swap(
     rules: &CompiledRules,
     state: &GameState,
@@ -9,6 +9,26 @@ pub fn prepare_swap(
     first: UnitId,
     second: UnitId,
 ) -> Result<[StepPlan; 2], MoveError> {
+    let plan = prepare_swap_order(rules, state, runtime, actor, first, second)?;
+    if plan.blocked_return {
+        return Err(MoveError::BlockedByFriendlyStack);
+    }
+    Ok(plan.steps)
+}
+
+pub(crate) struct SwapPlan {
+    pub steps: [StepPlan; 2],
+    pub blocked_return: bool,
+}
+
+pub(crate) fn prepare_swap_order(
+    rules: &CompiledRules,
+    state: &GameState,
+    runtime: &SimRuntime,
+    actor: PlayerId,
+    first: UnitId,
+    second: UnitId,
+) -> Result<SwapPlan, MoveError> {
     let a = state.units().get(first).ok_or(MoveError::UnknownUnit)?;
     let b = state.units().get(second).ok_or(MoveError::UnknownUnit)?;
     if a.owner != actor || b.owner != actor {
@@ -43,6 +63,7 @@ pub fn prepare_swap(
             return Err(MoveError::InsufficientMovement);
         }
     }
+    let mut blocked_return = false;
     for (id, other, to) in [(first, second, b.plot), (second, first, a.plot)] {
         let incoming = state.escort_group(id);
         let leaving = state.escort_group(other);
@@ -61,12 +82,24 @@ pub fn prepare_swap(
                         == rules.unit(occupant.kind).stack_bit()
                 })
             {
-                return Err(MoveError::BlockedByFriendlyStack);
+                // SwapUnits::Start allows stacking on the outward move.
+                // If the issuer shared its slot already, the partner's
+                // ordinary return move cannot stop there (Standard 46133).
+                if id == second
+                    && rules.unit(occupant.kind).stack_bit() == rules.unit(a.kind).stack_bit()
+                {
+                    blocked_return = true;
+                } else {
+                    return Err(MoveError::BlockedByFriendlyStack);
+                }
             }
         }
     }
-    Ok([
-        prepare_directed_step(rules, state, runtime, actor, first, b.plot, true)?,
-        prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?,
-    ])
+    Ok(SwapPlan {
+        steps: [
+            prepare_directed_step(rules, state, runtime, actor, first, b.plot, true)?,
+            prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?,
+        ],
+        blocked_return,
+    })
 }

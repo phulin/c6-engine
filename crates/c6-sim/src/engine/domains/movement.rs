@@ -126,7 +126,7 @@ pub(in crate::engine) enum Plan {
     Jump(crate::movement::StepPlan),
     Flight(movement::StepPlan, movement::airlift::Flight),
     Escort(UnitId, Option<UnitId>),
-    Swap([movement::StepPlan; 2]),
+    Swap(movement::SwapPlan),
     Move(movement::StepPlan),
     UnitTarget(UnitId, StandingOrder),
     Transfer(movement::transfer::Transfer),
@@ -221,14 +221,16 @@ impl Simulator {
                 }
                 Ok(Plan::Escort(*unit, None))
             }
-            MovementOrder::SwapUnits { first, second } => Ok(Plan::Swap(movement::prepare_swap(
-                &self.rules,
-                &self.state,
-                &self.runtime,
-                actor,
-                *first,
-                *second,
-            )?)),
+            MovementOrder::SwapUnits { first, second } => {
+                Ok(Plan::Swap(movement::prepare_swap_order(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                    *first,
+                    *second,
+                )?))
+            }
             MovementOrder::CrossTunnel { unit, to } => {
                 Ok(Plan::Move(movement::infrastructure::crossing(
                     &self.rules,
@@ -450,13 +452,19 @@ impl Simulator {
                     movement::placement::finish_placement(&self.rules, &mut world, id);
                 }
             }
-            Plan::Swap(steps) => {
+            Plan::Swap(movement::SwapPlan {
+                steps,
+                blocked_return,
+            }) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for step in steps {
                     // SwapUnits::Start wakes and clears both formations,
                     // including ships that detach during the exchange.
                     for member in world.state().escort_group(step.unit).members() {
                         movement::orders::clear(&mut world, member, true);
+                    }
+                    if blocked_return && step.unit == steps[1].unit {
+                        continue;
                     }
                     let result = movement::apply_step(&self.rules, &mut world, &self.runtime, step);
                     events.push(GameEvent::UnitMoved {

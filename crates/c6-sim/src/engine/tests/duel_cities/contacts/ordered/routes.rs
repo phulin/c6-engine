@@ -451,3 +451,52 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
         }
     }
 }
+
+// Windows Standard seed 46, events 46133–46156. A newly trained warrior
+// still occupies the slinger's starting plot. The wounded partner stays
+// on the jungle with its full movement and can retreat immediately.
+#[test]
+fn swap_from_a_crowded_plot_moves_only_the_issuer() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let jungle = shift(start, 1);
+    let retreat = shift(start, 2);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_terrain(jungle, Terrain::Plains, false);
+    w.set_feature(jungle, Feature::Rainforest);
+    let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
+    let guard = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
+    let second = spawn_unit(r, &mut w, ROME, ids.warrior, jungle, None);
+    w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
+    publish(&mut sim);
+    let balance = sim.state.units().get(second).unwrap().movement;
+    assert_eq!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::SwapUnits { first, second })
+        ),
+        [jungle]
+    );
+    let units = sim.state.units();
+    assert_eq!(units.get(guard).unwrap().plot, start);
+    let slinger = units.get(first).unwrap();
+    assert_eq!(
+        (slinger.plot, slinger.movement),
+        (jungle, MovementPoints::ZERO)
+    );
+    let partner = units.get(second).unwrap();
+    assert_eq!(
+        (partner.plot, partner.movement, partner.standing_order),
+        (jungle, balance, StandingOrder::None)
+    );
+    assert_eq!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: second,
+                to: retreat
+            })
+        ),
+        [retreat]
+    );
+}
