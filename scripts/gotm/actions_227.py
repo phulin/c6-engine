@@ -95,6 +95,7 @@ def surveyed_resources(core, save, pair, moments):
     # Visibility v6 serializes explicit counts and outgoing links. Combined
     # sight can be reconstructed from each unblocked direct donor.
     shared = pair["survey_shared"] = []
+    missing = pair["donor_missing"] = []
     offsets = [m.start() for m in re.finditer(
         re.escape(struct.pack("<5I", 0x11351026, 0, n, 84, n)), core[:1004298])]
     save.require(len(offsets) == 20 and offsets[0] == 7363, "visibility seats")
@@ -127,6 +128,9 @@ def surveyed_resources(core, save, pair, moments):
         if seat and 0 in outgoing - blockers:
             save.require(8 <= seat < 20 and pair["minor_imports"][seat-8]["patron"] == 0,
                          "Gaul patronage")
+            for i, value in enumerate(resources):
+                if value == -1 and counts[i] and layer[i] >= 0:
+                    missing.append([seat, i, counts[i], names[layer[i]]])
             for i in hidden:
                 if counts[i] > 0:
                     save.require(not sight[i] and resources[i] >= 0 and
@@ -134,6 +138,9 @@ def surveyed_resources(core, save, pair, moments):
                                  "donor resource")
                     shared.append([seat, i, counts[i]])
     save.require(len(shared) == 7, "visible without Gaul resource reports")
+    save.require(missing == [[11, 2713, 2, "RESOURCE_URANIUM"],
+                             [12, 1758, 7, "RESOURCE_ALUMINUM"],
+                             [14, 2789, 1, "RESOURCE_SHIPWRECK"]], "missing donor reports")
     stationary_sight(core, save, pair, offsets)
     improvements = explicit(16455, 1, 0xf7a356cf)
     routes = explicit(34639, 3, 0xa8a6f95c)

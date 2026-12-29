@@ -16,6 +16,10 @@ pub struct ResourceVisibility {
 }
 
 impl ResourceVisibility {
+    pub fn sees_without_patron(&self, res: &c6_rules::ResourceDef) -> bool {
+        self.own.sees_resource(res)
+    }
+
     pub fn sees_resource(&self, res: &c6_rules::ResourceDef) -> bool {
         self.own.sees_resource(res) || self.patron.is_some_and(|p| p.sees_resource(res))
     }

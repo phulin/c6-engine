@@ -44,6 +44,7 @@ pub use war::TeamSetupError;
 
 /// The sight publisher can change fog and memory only.
 pub struct SightEdit<'a> {
+    pub kind: crate::PlayerKind,
     pub id: PlayerId,
     pub resources: crate::entities::ResourceVisibility,
     pub visible: &'a mut c6_core::BitSet,
@@ -246,6 +247,7 @@ impl<'a> WorldMut<'a> {
         };
         if let Some(p) = self.state.players.get_mut(player) {
             let sight = SightEdit {
+                kind: p.kind,
                 id: p.id,
                 resources,
                 visible: &mut p.visible,

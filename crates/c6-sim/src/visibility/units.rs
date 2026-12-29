@@ -799,7 +799,6 @@ pub(crate) fn publish(
                                 order[src.owner.index()],
                                 discovery,
                             );
-                            p.visible.insert(i);
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
                             // A link copies the donor's current counts but only
@@ -809,6 +808,7 @@ pub(crate) fn publish(
                                 p.surveyed_without_resources.remove(i);
                             }
                             let mut memory = report(rules, b, districts, &p, plot);
+                            p.visible.insert(i);
                             // The observer can depart before a later claim.
                             // Persist only the territory seen at this step.
                             memory.owner_slot = territory(b, plot, &changes[index + 1..])

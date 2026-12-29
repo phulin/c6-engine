@@ -174,10 +174,25 @@ pub(crate) fn live_resource_report(
     plot: PlotId,
 ) -> Option<c6_core::ResourceKind> {
     let resource = state.board().resource(plot)?;
-    (!player.surveyed_without_resources.contains(plot.index())
-        && (state.board().owner(plot) == Some(player.id) || player.visible.contains(plot.index()))
-        && state.sees_resource(player, rules.resource(resource)))
+    ((state.board().owner(plot) == Some(player.id) || player.visible.contains(plot.index()))
+        && resource_reported(state, player, plot, rules.resource(resource)))
     .then_some(resource)
+}
+
+/// A patron can make a resource extractable before the city-state has
+/// received a plot report. Its last report can also outlive the patron.
+#[inline]
+pub(crate) fn resource_reported(
+    state: &GameState,
+    player: &Player,
+    plot: PlotId,
+    resource: &c6_rules::ResourceDef,
+) -> bool {
+    if player.kind == c6_state::PlayerKind::CityState && player.discovered.contains(plot.index()) {
+        return player.remembered[plot.index()].resource == resource.kind;
+    }
+    !player.surveyed_without_resources.contains(plot.index())
+        && state.sees_resource(player, resource)
 }
 
 /// Visual refreshes can change terrain while the resource layer is
@@ -191,7 +206,16 @@ fn report(
     plot: PlotId,
 ) -> RememberedPlot {
     let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
-    if p.surveyed_without_resources.contains(plot.index()) {
+    if p.kind == c6_state::PlayerKind::CityState
+        && p.visible.contains(plot.index())
+        && let Some(kind) = b.resource(plot)
+        && !p.resources.sees_without_patron(rules.resource(kind))
+    {
+        // UpdateSuzerain and the patron's research do not dispatch
+        // UpdateRevealedAt for the donor. Keep its explicit layer until
+        // a new sight transition, deposit change or its own research.
+        memory.resource = p.remembered[plot.index()].resource;
+    } else if p.surveyed_without_resources.contains(plot.index()) {
         memory.resource = c6_core::ResourceKind::NONE;
     }
     memory
@@ -721,10 +745,11 @@ pub(crate) fn refresh_changed(
             for i in visible.difference(p.visible) {
                 p.surveyed_without_resources.remove(i);
             }
-            if all {
-                p.visible.clear();
-            }
-            for i in visible.difference(p.visible) {
+            for i in visible.difference(p.visible).chain(
+                all.then(|| visible.intersection(p.visible))
+                    .into_iter()
+                    .flatten(),
+            ) {
                 let plot = PlotId::from_index(i);
                 let memory = report(rules, b, districts, &p, plot);
                 if p.remembered[i] != memory {
@@ -847,6 +872,12 @@ pub(crate) fn verify_sight(
             let mut report = snapshot_plot_for_player(rules, state, pid, plot);
             if player.surveyed_without_resources.contains(j) {
                 report.resource = c6_core::ResourceKind::NONE;
+            } else if player.kind == c6_state::PlayerKind::CityState
+                && let Some(k) = state.board().resource(plot)
+                && !player.sees_resource(rules.resource(k))
+                && (player.remembered[j].resource == k || player.remembered[j].resource.is_none())
+            {
+                report.resource = player.remembered[j].resource;
             }
             assert_eq!(
                 player.remembered[j], report,

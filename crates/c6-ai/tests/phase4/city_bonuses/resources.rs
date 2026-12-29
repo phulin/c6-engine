@@ -202,7 +202,9 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
     assert_eq!(remembered(sim.state()), ResourceKind::NONE);
     let order = Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: C });
     sim.execute(A, order.clone()).unwrap();
-    assert_eq!(remembered(sim.state()), i.iron);
+    // The patron supplies extraction eligibility, but joining its
+    // visibility list does not refresh the donor's existing reports.
+    assert_eq!(remembered(sim.state()), ResourceKind::NONE);
     let mut state = sim.snapshot();
     economy::collect_strategic_resources(r, &mut state.world_mut(&mut DeltaLog::new()), C);
     assert_eq!(stock(&state, C, i.iron), 7);
@@ -214,7 +216,7 @@ fn minor_borrows_only_current_patrons_reveals_and_forwards_only_new_strategics()
 }
 
 #[test]
-fn patron_research_and_elimination_invalidate_minor_memory() {
+fn patron_research_and_elimination_change_fresh_minor_snapshots() {
     let i = stock_rules().1;
     let (sim, ()) = scenario(&[Major, Major, Minor], |w| {
         found(w, A, 2);
@@ -253,4 +255,35 @@ fn patron_research_and_elimination_invalidate_minor_memory() {
         c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, &s, C, plot(12)).resource,
         ResourceKind::NONE
     );
+}
+
+#[test]
+fn tied_envoys_end_borrowed_extraction_but_keep_an_existing_minor_report() {
+    let (r, i) = stock_rules();
+    let (mut sim, ()) = scenario(&[Major, Major, Minor], |w| {
+        found(w, A, 2);
+        found(w, B, 20);
+        found(w, C, 12);
+        for p in [A, B] {
+            w.set_met(p, C);
+        }
+        w.add_envoys(A, C, 2);
+        w.player_mut(A).unwrap().set_envoys_available(1);
+        w.add_envoys(B, C, 3);
+        w.player_mut(B).unwrap().insert_revealed_resource(i.iron);
+        w.set_resource(plot(12), i.iron);
+    });
+    let remembered =
+        |s: &GameState| s.players().get(C).unwrap().remembered[plot(12).index()].resource;
+    assert_eq!(remembered(sim.state()), i.iron);
+    sim.execute(
+        A,
+        Command::Diplomacy(DiplomacyOrder::SendEnvoy { city_state: C }),
+    )
+    .unwrap();
+    let s = sim.state();
+    assert_eq!(s.suzerain(C), None);
+    assert!(!s.sees_resource(s.players().get(C).unwrap(), r.resource(i.iron)));
+    assert_eq!(remembered(s), i.iron);
+    assert_eq!(remembered(pacts::reload(&sim, B, 2).state()), i.iron);
 }

@@ -809,3 +809,96 @@ fn gotm_227_detection_after_the_last_placement() {
     }
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
 }
+
+#[test]
+#[ignore = "requires volcanoes_227.py with closing donor reports"]
+fn gotm_227_donor_reports_after_patron_research() {
+    let data = pair();
+    let (r, ids) = stock_rules();
+    let mut state = donor_map(&data);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut sites = Vec::new();
+    let aluminum = PlotId::new(1758);
+    let district = PlotId::new(1674);
+    let radio = r.resource(ids.aluminum).reveal_tech.unwrap();
+    for row in data["donor_missing"].as_array().unwrap() {
+        let donor = PlayerId::new(num(&row[0]));
+        let n = num(&row[1]);
+        let plot = PlotId::new(n);
+        assert_eq!(data["end"]["plots"][n as usize]["r"], row[3]);
+        let kind = match n {
+            2713 => ids.uranium,
+            1758 => ids.aluminum,
+            2789 => r.archaeology.as_ref().unwrap().shipwreck,
+            _ => unreachable!(),
+        };
+        w.set_met(A, donor);
+        if plot == aluminum {
+            assert_eq!(data["end"]["plots"][1758]["im"], "IMPROVEMENT_MINE");
+            let center = PlotId::new(num(&data["minor_imports"][4]["center"]));
+            let city = crate::lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                donor,
+                UnitId::NONE,
+                center,
+                String::new(),
+            );
+            w.claim_plot_for_city(city, aluminum);
+            w.claim_plot_for_city(city, district);
+            w.set_improvement(aluminum, ids.mine);
+        } else {
+            // Isolate one sight source per site. The save does not date
+            // the start of the donor's sight or of patronage.
+            let unit = if n == 2789 { ids.galley } else { ids.scout };
+            crate::world::spawn_unit(r, &mut w, donor, unit, plot, None);
+            if let Some(t) = r.resource(kind).reveal_tech {
+                w.player_mut(A).unwrap().insert_tech(t);
+            }
+            if let Some(c) = r.resource(kind).reveal_civic {
+                w.player_mut(A).unwrap().insert_civic(c);
+            }
+        }
+        w.set_resource(plot, kind);
+        sites.push((donor, plot, kind));
+    }
+    assert_eq!(sites.len(), 3);
+    let mut sim = Simulator::from_snapshot(state);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(r, &mut w, &mut sim.runtime);
+    for &(donor, _, _) in &sites {
+        crate::diplomacy::influence::grant(r, &mut w, A, donor, 3);
+    }
+    publish(&mut sim);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    crate::progression::grant_technology(r, &mut w, A, radio);
+    publish(&mut sim);
+    let check = |s: &GameState| {
+        for &(donor, plot, kind) in &sites {
+            let p = s.players().get(donor).unwrap();
+            assert!(s.sees_resource(p, r.resource(kind)));
+            assert!(p.visible.contains(plot.index()));
+            assert_eq!(p.remembered[plot.index()].resource, ResourceKind::NONE);
+            assert_eq!(
+                s.players().get(A).unwrap().remembered[plot.index()].resource,
+                kind
+            );
+        }
+    };
+    check(sim.state());
+    let bytes = serde_json::to_vec(sim.state()).unwrap();
+    let mut sim = Simulator::from_snapshot(serde_json::from_slice(&bytes).unwrap());
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    visibility::refresh_all(r, &mut w, &mut sim.runtime);
+    check(w.state());
+    let production = |s: &GameState| {
+        economy::district_adjacency_yields(r, s, ids.industrial_zone, district).production
+    };
+    let before = production(w.state());
+    crate::progression::grant_technology(r, &mut w, PlayerId::new(12), radio);
+    publish(&mut sim);
+    assert_eq!(production(sim.state()), before + 100);
+    sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
+}
