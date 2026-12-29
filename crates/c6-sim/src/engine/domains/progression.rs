@@ -1,9 +1,8 @@
 mod queue;
 use crate::diplomacy::influence::Influence;
-use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, Simulator};
 use crate::progression::government::{self, Loadout};
-use crate::{diplomacy, movement, progression};
+use crate::{diplomacy, progression};
 use c6_core::{CityId, CivicKind, GovernmentKind, PlayerId, PolicyKind, TechKind};
 use c6_rules::GovernorKind;
 pub use queue::{ResearchMode, ResearchSelection};
@@ -52,7 +51,7 @@ pub enum ProgressionOrder {
         selection: ResearchSelection<CivicKind>,
         mode: ResearchMode,
     },
-    /// Clear occupied slots, then fill empty slots in the supplied order.
+    /// Clear selected slots, then fill or replace slots in the supplied order.
     /// A card may return to its original position in the same command.
     EditPolicySlots {
         clear: Vec<c6_state::PolicyPosition>,
@@ -292,52 +291,9 @@ impl Simulator {
                     .unwrap()
                     .set_government_review(c6_state::GovernmentReview::Considered);
             }
-            Plan::SetPolicies(government::PolicyChange {
-                slots,
-                clear,
-                enact,
-                price,
-            }) => {
-                use c6_state::delta::GovernmentEvent::*;
-                let turn = self.state.turn();
+            Plan::SetPolicies(change) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                for kind in clear {
-                    government::retract_policy_modifiers(&self.rules, &mut world, actor, kind);
-                    let mut player = world.player_mut(actor).unwrap();
-                    let index = player
-                        .active_policies
-                        .iter()
-                        .position(|&k| k == kind)
-                        .unwrap();
-                    player.remove_policy(index);
-                    world.report_government(actor, PolicyCleared(kind));
-                }
-                for &kind in &enact {
-                    world.player_mut(actor).unwrap().enact_policy(kind);
-                    if gossip::current(
-                        &self.rules,
-                        world.state(),
-                        actor,
-                        None,
-                        self.rules.policy(kind).prereq_civic,
-                    ) {
-                        gossip::notify(&mut world, Gossip::Policy(kind), actor, None);
-                    }
-                    world.report_government(actor, PolicyEnacted(kind));
-                }
-                world.report_government(actor, PoliciesChanged);
-                let mut p = world.player_mut(actor).unwrap();
-                if price > 0 {
-                    *p.gold_mut() -= price;
-                    p.set_policy_unlocked_this_turn(true);
-                }
-                p.set_last_policy_change(Some(turn));
-                p.set_policy_slots(&slots);
-                for kind in enact {
-                    crate::economy::building_policies::attach(&self.rules, &mut world, actor, kind);
-                }
-                movement::borders::policies(&self.rules, &mut world, actor);
-                crate::economy::power::government_changed(&self.rules, &mut world, actor);
+                change.apply(&self.rules, &mut world, actor);
             }
         }
     }

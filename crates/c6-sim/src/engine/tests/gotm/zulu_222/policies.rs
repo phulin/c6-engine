@@ -421,6 +421,9 @@ fn gotm_222_recorded_chiefdom() {
     );
     assert_eq!(records["influence"][0], serde_json::json!([51, 11]));
     assert_eq!(ratings["minor_slots"]["leaders"][5], "CAGUANA");
+    assert_eq!(records["hires"][1]["name"], "BUILDER");
+    assert_eq!(records["hires"][1]["turn"], 86);
+    assert_eq!(records["cards"]["78"], serde_json::json!(["serfdom"]));
     check_opening(Some(&records["cards"]));
 }
 
@@ -433,6 +436,47 @@ pub(super) fn apply_enactments(
     let (r, _) = stock_rules();
     let policy = |name| r.policies.iter().find(|p| p.key == name).unwrap().kind;
     if let Some(rows) = cards[turn.to_string()].as_array() {
+        if turn == 78 {
+            // Supply replacement of Corvée. The ledger gives only the incoming card.
+            let p = w.state().players().get(actor).unwrap();
+            let position = government::placements(r, w.state(), p)
+                .into_iter()
+                .find(|a| a.policy == policy("corvee"))
+                .unwrap()
+                .position;
+            let card = PolicyPlacement {
+                position,
+                policy: policy(rows[0].as_str().unwrap()),
+            };
+            let plan =
+                government::prepare(r, w.state(), p, government::Loadout::Edit(&[], &[card]))
+                    .unwrap()
+                    .unwrap();
+            let before = w.state().clone();
+            plan.apply(r, w, actor);
+            let p = w.state().players().get(actor).unwrap();
+            assert!(p.has_policy_effects(card.policy));
+            assert!(!p.has_policy(policy("corvee")));
+            let city = p.cities[0];
+            for (mut s, expected) in [(before, 3), (w.state().clone(), 5)] {
+                let mut log = DeltaLog::new();
+                let mut trial = s.world_mut(&mut log);
+                let id = economy::construction::grant_formation(
+                    r,
+                    &mut trial,
+                    city,
+                    stock_rules().1.builder,
+                    c6_rules::MilitaryFormation::Single,
+                )
+                .unwrap();
+                trial.player_mut(actor).unwrap().set_policy_slots(&[]);
+                assert_eq!(
+                    trial.state().units().get(id).unwrap().build_charges(r),
+                    expected
+                );
+            }
+            return;
+        }
         let mut player = w.player_mut(actor).unwrap();
         let active = player.active_policies_mut();
         if turn < 50 {
@@ -623,4 +667,101 @@ fn caguana_first_envoy_reports_only_the_two_token_tie() {
         assert_eq!(reports, count);
         assert!(intel.pending.is_empty());
     }
+}
+
+#[test]
+fn occupied_slots_replace_in_order_and_release_the_previous_card() {
+    use c6_state::delta::GovernmentEvent::*;
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        80,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(14),
+        String::new(),
+    );
+    let mut p = w.player_mut(actor).unwrap();
+    p.change_government(i.classical_republic, 1, None);
+    let serfdom = r.policies.iter().find(|d| d.key == "serfdom").unwrap().kind;
+    let card = |index, policy| PolicyPlacement {
+        position: PolicyPosition {
+            slot: Economic,
+            index,
+        },
+        policy,
+    };
+    for k in [serfdom, i.urban_planning, i.colonization] {
+        p.insert_civic(r.policy(k).prereq_civic.unwrap());
+    }
+    p.set_policy_slots(&[card(0, i.urban_planning), card(1, i.colonization)]);
+    let edit = |add| Command::Progression(ProgressionOrder::EditPolicySlots { clear: vec![], add });
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    let mut add = vec![
+        card(0, serfdom),
+        card(1, i.urban_planning),
+        card(0, i.colonization),
+    ];
+    let before = sim.snapshot();
+    assert!(
+        sim.execute(actor, edit(add.iter().rev().copied().collect()))
+            .is_err()
+    );
+    assert_eq!(sim.state(), &before);
+    add.push(card(1, serfdom));
+    let report = sim.execute(actor, edit(add)).unwrap();
+    let events: Vec<_> = report
+        .events
+        .into_iter()
+        .filter_map(|e| match e {
+            crate::GameEvent::Government { event, .. } => Some(event),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        events,
+        [
+            PolicyCleared(i.urban_planning),
+            PolicyEnacted(serfdom),
+            PolicyCleared(i.colonization),
+            PolicyEnacted(i.urban_planning),
+            PolicyCleared(serfdom),
+            PolicyEnacted(i.colonization),
+            PolicyCleared(i.urban_planning),
+            PolicyEnacted(serfdom),
+            PoliciesChanged
+        ]
+    );
+    let p = sim.state().players().get(actor).unwrap();
+    assert_eq!(p.active_policies, [i.colonization, serfdom]);
+    assert_eq!(p.policies_enacted(), 3);
+    assert_eq!(
+        economy::trained_builder_bonus(
+            r,
+            sim.state(),
+            &crate::modifiers::EvalContext::for_city(actor, p.cities[0])
+        ),
+        2
+    );
 }

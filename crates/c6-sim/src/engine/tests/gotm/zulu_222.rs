@@ -240,8 +240,6 @@ fn check_opening(cards: Option<&Value>) {
         }
         if cards.is_some() && turn == 78 {
             assert_eq!((city_matches, rate_matches), (145, 228));
-            eprintln!("Dated policies through T78 {differences:?}");
-            return;
         }
         if turn == 87 {
             artemis::compare(&pair, w.state(), cities[1]);
@@ -934,10 +932,15 @@ fn check_opening(cards: Option<&Value>) {
                 economy::citizens::lock(r, &mut w, cities[1], PlotId::new(1360), 0);
             }
             86 => {
+                if cards.is_some() {
+                    w.player_mut(actor).unwrap().set_governor_titles(1);
+                    w.appoint_governor(actor, c6_rules::GovernorKind::Liang);
+                }
                 let k = policy("natural_philosophy");
                 let mut p = w.player_mut(actor).unwrap();
-                p.active_policies_mut()
-                    .retain(|&k| k != i.urban_planning && k != policy("corvee"));
+                p.active_policies_mut().retain(|&k| {
+                    k != i.urban_planning && k != policy("corvee") && k != policy("serfdom")
+                });
                 p.active_policies_mut().extend([k, i.colonization]);
             }
             _ => {}

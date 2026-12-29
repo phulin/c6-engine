@@ -53,10 +53,10 @@ pub(crate) enum Loadout<'a> {
 }
 
 pub(crate) struct PolicyChange {
-    pub slots: Vec<PolicyPlacement>,
-    pub clear: Vec<PolicyKind>,
-    pub enact: Vec<PolicyKind>,
-    pub price: i64,
+    slots: Vec<PolicyPlacement>,
+    clear: Vec<PolicyKind>,
+    enact: Vec<PolicyPlacement>,
+    price: i64,
 }
 
 pub(crate) fn prepare(
@@ -70,6 +70,20 @@ pub(crate) fn prepare(
     }
     let plan = SlotPlan::new(r, s, p);
     let limits = plan.counts();
+    let validate = |entry: PolicyPlacement| {
+        let PolicyPlacement { policy, position } = entry;
+        let def = r.policies.get(policy.index()).ok_or("unknown policy")?;
+        if !eligible(r, s, p, def) {
+            return Err("policy is unavailable or obsolete");
+        }
+        if position.slot == Slot::GreatPerson
+            || position.index >= limits[position.slot as usize]
+            || position.slot != Slot::Wildcard && position.slot != def.slot
+        {
+            return Err("invalid policy position");
+        }
+        Ok(())
+    };
     let previous = placements(r, s, p);
     let (mut next, clear, enact) = match loadout {
         Loadout::Edit(clear, add) => {
@@ -82,12 +96,17 @@ pub(crate) fn prepare(
                     .ok_or("slot is not occupied")?;
                 removed.push(next.remove(index).policy);
             }
-            next.extend_from_slice(add);
-            (
-                next,
-                removed,
-                add.iter().map(|a| a.policy).collect::<Vec<_>>(),
-            )
+            // SlotPolicy checks the incoming card before retracting the
+            // occupant. A later addition can reuse the displaced card.
+            for &entry in add {
+                validate(entry)?;
+                if next.iter().any(|a| a.policy == entry.policy) {
+                    return Err("policy already active");
+                }
+                next.retain(|a| a.position != entry.position);
+                next.push(entry);
+            }
+            (next, removed, add.to_vec())
         }
         full => {
             let next = match full {
@@ -103,7 +122,7 @@ pub(crate) fn prepare(
             let enact = next
                 .iter()
                 .filter(|a| !previous.contains(a))
-                .map(|a| a.policy)
+                .copied()
                 .collect();
             (next, clear, enact)
         }
@@ -116,16 +135,7 @@ pub(crate) fn prepare(
     let order = plan.positions(&plan.grants(p.additional_policy_slots()));
     next.sort_unstable_by_key(|p| order.iter().position(|&pos| pos == p.position));
     for (i, &PolicyPlacement { policy, position }) in next.iter().enumerate() {
-        let def = r.policies.get(policy.index()).ok_or("unknown policy")?;
-        if !eligible(r, s, p, def) {
-            return Err("policy is unavailable or obsolete");
-        }
-        if position.slot == Slot::GreatPerson
-            || position.index >= limits[position.slot as usize]
-            || position.slot != Slot::Wildcard && position.slot != def.slot
-        {
-            return Err("invalid policy position");
-        }
+        validate(next[i])?;
         if next[..i]
             .iter()
             .any(|prev| prev.position == position || prev.policy == policy)
@@ -160,4 +170,51 @@ pub fn validate_policies(
 ) -> Result<(), &'static str> {
     let p = s.players().get(actor).ok_or("unknown player")?;
     prepare(r, s, p, Loadout::Auto(cards)).map(|_| ())
+}
+
+impl PolicyChange {
+    pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+        use GovernmentEvent::*;
+        let turn = w.state().turn();
+        let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
+        let retract = |w: &mut WorldMut<'_>, k| {
+            retract_policy_modifiers(r, w, actor, k);
+            let mut p = w.player_mut(actor).unwrap();
+            let index = p
+                .active_policies
+                .iter()
+                .position(|&kind| kind == k)
+                .unwrap();
+            p.remove_policy(index);
+            w.report_government(actor, PolicyCleared(k));
+        };
+        for k in self.clear {
+            retract(w, k);
+            active.retain(|a| a.policy != k);
+        }
+        for entry in self.enact {
+            let kind = entry.policy;
+            w.player_mut(actor).unwrap().enact_policy(kind);
+            if let Some(i) = active.iter().position(|a| a.position == entry.position) {
+                retract(w, active.remove(i).policy);
+            }
+            active.push(entry);
+            w.player_mut(actor).unwrap().set_policy_slots(&active);
+            crate::economy::building_policies::attach(r, w, actor, kind);
+            if gossip::current(r, w.state(), actor, None, r.policy(kind).prereq_civic) {
+                gossip::notify(w, Gossip::Policy(kind), actor, None);
+            }
+            w.report_government(actor, PolicyEnacted(kind));
+        }
+        w.report_government(actor, PoliciesChanged);
+        let mut p = w.player_mut(actor).unwrap();
+        if self.price > 0 {
+            *p.gold_mut() -= self.price;
+            p.set_policy_unlocked_this_turn(true);
+        }
+        p.set_last_policy_change(Some(turn));
+        p.set_policy_slots(&self.slots);
+        crate::movement::borders::policies(r, w, actor);
+        crate::economy::power::government_changed(r, w, actor);
+    }
 }
