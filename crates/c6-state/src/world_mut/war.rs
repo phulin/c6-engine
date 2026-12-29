@@ -81,7 +81,9 @@ impl WorldMut<'_> {
             self.deltas.push(Delta::PlayerChanged { player: id });
             for (j, &other) in ids[..i].iter().enumerate() {
                 if teams[i] == teams[j] {
-                    self.state.diplomacy.permanent_alliance(id, other);
+                    self.state
+                        .diplomacy
+                        .permanent_alliance(id, other, self.state.turn);
                     self.declaration(id, other, true, false);
                     self.deltas
                         .push(Delta::DiplomacyChanged { a: id, b: other });

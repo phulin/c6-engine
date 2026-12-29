@@ -13,7 +13,7 @@ pub enum Opinion {
     SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
     SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
     SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
-    DefensivePact,
+    DefensivePact, LordOfMines,
 }
 }
 
@@ -58,7 +58,33 @@ impl OpinionDef {
     }
 }
 
+impl crate::Leader {
+    /// Historical agenda effect, independent of the random opening agenda.
+    pub const fn income_opinion(self) -> Option<Opinion> {
+        match self {
+            Self::MansaMusa => Some(LordOfMines),
+            _ => None,
+        }
+    }
+}
+
 impl Opinion {
+    /// XP2 Lord of Mines compares the lower cutoff as a float. Only
+    /// the upper cutoff truncates and guarantees a place for rank one.
+    pub fn income_rank_score(self, rank: usize, majors: usize) -> i32 {
+        let amount = self.def().amount;
+        let count = majors as f32;
+        if majors <= 1 {
+            0
+        } else if rank <= (((1.0_f32 - 65.0 * 0.01) * count) as usize).max(1) {
+            amount
+        } else if rank as f32 >= (1.0_f32 - 30.0 * 0.01) * count {
+            -amount
+        } else {
+            0
+        }
+    }
+
     pub const fn def(self) -> OpinionDef {
         DEFINITIONS[self as usize]
     }
@@ -115,6 +141,7 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(AlliedWithEnemy, -8, 0),
     row(AcceptedConversion, 5, 0),
     row(DefensivePact, 9, 0),
+    row(LordOfMines, 8, 0),
 ];
 
 const _: () = {

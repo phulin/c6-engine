@@ -81,6 +81,12 @@ fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i3
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
+    let income_opinion = w
+        .state()
+        .players()
+        .get(owner)
+        .and_then(|p| p.leader)
+        .and_then(c6_rules::Leader::income_opinion);
     // XP2 deletes all three ordinary promise effects. Refusal and breach
     // contribute through grievances. Troop pledges are a separate system.
     for i in 0..w.state().players().slot_count() {
@@ -122,7 +128,27 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
                 Archaeology.def().amount * d.incursions(owner, other, PromiseKind::Excavation),
             ),
         ];
-        for (kind, value) in samples.into_iter().chain(connections(s, owner, other)) {
+        // PlayerMetXTurnsAgo uses the unscaled contact date. Only the
+        // subject needs to be known. Unmet majors and the owner rank too.
+        let income = income_opinion
+            .filter(|_| s.turn().saturating_sub(d.get(owner, other).met_turn) >= 10)
+            .map(|kind| {
+                let net = s.players().get(other).unwrap().treasury_income.net;
+                let mut rank = 1;
+                let mut majors = 0;
+                for (_, player) in s.players().iter() {
+                    if player.alive && player.kind == PlayerKind::Major {
+                        majors += 1;
+                        rank += usize::from(player.treasury_income.net > net);
+                    }
+                }
+                (kind, kind.income_rank_score(rank, majors))
+            });
+        for (kind, value) in samples
+            .into_iter()
+            .chain(connections(s, owner, other))
+            .chain(income)
+        {
             w.set_opinion(
                 owner,
                 other,

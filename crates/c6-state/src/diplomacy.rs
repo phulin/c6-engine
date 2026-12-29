@@ -154,6 +154,8 @@ pub struct Relation {
     #[serde(default)]
     pub history: DiplomaticHistory,
     pub met: bool,
+    /// First contact, valid only when met. Both directions share the date.
+    pub met_turn: u32,
     pub at_war: bool,
     pub open_borders: bool,
     pub friendship: bool,
@@ -363,8 +365,8 @@ impl DiplomacyMatrix {
         self.cells[i].history = history;
     }
 
-    pub(crate) fn permanent_alliance(&mut self, a: PlayerId, b: PlayerId) {
-        self.set_met(a, b);
+    pub(crate) fn permanent_alliance(&mut self, a: PlayerId, b: PlayerId, turn: u32) {
+        self.set_met(a, b, turn);
         for idx in [self.idx(a, b), self.idx(b, a)] {
             self.cells[idx].permanent_alliance = true;
             self.cells[idx].friendship = true;
@@ -540,8 +542,8 @@ impl DiplomacyMatrix {
             .unwrap_or(BitMask64::EMPTY)
     }
 
-    pub(crate) fn set_met(&mut self, a: PlayerId, b: PlayerId) {
-        if a == b {
+    pub(crate) fn set_met(&mut self, a: PlayerId, b: PlayerId, turn: u32) {
+        if a == b || self.has_met(a, b) {
             return;
         }
         self.ensure_player(a);
@@ -550,6 +552,8 @@ impl DiplomacyMatrix {
         let ba = self.idx(b, a);
         self.cells[ab].met = true;
         self.cells[ba].met = true;
+        self.cells[ab].met_turn = turn;
+        self.cells[ba].met_turn = turn;
         self.met_masks[a.index()].insert(b.index());
         self.met_masks[b.index()].insert(a.index());
     }
@@ -623,8 +627,7 @@ impl DiplomacyMatrix {
             self.cells[ba].history.denounced_on = None;
             // ResetDenouncement clears eligibility without dispatching
             // DenounceEnded. Only a statement signal retests the opinion.
-            self.cells[ab].met = true;
-            self.cells[ba].met = true;
+            self.set_met(a, b, turn);
             self.cells[ab].open_borders = false;
             self.cells[ba].open_borders = false;
             self.cells[ab].friendship = false;
@@ -644,8 +647,6 @@ impl DiplomacyMatrix {
             self.cells[ba].war_declared_turn = turn;
             self.war_masks[a.index()].insert(b.index());
             self.war_masks[b.index()].insert(a.index());
-            self.met_masks[a.index()].insert(b.index());
-            self.met_masks[b.index()].insert(a.index());
             self.open_borders_masks[a.index()].remove(b.index());
             self.open_borders_masks[b.index()].remove(a.index());
         } else {

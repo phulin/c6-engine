@@ -913,7 +913,7 @@ impl<'a> WorldMut<'a> {
 
     pub fn set_met(&mut self, a: PlayerId, b: PlayerId) {
         if !self.state.diplomacy.has_met(a, b) {
-            self.state.diplomacy.set_met(a, b);
+            self.state.diplomacy.set_met(a, b, self.state.turn);
             for (major, minor) in [(a, b), (b, a)] {
                 if self
                     .state

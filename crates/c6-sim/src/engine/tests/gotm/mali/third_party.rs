@@ -378,3 +378,135 @@ fn gotm_226_friendly_meeting_samples() {
         );
     }
 }
+
+fn income(w: &mut WorldMut<'_>, id: PlayerId, ticks: i64) {
+    use c6_state::income::{TICK, TreasuryIncome};
+    w.player_mut(id)
+        .unwrap()
+        .set_treasury_income(TreasuryIncome {
+            net: ticks * TICK,
+            excluding_trade: -ticks * TICK,
+        });
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_lord_of_mines_rank_bands() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pair["seat"]["leader"], "LEADER_MANSA_MUSA");
+    assert_eq!(pair["seat"]["players"], 8);
+    assert_eq!(pair["end"]["turn"], 243);
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mali = PlayerId::new(0);
+    // First recorded friendship gives a latest possible contact.
+    for (turn, seat) in [
+        (44, 3),
+        (59, 6),
+        (73, 2),
+        (78, 7),
+        (95, 5),
+        (116, 4),
+        (135, 1),
+    ] {
+        w.set_turn(turn);
+        w.set_met(mali, PlayerId::new(seat));
+    }
+    w.set_turn(243);
+    // v13 scores by subject. The archive does not give net income here.
+    // Rotate all ranks through every seat, never selecting a reconstruction.
+    let observed = [0, -8, 0, -8, 8, 0, -8];
+    let mut compatible = observed.map(|_| Vec::new());
+    for shift in 0..8 {
+        for seat in 0..8 {
+            income(&mut w, PlayerId::new(seat), -i64::from((seat + shift) % 8));
+        }
+        opinion::start(&mut w, mali);
+        for seat in 1..8 {
+            let rank = (seat + shift) % 8 + 1;
+            let score = w
+                .state()
+                .diplomacy()
+                .opinion(mali, PlayerId::new(seat), LordOfMines);
+            assert_eq!(score.value, [8, 8, 0, 0, 0, -8, -8, -8][rank as usize - 1]);
+            let i = seat as usize - 1;
+            if score.value == observed[i] {
+                compatible[i].push(rank);
+            }
+        }
+    }
+    for (i, mut ranks) in compatible.into_iter().enumerate() {
+        ranks.sort_unstable();
+        let expected: &[u32] = match i + 1 {
+            5 => &[1, 2],
+            2 | 4 | 7 => &[6, 7, 8],
+            _ => &[3, 4, 5],
+        };
+        assert_eq!(ranks, expected);
+    }
+}
+
+#[test]
+fn lord_of_mines_uses_first_contact_and_living_majors_last_tax() {
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [owner, subject, unknown, fourth, fifth, sixth] = [0, 1, 2, 3, 4, 5].map(PlayerId::new);
+    w.player_mut(owner)
+        .unwrap()
+        .set_leader(Some(Leader::MansaMusa));
+    w.set_turn(17);
+    w.set_met(owner, subject);
+    w.set_turn(26);
+    w.set_met(subject, owner);
+    w.set_war(owner, subject, true);
+    w.set_war(fourth, fifth, true);
+    assert_eq!(w.state().diplomacy().get(fifth, fourth).met_turn, 26);
+    assert_eq!(w.state().diplomacy().get(subject, owner).met_turn, 17);
+    let score = |w: &WorldMut<'_>| {
+        w.state()
+            .diplomacy()
+            .opinion(owner, subject, LordOfMines)
+            .value
+    };
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), 0);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(27);
+    income(&mut w, owner, 1);
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), 8); // five tied at rank two
+    income(&mut w, unknown, 1);
+    opinion::start(&mut w, subject);
+    assert_eq!(score(&w), 8);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(subject, owner, LordOfMines)
+            .value,
+        0
+    );
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), 0);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(owner, unknown, LordOfMines)
+            .value,
+        0
+    );
+    income(&mut w, fourth, 1);
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), 0); // rank four is below 4.2
+    w.mark_defeated(sixth);
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), -8);
+    w.revive(sixth);
+    opinion::start(&mut w, owner);
+    assert_eq!(score(&w), 0);
+}
