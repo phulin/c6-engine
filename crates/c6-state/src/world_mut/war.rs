@@ -9,7 +9,38 @@ pub enum TeamSetupError {
 }
 
 impl WorldMut<'_> {
+    /// Envoy counts change before UpdateSuzerain resolves inherited wars.
+    /// Keep the old grant through peace, then no grant during declarations.
+    /// War listeners can trigger another city's transition in this scope.
+    pub fn with_patron_transition(
+        &mut self,
+        minor: PlayerId,
+        previous: Option<PlayerId>,
+        align: impl FnOnce(&mut Self),
+    ) {
+        self.patron_transitions.push((minor, previous));
+        align(self);
+        self.patron_transitions.pop();
+    }
+
+    pub fn sight_patron(&self, donor: PlayerId) -> Option<PlayerId> {
+        self.patron_transitions
+            .iter()
+            .rev()
+            .find(|(id, _)| *id == donor)
+            .map_or_else(|| self.state.suzerain(donor), |&(_, patron)| patron)
+    }
+
     pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
+        // A blocked withdrawal still ends the registration.
+        if let Some((_, patron)) = self
+            .patron_transitions
+            .iter_mut()
+            .rev()
+            .find(|(id, _)| *id == donor)
+        {
+            *patron = added.then_some(viewer);
+        }
         if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
             return;
         }
@@ -306,7 +337,7 @@ impl WorldMut<'_> {
             {
                 continue;
             }
-            let link = if self.state.suzerain(donor) == Some(viewer) {
+            let link = if self.sight_patron(donor) == Some(viewer) {
                 AllianceSight::Shared
             } else {
                 self.state

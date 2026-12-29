@@ -121,7 +121,9 @@ impl Influence {
         let patron = s.suzerain(minor);
         if patron != previous {
             let mut reports = Vec::new();
-            super::war::align_patronage(r, w, &mut reports, Some((minor, previous)));
+            w.with_patron_transition(minor, previous, |w| {
+                super::war::align_patronage(r, w, &mut reports, Some((minor, previous)));
+            });
             super::war::defer(w, reports);
             if let Some(patron) = patron {
                 w.change_shared_sight(minor, patron, true);

@@ -58,12 +58,17 @@ pub struct SightEdit<'a> {
 pub struct WorldMut<'a> {
     state: &'a mut GameState,
     deltas: &'a mut DeltaLog,
+    patron_transitions: Vec<(PlayerId, Option<PlayerId>)>,
 }
 
 impl<'a> WorldMut<'a> {
     #[inline]
     pub(crate) fn new(state: &'a mut GameState, deltas: &'a mut DeltaLog) -> Self {
-        Self { state, deltas }
+        Self {
+            state,
+            deltas,
+            patron_transitions: Vec::new(),
+        }
     }
 
     #[inline]

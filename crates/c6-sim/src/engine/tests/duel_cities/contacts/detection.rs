@@ -505,3 +505,58 @@ fn defeated_donor_cannot_leave_a_deficit_against_future_placements() {
     assert_eq!(layer(&sim).detected, 1);
     oracle(&sim);
 }
+
+#[test]
+fn inherited_peace_precedes_the_new_patrons_only_sight_grant() {
+    use c6_state::{Delta, diplomacy::WarCause::Suzerain};
+    let (r, ids) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_met(ROME, BOLOGNA);
+    w.set_met(CHINA, BOLOGNA);
+    w.add_envoys(CHINA, BOLOGNA, 4);
+    w.set_war(ROME, CHINA, true);
+    w.begin_war(BOLOGNA, ROME, Suzerain(CHINA));
+    spawn_unit(r, &mut w, BOLOGNA, ids.scout, at, None);
+    let departing = spawn_unit(r, &mut w, ROME, ids.warrior, shift(at, 4), None);
+    publish(&mut sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        diplomacy::influence::grant(r, &mut w, ROME, BOLOGNA, 5);
+        crate::lifecycle::delete_unit(r, &mut w, departing);
+        let links: Vec<_> = w
+            .pending_changes()
+            .pending_sight()
+            .iter()
+            .filter_map(|step| match *step {
+                Delta::SharedSightChanged {
+                    donor: BOLOGNA,
+                    viewer,
+                    added,
+                } => Some((viewer, added)),
+                Delta::AllianceSightChanged { donor: BOLOGNA, .. } => {
+                    panic!("war touched an unregistered sight grant")
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(links, [(CHINA, false), (ROME, true)]);
+        publish(game);
+        let target = shift(at, 2);
+        for (viewer, expected) in [(ROME, 1), (CHINA, 0)] {
+            let path = game.runtime.sight_paths[viewer.index()][target.index()];
+            assert_eq!((path.visible, path.detected), (expected, expected));
+            assert!(
+                game.state
+                    .players()
+                    .get(viewer)
+                    .unwrap()
+                    .detection_offsets
+                    .is_empty()
+            );
+        }
+        oracle(game);
+    }
+    assert_eq!(sim.state, cold.state);
+}

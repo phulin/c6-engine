@@ -294,7 +294,7 @@ fn finish(
         let s = w.state();
         if before != 0
             && s.diplomacy().get(donor, viewer).sight_blockers == 0
-            && (s.suzerain(donor) == Some(viewer)
+            && (w.sight_patron(donor) == Some(viewer)
                 || crate::visibility::allied_sight(rules, s, donor, viewer))
         {
             crate::visibility::grant_map(rules, w, donor, viewer);
