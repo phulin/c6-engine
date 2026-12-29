@@ -109,7 +109,13 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             }
             advance = super::district_loss::by_type(r, w, d);
         } else if improvement.is_some() {
+            // Destruction removes the old supply before AnnexPlot runs
+            // either city's worker pass. Pillage already removed it.
+            let intact = !b.is_improvement_pillaged(p);
             w.set_improvement(p, ImprovementKind::NONE);
+            if intact {
+                super::site_supply_changed(r, w, p);
+            }
         }
         super::borders::annex(r, w, city, p);
         if let Some(site) = improvement {

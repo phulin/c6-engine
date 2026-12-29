@@ -200,6 +200,18 @@ def check_writing_session(core, save, works):
                         ("ESPIONAGE_PACT", "BORDER_CONTROL", "DIPLOVICTORY")):
         save.require(struct.unpack_from("<I", core, pos) == (save.type_id("WC_RES_" + key),),
                      "current resolution " + key)
+    r = save.Reader(core, 35263425)
+    save.require(r.read("i") == (7,), "Border Control version")
+    votes = r.read("64i")
+    key, _, winner = r.read("IIi")
+    options = r.read("64i")
+    save.require(key == save.type_id("WC_RES_BORDER_CONTROL") and winner == 0 and
+                 r.read("iiI") == (1, 2, 0), "Mali wins Border Control")
+    allowed = [r.read("I" * r.count()) for _ in range(64)]
+    choices = r.read("64I")
+    save.require(allowed[:8] == [tuple(range(8))] * 8 and
+                 choices[:8] == tuple(range(8)) and options[:8] == (1,) * 8 and
+                 votes[:8] == (2, 1, 1, 1, 1, 1, 1, 1), "Border Control voting")
     r = save.Reader(core, 35273037)
     heritage = save.type_id("WC_RES_HERITAGE_ORG")
     save.require(r.read("Ii") == (heritage, 7), "retained Heritage Organization")
@@ -406,11 +418,17 @@ def check_partners(core, save):
         tag = struct.pack("<I", save.type_id("GOSSIP_" + key))
         for match in re.finditer(re.escape(tag * 2), core):
             turn, subject, version, partner = struct.unpack_from("<4i", core, match.end())
+            if key in ("MAKE_DOW", "RECEIVE_DOW"):
+                save.require(11 not in (subject, partner), "Cahokia declaration gossip")
             if key == "ALLIED" and {subject, partner} == {6, 7}:
                 maya.append((turn, subject, partner))
             if 0 in (subject, partner):
                 save.require(version == 6, key)
                 events.append((match.start(), turn, key, subject, partner))
+    tag = struct.pack("<I", save.type_id("GOSSIP_CITY_STATE_INFLUENCE"))
+    news = [struct.unpack_from("<4i", core, m.end()) for m in re.finditer(re.escape(tag * 2), core)]
+    save.require([(t, a) for t, a, v, b in news if b == 11 and 88 <= t <= 190]
+                 == [(88, 3), (175, 5), (182, 3), (182, 3)], "Cahokia influence gossip")
     save.require(maya == [(151, 6, 7), (184, 6, 7), (220, 6, 7)], "Maya alliances with seat 7")
     events.sort()
     friends = [(t, a, b) for _, t, k, a, b in events if k == "DECLARED_FRIENDSHIP"]
@@ -452,6 +470,8 @@ def check_cursors(core, save, edges):
         last = len(path) - 1
         index, outward = struct.unpack_from("<iB", core, i + 117 + len(path) * 4)
         trader, = struct.unpack_from("<i", core, i - 28)
+        if route == 141:
+            save.require(active and (turn, trader) == (210, 1769484), "route 111 Trader reused")
         if active:
             step = (243 - turn) % (2 * last)
             save.require((index, outward) == (last - abs(step - last), int(0 < step <= last)),
@@ -474,4 +494,7 @@ def check_cursors(core, save, edges):
     save.require(interrupted == [(38, 99, 1245192, 3, 1), (41, 103, 1245192, 9, 0),
                                  (111, 175, 1769484, 11, 1), (115, 183, 8388616, 20, 1)],
                  "Mali removals away from home")
+    for unit, amount in ((1245192, 0), (1769484, 1)):
+        save.require(core.count(struct.pack("<iI", unit, save.type_id("UNIT_TRADER"))) == amount,
+                     "Cahokia route Trader serial " + str(unit))
     print("Interrupted route, start, Trader, cursor, outward", interrupted)

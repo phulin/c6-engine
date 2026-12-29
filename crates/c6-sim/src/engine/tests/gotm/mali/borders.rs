@@ -1,0 +1,100 @@
+//! The T239 Border Control ballot and a controlled capture on the Babylon frontier.
+use super::*;
+use crate::diplomacy::congress;
+use c6_state::congress::{Issue, Resolution, Target, Vote};
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_border_control_supplies_improvements_before_reassignment() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mali = PlayerId::new(0);
+    let babylon = PlayerId::new(1);
+    let camp = PlotId::new(2120);
+    let final_map = &pair["end"]["plots"];
+    assert_eq!(final_map[1950]["saved_owner"], 1);
+    assert_eq!(final_map[2036]["saved_owner"], 1);
+    assert_eq!(final_map[2120]["saved_owner"], 0);
+    assert_eq!(final_map[2120]["im"], "IMPROVEMENT_CAMP");
+    assert_eq!(final_map[2120]["r"], "RESOURCE_TRUFFLES");
+    let truffles = r
+        .resources
+        .iter()
+        .find(|k| k.key.eq_ignore_ascii_case("truffles"))
+        .unwrap()
+        .kind;
+    assert!(
+        pair["ownership"]["TOTALDISTRICTSBUILT"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["turn"] == 240 && e["seat"] == 0 && e["count"] == 1)
+    );
+    // The completion counter doesn't name the district. Use a saved Holy
+    // Site and supply the camp's earlier ownership and damage as controls.
+    for (ballot, damaged) in [(false, false), (true, false), (true, true)] {
+        let mut s = opening(&pair, Leader::MansaMusa);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        let home = shows::found(&mut w, mali, 2288);
+        let other = shows::found(&mut w, babylon, 1950);
+        let site = PlotId::new(2121);
+        w.transfer_territory(home, site);
+        w.transfer_territory(other, PlotId::new(2036));
+        w.transfer_territory(other, camp);
+        w.set_feature(site, Feature::None);
+        w.set_feature(camp, Feature::None);
+        w.set_resource(camp, truffles);
+        w.set_improvement(camp, i.camp);
+        if damaged {
+            w.set_improvement_pillaged(camp, true);
+        }
+        economy::reconcile_resource_changes(r, &mut w);
+        let amenities =
+            |s: &GameState| [home, other].map(|id| s.cities().get(id).unwrap().luxury_amenities);
+        let supply = i16::from(!damaged);
+        assert_eq!(amenities(w.state()), [0, supply]);
+        w.set_turn(239);
+        if ballot {
+            let stats = &pair["turns"][238]["stats"];
+            w.player_mut(mali)
+                .unwrap()
+                .change_diplomatic_favor(num(&stats["Favor"]) as i32);
+            w.player_mut(mali)
+                .unwrap()
+                .change_diplomatic_victory_points(num(&stats["DiploVP"]) as i32);
+            w.edit_congress(|c| c.agenda = vec![Issue::BorderControl]);
+            for id in (0..8).map(PlayerId::new) {
+                let vote = Vote {
+                    choice: Resolution {
+                        target: Target::Borders(id),
+                        support: true,
+                    },
+                    votes: if id == mali { 2 } else { 1 },
+                };
+                congress::validate(w.state(), id, vote).unwrap();
+                congress::cast(&mut w, id, vote);
+            }
+            congress::resolve(r, &mut w, &mut Vec::new());
+            let p = w.state().players().get(mali).unwrap();
+            assert_eq!(p.diplomatic_favor, 77);
+            assert_eq!(
+                pair["turns"][239]["stats"]["DiploVP"],
+                p.diplomatic_victory_points
+            );
+        }
+        w.set_turn(240);
+        republic::district(&pair, &mut w, home, 2121, i.holy_site, "DISTRICT_HOLY_SITE");
+        let b = w.state().board();
+        assert_eq!(b.city_owner(camp), Some(if ballot { home } else { other }));
+        assert_eq!(b.improvement(camp), Some(i.camp));
+        assert_eq!(b.is_improvement_pillaged(camp), damaged);
+        assert_eq!(
+            amenities(w.state()),
+            if ballot { [supply, 0] } else { [0, supply] }
+        );
+    }
+}
