@@ -23,6 +23,7 @@ pub enum Opinion {
     DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
     HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
     SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
+    GreatPeopleLeading, GreatPeopleLagging,
 }
 }
 
@@ -95,6 +96,7 @@ impl Opinion {
             SycophantGolden | SycophantDark => Sycophant,
             SympathizerGolden | SympathizerDark => Sympathizer,
             HighStandingArmy | LowStandingArmy => StandingArmy,
+            GreatPeopleLeading | GreatPeopleLagging => GreatPersonAdvocate,
             _ => return None,
         })
     }
@@ -186,6 +188,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(SympathizerDark, 6, 0),
     row(HighStandingArmy, 6, 0),
     row(LowStandingArmy, -6, 0),
+    row(GreatPeopleLeading, -6, 0),
+    row(GreatPeopleLagging, 6, 0),
 ];
 
 const _: () = {

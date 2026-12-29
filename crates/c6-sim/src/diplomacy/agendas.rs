@@ -54,7 +54,12 @@ pub(crate) use civic::nationalism;
 // PlayerMilitaryStrengthLead converts signed Q8 arguments to float
 // before multiplication. The product is not truncated to whole strength.
 fn army(a: i32, b: i32) -> Option<AgendaLead> {
-    if a.max(b) <= 0 || a.abs_diff(b) < 5 {
+    signed_lead(a, b, 5)
+}
+
+// PlayerGotGreatPerson uses the same signed ratios with a smaller delta.
+fn signed_lead(a: i32, b: i32, minimum: u32) -> Option<AgendaLead> {
+    if a.max(b) <= 0 || a.abs_diff(b) < minimum {
         return None;
     }
     if b as f32 >= a as f32 * (307.0 / 256.0) {
@@ -63,6 +68,58 @@ fn army(a: i32, b: i32) -> Option<AgendaLead> {
         Some(Low)
     } else {
         None
+    }
+}
+
+fn advocate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    // Stats counts the past timeline across all classes, including
+    // expended people and excluding offers passed by everyone.
+    let earned = |player| {
+        w.state()
+            .great_people()
+            .past
+            .iter()
+            .filter(|entry| entry.recipient.is_some_and(|(id, _)| id == player))
+            .count() as i32
+    };
+    let result = signed_lead(earned(owner), earned(other), 2);
+    apply(
+        w,
+        owner,
+        other,
+        [GreatPeopleLeading, GreatPeopleLagging],
+        result,
+    );
+}
+
+/// OnGreatPersonCreated invalidates both directions only for the recipient.
+/// The ten-turn requirement can still be closed on the threshold turn.
+pub(crate) fn refresh_advocates(w: &mut WorldMut<'_>, recipient: PlayerId) {
+    let pairs: Vec<_> = w
+        .state()
+        .diplomacy()
+        .tracked_pairs()
+        .iter()
+        .filter_map(|&(owner, other, req)| {
+            (req.advocate_contact_mature && (owner == recipient || other == recipient))
+                .then_some((owner, other))
+        })
+        .collect();
+    for (owner, other) in pairs {
+        let s = w.state();
+        if [owner, other].into_iter().all(|id| {
+            s.players()
+                .get(id)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
+        }) && s
+            .players()
+            .get(owner)
+            .unwrap()
+            .random_agendas()
+            .contains(&Some(RandomAgenda::GreatPersonAdvocate))
+        {
+            advocate(w, owner, other);
+        }
     }
 }
 
@@ -78,7 +135,17 @@ fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: Random
     let p = s.players().get(owner).unwrap();
     let q = s.players().get(other).unwrap();
     let d = s.diplomacy();
-    if s.turn().saturating_sub(d.get(owner, other).met_turn) < 30 {
+    let known = s.turn().saturating_sub(d.get(owner, other).met_turn);
+    if agenda == RandomAgenda::GreatPersonAdvocate {
+        let mut req = d.requirements(owner, other);
+        if known >= 10 && !req.advocate_contact_mature {
+            req.advocate_contact_mature = true;
+            w.set_requirements(owner, other, req);
+            advocate(w, owner, other);
+        }
+        return;
+    }
+    if known < 30 {
         return;
     }
     let (index, kinds) = match agenda {
@@ -213,4 +280,26 @@ fn standing_army_uses_signed_float_ratios_and_whole_delta() {
     assert_eq!(army(256, 307), Some(High));
     assert_eq!(army(307, 256), None);
     assert_eq!(army(308, 256), Some(Low));
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_advocate_bounds() {
+    let pair: serde_json::Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pair["end"]["turn"], 243);
+    // The graph records Mali alone. Bound the counts compatible with
+    // Babylon and Norway's negative scores without choosing either count.
+    let mali = pair["graphs"]["GREATPEOPLEEARNED"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry[1].as_f64().unwrap())
+        .sum::<f64>();
+    assert_eq!(mali, 43.0);
+    assert_eq!(signed_lead(35, mali as i32, 2), Some(High));
+    assert_eq!(signed_lead(36, mali as i32, 2), None);
+    assert_eq!(GreatPeopleLeading.def().amount, -6);
 }

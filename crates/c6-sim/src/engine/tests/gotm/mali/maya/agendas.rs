@@ -195,72 +195,79 @@ fn gotm_226_agenda_yield_samples() {
         w.set_turn(turn);
         w.set_met(mali, PlayerId::new(seat));
     }
-    // Whole city histories are sensitivity controls, not the Stats cache.
-    // Include only city records present on that date, across transfers.
-    for t in ["241", "242", "243"] {
-        for id in 0..8 {
-            let yields = ["Production", "Faith"].map(|key| {
-                pair["city_entities"]
-                    .as_array()
+    // The strongest and weakest relative totals include every possible
+    // discarded Q8 remainder. The whole samples are a third control.
+    for extreme in [-1, 0, 1] {
+        // Whole city histories are sensitivity controls, not the Stats cache.
+        // Include only city records present on that date, across transfers.
+        for t in ["241", "242", "243"] {
+            for id in 0..8 {
+                let yields = ["Production", "Faith"].map(|key| {
+                    let samples = pair["city_entities"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .filter(|c| num(&c["owner"]) == id)
+                        .filter_map(|c| c[key][t].as_i64());
+                    let upper = (id == 0 && extreme == 1) || (id != 0 && extreme == -1);
+                    samples
+                        .map(|x| x * 256 + if upper { 255 } else { 0 })
+                        .sum::<i64>()
+                });
+                w.player_mut(PlayerId::new(id))
                     .unwrap()
-                    .iter()
-                    .filter(|c| num(&c["owner"]) == id)
-                    .filter_map(|c| c[key][t].as_i64())
-                    .sum::<i64>()
-                    * 256
-            });
-            w.player_mut(PlayerId::new(id))
-                .unwrap()
-                .set_agenda_yields_q8(yields);
-        }
-        w.set_turn(242);
-        for civic in [false, true] {
-            let mut p = w.player_mut(norway).unwrap();
-            p.set_opening_agenda((!civic).then_some(Industrialist));
-            p.set_civic_agenda(civic.then_some(Industrialist));
-            opinion::start(&mut w, norway);
+                    .set_agenda_yields_q8(yields);
+            }
+            w.set_turn(242);
+            for civic in [false, true] {
+                let mut p = w.player_mut(norway).unwrap();
+                p.set_opening_agenda((!civic).then_some(Industrialist));
+                p.set_civic_agenda(civic.then_some(Industrialist));
+                opinion::start(&mut w, norway);
+                assert_eq!(
+                    w.state()
+                        .diplomacy()
+                        .opinion(norway, mali, HighIndustry)
+                        .value,
+                    6
+                );
+            }
+            opinion::start(&mut w, observer);
             assert_eq!(
                 w.state()
                     .diplomacy()
-                    .opinion(norway, mali, HighIndustry)
+                    .opinion(observer, mali, HighFaith)
                     .value,
                 6
             );
-        }
-        opinion::start(&mut w, observer);
-        assert_eq!(
-            w.state()
-                .diplomacy()
-                .opinion(observer, mali, HighFaith)
-                .value,
-            6
-        );
-        w.set_turn(243);
-        opinion::start(&mut w, mali);
-        for (agenda, high, low) in [
-            (Industrialist, HighIndustry, LowIndustry),
-            (Devout, HighFaith, LowFaith),
-        ] {
-            let scores = [1, 2, 3, 4, 5, 6, 7].map(|seat| {
-                [high, low]
-                    .map(|k| {
-                        w.state()
-                            .diplomacy()
-                            .opinion(mali, PlayerId::new(seat), k)
-                            .value
-                    })
-                    .into_iter()
-                    .sum::<i32>()
-            });
-            if agenda == Devout {
-                assert_eq!(scores, [-6; 7]);
-            } else {
-                // Seat 5 crosses the boundary between adjacent whole samples.
-                // The actual opinion is -6. These samples cannot establish it.
-                assert_eq!(
-                    scores,
-                    [0, -6, -6, -6, if t == "241" { -6 } else { 0 }, 6, -6]
-                );
+            w.set_turn(243);
+            opinion::start(&mut w, mali);
+            for (agenda, high, low) in [
+                (Industrialist, HighIndustry, LowIndustry),
+                (Devout, HighFaith, LowFaith),
+            ] {
+                let scores = [1, 2, 3, 4, 5, 6, 7].map(|seat| {
+                    [high, low]
+                        .map(|k| {
+                            w.state()
+                                .diplomacy()
+                                .opinion(mali, PlayerId::new(seat), k)
+                                .value
+                        })
+                        .into_iter()
+                        .sum::<i32>()
+                });
+                if agenda == Devout {
+                    assert_eq!(scores, [-6; 7]);
+                } else {
+                    let korea = if t == "241" || (t == "242" && extreme == 1) {
+                        -6
+                    } else {
+                        0
+                    };
+                    let maya = if t == "241" && extreme == 1 { 0 } else { 6 };
+                    assert_eq!(scores, [0, -6, -6, -6, korea, maya, -6]);
+                }
             }
         }
     }
@@ -374,4 +381,57 @@ fn identified_human_draws_once_on_nationalism() {
     assert_ne!(seed, after);
     crate::progression::grant_civic(r, &mut w, a, i.c_nationalism);
     assert_eq!(after, w.state().rng().gameplay.seed());
+}
+
+#[test]
+fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
+    use crate::progression::great_people::free_person;
+    use c6_rules::GreatPersonClass::*;
+    let (r, i) = stock_rules();
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [a, b, c] = [0, 1, 2].map(PlayerId::new);
+    found(&mut w, a, 65);
+    found(&mut w, b, 75);
+    found(&mut w, c, 85);
+    w.player_mut(a)
+        .unwrap()
+        .set_opening_agenda(Some(GreatPersonAdvocate));
+    w.set_turn(1);
+    w.set_met(a, b);
+    let scores = |s: &GameState| {
+        [(a, b), (b, a)].map(|(owner, other)| {
+            [GreatPeopleLeading, GreatPeopleLagging]
+                .map(|k| s.diplomacy().opinion(owner, other, k).value)
+        })
+    };
+    w.set_turn(10);
+    opinion::start(&mut w, a);
+    assert!(free_person(r, &mut w, b, Writer));
+    w.set_turn(11);
+    assert!(free_person(r, &mut w, b, Scientist));
+    assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
+    opinion::start(&mut w, a);
+    assert_eq!(scores(w.state()), [[-6, 0], [0, 0]]);
+    w.player_mut(b)
+        .unwrap()
+        .set_pending_civic_agenda(Some(GreatPersonAdvocate));
+    crate::progression::grant_civic(r, &mut w, b, i.c_nationalism);
+    assert_eq!(scores(w.state()), [[-6, 0], [0, 6]]);
+    assert!(free_person(r, &mut w, a, Engineer));
+    assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    assert!(free_person(r, &mut w, c, Merchant));
+    assert_eq!(scores(w.state()), [[0, 0], [0, 0]]);
+    assert!(free_person(r, &mut w, b, General));
+    assert_eq!(scores(w.state()), [[-6, 0], [0, 6]]);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(a, c, GreatPeopleLeading)
+            .value,
+        0
+    );
 }
