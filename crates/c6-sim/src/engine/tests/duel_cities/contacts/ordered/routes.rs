@@ -729,3 +729,43 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
         );
     }
 }
+
+#[test]
+fn tactical_order_rechecks_a_wait_before_a_peaceful_foreign_unit_mid_route() {
+    let (r, ids) = stock_rules();
+    for initially_hidden in [false, true] {
+        let (mut sim, stop) = field();
+        let (blocked, east, destination) = fork(&mut sim, stop);
+        let start = shift(stop, -1);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_route(start, RouteTier::Classical);
+        let id = spawn_unit(r, &mut w, MOHENJO, ids.slinger, start, None);
+        spawn_unit(r, &mut w, ROME, ids.archer, blocked, None);
+        w.edit_unit(id, |u| {
+            u.standing_order = StandingOrder::MoveTo {
+                destination,
+                allow_attack: false,
+            };
+            u.has_moved = true;
+        });
+        publish(&mut sim);
+        sim.deltas.clear();
+        let turn = sim.state.turn();
+        sim.state.world_mut(&mut sim.deltas).set_waypoints(
+            id,
+            [destination, blocked, stop]
+                .map(|plot| c6_state::game::Waypoint {
+                    plot,
+                    turn: if plot == stop { turn } else { turn + 1 },
+                    tunnel: false,
+                    unseen: initially_hidden && plot == blocked,
+                })
+                .to_vec(),
+        );
+        sim.finish_unit_orders(MOHENJO, &mut vec![]);
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(u.plot, if initially_hidden { east } else { stop });
+        assert_eq!(u.movement.is_zero(), initially_hidden);
+        assert!(u.has_pending_operation());
+    }
+}

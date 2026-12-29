@@ -463,7 +463,22 @@ impl Simulator {
             // At the old visibility boundary try this turn's stop, then
             // fall back to the original goal if that stop became illegal.
             let visible = &self.state.players().get(actor).unwrap().visible;
-            if order == RouteOrder::Projected(true)
+            // A planned wait before a stack in fog can become a detour
+            // once that stack comes into view (Standard 45, 163676).
+            // Preserve waits already planned in sight (51094).
+            if order == RouteOrder::KnownProjected(false)
+                && let Some(next) = steps.last()
+                && next.unseen
+                && next.turn > self.state.turn()
+                && visible.contains(next.plot.index())
+                && self.runtime.units_at(next.plot).any(|id| {
+                    self.state.units().get(id).is_some_and(|v| {
+                        movement::orders::friendly_slot(&self.rules, &self.state, &cursor, v)
+                    })
+                })
+            {
+                steps.clear();
+            } else if order == RouteOrder::Projected(true)
                 && steps
                     .last()
                     .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
