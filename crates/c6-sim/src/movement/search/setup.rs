@@ -175,7 +175,12 @@ impl Query<'_> {
     }
     #[inline]
     fn base_allowance<const SOLO: bool>(&self, plot: PlotId, water: bool, detached: bool) -> Mp {
-        let clear = self.nav.tile(plot).clear_start();
+        // Standard 45, 179187. The heavy chariot starts with its live
+        // clear-terrain bonus, but the ordered path refills two points
+        // even after a voluntary stop on flat plains. Keep the bonus for
+        // reachability and the unit's own movement checks.
+        let clear =
+            (self.projection.is_none() || self.planning()) && self.nav.tile(plot).clear_start();
         if SOLO {
             return self
                 .profile

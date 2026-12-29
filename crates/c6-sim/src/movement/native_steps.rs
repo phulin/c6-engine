@@ -1559,3 +1559,39 @@ fn issued_attack_prices_new_roads_without_revealing_them_in_previews() {
         1
     );
 }
+
+// Standard seed 45, 179187. Ordered movement does not reapply the
+// chariot's clear-terrain bonus at projected turn boundaries.
+#[test]
+fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let chariot = spawn_unit(r, &mut w, actor, ids.heavy_chariot, PlotId::new(49), None);
+    let refreshed = individual_movement(r, w.state(), w.state().units().get(chariot).unwrap());
+    assert_eq!(refreshed, Mp::from_whole(3));
+    w.edit_unit(chariot, |u| {
+        u.movement = refreshed;
+        u.movement_start = refreshed;
+    });
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let path = q
+        .known_move_to(chariot, PlotId::new(55), (&[0; 108], true))
+        .unwrap();
+    assert_eq!(
+        path.iter()
+            .map(|a| (a.turn, a.remaining.q8()))
+            .collect::<Vec<_>>(),
+        [(0, 512), (0, 256), (0, 0), (1, 256), (1, 0), (2, 256)]
+    );
+}
