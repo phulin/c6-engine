@@ -144,6 +144,7 @@ struct Game {
     frames: u32,
     terminal: bool,
     ended: bool,
+    late_votes: HashMap<PlayerId, c6_core::CivicKind>,
     pantheon: Option<PlayerId>,
     boosts_before_activation: c6_core::BitMask128,
     last: Option<(UnitId, Value)>,
@@ -169,6 +170,7 @@ impl Game {
             frames: 0,
             terminal: false,
             ended: false,
+            late_votes: HashMap::new(),
             pantheon: None,
             boosts_before_activation: Default::default(),
         }
@@ -619,6 +621,32 @@ impl Game {
             println!("{:?}", report.events);
         }
         self.orders += 1;
+        for event in &report.events {
+            if let c6_sim::GameEvent::CivicCompleted { player, civic } = *event
+                && let Some(choice) = self.late_votes.remove(&player)
+            {
+                let report = self
+                    .sim
+                    .state()
+                    .players()
+                    .get(player)
+                    .unwrap()
+                    .research_reports
+                    .iter()
+                    .rposition(|signal| {
+                        signal.completion
+                            == c6_state::delta::ResearchCompletion::Civic { player, civic }
+                    })
+                    .ok_or("missing discovery for civic vote")?;
+                self.issue(
+                    player,
+                    Command::Progression(ProgressionOrder::QueueCivic {
+                        selection: c6_sim::ResearchSelection::Single(choice),
+                        mode: c6_sim::ResearchMode::CivicCompletion { report },
+                    }),
+                )?;
+            }
+        }
         Ok(())
     }
     // A replacement request clears the current operation even when it
@@ -686,6 +714,19 @@ impl Game {
                     .saturating_sub(usize::from(pending.is_empty())),
             )
             .collect::<Vec<_>>();
+        // The queue is sampled at the next save. A later seat can trigger
+        // an inspiration after this AI has ended its turn (Standard 46,
+        // 248531 and 248569). Require the completion before that save.
+        if matches!(
+            player.kind,
+            c6_state::PlayerKind::CityState | c6_state::PlayerKind::FreeCities
+        ) && !pending.is_empty()
+            && reports.is_empty()
+            && let [choice] = missing
+        {
+            self.late_votes.insert(actor, *choice);
+            return Ok(());
+        }
         for (index, &civic) in missing.iter().enumerate() {
             let order = if pending.is_empty() && index == 0 {
                 ProgressionOrder::ChooseCivic { civic }
@@ -768,6 +809,9 @@ impl Game {
         let fallen = self.fallen_attack.take();
         match a["kind"].as_str().unwrap() {
             "frame" => {
+                if !self.late_votes.is_empty() {
+                    return Err("missing discovery for civic vote".into());
+                }
                 if self.ended {
                     self.sim.finish_recorded_orders();
                 }

@@ -9,7 +9,7 @@ use c6_state::Phase;
 #[derive(PartialEq)]
 pub(super) enum ProgressionResponse {
     Technology(PlayerId),
-    Government(PlayerId),
+    Civic(PlayerId, c6_core::CivicKind),
     Policies(PlayerId),
 }
 
@@ -27,9 +27,9 @@ impl Simulator {
                 GameEvent::TechCompleted { player, .. } => self
                     .progression_responses
                     .push(ProgressionResponse::Technology(player)),
-                GameEvent::CivicCompleted { player, .. } => self
+                GameEvent::CivicCompleted { player, civic } => self
                     .progression_responses
-                    .push(ProgressionResponse::Government(player)),
+                    .push(ProgressionResponse::Civic(player, civic)),
                 GameEvent::Government {
                     player,
                     event: GovernmentEvent::GovernmentChanged(_),
@@ -58,11 +58,18 @@ impl Simulator {
                             .progression_responses
                             .contains(&ProgressionResponse::Technology(actor))
                 }
+                ProgressionOrder::QueueCivic {
+                    mode: super::ResearchMode::CivicCompletion { report },
+                    ..
+                } => p.research_reports.get(*report).is_some_and(|signal| {
+                    matches!(signal.completion, c6_state::delta::ResearchCompletion::Civic { player, civic }
+                        if player == actor && self.progression_responses.contains(&ProgressionResponse::Civic(actor, civic)))
+                }),
                 ProgressionOrder::SetGovernment { .. } => {
                     progression::government::needs_review(&self.state, p)
                         && self
                             .progression_responses
-                            .contains(&ProgressionResponse::Government(actor))
+                            .iter().any(|response| matches!(response, ProgressionResponse::Civic(id, _) if *id == actor))
                 }
                 ProgressionOrder::SetPolicies { .. } | ProgressionOrder::EditPolicySlots { .. } => {
                     p.policy_unlocked_this_turn

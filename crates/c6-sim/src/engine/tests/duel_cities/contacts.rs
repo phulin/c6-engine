@@ -484,6 +484,58 @@ fn recorded_research_choice_requires_an_immediate_technology_completion() {
 
 #[cfg(feature = "native-replay")]
 #[test]
+fn recorded_civic_vote_requires_the_matching_off_turn_discovery() {
+    use crate::{
+        Command, CommandError, ProgressionOrder, ResearchMode, ResearchSelection, progression,
+    };
+    let (r, ids) = stock_rules();
+    let mut sim = Simulator::from_snapshot(duel());
+    let minor = c6_core::PlayerId::new(2);
+    sim.external_ai = true;
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_turn(2);
+    progression::grant_civic(r, &mut w, minor, ids.c_code_of_laws);
+    w.player_mut(minor)
+        .unwrap()
+        .set_current_civic(Some(ids.c_foreign_trade));
+    crate::engine::report_progress(&mut w, &mut Vec::new());
+    progression::grant_civic(r, &mut w, minor, ids.c_political_philosophy);
+    let mut events = Vec::new();
+    crate::engine::report_progress(&mut w, &mut events);
+    let vote = |report| {
+        Command::Progression(ProgressionOrder::QueueCivic {
+            selection: ResearchSelection::Single(ids.c_foreign_trade),
+            mode: ResearchMode::CivicCompletion { report },
+        })
+    };
+    assert_eq!(
+        sim.validate(minor, &vote(1)),
+        Err(CommandError::NotActivePlayer)
+    );
+    sim.record_progression_responses(&events);
+    assert_eq!(
+        sim.validate(minor, &vote(0)),
+        Err(CommandError::NotActivePlayer)
+    );
+    sim.execute(minor, vote(1)).unwrap();
+    assert_eq!(sim.state().active_player(), ROME);
+    assert_eq!(
+        sim.state()
+            .players()
+            .get(minor)
+            .unwrap()
+            .civic_queue()
+            .collect::<Vec<_>>(),
+        [ids.c_foreign_trade; 2]
+    );
+    assert_eq!(
+        sim.validate(minor, &vote(1)),
+        Err(CommandError::NotActivePlayer)
+    );
+}
+
+#[cfg(feature = "native-replay")]
+#[test]
 fn recorded_government_review_requires_an_immediate_civic_completion() {
     use crate::{Command, CommandError, ProgressionOrder, progression};
 
