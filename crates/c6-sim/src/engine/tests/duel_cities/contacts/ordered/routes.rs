@@ -402,6 +402,82 @@ fn avoiding_enemy_territory_tests_the_departure_owner_at_war() {
     }
 }
 
+// Standard 44, 278727. The scout can see the first two units, but
+// only discovers that it cannot stop beyond them while in transit.
+#[test]
+fn blocked_transit_keeps_movement_spent_and_new_sight_when_returning() {
+    let (r, ids) = stock_rules();
+    for blocked in [true, false] {
+        let (mut sim, start) = field();
+        let [first, second, stop, destination] = [1, 2, 3, 4].map(|n| shift(start, n));
+        let exits = sim
+            .state
+            .board()
+            .geometry()
+            .neighborhood(second, 1)
+            .collect::<Vec<_>>();
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        for p in exits {
+            if ![first, second, stop].contains(&p) {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        for p in [start, first, second, stop, destination] {
+            w.set_route(p, RouteTier::Classical);
+        }
+        w.set_met(ROME, CHINA);
+        let unit = spawn_unit(r, &mut w, ROME, ids.scout, start, None);
+        for p in [first, second] {
+            spawn_unit(r, &mut w, CHINA, ids.warrior, p, None);
+        }
+        if blocked {
+            spawn_unit(r, &mut w, CHINA, ids.warrior, stop, None);
+        }
+        publish(&mut sim);
+        assert!(
+            !sim.state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .visible
+                .contains(stop.index())
+        );
+        let mut q = SpatialQueries::new(r, &sim.state, &sim.runtime, ROME);
+        let path = q.ordered_route(unit, destination).unwrap();
+        assert_eq!(
+            path.iter().take(3).map(|s| s.plot).collect::<Vec<_>>(),
+            [first, second, stop]
+        );
+        let moves = leg(
+            &mut sim,
+            Command::Movement(MovementOrder::MoveTo { unit, destination }),
+        );
+        let last = if blocked { start } else { stop };
+        assert_eq!(moves, [first, second, last]);
+        let scout = sim.state.units().get(unit).unwrap();
+        assert_eq!(scout.plot, last);
+        assert_eq!(
+            scout.movement,
+            if blocked {
+                MovementPoints::ONE
+            } else {
+                MovementPoints::ZERO
+            }
+        );
+        assert!(
+            sim.state
+                .players()
+                .get(ROME)
+                .unwrap()
+                .discovered
+                .contains(stop.index())
+        );
+        if blocked {
+            assert_eq!(scout.standing_order, StandingOrder::None);
+        }
+    }
+}
+
 #[test]
 fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_without_a_river() {
     let (r, i) = stock_rules();

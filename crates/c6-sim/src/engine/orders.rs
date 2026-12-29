@@ -22,18 +22,34 @@ impl RouteOrder {
     }
 }
 
+enum SegmentEnd {
+    Stop,
+    Transit,
+}
+
 impl Simulator {
-    fn prepare_segment(&self, unit: Unit, steps: &[Waypoint], segment: &mut Vec<StepPlan>) -> bool {
+    fn prepare_segment(
+        &self,
+        unit: Unit,
+        steps: &[Waypoint],
+        segment: &mut Vec<StepPlan>,
+    ) -> Option<SegmentEnd> {
         segment.clear();
         let Ok(mut cursor) = movement::Cursor::new(&self.rules, &self.state, unit) else {
-            return false;
+            return None;
         };
         let observer = self.state.players().get(unit.owner).unwrap();
         for &waypoint in steps.iter().rev() {
             if waypoint.turn > self.state.turn()
                 || waypoint.plot.index() >= self.state.board().plot_count()
             {
-                return false;
+                return None;
+            }
+            // Standard 44, 278727. Crossing occupied plots can reveal
+            // an obstruction at the planned stop. Execute the transit
+            // steps first, then update the path with the new sight.
+            if waypoint.unseen && !segment.is_empty() {
+                return Some(SegmentEnd::Transit);
             }
             let to = waypoint.plot;
             // A supplied leg skips GeneratePath. Check its visible nodes
@@ -53,7 +69,7 @@ impl Simulator {
                         Some(destination),
                     )
                 {
-                    return false;
+                    return None;
                 }
                 if (!allow_attack || to != destination)
                     && self.rules.unit(unit.kind).on_primary_layer()
@@ -70,11 +86,11 @@ impl Simulator {
                         })
                     })
                 {
-                    return false;
+                    return None;
                 }
             }
             if !waypoint.tunnel && cursor.select(&self.rules, &self.state, to).is_err() {
-                return false;
+                return None;
             }
             let prepare = |pass| {
                 movement::prepare_from(
@@ -90,22 +106,22 @@ impl Simulator {
             match prepare(false) {
                 Ok(plan) => {
                     segment.push(plan);
-                    return true;
+                    return Some(SegmentEnd::Stop);
                 }
                 Err(MoveError::BlockedByFriendlyStack) => {
                     let Ok(plan) = prepare(true) else {
-                        return false;
+                        return None;
                     };
                     if plan.triggers_zoc || plan.cost >= cursor.current.movement {
-                        return false;
+                        return None;
                     }
                     cursor.transit(&self.rules, &self.state, plan);
                     segment.push(plan);
                 }
-                Err(_) => return false,
+                Err(_) => return None,
             }
         }
-        false
+        None
     }
 
     fn visible_enemies(&self, actor: PlayerId) -> impl Iterator<Item = UnitId> + '_ {
@@ -468,6 +484,7 @@ impl Simulator {
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
         let mut retry = false;
         let mut complete = false;
+        let mut fallback = None;
         loop {
             let Some(&cursor) = self.state.units().get(unit) else {
                 break;
@@ -616,7 +633,7 @@ impl Simulator {
             if locked {
                 break;
             }
-            if !self.prepare_segment(cursor, &steps, &mut segment) {
+            let Some(end) = self.prepare_segment(cursor, &steps, &mut segment) else {
                 // A changed occupant, ZoC or previously unseen obstacle can
                 // invalidate the next leg. Retry once from the last legal stop.
                 if retry {
@@ -626,8 +643,14 @@ impl Simulator {
                 retry = true;
                 steps.clear();
                 continue;
-            }
+            };
             retry = false;
+            match end {
+                SegmentEnd::Stop => fallback = None,
+                SegmentEnd::Transit => {
+                    fallback.get_or_insert(self.state.formation_plot(&cursor));
+                }
+            }
             let mut interrupted = false;
             let mut landed = false;
             for &step in &segment {
@@ -721,6 +744,27 @@ impl Simulator {
                 complete = true;
                 break;
             }
+        }
+        // If neither the planned stop nor the original goal was reachable
+        // from the stack, place the unit back at its last legal stop. The
+        // movement spent and tiles revealed in transit are retained.
+        if let Some(to) = fallback
+            && let Some(u) = self.state.units().get(unit)
+            && u.owner == actor
+            && movement::orders::crowded(&self.rules, &self.state, &self.runtime, u)
+        {
+            let from = u.plot;
+            movement::placement::relocate(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                unit,
+                to,
+            );
+            self.resolve_arrivals();
+            self.runtime.sync_spatial(&self.state, &mut self.deltas);
+            self.publish_contact_effects(events);
+            events.push(GameEvent::UnitMoved { unit, from, to });
+            complete = true;
         }
         self.runtime.scratch.spotted = spotted;
         self.runtime.scratch.segment = segment;
