@@ -81,15 +81,11 @@ pub fn predicate_matches(
                     .map(|c| c.plot)
             })
             .is_some_and(|p| on_or_adjacent_to_coast(state, p)),
-        Predicate::VisibleResource => ctx
-            .plot
-            .and_then(|p| state.board().resource(p))
-            .is_some_and(|resource| {
-                state
-                    .players()
-                    .get(ctx.player)
-                    .is_some_and(|p| state.sees_resource(p, rules.resource(resource)))
-            }),
+        Predicate::VisibleResource => ctx.plot.is_some_and(|plot| {
+            state.players().get(ctx.player).is_some_and(|player| {
+                crate::visibility::live_resource_report(rules, state, player, plot).is_some()
+            })
+        }),
         Predicate::OwnedFeatureWithinThree(feature) => ctx
             .city
             .and_then(|id| state.cities().get(id))

@@ -163,6 +163,23 @@ pub(crate) fn refresh_resource(
     });
 }
 
+/// GetRevealedResourceType on owned or currently visible plots. During
+/// construction the ownership footprint may still await publication.
+/// Overlapping sight does not fill a prior survey's empty resource layer.
+#[inline]
+pub(crate) fn live_resource_report(
+    rules: &CompiledRules,
+    state: &GameState,
+    player: &Player,
+    plot: PlotId,
+) -> Option<c6_core::ResourceKind> {
+    let resource = state.board().resource(plot)?;
+    (!player.surveyed_without_resources.contains(plot.index())
+        && (state.board().owner(plot) == Some(player.id) || player.visible.contains(plot.index()))
+        && state.sees_resource(player, rules.resource(resource)))
+    .then_some(resource)
+}
+
 /// Visual refreshes can change terrain while the resource layer is
 /// still empty from a prior zero-count survey.
 #[inline]

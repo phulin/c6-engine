@@ -60,7 +60,14 @@ def surveyed_resources(core, save, pair, moments):
             return players
 
         outgoing, blockers = links(), links()
-        save.require(seat in outgoing, "visibility donor")
+        expected = {seat}
+        if seat >= 8:
+            patron = pair["minor_imports"][seat-8]["patron"]
+            if patron >= 0:
+                expected.add(patron)
+        save.require(outgoing == expected and outgoing.isdisjoint(blockers)
+                     and 0 not in blockers and (seat or not blockers),
+                     "closing sight links and blockers")
         if seat and 0 in outgoing - blockers:
             save.require(8 <= seat < 20 and pair["minor_imports"][seat-8]["patron"] == 0,
                          "Gaul patronage")
@@ -134,6 +141,7 @@ def actions(core, save, data, pair, moments):
     barkal = pair["barkal_starts"] = []
     placements = []
     rows = pair["actions"] = []
+    alliances = []
     last = 0
     for pos, stop in zip(headers, headers[1:] + [end]):
         key, _, turn, owner, _, value = struct.unpack_from("<6I", core, pos)
@@ -154,6 +162,9 @@ def actions(core, save, data, pair, moments):
             save.require(stop-pos == 28, "wonder payload")
             if struct.unpack_from("<I", core, pos+24)[0] == gardens:
                 placements.append([turn, value])
+        if key == save.type_id("GOSSIP_ALLIED") and 0 in (owner, value):
+            save.require(stop-pos == 24, "alliance parties only")
+            alliances.append((turn, owner, value))
         if owner or key not in kinds:
             continue
         kind = kinds[key]
@@ -166,6 +177,12 @@ def actions(core, save, data, pair, moments):
         rows.append([turn, kind, value])
     save.require(Counter(row[1] for row in rows) == counts, "Gaul action totals")
 
+    # Alliance gossip identifies the parties, but gives neither treaty
+    # kind nor level. It cannot add a donor to the closing sight table.
+    save.require(alliances == [(118, 6, 0), (149, 6, 0)]
+                 + [(162, seat, 0) for seat in (3, 1, 7, 2)] + [(180, 6, 0)]
+                 + [(193, seat, 0) for seat in (3, 7, 1, 2)] + [(211, 6, 0)],
+                 "Gaul alliance chronology")
     pair["resort_start"], = resorts
     cities = {c["id"]: c for c in pair["cities"]}
     save.require(len(placements) == 1 and placements[0][1] in cities, "Gardens host")

@@ -390,6 +390,65 @@ fn gotm_227_shared_sight_after_satellite() {
         economy::district_adjacency_yields(r, restored.state(), ids.harbor, harbor).gold,
         0
     );
+    // Supply the same city plots once during continuous sight and once
+    // after losing and restoring the donor's sight. Only the second
+    // sequence reports the deposit to the building and the boost handler.
+    let check_rewards = |sim: &mut Simulator, reported: bool| {
+        let crabs = PlotId::new(700);
+        let rice = PlotId::new(2203);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        let city = crate::lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(616),
+            String::new(),
+        );
+        crate::lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(2204),
+            String::new(),
+        );
+        publish(sim);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        for plot in [crabs, rice] {
+            assert_eq!(w.state().board().owner(plot), Some(A));
+            assert_eq!(
+                w.state().players().get(A).unwrap().remembered[plot.index()]
+                    .resource
+                    .is_some(),
+                reported
+            );
+        }
+        let science = |s: &GameState| economy::plot_yields(r, s, crabs, Some(A)).science;
+        let before = science(w.state());
+        let aquarium = r
+            .buildings
+            .iter()
+            .find(|b| b.key == "aquarium")
+            .unwrap()
+            .kind;
+        w.add_city_building(city, aquarium);
+        assert_eq!(science(w.state()) - before, if reported { 100 } else { 0 });
+        w.set_improvement(rice, ids.farm);
+        crate::progression::constructed_improvement(r, &mut w, rice);
+        assert_eq!(
+            w.state()
+                .players()
+                .get(A)
+                .unwrap()
+                .tech_boosts
+                .contains(ids.irrigation.index()),
+            reported
+        );
+    };
+    check_rewards(&mut restored, false);
     // On a separate branch let the donor leave and return. Ordinary
     // placement now crosses zero visibility and reports the Crabs.
     let (_, site, kind, unit) = sites[0];
@@ -412,6 +471,19 @@ fn gotm_227_shared_sight_after_satellite() {
         kind
     );
     sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
+    let (_, rice, resource, unit) = sites[2];
+    assert_eq!(rice, PlotId::new(2203));
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .move_unit(unit, PlotId::new(3427));
+    publish(&mut sim);
+    sim.state.world_mut(&mut sim.deltas).move_unit(unit, rice);
+    publish(&mut sim);
+    assert_eq!(
+        sim.state.players().get(A).unwrap().remembered[rice.index()].resource,
+        resource
+    );
+    check_rewards(&mut sim, true);
 }
 
 #[test]

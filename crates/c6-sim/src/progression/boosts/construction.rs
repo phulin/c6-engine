@@ -267,11 +267,10 @@ pub(crate) fn improvement(r: &CompiledRules, w: &mut WorldMut<'_>, plot: PlotId,
             improved += usize::from(map.district(x).is_none() && !map.has_camp(x));
         }
     }
-    let resource = map.resource(plot).filter(|&id| {
-        s.players()
-            .get(owner)
-            .is_some_and(|p| s.sees_resource(p, r.resource(id)))
-    });
+    let resource = s
+        .players()
+        .get(owner)
+        .and_then(|player| crate::visibility::live_resource_report(r, s, player, plot));
     for &(trigger, reward) in &b.improvement {
         let earned = match trigger {
             I::ImprovedTiles(need) => built && improved >= usize::from(need),
