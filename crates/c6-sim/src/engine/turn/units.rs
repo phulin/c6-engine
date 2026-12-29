@@ -286,10 +286,11 @@ impl Simulator {
                     // checking again after military moves (Standard 59405).
                     let avoid_capture = u.avoid_capture;
                     let projection = if returning || retry || avoid_capture {
-                        // Keep the next turn's cached step on a plain MoveTo
-                        // (Standard 40618). Tactical routes can be recalculated
-                        // after the other units have acted (38560, 51953).
-                        if returning || avoid_capture {
+                        // Plain MoveTo (Standard 40618) and a civilian's
+                        // projected move (seed 46, 98345) retain voluntary
+                        // stops. Known-only orders already discard their
+                        // waypoints so they can retry after other units move.
+                        if returning {
                             self.state.world_mut(&mut self.deltas).take_waypoints(id);
                         }
                         Some(if returning {
