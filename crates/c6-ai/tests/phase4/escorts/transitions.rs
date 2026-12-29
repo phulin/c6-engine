@@ -403,3 +403,47 @@ fn final_charge_refreshes_survivors_against_their_live_allowance() {
         Mp::from_whole(3)
     );
 }
+
+#[test]
+fn founding_rechecks_the_surviving_escort_inside_the_new_border() {
+    let (r, i) = stock_rules();
+    for logistics in [false, true] {
+        let (mut sim, (guard, settler)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            if logistics {
+                let policy = r
+                    .policies
+                    .iter()
+                    .find(|k| k.key == "logistics")
+                    .unwrap()
+                    .kind;
+                w.player_mut(A).unwrap().active_policies_mut().push(policy);
+            }
+            let guard = spawn(w, A, i.warrior, 9);
+            let settler = spawn(w, A, i.settler, 9);
+            w.link_escort(guard, settler);
+            (guard, settler)
+        });
+        assert_eq!(
+            c6_sim::movement::max_movement(r, sim.state(), guard),
+            Mp::from_whole(2)
+        );
+        assert!(!view(&sim).own_unit(guard).unwrap().has_moved);
+        replay(
+            &mut sim,
+            Command::Unit(UnitOrder::FoundCity {
+                settler,
+                name: "Outpost".into(),
+            }),
+        );
+        let soldier = view(&sim).own_unit(guard).unwrap();
+        assert_eq!(soldier.has_moved, logistics);
+        assert_eq!(soldier.movement, Mp::from_whole(2));
+        assert_eq!(
+            c6_sim::movement::max_movement(r, sim.state(), guard),
+            Mp::from_whole(if logistics { 3 } else { 2 })
+        );
+        assert!(sim.state().units().get(guard).unwrap().escort.is_none());
+    }
+}

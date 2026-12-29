@@ -152,9 +152,6 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
                 &w.state().players().get(actor).unwrap().cities,
             );
         }
-        if turn == 77 {
-            break;
-        }
         if turn == 64 {
             // The graph precedes this activation. Let the T34 Cocoa
             // export expire after tax and before production.
@@ -206,12 +203,21 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
         }
         if turn == 50 {
             w.assign_governor(actor, Pingala, capital);
-            w.player_mut(actor).unwrap().insert_tech(i.archery);
+            w.player_mut(actor).unwrap().insert_tech(i.wheel);
         } else {
             w.advance_governors(actor);
         }
-        if turn == 53 {
-            w.player_mut(actor).unwrap().insert_tech(i.wheel);
+        if let Some(key) = match turn {
+            53 => Some("masonry"),
+            58 => Some("horseback_riding"),
+            59 => Some("astrology"),
+            64 => Some("iron_working"),
+            70 => Some("construction"),
+            73 => Some("engineering"),
+            _ => None,
+        } {
+            let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
+            w.player_mut(actor).unwrap().insert_tech(tech);
         }
         // Supply individual locks only where the automatic jobs diverge.
         if let Some((id, q)) = match turn {
@@ -233,12 +239,23 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             assert_eq!(economy::trade::active_route_count(w.state(), actor), 0);
         }
         if turn == 76 {
-            // The timing and identities of these orders are unknown.
+            // Feudalism is dated. The tile reassignment remains hypothetical.
             assert_eq!(d["turns"][76]["civics"], 10);
             let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
             w.player_mut(actor).unwrap().insert_civic(feudalism);
             economy::citizens::lock(r, &mut w, third, PlotId::new(2988), 0);
             economy::citizens::lock(r, &mut w, third, PlotId::new(2737), 1);
+            let mut p = w.player_mut(actor).unwrap();
+            // T76 enactments. The rest of the loadout remains uncertain.
+            p.active_policies_mut()
+                .retain(|&k| r.policy(k).key != "diplomatic_league");
+            for key in ["serfdom", "feudal_contract"] {
+                let card = r.policies.iter().find(|k| k.key == key).unwrap().kind;
+                p.active_policies_mut().push(card);
+            }
+        }
+        if turn == 77 {
+            fifth(d, &mut w);
         }
         if turn == 52 || turn == 76 {
             w.edit_unit(trader, |u| {
@@ -453,15 +470,6 @@ fn expansion(d: &Value, w: &mut WorldMut<'_>, capital: CityId, merchant: UnitId)
     let center = PlotId::new(2916);
     let city = w.state().city_at_plot(center).unwrap().0;
     if turn == 72 || turn == 75 {
-        // Supply technologies consistent with the recorded counts.
-        let techs: &[_] = if turn == 72 {
-            &[i.sailing, i.horseback_riding, i.engineering, i.mathematics]
-        } else {
-            &[i.construction]
-        };
-        for &tech in techs {
-            w.player_mut(actor).unwrap().insert_tech(tech);
-        }
         assert_eq!(
             w.state().players().get(actor).unwrap().techs.count(),
             d["turns"][turn as usize - 1]["techs"]
@@ -753,4 +761,96 @@ fn founding_on_a_working_quarry_reconnects_the_same_stone() {
         before
     );
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 1);
+}
+
+// Continue only the new city. The prior capital queue would already
+// finish on T78, earlier than the next recorded Settler at T82.
+fn fifth(d: &Value, w: &mut WorldMut<'_>) {
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let row = &d["cities"][4];
+    let e = report(d, row);
+    assert_eq!(row["founded"], w.state().turn());
+    let plot = PlotId::new(num(&row["plot"]));
+    let settler = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == i.settler)
+        .unwrap()
+        .0;
+    w.move_unit(settler, plot);
+    assert_eq!(
+        crate::lifecycle::can_found_city(r, w.state(), actor, settler),
+        Ok(plot)
+    );
+    let city = crate::lifecycle::apply_found_city(r, i, w, actor, settler, plot, String::new());
+    let (builder, u) = w
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.plot == plot && u.kind == i.builder)
+        .unwrap();
+    assert_eq!(u.charges, 5);
+    assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 0);
+    assert_eq!(e["DistrictsConstructed"]["78"], 2);
+    let site = &row["districts"][0];
+    assert_eq!(site["type"], "DISTRICT_COMMERCIAL_HUB");
+    assert_eq!(crate::progression::parks::appeal(r, w.state(), plot), 3);
+    order(
+        w,
+        city,
+        ProductionItem::District {
+            kind: i.commercial_hub,
+            plot: PlotId::new(num(&site["plot"])),
+        },
+    );
+    assert_eq!(crate::progression::parks::appeal(r, w.state(), plot), 4);
+    // A possible resource refresh after founding. No source is dated.
+    economy::allocate_luxuries(r, w, actor);
+    let allocations: Vec<_> = w
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .cities
+        .iter()
+        .map(|&id| w.state().cities().get(id).unwrap().luxury_amenities)
+        .collect();
+    assert_eq!(allocations, [3, 5, 5, 4, 3]);
+    let mill = PlotId::new(2662);
+    assert_eq!(
+        d["end"]["plots"][mill.index()]["im"],
+        "IMPROVEMENT_LUMBER_MILL"
+    );
+    for turn in 78..=79 {
+        w.set_turn(turn);
+        let t = turn.to_string();
+        let c = w.state().cities().get(city).unwrap();
+        let y = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
+        assert_eq!(c.worked_plots, [mill]);
+        assert_eq!(c.luxury_amenities, 3);
+        assert_eq!(c.population, e["Population"][&t]);
+        for (key, v) in [
+            ("Food", y.food_q8),
+            ("Production", y.production_q8),
+            ("Gold", y.income.gold),
+            ("Faith", y.income.faith),
+            ("Science", y.income.science),
+            ("Culture", y.income.culture),
+        ] {
+            assert_eq!(v / 256, e[key][&t], "{key} T{turn}");
+        }
+        if turn == 78 {
+            let rt = SimRuntime::rebuild(w.state());
+            economy::settle_opening(r, w, &rt, city, y).unwrap();
+            w.move_unit(builder, mill);
+            w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
+            assert_eq!(
+                economy::can_build_improvement(r, w.state(), actor, builder, i.lumber_mill),
+                Ok(mill)
+            );
+            economy::apply_build_improvement(r, i, w, builder, mill, i.lumber_mill);
+        }
+    }
 }

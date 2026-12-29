@@ -738,7 +738,44 @@ def attach_climate(save, core, pair, extra):
     require(len(fires) == 6 and one.offset == 31377458, "bad Jungle Fire sequence")
 
 
+def opening_occurrences(save, core, pair):
+    # Repeated type hashes and v6 payloads, as in actions_218.py. Check
+    # occurrences independently of receipt by any foreign observer.
+    def check(offset, turn, kind, value):
+        marker = code("GOSSIP_" + kind)
+        expected = code(value) if isinstance(value, str) else value
+        save.require(save.Reader(core, offset).read("IIiiiI") ==
+                     (marker, marker, turn, 0, 6, expected), f"bad {kind} at {offset}")
+
+    for offset, turn, name in (
+        (31781547, 47, "ARCHERY"), (31782716, 50, "THE_WHEEL"),
+        (31784058, 53, "MASONRY"), (31785504, 58, "HORSEBACK_RIDING"),
+        (31785704, 59, "ASTROLOGY"), (31787332, 64, "IRON_WORKING"),
+        (31790597, 70, "CONSTRUCTION"), (31792051, 73, "ENGINEERING"),
+        (31794141, 78, "MATHEMATICS"),
+    ):
+        check(offset, turn, "RESEARCH_TECH", "TECH_" + name)
+    check(31781943, 48, "CHANGE_GOVERNMENT", "GOVERNMENT_AUTOCRACY")
+    check(31781967, 48, "POLICY_ENACTED", "POLICY_DIPLOMATIC_LEAGUE")
+    for offset, turn in ((31782331, 49), (31782359, 49), (31782789, 50)):
+        check(offset, turn, "CITY_STATE_INFLUENCE", 19)
+    check(31787492, 65, "CULTUREVATE_CIVIC", "CIVIC_DEFENSIVE_TACTICS")
+    check(31793472, 76, "CULTUREVATE_CIVIC", "CIVIC_FEUDALISM")
+    check(31793524, 76, "POLICY_ENACTED", "POLICY_SERFDOM")
+    check(31793548, 76, "POLICY_ENACTED", "POLICY_FEUDAL_CONTRACT")
+    check(31793908, 77, "FOUND_CITY", pair["cities"][4]["id"])
+    marker = struct.pack("<I", code("GOSSIP_TRAIN_SETTLER")) * 2
+    dates = []
+    for hit in re.compile(re.escape(marker)).finditer(core, 31772417, 31795815):
+        turn, seat, version, unit = save.Reader(core, hit.end()).read("iiiI")
+        if seat == 0:
+            save.require(version == 6 and unit == code("UNIT_SETTLER"), "bad Settler")
+            dates.append(turn)
+    save.require(dates == [23, 36, 65, 73, 82], "Settler timeline")
+
+
 def attach(save, core, pair):
+    opening_occurrences(save, core, pair)
     attach_treasury(save, core, pair)
     attach_religions(save, core, pair)
     attach_progress(save, core, pair)

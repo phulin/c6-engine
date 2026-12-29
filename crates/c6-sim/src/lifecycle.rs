@@ -306,7 +306,10 @@ pub(crate) fn create_city(
     // Cities::Create dispatches OnCityBuilt synchronously. City grants
     // can share the founder's civilian slot until FoundCity::Start
     // schedules its delayed destruction after creation and conversion.
-    if let Some(id) = settler_id {
+    if let Some(id) = settler_id.filter(|id| id.is_some()) {
+        // DelayedDestroy splits the founder after ownership changes.
+        // The new border can already affect the escort's movement.
+        crate::movement::change_escort(rules, world, id, None);
         destroy_unit(rules, world, id);
     }
     city_id

@@ -542,7 +542,10 @@ pub(super) fn second_city(
         }
         economy::trade::settle_routes(r, w, actor);
         if turn == 49 {
-            target = Some(trade_envoy(w));
+            let minor = trade_envoy(w);
+            // The seat 19 ledger has two influence signals on T49.
+            assert_eq!(w.state().effective_envoys(actor, minor), 2);
+            target = Some(minor);
             iron::mine(d, w, second);
         }
         if turn == 28 {
@@ -701,6 +704,14 @@ fn classical(d: &Value, w: &mut WorldMut<'_>) {
     p.enact_policy(i.urban_planning);
     p.set_policy_slots(&cards);
     assert!(p.has_policy_effects(i.urban_planning));
+    // T48 occurrence 31781967 names the card but not its slot.
+    let league = r
+        .policies
+        .iter()
+        .find(|k| k.key == "diplomatic_league")
+        .unwrap()
+        .kind;
+    p.active_policies_mut().push(league);
     let p = w.state().players().get(actor).unwrap();
     let dedication = Dedication::PenBrushAndVoice;
     assert!(ages::available(p, Era::Classical).any(|v| v == dedication));
@@ -715,7 +726,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
     let actor = PlayerId::new(0);
     let moment = &d["classical"][3];
     w.set_turn(num(&moment[0]));
-    // The first trade envoy supplies the capital Gold step.
+    // The doubled trade envoy supplies the capital Gold step.
     let before = economy::city_yields(r, w.state(), capital);
     let e = report(d, &d["cities"][0]);
     assert_eq!(before.gold / 100, e["Gold"]["50"]);
@@ -731,9 +742,7 @@ fn plaza(d: &Value, w: &mut WorldMut<'_>, capital: CityId, minor: PlayerId) {
         100
     );
     let score = w.state().players().get(actor).unwrap().ages.era_score;
-    for _ in 0..2 {
-        diplomacy::give_free_envoy(r, w, actor, minor);
-    }
+    diplomacy::give_free_envoy(r, w, actor, minor);
     assert_eq!(w.state().suzerain(minor), Some(actor));
     let total = w.state().players().get(actor).unwrap().ages.era_score;
     assert_eq!(total, score + num(&moment[1]));

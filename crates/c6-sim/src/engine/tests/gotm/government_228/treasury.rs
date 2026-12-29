@@ -202,7 +202,7 @@ fn gotm_228_opening_gold() {
         ));
         w.player_mut(minor).unwrap().set_city_state(Some(kind));
         w.set_met(actor, minor);
-        w.add_envoys(actor, minor, 1);
+        diplomacy::give_free_envoy(r, w, actor, minor);
         minor
     };
     for turn in 3..=27 {

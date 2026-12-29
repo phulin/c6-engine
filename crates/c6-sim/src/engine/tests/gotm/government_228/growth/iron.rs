@@ -16,12 +16,12 @@ pub(super) fn mine(d: &Value, w: &mut WorldMut<'_>, second: CityId) {
     let bridge = PlotId::new(num(&row["districts"][0]["plot"]));
     assert_eq!(bridge, PlotId::new(2572));
     // Supply ownership of the future Hub site. No order or build
-    // date follows from final ownership. Use eight compatible techs
+    // date follows from final ownership. Use the eight technologies
     // to quote the third ring, including the Iron reveal.
     if w.state().board().owner(bridge).is_none() {
         economy::borders::annex(r, w, second, bridge);
     }
-    for key in ["mining", "bronze_working", "writing", "currency", "masonry"] {
+    for key in ["mining", "bronze_working", "writing", "currency", "archery"] {
         let tech = r.techs.iter().find(|t| t.key == key).unwrap().kind;
         w.player_mut(actor).unwrap().insert_tech(tech);
     }
