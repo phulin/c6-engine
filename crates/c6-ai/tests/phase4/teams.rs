@@ -656,3 +656,33 @@ fn permanent_allies_are_excluded_from_spy_travel_and_theological_attacks() {
     );
     assert_eq!(sim.state(), &before);
 }
+
+#[test]
+fn teammate_finishing_from_the_boost_changes_world_priority_in_both_trees() {
+    let (r, ids) = stock_rules();
+    let tech = ids.apprenticeship;
+    let civic = r.civics.iter().find(|c| c.key == "feudalism").unwrap().kind;
+    for nested in [false, true] {
+        let (sim, ()) = scenario(&[MAJOR; 3], |w| {
+            w.initialize_teams(&TEAMS).unwrap();
+            if nested {
+                let era = w.state().world_era();
+                let mut p = w.player_mut(C).unwrap();
+                p.tech_progress_mut()[tech.index()] =
+                    progression::scaled_research_cost(r.tech(tech).cost, r.tech(tech).era, era) - 1;
+                p.civic_progress_mut()[civic.index()] =
+                    progression::scaled_research_cost(r.civic(civic).cost, r.civic(civic).era, era)
+                        - 1;
+            }
+            let mut p = w.player_mut(A).unwrap();
+            p.set_current_tech(Some(tech));
+            p.set_current_civic(Some(civic));
+            assert_eq!(progression::credit_science(r, w, A, 100000), Some(tech));
+            assert_eq!(progression::credit_culture(r, w, A, 100000), Some(civic));
+        });
+        let scores = [A, B, C].map(|id| sim.state().players().get(id).unwrap().ages.era_score);
+        // Both nested completions see the initiator's ownership, and both
+        // outer events see the teammate's completed research in turn.
+        assert_eq!(scores, if nested { [2, 0, 2] } else { [4, 0, 0] });
+    }
+}

@@ -427,6 +427,7 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
         let recorded = d["graphs"][key][78][1].as_f64().unwrap();
         assert_eq!(value, (recorded * 256.) as i64 + excess, "{key}");
     }
+    apprenticeship::prepare(d, &mut w);
     // Fill in the prerequisites omitted from the yield-only branch.
     // Military Tradition supplies the remaining Ancient slot. Military
     // Training would also require it. No acquisition date is implied.
@@ -499,7 +500,11 @@ fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
             .unwrap();
         assert!(placed < cleared);
     }
+    apprenticeship::complete(d, &mut state.world_mut(&mut log), cities);
 }
+
+#[path = "apprenticeship.rs"]
+mod apprenticeship;
 
 // The archive dates this completion and gives a locked price. Supply
 // the credit in one lump, without inferring its source or timing.

@@ -558,6 +558,10 @@ fn set_science(
     record_tech(&mut p, def);
     p.set_district_discounts(None);
     crate::movement::technology_updated(rules, world, actor);
+    crate::economy::district_cost::refresh_all(rules, world, actor);
+    teammate_boosts(world, actor, |world, other| {
+        boost_tech(rules, world, other, tech);
+    });
     for resource in rules
         .resources
         .iter()
@@ -568,11 +572,7 @@ fn set_science(
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);
-    crate::economy::district_cost::refresh_all(rules, world, actor);
     crate::traits::researched(rules, world, actor, tech);
-    teammate_boosts(world, actor, |world, other| {
-        boost_tech(rules, world, other, tech);
-    });
     boosts::researched(rules, world, actor, tech);
     world.player_mut(actor).unwrap().finish_tech(tech);
     Some(tech)
@@ -671,15 +671,15 @@ fn set_culture(
     if progress < i64::from(cost) * CENT {
         return None;
     }
+    crate::economy::district_cost::refresh_all(rules, world, actor);
+    teammate_boosts(world, actor, |world, other| {
+        boost_civic(rules, world, other, civic);
+    });
     gossip::research(world, actor, def.era, Gossip::Civic(civic));
     ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
     share_civic(world, actor, civic, cost);
     archaeology::reveal(rules, world, actor, civic);
-    teammate_boosts(world, actor, |world, other| {
-        boost_civic(rules, world, other, civic);
-    });
     boosts::cultured(rules, world, actor, civic);
-    crate::economy::district_cost::refresh_all(rules, world, actor);
     if def.enables_embassies {
         crate::diplomacy::missions::expire(world, actor);
     }
@@ -799,8 +799,9 @@ fn catch_up(
     }
 }
 
-/// A teammate completing the item triggers the ordinary boost, including
-/// immediate completion, quest rewards and expiration of stale policies.
+/// SetTech and SetCivic refresh district prices and resolve team boosts
+/// before the global research signal. Nested completions therefore count
+/// for both players when the outer historic moment checks world priority.
 fn teammate_boosts(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
@@ -810,7 +811,10 @@ fn teammate_boosts(
         let id = PlayerId::new(i as u32);
         if id != actor
             && w.state().same_team(id, actor)
-            && w.state().players().get(id).is_some_and(|p| p.alive)
+            && w.state()
+                .players()
+                .get(id)
+                .is_some_and(|p| p.alive && p.kind == c6_state::PlayerKind::Major)
         {
             boost(w, id)
         }

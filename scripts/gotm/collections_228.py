@@ -444,6 +444,9 @@ def attach_progress(save, core, pair):
         boosts = [r.read("IB") for _ in range(count)]
         save.require([h for h, _ in boosts] == keys_in_order and
                      all(v <= 1 for _, v in boosts), "bad boost vector")
+        if kind == "TECH":
+            for key in ["TECH_APPRENTICESHIP", "TECH_SAILING"]:
+                save.require((code(key), 1) in boosts, f"missing boost for {key}")
         target = "TECH_MATHEMATICS" if kind == "TECH" else "CIVIC_RECORDED_HISTORY"
         save.require((code(target), 1) in boosts, f"missing boost for {target}")
 
@@ -761,7 +764,7 @@ def opening_occurrences(save, core, pair):
         (31784058, 53, "MASONRY"), (31785504, 58, "HORSEBACK_RIDING"),
         (31785704, 59, "ASTROLOGY"), (31787332, 64, "IRON_WORKING"),
         (31790597, 70, "CONSTRUCTION"), (31792051, 73, "ENGINEERING"),
-        (31794141, 78, "MATHEMATICS"),
+        (31794141, 78, "MATHEMATICS"), (31796247, 84, "APPRENTICESHIP"),
     ):
         check(offset, turn, "RESEARCH_TECH", "TECH_" + name)
     check(31781943, 48, "CHANGE_GOVERNMENT", "GOVERNMENT_AUTOCRACY")

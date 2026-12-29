@@ -13,7 +13,7 @@ def opening_sites(save, core, pair):
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for n, district in enumerate([center] + city["districts"], 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 84:
+            if turn > 87:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -25,19 +25,19 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 16)) and
+    save.require([row[0] for row in rows] == list(range(1, 17)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
 
     # v8 moments record the two levies and the high adjacency district.
     # City names distinguish them from unlocated strategic-unit moments.
-    def moment(offset, serial, kind, extra, city=""):
+    def moment(offset, serial, kind, extra, city="", player=0):
         r = save.Reader(core, offset)
         version, key, turn, x, y, seat, index, _, _ = r.read("iIiiiiiBI")
         save.require((version, key, seat, index) ==
-                     (8, save.type_id("MOMENT_" + kind), 0, serial), "bad moment")
-        data = dict(r.read("Ii") for _ in range(r.count()))
+                     (8, save.type_id("MOMENT_" + kind), player, serial), "bad moment")
+        data = dict(r.read("II") for _ in range(r.count()))
         expected = {save.type_id("MOMENT_DATA_" + k): v for k, v in extra.items()}
         save.require(data == expected and r.string() == city, "bad moment data")
         _, _, points = r.read("3i")
@@ -61,3 +61,18 @@ def opening_sites(save, core, pair):
     save.require(hub[1] == rows[9][2] and [hub[0], 1] in pair["graphs"]["TOTALDISTRICTSBUILT"],
                  "bad Hub completion")
     pair["boston_hub"] = hub
+
+    # Earlier foreign firsts establish the world priority independently
+    # of the American score. Other discoveries need not be firsts.
+    first = "TECH_RESEARCHED_IN_ERA_FIRST"
+    data = dict(PLAYER_ERA=save.type_id("ERA_MEDIEVAL"), TECHNOLOGY=20)
+    earlier = []
+    for offset, serial, seat in [(31416400, 368, 1), (31422279, 443, 7), (31427329, 509, 4)]:
+        kind = first + "_IN_WORLD" if serial == 368 else first
+        turn, _, score = moment(offset, serial, kind, data, player=seat)
+        save.require(score == 1 + (serial == 368) and turn < 84, "bad foreign priority")
+        earlier.append([seat, turn])
+    turn, _, score = moment(31428394, 523, first, data)
+    save.require(turn == 84 and score == pair["turns"][84]["era"] - pair["turns"][83]["era"],
+                 "bad technology moment")
+    pair["apprenticeship"] = dict(turn=turn, earlier=earlier, points=score)
