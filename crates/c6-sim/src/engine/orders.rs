@@ -432,11 +432,12 @@ impl Simulator {
                 next.plot,
             ) {
                 Ok(_) => steps.clear(),
-                Err(MoveError::BlockedByFriendlyStack) => {
+                Err(MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement) => {
                     // Standard 45, 194875. A prophet can use its last move to
                     // approach a builder from another side and still pass
-                    // through its tile tomorrow. Keep the planned wait if
-                    // the detour would miss that step (Standard 46, 98345).
+                    // through its tile tomorrow. The same applies to a builder
+                    // approaching rainforest (Standard 46, 185360). Keep the
+                    // wait if the detour misses that step (Standard 46, 98345).
                     let mut alternate = Vec::new();
                     self.route_to(&cursor, destination, order, &mut alternate);
                     if alternate

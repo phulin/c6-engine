@@ -813,6 +813,17 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
 // road from the side without postponing tomorrow's passage through it.
 #[test]
 fn closing_automation_can_rejoin_a_blocked_civilian_route_tomorrow() {
+    rejoin_civilian_route(false);
+}
+
+// Standard 46, 185360–185385. A builder cannot enter rainforest
+// with its last move, but can approach it from another side today.
+#[test]
+fn closing_automation_can_approach_expensive_terrain_from_the_side() {
+    rejoin_civilian_route(true);
+}
+
+fn rejoin_civilian_route(rough: bool) {
     let (r, ids) = stock_rules();
     let (mut sim, start) = field();
     let (next, east, _) = fork(&mut sim, start);
@@ -827,9 +838,17 @@ fn closing_automation_can_rejoin_a_blocked_civilian_route_tomorrow() {
         }
     }
     w.set_route(destination, RouteTier::Classical);
-    spawn_unit(r, &mut w, MOHENJO, ids.builder, next, None);
-    let prophet = spawn_unit(r, &mut w, MOHENJO, ids.great_prophet, start, None);
-    w.edit_unit(prophet, |u| {
+    let kind = if rough {
+        w.set_route(next, RouteTier::None);
+        w.set_river(start, Direction::NorthEast);
+        w.set_feature(next, Feature::Rainforest);
+        ids.builder
+    } else {
+        spawn_unit(r, &mut w, MOHENJO, ids.builder, next, None);
+        ids.great_prophet
+    };
+    let civilian = spawn_unit(r, &mut w, MOHENJO, kind, start, None);
+    w.edit_unit(civilian, |u| {
         u.standing_order = StandingOrder::MoveTo {
             destination,
             allow_attack: false,
@@ -841,18 +860,18 @@ fn closing_automation_can_rejoin_a_blocked_civilian_route_tomorrow() {
     publish(&mut sim);
     sim.deltas.clear();
     sim.state.world_mut(&mut sim.deltas).set_waypoints(
-        prophet,
+        civilian,
         [destination, next]
             .map(|plot| c6_state::game::Waypoint {
                 plot,
-                turn,
+                turn: turn + u32::from(rough && plot == destination),
                 tunnel: false,
                 unseen: false,
             })
             .to_vec(),
     );
     sim.finish_unit_orders(MOHENJO, &mut vec![]);
-    let u = sim.state.units().get(prophet).unwrap();
+    let u = sim.state.units().get(civilian).unwrap();
     assert_eq!(u.plot, east);
     assert!(u.movement.is_zero());
     assert!(u.has_pending_operation());
