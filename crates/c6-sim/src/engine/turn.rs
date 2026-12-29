@@ -766,9 +766,7 @@ impl Simulator {
                 && *seat == actor
                 && let Ok(plan) = self.prepare_progression(
                     actor,
-                    &super::ProgressionOrder::SetPolicies {
-                        policies: policies.clone(),
-                    },
+                    policies,
                     self.state.players().get(actor).unwrap(),
                 ) {
                 self.opening_policies = None;

@@ -50,7 +50,7 @@ impl Simulator {
                             .civic_responses
                             .contains(&CivicResponse::Government(actor))
                 }
-                ProgressionOrder::SetPolicies { .. } => {
+                ProgressionOrder::SetPolicies { .. } | ProgressionOrder::EditPolicySlots { .. } => {
                     p.policy_unlocked_this_turn
                         && self
                             .civic_responses

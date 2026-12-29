@@ -43,7 +43,7 @@ pub struct Simulator {
     pub(crate) verify_runtime: bool,
     reconciled: bool,
     #[cfg(feature = "native-replay")]
-    opening_policies: Option<(PlayerId, Vec<c6_core::PolicyKind>)>,
+    opening_policies: Option<(PlayerId, ProgressionOrder)>,
     #[cfg(feature = "native-replay")]
     external_ai: bool,
     #[cfg(feature = "native-replay")]
@@ -251,13 +251,26 @@ impl Simulator {
         policies: Vec<c6_core::PolicyKind>,
     ) {
         assert!(self.opening_policies.is_none());
-        self.opening_policies = Some((actor, policies));
+        self.opening_policies = Some((actor, ProgressionOrder::SetPolicies { policies }));
+    }
+
+    /// The recorded AI names physical slots, which may have gaps after a civic or government change.
+    #[cfg(feature = "native-replay")]
+    pub fn request_opening_policy_slots(
+        &mut self,
+        actor: PlayerId,
+        add: Vec<c6_state::PolicyPlacement>,
+    ) {
+        assert!(self.opening_policies.is_none());
+        self.opening_policies = Some((
+            actor,
+            ProgressionOrder::EditPolicySlots { clear: vec![], add },
+        ));
     }
 
     #[cfg(feature = "native-replay")]
     pub fn check_opening_policies(&mut self) -> Result<(), CommandError> {
-        if let Some((actor, policies)) = self.opening_policies.take() {
-            let cmd = ProgressionOrder::SetPolicies { policies };
+        if let Some((actor, cmd)) = self.opening_policies.take() {
             self.prepare_progression(
                 actor,
                 &cmd,

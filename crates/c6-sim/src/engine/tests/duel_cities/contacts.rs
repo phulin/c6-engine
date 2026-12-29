@@ -485,4 +485,30 @@ fn recorded_government_review_requires_an_immediate_civic_completion() {
         sim.validate(CHINA, &adopt(ids.oligarchy)),
         Err(CommandError::NotActivePlayer)
     );
+
+    // The new government can accept a slot edit immediately. The edit
+    // does not give the player permission for another interrupt.
+    let slots = progression::government::policy_positions(
+        r,
+        sim.state(),
+        sim.state().players().get(CHINA).unwrap(),
+    );
+    let edit = Command::Progression(ProgressionOrder::EditPolicySlots {
+        clear: vec![],
+        add: vec![c6_state::PolicyPlacement {
+            position: slots[2],
+            policy: r
+                .policies
+                .iter()
+                .find(|p| p.key == "diplomatic_league")
+                .unwrap()
+                .kind,
+        }],
+    });
+    sim.execute(CHINA, edit.clone()).unwrap();
+    assert_eq!(sim.state().active_player(), ROME);
+    assert_eq!(
+        sim.validate(CHINA, &edit),
+        Err(CommandError::NotActivePlayer)
+    );
 }

@@ -611,3 +611,47 @@ fn retiring_all_project_and_space_effects_changes_live_rocket_credit_after_reloa
         25400
     );
 }
+
+// Standard 42, 143256. Rome changes from Autocracy to Classical Republic.
+// The second economic slot is vacant before the AI inserts God King.
+#[test]
+fn policy_edits_after_government_change_use_physical_slot_numbers() {
+    let (r, i) = stock_rules();
+    let league = r
+        .policies
+        .iter()
+        .find(|p| p.key == "diplomatic_league")
+        .unwrap()
+        .kind;
+    let mut state = duel();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.insert_civic(i.c_code_of_laws);
+    p.insert_civic(i.c_early_empire);
+    p.insert_civic(i.c_political_philosophy);
+    p.set_government(i.autocracy);
+    *p.active_policies_mut() = vec![i.discipline, i.urban_planning, league, i.colonization];
+    government::adopt(r, &mut w, ROME, i.classical_republic);
+    let p = w.state().players().get(ROME).unwrap();
+    let slots = government::policy_positions(r, w.state(), p);
+    assert_eq!(
+        p.active_policies,
+        [i.urban_planning, league, i.colonization]
+    );
+    assert_eq!(p.policy_positions(), [slots[0], slots[2], slots[3]]);
+    let add = [(1, i.god_king), (3, i.discipline)].map(|(n, policy)| c6_state::PolicyPlacement {
+        position: slots[n],
+        policy,
+    });
+    let plan = government::prepare(r, w.state(), p, government::Loadout::Edit(&[], &add))
+        .unwrap()
+        .unwrap();
+    plan.apply(r, &mut w, ROME);
+    let p = w.state().players().get(ROME).unwrap();
+    assert_eq!(
+        p.active_policies,
+        [i.urban_planning, i.god_king, league, i.discipline]
+    );
+    assert_eq!(p.policy_positions(), slots);
+}

@@ -145,6 +145,16 @@ pub fn policy_slots(rules: &CompiledRules, state: &GameState, p: &c6_state::Play
     SlotPlan::new(rules, state, p).counts()
 }
 
+/// Physical slot order used by XP2 SlotPolicy, including vacant positions.
+pub fn policy_positions(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+) -> Vec<c6_state::PolicyPosition> {
+    let plan = SlotPlan::new(r, s, p);
+    plan.positions(&plan.grants(p.additional_policy_slots()))
+}
+
 mod slots;
 use slots::SlotPlan;
 

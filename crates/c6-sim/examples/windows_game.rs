@@ -1511,14 +1511,11 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
             });
         if opening || row["name"] == "slot_policy" {
             let actor = seat(num(&row["owner"]));
-            let mut policies = game
-                .sim
-                .state()
-                .players()
-                .get(actor)
-                .unwrap()
-                .active_policies
-                .clone();
+            let state = game.sim.state();
+            let player = state.players().get(actor).unwrap();
+            let positions =
+                c6_sim::progression::government::policy_positions(game.sim.rules(), state, player);
+            let mut add = Vec::new();
             let mut next = if opening {
                 rows.next().unwrap()
             } else {
@@ -1531,9 +1528,9 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                     .strip_prefix("POLICY_")
                     .unwrap();
                 let slot = num(&next["arg"]) as usize;
-                if slot > policies.len() {
-                    return Err(format!("partial policy change at {}", next["event_index"]));
-                }
+                let position = *positions.get(slot).ok_or_else(|| {
+                    format!("invalid policy slot {slot} at {}", next["event_index"])
+                })?;
                 let card = game
                     .sim
                     .rules()
@@ -1542,11 +1539,10 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                     .find(|p| p.key.eq_ignore_ascii_case(key))
                     .ok_or(format!("unknown policy {key}"))?
                     .kind;
-                if slot == policies.len() {
-                    policies.push(card)
-                } else {
-                    policies[slot] = card
-                }
+                add.push(c6_state::PolicyPlacement {
+                    position,
+                    policy: card,
+                });
                 if !rows.peek().is_some_and(|a| {
                     a["name"] == "slot_policy"
                         && a["owner"] == row["owner"]
@@ -1557,7 +1553,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                 next = rows.next().unwrap();
             }
             if opening {
-                game.sim.request_opening_policies(actor, policies);
+                game.sim.request_opening_policy_slots(actor, add);
                 game.step(&row)?;
                 game.sim.check_opening_policies().map_err(|e| {
                     format!(
@@ -1570,7 +1566,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
             }
             game.issue(
                 actor,
-                Command::Progression(ProgressionOrder::SetPolicies { policies }),
+                Command::Progression(ProgressionOrder::EditPolicySlots { clear: vec![], add }),
             )
             .map_err(|e| {
                 format!(
