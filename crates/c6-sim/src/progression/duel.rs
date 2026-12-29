@@ -263,3 +263,38 @@ fn research_queues_advance_on_qins_cross_tree_boost() {
     assert_eq!(p.current_tech, Some(i.writing));
     assert_eq!(p.current_civic, Some(i.c_military_tradition));
 }
+
+#[test]
+fn civic_title_reports_before_discovery_even_at_the_lifetime_limit() {
+    use c6_state::{Delta, delta::ResearchCompletion, governors::GovernorEvent};
+    let (r, i) = stock_rules();
+    let limit = c6_rules::GovernorKind::TITLE_LIMIT;
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut p = w.player_mut(ROME).unwrap();
+    p.set_governor_titles(limit - 1);
+    p.set_civics(r.civic(i.c_early_empire).prereqs);
+    p.set_current_civic(Some(i.c_early_empire));
+    w.take_progress().for_each(drop);
+    for civic in [i.c_early_empire, i.c_state_workforce] {
+        w.player_mut(ROME).unwrap().consider_governors();
+        grant_civic(r, &mut w, ROME, civic);
+        let p = w.state().players().get(ROME).unwrap();
+        assert_eq!(p.governor_titles, limit);
+        assert!(!p.governors.considered);
+        assert!(p.has_civic(civic));
+        assert_eq!(p.current_civic, None);
+        let mut events = w.take_progress();
+        assert!(matches!(
+            events.next(),
+            Some(Delta::GovernorChanged {
+                player: ROME,
+                event: GovernorEvent::TitlesGranted(1)
+            })
+        ));
+        assert!(
+            matches!(events.next(),Some(Delta::ResearchCompleted(ResearchCompletion::Civic{player:ROME,civic:k})) if k==civic)
+        );
+    }
+}

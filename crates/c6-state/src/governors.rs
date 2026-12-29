@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 /// that can be removed again by an influence callback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GovernorEvent {
+    /// Positive grant before applying the lifetime title limit.
     TitlesGranted(u8),
     Appointed(G),
     Promoted(GovernorPromotion),

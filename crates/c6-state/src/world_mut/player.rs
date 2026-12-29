@@ -335,17 +335,17 @@ impl PlayerEdit<'_> {
                 .into_iter()
                 .map(|g| self.player.governor_title_count(g))
                 .sum();
-            count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
-        } else {
-            count
-        };
-        if count > self.player.governor_titles {
+            // ChangeGovernorPoints reports the requested delta and reopens
+            // title review even when the lifetime limit absorbs the award.
             self.log.push(Delta::GovernorChanged {
                 player: self.player.id,
                 event: GovernorEvent::TitlesGranted(count - self.player.governor_titles),
             });
             self.player.governors.considered = false;
-        }
+            count.min(c6_rules::GovernorKind::TITLE_LIMIT.saturating_sub(spent))
+        } else {
+            count
+        };
         self.player.governor_titles = count;
     }
 

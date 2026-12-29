@@ -285,7 +285,7 @@ fn record_civic(
     if def.repeatable && p.has_civic(def.kind) {
         p.repeat_civic()
     }
-    p.complete_civic(def.kind);
+    p.complete_civic_with_titles(def.kind, def.governor_titles);
     use c6_state::GovernmentReview;
     if p.government_review != GovernmentReview::Considered {
         let opens = r
@@ -302,7 +302,6 @@ fn record_civic(
     p.set_policy_unlocked_this_turn(true);
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
-    p.set_governor_titles(p.governor_titles.saturating_add(def.governor_titles));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
     p.change_diplomatic_favor(def.favor);
 }
