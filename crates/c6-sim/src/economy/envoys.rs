@@ -40,10 +40,14 @@ impl Schedule {
             }
             schedule.capital = Some(p.capital);
             let index = kind.category() as usize;
-            let row = &mut schedule.thresholds[index];
-            row[0] += 1;
-            row[1] += i32::from(n >= 3);
-            row[2] += i32::from(n >= 6);
+            // PlayerIsAtPeace also requires contact. A city-state joining
+            // its patron's war can leave the defender's tokens in place.
+            if s.diplomacy().has_met(id, owner) && !s.is_at_war(id, owner) {
+                let row = &mut schedule.thresholds[index];
+                row[0] += 1;
+                row[1] += i32::from(n >= 3);
+                row[2] += i32::from(n >= 6);
+            }
             if n >= 3 && kilwa.is_some() && s.suzerain(id) == Some(owner) {
                 schedule.kilwa = kilwa;
                 schedule.suzerainties[index] += 1;
@@ -79,9 +83,23 @@ impl Schedule {
             100 * amount * self.thresholds[category as usize][idx],
         );
     }
+
+    // The Ethiopia Pack's religious Consulate grant alone omits CityStatesOnly.
+    // CopyBuildings clears this ordinary adjustment even in a city
+    // without a Diplomatic Quarter. Other envoy grants survive the copy.
+    pub(super) fn consulate_faith(&self, r: &CompiledRules) -> i32 {
+        if !r.content.ethiopia {
+            return 0;
+        }
+        let mut grant = Yields::ZERO;
+        self.grant(r, &mut grant, None, Religious, 2);
+        grant.faith / 100
+    }
+
     pub(super) fn building(
         &self,
         r: &CompiledRules,
+        city: &City,
         def: &c6_rules::BuildingDef,
         production: Option<Category>,
     ) -> Yields {
@@ -93,6 +111,7 @@ impl Schedule {
                 for category in Category::ALL {
                     apply(category, 2)
                 }
+                flat.faith -= 100 * city.erased_consulate_faith;
             }
             Some(EnvoyBuilding::Chancery) => {
                 for category in Category::ALL {
@@ -125,12 +144,13 @@ impl Schedule {
         c: &City,
         order: Option<ProductionItem>,
     ) -> (Yields, Yields) {
-        let Some(capital) = self.capital else {
+        // Losing the last envoy can leave a negative ordinary grant.
+        if self.capital.is_none() && c.erased_consulate_faith == 0 {
             return (Yields::ZERO, Yields::ZERO);
-        };
+        }
         let production = Self::production_category(order);
         let mut flat = Yields::ZERO;
-        if capital == c.id {
+        if self.capital == Some(c.id) {
             for category in Category::ALL {
                 self.grant(r, &mut flat, production, category, 0)
             }
@@ -141,7 +161,7 @@ impl Schedule {
             .filter(|&i| !c.pillaged_buildings.contains(i))
         {
             let def = &r.buildings[bi];
-            flat += self.building(r, def, production);
+            flat += self.building(r, c, def, production);
         }
         (flat, self.percent(c, production))
     }

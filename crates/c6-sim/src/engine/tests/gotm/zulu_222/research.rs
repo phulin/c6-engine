@@ -1,3 +1,4 @@
+mod consulate;
 mod hunza;
 use super::*;
 use crate::{

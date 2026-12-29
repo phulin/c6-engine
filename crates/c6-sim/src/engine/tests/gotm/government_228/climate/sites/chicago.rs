@@ -261,6 +261,7 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     }
     let row = &d["recruitment"][5];
     w.set_turn(num(&row["turn"]));
+    w.set_met(A, taruga);
     w.add_envoys(A, taruga, 1);
     w.set_world_era(c6_rules::Era::Medieval);
     // Supply a half-price point balance to exercise the threshold. Only

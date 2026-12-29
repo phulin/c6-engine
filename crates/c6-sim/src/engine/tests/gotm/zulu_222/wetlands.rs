@@ -2,11 +2,11 @@ use super::*;
 use crate::lifecycle::{apply_found_city, ownership::transfer};
 use c6_state::WorldMut;
 
-fn read(name: &str) -> Value {
+pub(super) fn read(name: &str) -> Value {
     serde_json::from_reader(std::fs::File::open(std::env::var(name).unwrap()).unwrap()).unwrap()
 }
 
-fn found(w: &mut WorldMut<'_>, owner: u32, q: u32) -> c6_core::CityId {
+pub(super) fn found(w: &mut WorldMut<'_>, owner: u32, q: u32) -> c6_core::CityId {
     let (r, i) = stock_rules();
     apply_found_city(
         r,

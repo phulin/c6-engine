@@ -494,6 +494,7 @@ impl<'a> WorldMut<'a> {
                 city.building_legacies = Default::default();
                 city.erased_building_cards = Default::default();
                 city.erased_building_percent.clear();
+                city.erased_consulate_faith = 0;
                 city.trading_posts = Default::default();
                 // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
                 city.full_cost_repairs = Default::default();

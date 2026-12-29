@@ -136,12 +136,13 @@ def check_marsh_routes(core, save, pair):
     ids = {c["plot"]: c["id"] for c in pair["cities"]}
     marker = struct.pack("<iI", 6, save.type_id("YIELD_FOOD"))
     routes = set()
+    incoming = []
     for hit in re.finditer(re.escape(marker), core):
         r = save.Reader(core, hit.start() - 52)
         edge, _, version, uid, turn = r.read("5i")
         if (edge, version) != (3, 4) or not core[hit.start() + 104]:
             continue
-        r.read("4i")
+        trader, unit, _, _ = r.read("4i")
         src, origin, dst, dest = r.read("h2xih2xi")
         if src and dst:
             continue
@@ -154,15 +155,22 @@ def check_marsh_routes(core, save, pair):
         for owner, city, plot in [(src, origin, path[0]), (dst, dest, path[-1])]:
             if owner == 0:
                 save.require(ids[plot] == city, "trade endpoint")
-        save.require(path[0] not in (1762, 1833, 1543), "outgoing trade")
+        save.require(path[0] not in (1510, 1762, 1833, 1543), "outgoing trade")
+        if path[-1] == 1510:
+            save.require(src == dst == 0 and trader & 65535 == src, "domestic route")
+            header = struct.pack("<iiII", unit & 65535, 28, unit, save.type_id("UNIT_TRADER"))
+            pos = core.index(header, 2334231, 2618000)
+            x, y = struct.unpack_from("<ii", core, pos + 32)
+            incoming.append(dict(turn=turn, path=path, plot=x + 74*y))
         routes.add(uid)
-    save.require(len(routes) == 15, "active routes")
+    save.require(len(routes) == 15 and len(incoming) == 1, "active routes")
+    return incoming[0]
 
 
 def strategic_production(core, pair, save):
     from faith_218 import job_plots
     import fertility
-    check_marsh_routes(core, save, pair)
+    incoming = check_marsh_routes(core, save, pair)
     extra = fertility.read(save, core, pair["end"]["plots"])
     # Player::Resources v16. The accumulated rates are Q8. Reservations,
     # free extraction and cap modifiers follow the luxury assignments.
@@ -219,6 +227,17 @@ def strategic_production(core, pair, save):
         original, previous, liberator = struct.unpack_from("<3i", core, start + 20)
         science[c["plot"]] = dict(original=original, occupied=core[start + 58],
                                  percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
+        consulate = save.type_id("BUILDING_CONSULATE")
+        faith = save.type_id("YIELD_FAITH")
+        def grants(rows, building, yields):
+            return [sum(n for b, t, n in rows if b == building and t == save.type_id("YIELD_" + key))
+                    for key in yields]
+        save.require(locations[consulate] == (2323 if c["plot"] == 2322 else -1)
+                     and not damage[consulate], "Consulate site")
+        science[c["plot"]]["consulate"] = dict(
+            faith=sum(n for b, t, n in flat if b == consulate and t == faith),
+            envoys=grants(envoys, consulate, ["GOLD", "CULTURE", "FAITH"]),
+            temple=grants(envoys, save.type_id("BUILDING_TEMPLE"), ["FAITH"])[0])
         # Signed, ordinary building adjustments. These are independent
         # of the separate envoy table and of whether a building exists.
         changes = {}
@@ -260,10 +279,12 @@ def strategic_production(core, pair, save):
         science[c["plot"]]["locked"] = [q for q, n in zip(
             job_plots(c["plot"], pair["end"]["width"]), jobs[38:-1], strict=True)
             for _ in range(n)]
-        if c["plot"] in (1762, 1833, 1543, 2602):
+        if c["plot"] in (1510, 1762, 1833, 1543, 2602):
             save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [c["plot"]]),
                          "worked Science from disasters")
             expected = {
+                1510: {"LIBRARY": 1659, "UNIVERSITY": 1659, "RESEARCH_LAB": 1659,
+                       "STABLE": 1434, "ARMORY": 1434, "MILITARY_ACADEMY": 1434, "ZOO": 1657},
                 1762: {"LIBRARY": 1836, "ZOO": 1760, "MILITARY_ACADEMY": 1911,
                        "AMPHITHEATER": 1761, "MUSEUM_ARTIFACT": 1761},
                 1833: {"LIBRARY": 1757, "UNIVERSITY": 1757},
@@ -308,7 +329,7 @@ def strategic_production(core, pair, save):
                 key, value = struct.unpack_from("<Ii", core, pos + 153 + 4 + 3*8)
                 save.require(key == y, "Campus Science")
                 science[c["plot"]]["adjacency_percent"] = value
-            if d["plot"] not in (1344, 2237, 2249, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
+            if d["plot"] not in (1344, 2237, 2249, 2323, 1657, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
             pos = core.index(loc, 2240000, 2313457) - 8
@@ -334,7 +355,8 @@ def strategic_production(core, pair, save):
     progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
     save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
                  "unit production accounts")
-    return dict(stock=stock, sites=sites, power=power, science=science, city=city["plot"], bombard_q8=progress[54][1])
+    return dict(stock=stock, sites=sites, power=power, science=science, incoming=incoming,
+                city=city["plot"], bombard_q8=progress[54][1])
 
 
 def policies(core, save, offset, government):

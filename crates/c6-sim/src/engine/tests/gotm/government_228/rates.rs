@@ -17,7 +17,11 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
     for (index, row) in d["envoys"].as_array().unwrap().iter().enumerate() {
         let minor = PlayerId::new(8 + index as u32);
         for (major, n) in row.as_array().unwrap().iter().enumerate() {
-            w.add_envoys(PlayerId::new(major as _), minor, num(n) as u16);
+            if num(n) > 0 {
+                let sender = PlayerId::new(major as _);
+                w.set_met(sender, minor);
+                w.add_envoys(sender, minor, num(n) as u16);
+            }
         }
         assert_eq!(
             w.state()

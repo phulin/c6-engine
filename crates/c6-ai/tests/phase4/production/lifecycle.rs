@@ -98,6 +98,7 @@ fn invalidated_last_building_banks_only_the_untyped_city_rate() {
         w.player_mut(B)
             .unwrap()
             .set_city_state(Some(CityState::Brussels));
+        w.set_met(A, B);
         w.add_envoys(A, B, 1);
         w.edit_city(city, |c| {
             c.queue = vec![ProductionOrder {
@@ -139,6 +140,7 @@ fn projects_preview_the_current_kind_then_use_untyped_production_and_repeat_once
             w.player_mut(B)
                 .unwrap()
                 .set_city_state(Some(CityState::Kabul));
+            w.set_met(A, B);
             w.add_envoys(A, B, 1);
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(

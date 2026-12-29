@@ -271,7 +271,7 @@ pub fn building_output(
     let schedule = Schedule::new(r, s, c.owner);
     let order = c.active_order().map(|o| o.item);
     let production = Schedule::production_category(order);
-    y += schedule.building(r, b, production);
+    y += schedule.building(r, c, b, production);
     let mut local = local + schedule.percent(c, production);
     local.production += super::unit_production_percent(r, s, &ctx, order);
     let mut income = super::IncomeQ8::flat(y);

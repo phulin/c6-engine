@@ -93,9 +93,11 @@ pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             }
         }
     }
-    if cards.count() != 0 || !percentages.is_empty() {
+    let faith = super::envoys::Schedule::new(r, s, c.owner).consulate_faith(r);
+    if cards.count() != 0 || !percentages.is_empty() || faith != 0 {
         w.edit_city(city, |c| {
             c.erased_building_cards = cards;
+            c.erased_consulate_faith = faith;
             c.erased_building_percent = percentages;
         });
     }

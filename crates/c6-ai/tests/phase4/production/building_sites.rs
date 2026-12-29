@@ -254,6 +254,7 @@ fn forecast_uses_proposed_building_predicates_and_industrial_envoys_while_traini
                     .into_iter()
                     .find(|s| s.category() == CityStateCategory::Industrial),
             );
+            w.set_met(A, C);
             w.add_envoys(A, C, 1);
             district(w, city, i.encampment, 3);
             trained(w, &[i.barracks]);

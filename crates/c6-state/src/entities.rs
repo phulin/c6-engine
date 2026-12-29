@@ -806,6 +806,8 @@ pub struct City {
     /// Grants erased by CopyBuildings while the policy effects remain attached.
     pub erased_building_cards: BitMask192,
     pub erased_building_percent: Vec<(c6_rules::DistrictRole, i32)>,
+    /// Ordinary Faith removed by CopyBuildings, in whole points.
+    pub erased_consulate_faith: i32,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
     /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.

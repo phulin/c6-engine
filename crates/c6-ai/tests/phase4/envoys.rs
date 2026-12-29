@@ -420,3 +420,34 @@ fn production_forecasts_match_item_specific_rates_with_another_order_active() {
         );
     }
 }
+
+#[test]
+fn envoy_tiers_wait_for_contact_and_resume_after_a_city_state_declares_war() {
+    let (r, _) = stock_rules();
+    scenario(&[Major, Minor], |w| {
+        let home = found(w, A, 2);
+        w.player_mut(B)
+            .unwrap()
+            .set_city_state(Some(CityState::Yerevan));
+        for key in ["shrine", "temple", "consulate", "chancery"] {
+            w.add_city_building(home, building(key));
+        }
+        let faith = |w: &WorldMut<'_>| economy::city_yields(r, w.state(), home).faith;
+        let base = faith(w);
+        w.add_envoys(A, B, 6);
+        assert_eq!(faith(w), base);
+        w.set_met(A, B);
+        // One each for the capital and Shrine, two each for Temple and
+        // Consulate, and three for the Chancery.
+        assert_eq!(faith(w), base + 900);
+        w.set_war(B, A, true);
+        assert_eq!(w.state().effective_envoys(A, B), 6);
+        assert_eq!(faith(w), base);
+        w.set_war(B, A, false);
+        assert_eq!(faith(w), base + 900);
+        w.set_war(A, B, true);
+        assert_eq!(w.state().effective_envoys(A, B), 0);
+        w.set_war(A, B, false);
+        assert_eq!(faith(w), base);
+    });
+}
