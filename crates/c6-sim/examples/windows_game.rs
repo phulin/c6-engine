@@ -423,6 +423,17 @@ impl Game {
         );
         Ok(())
     }
+    // SwapUnits::Start clears both formations before placement, including
+    // requests held outside the simulator (Standard seed 44, 147125 queued
+    // on the target, cleared at 151801 during swap 151789).
+    fn clear_swap_requests(&mut self, first: UnitId, second: UnitId) {
+        for unit in [first, second] {
+            for member in self.sim.state().escort_group(unit).members() {
+                self.waiting.remove(&member);
+                self.mission_without_order.remove(&member);
+            }
+        }
+    }
     fn issue(&mut self, actor: PlayerId, cmd: Command) -> Check<()> {
         if std::env::var_os("C6_VERBOSE").is_some() {
             println!(
@@ -1321,11 +1332,15 @@ impl Game {
                                 first: unit,
                                 second,
                             });
-                            self.sim.validate(actor, &cmd).is_ok().then_some(cmd)
+                            self.sim
+                                .validate(actor, &cmd)
+                                .is_ok()
+                                .then_some((second, cmd))
                         });
-                        let Some(command) = command else {
+                        let Some((second, command)) = command else {
                             return self.replace_unavailable(actor, unit, a);
                         };
+                        self.clear_swap_requests(unit, second);
                         command
                     }
                     "UNITOPERATION_BUILD_IMPROVEMENT" => {
@@ -1673,6 +1688,22 @@ fn held_swap_checks_adjacency_on_its_owners_activation() {
     assert!(!distant.retain_on_activation(state, u.owner, id));
     assert!(Waiting::Swap(target(1)).retain_on_activation(state, u.owner, id));
     assert!(Waiting::Other(19).retain_on_activation(state, u.owner, id));
+}
+
+#[test]
+fn swap_clears_only_the_participating_formations_requests() {
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let [first, second, other] = {
+        let mut ids = game.sim.state().units().iter().map(|(id, _)| id);
+        std::array::from_fn(|_| ids.next().unwrap())
+    };
+    game.mission_without_order.insert(first);
+    game.waiting.insert(second, Waiting::Other(19));
+    game.waiting.insert(other, Waiting::Other(19));
+    game.clear_swap_requests(first, second);
+    assert!(!game.mission_without_order.contains(&first));
+    assert!(!game.waiting.contains_key(&second));
+    assert!(game.waiting.contains_key(&other));
 }
 
 #[test]
