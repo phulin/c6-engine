@@ -352,9 +352,11 @@ impl<'a> SpatialQueries<'a> {
         goal: PlotId,
         risk: &[u16],
     ) -> Option<&[Arrival]> {
+        let mut danger = risk.to_vec();
+        self.add_ranged_exposure(&mut danger);
         self.route_with_view(
             unit,
-            Target::Projected(goal, Some((risk, false)), None),
+            Target::Projected(goal, Some((&danger, false)), None),
             true,
         )
     }

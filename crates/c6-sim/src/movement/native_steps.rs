@@ -1316,3 +1316,50 @@ fn attack_move_leaves_a_crowded_origin_before_melee() {
         assert!(sim.state().units().get(enemy).unwrap().hp < 100);
     }
 }
+
+// Standard seed 44, 142440. The archer threatens the hill across
+// rough terrain despite having no route onto it this turn.
+#[test]
+fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
+    let (r, ids) = stock_rules();
+    for guarded in [false, true] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        let hill = PlotId::new(52);
+        for i in 0..108 {
+            if !(51..=55).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(hill, Terrain::Grassland, true);
+        w.set_feature(PlotId::new(53), Feature::Woods);
+        let builder = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(51), None);
+        w.edit_unit(builder, |u| {
+            u.movement = Mp::from_whole(2);
+            u.movement_start = u.movement;
+        });
+        if guarded {
+            spawn_unit(r, &mut w, actor, ids.warrior, hill, None);
+        }
+        spawn_unit(
+            r,
+            &mut w,
+            PlayerId::new(1),
+            ids.archer,
+            PlotId::new(54),
+            None,
+        );
+        spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(55), None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let risk = q.capture_risk();
+        assert_eq!(risk[hill.index()], 0);
+        assert_eq!(
+            q.projected_safe_move_to(builder, hill, &risk).is_some(),
+            guarded
+        );
+    }
+}

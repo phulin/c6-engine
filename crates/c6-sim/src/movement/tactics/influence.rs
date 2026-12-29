@@ -32,6 +32,37 @@ impl SpatialQueries<'_> {
         out
     }
 
+    // 0x100a also avoids undefended ground within a ranged unit's
+    // current reach, even across rough terrain (Standard 44, 142440).
+    pub(super) fn add_ranged_exposure(&self, out: &mut [u16]) {
+        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
+        let Some(player) = s.players().get(actor) else {
+            return;
+        };
+        for (u, plot) in crate::visibility::observed_units(r, s, rt, player) {
+            if !s.is_at_war(actor, u.owner) || !r.unit(u.kind).is_combat() {
+                continue;
+            }
+            let range =
+                combat::Reach::new(r, s, u, AttackMode::Ranged).at(r, s, rt, u, plot, Some(actor));
+            if range == 0 {
+                continue;
+            }
+            for (p, _) in s.board().geometry().in_radius(plot, range) {
+                if s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
+                    || rt.units_at(p).any(|id| {
+                        s.units().get(id).is_some_and(|unit| {
+                            unit.owner == actor && r.unit(unit.kind).is_combat()
+                        })
+                    })
+                {
+                    continue;
+                }
+                out[p.index()] = 1;
+            }
+        }
+    }
+
     fn project_influence(&mut self, out: &mut Vec<u16>, capture: bool) {
         self.indexed_reach = false;
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
