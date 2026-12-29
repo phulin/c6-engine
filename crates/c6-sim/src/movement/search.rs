@@ -254,8 +254,9 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    // Only execution of an issued attack prices unexplored terrain.
+    // The final flag enables frontier costs only when executing an attack.
     Attack(PlotId, &'a SimRuntime, bool),
+    ProjectedLeg(PlotId),
     Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
     Explore(PlotId, bool, bool, Option<&'a [u16]>),
     /// Validate a proposed suffix against a geometric hop lower bound.
@@ -482,12 +483,14 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         | Target::Scout
         | Target::MoveTo(_)
         | Target::Attack(..)
+        | Target::ProjectedLeg(_)
         | Target::Projected(..)
         | Target::Explore(..) => {
             let goal = match target {
                 Target::Plan | Target::CampPatrol | Target::Scout => None,
                 Target::MoveTo(p)
                 | Target::Attack(p, ..)
+                | Target::ProjectedLeg(p)
                 | Target::Projected(p, ..)
                 | Target::Explore(p, ..) => Some(p),
                 _ => unreachable!(),
@@ -497,6 +500,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 Target::Plan | Target::CampPatrol | Target::MoveTo(_) | Target::Attack(..) => {
                     (false, false, false)
                 }
+                Target::ProjectedLeg(_) => (false, false, true),
                 Target::Projected(_, exposure, ..) => {
                     avoid = exposure;
                     (false, false, true)
@@ -530,8 +534,11 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             mode = Some(ordered::Mode {
                 owner: u.owner,
                 revealed: &player.discovered,
-                attack_terrain: matches!(target, Target::Attack(_, _, true))
-                    .then_some(state.board()),
+                frontier_terrain: matches!(
+                    target,
+                    Target::Attack(_, _, true) | Target::ProjectedLeg(_)
+                )
+                .then_some(state.board()),
                 live_stacks: match target {
                     Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
                     _ => None,

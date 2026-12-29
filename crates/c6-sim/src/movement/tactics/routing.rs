@@ -296,6 +296,11 @@ impl<'a> SpatialQueries<'a> {
         self.route_with_view(unit, Target::Projected(goal, None, None), true)
     }
 
+    // Only the simulator executing the order can price the first unknown step.
+    pub(crate) fn projected_leg(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
+        self.route_with_view(unit, Target::ProjectedLeg(goal), true)
+    }
+
     // Issued known-terrain orders also check live stacking when pricing stops.
     // Leave observed route previews on their own occupancy layer.
     pub(crate) fn known_move_to(

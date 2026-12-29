@@ -385,11 +385,12 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
 }
 
 #[test]
-fn only_an_issued_attack_prices_unexplored_terrain() {
+fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
     let (r, ids) = stock_rules();
     for (terrain, feature, remaining) in [
         (Terrain::Grassland, Feature::None, MovementPoints::ONE),
         (Terrain::Plains, Feature::Rainforest, MovementPoints::ZERO),
+        (Terrain::Grassland, Feature::Marsh, MovementPoints::ZERO),
         (Terrain::Coast, Feature::None, MovementPoints::ZERO),
     ] {
         let (mut sim, start) = field();
@@ -421,6 +422,13 @@ fn only_an_issued_attack_prices_unexplored_terrain() {
             q.attack_route(unit, goal).unwrap()[0].remaining,
             MovementPoints::ONE
         );
+        assert_eq!(
+            q.projected_move_to(unit, goal).unwrap()[0].remaining,
+            MovementPoints::ONE
+        );
+        let first = q.projected_leg(unit, goal).unwrap()[0];
+        assert_eq!(first.plot, middle);
+        assert_eq!(first.remaining, remaining);
         let first = q.attack_leg(unit, goal).unwrap()[0];
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);

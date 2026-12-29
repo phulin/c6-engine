@@ -348,7 +348,7 @@ impl Simulator {
                     query.known_move_to(cursor.id, goal, (influence, !avoid_land))
                 }
             } else if order == RouteOrder::Projected(false) {
-                query.projected_move_to(cursor.id, goal)
+                query.projected_leg(cursor.id, goal)
             } else {
                 query.exploration_route(cursor.id, goal, true, true)
             }
@@ -422,33 +422,18 @@ impl Simulator {
             // At the old visibility boundary try this turn's stop, then
             // fall back to the original goal if that stop became illegal.
             let visible = &self.state.players().get(actor).unwrap().visible;
-            if let RouteOrder::Projected(avoid_capture) = order
+            if order == RouteOrder::Projected(true)
                 && steps
                     .last()
                     .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
             {
-                // Once the frontier is visible, retry on known terrain.
-                // A scout encountering a lake can take a different last step
-                // even with just one movement left (Standard event 13035).
                 steps.clear();
-                if avoid_capture {
-                    self.route_to(
-                        &cursor,
-                        destination,
-                        RouteOrder::KnownProjected(true),
-                        &mut steps,
-                    );
-                } else {
-                    let mut query = movement::SpatialQueries::new(
-                        &self.rules,
-                        &self.state,
-                        &self.runtime,
-                        actor,
-                    );
-                    if let Some(path) = query.projected_route(cursor.id, destination, None, &[]) {
-                        cache_route(&mut steps, path, self.state.turn(), visible);
-                    }
-                }
+                self.route_to(
+                    &cursor,
+                    destination,
+                    RouteOrder::KnownProjected(true),
+                    &mut steps,
+                );
             } else if steps
                 .first()
                 .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
@@ -463,9 +448,30 @@ impl Simulator {
                     .find(|p| p.turn <= self.state.turn())
                     .unwrap()
                     .plot;
+                let stop_visible = visible.contains(stop.index());
                 steps.clear();
                 if stop != destination {
                     self.route_to(&cursor, stop, order, &mut steps);
+                    // A newly visible stop gets the first attempt (Standard
+                    // 19624). If a lake blocks it, retry the original goal
+                    // on known terrain (Standard 13035).
+                    if steps.is_empty() && order == RouteOrder::Projected(false) && stop_visible {
+                        let mut query = movement::SpatialQueries::new(
+                            &self.rules,
+                            &self.state,
+                            &self.runtime,
+                            actor,
+                        );
+                        if let Some(path) = query.projected_route(cursor.id, destination, None, &[])
+                        {
+                            cache_route(
+                                &mut steps,
+                                path,
+                                self.state.turn(),
+                                &self.state.players().get(actor).unwrap().visible,
+                            );
+                        }
+                    }
                 }
             }
             if steps.is_empty() {

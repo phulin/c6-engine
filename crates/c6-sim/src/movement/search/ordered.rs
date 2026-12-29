@@ -8,7 +8,7 @@ use c6_core::BitSet;
 pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
-    pub attack_terrain: Option<&'a c6_state::Board>,
+    pub frontier_terrain: Option<&'a c6_state::Board>,
     pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
@@ -255,11 +255,11 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             if controlled && !defended {
                 continue;
             }
-            // Standard 30016. An issued attack prices hills and vegetation
+            // Standard 30016 and 17434. Issued orders price hills and vegetation
             // before discovery. A land unit unable to embark still projects
             // one step per turn across unknown water, including the exit.
             let mut water_stop = false;
-            if let Some(board) = mode.attack_terrain
+            if let Some(board) = mode.frontier_terrain
                 && !mode.revealed.contains(to.index())
                 && !q.profile.naval_lead()
             {
