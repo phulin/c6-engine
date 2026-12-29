@@ -1,5 +1,6 @@
 //! Building, district and wonder mutations with board and city membership updates.
 use super::{Base, Delta, District, SightImprovement, WonderStatus, WorldMut};
+use crate::governors::RenewableSource;
 use c6_core::{
     BuildingKind, CityId, DistrictId, EntityId, ImprovementKind, PlayerId, PlotId, WonderKind,
 };
@@ -281,12 +282,28 @@ impl WorldMut<'_> {
         self.set_improvement_by(plot, kind, builder);
     }
 
+    fn detach_renewable(&mut self, plot: PlotId) {
+        if let Some(city) = self.state.board.city_owner(plot)
+            && self
+                .state
+                .cities
+                .get(city)
+                .is_some_and(|c| !c.pending_renewables.is_empty())
+        {
+            self.edit_city(city, |c| {
+                c.pending_renewables
+                    .retain(|&s| s != RenewableSource::Improvement(plot))
+            });
+        }
+    }
+
     pub fn set_improvement_by(
         &mut self,
         plot: PlotId,
         kind: ImprovementKind,
         builder: Option<PlayerId>,
     ) {
+        self.detach_renewable(plot);
         let i = plot.index();
         let b = &mut self.state.board;
         let site = SightImprovement::read(b, plot);
@@ -359,6 +376,7 @@ impl WorldMut<'_> {
                 self.pillage_incident(rules, plot);
                 self.retract_improvement_effects(rules, plot);
             }
+            self.detach_renewable(plot);
             self.state.board.improvement_pillaged.insert(i);
             self.state.board.annexed_power.retain(|&p| p != plot);
         } else {
@@ -372,6 +390,7 @@ impl WorldMut<'_> {
     /// OnPlotAnnexed destroys the old improvement modifier owner and
     /// attaches one set for the receiving city, even on a damaged tile.
     pub fn reattach_improvement_power(&mut self, plot: PlotId) {
+        self.detach_renewable(plot);
         let board = &mut self.state.board;
         let extra = board.is_improvement_pillaged(plot);
         if board.annexed_power.contains(&plot) == extra {
@@ -398,6 +417,8 @@ impl WorldMut<'_> {
         let city = self.state.cities.get_mut(city_id).expect("live city");
         if city.has_operating_building(kind) {
             let center = city.plot;
+            city.pending_renewables
+                .retain(|&s| s != RenewableSource::Building(kind));
             city.pillaged_buildings.insert(kind.index());
             self.deltas.push(Delta::CityBuildingsChanged {
                 id: city_id,
@@ -429,6 +450,8 @@ impl WorldMut<'_> {
             return;
         };
         if city.buildings.remove(kind.index()) {
+            city.pending_renewables
+                .retain(|&s| s != RenewableSource::Building(kind));
             city.building_plots.retain(|&(k, _)| k != kind);
             city.building_eras.retain(|&(id, _)| id != kind);
             city.pillaged_buildings.remove(kind.index());
@@ -780,6 +803,8 @@ impl WorldMut<'_> {
                 if annex {
                     c.plots_acquired -= 1;
                 }
+                c.pending_renewables
+                    .retain(|&s| s != RenewableSource::Improvement(plot));
                 c.territory.retain(|&p| p != plot);
                 c.worked_plots.retain(|&p| p != plot);
                 c.locked_plots.retain(|&p| p != plot);

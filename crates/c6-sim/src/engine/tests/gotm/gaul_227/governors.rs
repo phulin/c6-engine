@@ -206,37 +206,9 @@ fn gotm_227_solar_transfer_recalculates_both_loads() {
 fn renewable_loads_follow_active_sources_only() {
     use crate::diplomacy::{influence, loyalty};
     let (r, i) = stock_rules();
-    let mut s = GameState::new(
-        1,
-        1,
-        500,
-        Board::new(10, 10, false, Terrain::Grassland),
-        r.wonders.len(),
-    );
+    let (mut s, city, other) = renewable_cities();
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
-    w.add_player(Player::new(
-        PlayerId::NONE,
-        String::new(),
-        PlayerKind::Major,
-        100,
-        r.techs.len(),
-        r.civics.len(),
-        r.units.len(),
-        r.resources.len(),
-        i.chiefdom,
-    ));
-    let [city, other] = [42, 47].map(|q| {
-        crate::lifecycle::apply_found_city(
-            r,
-            i,
-            &mut w,
-            A,
-            UnitId::NONE,
-            PlotId::new(q),
-            String::new(),
-        )
-    });
     let solar = r
         .improvements
         .iter()
@@ -289,4 +261,218 @@ fn renewable_loads_follow_active_sources_only() {
     assert_eq!(panel(&w), (8, 3, 0));
     loyalty::assign_governor(r, &mut w, A, Reyna, other);
     assert_eq!(panel(&w), (6, 4, 0));
+}
+
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_renewable_promotion_and_ground_lasers() {
+    use crate::{
+        diplomacy::{influence, loyalty},
+        progression::space,
+    };
+    let data = pair();
+    let (r, i) = stock_rules();
+    let mut state = opening(&data, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let reyna = &data["governors"][4];
+    let liang = &data["governors"][1];
+    assert_eq!(reyna["plot"], 3096);
+    assert_eq!(liang["plot"], 2924);
+    assert_eq!(
+        liang["effects"]["GUILDMASTER_ADDITIONAL_BUILDER_CHARGES"],
+        2949
+    );
+    assert_eq!(
+        reyna["effects"]["RENEWABLE_ENERGY_IMPROVEMENT_BUILDING_GOLD"],
+        9358
+    );
+    assert_eq!(
+        liang["effects"]["ZONING_COMMISSIONER_FASTER_DISTRICT_CONSTRUCTION"],
+        9472
+    );
+    let titles = data["graphs"]["GOVERNORTITLES"].as_array().unwrap();
+    assert_eq!(titles[16][0], 204);
+    assert_eq!(titles.last().unwrap()[0], 215);
+    let [city, other, host] = [2924, 3096, 3461].map(|q| {
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(q),
+            String::new(),
+        )
+    });
+    let biosphere = r
+        .wonders
+        .iter()
+        .find(|d| d.key == "biosphere")
+        .unwrap()
+        .kind;
+    w.complete_wonder(biosphere, host, PlotId::new(3291));
+    let site = PlotId::new(3094);
+    let solar = r
+        .improvements
+        .iter()
+        .find(|k| k.key == "solar_farm")
+        .unwrap()
+        .kind;
+    w.transfer_territory(city, site);
+    w.set_improvement(site, solar);
+    w.player_mut(A).unwrap().set_governor_titles(4);
+    w.player_mut(A).unwrap().space_mut().space_stage = 4;
+    w.set_turn(218);
+    let power = |s: &GameState| {
+        let p = economy::power::CityPower::current(r, s, city).unwrap();
+        (p.free, p.required, p.missing, space::speed(r, s, A))
+    };
+    for launch in data["lasers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|l| l[1] == 2924)
+    {
+        assert_eq!(launch[2], false);
+        space::complete(r, &mut w, city, c6_rules::SpaceProject::TerrestrialLaser);
+    }
+    // Isolate the one farm and both recorded ground projects. Substitute
+    // Reyna for Liang and supply the final promotion after establishment.
+    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    for title in [Harbormaster, TaxCollector] {
+        w.promote_governor(A, title);
+    }
+    for _ in 0..5 {
+        influence::advance(r, &mut w, A);
+    }
+    let gold = |s: &GameState| economy::plot_yields(r, s, site, Some(A)).gold;
+    let base = gold(w.state());
+    assert_eq!(power(w.state()), (6, 10, 4, 0));
+    w.promote_governor(A, RenewableEnergy);
+    assert_eq!(gold(w.state()), base + 200);
+    assert_eq!(power(w.state()), (6, 10, 4, 0));
+    assert_eq!(economy::power::free_power_at_plot(r, w.state(), site), 6);
+    let mut restored: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = restored.world_mut(&mut log);
+    for t in 219..=221 {
+        w.set_turn(t);
+        economy::power::settle(r, &mut w, A);
+        assert_eq!(power(w.state()), (6, 10, 4, 0));
+    }
+    economy::create_building(r, &mut w, city, i.research_lab);
+    loyalty::assign_governor(r, &mut w, A, Reyna, other);
+    assert_eq!(gold(w.state()), base);
+    assert_eq!(power(w.state()), (6, 10, 4, 0)); // no bonus to withdraw
+    loyalty::assign_governor(r, &mut w, A, Reyna, city);
+    assert_eq!(power(w.state()), (12, 13, 1, 0));
+    assert_eq!(economy::power::free_power_at_plot(r, w.state(), site), 12);
+    crate::progression::government::pillage_building(r, &mut w, city, i.research_lab);
+    economy::power::settle(r, &mut w, A);
+    assert_eq!(power(w.state()), (12, 10, 0, 2));
+}
+
+fn renewable_cities() -> (GameState, CityId, CityId) {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(10, 10, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let [city, other] = [42, 47].map(|q| {
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(q),
+            String::new(),
+        )
+    });
+    (s, city, other)
+}
+
+#[test]
+fn renewable_promotion_leaves_old_requirements_until_reattachment() {
+    let (r, _) = stock_rules();
+    let (mut s, city, other) = renewable_cities();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let dam = r
+        .buildings
+        .iter()
+        .find(|d| d.key == "hydroelectric_dam")
+        .unwrap()
+        .kind;
+    let solar = r
+        .improvements
+        .iter()
+        .find(|d| d.key == "solar_farm")
+        .unwrap()
+        .kind;
+    let [old, annexed, new] = [41, 43, 32].map(PlotId::new);
+    for q in [old, annexed, new] {
+        w.transfer_territory(city, q);
+    }
+    w.add_city_building(city, dam);
+    w.set_improvement(old, solar);
+    w.set_improvement(annexed, solar);
+    w.set_improvement_pillaged(annexed, true);
+    w.reattach_improvement_power(annexed);
+    w.player_mut(A).unwrap().set_governor_titles(4);
+    w.assign_governor(A, Reyna, city);
+    for title in [Harbormaster, TaxCollector] {
+        w.promote_governor(A, title);
+    }
+    for _ in 0..5 {
+        w.advance_governors(A);
+    }
+    let power = |s: &GameState| economy::power::free_power(r, s, s.cities().get(city).unwrap());
+    let gold = |s: &GameState| economy::city_yields(r, s, city).gold;
+    let before = gold(w.state());
+    assert_eq!(power(w.state()), 10);
+    w.promote_governor(A, RenewableEnergy);
+    assert!(gold(w.state()) > before);
+    assert_eq!(power(w.state()), 10);
+    w.set_improvement(new, solar);
+    assert_eq!(power(w.state()), 14);
+    // Repair attaches a second set without retesting the annexed set.
+    w.set_improvement_pillaged(annexed, false);
+    assert_eq!(power(w.state()), 18);
+    w.pillage_building(city, dam);
+    assert_eq!(power(w.state()), 12);
+    w.add_city_building(city, dam);
+    assert_eq!(power(w.state()), 20);
+    w.transfer_territory(other, old);
+    w.transfer_territory(city, old);
+    assert_eq!(power(w.state()), 22);
+    w.set_improvement_pillaged(annexed, true);
+    w.set_improvement_pillaged(annexed, false);
+    assert_eq!(power(w.state()), 20);
+    assert!(
+        w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .pending_renewables
+            .is_empty()
+    );
 }

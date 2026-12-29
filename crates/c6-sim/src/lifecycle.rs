@@ -168,6 +168,7 @@ pub(crate) fn create_city(
         ever_generated_power: false,
         last_power_notice: 0,
         pending_power_changes: Default::default(),
+        pending_renewables: Vec::new(),
         power_demand: 0,
         terrestrial_lasers: 0,
         orbital_speed: 0,

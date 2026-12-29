@@ -1,6 +1,8 @@
 //! Single unified modifier evaluator for c6-sim.
 //! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
 
+mod activation;
+pub(crate) use activation::active;
 mod conversions;
 mod plots;
 mod resources;
@@ -224,74 +226,6 @@ pub(crate) fn matching_modifiers<'r>(
             channel,
         ))
         .filter(move |m| active(rules, state, ctx, m))
-}
-
-#[inline]
-pub(crate) fn active(
-    rules: &CompiledRules,
-    state: &GameState,
-    ctx: &EvalContext,
-    m: &CompiledModifier,
-) -> bool {
-    let active = match m.source {
-        // Warrior Monks attaches its Holy Site trigger to the founder. The
-        // unit purchase remains local to cities following that religion.
-        ModifierSource::Belief(id, c6_rules::BeliefKind::Follower)
-            if m.def.target == TargetKind::Player =>
-        {
-            state
-                .players()
-                .get(ctx.player)
-                .and_then(|p| p.religion)
-                .and_then(|rid| state.religions().get(rid))
-                .is_some_and(|r| r.follower_belief == id)
-        }
-        ModifierSource::Building(_) if m.def.target == TargetKind::Plot => plots::source(
-            state,
-            ctx,
-            ctx.plot.and_then(|p| state.board().city_owner(p)),
-            m.source,
-        ),
-        ModifierSource::Building(kind) if m.def.target == TargetKind::Player => {
-            state.players().get(ctx.player).is_some_and(|p| {
-                p.cities.iter().any(|&id| {
-                    state
-                        .cities()
-                        .get(id)
-                        .is_some_and(|c| c.has_operating_building(kind))
-                })
-            })
-        }
-        _ => source_is_active(state, ctx, m.source),
-    };
-    if !active {
-        return false;
-    }
-    if let Predicate::SpecialtyDistricts(n) = m.def.predicate
-        && let Some(city) = ctx.city
-        && state
-            .players()
-            .get(ctx.player)
-            .is_some_and(|p| p.retained_specialty_requirement(city, m.source, n))
-    {
-        return true;
-    }
-    if m.def.channel == Channel::BuildingYieldPercent
-        && let ModifierSource::Policy(card) = m.source
-        && let Some(city) = ctx.city
-        && let Some(adjacency) = state
-            .players()
-            .get(ctx.player)
-            .and_then(|p| p.policy_adjacency(city, card))
-    {
-        return predicate_matches(
-            rules,
-            state,
-            &EvalContext { adjacency, ..*ctx },
-            &m.def.predicate,
-        );
-    }
-    predicate_matches(rules, state, ctx, &m.def.predicate)
 }
 
 #[inline]

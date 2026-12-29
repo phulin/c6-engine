@@ -219,7 +219,7 @@ impl Simulator {
             Plan::PromoteGovernor { promotion } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 let before = Influence::ambassador(world.state(), actor);
-                world.promote_governor(actor, promotion);
+                world.promote_governor_with_rules(&self.rules, actor, promotion);
                 if let Some(before) = before {
                     before.resolve(&self.rules, &mut world, actor);
                 }

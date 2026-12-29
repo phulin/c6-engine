@@ -178,7 +178,7 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
         .iter()
         .copied()
         .filter(|&p| state.board().city_owner(p) == Some(city))
-        .map(|p| renewable_at(rules, state, p, bonus))
+        .map(|p| renewable_at(rules, state, c, p, bonus))
         .sum::<i32>();
     let local = renewable
         + crate::modifiers::sum_i32(
@@ -206,29 +206,52 @@ pub(crate) fn posting_change<T>(
     let host = |s: &c6_state::GameState| {
         let p = s.players().get(actor)?;
         let city = p.governor_assignments[RenewableEnergy.governor() as usize];
-        p.has_established_promotion(city, RenewableEnergy)
-            .then_some(city)
+        if !p.has_established_promotion(city, RenewableEnergy) {
+            return None;
+        }
+        let c = s.cities().get(city)?;
+        let improvement = c.territory.iter().any(|&q| {
+            s.board().city_owner(q) == Some(city)
+                && s.board()
+                    .improvement(q)
+                    .is_some_and(|k| r.improvement(k).renewable_power > 0)
+                && eligible_sources(s.board(), c, q) > 0
+        });
+        let building = || {
+            r.modifiers
+                .candidates(TargetKind::City, Channel::CityPower, None)
+                .iter()
+                .any(|m| {
+                    matches!(m.source, ModifierSource::Building(_))
+                        && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
+                        && crate::modifiers::active(
+                            r,
+                            s,
+                            &crate::modifiers::EvalContext::for_city(actor, city),
+                            m,
+                        )
+                })
+        };
+        (improvement || building()).then_some(city)
     };
     let before = host(w.state());
     let result = change(w);
     let after = host(w.state());
     if before != after {
         for id in [before, after].into_iter().flatten() {
-            let s = w.state();
-            let Some(c) = s.cities().get(id) else {
-                continue;
-            };
-            if c.territory.iter().any(|&p| {
-                s.board().city_owner(p) == Some(id) && renewable_at(r, s, p, 0) > 0
-            }) || r.modifiers.candidates(TargetKind::City, Channel::CityPower, None).iter().any(|m| {
-                matches!(m.source, ModifierSource::Building(k) if c.has_operating_building(k))
-                    && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
-            }) {
-                free_source_changed(r, w, id);
-            }
+            free_source_changed(r, w, id);
         }
     }
     result
+}
+
+fn eligible_sources(board: &c6_state::Board, c: &c6_state::City, q: c6_core::PlotId) -> i32 {
+    let pending = c
+        .pending_renewables
+        .iter()
+        .filter(|&&s| s == c6_state::governors::RenewableSource::Improvement(q))
+        .count();
+    board.improvement_power_sources(q) - pending as i32
 }
 
 fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
@@ -245,6 +268,7 @@ fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
 fn renewable_at(
     rules: &CompiledRules,
     state: &c6_state::GameState,
+    city: &c6_state::City,
     plot: c6_core::PlotId,
     bonus: i32,
 ) -> i32 {
@@ -256,7 +280,12 @@ fn renewable_at(
     if power == 0 {
         return 0;
     }
-    (i32::from(power) + bonus) * b.improvement_power_sources(plot)
+    let base = i32::from(power) * b.improvement_power_sources(plot);
+    if bonus == 0 {
+        base
+    } else {
+        base + bonus * eligible_sources(b, city, plot)
+    }
 }
 
 fn free_power_bonus(r: &CompiledRules, s: &c6_state::GameState, c: &c6_state::City) -> i32 {
@@ -291,7 +320,7 @@ pub fn free_power_at_plot(
         let Some(player) = s.players().get(city.owner) else {
             return 0;
         };
-        renewable_at(r, s, plot, renewable_bonus(player, city.id))
+        renewable_at(r, s, city, plot, renewable_bonus(player, city.id))
     } else if plot == city.plot || s.board().district(plot).is_some() {
         let mut amount = 0;
         modifiers::scalar_contributions(

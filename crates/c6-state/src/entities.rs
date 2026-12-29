@@ -772,6 +772,8 @@ pub struct City {
     pub last_power_notice: u32,
     /// Consumers whose operating status has changed since RecalculatePower.
     pub pending_power_changes: BitMask128,
+    /// Existing power requirements do not observe OnGovernorPromoted.
+    pub pending_renewables: Vec<crate::governors::RenewableSource>,
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,

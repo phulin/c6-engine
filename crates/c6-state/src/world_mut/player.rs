@@ -17,6 +17,7 @@ pub struct PlayerEdit<'a> {
     log: &'a mut DeltaLog,
 }
 
+mod promotion;
 mod research;
 
 impl WorldMut<'_> {
@@ -234,15 +235,27 @@ impl WorldMut<'_> {
             p.has_established_promotion(city, c6_rules::GovernorPromotion::SurplusLogistics)
                 .then_some(city)
         };
+        let merchant = c6_rules::GovernorPromotion::RenewableEnergy.governor() as usize;
+        let old_post = p.governor_assignments[merchant];
         let growth = logistics(p);
         let protected = citadel(p);
         let before = posting(p);
         change(p, self.deltas);
         let after = posting(p);
         let lost_growth = growth.filter(|_| growth != logistics(p));
+        let lost_protection = protected.filter(|_| protected != citadel(p));
+        if old_post != p.governor_assignments[merchant]
+            && self
+                .state
+                .cities
+                .get(old_post)
+                .is_some_and(|c| !c.pending_renewables.is_empty())
+        {
+            self.edit_city(old_post, |c| c.pending_renewables.clear());
+        }
         // Detaching Citadel explicitly sets both ignore flags to false,
         // including any value copied by an earlier conquest.
-        if let Some(city) = protected.filter(|_| protected != citadel(p))
+        if let Some(city) = lost_protection
             && self
                 .state
                 .cities
@@ -304,17 +317,6 @@ impl WorldMut<'_> {
                 player,
                 event: GovernorEvent::Assigned(governor, city),
             });
-        });
-    }
-
-    pub fn promote_governor(&mut self, player: PlayerId, promotion: c6_rules::GovernorPromotion) {
-        self.change_posting(player, |p, log| {
-            p.governor_titles -= 1;
-            log.push(Delta::GovernorChanged {
-                player,
-                event: GovernorEvent::Promoted(promotion),
-            });
-            p.governors.earned[promotion.governor() as usize] |= promotion.bit() | 1;
         });
     }
 

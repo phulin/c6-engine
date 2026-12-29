@@ -491,6 +491,7 @@ impl<'a> WorldMut<'a> {
                 // Transfer destroys the old trade component. The new
                 // owner may receive a post via acquisition effects.
                 city.ownership_generation += 1;
+                city.pending_renewables.clear();
                 city.building_legacies = Default::default();
                 city.erased_building_cards = Default::default();
                 city.erased_building_percent.clear();

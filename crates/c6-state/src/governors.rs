@@ -36,6 +36,14 @@ pub struct Governors {
     pub sites: Vec<(G, CityId, u8)>,
 }
 
+/// A power modifier whose city requirement was tested before Renewable
+/// Energy was earned. A damaged annex and its repair can own separate copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RenewableSource {
+    Improvement(c6_core::PlotId),
+    Building(c6_core::BuildingKind),
+}
+
 impl Governors {
     pub fn need_tick(&self, assignments: &[CityId; G::COUNT]) -> bool {
         self.neutralized.iter().any(|&n| n > 0)
