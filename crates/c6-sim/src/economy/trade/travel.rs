@@ -262,7 +262,7 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
             // ExpireRoute creates both posts before cleanup signals
             // successful completion to the era manager.
             for city in [route.origin, route.destination] {
-                super::establish_post(rules, world, route.owner, city);
+                super::route_post(rules, world, route.owner, city, false);
             }
             crate::progression::ages::quests::award(
                 rules,

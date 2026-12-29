@@ -73,6 +73,20 @@ def governor_titles(save, core, pair, research, modifiers):
     pair["title_sources"] = sorted(grants.items())
 
 
+def trading_posts(save, core, pair):
+    # The v12 city trade component retains post owners even without an active
+    # route. Check the city header and the first yield vector on either side.
+    width = pair["end"]["width"]
+    for city, offset in zip(pair["cities"][:4], (23342, 23200, 23154, 23112), strict=True):
+        plot = city["plot"]
+        header = struct.pack("<5i", 51, city["id"], plot % width, plot // width, 0)
+        save.require(core.count(header) == 1, "opening city header")
+        trade = save.Reader(core, core.index(header) + offset)
+        save.require(trade.read("ii64s") == (12, 64, bytes([1]) + bytes(63))
+                     and trade.read("iiI") == (0, 6, save.type_id("YIELD_FOOD")),
+                     "Indonesian trading post")
+
+
 def harbors(save, core, pair, research, ledger, modifiers, actions):
     check = save.require
     check([e["turn"] for e in ledger if e["seat"] == 0 and
@@ -353,6 +367,7 @@ def events(save, core, assets, pair):
     actions = actions_218.actions(save, core, assets, pair)
     diplomacy(save, core, pair)
     classical(save, assets, pair, ledger, all_research, actions)
+    trading_posts(save, core, pair)
     harbors(save, core, pair, research, ledger, modifiers, actions)
     pair["opening_policies"] = [[e["turn"], e["name"]]
                                 for e in actions

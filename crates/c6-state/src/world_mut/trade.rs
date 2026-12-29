@@ -21,6 +21,10 @@ impl GameState {
 }
 
 impl WorldMut<'_> {
+    pub fn report_trading_post(&mut self, report: crate::delta::TradingPostReport) {
+        self.deltas.push(Delta::TradingPostCreated(report));
+    }
+
     /// A transfer destroys the old trade component. Retire reports only
     /// when the observer actually sees or surveys the site again.
     pub fn reconcile_post_reports(&mut self, actor: PlayerId, surveyed_world: bool) {

@@ -385,8 +385,10 @@ fn apply(rules: &CompiledRules, w: &mut WorldMut<'_>, ctx: EvalContext, event: E
             (Event::Start, Grant::StartBoost(k)) => {
                 crate::progression::boost_tech(rules, w, owner, k);
             }
-            (Event::Acquired(city), Grant::TradingPost(_))
-            | (Event::Route(city), Grant::TradingPost(_)) => {
+            (Event::Route(city), Grant::TradingPost(_)) => {
+                crate::economy::trade::route_post(rules, w, owner, city, true);
+            }
+            (Event::Acquired(city), Grant::TradingPost(_)) => {
                 crate::economy::trade::establish_post(rules, w, owner, city);
             }
             (Event::Acquired(city), Grant::CapitalRoad) => {

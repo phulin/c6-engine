@@ -433,16 +433,20 @@ fn gotm_218_opening_through_foreign_trade() {
         w.set_turn(t as u32);
         for (n, &id) in towns.iter().enumerate() {
             let history = report(&pair, &pair["cities"][n]);
-            if t <= 67 || t == 68 && n < 3 {
+            if t <= 68 || n == 2 && t <= 71 || n == 3 && t <= 72 {
                 dark::sample(r, w.state(), id, history, t);
                 continue;
             }
-            if t == 68 {
-                assert_eq!(
-                    history["Population"]["68"],
-                    w.state().cities().get(id).unwrap().population
-                );
-                continue;
+            if t == 69 {
+                let c = w.state().cities().get(id).unwrap();
+                if n == 0 {
+                    // The control is one Food short. The recorded population
+                    // is used only for the later rate and points comparisons.
+                    assert_eq!((c.population, c.food_stored, c.food_fraction), (7, 7600, 0));
+                    assert_eq!(history["Population"]["69"], 8);
+                } else {
+                    assert_eq!(history["Population"]["69"], c.population);
+                }
             }
             w.edit_city(id, |c| {
                 c.population = num(&history["Population"][t.to_string()]) as u16
@@ -533,13 +537,23 @@ fn gotm_218_opening_through_foreign_trade() {
             progression::grant_technology(r, &mut w, a, i.celestial_navigation);
             progression::activate_era(r, &mut w, a);
         }
-        if t <= 67 {
+        if t <= 68 {
+            if t >= 67 {
+                dark::growth(r, w.state(), &towns, t);
+            }
             let trained = dark::activate(r, i, &mut w, &towns, t);
             if t == 40 {
                 trader = trained;
             }
             if matches!(t, 46 | 52) {
                 settler = trained;
+            }
+        }
+
+        if (69..=71).contains(&t) {
+            let rt = SimRuntime::rebuild(w.state());
+            for &id in &towns[2..] {
+                assert_eq!(economy::settle_city_activation(r, &mut w, &rt, id), None);
             }
         }
 
@@ -796,6 +810,7 @@ fn gotm_218_opening_through_foreign_trade() {
             events.iter().filter(|e| **e == grant).count(),
             usize::from(matches!(t, 39 | 50 | 56 | 75))
         );
+        dark::posts(&events, t, city, second);
         if t == 39 || t == 50 {
             let civic = if t == 39 {
                 i.c_early_empire

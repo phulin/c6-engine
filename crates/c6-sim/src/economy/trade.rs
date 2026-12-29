@@ -33,17 +33,35 @@ pub fn movement_connected(
 pub const LAND_TRADE_RANGE: u32 = 15;
 pub const SEA_TRADE_RANGE: u32 = 30;
 
+/// StartRoute and ExpireRoute notify the sender after the post's effects.
+/// Automatic posts from acquiring a city have no route notification.
+pub(crate) fn route_post(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    player: PlayerId,
+    city: CityId,
+    immediate: bool,
+) {
+    let Some(plot) = establish_post(r, w, player, city) else {
+        return;
+    };
+    w.report_trading_post(c6_state::delta::TradingPostReport {
+        player,
+        city,
+        plot,
+        immediate,
+    });
+}
+
 pub(crate) fn establish_post(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     city: CityId,
-) {
-    let Some(c) = w.state().cities().get(city) else {
-        return;
-    };
+) -> Option<PlotId> {
+    let c = w.state().cities().get(city)?;
     if c.trading_posts.contains(actor.index()) {
-        return;
+        return None;
     }
     let owner = c.owner;
     let plot = c.plot;
@@ -56,6 +74,7 @@ pub(crate) fn establish_post(
         c.trading_posts.insert(actor.index());
     });
     crate::progression::ages::exploration::post(r, w, actor, city, owner);
+    Some(plot)
 }
 
 /// Count of active trade routes currently operated by `actor`.

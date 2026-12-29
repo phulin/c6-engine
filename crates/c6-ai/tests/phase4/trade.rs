@@ -72,7 +72,25 @@ fn itinerary_survives_reload_and_expires_only_after_return_home() {
             sim = Simulator::from_snapshot(serde_json::from_slice(&save).unwrap())
                 .with_runtime_verification(true);
         }
-        sim.execute(A, Command::EndTurn).unwrap();
+        let report = sim.execute(A, Command::EndTurn).unwrap();
+        let posts = report
+            .events
+            .iter()
+            .filter_map(|event| match event {
+                c6_sim::GameEvent::TradingPostCreated(row) => {
+                    Some((row.player, row.city, row.plot, row.immediate))
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if step == 24 {
+            assert_eq!(
+                posts,
+                [(A, start, plot(2), false), (A, dest, plot(8), false)]
+            );
+        } else {
+            assert!(posts.is_empty());
+        }
         let u = sim.state().units().get(trader).unwrap();
         assert_eq!(
             sim.state()
@@ -343,7 +361,23 @@ fn mongolian_post_appears_on_dispatch_and_survives_recall() {
             .diplomatic_visibility(B)
     };
     assert_eq!(visibility(&sim), Some(0));
-    send(&mut sim, trader, dest);
+    let report = sim
+        .execute(
+            A,
+            Command::Unit(UnitOrder::EstablishTradeRoute {
+                trader,
+                destination: dest,
+            }),
+        )
+        .unwrap();
+    let mut posts = report.events.iter().filter_map(|event| match event {
+        c6_sim::GameEvent::TradingPostCreated(row) => {
+            Some((row.player, row.city, row.plot, row.immediate))
+        }
+        _ => None,
+    });
+    assert_eq!(posts.next(), Some((A, dest, plot(8), true)));
+    assert_eq!(posts.next(), None);
     assert_eq!(income(&sim, start).gold, 400);
     assert_eq!(visibility(&sim), Some(2));
     sim.execute(

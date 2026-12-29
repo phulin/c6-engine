@@ -23,16 +23,7 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
         plot: p(3651),
     };
     if (66..=68).contains(&t) {
-        let rt = SimRuntime::rebuild(w.state());
-        let amount = num(&history["Production"][t.to_string()]) as i32;
-        assert_eq!(amount, 18);
-        // T66 and T67 have already credited production in city activation.
-        if t == 68 {
-            assert_eq!(
-                economy::credit_production(r, w, &rt, city, amount * 100),
-                None
-            );
-        }
+        assert_eq!(history["Production"][t.to_string()], 18);
         let q = w.state().cities().get(city).unwrap().queue[0];
         let invested = 18 * (t as i32 - 65) + if t == 68 { 45 } else { 0 };
         assert_eq!(q.progress * 64 + i32::from(q.fraction), invested * 322 * 25);

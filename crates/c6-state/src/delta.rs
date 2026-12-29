@@ -93,6 +93,15 @@ pub struct WonderReport {
     pub notice: WonderNotice,
 }
 
+/// Private notification for a new post on dispatch or successful return.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TradingPostReport {
+    pub player: PlayerId,
+    pub city: CityId,
+    pub plot: PlotId,
+    pub immediate: bool,
+}
+
 /// Owner-only notifications from DoCityGrowth, in issue order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GrowthWarning {
@@ -290,6 +299,7 @@ pub enum Delta {
     MapRngAccessed,
     PolicyRngAccessed,
     TradeRoutesChanged,
+    TradingPostCreated(TradingPostReport),
     CampsChanged,
     TribeFounded {
         tribe: c6_core::TribeId,
@@ -566,6 +576,7 @@ impl DeltaLog {
             | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
             | Delta::GovernorChanged { .. }
+            | Delta::TradingPostCreated(_)
             | Delta::PatronageWar { .. } => {
                 self.first_progress.get_or_insert(self.entries.len());
             }
@@ -702,6 +713,7 @@ impl DeltaLog {
                     | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }
                     | Delta::GovernorChanged { .. }
+                    | Delta::TradingPostCreated(_)
                     | Delta::PatronageWar { .. }
             )
         })

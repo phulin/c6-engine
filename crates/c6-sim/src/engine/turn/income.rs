@@ -29,6 +29,7 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
     use c6_state::delta::ResearchCompletion;
     for delta in world.take_progress() {
         events.push(match delta {
+            Delta::TradingPostCreated(report) => GameEvent::TradingPostCreated(report),
             Delta::ResearchBoosted {
                 player,
                 reward,

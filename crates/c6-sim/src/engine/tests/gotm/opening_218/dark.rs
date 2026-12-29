@@ -456,3 +456,54 @@ pub(super) fn harbors(
         assert_eq!(player.ages.era_score - before, 4);
     }
 }
+
+pub(super) fn posts(events: &[GameEvent], t: usize, capital: CityId, second: CityId) {
+    let posts = events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::TradingPostCreated(row) => {
+                Some((row.player, row.city, row.plot, row.immediate))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if t == 70 {
+        assert_eq!(
+            posts,
+            [
+                (A, second, PlotId::new(3653), false),
+                (A, capital, PlotId::new(3733), false)
+            ]
+        );
+    } else {
+        assert!(posts.is_empty());
+    }
+}
+
+pub(super) fn growth(r: &CompiledRules, s: &GameState, towns: &[CityId], t: usize) {
+    let p = PlotId::new;
+    let fourth = s.cities().get(towns[3]).unwrap();
+    let fish = p(3152);
+    let capital = towns[0];
+    assert_eq!(economy::city_housing(r, s, capital), 9);
+    assert_eq!(economy::city_housing(r, s, fourth.id), 5);
+    if t == 67 {
+        assert_eq!(fourth.next_culture_plot, Some(fish));
+        assert_eq!(economy::border_turns(r, s, fourth.id), Some(1));
+        assert_eq!(fourth.worked_plots, [p(3321), p(3318)]);
+    } else {
+        assert_eq!(fourth.worked_plots, [fish, p(3321)]);
+        assert_eq!(fourth.food_stored, 1800);
+        assert_eq!(
+            economy::growth_forecast(r, s, fourth.id)
+                .unwrap()
+                .turns_until_growth,
+            Some(2)
+        );
+        assert_eq!(s.cities().get(capital).unwrap().food_stored, 6700);
+        assert_eq!(economy::food_threshold_hundredths(7), 7700);
+        let forecast = economy::growth_forecast(r, s, capital).unwrap();
+        assert_eq!(forecast.change_q8, 9 * 256);
+        assert_eq!(forecast.turns_until_growth, Some(2));
+    }
+}
