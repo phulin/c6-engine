@@ -1434,6 +1434,51 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     assert!(q.capture_risk()[guarded.index()] > 0);
 }
 
+// Standard 44, 284097. The archer moves before the builder's pending
+// order runs. A horseman can now reach one tile beyond that post.
+#[cfg(feature = "native-replay")]
+#[test]
+fn closing_capture_risk_extends_beyond_a_vacated_guard() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let post = PlotId::new(52);
+    let behind = PlotId::new(53);
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for i in 0..108 {
+        if !(48..=53).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let start = PlotId::new(48);
+    spawn_unit(r, &mut w, actor, ids.builder, start, None);
+    let guard = spawn_unit(r, &mut w, actor, ids.archer, post, None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.horseman,
+        PlotId::new(49),
+        None,
+    );
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let mut risk = q.civilian_danger();
+    assert_eq!(risk.levels[behind.index()], 0);
+    assert!(risk.for_goal(behind)[post.index()] > 0);
+    w.move_unit(guard, start);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    risk.extend_capture(&mut q);
+    assert!(risk.levels[behind.index()] > 0);
+    assert_eq!(risk.for_goal(post)[post.index()], 0);
+    assert!(risk.for_goal(behind)[post.index()] > 0);
+}
+
 // Standard 46, 163510–163584. The warrior leaves its post and an
 // archer kills the adjacent threat before the builder chooses a route.
 #[test]
@@ -1470,6 +1515,12 @@ fn a_vacated_post_protects_only_the_requested_destination() {
         q.projected_safe_move_to(builder, attacker, &initial)
             .is_none()
     );
+    #[cfg(feature = "native-replay")]
+    {
+        let mut closing = initial.clone();
+        closing.extend_capture(&mut q);
+        assert_eq!(closing.for_goal(attacker), initial.for_goal(attacker));
+    }
     let refreshed = q.civilian_danger();
     assert!(
         q.projected_safe_move_to(builder, attacker, &refreshed)

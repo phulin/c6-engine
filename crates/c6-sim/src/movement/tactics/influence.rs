@@ -11,6 +11,22 @@ enum Influence {
     RangedExposure,
 }
 
+#[cfg(feature = "native-replay")]
+impl CivilianDanger {
+    pub(crate) fn extend_capture(&mut self, q: &mut SpatialQueries<'_>) {
+        let mut current = Vec::new();
+        q.project_influence(&mut current, Influence::Capture);
+        // The requested destination retains a guard from activation
+        // even if that unit has since moved.
+        for &p in &self.guarded {
+            current[p.index()] = 0;
+        }
+        for (level, extra) in self.levels.iter_mut().zip(current) {
+            *level = (*level).max(extra);
+        }
+    }
+}
+
 impl SpatialQueries<'_> {
     /// One contribution per visible hostile, even for overlapping firing arcs.
     pub fn observed_influence(&mut self) -> Vec<u16> {

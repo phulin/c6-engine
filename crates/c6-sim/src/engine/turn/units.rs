@@ -170,6 +170,8 @@ impl Simulator {
         events: &mut Vec<GameEvent>,
         pause_at_trader: bool,
     ) -> Option<(UnitId, c6_core::MovementPoints)> {
+        #[cfg(feature = "native-replay")]
+        let mut surveyed = false;
         let human = self
             .state
             .players()
@@ -293,6 +295,24 @@ impl Simulator {
                     // Do not discard the settler's restriction when
                     // checking again after military moves (Standard 59405).
                     let avoid_capture = u.avoid_capture;
+                    // Standard 44, 284097. Closing automation sees the
+                    // route through the archer's vacated post. Keep the
+                    // activation threats as well (Standard 43, 143946).
+                    #[cfg(feature = "native-replay")]
+                    if avoid_capture
+                        && !surveyed
+                        && let Some((owner, initial)) = &mut self.initial_danger
+                        && *owner == actor
+                    {
+                        let mut q = movement::SpatialQueries::new(
+                            &self.rules,
+                            &self.state,
+                            &self.runtime,
+                            actor,
+                        );
+                        initial.extend_capture(&mut q);
+                        surveyed = true;
+                    }
                     let projection = if returning || retry || avoid_capture {
                         // Plain MoveTo (Standard 40618) and a civilian's
                         // projected move (seed 46, 98345) retain voluntary
