@@ -903,6 +903,7 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
     let c = w.state().cities().get(city).unwrap();
     assert_eq!(c.population, 1);
     assert_eq!(e["Population"]["81"], 2);
+    reservations::fifth_growth(d, w.state(), city, builder);
 }
 
 #[test]

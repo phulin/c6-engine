@@ -787,6 +787,30 @@ pub fn prepare_builder_action(
     if action == BuilderAction::RemoveFeature && b.has_feature_been_added(plot) {
         return Ok(plan);
     }
+    let scale = |v| harvest_amount(rules, state, actor, plan.city, v);
+    plan.yields.food = scale(harvest.yields.food);
+    plan.yields.production = scale(harvest.yields.production);
+    plan.yields.gold = scale(harvest.yields.gold);
+    harvest_rewards(
+        rules,
+        state,
+        actor,
+        action == BuilderAction::RemoveFeature && chop == Some(false),
+        &mut plan.yields,
+    );
+    Ok(plan)
+}
+
+fn harvest_amount(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    city: c6_core::CityId,
+    value: i32,
+) -> i32 {
+    if value == 0 {
+        return 0;
+    }
     let factor = 100 + 9 * progress_percent(rules, state, actor) as i32;
     // XP2 truncates the progression amount, applies game speed, then
     // rounds down again after applying the local harvest bonus.
@@ -795,13 +819,18 @@ pub fn prepare_builder_action(
         state,
         c6_rules::TargetKind::City,
         c6_rules::Channel::HarvestPercent,
-        &crate::modifiers::EvalContext::for_city(actor, plan.city),
+        &crate::modifiers::EvalContext::for_city(actor, city),
     );
-    let scale =
-        |v: i32| (state.game_speed().adjust(v * factor / 10_000) * (100 + bonus) / 100) * 100;
-    plan.yields.food = scale(harvest.yields.food);
-    plan.yields.production = scale(harvest.yields.production);
-    plan.yields.gold = scale(harvest.yields.gold);
+    state.game_speed().adjust(value * factor / 10_000) * (100 + bonus) / 100 * 100
+}
+
+fn harvest_rewards(
+    rules: &CompiledRules,
+    state: &GameState,
+    actor: PlayerId,
+    extra_gold: bool,
+    yields: &mut c6_core::Yields,
+) {
     let pct = crate::modifiers::sum_i32(
         rules,
         state,
@@ -809,12 +838,11 @@ pub fn prepare_builder_action(
         c6_rules::Channel::HarvestFaith,
         &crate::modifiers::EvalContext::for_player(actor),
     );
-    let harvested = plan.yields.food + plan.yields.production + plan.yields.gold;
-    plan.yields.faith = harvested * pct / 100;
-    if action == BuilderAction::RemoveFeature && chop == Some(false) {
-        plan.yields.gold += harvested;
+    let harvested = yields.food + yields.production + yields.gold;
+    yields.faith = harvested * pct / 100;
+    if extra_gold {
+        yields.gold += harvested;
     }
-    Ok(plan)
 }
 
 pub fn apply_builder_action(
@@ -822,9 +850,10 @@ pub fn apply_builder_action(
     world: &mut WorldMut<'_>,
     runtime: &crate::SimRuntime,
     actor: PlayerId,
-    plan: BuilderPlan,
+    mut plan: BuilderPlan,
 ) -> Option<c6_state::ProductionItem> {
     use super::construction::{LastCharge, spend_charge};
+    let feature = world.state().board().feature(plan.plot);
     match plan.action {
         BuilderAction::CleanFallout => {
             world.set_fallout(plan.plot, 0);
@@ -882,6 +911,22 @@ pub fn apply_builder_action(
     } else {
         None
     };
+    // RemoveFeature::ObtainYield computes each row at the time of credit.
+    // Production can finish research via a district Eureka before Food.
+    if finished.is_some() && plan.action == BuilderAction::RemoveFeature && plan.yields.food > 0 {
+        let (_, harvest) = rules
+            .feature_removal
+            .iter()
+            .find(|(f, _)| *f == feature)
+            .unwrap();
+        plan.yields.food =
+            harvest_amount(rules, world.state(), actor, plan.city, harvest.yields.food);
+        let extra_gold = crate::diplomacy::congress::major_effects(world.state(), actor)
+            .and_then(|c| c.outcome(c6_state::congress::Target::Feature(feature)))
+            == Some(false);
+        plan.yields.gold = 0;
+        harvest_rewards(rules, world.state(), actor, extra_gold, &mut plan.yields);
+    }
     if plan.yields.food > 0 {
         super::settlement::credit_food_with_rules(rules, world, plan.city, plan.yields.food);
     }
