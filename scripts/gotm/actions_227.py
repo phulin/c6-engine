@@ -147,6 +147,8 @@ def actions(core, save, data, pair, moments):
         key, _, turn, owner, _, value = struct.unpack_from("<6I", core, pos)
         save.require(last <= turn, "gossip chronology")
         last = turn
+        save.require(key != save.type_id("GOSSIP_SPY_NEUTRALIZE_GOVERNOR"),
+                     "unexpected governor neutralization report")
         if key == save.type_id("GOSSIP_CLEAR_CAMP"):
             save.require(owner < 8 and stop-pos == 28 and struct.unpack_from("<I", core, pos+24)[0]
                          == save.type_id("IMPROVEMENT_BARBARIAN_CAMP"), "major camp clearance")

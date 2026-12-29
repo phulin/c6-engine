@@ -605,3 +605,99 @@ fn growth_reports_keep_cooldowns_and_follow_population_before_borders() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 227 volcanoes_227.py"]
+fn gotm_227_cardiff_rechecks_harbor_loads() {
+    use crate::{diplomacy::influence, economy::power::CityPower};
+    let data = pair();
+    let (r, i) = stock_rules();
+    let mut s = opening(&data, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let _ = minor(&mut w, CityState::Granada);
+    let cardiff = minor(&mut w, CityState::Cardiff);
+    assert_eq!(cardiff.index(), 9);
+    let delegation = &data["minor_imports"][1];
+    assert_eq!(delegation["center"], 781);
+    assert_eq!(
+        delegation["tokens"],
+        serde_json::json!([8, 0, 0, 0, 0, 7, 6, 0])
+    );
+    assert_eq!(
+        data["actions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|a| a[1] == "CITY_STATE_INFLUENCE" && a[2] == 9)
+            .map(|a| num(&a[0]))
+            .collect::<Vec<_>>(),
+        [210, 210]
+    );
+
+    // Isolate the center sources, omitting the Biosphère and all other
+    // generation. Supply the closing buildings before the influence change.
+    let mut cities = vec![];
+    for row in data["cities"].as_array().unwrap() {
+        let plot = num(&row["plot"]);
+        let id = crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(plot),
+            String::new(),
+        );
+        for key in ["lighthouse", "shipyard", "seaport"] {
+            if row["live_buildings"][format!("BUILDING_{}", key.to_ascii_uppercase())].is_number() {
+                w.add_city_building(id, r.buildings.iter().find(|b| b.key == key).unwrap().kind);
+            }
+        }
+        let sources = data["free_sources"][plot.to_string()].as_array().unwrap();
+        let center = sources.iter().find(|v| v[1] == 4 && v[3] == plot).unwrap();
+        let buildings = num(&center[2]) - 1;
+        assert_eq!(num(&center[0]), 256 * (3 + 2 * buildings));
+        cities.push((id, buildings as u16));
+    }
+    w.player_mut(A).unwrap().set_government(
+        r.governments
+            .iter()
+            .find(|d| d.key == "synthetic_technocracy")
+            .unwrap()
+            .kind,
+    );
+    assert_eq!(cities.iter().map(|c| c.1).sum::<u16>(), 18);
+    w.set_turn(210);
+    for (seat, n) in [(0, 6), (5, 7), (6, 6)] {
+        w.add_envoys(PlayerId::new(seat), cardiff, n);
+    }
+    // The first supplied token ties seat 5. A late Lab in each city is
+    // a probe of the recalculation signal, not a purchase reconstruction.
+    for &(id, _) in &cities {
+        w.edit_city(id, |c| c.ever_generated_power = true);
+        economy::create_building(r, &mut w, id, i.research_lab);
+    }
+    let panel = |w: &WorldMut<'_>, city| CityPower::current(r, w.state(), city).unwrap();
+    influence::grant(r, &mut w, A, cardiff, 1);
+    assert_eq!(w.state().suzerain(cardiff), None);
+    for &(id, _) in &cities {
+        assert_eq!(panel(&w, id).required, 0);
+    }
+    influence::grant(r, &mut w, A, cardiff, 1);
+    assert_eq!(w.state().suzerain(cardiff), Some(A));
+    for &(id, buildings) in &cities {
+        let p = panel(&w, id);
+        assert_eq!(
+            (p.free, p.required),
+            (3 + 2 * buildings, if buildings > 0 { 3 } else { 0 })
+        );
+    }
+    let home = cities[0].0;
+    economy::create_building(r, &mut w, home, i.factory);
+    influence::grant(r, &mut w, A, cardiff, 1);
+    assert_eq!(panel(&w, home).required, 3);
+    influence::grant(r, &mut w, PlayerId::new(5), cardiff, 2);
+    let p = panel(&w, home);
+    assert_eq!((p.free, p.required, p.missing), (3, 5, 2));
+}

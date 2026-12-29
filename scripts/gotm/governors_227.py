@@ -43,3 +43,33 @@ def postings(core, save, pair, centers):
         roster.append(dict(name=name, id=uid, turn=turn, owner=seat, plot=centers[seat, local],
                            turns=turns, titles=learned))
     check(sum(len(g["titles"]) for g in roster) == len(titles), "governor title total")
+
+
+def check_power_chronology(core, save, pair):
+    """Join the three Cardiff subject sets and two dated effects before Magnus."""
+    check = save.require
+    offsets = (33884334, 33889216, 33893476, 33898802, 33912382, 33919322,
+               33920994, 33922354, 33930452, 33939740, 33954386, 33962832,
+               33965998, 33966124, 33968036)
+    sources = {}
+    sites = {}
+    for c, offset in zip(pair["cities"], offsets, strict=True):
+        obj = save.Reader(core, offset)
+        uid, live, version, tag, v, seat, local, extra = obj.read("iBB16s4i")
+        check((live, version, v, seat, local, extra) == (1, 1, 2, 0, c["id"], 0),
+              "power host")
+        if sites:
+            check(tag == city_tag, "power host type")
+        city_tag = tag
+        sites[uid] = c["live_buildings"]
+    for n, key in enumerate(("LIGHTHOUSE", "SEAPORT", "SHIPYARD")):
+        name = "MINOR_CIV_CARDIFF_POWER_" + key
+        sources[8876+n] = (334, name, tuple(uid for uid, buildings in sites.items()
+                                          if "BUILDING_" + key in buildings))
+    for serial, offset, uid, kind, key, name in [
+            (9346, 33984084, 11514, 4, "TECH_SEASTEADS", "TECH_SEASTEADS_DIPLOVP"),
+            (9347, 33984122, 11515, 1, "CIVIC_ENVIRONMENTALISM", "ENVIRONMENTALISM_BOOST_ALL_TOURISM")]:
+        check(save.Reader(core, offset).read("iBB16xiiiI") ==
+              (uid, 1, 1, 2, 0, kind, save.type_id(key)), "research preceding postings")
+        sources[serial] = (uid, name, (uid,))
+    return sources

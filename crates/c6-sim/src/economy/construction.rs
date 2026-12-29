@@ -582,14 +582,7 @@ fn commission(
     {
         world.edit_city(city, |c| c.power_consumer_changed(kind));
     }
-    world.add_city_building(city, kind);
-    if building
-        .modifiers
-        .iter()
-        .any(|m| m.channel == Channel::CityPower)
-    {
-        super::power::free_source_changed(rules, world, city);
-    }
+    super::power::building_change(rules, world, city, |w| w.add_city_building(city, kind));
 }
 
 pub(super) fn finish_funded(

@@ -676,3 +676,55 @@ fn late_factory_waits_for_a_government_that_changes_power() {
         assert_eq!((panel.required, panel.free), (demand, free));
     }
 }
+
+#[test]
+fn cardiff_recalculates_on_harbor_changes_and_shared_patronage() {
+    use c6_rules::Alliance;
+    use c6_state::diplomacy::{Deal, Terms};
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let minor = PlayerId::new(2);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(minor)
+        .unwrap()
+        .set_city_state(Some(CityState::Cardiff));
+    w.add_envoys(ROME, minor, 3);
+    w.set_met(ROME, CHINA);
+    w.add_deal(Deal {
+        from: ROME,
+        to: CHINA,
+        terms: Terms {
+            alliance: Some(Alliance::Economic),
+            ..Default::default()
+        },
+        active: true,
+        expires: 31,
+    });
+    w.set_alliance_points(ROME, CHINA, 959);
+    let panel = |w: &WorldMut<'_>| {
+        let p = power::CityPower::current(r, w.state(), home).unwrap();
+        (p.free, p.required, p.missing)
+    };
+    economy::create_building(r, &mut w, home, i.research_lab);
+    economy::create_building(r, &mut w, home, i.lighthouse);
+    assert_eq!(panel(&w), (0, 0, 0));
+    diplomacy::deals::start_round(r, i, &mut w, &mut vec![]);
+    assert_eq!(panel(&w), (2, 3, 1));
+    assert!(w.state().cities().get(home).unwrap().ever_generated_power);
+    economy::create_building(r, &mut w, home, i.factory);
+    economy::create_building(r, &mut w, home, i.shipyard);
+    assert_eq!(panel(&w), (4, 5, 1));
+    let pillage = crate::progression::government::pillage_building;
+    pillage(r, &mut w, home, i.research_lab);
+    pillage(r, &mut w, home, i.shipyard);
+    assert_eq!(panel(&w), (2, 2, 0));
+    economy::create_building(r, &mut w, home, i.research_lab);
+    economy::create_building(r, &mut w, home, i.shipyard);
+    assert_eq!(panel(&w), (4, 5, 1));
+    pillage(r, &mut w, home, i.factory);
+    w.set_turn(32);
+    diplomacy::deals::start_round(r, i, &mut w, &mut vec![]);
+    assert_eq!(panel(&w), (0, 3, 3));
+}

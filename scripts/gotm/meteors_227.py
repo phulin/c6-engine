@@ -45,6 +45,8 @@ def attach_meteors(core, save, pair):
     production = []
     from imports_227 import check_sources
     sources = check_sources(core, save)
+    from governors_227 import check_power_chronology
+    power = check_power_chronology(core, save, pair)
     mods = {}
     aid = {}
     rinks = {}
@@ -57,6 +59,9 @@ def attach_meteors(core, save, pair):
         if (owner, names[key]) in sources:
             check(active == was == 1 and subjects == sources.pop((owner, names[key])),
                   "unexpected amenity source")
+        if serial in power:
+            check(active == was == 1 and power.pop(serial) == (owner, names[key], subjects),
+                  "power and posting chronology")
         if owner in governors:
             check(active == was == 1 and names[key] not in governors[owner], "governor effect")
             governors[owner][names[key]] = serial
@@ -76,6 +81,10 @@ def attach_meteors(core, save, pair):
             check(active == was == 1 and len(subjects) == 1 and subjects == tracked
                   and not ignored and names[key] not in mods, "unexpected meteor modifier")
             mods[names[key]] = (owner, subjects[0], serial)
+    check(not power, "missing power and posting evidence")
+    for index, start, end in [(3, 9348, 9351), (4, 9351, 9359)]:
+        check(sorted(pair["governors"][index]["effects"].values()) == list(range(start, end)),
+              "posting after Environmentalism")
     check(not sources, "missing amenity source")
     check(r.string() == "GAME_EFFECTS", "bad modifier tail")
 

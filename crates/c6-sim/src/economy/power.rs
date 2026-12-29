@@ -6,6 +6,8 @@ use c6_core::{BitMask64, CityId, PlayerId, ResourceKind};
 use c6_rules::CompiledRules;
 use c6_state::WorldMut;
 
+mod harbors;
+pub(crate) use harbors::{Cardiff, building_change};
 mod forecast;
 pub use forecast::*;
 

@@ -76,7 +76,7 @@ fn site_loss(
     change: impl FnOnce(&mut WorldMut<'_>),
 ) {
     let before = space_policy(r, w.state(), city);
-    change(w);
+    crate::economy::power::building_change(r, w, city, change);
     if before != 0 {
         let lost = before - space_policy(r, w.state(), city);
         if lost != 0 {
@@ -102,12 +102,6 @@ pub(crate) fn pillage_building(
             let b = r.building(k);
             if b.power_demand > 0 {
                 w.edit_city(city, |c| c.power_consumer_changed(k));
-            }
-            if b.modifiers
-                .iter()
-                .any(|m| m.channel == c6_rules::Channel::CityPower)
-            {
-                crate::economy::power::free_source_changed(r, w, city);
             }
         }
     });

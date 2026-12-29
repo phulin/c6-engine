@@ -62,6 +62,7 @@ impl Ledger {
             }
             Item::Alliance => {
                 let shared = crate::visibility::allied_sight(r, w.state(), from, to);
+                let power = crate::economy::power::Cardiff::alliance(w.state(), d.terms.alliance);
                 w.add_deal(Deal {
                     terms: Terms {
                         alliance: d.terms.alliance,
@@ -71,6 +72,9 @@ impl Ledger {
                 });
                 // Agreements::Enact calls SetHasAllied on the recipient.
                 notify(w, Gossip::Alliance, to, Some(from));
+                if let Some(power) = power {
+                    power.resolve(r, w);
+                }
                 crate::visibility::grant_pair(r, w, to, from, shared);
                 for owner in [to, from] {
                     crate::progression::boost_civic(r, w, owner, ids.c_diplomatic_service);

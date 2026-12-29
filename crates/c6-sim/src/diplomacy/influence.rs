@@ -11,6 +11,7 @@ pub(crate) struct Influence {
     tokens: i32,
     sent: u16,
     affluence: bool,
+    power: Option<crate::economy::power::Cardiff>,
 }
 
 fn affluence(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {
@@ -25,6 +26,7 @@ impl Influence {
         Self {
             minor,
             previous: s.suzerain(minor),
+            power: crate::economy::power::Cardiff::before(s, minor),
             affluence: affluence(s, actor, minor),
             tokens: s.effective_envoys(actor, minor),
             sent: s.diplomacy().get(actor, minor).envoys_sent,
@@ -80,6 +82,7 @@ impl Influence {
             tokens,
             sent,
             affluence: copied,
+            power,
         } = self;
         let s = w.state();
         if !s
@@ -136,6 +139,9 @@ impl Influence {
         }
         if effective > tokens {
             crate::economy::borders::influence(r, w, minor);
+        }
+        if let Some(power) = power {
+            power.resolve(r, w);
         }
         // CityStateInfluence listens to each signal, including a virtual
         // delegation or a withdrawal leaving its sender tied for first.

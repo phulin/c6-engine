@@ -155,11 +155,15 @@ pub(super) fn advance(
         let old = s.diplomacy().get(a, b);
         let points = old.alliance_points + points_per_turn(rules, s, a, b);
         let shared = crate::visibility::allied_sight(rules, s, a, b);
+        let power = crate::economy::power::Cardiff::alliance(s, kind);
         w.set_alliance_points(a, b, points);
         let s = w.state();
         if s.diplomacy().get(a, b).alliance_level(s.game_speed())
             != old.alliance_level(s.game_speed())
         {
+            if let Some(power) = power {
+                power.resolve(rules, w);
+            }
             crate::visibility::grant_pair(rules, w, a, b, shared);
             check_chemistry(rules, ids, w, a, b);
         }
@@ -178,7 +182,11 @@ pub(super) fn advance(
                 continue;
             };
             let (from, to) = (deal.from, deal.to);
+            let power = crate::economy::power::Cardiff::alliance(s, kind);
             w.remove_deal(index);
+            if let Some(power) = power {
+                power.resolve(rules, w);
+            }
             if kind.is_some() {
                 // SetHasAllied ends the lower seat's incoming access first.
                 crate::movement::borders::closed(rules, w, b, a);
