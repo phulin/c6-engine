@@ -1411,9 +1411,9 @@ fn projected_builder_avoids_an_unguarded_hill_in_archer_range() {
     }
 }
 
-// The 66% withdrawal threshold is inferred from the AI assault rule.
-// Windows seed 45 shows the order change at 16 HP, seed 46 (56439)
-// still treats a moving warrior at 42 HP as a threat.
+// Vary only health and orders. Standard 45 distinguishes 16 HP
+// (103916) and 31 HP (126293), while Standard 46 (56439) still
+// treats a moving warrior at 42 HP as a threat.
 #[test]
 fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
     let (r, ids) = stock_rules();
@@ -1441,6 +1441,7 @@ fn civilian_capture_risk_distinguishes_a_withdrawal_from_an_attack() {
         (16, c6_state::StandingOrder::None, true),
         (16, order(false), false),
         (16, order(true), true),
+        (31, order(false), true),
         (42, order(false), true),
     ] {
         w.edit_unit(enemy, |u| {

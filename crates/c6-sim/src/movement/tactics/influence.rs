@@ -79,15 +79,15 @@ impl SpatialQueries<'_> {
             if !s.is_at_war(actor, unit.owner) || !d.is_combat() || d.flags.theological_attack {
                 continue;
             }
-            // Standard 45, 100261 and 103916. The same wounded warrior
-            // threatens capture before starting a retreat. Approximate
-            // withdrawal with the assault team's 66% damage threshold
-            // and an active non-attack move. Explorers are outside
-            // that tactical team. A scout at 13 HP following a move
-            // order still threatens a builder (Standard 46, 102046).
+            // Standard 45, 100261 and 103916. The same 16 HP warrior
+            // threatens capture only before starting a retreat. At
+            // 126293 a moving 31 HP horseman still threatens both
+            // adjacent exits. A quarter of maximum HP is an inferred
+            // cutoff. Explorers retain their threat even at 13 HP
+            // (Standard 46, 102046).
             if capture
                 && !d.flags.explorer
-                && (Unit::MAX_HP - unit.hp) * 100 >= Unit::MAX_HP * 66
+                && unit.hp < Unit::MAX_HP / 4
                 && matches!(
                     unit.standing_order,
                     c6_state::StandingOrder::MoveTo {
