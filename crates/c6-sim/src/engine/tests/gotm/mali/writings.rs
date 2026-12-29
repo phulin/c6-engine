@@ -1,13 +1,17 @@
 //! The T239 regular session and the T240 creators in 785829.
 use super::*;
 use crate::{
-    progression::{culture, great_people::actions, works},
+    progression::{
+        culture,
+        great_people::{self, actions},
+        works,
+    },
     world::spawn_unit,
 };
 use c6_rules::{great_people::individuals, works::WorkId};
 use c6_state::{
     congress::{Resolution, Target, WorkObject},
-    great_people::Past,
+    great_people::{Offer, Past},
     works::{Authorship, Slot, Venue, Work},
 };
 
@@ -26,6 +30,13 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let person = |key: &str| individuals().find(|(_, p)| p.key == key).unwrap().0;
     let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
     let amphitheater = building("amphitheater");
+    let home = shows::found(&mut w, actor, 3059);
+    let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
+    assert_eq!(
+        pair["end"]["plots"][2976]["wonder_type"],
+        "BUILDING_TAJ_MAHAL"
+    );
+    w.complete_wonder(taj.kind, home, PlotId::new(2976));
     let mut theater = |center, site| {
         let city = shows::found(&mut w, actor, center);
         let plot = PlotId::new(site);
@@ -44,10 +55,82 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         w.add_city_building(city, amphitheater);
         (city, plot)
     };
+    let (first_display, _) = theater(2888, 2971);
     let (city, _) = theater(2708, 2791);
     let (wells, writing) = theater(3476, 3477);
     let (joplin, music) = theater(3649, 3648);
-    w.add_city_building(joplin, building("broadcast_center"));
+    let broadcast = building("broadcast_center");
+    w.add_city_building(first_display, broadcast);
+    w.add_city_building(joplin, broadcast);
+    // Serial 2081 fixes Gold patronage, city and score. Supply a sufficient
+    // treasury and zero points. Neither balance follows from the Moment.
+    w.set_turn(234);
+    w.edit_city(joplin, |c| c.population = 13);
+    let id = person("scott_joplin");
+    let class = id.definition().unwrap().class;
+    w.edit_great_people(|g| {
+        g.current[class as usize] = Some(Offer {
+            person: id,
+            cost: 660,
+            claimant: None,
+            passed: Default::default(),
+        })
+    });
+    w.player_mut(actor).unwrap().set_gold(2_000_000);
+    let patronize = great_people::Order::Patronize(id, great_people::Currency::Gold);
+    let score = |s: &GameState| s.players().get(actor).unwrap().ages.era_score;
+    let initial = score(w.state());
+    great_people::validate(r, w.state(), actor, patronize).unwrap();
+    great_people::apply(r, &mut w, actor, patronize);
+    assert_eq!(score(w.state()) - initial, 4);
+    let past = w.state().great_people().past.last().unwrap();
+    assert_eq!((past.turn, past.person, past.cost), (234, id, 660));
+    let composer = past.recipient.unwrap().1;
+    let u = w.state().units().get(composer).unwrap();
+    assert_eq!(u.plot, PlotId::new(3649));
+    assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
+    let rt = SimRuntime::rebuild(w.state());
+    assert!(crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).is_err());
+    // Supply readiness and an adjacent publication site. The dates and
+    // end displays are recorded, the site and transfer turn are open.
+    let refresh = |w: &mut c6_state::WorldMut<'_>| {
+        w.edit_unit(composer, |u| {
+            u.movement = u.movement_start;
+            u.has_moved = false;
+            u.acted_this_turn = false;
+        })
+    };
+    w.set_turn(235);
+    refresh(&mut w);
+    let rt = SimRuntime::rebuild(w.state());
+    let step = crate::movement::prepare_step(r, w.state(), &rt, actor, composer, music).unwrap();
+    crate::movement::apply_step(r, &mut w, &rt, step);
+    let rt = SimRuntime::rebuild(w.state());
+    actions::prepare(i, r, w.state(), &rt, actor, composer)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+    let first = w.state().cities().get(joplin).unwrap().works[0];
+    assert_eq!(
+        first.authorship,
+        Some(Authorship {
+            id: WorkId {
+                person: id,
+                ordinal: 0
+            },
+            origin: actor,
+            turn: 235
+        })
+    );
+    let transfer = works::Order::Move {
+        from: first.slot,
+        to: Slot {
+            city: first_display,
+            venue: Venue::Building(broadcast),
+            index: 0,
+        },
+    };
+    works::validate(r, w.state(), actor, transfer).unwrap();
+    works::apply(r, &mut w, transfer);
     // Isolate the two writings displayed at 2708 at submission. Their
     // creation dates and origins are known. Earlier display dates are not.
     for (index, key, origin, turn) in [(0, "geoffrey_chaucer", 2, 105), (1, "sun_tzu", 1, 118)] {
@@ -110,27 +193,23 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             (before - after) as u32
         );
     }
-    // Supply arrivals at the final venues, and Joplin's first work
-    // already created on T235. Neither creator exhausts the catalogue.
+    // Retain the T234 musician. Supply Wells's arrival at his final venue.
     w.set_turn(240);
-    for (key, destination, plot, ordinal) in [
-        ("scott_joplin", joplin, music, 1),
-        ("hg_wells", wells, writing, 0),
-    ] {
-        let person = person(key);
-        let kind = r.great_people_units[person.definition().unwrap().class as usize].unwrap();
-        let creator = spawn_unit(r, &mut w, actor, kind, plot, None);
-        w.edit_great_people(|g| {
-            g.past.push(Past {
-                cost: 0,
-                person,
-                turn: 235,
-                recipient: Some((actor, creator)),
-            });
-            if ordinal == 1 {
-                g.created.push(WorkId { person, ordinal: 0 });
-            }
-        });
+    refresh(&mut w);
+    let writer = person("hg_wells");
+    let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
+    let author = spawn_unit(r, &mut w, actor, kind, writing, None);
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            cost: 1245,
+            person: writer,
+            turn: 231,
+            recipient: Some((actor, author)),
+        })
+    });
+    for (person, destination, creator, ordinal) in
+        [(id, joplin, composer, 1), (writer, wells, author, 0)]
+    {
         w.edit_unit(creator, |u| u.charges = 1);
         assert!(works::creation(r, w.state(), actor, creator).is_none());
         w.edit_unit(creator, |u| u.charges = 0);
@@ -192,78 +271,59 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         republic::hub(),
         "DISTRICT_SUGUBA",
     );
-    // The Bank's two wildcard slots survive in 785829. Supply Medici's
-    // arrival before the two works, then branch at the occupied Bank.
-    let mut composer = UnitId::NONE;
-    for (turn, key, recruited, cost) in [
-        (172, "giovanni_de_medici", 140, 310),
-        (172, "dimitrie_cantemir", 172, 420),
-        (173, "dimitrie_cantemir", 172, 420),
-    ] {
-        w.set_turn(turn);
-        if turn == 173 {
-            culture::settle_tourism(r, &mut w, actor);
-        }
-        let id = person(key);
-        let def = id.definition().unwrap();
-        let unit = if turn == 173 {
-            w.edit_unit(composer, |u| u.movement = u.movement_start);
-            composer
-        } else {
-            let kind = r.great_people_units[def.class as usize].unwrap();
-            let u = spawn_unit(r, &mut w, actor, kind, bank, None);
-            w.edit_unit(u, |u| u.charges = def.action_charges);
-            w.edit_great_people(|g| {
-                g.past.push(Past {
-                    cost,
-                    person: id,
-                    turn: recruited,
-                    recipient: Some((actor, u)),
-                })
-            });
-            u
-        };
-        let rt = SimRuntime::rebuild(w.state());
-        actions::prepare(i, r, w.state(), &rt, actor, unit)
-            .unwrap_or_else(|| panic!("{key} at the Suguba on T{turn}"))
-            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
-        if def.action_charges == 0 {
-            composer = unit;
-            let slot = (turn - 172) as u8;
-            let work = w.state().cities().get(city).unwrap().works[slot as usize];
-            assert_eq!(
-                work.slot,
-                Slot {
-                    city,
-                    venue: Venue::Building(i.bank),
-                    index: slot
-                }
-            );
-            assert_eq!(
-                work.authorship,
-                Some(Authorship {
-                    id: WorkId {
-                        person: id,
-                        ordinal: slot
-                    },
-                    origin: actor,
-                    turn
-                })
-            );
-        }
-    }
-    w.set_turn(174);
-    culture::settle_tourism(r, &mut w, actor);
-    w.edit_unit(composer, |u| u.movement = u.movement_start);
-    let rt = SimRuntime::rebuild(w.state());
-    assert!(actions::prepare(i, r, w.state(), &rt, actor, composer).is_none());
-    assert_eq!(
-        works::remaining_works(w.state(), person("dimitrie_cantemir")).count(),
-        1
+    // Supply Medici's arrival at the Bank. Only Cantemir's T172
+    // recruitment location is fixed by the creator Moment here.
+    w.set_turn(172);
+    let merchant = person("giovanni_de_medici");
+    let def = merchant.definition().unwrap();
+    let unit = spawn_unit(
+        r,
+        &mut w,
+        actor,
+        r.great_people_units[def.class as usize].unwrap(),
+        bank,
+        None,
     );
-    // Exercise a same-turn transfer without assuming a T174 journey.
-    // The save establishes the end slots only. Move the first work out,
-    // publish in the newly free slot, then exchange the two works.
+    w.edit_unit(unit, |u| u.charges = def.action_charges);
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            cost: 310,
+            person: merchant,
+            turn: 140,
+            recipient: Some((actor, unit)),
+        })
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    actions::prepare(i, r, w.state(), &rt, actor, unit)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+    // A Gold or Faith grant cannot publish on its recruitment turn.
+    let id = person("dimitrie_cantemir");
+    let class = id.definition().unwrap().class;
+    w.change_person_points(actor, class, 42_000);
+    w.edit_great_people(|g| {
+        g.current[class as usize] = Some(Offer {
+            person: id,
+            cost: 420,
+            claimant: Some(actor),
+            passed: Default::default(),
+        })
+    });
+    let recruit = great_people::Order::Recruit(id);
+    great_people::validate(r, w.state(), actor, recruit).unwrap();
+    great_people::apply(r, &mut w, actor, recruit);
+    let composer = w
+        .state()
+        .great_people()
+        .past
+        .last()
+        .unwrap()
+        .recipient
+        .unwrap()
+        .1;
+    let u = w.state().units().get(composer).unwrap();
+    assert_eq!(u.plot, PlotId::new(3059));
+    assert!(!u.movement.is_zero() && !u.has_moved && !u.acted_this_turn);
     let first = Slot {
         city,
         venue: Venue::Building(i.bank),
@@ -274,19 +334,38 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
         venue: Venue::Building(i.palace),
         index: 0,
     };
-    let transfer = works::Order::Move {
-        from: first,
-        to: palace,
-    };
-    works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(r, &mut w, transfer);
-    let rt = SimRuntime::rebuild(w.state());
-    actions::prepare(i, r, w.state(), &rt, actor, composer)
-        .unwrap()
-        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+    // Hold the composer at his recorded origin. An available Palace
+    // slot and both immediate transfers are controlled inputs.
+    for ordinal in 0..3u8 {
+        if ordinal > 0 {
+            w.set_turn(172 + u32::from(ordinal));
+            culture::settle_tourism(r, &mut w, actor);
+            w.edit_unit(composer, |u| {
+                u.movement = u.movement_start;
+                u.has_moved = false;
+                u.acted_this_turn = false;
+            });
+        }
+        let rt = SimRuntime::rebuild(w.state());
+        actions::prepare(i, r, w.state(), &rt, actor, composer)
+            .unwrap()
+            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        if ordinal < 2 {
+            let u = w.state().units().get(composer).unwrap();
+            assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
+            let transfer = works::Order::Move {
+                from: palace,
+                to: Slot {
+                    index: ordinal,
+                    ..first
+                },
+            };
+            works::validate(r, w.state(), actor, transfer).unwrap();
+            works::apply(r, &mut w, transfer);
+            assert!(works::creation(r, w.state(), actor, composer).is_none());
+        }
+    }
     assert!(w.state().units().get(composer).is_none());
-    works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(r, &mut w, transfer);
     for (slot, ordinal) in [(first, 0), (Slot { index: 1, ..first }, 1), (palace, 2)] {
         let work = w
             .state()

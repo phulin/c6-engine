@@ -6,7 +6,7 @@ mod pool;
 use super::ages::Recruitment;
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::modifiers::{self, EvalContext};
-use c6_core::{MovementPoints, PlayerId, PlotId, UnitId};
+use c6_core::{PlayerId, PlotId, UnitId};
 use c6_rules::{
     Channel, CompiledRules, GreatPersonClass as Class, RuleFlag, StockIds, TargetKind,
     great_people::IndividualId,
@@ -779,7 +779,7 @@ fn grant(
             kind,
             plot,
             hp: Unit::MAX_HP,
-            movement: if depleted { MovementPoints::ZERO } else { mp },
+            movement: mp,
             movement_start: mp,
             has_moved: false,
             moved_into_zoc: false,
@@ -800,6 +800,11 @@ fn grant(
             religion: None,
         },
     );
+    // GrantPerson finishes moves after placement and before initialization
+    // listeners. Patronage therefore marks the new formation as moved.
+    if depleted {
+        crate::movement::finish_unit_moves(world, unit);
+    }
     super::unit_created(rules, world, unit);
     gossip::notify(world, Gossip::GreatPerson(person), actor, None);
     pool::replace(rules, world, offer, Some((actor, unit)));

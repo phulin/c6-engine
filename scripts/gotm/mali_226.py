@@ -90,6 +90,19 @@ def check_excavations(core, save, ledger):
         works.append((key, origin, turn))
         if key in keys:
             exhibits.append((n, key, origin, turn, name))
+    arrivals = [(m["serial"], m["turn"], m["kind"], m["x"] + 84 * m["y"], m["extra"], m["score"])
+                for m in ledger if m["seat"] == 0 and m["serial"] in (1436, 2055, 2081)]
+    normal = "MOMENT_GREAT_PERSON_CREATED_GAME_ERA"
+    gold = "MOMENT_GREAT_PERSON_CREATED_PATRONAGE_GOLD_OVER_HALF"
+    save.require(arrivals == [(1436, 172, normal, 3059, [(3872860004, 203)], 1),
+                              (2055, 231, normal, 3059, [(3872860004, 171)], 1),
+                              (2081, 234, gold, 3649, [(3872860004, 204)], 4)],
+                 "Cantemir, Wells and Joplin arrivals")
+    print("Creator arrivals", arrivals)
+    tag = struct.pack("<I", save.type_id("GOSSIP_TRADE_DEAL"))
+    deals = [struct.unpack_from("<4i", core, m.end()) for m in re.finditer(re.escape(tag * 2), core)]
+    save.require([(t, a, b) for t, a, _, b in deals if 170 <= t <= 174 and 0 in (a, b)]
+                 == [(170, 0, 6), (174, 0, 3), (174, 0, 2)], "Mali trades around T173")
     check_writing_session(core, save, works)
     check_displays_2387(core, save, works)
     digs = [m for m in ledger if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
@@ -210,8 +223,11 @@ def check_writing_session(core, save, works):
         save.require(r.read("Ii") == (save.type_id("BUILDING_AMPHITHEATER"), 2)
                      and [r.read("iii") for _ in pair] == [(10, 6, n) for n in pair],
                      "Amphitheater display")
-    save.require(struct.unpack_from("<Iiiii", core, 4048630) ==
-                 (save.type_id("BUILDING_BROADCAST_CENTER"), 1, 10, 3, 154), "Joplin display")
+    broadcast = save.type_id("BUILDING_BROADCAST_CENTER")
+    for location, slots, plot, work in [(3830921, 3834383, 2971, 151), (4045216, 4048630, 3648, 154)]:
+        save.require(struct.unpack_from("<Ih", core, location) == (broadcast, plot) and
+                     struct.unpack_from("<Iiiii", core, slots) == (broadcast, 1, 10, 3, work),
+                     "Joplin display")
     for n, key, owner, turn in [(12, "CHAUCER_1", 2, 105), (18, "SUN_TZU", 1, 118),
                                 (151, "BABYLON_JOPLIN_1", 0, 235),
                                 (154, "BABYLON_JOPLIN_2", 0, 240), (156, "WELLS_1", 0, 240)]:

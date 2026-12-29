@@ -176,6 +176,7 @@ fn recruited_individual_survives_restore_and_successor_advances_to_world_era() {
     assert_eq!(p.gp_points[G::Writer as usize], 0);
     let u = sim.state().units().get(p.units[0]).unwrap();
     assert!(!u.movement.is_zero());
+    assert!(!u.has_moved && !u.acted_this_turn);
     assert_eq!(sim.state().great_people().individual(u.id), Some(writer));
     let next = choice(&sim, A, G::Writer).unwrap();
     assert_eq!(
@@ -223,6 +224,7 @@ fn oracle_faith_discount_pedro_refund_and_patronage_fraction_are_independent() {
     assert_eq!(p.science_overflow, 0);
     let unit = sim.state().units().get(p.units[0]).unwrap();
     assert!(unit.movement.is_zero());
+    assert!(unit.has_moved && unit.acted_this_turn);
     assert_eq!(unit.charges, c.person.definition().unwrap().action_charges);
 }
 
