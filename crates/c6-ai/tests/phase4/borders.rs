@@ -50,7 +50,7 @@ fn early_empire_closes_a_previously_open_border_for_step_search_and_execution() 
                 }
                 spawn(w, A, kind, 10)
             });
-            let allowed = !closed || kind != ids.warrior;
+            let allowed = kind == ids.missionary || (kind == ids.warrior && !closed);
             route(&sim, id, 11, allowed);
             assert!(!sim.state().diplomacy().has_open_borders(B, A));
             assert_eq!(
@@ -64,6 +64,38 @@ fn early_empire_closes_a_previously_open_border_for_step_search_and_execution() 
                 .is_ok(),
                 allowed
             );
+        }
+    }
+}
+
+#[test]
+fn trade_itinerary_crosses_sites_and_enters_the_foreign_capital_without_manual_steps() {
+    for closed in [false, true] {
+        let (mut sim, (_, destination, trader)) = scenario(&[MAJOR; 2], |w| {
+            let route = super::trade::setup(w, 8);
+            if closed {
+                enforce(w, B);
+            } else {
+                w.set_open_borders(B, A, true);
+            }
+            w.place_camp(plot(4), 1);
+            w.place_village(plot(5));
+            route
+        });
+        route(&sim, trader, 3, false);
+        super::trade::send(&mut sim, trader, destination);
+        // Dispatch spends the first step. Later steps run on subsequent owner turn ends.
+        sim.execute(A, Command::EndTurn).unwrap();
+        for x in 3..=8 {
+            if x > 3 {
+                sim.execute(B, Command::ForceEndTurn).unwrap();
+                sim.execute(A, Command::EndTurn).unwrap();
+            }
+            let s = sim.state();
+            assert_eq!(s.units().get(trader).unwrap().plot, plot(x));
+            assert_eq!(foreign(s, trader, B), x >= 7);
+            assert!(s.board().has_camp(plot(4)));
+            assert!(s.board().has_village(plot(5)));
         }
     }
 }
@@ -289,7 +321,7 @@ fn open_territory_does_not_authorize_a_garrison_in_a_foreign_capital() {
             w.set_open_borders(B, A, true);
             spawn(w, A, kind, 11)
         });
-        route(&sim, id, 12, kind == ids.trader);
+        route(&sim, id, 12, false);
         assert!(
             sim.validate(
                 A,

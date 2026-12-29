@@ -61,10 +61,9 @@ fn annexing_a_camp_grants_gold_and_faith_without_unit_rewards() {
 }
 
 #[test]
-fn trader_and_religious_class_pass_through_without_activating_sites() {
+fn religious_units_pass_through_without_activating_sites() {
     let (r, _) = stock_rules();
     for key in [
-        "trader",
         "missionary",
         "apostle",
         "guru",
@@ -101,39 +100,35 @@ fn trader_and_religious_class_pass_through_without_activating_sites() {
 }
 
 #[test]
-fn a_legacy_trader_escort_can_still_clear_a_camp_through_its_guard() {
+fn a_guard_can_escort_a_builder_into_a_camp_but_cannot_form_with_a_trader() {
     let ids = stock_rules().1;
-    let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
-        found(w, A, 2);
-        found(w, B, 18);
-        w.place_camp(plot(7), 1);
-        (spawn(w, A, ids.warrior, 6), spawn(w, A, ids.trader, 6))
-    });
-    // EnterFormation excludes Traders. Older snapshots could already contain this pair.
-    assert!(
+    for kind in [ids.trader, ids.builder] {
+        let (mut sim, (guard, charge)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            w.place_camp(plot(7), 1);
+            (spawn(w, A, ids.warrior, 6), spawn(w, A, kind, 6))
+        });
+        let escort = Command::Movement(MovementOrder::Escort { guard, charge });
+        if kind == ids.trader {
+            assert!(sim.execute(A, escort).is_err());
+            continue;
+        }
+        sim.execute(A, escort).unwrap();
         sim.execute(
             A,
-            Command::Movement(MovementOrder::Escort { guard, charge })
+            Command::Movement(MovementOrder::MoveUnit {
+                unit: charge,
+                to: plot(7),
+            }),
         )
-        .is_err()
-    );
-    let mut state = sim.snapshot();
-    state
-        .world_mut(&mut DeltaLog::new())
-        .link_escort(guard, charge);
-    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
-    sim.execute(
-        A,
-        Command::Movement(MovementOrder::MoveUnit {
-            unit: charge,
-            to: plot(7),
-        }),
-    )
-    .unwrap();
-    let state = sim.state();
-    assert!(!state.board().has_camp(plot(7)));
-    assert_eq!(state.units().get(guard).unwrap().plot, plot(7));
-    assert_eq!(state.players().get(A).unwrap().gold, 5000);
+        .unwrap();
+        let state = sim.state();
+        assert!(!state.board().has_camp(plot(7)));
+        assert_eq!(state.units().get(guard).unwrap().plot, plot(7));
+        assert_eq!(state.units().get(charge).unwrap().plot, plot(7));
+        assert_eq!(state.players().get(A).unwrap().gold, 5000);
+    }
 }
 
 fn clan(w: &mut WorldMut<'_>, x: u32) {
