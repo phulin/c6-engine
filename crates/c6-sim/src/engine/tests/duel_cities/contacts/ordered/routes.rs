@@ -809,6 +809,55 @@ fn builder_rechecks_its_wait_when_a_friendly_unit_leaves_the_goal() {
     }
 }
 
+// Standard 45, 194875 and 194933. The prophet approaches an occupied
+// road from the side without postponing tomorrow's passage through it.
+#[test]
+fn closing_automation_can_rejoin_a_blocked_civilian_route_tomorrow() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (next, east, _) = fork(&mut sim, start);
+    let g = sim.state.board().geometry();
+    let destination = g.neighbor(next, Direction::NorthEast).unwrap();
+    let nearby = g.neighborhood(start, 2).collect::<Vec<_>>();
+    let turn = sim.state.turn() + 1;
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    for plot in nearby {
+        if ![start, next, east, destination].contains(&plot) {
+            w.set_terrain(plot, Terrain::Mountain, false);
+        }
+    }
+    w.set_route(destination, RouteTier::Classical);
+    spawn_unit(r, &mut w, MOHENJO, ids.builder, next, None);
+    let prophet = spawn_unit(r, &mut w, MOHENJO, ids.great_prophet, start, None);
+    w.edit_unit(prophet, |u| {
+        u.standing_order = StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+        u.avoid_capture = true;
+        u.has_moved = true;
+        u.movement = MovementPoints::ONE;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        prophet,
+        [destination, next]
+            .map(|plot| c6_state::game::Waypoint {
+                plot,
+                turn,
+                tunnel: false,
+                unseen: false,
+            })
+            .to_vec(),
+    );
+    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    let u = sim.state.units().get(prophet).unwrap();
+    assert_eq!(u.plot, east);
+    assert!(u.movement.is_zero());
+    assert!(u.has_pending_operation());
+}
+
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();

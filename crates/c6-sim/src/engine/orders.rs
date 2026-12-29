@@ -420,17 +420,36 @@ impl Simulator {
                 .unwrap()
                 .visible
                 .contains(next.plot.index())
-            && movement::prepare_step(
+            && let Some(&cursor) = self.state.units().get(unit)
+        {
+            match movement::prepare_step(
                 &self.rules,
                 &self.state,
                 &self.runtime,
                 actor,
                 unit,
                 next.plot,
-            )
-            .is_ok()
-        {
-            steps.clear();
+            ) {
+                Ok(_) => steps.clear(),
+                Err(MoveError::BlockedByFriendlyStack) => {
+                    // Standard 45, 194875. A prophet can use its last move to
+                    // approach a builder from another side and still pass
+                    // through its tile tomorrow. Keep the planned wait if
+                    // the detour would miss that step (Standard 46, 98345).
+                    let mut alternate = Vec::new();
+                    self.route_to(&cursor, destination, order, &mut alternate);
+                    if alternate
+                        .last()
+                        .is_some_and(|p| p.turn == self.state.turn())
+                        && alternate
+                            .iter()
+                            .any(|p| p.plot == next.plot && p.turn <= next.turn)
+                    {
+                        steps = alternate;
+                    }
+                }
+                Err(_) => {}
+            }
         }
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
