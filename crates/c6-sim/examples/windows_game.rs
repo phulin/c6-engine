@@ -1178,6 +1178,20 @@ impl Game {
                     plot: plot(p),
                 })
             }
+            "CITYCOMMAND_RANGE_ATTACK" => {
+                let city = city.ok_or("missing city")?;
+                let goal = plot(p);
+                let Some(c6_sim::combat::CombatTarget::Unit(target)) = c6_sim::combat::field_target(
+                    r,
+                    self.sim.state(),
+                    self.sim.runtime(),
+                    actor,
+                    goal,
+                ) else {
+                    return Err(format!("no city strike defender at {goal:?}"));
+                };
+                Command::Combat(c6_sim::CombatOrder::CityStrike { city, target })
+            }
             "CITYCOMMAND_SET_FOCUS" => {
                 let city = city.ok_or("missing city")?;
                 let focus = match p["wire"].as_str() {
@@ -2937,4 +2951,71 @@ fn recruitment_confirms_the_automatic_claim_once_on_the_correct_turn() {
     game.step(&correct).unwrap();
     assert!(game.step(&correct).is_err());
     assert_eq!(game.orders, 0);
+}
+
+#[test]
+fn city_strike_selects_the_defender_at_the_requested_plot() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let ids = sim.stock_ids();
+    let mut state = sim.snapshot();
+    let (actor, enemy) = (seat(0), seat(1));
+    let find = |owner, kind| {
+        state
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == owner && u.kind == kind)
+            .unwrap()
+            .0
+    };
+    let settler = find(actor, ids.settler);
+    let defender = find(enemy, ids.warrior);
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    // Plot indices agree across map sizes on the first row.
+    let [site, target] = [3, 4].map(PlotId::new);
+    for p in [site, target] {
+        w.set_terrain(p, c6_rules::Terrain::Grassland, false);
+        w.set_feature(p, c6_rules::Feature::None);
+    }
+    w.move_unit(settler, site);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        actor,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let city = state.cities().iter().next().unwrap().0;
+    let mut w = state.world_mut(&mut log);
+    w.edit_city(city, |c| {
+        c.outer_max_hp = 100;
+        c.outer_hp = 100;
+        c.strikes_remaining = 1;
+    });
+    w.set_met(actor, enemy);
+    w.set_war(actor, enemy, true);
+    w.move_unit(defender, target);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let strike = |x| {
+        json!({
+            "kind":"action","name":"city_command","owner":0,"city":65536,
+            "type_key":"CITYCOMMAND_RANGE_ATTACK","parameters":{"x":x,"y":0}
+        })
+    };
+    assert!(game.step(&strike(2)).is_err());
+    game.step(&strike(4)).unwrap();
+    assert!(game.sim.state().units().get(defender).unwrap().hp < 100);
+    assert_eq!(
+        game.sim
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .strikes_remaining,
+        0
+    );
 }
