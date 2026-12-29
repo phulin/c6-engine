@@ -741,31 +741,18 @@ pub(crate) fn return_spies(
 
 /// Pending operation handlers spend the restored movement in Update during
 /// Player::Processor::DoAutomation. Cancelling before then leaves it available.
-pub(crate) fn finish_operations(world: &mut WorldMut<'_>, actor: PlayerId) {
-    let pending = |spy: &Spy| {
-        !spy.moves_spent
-            && spy.on_map()
-            && spy.escape.is_none()
-            && spy.station.is_some_and(|s| s.assignment.is_some())
+pub(crate) fn finish_operation(world: &mut WorldMut<'_>, actor: PlayerId, index: u16) {
+    let index = usize::from(index);
+    let Some(mut spy) = world.state().players().get(actor).unwrap().espionage.spies[index] else {
+        return;
     };
-    if world
-        .state()
-        .players()
-        .get(actor)
-        .unwrap()
-        .espionage
-        .spies
-        .iter()
-        .flatten()
-        .any(pending)
+    if !spy.moves_spent
+        && spy.on_map()
+        && spy.escape.is_none()
+        && spy.station.is_some_and(|s| s.assignment.is_some())
     {
-        world.edit_spies(actor, |agents| {
-            for agent in agents.iter_mut().flatten() {
-                if pending(agent) {
-                    agent.moves_spent = true;
-                }
-            }
-        });
+        spy.moves_spent = true;
+        world.edit_spies(actor, |agents| agents[index] = Some(spy));
     }
 }
 

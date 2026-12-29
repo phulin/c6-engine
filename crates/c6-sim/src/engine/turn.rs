@@ -381,21 +381,6 @@ impl Simulator {
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        // DoTurnDeactivate runs pending Trader operations before the
-        // closing survey. TurnStartCheck only restores readiness. A war
-        // or a city transfer during orders can still recall the Trader.
-        if !self.state.trade_routes().is_empty() {
-            economy::trade::settle_routes(
-                &self.rules,
-                &mut self.state.world_mut(&mut self.deltas),
-                actor,
-            );
-            self.resolve_arrivals();
-            self.runtime.sync_spatial(&self.state, &mut self.deltas);
-            self.publish_sight();
-        }
-
-        crate::espionage::finish_operations(&mut self.state.world_mut(&mut self.deltas), actor);
         self.finish_unit_orders(actor, events);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(

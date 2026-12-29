@@ -101,6 +101,7 @@ def operations(save, core, units, records):
            for label in ("HEAL", "MOVE_TO", "MAKE_TRADE_ROUTE", "SPY_LISTENING_POST")}
     groups = {label: [] for label in activities.values()}
     moves, healing, balances = {}, {}, {}
+    closing = {}
     for slot, (kind, start) in records.items():
         automate, activity = struct.unpack_from("<iI", core, start + 53)
         check(automate == -1, "automation")
@@ -128,6 +129,7 @@ def operations(save, core, units, records):
             _, defense, _, movement = struct.unpack_from("<iiii", core, start + 61)
             balances[slot] = kind, movement, defense
         else:
+            closing[slot] = (op, turn, plot)
             check((op, kind) in (("MAKE_TRADE_ROUTE", "UNIT_TRADER"),
                                  ("SPY_LISTENING_POST", "UNIT_SPY")), "ongoing operation")
     check([len(slots) for slots in groups.values()] == [43, 4, 6, 21] and count == 43,
@@ -139,6 +141,11 @@ def operations(save, core, units, records):
     check(balances == {12: ("UNIT_ARCHAEOLOGIST", 1280, 0), 29: ("UNIT_BUILDER", 512, 2),
                        30: ("UNIT_BUILDER", 1280, 0), 41: ("UNIT_BUILDER", 512, 0),
                        68: ("UNIT_KNIGHT", 1024, 2)}, "pending movement and defense")
+    check(list(closing) == [5, 6, 7, 8, 9, 19, 23, 38, 39, 40, 46, 51, 53, 72]
+          and closing[53] == ("SPY_LISTENING_POST", 141, 2543)
+          and closing[39] == ("MAKE_TRADE_ROUTE", 135, 2601)
+          and closing[51] == ("MAKE_TRADE_ROUTE", 136, moves[12][1]), "closing roster")
+    print("Other queued operations in local slot order", closing)
     check(units[58][:2] == ("UNIT_BUILDER", moves[12][2]), "occupied Antiquity Site")
     print("Units to command", count, "Heal", healing, "Move To", moves, balances)
 

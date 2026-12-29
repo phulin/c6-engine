@@ -137,32 +137,9 @@ fn gotm_218_five_moves_survive_readiness_even_with_an_occupied_site() {
 #[test]
 fn human_move_rechecks_the_destination_after_tactical_orders() {
     let (r, ids) = stock_rules();
-    let mut state = GameState::new(
-        1,
-        1,
-        500,
-        Board::new(12, 8, false, Terrain::Grassland),
-        r.wonders.len(),
-    );
+    let (mut state, actor, other) = human_seats();
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
-    let [actor, other] = [(); 2].map(|_| {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::Major,
-            96,
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            ids.chiefdom,
-        ))
-    });
-    w.set_active_player(actor);
-    w.player_mut(actor)
-        .unwrap()
-        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
     let p = PlotId::new;
     for (owner, at) in [(actor, 27), (other, 69)] {
         crate::lifecycle::apply_found_city(
@@ -204,4 +181,109 @@ fn human_move_rechecks_the_destination_after_tactical_orders() {
     sim.execute(actor, Command::ForceEndTurn).unwrap();
     let u = sim.state().units().get(mover).unwrap();
     assert_eq!((u.plot, u.standing_order), (p(41), StandingOrder::None));
+}
+
+#[test]
+fn closing_move_uses_a_new_hill_road_only_after_the_traders_slot() {
+    let (r, ids) = stock_rules();
+    let p = PlotId::new;
+    for trader_first in [false, true] {
+        let (mut state, actor, other) = human_seats();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_turn(2);
+        crate::lifecycle::apply_found_city(
+            r,
+            ids,
+            &mut w,
+            other,
+            UnitId::NONE,
+            p(81),
+            String::new(),
+        );
+        let [origin, destination] = [38, 43].map(|at| {
+            crate::lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                actor,
+                UnitId::NONE,
+                p(at),
+                String::new(),
+            )
+        });
+        w.set_terrain(p(40), Terrain::Grassland, true);
+        w.set_route(p(39), c6_core::RouteTier::Ancient);
+        let mut kinds = [ids.builder, ids.trader];
+        if trader_first {
+            kinds.reverse();
+        }
+        let units = kinds.map(|kind| crate::world::spawn_unit(r, &mut w, actor, kind, p(39), None));
+        let mover = units[usize::from(trader_first)];
+        let trader = units[usize::from(!trader_first)];
+        w.add_trade_route(c6_state::TradeRoute {
+            owner: actor,
+            origin,
+            destination,
+            trader_unit: trader,
+            path: (38..=43).map(p).collect(),
+            started_turn: 1,
+            turns_remaining: 29,
+        });
+        w.edit_unit(mover, |u| {
+            u.movement = MovementPoints::from_whole(2);
+            u.standing_order = StandingOrder::MoveTo {
+                destination: p(40),
+                allow_attack: true,
+            };
+        });
+        let mut sim = Simulator::from_snapshot(state);
+        visibility::refresh_all(
+            r,
+            &mut sim.state.world_mut(&mut sim.deltas),
+            &mut sim.runtime,
+        );
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.execute(actor, Command::ForceEndTurn).unwrap();
+        assert_eq!(sim.state().units().get(trader).unwrap().plot, p(40));
+        assert_eq!(
+            sim.state().board().route(p(40)),
+            c6_core::RouteTier::Ancient
+        );
+        let u = sim.state().units().get(mover).unwrap();
+        assert_eq!((u.plot, u.standing_order), (p(40), StandingOrder::None));
+        assert_eq!(u.movement, MovementPoints::from_whole(trader_first.into()));
+        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    }
+}
+
+fn human_seats() -> (GameState, PlayerId, PlayerId) {
+    let (r, ids) = stock_rules();
+    let mut state = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(12, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [actor, other] = [(); 2].map(|_| {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            96,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ))
+    });
+    w.set_active_player(actor);
+    w.player_mut(actor)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    (state, actor, other)
 }

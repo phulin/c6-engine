@@ -151,12 +151,42 @@ impl Simulator {
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
-            if let UnitInstance::Unit(id) = instance
-                && let Some(u) = self.state.units().get(id)
-                && u.hp > 0
-                && u.has_pending_operation()
-                && !u.movement.is_zero()
-            {
+            // DoAutomation walks one live roster. A Trader's new road
+            // and sight can affect later MoveTo orders in this same pass.
+            let id = match instance {
+                UnitInstance::Spy(index) => {
+                    crate::espionage::finish_operation(
+                        &mut self.state.world_mut(&mut self.deltas),
+                        actor,
+                        index,
+                    );
+                    continue;
+                }
+                UnitInstance::Unit(id) => id,
+            };
+            let Some(u) = self.state.units().get(id) else {
+                continue;
+            };
+            if self.rules.unit(u.kind).flags.is_trader {
+                // Dispatch already consumed the first step. Recheck the
+                // live edge in case an earlier operation recalled the unit.
+                let route = self.state.trade_routes().iter().find_map(|(key, route)| {
+                    (route.trader_unit == id
+                        && route.owner == actor
+                        && route.started_turn < self.state.turn())
+                    .then_some(key)
+                });
+                if let Some(key) = route {
+                    crate::economy::trade::settle_route(
+                        &self.rules,
+                        &mut self.state.world_mut(&mut self.deltas),
+                        key,
+                    );
+                    self.publish_unit_arrivals();
+                    continue;
+                }
+            }
+            if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
                 // Human MoveTo continues in slot order during DoAutomation.
                 // A restored balance leaves the player free to cancel first.
                 if human && matches!(u.standing_order, StandingOrder::MoveTo { .. }) {

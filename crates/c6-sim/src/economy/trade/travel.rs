@@ -197,15 +197,19 @@ pub fn settle_routes(rules: &CompiledRules, world: &mut WorldMut<'_>, actor: Pla
         owner.units_in_slot_order().position(|unit| unit == trader)
     });
     for id in routes {
-        let Some(r) = world.state().trade_routes().get(id) else {
-            continue;
-        };
-        if r.path.is_empty() && resume(world, rules, id).is_none() {
-            world.cancel_trade_route(id);
-            continue;
-        }
-        advance(rules, world, id);
+        settle_route(rules, world, id);
     }
+}
+
+pub(crate) fn settle_route(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {
+    let Some(r) = world.state().trade_routes().get(id) else {
+        return;
+    };
+    if r.path.is_empty() && resume(world, rules, id).is_none() {
+        world.cancel_trade_route(id);
+        return;
+    }
+    advance(rules, world, id);
 }
 
 fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId) {

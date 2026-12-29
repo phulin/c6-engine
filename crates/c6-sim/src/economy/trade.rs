@@ -8,7 +8,9 @@ use c6_core::{CityId, PlayerId, PlotId, UnitId};
 use c6_rules::CompiledRules;
 use c6_state::{GameState, TradeRoute, WorldMut};
 pub use travel::settle_routes;
-pub(crate) use travel::{annex, apply_establish_route, connect_capital, refresh_itineraries};
+pub(crate) use travel::{
+    annex, apply_establish_route, connect_capital, refresh_itineraries, settle_route,
+};
 
 /// Fresh movement test, independent of active itineraries, capacity,
 /// contact and Congress. Enemy centers still block physical movement.

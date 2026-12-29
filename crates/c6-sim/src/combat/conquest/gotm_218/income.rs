@@ -480,7 +480,7 @@ fn gotm_218_listening_post_restores_movement_without_restarting_its_clock() {
         assert_eq!(spy.station.unwrap().assignment, Some(job));
         assert_eq!(spy.choices.count(), 0);
         assert!(espionage::validate(r, w.state(), owner, listen).is_err());
-        espionage::finish_operations(&mut w, owner);
+        espionage::finish_operation(&mut w, owner, 0);
         assert!(agent(w.state()).moves_spent);
     }
     // Project completion and the cost of a fresh order under dominance.
