@@ -318,6 +318,17 @@ def with_camp_orders(rows):
     yield from pending
 
 
+def founding_belief(row, owner, beliefs):
+    # The second and third fields carry the belief choice and player.
+    payload = bytes.fromhex(row["payload"])
+    if len(payload) != 64 or struct.unpack_from("<I", payload)[0] != 3:
+        raise ValueError("invalid belief event")
+    belief, player = struct.unpack_from("<i16xi", payload, 40)
+    if player != owner or not 0 <= belief < len(beliefs):
+        raise ValueError("invalid founding belief")
+    return beliefs[belief]
+
+
 def prepare(run, limit=None, deals_from=None):
     db = RE / "artifacts/rules/run-1/gameplay.sqlite"
     if digest(db) != RULES:
@@ -366,7 +377,23 @@ def prepare(run, limit=None, deals_from=None):
         pending_clear = None
         active = None
         pending_deal = None
+        founding = None
         for event, line in enumerate(f, 1):
+            # FoundReligion selects the identity, then the follower and
+            # secondary beliefs before the prophet operation returns.
+            if founding is not None:
+                if b'"hash":"486d648e"' in line:
+                    founding["beliefs"].append(
+                        founding_belief(
+                            json.loads(line), founding["owner"], catalogs["found_pantheon"]
+                        )
+                    )
+                    if len(founding["beliefs"]) == 2:
+                        yield founding
+                        founding = None
+                    continue
+                if b'"kind":"action"' in line or b'"kind":"result"' in line:
+                    raise ValueError("missing founding beliefs")
             if event in deals:
                 if pending_deal:
                     raise ValueError("missing native deal confirmation")
@@ -442,6 +469,9 @@ def prepare(run, limit=None, deals_from=None):
                     continue
                 if "parent_action" in a:
                     continue
+                if a["name"] == "found_religion":
+                    founding = dict(a, beliefs=[])
+                    continue
                 if a["name"] == "activate":
                     active = a["owner"]
                 elif a["name"] == "deactivate":
@@ -475,6 +505,8 @@ def prepare(run, limit=None, deals_from=None):
                 footer = json.loads(line)
                 footer["condition"] = VICTORIES[footer["victory"]]
                 yield footer
+    if founding is not None:
+        raise ValueError("incomplete religion choice")
     if pending_deal or deals:
         raise ValueError("unmatched working deals")
     if stack:

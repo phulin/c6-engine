@@ -19,6 +19,17 @@ type Check<T> = Result<T, String>;
 fn num(v: &Value) -> u32 {
     v.as_u64().unwrap().try_into().unwrap()
 }
+fn belief_id(r: &c6_rules::CompiledRules, value: &Value) -> Check<c6_core::BeliefId> {
+    let key = value
+        .as_str()
+        .and_then(|v| v.strip_prefix("BELIEF_"))
+        .ok_or("missing belief key")?;
+    r.beliefs
+        .iter()
+        .find(|b| b.key.eq_ignore_ascii_case(key))
+        .map(|b| b.id)
+        .ok_or_else(|| format!("unknown belief {key}"))
+}
 fn plot(v: &Value) -> PlotId {
     coordinates(&v["x"], &v["y"])
 }
@@ -616,6 +627,31 @@ impl Game {
         }
         Ok(())
     }
+    fn founding_order(&self, a: &Value) -> Check<Command> {
+        let r = self.sim.rules();
+        let (prophet, _) = self
+            .last
+            .as_ref()
+            .filter(|(_, op)| {
+                op["type_key"] == "UNITOPERATION_FOUND_RELIGION" && op["owner"] == a["owner"]
+            })
+            .ok_or("missing prophet operation")?;
+        let kind = c6_rules::ReligionKind::ALL
+            .into_iter()
+            .find(|k| a["choice"] == k.definition_index())
+            .ok_or("unknown religion")?;
+        let Some([follower, secondary]) = a["beliefs"].as_array().map(Vec::as_slice) else {
+            return Err("expected two founding beliefs".into());
+        };
+        Ok(Command::Religion(c6_sim::ReligionOrder::FoundReligionAs {
+            prophet: *prophet,
+            kind,
+            custom_name: None,
+            follower_belief: belief_id(r, follower)?,
+            founder_belief: belief_id(r, secondary)?,
+        }))
+    }
+
     fn step(&mut self, a: &Value) -> Check<()> {
         match a["kind"].as_str().unwrap() {
             "frame" => {
@@ -863,19 +899,11 @@ impl Game {
                 Command::Movement(Move::Cancel { unit })
             }
             "found_pantheon" => {
-                let key = a["key"]
-                    .as_str()
-                    .and_then(|v| v.strip_prefix("BELIEF_"))
-                    .ok_or("unknown pantheon")?;
-                let belief = r
-                    .beliefs
-                    .iter()
-                    .find(|b| b.key.eq_ignore_ascii_case(key))
-                    .ok_or_else(|| format!("unknown belief {key}"))?
-                    .id;
+                let belief = belief_id(r, &a["key"])?;
                 self.pantheon = Some(actor);
                 Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief })
             }
+            "found_religion" => self.founding_order(a)?,
             "production_clear" => {
                 let city = city.ok_or("missing city")?;
                 let size = self.sim.state().cities().get(city).unwrap().queue.len();
@@ -1242,6 +1270,9 @@ impl Game {
                             .kind;
                         Command::Unit(UnitOrder::PromoteUnit { unit, promotion })
                     }
+                    // The nested found_religion action supplies the identity
+                    // and beliefs. Retain this operation for the result check.
+                    "UNITOPERATION_FOUND_RELIGION" => return Ok(()),
                     "UNITOPERATION_FOUND_CITY" => {
                         let order = Command::Unit(UnitOrder::FoundCity {
                             settler: unit,
@@ -1971,4 +2002,29 @@ fn a_lone_civic_switch_waits_for_the_explicit_order() {
     .unwrap();
     assert!(game.ended);
     assert_eq!(game.orders, 0);
+}
+
+#[test]
+fn founding_pairs_the_prophet_with_the_same_players_beliefs() {
+    use serde_json::json;
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let choice =
+        json!({"owner": 4, "choice": 2, "beliefs": ["BELIEF_CHORAL_MUSIC", "BELIEF_CATHEDRAL"]});
+    let prophet = UnitId::new(9);
+    let mut op = json!({"owner": 3, "type_key": "UNITOPERATION_FOUND_RELIGION"});
+    game.last = Some((prophet, op.clone()));
+    assert!(game.founding_order(&choice).is_err());
+    op["owner"] = json!(4);
+    game.last = Some((prophet, op));
+    let rules = game.sim.rules();
+    assert_eq!(
+        game.founding_order(&choice).unwrap(),
+        Command::Religion(c6_sim::ReligionOrder::FoundReligionAs {
+            prophet,
+            kind: c6_rules::ReligionKind::Catholicism,
+            custom_name: None,
+            follower_belief: rules.belief_by_collection_index(29).unwrap(),
+            founder_belief: rules.belief_by_collection_index(31).unwrap(),
+        })
+    );
 }

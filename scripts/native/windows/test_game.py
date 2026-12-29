@@ -1,10 +1,11 @@
 """Check the ordering of native AI inputs relative to simulated draws."""
 
+import struct
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from game import replay
+from game import founding_belief, replay
 
 
 class CivicVotes(unittest.TestCase):
@@ -27,3 +28,16 @@ class CivicVotes(unittest.TestCase):
         self.assertEqual(order["calls"], 2)
         self.assertEqual(result["choices"], [[6, 3554416254, 2, 3]])
         self.assertEqual(result["calls"], 3)
+
+
+class ReligionChoices(unittest.TestCase):
+    def test_belief_is_a_collection_index_owned_by_the_founder(self):
+        keys = ["BELIEF_CHORAL_MUSIC", "BELIEF_CATHEDRAL"]
+        event = {"payload": struct.pack("<I36xi16xi", 3, 1, 4).hex()}
+        self.assertEqual(founding_belief(event, 4, keys), keys[1])
+        with self.assertRaises(ValueError):
+            founding_belief(event, 3, keys)
+        with self.assertRaises(ValueError):
+            founding_belief(event, 4, keys[:1])
+        with self.assertRaises(ValueError):
+            founding_belief({"payload": event["payload"][:-2]}, 4, keys)
