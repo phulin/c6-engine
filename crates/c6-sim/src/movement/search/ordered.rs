@@ -330,7 +330,14 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 } else if !mode.revealed.contains(p.index()) {
                     water_stop = node.water_stop;
                 } else if state.board().terrain(to).is_water() {
-                    water_stop = !q.profile.lead.can_embark;
+                    // Standard 45, 236361. A builder pays embarkation on
+                    // the first unknown coast. The order checks the
+                    // crossing without using depth or features.
+                    if q.profile.lead.can_embark {
+                        edge.to = TileNav::unexplored(c6_rules::Domain::Sea);
+                    } else {
+                        water_stop = true;
+                    }
                 } else {
                     edge.to = tile
                         .with_live_roughness(state, to)

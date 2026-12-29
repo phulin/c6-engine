@@ -860,6 +860,35 @@ fn projected_builder_checks_capture_risk_without_known_only() {
     }
 }
 
+// Standard 45, 236361. An issued move charges embarkation at a
+// land-to-water frontier even though the preview assumes flat land.
+#[test]
+fn issued_builder_move_pays_to_embark_on_the_first_unknown_coast() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let coast = PlotId::new(52);
+    w.set_terrain(coast, Terrain::Coast, false);
+    w.player_mut(actor)
+        .unwrap()
+        .insert_tech(r.embark_tech.unwrap());
+    let unit = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(51), None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        s.visible.remove(coast.index());
+        s.discovered.remove(coast.index());
+    });
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let preview = q.ordered_route(unit, coast).unwrap()[0];
+    assert_eq!((preview.embarked, preview.remaining), (false, Mp::ONE));
+    let u = w.state().units().get(unit).unwrap();
+    let issued = search::move_to(r, w.state(), &mut rt, u, coast).unwrap()[0];
+    assert_eq!((issued.embarked, issued.remaining), (true, Mp::ZERO));
+}
+
 // Standard seed 46, 109868. An unrevealed coast is a valid search
 // node, but a known shore beyond it must admit a landing.
 #[test]
