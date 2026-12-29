@@ -306,7 +306,8 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                     // Issued movement prices a cleared forest in fog at
                     // its current cost (Standard seed 46, 94097). A road
                     // laid since the last sighting also changes the edge
-                    // price at both ends (Standard seed 42, 144661).
+                    // price at both ends (Standard seed 42, 144661),
+                    // as does a new city bridging a river (44, 207878).
                     if q.projection
                         .is_some_and(|v| !v.visible.contains(to.index()))
                     {
@@ -317,19 +318,21 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         edge.closed = !q.nav.allows_owner(edge.owner);
                         edge.to = tile
                             .with_live_roughness(state, to)
-                            .with_live_route(state, to);
+                            .with_live_route_and_city(state, to);
                     }
                     if mode.revealed.contains(p.index())
                         && q.projection.is_some_and(|v| !v.visible.contains(p.index()))
                     {
-                        edge.from = edge.from.with_live_route(state, p);
+                        edge.from = edge.from.with_live_route_and_city(state, p);
                     }
                 } else if !mode.revealed.contains(p.index()) {
                     water_stop = node.water_stop;
                 } else if state.board().terrain(to).is_water() {
                     water_stop = !q.profile.lead.can_embark;
                 } else {
-                    edge.to = tile.with_frontier_cost(state, to);
+                    edge.to = tile
+                        .with_live_roughness(state, to)
+                        .with_live_city(state, to);
                 }
             }
             q.traverse::<false, false, true>(

@@ -58,15 +58,15 @@ impl TileNav {
         };
         (hills as u8) * HILLS | feature
     }
-    pub fn with_frontier_cost(mut self, s: &GameState, p: PlotId) -> Self {
+    pub fn with_live_city(mut self, s: &GameState, p: PlotId) -> Self {
         if s.city_at_plot(p).is_some() {
             self.bits |= CITY;
         }
-        self.with_live_roughness(s, p)
-    }
-    pub fn with_live_route(mut self, s: &GameState, p: PlotId) -> Self {
-        self.route = s.board().route(p);
         self
+    }
+    pub fn with_live_route_and_city(mut self, s: &GameState, p: PlotId) -> Self {
+        self.route = s.board().route(p);
+        self.with_live_city(s, p)
     }
     pub fn with_live_roughness(mut self, s: &GameState, p: PlotId) -> Self {
         let f = s.board().feature(p);

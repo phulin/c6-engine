@@ -1516,6 +1516,46 @@ fn wounded_explorer_on_the_move_still_threatens_a_builder() {
     assert_eq!(detour.last().unwrap().plot, hill);
 }
 
+// Standard 44, 207878. A city founded in fog bridges the river for
+// issued movement, but the scout's preview still sees open ground.
+#[test]
+fn issued_move_prices_new_city_crossings_without_revealing_them() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let start = PlotId::new(51);
+    let city = PlotId::new(52);
+    let goal = PlotId::new(53);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    w.set_river(start, Direction::East);
+    w.set_river(city, Direction::East);
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, start, None);
+    w.edit_unit(scout, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    crate::visibility::survey_world(r, &mut w, actor);
+    let owner = PlayerId::new(2);
+    let settler = spawn_unit(r, &mut w, owner, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, city, String::new());
+    let mut rt = SimRuntime::rebuild(w.state());
+    let unit = w.state().units().get(scout).unwrap();
+    let path = search::move_to(r, w.state(), &mut rt, unit, goal).unwrap();
+    assert_eq!((path[0].plot, path[0].remaining), (city, Mp::from_whole(2)));
+    assert_eq!((path[1].plot, path[1].remaining), (goal, Mp::from_whole(1)));
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert_eq!(
+        q.ordered_route(scout, goal).unwrap().last().unwrap().turn,
+        1
+    );
+}
+
 // Standard 42, 144661. A trader has connected two previously surveyed
 // plots. The warrior's issued route gets the road discount in fog.
 #[test]
