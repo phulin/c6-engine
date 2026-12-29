@@ -195,6 +195,8 @@ impl Simulator {
         let pending = self.awaiting_barbarian_research(actor);
         let plan = self.prepare(actor, &command)?;
         self.deltas.clear();
+        #[cfg(feature = "native-replay")]
+        self.runtime.scratch.spawn_draws.clear();
         if let Some(cursor) = cursor {
             *self.state.world_mut(&mut self.deltas).gameplay_rng() = cursor;
         }

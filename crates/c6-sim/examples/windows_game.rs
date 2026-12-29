@@ -193,6 +193,9 @@ impl Game {
         Ok(unit)
     }
     fn check_unit(&self, id: UnitId, b: &Value) -> Check<()> {
+        self.check_unit_at(id, b, false)
+    }
+    fn check_unit_at(&self, id: UnitId, b: &Value, before_finish: bool) -> Check<()> {
         let Some(u) = self.sim.state().units().get(id) else {
             return if b.is_null() || b["x"] == -9999 {
                 Ok(())
@@ -276,7 +279,14 @@ impl Game {
             c.x as i64,
             c.y as i64,
             (100 - u.hp) as i64,
-            u.movement.q8() as i64,
+            i64::from(
+                if before_finish {
+                    u.movement_start
+                } else {
+                    u.movement
+                }
+                .q8(),
+            ),
             u.attacks_remaining as i64,
             u.fortified_turns as i64,
             u.embarked as i64,
@@ -292,6 +302,39 @@ impl Game {
             ));
         }
         Ok(())
+    }
+    // Losing suzerainty returns a levy one unit at a time. ChangeOwner
+    // finishes each replacement after its sight can trigger a quest
+    // (Standard seed 44, envoy 155232, fifth placement 155308).
+    fn returned_unit(&mut self, index: usize, request: Value, result: &Value) -> Check<()> {
+        let before = &request["before"];
+        let id = self.unit(
+            before,
+            request["unit_key"].as_str().ok_or("missing unit type")?,
+        )?;
+        let sim = &self.sim;
+        let calls = sim
+            .runtime()
+            .scratch
+            .spawn_draws
+            .get(index)
+            .and_then(|&(unit, calls)| (id == unit).then_some(calls))
+            .ok_or_else(|| format!("missing placement for {id:?} at {}", request["event_index"]))?;
+        for row in [&request, result] {
+            if row["calls"] != calls || !row["choices"].is_null() {
+                return Err(format!(
+                    "event {} expected {} draws at levy return, got {calls}",
+                    row["event_index"], row["calls"]
+                ));
+            }
+        }
+        let unit = sim.state().units().get(id).unwrap();
+        if self.last.is_some() || result["kind"] != "result" || unit.movement.q8() != 0 {
+            return Err("unexpected levy return".into());
+        }
+        self.check_unit_at(id, before, true)?;
+        self.last = Some((id, request));
+        self.step(result)
     }
     fn check(&mut self, f: &Value) -> Check<()> {
         self.frames += 1;
@@ -1654,6 +1697,17 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
                 row["turn"], row["event_index"], game.orders, game.ai, game.results
             ));
         }
+        if row["name"] == "envoy" {
+            let mut index = 0;
+            while rows.peek().is_some_and(|next| {
+                next["name"] == "finish_moves" && next["owner"] == row["choice"]
+            }) {
+                let request = rows.next().unwrap();
+                let result = rows.next().ok_or("missing levy return result")?;
+                game.returned_unit(index, request, &result)?;
+                index += 1;
+            }
+        }
     }
     Err("recording ended without verified victory".into())
 }
@@ -1789,6 +1843,61 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     game.step(&json!({"kind": "result", "action": 2, "after": unit}))
         .unwrap();
     assert_eq!(game.sim.state().units().get(target).unwrap().hp, 100);
+}
+
+#[test]
+fn envoy_return_checks_the_replacements_movement_and_draws() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let mut state = sim.state().clone();
+    let (actor, commander, city_state) = (seat(0), seat(1), seat(2));
+    let (old, warrior) = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == commander && sim.rules().unit(u.kind).key == "warrior")
+        .unwrap();
+    let c = state.board().geometry().coord(warrior.plot);
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(actor, city_state);
+    w.set_met(commander, city_state);
+    w.add_envoys(commander, city_state, 3);
+    w.add_envoys(actor, city_state, 2);
+    w.player_mut(actor).unwrap().set_envoys_available(1);
+    w.add_levy(c6_state::diplomacy::Levy {
+        commander,
+        city_state,
+        counter_active: true,
+        units: vec![old],
+        expires: 30,
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.issue(
+        actor,
+        Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy { city_state }),
+    )
+    .unwrap();
+    let [(id, calls)] = game.sim.runtime().scratch.spawn_draws[..] else {
+        panic!("expected one replacement")
+    };
+    game.units.insert((city_state, 1), id);
+    let before = json!({
+        "owner": 2, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    let request = json!({"kind":"action", "name":"finish_moves", "unit_key":"UNIT_WARRIOR",
+        "event_index":1, "before":before, "calls":calls});
+    let mut reply = json!({"kind":"result", "action":1, "after":before, "calls":calls});
+    reply["after"]["moves"] = json!(0);
+    let mut bad = request.clone();
+    bad["calls"] = json!(calls + 1);
+    assert!(game.returned_unit(0, bad, &reply).is_err());
+    let mut bad = request.clone();
+    bad["before"]["moves"] = json!(256);
+    assert!(game.returned_unit(0, bad, &reply).is_err());
+    game.returned_unit(0, request, &reply).unwrap();
+    assert_eq!((game.orders, game.results), (1, 1));
 }
 
 #[test]

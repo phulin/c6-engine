@@ -947,6 +947,12 @@ pub(crate) fn publish(
             rt.scratch
                 .introductions
                 .finish_step(rules, world, &changes[index + 1..]);
+            #[cfg(feature = "native-replay")]
+            if ch.id.is_some() && ch.before.is_none() {
+                rt.scratch
+                    .spawn_draws
+                    .push((ch.id, world.state().rng().gameplay.call_count()));
+            }
         }
     }
 }

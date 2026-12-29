@@ -12,6 +12,9 @@ pub struct SearchScratch {
     pub(crate) paths: crate::movement::search::PathScratch,
     pub(crate) opening: Vec<(c6_core::CityId, crate::economy::OpeningYields)>,
     pub(crate) introductions: crate::visibility::contacts::Batch,
+    /// Gameplay draws after each ordered spawn's sight and first contacts.
+    #[cfg(feature = "native-replay")]
+    pub spawn_draws: Vec<(UnitId, u32)>,
     pub(crate) sight_changes: Vec<crate::visibility::units::Change>,
     pub(crate) spotted: Vec<UnitId>,
     pub(crate) seen_changes: Vec<PlotId>,
@@ -27,6 +30,8 @@ impl SearchScratch {
             paths: Default::default(),
             opening: Vec::new(),
             introductions: Default::default(),
+            #[cfg(feature = "native-replay")]
+            spawn_draws: Vec::new(),
             sight_changes: Vec::new(),
             spotted: Vec::new(),
             seen_changes: Vec::new(),
