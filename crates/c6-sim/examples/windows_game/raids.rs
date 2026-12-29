@@ -97,7 +97,7 @@ impl Game {
                     || (uid == t.scout && (t.report.is_some() || t.last_delivery == Some(s.turn())))
                     || s.barbarian_captures()
                         .iter()
-                        .any(|e| e.blocks_recruitment(uid, assault))
+                        .any(|e| e.blocks_recruitment(uid, t))
                 {
                     continue;
                 }

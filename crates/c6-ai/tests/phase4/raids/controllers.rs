@@ -454,3 +454,46 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     .unwrap();
     assert!(sim.state().units().get(guard).unwrap().escort.is_none());
 }
+
+// Standard 42, turns 75–80. An Archer captures a Builder while its
+// outpost is assembling an assault. The camp orders a replacement.
+#[test]
+fn an_assault_cannot_recapture_a_newly_assigned_guard() {
+    let ids = stock_rules().1;
+    let (mut sim, (tribe, guard, available)) = scenario(PLAYERS, |w| {
+        w.set_active_player(C);
+        let city = found(w, A, 3);
+        found(w, B, 22);
+        let (tribe, _) = camp(w, 12, 13);
+        let guard = spawn(w, C, ids.archer, 9);
+        let civilian = spawn(w, C, ids.builder, 9);
+        let available = vec![
+            spawn(w, C, ids.warrior, 10),
+            spawn(w, C, ids.warrior, 11),
+            spawn(w, C, ids.warrior, 14),
+            spawn(w, C, ids.archer, 15),
+        ];
+        for &uid in available.iter().chain([&guard]) {
+            w.edit_unit(uid, |u| u.tribe = Some(tribe));
+        }
+        w.edit_tribe(tribe, |t| {
+            t.name.kind = TribeKind::Melee;
+            t.muster = Some(c6_state::Muster {
+                target: target(city),
+                started: 1,
+                assault: true,
+            });
+        });
+        w.record_capture(civilian, A);
+        w.record_barbarian_capture(civilian, guard);
+        (tribe, guard, available)
+    });
+    let muster = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe, recruits });
+    assert!(sim.validate(C, &muster(vec![guard])).is_err());
+    let order = choose(&sim, &mut NpcDriver::new());
+    assert_eq!(order, muster(available));
+    sim.execute(C, order).unwrap();
+    let state = sim.state();
+    assert_eq!(state.tribes()[tribe.index()].needed, [0, 1, 0, 0]);
+    assert_eq!(state.barbarian_captures()[0].captor, guard);
+}

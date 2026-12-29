@@ -197,9 +197,7 @@ pub(crate) fn muster(
     let captures = s.barbarian_captures();
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
-        if recruits[..i].contains(&uid)
-            || captures.iter().any(|e| e.blocks_recruitment(uid, assault))
-        {
+        if recruits[..i].contains(&uid) || captures.iter().any(|e| e.blocks_recruitment(uid, t)) {
             return None;
         }
         let slot = role(uid)?;

@@ -171,11 +171,16 @@ pub struct BarbarianCapture {
 }
 
 impl BarbarianCapture {
-    /// Escort Worker To Camp and Raid City share priority three. Only
-    /// the higher-priority city assault can recruit an escort guard.
-    /// The prisoner is unavailable to either operation.
-    pub fn blocks_recruitment(self, unit: UnitId, assault: bool) -> bool {
-        self.civilian == unit || (!assault && self.captor == unit)
+    /// A city assault can take over an existing guard, but cannot
+    /// reclaim a soldier assigned to an escort after the assault began.
+    /// Ordinary raids and prisoners never participate in this transfer.
+    pub fn blocks_recruitment(self, unit: UnitId, tribe: &crate::Tribe) -> bool {
+        self.civilian == unit
+            || self.captor == unit
+                && match tribe.muster {
+                    Some(m) => !m.assault || self.sequence > tribe.expedition_sequence,
+                    None => tribe.queued_assault() != Some(true),
+                }
     }
 }
 
