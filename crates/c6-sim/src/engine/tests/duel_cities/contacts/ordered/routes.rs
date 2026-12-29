@@ -669,7 +669,9 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
                         plot,
                         turn,
                         tunnel: false,
-                        unseen: false,
+                        // Standard 44, 117191. The prior move already
+                        // brought the hill into view before automation.
+                        unseen: !occupied && plot == next,
                     })
                     .to_vec(),
             );
@@ -765,16 +767,22 @@ fn swap_with_a_spent_return_escort_moves_only_the_builder() {
 }
 
 #[test]
-fn tactical_order_rechecks_a_wait_before_a_peaceful_foreign_unit_mid_route() {
+fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
     let (r, ids) = stock_rules();
-    for initially_hidden in [false, true] {
+    for (initially_hidden, occupied) in [(false, true), (true, true), (false, false), (true, false)]
+    {
         let (mut sim, stop) = field();
         let (blocked, east, destination) = fork(&mut sim, stop);
         let start = shift(stop, -1);
         let mut w = sim.state.world_mut(&mut sim.deltas);
         w.set_route(start, RouteTier::Classical);
         let id = spawn_unit(r, &mut w, MOHENJO, ids.slinger, start, None);
-        spawn_unit(r, &mut w, ROME, ids.archer, blocked, None);
+        if occupied {
+            spawn_unit(r, &mut w, ROME, ids.archer, blocked, None);
+        } else {
+            w.set_route(blocked, RouteTier::None);
+            w.set_terrain(blocked, Terrain::Grassland, true);
+        }
         w.edit_unit(id, |u| {
             u.standing_order = StandingOrder::MoveTo {
                 destination,
