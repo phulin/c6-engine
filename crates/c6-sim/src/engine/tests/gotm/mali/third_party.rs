@@ -123,6 +123,141 @@ fn seats() -> GameState {
 }
 
 #[test]
+fn pact_signal_direction_and_renewal_do_not_change_war_obligations() {
+    use crate::diplomacy::{apply_declare_war, deals};
+    let [low, high, attacker] = [0, 1, 2].map(PlayerId::new);
+    for (from, to) in [(low, high), (high, low)] {
+        let mut s = seats();
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_met(attacker, low);
+        agreement(
+            &mut w,
+            1,
+            from.index() as u32,
+            to.index() as u32,
+            Some(Alliance::Economic),
+        );
+        let pact = |s: &GameState, a, b| s.diplomacy().opinion(a, b, DefensivePact).value;
+        assert_eq!(pact(w.state(), to, from), 9);
+        assert_eq!(pact(w.state(), from, to), 0);
+        opinion::start(&mut w, from);
+        opinion::start(&mut w, to);
+        w.set_turn(31);
+        w.renew_alliance(to, from, 61);
+        assert_eq!(pact(w.state(), from, to), 0);
+        assert_eq!(pact(w.state(), to, from), 0);
+        w.set_turn(61);
+        deals::settle(&mut w, &mut vec![]);
+        let mut active = w.state().clone();
+        apply_declare_war(&mut active.world_mut(&mut DeltaLog::new()), attacker, low);
+        assert!(active.is_at_war(attacker, high));
+        assert!(active.diplomacy().has_met(attacker, high));
+        w.set_turn(62);
+        deals::settle(&mut w, &mut vec![]);
+        opinion::start(&mut w, low);
+        opinion::start(&mut w, high);
+        assert_eq!(pact(w.state(), high, low), if to == high { 9 } else { 0 });
+        assert_eq!(pact(w.state(), low, high), 0);
+        apply_declare_war(&mut w, attacker, low);
+        assert!(!w.state().is_at_war(attacker, high));
+        assert!(!w.state().diplomacy().has_met(attacker, high));
+        w.set_war(low, high, true);
+        assert_eq!(pact(w.state(), high, low), 0);
+        w.set_war(low, high, false);
+        assert_eq!(pact(w.state(), high, low), if to == high { 9 } else { 0 });
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_mali_treaty_opinions() {
+    use crate::diplomacy::deals;
+    use c6_rules::modifier::opinion::Opinion;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let partners = [
+        (3, Alliance::Economic),
+        (6, Alliance::Research),
+        (2, Alliance::Cultural),
+        (5, Alliance::Military),
+        (7, Alliance::Religious),
+    ];
+    let mali = PlayerId::new(0);
+    let mut w = s.world_mut(&mut log);
+    for turn in 44..=243 {
+        w.set_turn(turn);
+        deals::settle(&mut w, &mut vec![]);
+        opinion::start(&mut w, mali);
+        w.recover_opinions(mali);
+        if turn == 243 {
+            break;
+        }
+        for (seat, dates) in [
+            (1, &[135, 166, 197, 228][..]),
+            (2, &[73, 104]),
+            (3, &[44, 75, 108]),
+            (4, &[116, 147, 178, 209]),
+            (5, &[95]),
+            (6, &[59, 90]),
+            (7, &[78, 109]),
+        ] {
+            if dates.contains(&turn) {
+                agreement(&mut w, turn, 0, seat, None);
+            }
+        }
+        if [119, 150, 181, 212].contains(&turn) {
+            for (seat, kind) in partners {
+                if turn != 119 {
+                    agreement(&mut w, turn, 0, seat, None);
+                }
+                agreement(&mut w, turn, 0, seat, Some(kind));
+                // Retire the friendship's standalone clock as in assets::Plan.
+                let i = w
+                    .state()
+                    .diplomacy()
+                    .deals()
+                    .iter()
+                    .position(|d| d.terms.friendship && d.to == PlayerId::new(seat))
+                    .unwrap();
+                w.remove_deal(i);
+            }
+        }
+        for seat in 1..8 {
+            let owner = PlayerId::new(seat);
+            opinion::start(&mut w, owner);
+            w.recover_opinions(owner);
+        }
+        if turn == 165 {
+            s = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+            w = s.world_mut(&mut log);
+        }
+    }
+    let d = w.state().diplomacy();
+    for (seat, friend) in [(1, 8), (2, 9), (3, 6), (4, 6), (5, 6), (6, 9), (7, 9)] {
+        let id = PlayerId::new(seat);
+        assert!(!d.get(id, mali).alliance);
+        let scores =
+            |a, b| [Friendship, Opinion::Alliance, DefensivePact].map(|k| d.opinion(a, b, k).value);
+        let ally = !matches!(seat, 1 | 4);
+        assert_eq!(
+            scores(id, mali),
+            [friend, if ally { 15 } else { 0 }, if ally { 9 } else { 0 }],
+            "seat {seat}"
+        );
+        assert_eq!(
+            scores(mali, id),
+            [if seat == 3 { 0 } else { 9 }, if ally { 18 } else { 0 }, 0],
+            "seat {seat}"
+        );
+    }
+}
+
+#[test]
 fn third_party_subject_rejoins_the_major_collection_on_revival() {
     let mut s = seats();
     let mut log = DeltaLog::new();

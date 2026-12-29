@@ -36,6 +36,12 @@ pub struct PairRequirements {
     /// only the alliance date. The relation determines which remain active.
     pub friendship_on: Option<u32>,
     pub alliance_on: Option<u32>,
+    /// Subject-turn samples can differ from the current treaties and from
+    /// the tracker's active flag after a same-value reapplication.
+    pub sampled_friend: bool,
+    pub sampled_ally: bool,
+    /// Last directed DefensivePact signal. Never used to join a war.
+    pub sampled_pact: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,
@@ -170,6 +176,8 @@ impl DiplomacyMatrix {
                     recovery_turns: 0,
                 },
             );
+        } else if !met && old.active && kind.def().recovery == 0 {
+            self.set_opinion(owner, other, kind, OpinionScore::default());
         } else if !met && old.active {
             self.set_opinion(
                 owner,
@@ -187,10 +195,11 @@ impl DiplomacyMatrix {
         let rel = self.get(a, b);
         let joint = self.joint_war_target(a, b).is_some();
         for (owner, other) in [(a, b), (b, a)] {
-            self.requirement(owner, other, Friendship, rel.friendship && !rel.at_war);
-            self.requirement(owner, other, Alliance, rel.alliance && !rel.at_war);
             self.requirement(owner, other, JointWar, joint);
             if rel.at_war {
+                self.requirement(owner, other, Friendship, false);
+                self.requirement(owner, other, Alliance, false);
+                self.requirement(owner, other, DefensivePact, false);
                 self.requirement(owner, other, NearBorder, false);
                 if let Some(entry) = self
                     .requirements

@@ -13,6 +13,7 @@ pub enum Opinion {
     SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
     SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
     SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
+    DefensivePact,
 }
 }
 
@@ -113,6 +114,7 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(FriendOfEnemy, -6, 0),
     row(AlliedWithEnemy, -8, 0),
     row(AcceptedConversion, 5, 0),
+    row(DefensivePact, 9, 0),
 ];
 
 const _: () = {

@@ -64,6 +64,10 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
         ..Default::default()
     });
     w.add_deal(pact.clone());
+    assert_eq!(score(&w, Opinion::Alliance).value, 0);
+    assert_eq!(score(&w, DefensivePact).value, 9);
+    opinion::start(&mut w, ROME);
+    assert_eq!(score(&w, DefensivePact).value, 0);
     w.remove_deal(1);
     w.remove_deal(0);
     for _ in 0..26 {
@@ -75,6 +79,8 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
     assert_eq!(score(&w, Opinion::Alliance).value, 18);
     w.add_deal(borders);
     w.remove_deal(0);
+    assert!(score(&w, Friendship).active);
+    opinion::start(&mut w, ROME);
     assert_eq!(score(&w, OpenBorders).value, 3);
     assert_eq!(
         w.state()
@@ -97,6 +103,7 @@ fn independent_access_and_treaty_expiry_with_reactivation() {
         9
     );
     w.add_deal(pact);
+    opinion::start(&mut w, ROME);
     assert_eq!(
         score(&w, Opinion::Alliance),
         OpinionScore {

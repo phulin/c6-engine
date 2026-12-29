@@ -13,12 +13,60 @@ impl crate::WorldMut<'_> {
             let mut req = self.state.diplomacy.requirements(owner, other);
             if friendship {
                 req.friendship_on = Some(self.state.turn());
+                if !req.sampled_friend {
+                    req.sampled_friend = true;
+                    self.state
+                        .diplomacy
+                        .requirement(owner, other, Opinion::Friendship, true);
+                }
             }
             if alliance {
                 req.alliance_on = Some(self.state.turn());
             }
             self.set_requirements(owner, other, req);
         }
+    }
+
+    /// Ally invalidates only at the subject's turn start. DeclaredFriend
+    /// listens to that signal and to declaration, but ignores expiration.
+    pub fn sample_treaty_opinions(&mut self, owner: PlayerId, other: PlayerId) {
+        let rel = self.state.diplomacy.get(owner, other);
+        let mut req = self.state.diplomacy.requirements(owner, other);
+        if req.sampled_friend == rel.friendship && req.sampled_ally == rel.alliance {
+            return;
+        }
+        if req.sampled_friend != rel.friendship {
+            req.sampled_friend = rel.friendship;
+            self.state
+                .diplomacy
+                .requirement(owner, other, Opinion::Friendship, rel.friendship);
+        }
+        if req.sampled_ally != rel.alliance {
+            req.sampled_ally = rel.alliance;
+            self.state
+                .diplomacy
+                .requirement(owner, other, Opinion::Alliance, rel.alliance);
+            self.state.diplomacy.requirement(
+                owner,
+                other,
+                Opinion::DefensivePact,
+                req.sampled_pact && !rel.alliance && !rel.at_war,
+            );
+        }
+        self.set_requirements(owner, other, req);
+    }
+
+    pub(super) fn pact_signal(&mut self, owner: PlayerId, other: PlayerId, met: bool) {
+        let mut req = self.state.diplomacy.requirements(owner, other);
+        req.sampled_pact = met;
+        let rel = self.state.diplomacy.get(owner, other);
+        self.state.diplomacy.requirement(
+            owner,
+            other,
+            Opinion::DefensivePact,
+            met && !req.sampled_ally && !rel.at_war && rel.met,
+        );
+        self.set_requirements(owner, other, req);
     }
 
     pub fn set_requirements(

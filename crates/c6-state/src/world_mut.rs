@@ -855,6 +855,8 @@ impl<'a> WorldMut<'a> {
             self.state.diplomacy.refresh_agreements(a, b);
             self.alliance_sight(a, b, old);
             if alliance {
+                // Agreements::Enact calls SetHasAllied on the recipient.
+                self.pact_signal(b, a, true);
                 self.expel_allied_spies(a, b);
             }
         }
@@ -901,6 +903,8 @@ impl<'a> WorldMut<'a> {
             // IndividualSetHasAllied displaces on expiry too. An agent
             // already traveling at ratification can have arrived since.
             if deal.terms.alliance.is_some() && !self.state.diplomacy.get(a, b).alliance {
+                // DiplomaticRelations expires alliances in seat order.
+                self.pact_signal(a.min(b), a.max(b), false);
                 self.expel_allied_spies(a, b);
             }
         }

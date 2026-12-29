@@ -679,6 +679,17 @@ impl DiplomacyMatrix {
             self.war_masks[b.index()].remove(a.index());
         }
         self.treaties(a, b);
+        if !self.at_war(a, b) {
+            for (owner, other) in [(a, b), (b, a)] {
+                let req = self.requirements(owner, other);
+                self.requirement(
+                    owner,
+                    other,
+                    Opinion::DefensivePact,
+                    req.sampled_pact && !req.sampled_ally,
+                );
+            }
+        }
     }
 
     pub(crate) fn set_open_borders(&mut self, host: PlayerId, visitor: PlayerId, open: bool) {
