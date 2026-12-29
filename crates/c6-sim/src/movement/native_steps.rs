@@ -1278,3 +1278,41 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
         assert_eq!(q.capture_risk()[goal.index()] > 0, feature == Feature::None);
     }
 }
+
+// Standard seed 43, 68240. A warrior shares its origin with a newly
+// trained slinger. It must find a legal attack position before striking.
+#[test]
+fn attack_move_leaves_a_crowded_origin_before_melee() {
+    let (r, ids) = stock_rules();
+    for stacked in [false, true] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        for (owner, plot) in [(actor, 48), (PlayerId::new(2), 11)] {
+            spawn_unit(r, &mut w, owner, ids.settler, PlotId::new(plot), None);
+        }
+        let [start, destination, flank] = [51, 52, 63].map(PlotId::new);
+        w.set_terrain(PlotId::new(39), Terrain::Mountain, false);
+        let unit = spawn_unit(r, &mut w, actor, ids.warrior, start, None);
+        if stacked {
+            spawn_unit(r, &mut w, actor, ids.slinger, start, None);
+        }
+        let enemy = spawn_unit(r, &mut w, PlayerId::new(1), ids.horseman, destination, None);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let route = q.attack_route(unit, destination).unwrap();
+        assert_eq!(route[0].plot, if stacked { flank } else { destination });
+        let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+        sim.execute(
+            actor,
+            Command::Movement(MovementOrder::AttackMove { unit, destination }),
+        )
+        .unwrap();
+        let warrior = sim.state().units().get(unit).unwrap();
+        assert_eq!(warrior.plot, if stacked { flank } else { start });
+        assert_eq!(warrior.attacks_remaining, 0);
+        assert!(sim.state().units().get(enemy).unwrap().hp < 100);
+    }
+}

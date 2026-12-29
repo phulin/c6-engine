@@ -28,6 +28,15 @@ impl Attack<'_> {
         let Some(pool) = from.unit_remaining else {
             return false;
         };
+        // The origin is always a valid starting node, but an attack
+        // still requires a legal stop there. A newly trained unit can
+        // crowd a garrison (Standard 43, 68240). Later nodes have
+        // already passed the projected stacking check.
+        if from.plot == self.u.plot
+            && crate::movement::orders::observed_crowded(self.r, self.state, self.runtime, self.u)
+        {
+            return false;
+        }
         let mut preview = *self.u;
         preview.plot = from.plot;
         preview.embarked = from.embarked;
