@@ -4,6 +4,13 @@ use super::*;
 use c6_core::EntityId;
 use combat::CombatTarget;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Influence {
+    Military,
+    Capture,
+    RangedExposure,
+}
+
 impl SpatialQueries<'_> {
     /// One contribution per visible hostile, even for overlapping firing arcs.
     pub fn observed_influence(&mut self) -> Vec<u16> {
@@ -21,54 +28,32 @@ impl SpatialQueries<'_> {
     }
 
     pub fn observed_influence_into(&mut self, out: &mut Vec<u16>) {
-        self.project_influence(out, false);
+        self.project_influence(out, Influence::Military);
     }
 
     /// A civilian risks capture on tiles a hostile unit can enter.
     /// A ranged attack from a different tile cannot capture a settler.
     pub(crate) fn capture_risk(&mut self) -> Vec<u16> {
         let mut out = Vec::new();
-        self.project_influence(&mut out, true);
+        self.project_influence(&mut out, Influence::Capture);
         out
     }
 
-    // 0x100a also avoids undefended ground within a ranged unit's
-    // current reach, even across rough terrain (Standard 44, 142440).
-    pub(super) fn add_ranged_exposure(&self, out: &mut [u16]) {
-        let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
-        let Some(player) = s.players().get(actor) else {
-            return;
-        };
-        for (u, plot) in crate::visibility::observed_units(r, s, rt, player) {
-            if !s.is_at_war(actor, u.owner) || !r.unit(u.kind).is_combat() {
-                continue;
-            }
-            let range =
-                combat::Reach::new(r, s, u, AttackMode::Ranged).at(r, s, rt, u, plot, Some(actor));
-            if range == 0 {
-                continue;
-            }
-            for (p, _) in s.board().geometry().in_radius(plot, range) {
-                if s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
-                    || rt.units_at(p).any(|id| {
-                        s.units().get(id).is_some_and(|unit| {
-                            unit.owner == actor && r.unit(unit.kind).is_combat()
-                        })
-                    })
-                {
-                    continue;
-                }
-                out[p.index()] = 1;
-            }
-        }
+    // 0x100a adds ranged exposure to the activation's capture map.
+    pub(super) fn add_ranged_exposure(&mut self, out: &mut Vec<u16>) {
+        self.project_influence(out, Influence::RangedExposure);
     }
 
-    fn project_influence(&mut self, out: &mut Vec<u16>, capture: bool) {
+    fn project_influence(&mut self, out: &mut Vec<u16>, mode: Influence) {
+        let capture = mode == Influence::Capture;
+        let exposure = mode == Influence::RangedExposure;
         self.indexed_reach = false;
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let g = s.board().geometry();
-        out.clear();
-        out.resize(g.plot_count(), 0);
+        if !exposure {
+            out.clear();
+            out.resize(g.plot_count(), 0);
+        }
         let Some(player) = s.players().get(actor) else {
             return;
         };
@@ -101,6 +86,9 @@ impl SpatialQueries<'_> {
             let power = combat::influence_strength(r, s, unit).max(0) as u16;
             let reach = combat::Reach::new(r, s, unit, AttackMode::Ranged);
             let range = reach.maximum();
+            if exposure && range == 0 {
+                continue;
+            }
             let mut u = *unit;
             u.plot = plot;
             u.has_moved = false;
@@ -113,7 +101,17 @@ impl SpatialQueries<'_> {
                 NavView::Observed(actor),
             );
             u.movement_start = u.movement;
-            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, capture);
+            // Standard 43, 117172. The horse archer projects through a
+            // marsh held by the opposing scout and through a rainforest
+            // held by an allied scout. Neither is a legal firing stop.
+            let target = if capture {
+                Target::Reach(1)
+            } else if range > 0 {
+                Target::RangedInfluence
+            } else {
+                Target::AttackReach
+            };
+            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, target);
             // Ranged units can take a settler by entering its tile. For
             // melee units include attacks on occupied tiles below as well.
             if capture && range > 0 {
@@ -132,6 +130,18 @@ impl SpatialQueries<'_> {
             let markers = &mut self.scratch.attackers;
             let mut add = |p: PlotId| {
                 let i = p.index();
+                if exposure {
+                    if !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
+                        && !rt.units_at(p).any(|id| {
+                            s.units().get(id).is_some_and(|unit| {
+                                unit.owner == actor && r.unit(unit.kind).is_combat()
+                            })
+                        })
+                    {
+                        out[i] = 1;
+                    }
+                    return;
+                }
                 let key = u.id.index() as u32 + 1;
                 if markers[i] != key {
                     markers[i] = key;
@@ -218,7 +228,10 @@ impl SpatialQueries<'_> {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
                         && let Some(mp) = a.unit_remaining
-                        && (range == 0 || !mp.is_zero())
+                        // Standard 44, 131174. An escorting horse archer
+                        // still has personal MP after entering rainforest,
+                        // but cannot project fire beyond the exhausted pair.
+                        && (range == 0 || !a.remaining.is_zero())
                     {
                         project(
                             a.plot,
@@ -240,7 +253,7 @@ impl SpatialQueries<'_> {
                     out[city.plot.index()] = 0;
                 }
             }
-        } else {
+        } else if !exposure {
             self.site_influence(out);
         }
     }

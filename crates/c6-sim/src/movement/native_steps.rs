@@ -1635,3 +1635,57 @@ fn chariot_orders_preserve_the_start_bonus_only_on_the_current_leg() {
         [(0, 512), (0, 256), (0, 0), (1, 256), (1, 0), (2, 256)]
     );
 }
+
+// Standard 43, 117172. The horse archer has one MP left after
+// crossing the marsh. The scout blocks actual movement but not the
+// influence projected onto the rainforest behind it.
+#[test]
+fn ranged_influence_uses_occupied_positions_with_movement_left() {
+    let (r, ids) = stock_rules();
+    let horse_archer = r
+        .units
+        .iter()
+        .find(|d| d.key == "barbarian_horse_archer")
+        .unwrap()
+        .kind;
+    let actor = PlayerId::new(0);
+    let [start, goal, marsh, enemy] = [51, 52, 53, 54].map(PlotId::new);
+    for (kind, escort, influence) in [
+        (horse_archer, false, 15),
+        (horse_archer, true, 0),
+        (ids.slinger, false, 0),
+    ] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for i in 0..108 {
+            if !(51..=55).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        w.set_feature(goal, Feature::Rainforest);
+        w.set_feature(marsh, Feature::Marsh);
+        let builder = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+        w.edit_unit(builder, |u| {
+            u.movement = Mp::from_whole(2);
+            u.movement_start = u.movement;
+        });
+        spawn_unit(r, &mut w, actor, ids.scout, marsh, None);
+        let archer = spawn_unit(r, &mut w, PlayerId::new(1), kind, enemy, None);
+        if escort {
+            let civilian = spawn_unit(r, &mut w, PlayerId::new(1), ids.builder, enemy, None);
+            w.link_escort(archer, civilian);
+        }
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert_eq!(q.next_turn_danger()[goal.index()], 0);
+        assert_eq!(q.observed_influence()[goal.index()], influence);
+        let risk = q.capture_risk();
+        assert_eq!(risk[goal.index()], 0);
+        assert_eq!(
+            q.projected_safe_move_to(builder, goal, &risk).is_some(),
+            influence == 0
+        );
+    }
+}

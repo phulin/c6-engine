@@ -252,6 +252,8 @@ pub(super) enum Target<'a> {
     ExplorationReach(&'a [u16]),
     /// One activation, restricted to stops that leave movement for an attack.
     AttackReach,
+    /// A firing position for influence can be occupied by another unit.
+    RangedInfluence,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
     // The final flag enables frontier costs only when executing an attack order.
@@ -296,6 +298,7 @@ struct Query<'a> {
     landing_start: bool,
     pack_tie: bool,
     attack_reach: bool,
+    ranged_influence: bool,
 }
 
 pub(crate) fn off_target_axes(geom: &HexGeometry, plot: PlotId, goal: Option<PlotId>) -> bool {
@@ -455,7 +458,8 @@ pub(super) fn run_prepared<const SINGLE: bool>(
     let mut avoid = None;
     let mut projection = None;
     let avoid_hostile = matches!(target, Target::ExplorationReach(_));
-    let attack_reach = matches!(target, Target::AttackReach);
+    let ranged_influence = matches!(target, Target::RangedInfluence);
+    let attack_reach = ranged_influence || matches!(target, Target::AttackReach);
     // A frontier hint supplies a geometric endpoint for the lower bound.
     // It does not supply a destination to the feature danger test.
     let frontier_hint = matches!(target, Target::Candidate { frontier: true, .. });
@@ -589,7 +593,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             (Some(p), None, None)
         }
         Target::Plot(p) => (Some(p), None, None),
-        Target::AttackReach => (None, Some(1), None),
+        Target::AttackReach | Target::RangedInfluence => (None, Some(1), None),
         Target::ExplorationReach(exposure) => {
             avoid = Some((exposure, false));
             (None, Some(1), None)
@@ -721,6 +725,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         max_mp: maximum.q8().max(1),
         min_edge,
         attack_reach,
+        ranged_influence,
         pack_tie: maximum.max(remaining).q8() <= u16::MAX as u32,
         fresh,
         landing_start: prepared.landing_start,

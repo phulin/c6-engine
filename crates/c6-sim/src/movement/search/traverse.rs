@@ -5,7 +5,7 @@ impl Query<'_> {
         a: Arrival,
         initial: bool,
         to: PlotId,
-        edge: Edge,
+        mut edge: Edge,
         mut accept: impl FnMut(Arrival, Mp),
     ) {
         // Formation movement checks the *parent's* turn. This includes
@@ -16,6 +16,9 @@ impl Query<'_> {
             })
         {
             return;
+        }
+        if SINGLE && self.ranged_influence {
+            edge.occupants = Default::default();
         }
         let tunnel = edge.dir == 6;
         let split = !SOLO && a.land_remaining.is_some() && edge.to.land() && !edge.to.sea();
