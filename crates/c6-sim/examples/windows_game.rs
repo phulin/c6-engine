@@ -1484,7 +1484,16 @@ impl Game {
                         })
                     }
                     "UNITOPERATION_SPREAD_RELIGION" => {
-                        Command::Religion(c6_sim::ReligionOrder::SpreadReligion { unit })
+                        let cmd = Command::Religion(c6_sim::ReligionOrder::SpreadReligion { unit });
+                        // A blocked approach can leave the missionary outside
+                        // every city's spread radius (Standard 45, 252568).
+                        if let Err(c6_sim::CommandError::Rule(reason)) =
+                            self.sim.validate(actor, &cmd)
+                            && reason == "no eligible city in range"
+                        {
+                            return self.replace_unavailable(actor, unit, a);
+                        }
+                        cmd
                     }
                     "UNITOPERATION_MAKE_TRADE_ROUTE" => {
                         let origin = coordinates(&p["origin_x"], &p["origin_y"]);
@@ -2405,44 +2414,77 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
 }
 
 #[test]
-fn unavailable_missionary_purge_waits_only_after_spending_movement() {
+fn unavailable_missionary_operation_waits_only_after_spending_movement() {
     use c6_core::MovementPoints;
     use serde_json::json;
-    let sim = Simulator::new_stock(Default::default());
+    let mut sim = Simulator::new_stock(Default::default());
     let ids = sim.stock_ids();
-    for moves in [6, 5, 0] {
+    let settler = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.settler)
+        .unwrap()
+        .0;
+    sim.execute(
+        seat(0),
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    )
+    .unwrap();
+    let home = sim.state().cities().iter().next().unwrap().0;
+    for (key, handler, moves) in [
+        ("UNITOPERATION_REMOVE_HERESY", 29, 6),
+        ("UNITOPERATION_REMOVE_HERESY", 29, 5),
+        ("UNITOPERATION_REMOVE_HERESY", 29, 0),
+        ("UNITOPERATION_SPREAD_RELIGION", 38, 6),
+        ("UNITOPERATION_SPREAD_RELIGION", 38, 5),
+        ("UNITOPERATION_SPREAD_RELIGION", 38, 0),
+    ] {
         let mut state = sim.snapshot();
-        let (id, u) = state
+        let (id, _) = state
             .units()
             .iter()
             .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
             .unwrap();
-        let c = state.board().geometry().coord(u.plot);
-        state
-            .world_mut(&mut c6_state::DeltaLog::new())
-            .edit_unit(id, |u| {
-                u.kind = ids.missionary;
-                u.movement_start = MovementPoints::from_whole(6);
-                u.movement = MovementPoints::from_whole(moves);
-                u.has_moved = moves < 6;
-                u.charges = 3;
-            });
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let religion = w.insert_religion(c6_state::Religion {
+            id: c6_core::ReligionId::NONE,
+            founder: seat(0),
+            holy_city: home,
+            founder_belief: ids.belief_tithe,
+            follower_belief: ids.belief_work_ethic,
+            worship: None,
+            enhancer: None,
+        });
+        w.move_unit(id, PlotId::new(3));
+        w.edit_unit(id, |u| {
+            u.religion = Some(religion);
+            u.kind = ids.missionary;
+            u.movement_start = MovementPoints::from_whole(6);
+            u.movement = MovementPoints::from_whole(moves);
+            u.has_moved = moves < 6;
+            u.charges = 3;
+        });
         let mut game = Game::new(Simulator::from_snapshot(state));
         game.units.insert((seat(0), 1), id);
         let mut unit = json!({
-            "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": moves * 256,
+            "owner": 0, "id": 1, "x": 3, "y": 0, "damage": 0, "moves": moves * 256,
             "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
             "queue": 0, "front": -1,
         });
         game.step(&json!({
             "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
-            "type_key": "UNITOPERATION_REMOVE_HERESY", "unit_key": "UNIT_MISSIONARY",
-            "handler": 29, "parameters": null, "before": unit,
+            "type_key": key, "unit_key": "UNIT_MISSIONARY",
+            "handler": handler, "parameters": null, "before": unit,
         }))
         .unwrap();
         if moves < 6 {
             unit["queue"] = json!(1);
-            unit["front"] = json!(29);
+            unit["front"] = json!(handler);
         }
         game.step(&json!({"kind":"result", "action":1, "after":unit}))
             .unwrap();
