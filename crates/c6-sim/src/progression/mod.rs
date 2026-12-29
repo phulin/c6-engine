@@ -155,6 +155,7 @@ pub(crate) fn improvement_signal(
         gossip::plot_created(w, Gossip::Resort, owner, plot);
     }
     crate::economy::luxuries::monopolies::record(rules, w);
+    crate::economy::luxuries::monopolies::opportunities::constructed(rules, w, plot);
     if !city_transfer {
         ages::settlement::improvement(rules, w, plot);
     }
@@ -570,6 +571,7 @@ fn set_science(
     {
         crate::visibility::reveal_resource(rules, world, actor, resource);
     }
+    crate::economy::luxuries::monopolies::opportunities::researched(rules, world, actor, tech);
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));
     share_tech(world, actor, tech, cost);

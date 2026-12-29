@@ -194,7 +194,13 @@ fn corporation_takeover_and_transfer() {
     let unit = merchant(&r, &mut w, p, "marcus_licinius_crassus", 1);
     let can = |s: &GameState| economy::can_build_improvement(&r, s, a, unit, corp);
     assert!(can(w.state()).is_err());
+    let construction = |w: &mut WorldMut<'_>| {
+        crate::progression::constructed_improvement(&r, w, PlotId::new(2058));
+        w.take_progress().filter(|d|matches!(d,c6_state::Delta::EnterpriseOpportunity { player, resource, opportunity:c6_state::delta::EnterpriseOpportunity::Takeover } if *player==a && *resource==k)).count()
+    };
+    assert_eq!(construction(&mut w), 0);
     w.damage_improvement_with_rules(&r, PlotId::new(2481));
+    assert_eq!(construction(&mut w), 1);
     assert_eq!(can(w.state()), Ok(p));
     w.edit_unit(unit, |u| u.charges = 2);
     assert!(can(w.state()).is_err());

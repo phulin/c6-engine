@@ -259,3 +259,69 @@ fn gotm_218_cocoa_handoffs() {
     );
     assert!(!w.state().history().contains(&(a, MomentKey::Industry)));
 }
+
+#[test]
+fn currency_and_new_deposits_report_enterprise_opportunities() {
+    use crate::progression::{constructed_improvement, grant_technology};
+    use c6_state::delta::EnterpriseOpportunity::{Corporation, Industry};
+    let (r, ids) = enabled();
+    let mut s = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let mode = r.industry.as_ref().unwrap();
+    let k = resource(&r, "cocoa");
+    let [p, q, third] = [1972, 2058, 2056].map(PlotId::new);
+    let city = lifecycle::apply_found_city(
+        &r,
+        ids,
+        &mut w,
+        a,
+        UnitId::NONE,
+        PlotId::new(2057),
+        String::new(),
+    );
+    let notices = |w: &mut WorldMut<'_>| {
+        w.take_progress()
+            .filter_map(|d| match d {
+                c6_state::Delta::EnterpriseOpportunity {
+                    player,
+                    resource,
+                    opportunity,
+                } => {
+                    assert_eq!((player, resource), (a, k));
+                    Some(opportunity)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    for site in [p, q, third] {
+        if w.state().board().city_owner(site) != Some(city) {
+            w.claim_plot_for_city(city, site);
+        }
+        w.set_resource(site, k);
+    }
+    w.set_improvement(p, ids.plantation);
+    grant_technology(&r, &mut w, a, ids.currency);
+    assert!(notices(&mut w).is_empty());
+    w.set_improvement(q, ids.plantation);
+    constructed_improvement(&r, &mut w, q);
+    assert_eq!(notices(&mut w), [Industry(Some(q))]);
+    w.set_improvement(p, mode.kind);
+    constructed_improvement(&r, &mut w, p);
+    assert!(notices(&mut w).is_empty());
+    grant_technology(
+        &r,
+        &mut w,
+        a,
+        r.improvement(mode.corporation).prereq_tech.unwrap(),
+    );
+    assert!(notices(&mut w).is_empty());
+    w.set_improvement(third, ids.plantation);
+    constructed_improvement(&r, &mut w, third);
+    assert_eq!(notices(&mut w), [Corporation(Some(third))]);
+    w.set_improvement(p, mode.corporation);
+    constructed_improvement(&r, &mut w, p);
+    assert!(notices(&mut w).is_empty());
+}

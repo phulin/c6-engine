@@ -38,6 +38,15 @@ pub(crate) fn report_progress(world: &mut c6_state::WorldMut<'_>, events: &mut V
                 reward,
                 progress_before,
             },
+            Delta::EnterpriseOpportunity {
+                player,
+                resource,
+                opportunity,
+            } => GameEvent::EnterpriseOpportunity {
+                player,
+                resource,
+                opportunity,
+            },
             Delta::ResourceDiscovered {
                 player,
                 plot,

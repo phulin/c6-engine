@@ -2,10 +2,9 @@
 use super::*;
 use c6_core::CityId;
 use c6_state::WorldMut;
-use progression::government;
 
 pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: CityId, t: usize) {
-    let (r, i) = stock_rules();
+    let (r, _) = stock_rules();
     let a = PlayerId::new(0);
     let p = PlotId::new;
     let history = report(pair, &pair["cities"][0]);
@@ -36,22 +35,6 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
         assert_eq!(q.progress * 64 + i32::from(q.fraction), invested * 322 * 25);
     }
     match t {
-        64 => {
-            // Corvée is a control. Only the Charismatic Leader enactment
-            // survives the era filter on this turn.
-            let mut cards = w.state().players().get(a).unwrap().active_policies.clone();
-            let corvee = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
-            *cards.iter_mut().find(|k| **k == i.colonization).unwrap() = corvee;
-            government::prepare(
-                r,
-                w.state(),
-                w.state().players().get(a).unwrap(),
-                government::Loadout::Auto(&cards),
-            )
-            .unwrap()
-            .unwrap()
-            .apply(r, w, a);
-        }
         65 => {
             assert_eq!(
                 pair["end"]["plots"][3651]["wonder_type"],

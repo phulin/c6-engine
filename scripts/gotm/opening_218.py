@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import struct
 import sys
+import xml.etree.ElementTree as ET
 
 import actions_218
 import great_people
@@ -173,11 +174,51 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     pair["person_actions"] = [modifiers[k][1] for k in (5681, 5682, 5811, 5812)]
 
 
+def classical(save, assets, pair, ledger, research, actions):
+    check = save.require
+    base = assets / "Base/assets/gameplay/data"
+
+    def definition(table, index):
+        rows = ET.parse(base / (table.lower() + "s.xml")).find(table + "s")
+        return rows[index].get(table + "Type")
+
+    check(definition("Unit", 26) == "UNIT_GALLEY" and
+          definition("Resource", 26) == "RESOURCE_SILVER" and
+          definition("Resource", 30) == "RESOURCE_TOBACCO", "collection indices")
+    check([(t, name) for t, seat, name, _ in research if seat == 1 and name in
+           ("TECH_CELESTIAL_NAVIGATION", "CIVIC_POLITICAL_PHILOSOPHY")] ==
+          [(35, "TECH_CELESTIAL_NAVIGATION"), (45, "CIVIC_POLITICAL_PHILOSOPHY")],
+          "earlier Classical discoveries")
+    check(any(t == 88 and seat == 0 and name == "TECH_CURRENCY"
+              for t, seat, name, _ in research), "Currency")
+    for turn, seat, name, kind, points in [
+            (24, 4, "UNIT_CREATED_FIRST_DOMAIN_SEA_IN_WORLD", 26, 3),
+            (40, 0, "PLAYER_MET_MAJOR", 1, 1),
+            (45, 1, "GOVERNMENT_ENACTED_TIER_1_FIRST", 3, 2),
+            (48, 0, "UNIT_CREATED_FIRST_DOMAIN_SEA", 26, 2),
+            (51, 0, "FIRST_LUXURY_RESOURCE_MONOPOLY_IN_WORLD", 26, 3),
+            (63, 0, "PLAYER_MET_MAJOR", 5, 1),
+            (67, 2, "FIRST_INDUSTRY_IN_WORLD", 12, 3),
+            (88, 0, "FIRST_INDUSTRY", 30, 1)]:
+        key = "MOMENT_" + name
+        row, = [e for e in ledger if e["turn"] == turn and e["seat"] == seat and
+                e["kind"] in (key, save.type_id(key))]
+        check(row["extra"][0][1] == kind and row["score"] == points, key)
+        if name == "FIRST_INDUSTRY":
+            check(row["x"] + 84 * row["y"] == 3234, "Tobacco Industry")
+    pair["early_deals"] = [(a["turn"], a["other"]) for a in actions
+                           if a["kind"] == "TRADE_DEAL" and a["turn"] <= 63]
+    for key, sites in [("SILVER", [3824, 3908, 3993]), ("TOBACCO", [2058, 3234, 3735])]:
+        for stage in ("start", "end"):
+            check([i for i, p in enumerate(pair[stage]["plots"])
+                   if p.get("r") == "RESOURCE_" + key] == sites, key)
+
+
 def events(save, core, assets, pair):
     check = save.require
     ledger = moments.timeline(core, save, assets / "DLC/expansion2/data")
-    research = [(t, name) for t, seat, name, _ in research_218.research(save, core, assets)
-                if seat == 0]
+    all_research = list(research_218.research(save, core, assets))
+    research = [(t, name) for t, seat, name, _ in all_research if seat == 0]
     opening = [(t, name) for t, name in research if t <= 31]
     check(opening == [(19, "TECH_IRRIGATION"), (25, "TECH_ANIMAL_HUSBANDRY"),
                        (31, "CIVIC_FOREIGN_TRADE")], "opening research")
@@ -260,6 +301,7 @@ def events(save, core, assets, pair):
     pair["opening_research"] = opening
     governor_titles(save, core, pair, research, modifiers)
     actions = actions_218.actions(save, core, assets, pair)
+    classical(save, assets, pair, ledger, all_research, actions)
     harbors(save, core, pair, research, ledger, modifiers, actions)
     pair["opening_policies"] = [[e["turn"], e["name"]]
                                 for e in actions

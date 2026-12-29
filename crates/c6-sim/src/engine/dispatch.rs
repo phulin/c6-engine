@@ -146,6 +146,7 @@ impl Simulator {
             GameEvent::CityPlot(report) => report.player == actor,
             GameEvent::ResearchBoosted { player, .. }
             | GameEvent::ArtifactChoiceRequired { player }
+            | GameEvent::EnterpriseOpportunity { player, .. }
             | GameEvent::ResourceDiscovered { player, .. }
             | GameEvent::Government { player, .. } => *player == actor,
             GameEvent::Builder(report) => report.player == actor,

@@ -5,6 +5,15 @@
 use c6_core::{CityId, DistrictId, PlayerId, PlotId, UnitId};
 use serde::{Deserialize, Serialize};
 
+/// XP2's economic manager sends a location only for ordinary construction
+/// notices. A takeover and the research-time scan have no plot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EnterpriseOpportunity {
+    Industry(Option<PlotId>),
+    Corporation(Option<PlotId>),
+    Takeover,
+}
+
 /// Owner reports from Culture and the batch policy command. A restored
 /// slot has no new enactment, even if the card moves within its class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -307,6 +316,11 @@ pub enum Delta {
         player: PlayerId,
         event: GovernmentEvent,
     },
+    EnterpriseOpportunity {
+        player: PlayerId,
+        resource: c6_core::ResourceKind,
+        opportunity: EnterpriseOpportunity,
+    },
     ResourceDiscovered {
         player: PlayerId,
         plot: PlotId,
@@ -547,6 +561,7 @@ impl DeltaLog {
         match delta {
             Delta::Government { .. }
             | Delta::ResearchBoosted { .. }
+            | Delta::EnterpriseOpportunity { .. }
             | Delta::ResourceDiscovered { .. }
             | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
@@ -682,6 +697,7 @@ impl DeltaLog {
                 d,
                 Delta::Government { .. }
                     | Delta::ResearchBoosted { .. }
+                    | Delta::EnterpriseOpportunity { .. }
                     | Delta::ResourceDiscovered { .. }
                     | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }

@@ -20,6 +20,19 @@ pub struct PlayerEdit<'a> {
 mod research;
 
 impl WorldMut<'_> {
+    pub fn report_enterprise_opportunity(
+        &mut self,
+        player: PlayerId,
+        resource: ResourceKind,
+        opportunity: crate::delta::EnterpriseOpportunity,
+    ) {
+        self.deltas.push(Delta::EnterpriseOpportunity {
+            player,
+            resource,
+            opportunity,
+        });
+    }
+
     pub fn report_resource_discovery(
         &mut self,
         player: PlayerId,

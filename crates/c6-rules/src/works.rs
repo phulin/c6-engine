@@ -182,6 +182,16 @@ products!(
     Amber => "amber", Olives => "olives", Turtles => "turtles", Honey => "honey"
 );
 impl Product {
+    /// Resources collection order, used for Currency notifications.
+    pub const RESOURCE_ORDER: [Self; 28] = {
+        use Product::*;
+        [
+            Citrus, Cocoa, Coffee, Cotton, Diamonds, Dyes, Furs, Gypsum, Incense, Ivory, Jade,
+            Marble, Mercury, Pearls, Salt, Silk, Silver, Spices, Sugar, Tea, Tobacco, Truffles,
+            Whales, Wine, Amber, Olives, Turtles, Honey,
+        ]
+    };
+
     pub(crate) fn output(self) -> c6_core::Yields {
         use Product::*;
         use c6_core::Yields as Y;

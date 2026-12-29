@@ -5,6 +5,7 @@ use crate::{SimRuntime, economy, progression, world};
 use c6_core::StockRng;
 use c6_rules::Difficulty;
 mod artemis;
+mod dark;
 
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with the opening evidence from opening_218.py"]
@@ -13,7 +14,11 @@ fn gotm_218_opening_through_foreign_trade() {
         std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
     )
     .unwrap();
-    let (r, i) = stock_rules();
+    let (rules, i) = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+        monopolies: true,
+        ..c6_rules::Content::INSTALLED
+    });
+    let r = &rules;
     let mut state = opening(&pair, Leader::Gitarja);
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
@@ -39,21 +44,14 @@ fn gotm_218_opening_through_foreign_trade() {
             [31, "CIVIC_FOREIGN_TRADE"]
         ])
     );
-    for site in w
-        .state()
-        .board()
-        .geometry()
-        .neighborhood(p(3733), 6)
-        .collect::<Vec<_>>()
-    {
+    for site in (0..w.state().board().plot_count() as u32).map(p) {
         if let Some(name) = pair["start"]["plots"][site.index()]["r"].as_str() {
-            let kind = r
+            let def = r
                 .resources
                 .iter()
                 .find(|k| k.key.eq_ignore_ascii_case(&name[9..]))
-                .unwrap()
-                .kind;
-            w.set_resource(site, kind);
+                .unwrap();
+            w.set_resource(site, def.kind);
         }
     }
     for site in [3400, 4074] {
@@ -71,6 +69,7 @@ fn gotm_218_opening_through_foreign_trade() {
         crate::lifecycle::apply_found_city(r, i, &mut w, a, UnitId::NONE, p(3733), String::new());
     order(&mut w, city, ProductionItem::Unit(i.scout));
     let mut scouts = Vec::new();
+    let mut coastal_builder = None;
     let mut builder = None;
     let mut bologna = None;
     let mut second_city = None;
@@ -90,24 +89,12 @@ fn gotm_218_opening_through_foreign_trade() {
                     assert_eq!(current.next_culture_plot, Some(p(3565)));
                 }
             }
-            let turn = t.to_string();
-            let output = economy::city_output_whole(r, w.state(), id);
-            assert_eq!(history["Population"][&turn], current.population, "T{t}");
-            for (key, n) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
-                .into_iter()
-                .zip(output)
-            {
-                assert_eq!(
-                    history[key][&turn], n,
-                    "T{t} {key} {:?} {output:?}",
-                    current.worked_plots
-                );
-            }
+            dark::sample(r, w.state(), id, history, t);
         }
         let b = economy::treasury::budget(r, i, w.state(), a, |_, _| {});
         let player = w.state().players().get(a).unwrap();
         let row = &pair["turns"][t - 1];
-        assert_eq!(row["era"], player.ages.era_score, "T{t}");
+        dark::score(r, w.state(), &pair, t);
         for (key, ticks) in [
             ("CULTURE", b.total.culture),
             ("SCIENCEPERTURN", b.total.science),
@@ -177,6 +164,7 @@ fn gotm_218_opening_through_foreign_trade() {
             economy::settle_city_activation(r, &mut w, &rt, id);
         }
         match t {
+            37 => order(&mut w, city, ProductionItem::Unit(i.trader)),
             33 => {
                 order(&mut w, city, ProductionItem::Unit(i.builder));
                 builder = w.state().players().get(a).unwrap().units.last().copied();
@@ -191,13 +179,20 @@ fn gotm_218_opening_through_foreign_trade() {
                 economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
                 economy::apply_build_improvement(r, i, &mut w, unit, p(3565), i.pasture);
             }
-            35 => progression::grant_technology(r, &mut w, a, i.mining),
+            35 => {
+                w.player_mut(PlayerId::new(1))
+                    .unwrap()
+                    .insert_tech(i.celestial_navigation);
+                progression::grant_technology(r, &mut w, a, i.mining);
+            }
             38 => {
                 let second = second_city.unwrap();
                 let cost = economy::plot_purchase_cost(r, w.state(), a, second, p(3567)).unwrap();
+                assert_eq!(cost, 9000);
                 economy::purchase_plot(r, &mut w, second, p(3567), cost);
                 economy::citizens::lock(r, &mut w, second, p(3567), 1);
                 let boats = *w.state().players().get(a).unwrap().units.last().unwrap();
+                coastal_builder = Some(boats);
                 w.move_unit(boats, p(3816));
                 let moves = crate::movement::max_movement(r, w.state(), boats);
                 w.edit_unit(boats, |u| u.movement = moves);
@@ -307,6 +302,9 @@ fn gotm_218_opening_through_foreign_trade() {
                 );
                 economy::apply_build_improvement(r, i, &mut w, unit, site, kind);
             }
+            24 => {
+                w.remember_moment(PlayerId::new(4), c6_state::MomentKey::FirstShip);
+            }
             23 => {
                 settler = w.state().players().get(a).unwrap().units.last().copied();
                 order(&mut w, city, ProductionItem::Building(i.monument));
@@ -395,7 +393,7 @@ fn gotm_218_opening_through_foreign_trade() {
         pair["opening_policies"],
         serde_json::json!([[39, "POLICY_COLONIZATION"], [39, "POLICY_DISCIPLINE"]])
     );
-    // After T41 isolate the empire rates with recorded populations.
+    // After T65 isolate the empire rates with recorded populations.
     let mut events = Vec::new();
     let second = second_city.unwrap();
     let mut towns = vec![city, second];
@@ -425,30 +423,25 @@ fn gotm_218_opening_through_foreign_trade() {
         passed: Default::default(),
     };
     w.edit_great_people(|g| g.current[Admiral as usize] = Some(offer("artemisia")));
+    assert_eq!(
+        pair["early_deals"],
+        serde_json::json!([[48, 1], [51, 1], [63, 5], [63, 5], [63, 1], [63, 1]])
+    );
+    let mut trader = None;
     for t in 39..=78usize {
         w.set_turn(t as u32);
         for (n, &id) in towns.iter().enumerate() {
             let history = report(&pair, &pair["cities"][n]);
-            if t <= 41 {
-                let c = w.state().cities().get(id).unwrap();
-                assert_eq!(history["Population"][t.to_string()], c.population);
-                let output = economy::city_output_whole(r, w.state(), id);
-                for (key, value) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
-                    .into_iter()
-                    .zip(output)
-                {
-                    assert_eq!(
-                        history[key][t.to_string()],
-                        value,
-                        "{id:?} T{t} {key} {output:?} {:?}",
-                        c.worked_plots
-                    );
-                }
+            if t <= 65 {
+                dark::sample(r, w.state(), id, history, t);
                 continue;
             }
             w.edit_city(id, |c| {
                 c.population = num(&history["Population"][t.to_string()]) as u16
             });
+        }
+        if t <= 64 {
+            dark::score(r, w.state(), &pair, t);
         }
         if t == 47 {
             assert!(progression::ages::advance(&mut w, Era::Classical).contains(&(a, Age::Dark)));
@@ -484,6 +477,24 @@ fn gotm_218_opening_through_foreign_trade() {
                     "T{t} {key}"
                 );
             }
+            if t <= 63 {
+                let player = w.state().players().get(a).unwrap();
+                assert_eq!(
+                    pair["graphs"]["TOTALGOLD"][t - 1][1].as_f64().unwrap() * 6400.,
+                    player.gold_precise() as f64,
+                    "T{t}"
+                );
+                let faith = player.faith_precise() + b.total.faith * 25;
+                w.player_mut(a).unwrap().set_faith_precise(faith);
+                economy::treasury::settle_precise(
+                    r,
+                    &mut w,
+                    a,
+                    b.net_precise(),
+                    b.unit_disc,
+                    &mut Vec::new(),
+                );
+            }
             if t <= 57 {
                 let civic = progression::credit_culture_q8(r, &mut w, a, b.total.culture);
                 assert_eq!(
@@ -510,20 +521,29 @@ fn gotm_218_opening_through_foreign_trade() {
         }
         crate::diplomacy::influence_income(r, &mut w, a);
         w.advance_governors(a);
-        if t <= 41 {
-            let rt = SimRuntime::rebuild(w.state());
-            assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
-            let completed = economy::settle_city_activation(r, &mut w, &rt, second);
-
-            assert_eq!(
-                completed,
-                (t == 41).then_some(ProductionItem::Building(i.monument)),
-                "T{t}"
-            );
+        if t == 48 {
+            progression::grant_technology(r, &mut w, a, i.celestial_navigation);
+            progression::activate_era(r, &mut w, a);
+        }
+        if t <= 64 {
+            let trained = dark::activate(r, i, &mut w, &towns, t);
+            if t == 40 {
+                trader = trained;
+            }
+            if matches!(t, 46 | 52) {
+                settler = trained;
+            }
         }
 
         match t {
             40 => progression::grant_technology(r, &mut w, a, i.astrology),
+            45 => {
+                w.player_mut(PlayerId::new(1))
+                    .unwrap()
+                    .insert_civic(i.c_political_philosophy);
+                w.remember_moment(PlayerId::new(1), c6_state::MomentKey::GovernmentTier(1));
+            }
+            63 => progression::boosts::met(r, &mut w, a, PlayerId::new(5)),
             61 => progression::grant_technology(r, &mut w, a, i.archery),
             62 => progression::grant_civic(r, &mut w, a, i.c_military_tradition),
             64 => {
@@ -548,6 +568,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 w.assign_governor(a, Pingala, city);
             }
             40 => {
+                progression::boosts::met(r, &mut w, a, PlayerId::new(1));
                 crate::diplomacy::give_free_envoy(r, &mut w, a, bologna);
                 let unit = builder.unwrap();
                 w.move_unit(unit, p(3654));
@@ -556,13 +577,26 @@ fn gotm_218_opening_through_foreign_trade() {
                 economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
                 economy::apply_build_improvement(r, i, &mut w, unit, p(3654), i.pasture);
             }
+            41 => {
+                dark::route(r, i, &mut w, trader.unwrap(), city);
+                let unit = coastal_builder.unwrap();
+                w.move_unit(unit, p(3815));
+                let moves = crate::movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, unit, i.farm).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, unit, p(3815), i.farm);
+            }
+            42 => {
+                economy::citizens::lock(r, &mut w, city, p(3816), 0);
+            }
             43 => w
                 .player_mut(a)
                 .unwrap()
                 .set_current_civic(Some(i.c_state_workforce)),
             48 => {
-                progression::grant_technology(r, &mut w, a, i.celestial_navigation);
-                progression::activate_era(r, &mut w, a);
+                dark::ship(r, i, &mut w, city);
+                dark::pause(r, &mut w, city, dark::harbor(i, 3817));
+                dark::pause(r, &mut w, second, dark::harbor(i, 3570));
             }
             50 => {
                 w.player_mut(a)
@@ -579,35 +613,22 @@ fn gotm_218_opening_through_foreign_trade() {
                 let site = p(num(&pair["cities"][2]["plot"]));
                 assert_eq!(pair["cities"][2]["founded"], 50);
                 assert_eq!(pair["start"]["plots"][site.index()]["r"], "RESOURCE_SILVER");
-                let silver = r
-                    .resources
-                    .iter()
-                    .find(|k| k.key.eq_ignore_ascii_case("silver"))
-                    .unwrap()
-                    .kind;
-                w.set_resource(site, silver);
+                let unit = settler.take().unwrap();
+                w.move_unit(unit, site);
                 towns.push(crate::lifecycle::apply_found_city(
                     r,
                     i,
                     &mut w,
                     a,
-                    UnitId::NONE,
+                    unit,
                     site,
                     String::new(),
                 ));
+                builder = Some(dark::reserve(r, i, &mut w, city, towns[2]));
+                economy::allocate_luxuries(r, &mut w, a);
             }
+            51 | 53 => dark::mine(r, i, &mut w, towns[2], builder.unwrap(), t),
             56 => {
-                let rt = SimRuntime::rebuild(w.state());
-                economy::complete_item(
-                    r,
-                    &mut w,
-                    &rt,
-                    city,
-                    ProductionItem::District {
-                        kind: i.government_plaza,
-                        plot: p(3734),
-                    },
-                );
                 assert!(
                     w.state()
                         .players()
@@ -618,8 +639,13 @@ fn gotm_218_opening_through_foreign_trade() {
                 w.promote_governor(a, Researcher);
             }
             57 => {
-                let rt = SimRuntime::rebuild(w.state());
-                economy::grant_building(r, &mut w, &rt, towns[2], i.monument);
+                dark::buy(
+                    r,
+                    &mut w,
+                    towns[2],
+                    ProductionItem::Building(i.monument),
+                    24000,
+                );
                 government::can_adopt_government(r, w.state(), a, i.autocracy).unwrap();
                 government::adopt(r, &mut w, a, i.autocracy);
                 let card = r
@@ -628,7 +654,7 @@ fn gotm_218_opening_through_foreign_trade() {
                     .find(|d| d.key == "charismatic_leader")
                     .unwrap()
                     .kind;
-                // Hold this card through the two recorded re-enactments.
+                // Re-enact this card on T62 and T64.
                 // Urban Planning fills the wildcard as a control.
                 let cards = [i.discipline, i.colonization, card, i.urban_planning];
                 government::prepare(
@@ -642,59 +668,42 @@ fn gotm_218_opening_through_foreign_trade() {
                 .apply(r, &mut w, a);
             }
             58 => {
+                // A temporary Cattle Pasture is one way to account for
+                // the extra Production. It does not survive to T147.
+                let unit = coastal_builder.unwrap();
+                w.move_unit(unit, p(3485));
+                let moves = crate::movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, unit, p(3485), i.pasture);
                 let row = &pair["cities"][3];
                 assert_eq!(row["founded"], 58);
+                w.move_unit(settler.unwrap(), p(num(&row["plot"])));
                 towns.push(crate::lifecycle::apply_found_city(
                     r,
                     i,
                     &mut w,
                     a,
-                    UnitId::NONE,
+                    settler.take().unwrap(),
                     p(num(&row["plot"])),
                     String::new(),
                 ));
+                let cost = economy::plot_purchase_cost(r, w.state(), a, towns[3], p(3321)).unwrap();
+                assert_eq!(cost, 6500);
+                economy::purchase_plot(r, &mut w, towns[3], p(3321), cost);
+                order(&mut w, towns[3], dark::harbor(i, 3403));
             }
             61 | 65 | 74 => {
-                let before = w.state().players().get(a).unwrap().ages.era_score;
-                let sites: &[(usize, u32)] = match t {
-                    61 => &[(1, 3570)],
-                    65 => &[(0, 3817)],
-                    _ => &[(2, 3741), (3, 3403)],
-                };
-                for &(n, x) in sites {
-                    let plot = p(x);
-                    if t == 65 {
-                        // Both crab deposits are explored for the adjacency calculation.
-                        w.update_player_sight(a, |s, b, _| {
-                            for q in [p(3816), p(3901)] {
-                                s.discovered.insert(q.index());
-                                s.remembered[q.index()].resource = b.resource(q).unwrap();
-                                s.remembered[q.index()].terrain = b.terrain(q);
-                            }
-                        });
-                    }
-                    let rt = SimRuntime::rebuild(w.state());
-                    economy::complete_item(
+                if t == 61 {
+                    dark::buy(
                         r,
                         &mut w,
-                        &rt,
-                        towns[n],
-                        ProductionItem::District {
-                            kind: i.harbor,
-                            plot,
-                        },
+                        towns[3],
+                        ProductionItem::Building(i.granary),
+                        26000,
                     );
-                    if t != 74 {
-                        let gold =
-                            economy::district_adjacency_yields(r, w.state(), i.harbor, plot).gold;
-                        assert_eq!(gold, if t == 61 { 200 } else { 600 });
-                    }
                 }
-                if t == 65 {
-                    let player = w.state().players().get(a).unwrap();
-                    assert!(player.tech_boosts.contains(i.cartography.index()));
-                    assert_eq!(player.ages.era_score - before, 4);
-                }
+                dark::harbors(r, i, &mut w, &towns, t);
             }
             62 | 72 => w.edit_great_people(|g| {
                 g.current[Admiral as usize] = Some(offer(if t == 62 {
@@ -733,7 +742,44 @@ fn gotm_218_opening_through_foreign_trade() {
             _ => {}
         }
 
-        if (64..=68).contains(&t) {
+        if t == 62 {
+            let unit = builder.unwrap();
+            let site = p(3647);
+            w.move_unit(unit, site);
+            let moves = crate::movement::max_movement(r, w.state(), unit);
+            w.edit_unit(unit, |u| u.movement = moves);
+            economy::can_build_improvement(r, w.state(), a, unit, i.quarry).unwrap();
+            economy::apply_build_improvement(r, i, &mut w, unit, site, i.quarry);
+            assert!(
+                w.state()
+                    .players()
+                    .get(a)
+                    .unwrap()
+                    .tech_boosts
+                    .contains(i.masonry.index())
+            );
+        }
+        if t == 62 || t == 64 {
+            dark::cards(r, i, &mut w, t);
+        }
+        if t == 65 {
+            // End the conditional Pasture control. The independent Artemis
+            // check uses only the five surviving improvement references.
+            w.set_improvement(p(3485), c6_core::ImprovementKind::NONE);
+        }
+        if t == 48 || t == 51 {
+            dark::receipt(&mut w);
+        }
+        crate::diplomacy::award_favor(r, &mut w);
+        economy::trade::settle_routes(r, &mut w, a);
+        if (41..=70).contains(&t) {
+            assert_eq!(
+                w.state().trade_routes().iter().count(),
+                usize::from(t < 70),
+                "T{t}"
+            );
+        }
+        if (65..=68).contains(&t) {
             artemis::step(&mut w, &pair, city, second, t);
         }
         events.clear();
@@ -758,6 +804,7 @@ fn gotm_218_opening_through_foreign_trade() {
             );
         }
     }
+    dark::currency(r, i, w.state().clone(), &pair, towns[3]);
     // Exercise the other eight verified grant sources in isolation.
     // The subsequent spending and city histories are not replayed.
     for row in &sources[4..] {

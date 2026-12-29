@@ -308,6 +308,11 @@ pub enum GameEvent {
         city: CityId,
         item: ProductionItem,
     },
+    EnterpriseOpportunity {
+        player: PlayerId,
+        resource: c6_core::ResourceKind,
+        opportunity: c6_state::delta::EnterpriseOpportunity,
+    },
     ResourceDiscovered {
         player: PlayerId,
         plot: PlotId,
