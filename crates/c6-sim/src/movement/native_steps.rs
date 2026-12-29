@@ -1633,14 +1633,19 @@ fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
     }
 }
 
-// Standard 43, 184665. The enemy archer can fire from the controlled
-// tile with its last movement point, but not after paying for woods.
+// Standard 43, 184665 and 209780. Both a lone archer and an archer
+// escorting a settler can fire after entering a controlled flat tile.
 #[test]
-fn ranged_influence_in_control_uses_the_archers_personal_movement() {
+fn ranged_influence_in_control_checks_movement_before_the_lock() {
     let (r, ids) = stock_rules();
     let actor = PlayerId::new(0);
     let goal = PlotId::new(53);
-    for (feature, influence) in [(Feature::None, 25), (Feature::Woods, 0)] {
+    for (feature, escort, influence) in [
+        (Feature::None, false, 25),
+        (Feature::None, true, 25),
+        (Feature::Woods, false, 0),
+        (Feature::Woods, true, 0),
+    ] {
         let mut state = tactical_board();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
@@ -1652,14 +1657,13 @@ fn ranged_influence_in_control_uses_the_archers_personal_movement() {
         w.set_feature(PlotId::new(51), feature);
         spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
         spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(63), None);
-        spawn_unit(
-            r,
-            &mut w,
-            PlayerId::new(1),
-            ids.archer,
-            PlotId::new(50),
-            None,
-        );
+        let enemy = PlayerId::new(1);
+        let origin = PlotId::new(50);
+        let archer = spawn_unit(r, &mut w, enemy, ids.archer, origin, None);
+        if escort {
+            let settler = spawn_unit(r, &mut w, enemy, ids.settler, origin, None);
+            w.link_escort(archer, settler);
+        }
         crate::visibility::survey_world(r, &mut w, actor);
         let mut rt = SimRuntime::rebuild(w.state());
         crate::visibility::refresh_all(r, &mut w, &mut rt);

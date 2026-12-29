@@ -238,6 +238,12 @@ impl Query<'_> {
         let intermediate = ordered && self.goal != Some(to);
         if now {
             let next = arrive(a.turn, available, cost);
+            // Ranged influence needs formation MP after paying the edge
+            // (Standard 44, 131174). Check before a zone of control locks
+            // movement: the escort can still fire (Standard 43, 209780).
+            if SINGLE && self.ranged_influence && cost >= available {
+                return;
+            }
             // A last formation MP can still leave the attacker ready.
             if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {
                 return;

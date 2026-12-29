@@ -270,12 +270,6 @@ impl SpatialQueries<'_> {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
                         && let Some(mp) = a.unit_remaining
-                        // Control ends a lone archer's movement but leaves
-                        // its shot available (Standard 43, 184665). An escort
-                        // still needs formation MP (Standard 44, 131174).
-                        && (range == 0
-                            || !a.remaining.is_zero()
-                            || (u.escort.is_none() && !mp.is_zero()))
                     {
                         project(
                             a.plot,
