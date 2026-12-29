@@ -1572,6 +1572,7 @@ impl Game {
                     "UNITCOMMAND_WONDER_PRODUCTION" => {
                         Command::Unit(UnitOrder::WonderProduction { unit })
                     }
+                    "UNITCOMMAND_DELETE" => Command::Unit(UnitOrder::Delete { unit }),
                     "UNITCOMMAND_UPGRADE" => Command::Unit(UnitOrder::UpgradeUnit { unit }),
                     "UNITCOMMAND_ENTER_FORMATION" => {
                         if p["target_owner"] != raw || p["component"] != 1 {
@@ -2645,6 +2646,36 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     game.step(&json!({"kind": "result", "action": 2, "after": unit}))
         .unwrap();
     assert_eq!(game.sim.state().units().get(target).unwrap().hp, 100);
+}
+
+// Standard 44, 279180. A voluntary disband returns a null unit result.
+#[test]
+fn delete_command_removes_the_unit_before_the_result() {
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let actor = sim.state().active_player();
+    let (unit, warrior) = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .unwrap();
+    let c = sim.state().board().geometry().coord(warrior.plot);
+    let before = json!({
+        "owner":0, "id":1, "x":c.x, "y":c.y, "damage":0, "moves":512,
+        "attacks":1, "fortify":0, "embarked":0, "activity":"6b25012e", "queue":0, "front":-1,
+    });
+    let mut game = Game::new(sim);
+    game.units.insert((actor, 1), unit);
+    game.step(&json!({
+        "kind":"action","name":"unit_command","event_index":1,"owner":0,
+        "type_key":"UNITCOMMAND_DELETE","unit_key":"UNIT_WARRIOR","before":before,
+    }))
+    .unwrap();
+    assert!(game.sim.state().units().get(unit).is_none());
+    game.step(&json!({"kind":"result","action":1,"after":null}))
+        .unwrap();
+    assert_eq!((game.orders, game.results), (1, 1));
 }
 
 #[test]
