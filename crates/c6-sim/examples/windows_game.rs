@@ -1015,9 +1015,24 @@ impl Game {
                         .find(|d| d.key.eq_ignore_ascii_case(k))
                         .ok_or(item)?
                         .kind;
-                    ProductionItem::District {
-                        kind,
-                        plot: plot(p),
+                    // Windows sends the same build request for a repair
+                    // and a new district. Only the matching pillaged site
+                    // in this city can be repaired (Standard 162192).
+                    let plot = plot(p);
+                    let state = self.sim.state();
+                    let repair = state
+                        .board()
+                        .district(plot)
+                        .and_then(|id| state.districts().get(id))
+                        .filter(|d| {
+                            key == "CITYOPERATION_BUILD"
+                                && d.city == city
+                                && d.kind == kind
+                                && d.pillaged
+                        });
+                    match repair {
+                        Some(d) => ProductionItem::RepairDistrict(d.id),
+                        None => ProductionItem::District { kind, plot },
                     }
                 } else if let Some(k) = item.strip_prefix("PROJECT_") {
                     let k = match k {
@@ -1758,7 +1773,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 56);
+    check_opening("standard", 57);
 }
 
 #[test]
