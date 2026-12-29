@@ -1502,6 +1502,45 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
     }
 }
 
+// Standard 44, 253163. The scout can attack a guard on either
+// tile, but only has one movement point left to enter an empty tile.
+#[test]
+fn guarded_intermediate_step_checks_the_attackers_remaining_movement() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    for feature in [Feature::None, Feature::Woods] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for i in 0..108 {
+            if !(49..=54).contains(&i) && i != 64 {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        let post = PlotId::new(53);
+        w.set_feature(post, feature);
+        let builder = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(64), None);
+        spawn_unit(r, &mut w, actor, ids.warrior, post, None);
+        spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
+        spawn_unit(
+            r,
+            &mut w,
+            PlayerId::new(1),
+            ids.scout,
+            PlotId::new(50),
+            None,
+        );
+        crate::visibility::survey_world(r, &mut w, actor);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let risk = q.civilian_danger();
+        assert!(q.projected_safe_move_to(builder, post, &risk).is_some());
+        let route = q.projected_safe_move_to(builder, PlotId::new(54), &risk);
+        assert_eq!(route.is_some(), feature == Feature::Woods);
+    }
+}
+
 // Standard 43, 184665. The enemy archer can fire from the controlled
 // tile with its last movement point, but not after paying for woods.
 #[test]

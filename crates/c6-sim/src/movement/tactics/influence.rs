@@ -172,7 +172,7 @@ impl SpatialQueries<'_> {
             // Evaluate the guard at the time danger is assessed. A healthy
             // warrior protects the builder's destination (Standard 45, 93369),
             // but a warrior with 3 HP cannot hold it (Standard 42, 81086).
-            let mut exposed = |p| {
+            let mut exposed = |p, affordable: bool| {
                 let mut occupied = false;
                 for defender in rt.units_at(p).filter_map(|id| s.units().get(id)) {
                     if defender.owner != actor {
@@ -199,7 +199,8 @@ impl SpatialQueries<'_> {
                         if combat::forecast_counter(r, s, rt, plan, actor).defender_damage
                             < i32::from(defender.hp)
                         {
-                            if !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
+                            if affordable
+                                && !s.city_at_plot(p).is_some_and(|(_, c)| c.owner == actor)
                                 && !guarded.contains(&p)
                             {
                                 guarded.push(p);
@@ -210,12 +211,12 @@ impl SpatialQueries<'_> {
                 }
                 occupied
             };
-            let mut project = |from, embarked, can_attack: bool, parked, locked: Option<_>| {
+            let mut project = |from, embarked, parked, locked: bool, budget: Option<_>| {
                 let range = reach.at(r, s, rt, &u, from, Some(actor));
                 for (p, _) in g.in_radius(from, range) {
                     add(p)
                 }
-                if !can_attack {
+                if budget.is_some_and(MovementPoints::is_zero) {
                     return;
                 }
                 if let Some(m) = &melee {
@@ -232,9 +233,21 @@ impl SpatialQueries<'_> {
                         if !m.can_attack(edge, embarked, parked) {
                             continue;
                         }
+                        // Standard 44, 253163. The scout can attack both
+                        // defenders, but cannot pay the last edge onto
+                        // the chariot’s rainforest hill. Price that edge
+                        // without the guard when testing civilian transit.
                         if capture
-                            && !exposed(p)
-                            && !locked.is_some_and(|mp| m.can_enter_with(edge, embarked, mp))
+                            && !exposed(
+                                p,
+                                budget.is_none_or(|mp| {
+                                    let mut open = edge;
+                                    open.occupants = Default::default();
+                                    m.can_enter_with(open, embarked, mp)
+                                }),
+                            )
+                            && !(locked
+                                && budget.is_some_and(|mp| m.can_enter_with(edge, embarked, mp)))
                         {
                             continue;
                         }
@@ -252,7 +265,7 @@ impl SpatialQueries<'_> {
                     }
                 }
             };
-            project(plot, u.embarked, true, false, None);
+            project(plot, u.embarked, false, false, None);
             if mobile {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
@@ -267,9 +280,9 @@ impl SpatialQueries<'_> {
                         project(
                             a.plot,
                             a.embarked,
-                            !mp.is_zero(),
                             a.land_remaining.is_none(),
-                            a.remaining.is_zero().then_some(mp),
+                            a.remaining.is_zero(),
+                            Some(mp),
                         )
                     }
                 }
