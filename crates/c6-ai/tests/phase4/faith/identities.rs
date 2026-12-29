@@ -471,3 +471,53 @@ fn overlapping_prophet_activations_reserve_neither_the_identity_nor_the_beliefs(
         0
     );
 }
+
+#[test]
+fn named_prophet_reports_once_and_refreshes_the_remaining_guard() {
+    let (base, [(_, prophet), _]) = start();
+    let (person, def) = c6_rules::great_people::individuals()
+        .find(|(_, d)| d.key == "zoroaster")
+        .unwrap();
+    let mut guard = UnitId::NONE;
+    let sim = checkpoint(&base, |w| {
+        guard = spawn(w, A, stock_rules().1.warrior, 3);
+        w.link_escort(guard, prophet);
+        w.edit_unit(guard, |u| {
+            u.movement_start = c6_core::MovementPoints::from_whole(1)
+        });
+        w.edit_great_people(|g| {
+            g.past.push(c6_state::great_people::Past {
+                person,
+                cost: 60,
+                turn: 25,
+                recipient: Some((A, prophet)),
+            })
+        });
+    });
+    for cmd in [
+        Command::Religion(ReligionOrder::ActivateProphet { prophet }),
+        order(A, prophet, Buddhism, None),
+    ] {
+        let mut sim = checkpoint(&sim, |_| {});
+        let report = sim.execute(A, cmd).unwrap();
+        assert_eq!(
+            report.events.first(),
+            Some(&GameEvent::GreatPersonActivated {
+                unit: prophet,
+                class: def.class,
+                person
+            })
+        );
+        assert_eq!(
+            report
+                .events
+                .iter()
+                .filter(|e| matches!(e, GameEvent::GreatPersonActivated { .. }))
+                .count(),
+            1
+        );
+        let survivor = sim.state().units().get(guard).unwrap();
+        assert!(survivor.escort.is_none() && !survivor.has_moved);
+        assert_eq!(survivor.movement_start, survivor.movement);
+    }
+}

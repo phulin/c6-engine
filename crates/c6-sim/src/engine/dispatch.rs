@@ -186,6 +186,9 @@ impl Simulator {
             crate::movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), id, true);
         }
 
+        if let Some(report) = command.activation_report(&self.state) {
+            events.push(report);
+        }
         let unit_order = matches!(&plan, Plan::Movement(order) if order.can_sync_spatial());
         match plan {
             Plan::Movement(p) => self.apply_movement(actor, p, &mut events),

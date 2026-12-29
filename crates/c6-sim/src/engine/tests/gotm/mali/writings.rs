@@ -52,7 +52,7 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 plot,
             },
         );
-        w.add_city_building(city, amphitheater);
+        economy::create_building(r, &mut w, city, amphitheater);
         (city, plot)
     };
     let (first_display, _) = theater(2888, 2971);
@@ -60,7 +60,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     let (wells, writing) = theater(3476, 3477);
     let (joplin, music) = theater(3649, 3648);
     let broadcast = building("broadcast_center");
-    w.add_city_building(first_display, broadcast);
+    let museum = building("museum_art");
+    economy::create_building(r, &mut w, first_display, museum);
+    economy::create_building(r, &mut w, first_display, broadcast);
     w.add_city_building(joplin, broadcast);
     // Serial 2081 fixes Gold patronage, city and score. Supply a sufficient
     // treasury and zero points. Neither balance follows from the Moment.
@@ -129,11 +131,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
             index: 0,
         },
     };
-    works::validate(r, w.state(), actor, transfer).unwrap();
-    works::apply(r, &mut w, transfer, &mut Vec::new());
     // Isolate the two writings displayed at 2708 at submission. Their
     // creation dates and origins are known. Earlier display dates are not.
-    for (index, key, origin, turn) in [(0, "geoffrey_chaucer", 2, 105), (1, "sun_tzu", 1, 118)] {
+    let display = |w: &mut c6_state::WorldMut<'_>, city, index, key: &str, origin, turn| {
         let id = WorkId {
             person: person(key),
             ordinal: 0,
@@ -158,7 +158,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 artifact: None,
             })
         });
-    }
+    };
+    display(&mut w, city, 0, "geoffrey_chaucer", 2, 105);
+    display(&mut w, city, 1, "sun_tzu", 1, 118);
     let mut p = w.player_mut(actor).unwrap();
     p.insert_tech(i.printing);
     p.insert_tech(i.computers);
@@ -195,6 +197,9 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     }
     // Retain the T234 musician. Supply Wells's arrival at his final venue.
     w.set_turn(240);
+    culture::settle_tourism(r, &mut w, actor);
+    works::validate(r, w.state(), actor, transfer).unwrap();
+    works::apply(r, &mut w, transfer, &mut Vec::new());
     refresh(&mut w);
     let writer = person("hg_wells");
     let kind = r.great_people_units[writer.definition().unwrap().class as usize].unwrap();
@@ -239,6 +244,71 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 ordinal: ordinal + 1
             }]
         );
+    }
+
+    // Supply the two imported writings and the artist's arrival after
+    // settlement. No items or venues are identified by the deal gossip.
+    display(&mut w, first_display, 0, "miguel_de_cervantes", 7, 147);
+    display(&mut w, first_display, 1, "qu_yuan", 4, 83);
+    recorded_policy(&mut w, "heritage_tourism", None);
+    recorded_policy(&mut w, "satellite_broadcasts", None);
+    let person = person("edmonia_lewis");
+    let class = person.definition().unwrap().class;
+    let site = PlotId::new(2971);
+    let unit = spawn_unit(
+        r,
+        &mut w,
+        actor,
+        r.great_people_units[class as usize].unwrap(),
+        site,
+        None,
+    );
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            cost: 1245,
+            person,
+            turn: 232,
+            recipient: Some((actor, unit)),
+        })
+    });
+    let ledger = |s: &GameState| {
+        s.players()
+            .get(actor)
+            .unwrap()
+            .tourism
+            .locations
+            .iter()
+            .find(|l| l.plot == site)
+            .map_or(0, |l| l.lifetime)
+    };
+    assert_eq!(ledger(w.state()), 0);
+    for (ordinal, lifetime) in [(0, 36), (1, 75), (2, 117)] {
+        if ordinal > 0 {
+            w.edit_unit(unit, |u| {
+                u.movement = u.movement_start;
+                u.has_moved = false;
+                u.acted_this_turn = false;
+            });
+        }
+        let work = works::creation(r, w.state(), actor, unit).unwrap();
+        assert_eq!(
+            work.slot,
+            Slot {
+                city: first_display,
+                venue: Venue::Building(museum),
+                index: ordinal
+            }
+        );
+        assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
+        assert_eq!(work.movable_on, 250 + u32::from(ordinal));
+        let rt = SimRuntime::rebuild(w.state());
+        actions::prepare(i, r, w.state(), &rt, actor, unit)
+            .unwrap()
+            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        assert_eq!(w.state().units().get(unit).is_none(), ordinal == 2);
+        w.set_turn(241 + u32::from(ordinal));
+        culture::settle_tourism(r, &mut w, actor);
+        assert_eq!(ledger(w.state()), lifetime);
     }
 }
 

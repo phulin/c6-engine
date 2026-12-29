@@ -11,6 +11,27 @@ use c6_state::ProductionItem;
 use serde::{Deserialize, Serialize};
 
 impl Command {
+    /// ActivateGreatPerson and FoundReligion report the individual before
+    /// applying any effects. Both publication commands use that same path.
+    pub(super) fn activation_report(&self, state: &c6_state::GameState) -> Option<GameEvent> {
+        let unit = match *self {
+            Self::Unit(UnitOrder::ActivateGreatPerson { unit })
+            | Self::GreatWork(crate::progression::works::Order::Create { creator: unit, .. })
+            | Self::Religion(
+                ReligionOrder::ActivateProphet { prophet: unit }
+                | ReligionOrder::FoundReligion { prophet: unit, .. }
+                | ReligionOrder::FoundReligionAs { prophet: unit, .. },
+            ) => unit,
+            _ => return None,
+        };
+        let person = state.great_people().individual(unit)?;
+        Some(GameEvent::GreatPersonActivated {
+            unit,
+            class: person.definition()?.class,
+            person,
+        })
+    }
+
     /// The stock request builder defaults to replacement. Only operations
     /// pass through this path. Unit commands such as renaming and promoting
     /// have their own interruption rules.
@@ -196,6 +217,11 @@ pub enum GameEvent {
     },
     ClimatePhaseChanged {
         phase: u8,
+    },
+    GreatPersonActivated {
+        unit: UnitId,
+        class: c6_rules::GreatPersonClass,
+        person: c6_rules::great_people::IndividualId,
     },
     ConcertPerformed {
         unit: UnitId,

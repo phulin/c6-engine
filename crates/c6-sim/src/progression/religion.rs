@@ -507,7 +507,7 @@ pub(crate) fn activate_prophet(
         .unwrap()
         .set_religion_progress(progress);
     super::great_people::activated(rules, world, prophet_id);
-    world.delay_unit_death(prophet_id);
+    super::great_people::finish_activation(rules, world, prophet_id, true);
     progress.prophet = world.state().great_people().individual(prophet_id);
     progress.unspent_beliefs = 2;
     world

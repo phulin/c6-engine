@@ -4,6 +4,15 @@ use c6_core::WonderKind;
 use c6_rules::DistrictRole;
 use c6_state::{ProductionOrder, WonderSite, income::TICK};
 
+fn activation(unit: UnitId, name: &str) -> GameEvent {
+    let (person, def) = individuals().find(|(_, d)| d.key == name).unwrap();
+    GameEvent::GreatPersonActivated {
+        unit,
+        class: def.class,
+        person,
+    }
+}
+
 const POINT: i64 = 256 * TICK;
 
 // The two free border claims precede the wonder-specific rewards.
@@ -122,7 +131,10 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
         kind: wonder("oxford_university"),
         plot: plot(3),
     };
-    let mut expected = vec![GameEvent::ProductionCompleted { city, item }];
+    let mut expected = vec![
+        activation(unit, "gustave_eiffel"),
+        GameEvent::ProductionCompleted { city, item },
+    ];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
         if tech == i.construction {
@@ -172,6 +184,7 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
     assert_eq!(
         &events[..],
         &[
+            activation(unit, "gustave_eiffel"),
             GameEvent::ProductionCompleted {
                 city,
                 item: ProductionItem::Wonder {
@@ -323,6 +336,7 @@ fn korolev_moon_landing_reports_one_civic_and_replaces_overflow_by_the_exact_exc
     assert_eq!(
         report.events,
         vec![
+            activation(unit, "sergei_korolev"),
             GameEvent::ProductionCompleted { city, item },
             GameEvent::CivicCompleted {
                 player: A,
@@ -367,13 +381,16 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
         })
         .collect();
     pending.sort_by_key(|d| (d.era, d.collection_index));
-    let mut expected = vec![GameEvent::ProductionCompleted {
-        city,
-        item: ProductionItem::Wonder {
-            kind: wonder("great_library"),
-            plot: plot(3),
+    let mut expected = vec![
+        activation(unit, "gustave_eiffel"),
+        GameEvent::ProductionCompleted {
+            city,
+            item: ProductionItem::Wonder {
+                kind: wonder("great_library"),
+                plot: plot(3),
+            },
         },
-    }];
+    ];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     let mut first = true;
     for d in pending {
@@ -440,10 +457,13 @@ fn galileo_banks_later_tiles_after_a_single_completion_without_losing_a_tick() {
         .unwrap();
     assert_eq!(
         report.events,
-        vec![GameEvent::TechCompleted {
-            player: A,
-            tech: i.mining
-        }]
+        vec![
+            activation(unit, "galileo_galilei"),
+            GameEvent::TechCompleted {
+                player: A,
+                tech: i.mining
+            }
+        ]
     );
     let p = sim.state().players().get(A).unwrap();
     assert_eq!(p.science_overflow_precise(), 500 * POINT - TICK);

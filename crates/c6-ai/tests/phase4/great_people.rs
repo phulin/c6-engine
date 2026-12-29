@@ -605,3 +605,48 @@ fn discounted_scientist_refund_keeps_q8_precision_through_reload() {
         assert_eq!((p.gp_points[k], p.gp_fractions.balance[k]), (959, 49));
     }
 }
+
+#[test]
+fn both_publication_commands_report_one_activation_before_creation() {
+    let (r, _) = stock_rules();
+    let broadway = r.wonders.iter().find(|w| w.key == "broadway").unwrap().kind;
+    let (base, _, unit) = actions::setup("scott_joplin", None, |w, c| {
+        w.complete_wonder(broadway, c, plot(3))
+    });
+    let person = base.state().great_people().individual(unit).unwrap();
+    let slot = c6_sim::progression::works::creation(r, base.state(), A, unit)
+        .unwrap()
+        .slot;
+    let mut sim = Simulator::from_snapshot(base.snapshot()).with_runtime_verification(true);
+    let direct = sim
+        .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
+        .unwrap();
+    let mut alias = Simulator::from_snapshot(base.snapshot()).with_runtime_verification(true);
+    let selected = alias
+        .execute(
+            A,
+            Command::GreatWork(c6_sim::progression::works::Order::Create {
+                creator: unit,
+                slot,
+            }),
+        )
+        .unwrap();
+    assert_eq!(direct.events, selected.events);
+    assert_eq!(
+        direct.events.first(),
+        Some(&GameEvent::GreatPersonActivated {
+            unit,
+            class: G::Musician,
+            person
+        })
+    );
+    assert_eq!(
+        direct
+            .events
+            .iter()
+            .filter(|e| matches!(e, GameEvent::GreatPersonActivated { .. }))
+            .count(),
+        1
+    );
+    assert_eq!(sim.state(), alias.state());
+}

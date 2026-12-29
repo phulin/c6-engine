@@ -865,9 +865,10 @@ def main():
     from great_people import timeline
     people = timeline(core, save)
     save.require([p for p in people if p[2] in
-                  ("giovanni_de_medici", "dimitrie_cantemir", "hg_wells", "scott_joplin")] ==
+                  ("giovanni_de_medici", "dimitrie_cantemir", "hg_wells", "edmonia_lewis", "scott_joplin")] ==
                  [(140, 0, "giovanni_de_medici", 310), (172, 0, "dimitrie_cantemir", 420),
-                  (231, 0, "hg_wells", 1245), (234, 0, "scott_joplin", 660)], "Mali creators")
+                  (231, 0, "hg_wells", 1245), (232, 0, "edmonia_lewis", 1245),
+                  (234, 0, "scott_joplin", 660)], "Mali creators")
     save.require(people[:5] == [
         (25, 4, "zoroaster", 60), (33, 1, "confucius", 60), (41, 6, "laozi", 60),
         (46, 2, "simon_peter", 60), (47, 7, "john_the_baptist", 60),
