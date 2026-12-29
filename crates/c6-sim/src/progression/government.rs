@@ -36,19 +36,19 @@ pub fn eligible(r: &CompiledRules, s: &GameState, p: &Player, def: &c6_rules::Po
 }
 
 mod projects;
-pub(crate) use projects::{pillage_building, remove_building};
+pub(crate) use projects::{pillage_building, remove_building, retract as retract_city_modifiers};
 
-/// Player::Units and City::BuildQueue accumulate the positive and negative percentages separately.
+/// Unit production, city production and growth accumulate each signed percentage separately.
 /// The active modifier is evaluated from the current loadout. Keep only the
 /// part of a completed pair that does not cancel in Q8 (30% gives +76, −77).
-pub(crate) fn retract_policy_production(
+pub(crate) fn retract_policy_modifiers(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     card: PolicyKind,
 ) {
     use c6_rules::{Channel, ModifierOp};
-    // A restored card still reports a clear, but has no production
+    // A restored card still reports a clear, but has no live
     // modifier to retract a second time.
     if !w
         .state()
@@ -115,7 +115,7 @@ pub(crate) fn expire_policies(r: &CompiledRules, w: &mut WorldMut<'_>, actor: Pl
             i += 1;
             continue;
         }
-        retract_policy_production(r, w, actor, def.kind);
+        retract_policy_modifiers(r, w, actor, def.kind);
         w.player_mut(actor).unwrap().remove_policy(i);
         for _ in 0..reports {
             w.report_government(actor, GovernmentEvent::PolicyObsoleted(def.kind));
@@ -245,7 +245,7 @@ fn assignments(r: &CompiledRules, s: &GameState, p: &Player) -> Vec<(Slot, Polic
 }
 
 fn clear_card(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, card: PolicyKind) {
-    retract_policy_production(r, w, actor, card);
+    retract_policy_modifiers(r, w, actor, card);
     w.report_government(actor, GovernmentEvent::PolicyCleared(card));
 }
 

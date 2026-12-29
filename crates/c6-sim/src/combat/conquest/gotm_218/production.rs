@@ -243,7 +243,7 @@ fn gotm_218_builder_production_after_ilkum_and_public_works() {
     // Independent branch: remove the second card without restoring it.
     let mut s: GameState = serde_json::from_slice(&branch).unwrap();
     let mut w = s.world_mut(&mut log);
-    government::retract_policy_production(r, &mut w, owner, public.kind);
+    government::retract_policy_modifiers(r, &mut w, owner, public.kind);
     w.player_mut(owner).unwrap().remove_policy(0);
     let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
     let mut w = s.world_mut(&mut log);

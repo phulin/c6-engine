@@ -97,6 +97,8 @@ def attach_coast(core, save, pair, phase):
                      "unexpected center")
         centers[owner, city] = q
 
+    for center, record in pair["growth"].items():
+        record["continent"], = struct.unpack_from("<I", core, starts[center] + 22)
     from governors_227 import postings
     postings(core, save, pair, centers)
     from imports_227 import imports

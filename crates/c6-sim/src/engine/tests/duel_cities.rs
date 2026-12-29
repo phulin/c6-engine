@@ -319,6 +319,11 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
         c.food_stored * 64 + i32::from(c.food_fraction),
         2 * 201 * 25
     );
+    w.unassign_governor(ROME, id);
+    let ticks = |s: &GameState| economy::other_growth_q8(r, s, s.cities().get(id).unwrap());
+    assert_eq!(ticks(w.state()), -1);
+    w.unassign_governor(ROME, id);
+    assert_eq!(ticks(w.state()), -1);
 }
 
 #[test]

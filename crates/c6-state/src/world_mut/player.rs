@@ -191,10 +191,17 @@ impl WorldMut<'_> {
             p.has_established_promotion(city, c6_rules::GovernorPromotion::CitadelOfGod)
                 .then_some(city)
         };
+        let logistics = |p: &Player| {
+            let city = p.governor_assignments[c6_rules::GovernorKind::Magnus as usize];
+            p.has_established_promotion(city, c6_rules::GovernorPromotion::SurplusLogistics)
+                .then_some(city)
+        };
+        let growth = logistics(p);
         let protected = citadel(p);
         let before = posting(p);
         change(p, self.deltas);
         let after = posting(p);
+        let lost_growth = growth.filter(|_| growth != logistics(p));
         // Detaching Citadel explicitly sets both ignore flags to false,
         // including any value copied by an earlier conquest.
         if let Some(city) = protected.filter(|_| protected != citadel(p))
@@ -205,6 +212,11 @@ impl WorldMut<'_> {
                 .is_some_and(|c| c.inherited_religion.protected)
         {
             self.edit_city(city, |c| c.inherited_religion.protected = false);
+        }
+        // AdjustCityGrowth adds +51 ticks on establishment and -52 on
+        // removal. Only the uncancelled tick survives the live promotion.
+        if let Some(city) = lost_growth {
+            self.edit_city(city, |c| c.growth_rounding_q8 -= 1);
         }
         self.deltas.push(Delta::PlayerChanged { player });
         if before == after {

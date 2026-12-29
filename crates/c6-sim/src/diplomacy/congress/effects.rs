@@ -31,6 +31,14 @@ pub(super) fn expire(r: &CompiledRules, w: &mut WorldMut<'_>) -> Vec<Resolution>
         .unwrap_or_default();
     let mut previous = Vec::new();
     w.edit_congress(|c| previous = std::mem::take(&mut c.resolutions));
+    for resolution in &previous {
+        if let Target::Migration(owner) = resolution.target {
+            // Both signs of the treaty pair +51 with -52 ticks.
+            for city in w.state().players().get(owner).unwrap().cities.clone() {
+                w.edit_city(city, |c| c.growth_rounding_q8 -= 1);
+            }
+        }
+    }
     for layout in old {
         layout.rebuild(r, w);
     }

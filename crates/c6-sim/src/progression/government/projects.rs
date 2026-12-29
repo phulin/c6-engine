@@ -1,4 +1,4 @@
-//! BuildQueue::ChangeProductionModifier adds each signed change in Q8.
+//! BuildQueue and city growth add each signed change in Q8.
 //! Reconstruct active bonuses normally and keep only the uncancelled ticks.
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BuildingKind, CityId, PlayerId};
@@ -15,18 +15,21 @@ fn remainder(row: &ModifierDef) -> i32 {
 
 // A modifier changes every matching entry, even in cities that cannot
 // start any of those projects yet. Weapon-only bonuses are exact in Q8.
-pub(super) fn retract(
+pub(crate) fn retract(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     rows: &[ModifierDef],
 ) {
     for row in rows {
-        let space = match row.channel {
-            Channel::SpaceProductionPercent => true,
-            Channel::ProjectProductionPercent => false,
-            _ => continue,
-        };
+        if !matches!(
+            row.channel,
+            Channel::SpaceProductionPercent
+                | Channel::ProjectProductionPercent
+                | Channel::GrowthPercent
+        ) {
+            continue;
+        }
         let ticks = remainder(row);
         if ticks == 0 {
             continue;
@@ -40,12 +43,10 @@ pub(super) fn retract(
                 &EvalContext::for_city(actor, id),
                 &row.predicate,
             ) {
-                w.edit_city(id, |c| {
-                    if space {
-                        c.project_rounding.space += ticks
-                    } else {
-                        c.project_rounding.all += ticks
-                    }
+                w.edit_city(id, |c| match row.channel {
+                    Channel::SpaceProductionPercent => c.project_rounding.space += ticks,
+                    Channel::GrowthPercent => c.growth_rounding_q8 += ticks,
+                    _ => c.project_rounding.all += ticks,
                 });
             }
         }

@@ -12,7 +12,17 @@ fn gotm_227_imported_resources() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let mut cities = Vec::new();
+    let mut continents = Vec::new();
     for c in pair["cities"].as_array().unwrap() {
+        let plot = num(&c["plot"]);
+        let continent = num(&pair["growth"][plot.to_string()]["continent"]);
+        if !continents.contains(&continent) {
+            continents.push(continent);
+        }
+        w.set_continent(
+            PlotId::new(plot),
+            1 + continents.iter().position(|&k| k == continent).unwrap() as u8,
+        );
         let id = crate::lifecycle::apply_found_city(
             r,
             i,
@@ -218,6 +228,57 @@ fn gotm_227_imported_resources() {
             .collect::<Vec<_>>(),
         ["RESOURCE_JADE", "RESOURCE_MERCURY", "RESOURCE_OLIVES"]
     );
+    // Compare live sources only, without inventing a policy or posting history.
+    let mut differences = Vec::new();
+    for &(_, id) in &cities {
+        let city = w.state().cities().get(id).unwrap();
+        let center = city.plot.index();
+        let live = economy::other_growth_q8(r, w.state(), city);
+        let saved = num(&pair["growth"][center.to_string()]["other_q8"]) as i32;
+        if saved != live {
+            assert_ne!(w.state().board().continent(city.plot), 1);
+            differences.push((center, live, saved));
+        }
+    }
+    assert_eq!(
+        differences,
+        [
+            (3287, 38, 30),
+            (3877, 38, 32),
+            (3461, 38, 32),
+            (824, 38, 37),
+            (3471, 38, 37)
+        ]
+    );
+    // With the closing sources, either observed population is constrained.
+    // Do not back-solve the opening food bar or an earlier warning date.
+    let id = cities.last().unwrap().1;
+    let saved = &pair["growth"]["2176"];
+    let history = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["plot"] == 2176)
+        .unwrap();
+    assert_eq!(saved["food_q8"], 2460);
+    assert_eq!(saved["other_q8"], 38);
+    assert_eq!(saved["housing_civics"], 5);
+    assert_eq!(w.state().cities().get(id).unwrap().plot, PlotId::new(2176));
+    assert_eq!(economy::city_housing(r, w.state(), id), 13);
+    assert_eq!(history["Population"]["221"], 13);
+    assert_eq!(history["Population"]["220"], 12);
+    w.set_turn(221);
+    w.edit_city(id, |c| c.population = 12);
+    let rt = SimRuntime::rebuild(w.state());
+    let mut opening =
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), id);
+    opening.food_q8 = i64::from(num(&history["Food"]["220"])) * 256;
+    let step = economy::settle_opening(r, &mut w, &rt, id, opening).unwrap();
+    assert_eq!(step.food_change_q8, 22 * 172);
+    assert_eq!(
+        w.state().cities().get(id).unwrap().growth_notices.housing,
+        Some(num(&saved["notices"][2]))
+    );
 }
 
 #[test]
@@ -347,7 +408,10 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
             let key = key.trim_start_matches("BUILDING_");
             if matches!(
                 key,
-                "GOV_TALL"
+                "GRANARY"
+                    | "SEWER"
+                    | "UNIVERSITY"
+                    | "GOV_TALL"
                     | "ARENA"
                     | "ZOO"
                     | "STADIUM"
@@ -373,7 +437,7 @@ fn closing_amenities(pair: &Value, w: &mut WorldMut<'_>, cities: &[(u32, c6_core
         for d in c["wonders"].as_array().unwrap() {
             if matches!(
                 d["type"].as_str().unwrap(),
-                "BUILDING_BIOSPHERE" | "BUILDING_ESTADIO_DO_MARACANA"
+                "BUILDING_HANGING_GARDENS" | "BUILDING_BIOSPHERE" | "BUILDING_ESTADIO_DO_MARACANA"
             ) {
                 let k = r
                     .wonders

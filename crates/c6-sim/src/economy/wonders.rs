@@ -231,6 +231,9 @@ pub(crate) fn change_existing(
 ) {
     use c6_rules::Channel;
     let d = r.wonder(kind);
+    if !gained {
+        progression::government::retract_city_modifiers(r, w, owner, &d.modifiers);
+    }
     if let Some(class) = d.extra_person_charge {
         progression::great_people::adjust_charges(r, w, owner, class, gained);
     }

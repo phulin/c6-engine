@@ -380,7 +380,7 @@ fn gotm_227_project_rates_and_fair() {
         .kind;
     for _ in 0..2 {
         w.player_mut(A).unwrap().active_policies_mut().push(card);
-        government::retract_policy_production(r, &mut w, A, card);
+        government::retract_policy_modifiers(r, &mut w, A, card);
         w.player_mut(A).unwrap().remove_policy(0);
     }
     w.add_city_building(cities[12], port);

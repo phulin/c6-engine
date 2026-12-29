@@ -60,6 +60,7 @@ def growth(core, save, start, center, pair):
     save.require(not any(v[i] for i in (8, 10, *range(12, 19), 24, *range(26, 33))),
                  "unexpected additional amenity modifiers")
     pair.setdefault("growth", {})[center] = dict(
+        food_q8=v[1], other_q8=v[2], housing_buildings=v[4], housing_civics=v[7],
         civics=v[9], improvements=v[19], governors=v[25],
         notices=[None if x < 0 else x for x in v[20:24]])
 

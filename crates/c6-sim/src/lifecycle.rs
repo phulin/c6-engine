@@ -155,6 +155,7 @@ pub(crate) fn create_city(
         population: 0,
         food_stored: 0,
         food_fraction: 0,
+        growth_rounding_q8: 0,
         growth_notices: Default::default(),
         culture_stored: 0,
         culture_fraction: 0,

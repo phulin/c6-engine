@@ -719,25 +719,8 @@ fn growth_q8(
 ) -> i32 {
     let ctx = EvalContext::for_city(c.owner, c.id);
     let (happiness, _) = amenity_modifiers(net);
-    let migration = match state
-        .congress()
-        .outcome(c6_state::congress::Target::Migration(c.owner))
-    {
-        Some(true) => 20,
-        Some(false) => -20,
-        None => 0,
-    };
-    let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
-    // Each growth effect adds its own fixed-point fraction. Housing and
-    // loyalty then multiply the combined rate, truncating at each step.
-    let other =
-        modifiers::matching_modifiers(rules, state, TargetKind::City, Channel::GrowthPercent, &ctx)
-            .map(|m| match m.def.op {
-                c6_rules::ModifierOp::AddPercent(pct) => pct * 256 / 100,
-                _ => 0,
-            })
-            .sum::<i32>();
-    let base = (256 + happiness * 256 / 100 + migration * 256 / 100 + era + other).max(0);
+    let other = other_growth_q8(rules, state, c);
+    let base = (256 + happiness * 256 / 100 + other).max(0);
     let loyalty = 100
         + modifiers::sum_i32(
             rules,
@@ -747,6 +730,29 @@ fn growth_q8(
             &ctx,
         );
     base * housing / 100 * loyalty / 100
+}
+
+/// Each AdjustCityGrowth effect contributes its own signed Q8 fraction.
+/// Housing and loyalty multiply the result after happiness is included.
+pub(crate) fn other_growth_q8(rules: &CompiledRules, state: &GameState, c: &c6_state::City) -> i32 {
+    let ctx = EvalContext::for_city(c.owner, c.id);
+    let migration: i32 = match state
+        .congress()
+        .outcome(c6_state::congress::Target::Migration(c.owner))
+    {
+        Some(true) => 20,
+        Some(false) => -20,
+        None => 0,
+    };
+    let era = (state.start_era().opening().growth as f32 * 0.01 * 256.0) as i32;
+    let other =
+        modifiers::matching_modifiers(rules, state, TargetKind::City, Channel::GrowthPercent, &ctx)
+            .map(|m| match m.def.op {
+                c6_rules::ModifierOp::AddPercent(pct) => (pct * 256).div_euclid(100),
+                _ => 0,
+            })
+            .sum::<i32>();
+    other + c.growth_rounding_q8 + (migration * 256).div_euclid(100) + era
 }
 
 // Shared precision for externally credited hundredths and Q8 turn growth.

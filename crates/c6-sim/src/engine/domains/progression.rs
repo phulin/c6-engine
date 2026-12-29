@@ -302,7 +302,7 @@ impl Simulator {
                 let turn = self.state.turn();
                 let mut world = self.state.world_mut(&mut self.deltas);
                 for kind in clear {
-                    government::retract_policy_production(&self.rules, &mut world, actor, kind);
+                    government::retract_policy_modifiers(&self.rules, &mut world, actor, kind);
                     let mut player = world.player_mut(actor).unwrap();
                     let index = player
                         .active_policies

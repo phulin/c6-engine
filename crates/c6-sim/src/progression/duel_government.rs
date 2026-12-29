@@ -505,7 +505,7 @@ fn space_policy_loses_only_its_last_operating_site_and_restores_after_repair() {
     w.add_city_building(city, port);
     assert_eq!(rate(w.state()), 525);
     government::pillage_building(r, &mut w, city, port);
-    government::retract_policy_production(r, &mut w, QIN, card);
+    government::retract_policy_modifiers(r, &mut w, QIN, card);
     assert_eq!(
         w.state().cities().get(city).unwrap().project_rounding.space,
         -2

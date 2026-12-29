@@ -308,16 +308,36 @@ fn civic_cards_colonial_offices_and_gardens_stack_before_loyalty_and_housing() {
     let loyalty = pressure(w.state());
     let net = economy::city_net_amenities(r, w.state(), town);
     let base = 256 + economy::amenity_modifiers(net).0 * 256 / 100;
-    let change = |n: i32| initial.surplus_q8 * i64::from((base + n * 38) * 75 / 100) >> 8;
-    assert_eq!(initial.change_q8, change(1));
+    let change = |ticks: i32| initial.surplus_q8 * i64::from((base + ticks) * 75 / 100) >> 8;
+    assert_eq!(initial.change_q8, change(38));
     policy(&mut w, "colonial_offices");
     assert_eq!(growth(w.state(), home), home_growth);
     assert_eq!(pressure(w.state()), loyalty + 3 * 256);
-    assert_eq!(growth(w.state(), town).change_q8, change(2));
+    assert_eq!(growth(w.state(), town).change_q8, change(76));
     economy::wonders::set_damage(r, &mut w, plot, true);
-    assert_eq!(growth(w.state(), town).change_q8, change(1));
+    assert_eq!(growth(w.state(), town).change_q8, change(37));
     economy::wonders::set_damage(r, &mut w, plot, false);
-    assert_eq!(replay(w.state()).activation[1].food_change_q8, change(2));
+    assert_eq!(replay(w.state()).activation[1].food_change_q8, change(75));
+    let card = r
+        .policies
+        .iter()
+        .find(|d| d.key == "colonial_offices")
+        .unwrap()
+        .kind;
+    crate::progression::government::retract_policy_modifiers(r, &mut w, CHINA, card);
+    let index = w
+        .state()
+        .players()
+        .get(CHINA)
+        .unwrap()
+        .active_policies
+        .iter()
+        .position(|&k| k == card)
+        .unwrap();
+    w.player_mut(CHINA).unwrap().remove_policy(index);
+    assert_eq!(growth(w.state(), town).change_q8, change(36));
+    assert_eq!(w.state().cities().get(town).unwrap().growth_rounding_q8, -2);
+    assert_eq!(w.state().cities().get(home).unwrap().growth_rounding_q8, -1);
 }
 
 #[test]

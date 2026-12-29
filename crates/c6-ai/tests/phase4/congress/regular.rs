@@ -520,6 +520,12 @@ fn migration_affects_both_food_and_loyalty_and_the_selected_empire_alone() {
         a.state().cities().get(city).unwrap().food_stored
             > b.state().cities().get(city).unwrap().food_stored
     );
+    // Each sign of the treaty leaves one negative Q8 tick on expiry.
+    for active in [&a, &b] {
+        let next = enact(active, &[(Migration(B), true)]);
+        let correction = |id| next.state().cities().get(id).unwrap().growth_rounding_q8;
+        assert_eq!((correction(city), correction(foreign)), (-1, 0));
+    }
 }
 
 #[test]

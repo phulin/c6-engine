@@ -264,6 +264,7 @@ fn transfer_with_identity(
         c.siphoned_gold = 0;
         c.food_stored = 0;
         c.food_fraction = 0;
+        c.growth_rounding_q8 = 0;
         c.growth_notices = Default::default();
         c.culture_stored = 0;
         c.culture_fraction = 0;
