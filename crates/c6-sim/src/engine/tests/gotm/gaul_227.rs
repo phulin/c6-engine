@@ -22,6 +22,7 @@ mod launches;
 mod lens;
 mod meteors;
 mod rinks;
+mod survey;
 mod volcanoes;
 
 const A: PlayerId = PlayerId::new(0);

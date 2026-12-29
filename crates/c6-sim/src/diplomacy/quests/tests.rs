@@ -453,3 +453,38 @@ fn renaissance_train_unit_draw_places_hwacha_before_pike_and_shot() {
         "{keys:?}"
     );
 }
+
+#[test]
+fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() {
+    let (r, ids) = stock_rules();
+    let mut state = setup(1);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [wheat, iron] = [111, 113].map(PlotId::new);
+    w.set_resource(wheat, ids.wheat);
+    w.set_resource(iron, ids.iron);
+    w.set_met(A, M);
+    w.set_met(B, M);
+    crate::visibility::reveal_capital(r, &mut w, A, CAPITAL);
+    let resource = |s: &GameState, actor, plot: PlotId| {
+        let p = s.players().get(actor).unwrap();
+        assert!(p.discovered.contains(plot.index()));
+        p.remembered[plot.index()].resource
+    };
+    assert!(resource(w.state(), A, wheat).is_none());
+    assert!(resource(w.state(), A, iron).is_none());
+    // A copied map refreshes a new tile, irrespective of the donor's
+    // own resource report. Research refreshes just the unlocked type.
+    crate::visibility::grant_map(r, &mut w, A, B);
+    assert_eq!(resource(w.state(), B, wheat), ids.wheat);
+    assert!(resource(w.state(), B, iron).is_none());
+    progression::grant_technology(r, &mut w, A, ids.bronze_working);
+    assert_eq!(resource(w.state(), A, iron), ids.iron);
+    assert!(resource(w.state(), A, wheat).is_none());
+    spawn_unit(r, &mut w, A, ids.warrior, PlotId::new(110), None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    assert_eq!(resource(w.state(), A, wheat), ids.wheat);
+    rt.verify_matches_rebuild(w.state()).unwrap();
+    rt.verify_navigation(r, w.state()).unwrap();
+}

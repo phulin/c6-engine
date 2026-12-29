@@ -64,8 +64,15 @@ fn collect(
                     ));
                 }
             };
+            let mut report = snapshot(r, b, districts, Some(p.resources), plot);
+            // ChangeVisibilityCount(0) maps terrain without calling
+            // Resource::Builder::UpdateRevealedAt. AddOutgoingVisibility
+            // calls it only when copying a previously unexplored tile.
+            if direct.is_none() || p.discovered.contains(i) {
+                report.resource = p.remembered[i].resource;
+            }
             p.discovered.insert(i);
-            p.remembered[i] = snapshot(r, b, districts, Some(p.resources), plot);
+            p.remembered[i] = report;
             if let Some(owner) = b.owner(plot) {
                 meet(owner);
             }

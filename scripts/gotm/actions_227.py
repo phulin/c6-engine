@@ -5,7 +5,31 @@ import re
 import struct
 
 
+def surveyed_resources(core, save, pair):
+    # Seat zero Visibility v6. Revealed plots and the signed, explicit
+    # resource layer are independent of the map's actual resource types.
+    n = len(pair["end"]["plots"])
+    save.require(struct.unpack_from("<iiiBi", core, 2806) == (6, 0, n, 0, n)
+                 and core[2823:2823+n] == bytes([1]) * n, "complete satellite survey")
+    save.require(struct.unpack_from("<5I", core, 25547) == (0xd180288f, 2, n, 84, n),
+                 "seat zero resource layer")
+    layer = struct.unpack_from(f"<{n}h", core, 25567)
+    names = {}
+    hidden = []
+    for i, (value, plot) in enumerate(zip(layer, pair["end"]["plots"])):
+        if value == -1:
+            if "r" in plot:
+                hidden.append(i)
+        else:
+            save.require(0 <= value < 54 and "r" in plot and
+                         names.setdefault(value, plot["r"]) == plot["r"], "reported resource")
+    save.require(len(set(names.values())) == len(names) and names[5] == "RESOURCE_FISH",
+                 "resource indices")
+    pair["survey_hidden"] = hidden
+
+
 def actions(core, save, data, pair):
+    surveyed_resources(core, save, pair)
     start, end = 33711548, 33785827
     save.require(struct.unpack_from("<ii", core, start - 8) == (3, 2849), "gossip ledger")
     # Every occurrence has two type hashes, turn, subject and payload version.
