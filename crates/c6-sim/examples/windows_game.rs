@@ -32,13 +32,52 @@ fn seat(n: u32) -> PlayerId {
         n => n,
     })
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Waiting {
+    Swap(PlotId),
+    Other(i64),
+}
+
+impl Waiting {
+    fn request(a: &Value) -> Self {
+        match a["handler"].as_i64().unwrap() {
+            49 => Self::Swap(plot(&a["parameters"])),
+            handler => Self::Other(handler),
+        }
+    }
+
+    // A spent unit can hold an out-of-reach swap through FinishMoves.
+    // At the next activation a swap still requires an adjacent target
+    // (Standard seed 44, 95698 and 565333). It never paths to the tile.
+    fn retain_on_activation(
+        self,
+        state: &c6_state::GameState,
+        actor: PlayerId,
+        id: UnitId,
+    ) -> bool {
+        match self {
+            Self::Swap(to) => state.units().get(id).is_some_and(|u| {
+                u.owner != actor || state.board().geometry().is_adjacent(u.plot, to)
+            }),
+            Self::Other(_) => true,
+        }
+    }
+
+    fn handler(self) -> i64 {
+        match self {
+            Self::Swap(_) => 49,
+            Self::Other(handler) => handler,
+        }
+    }
+}
+
 struct Game {
     sim: Simulator,
     units: HashMap<(PlayerId, u32), UnitId>,
     cities: HashMap<(PlayerId, u32), CityId>,
     orders: usize,
     ai: usize,
-    waiting: HashMap<UnitId, i64>,
+    waiting: HashMap<UnitId, Waiting>,
     previous_camps: Value,
     new_musters: BTreeSet<PlotId>,
     results: usize,
@@ -178,6 +217,7 @@ impl Game {
                 .waiting
                 .get(&id)
                 .copied()
+                .map(Waiting::handler)
                 .unwrap_or_else(|| match u.standing_order {
                     _ if trading => 18,
                     Order::MoveTo { .. }
@@ -430,8 +470,7 @@ impl Game {
             self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
         }
         if spent {
-            self.waiting
-                .insert(unit, request["handler"].as_i64().unwrap());
+            self.waiting.insert(unit, Waiting::request(request));
         }
         Ok(())
     }
@@ -533,6 +572,8 @@ impl Game {
                     self.sim.state().active_player()
                 ));
             }
+            self.waiting
+                .retain(|&id, request| request.retain_on_activation(self.sim.state(), actor, id));
             return Ok(());
         }
         // Research can pause activation before units refresh. Counting
@@ -679,7 +720,7 @@ impl Game {
                     .units
                     .get(&(actor, num(&a["unit"])))
                     .ok_or_else(|| format!("unknown unit in {a}"))?;
-                if key == "cancel_move" && self.waiting.get(&unit) == Some(&19) {
+                if key == "cancel_move" && self.waiting.get(&unit) == Some(&Waiting::Other(19)) {
                     self.waiting.remove(&unit);
                     return Ok(());
                 }
@@ -912,12 +953,12 @@ impl Game {
                 }
                 let previous = self.waiting.remove(&unit);
                 if key == "UNITOPERATION_MAKE_TRADE_ROUTE"
-                    && (b["moves"] == 0 || previous == Some(18))
+                    && (b["moves"] == 0 || previous == Some(Waiting::Other(18)))
                 {
                     // A newly placed trader can receive its destination
                     // before it can move. Replacing a queued dispatch
                     // consumes the turn (Online 49900 and 53926).
-                    self.waiting.insert(unit, 18);
+                    self.waiting.insert(unit, Waiting::Other(18));
                     if b["moves"] != 0 {
                         self.issue(actor, Command::Movement(Move::FinishMoves { unit }))?;
                     }
@@ -933,7 +974,7 @@ impl Game {
                         return self.issue(actor, Command::Movement(Move::Cancel { unit }));
                     }
                     if u.movement < u.movement_start && !u.has_pending_operation() {
-                        self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                        self.waiting.insert(unit, Waiting::request(a));
                     }
                     return Ok(());
                 }
@@ -962,7 +1003,7 @@ impl Game {
                     }
                     // An unstarted order may be replaced on the same turn
                     // (Standard 29000 followed by Skip at 29003).
-                    self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                    self.waiting.insert(unit, Waiting::request(a));
                     return Ok(());
                 }
                 match key {
@@ -990,7 +1031,7 @@ impl Game {
                         // when the action cannot start yet (Standard 36668).
                         if matches!(self.sim.validate(actor,&cmd),Err(c6_sim::CommandError::Rule(reason)) if reason=="insufficient movement to pillage")
                         {
-                            self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                            self.waiting.insert(unit, Waiting::request(a));
                             return Ok(());
                         }
                         cmd
@@ -1226,7 +1267,7 @@ impl Game {
                         {
                             self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
                         }
-                        self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                        self.waiting.insert(unit, Waiting::request(a));
                         return Ok(());
                     }
                     "UNITOPERATION_SWAP_UNITS" => {
@@ -1287,7 +1328,7 @@ impl Game {
                             // operation pending. A fresh attempt replaces it.
                             if b["moves"].as_i64().unwrap() < b["max_moves"].as_i64().unwrap() * 256
                             {
-                                self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                                self.waiting.insert(unit, Waiting::request(a));
                             }
                             return Ok(());
                         }
@@ -1592,4 +1633,23 @@ fn windows_opening_standard() {
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_online() {
     check_opening("online", 22);
+}
+
+#[test]
+fn held_swap_checks_adjacency_on_its_owners_activation() {
+    let sim = Simulator::new_stock(Default::default());
+    let state = sim.state();
+    let (id, u) = state.units().iter().next().unwrap();
+    let other = PlayerId::new(if u.owner == seat(0) { 1 } else { 0 });
+    let g = state.board().geometry();
+    let target = |distance| {
+        g.neighborhood(u.plot, 2)
+            .find(|&p| g.distance(u.plot, p) == distance)
+            .unwrap()
+    };
+    let distant = Waiting::Swap(target(2));
+    assert!(distant.retain_on_activation(state, other, id));
+    assert!(!distant.retain_on_activation(state, u.owner, id));
+    assert!(Waiting::Swap(target(1)).retain_on_activation(state, u.owner, id));
+    assert!(Waiting::Other(19).retain_on_activation(state, u.owner, id));
 }
