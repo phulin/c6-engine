@@ -435,3 +435,190 @@ fn advocate_samples_awards_at_creation_and_both_agenda_slots() {
         0
     );
 }
+
+#[test]
+fn district_threshold_updates_on_subject_events_while_babylon_waits_for_activation() {
+    use agendas::districts::start;
+    let (r, i) = stock_rules();
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [m, b, n] = [0, 1, 2].map(PlayerId::new);
+    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
+    w.player_mut(b).unwrap().set_civic_agenda(Some(Turtler));
+    w.player_mut(n).unwrap().set_leader(Some(Leader::Amanitore));
+    let c = found(&mut w, m, 65);
+    found(&mut w, b, 75);
+    crate::progression::religion::benefits::change_population(r, &mut w, c, 7);
+    w.set_turn(10);
+    for id in [n, b] {
+        w.set_met(id, m);
+    }
+    let scores = |w: &WorldMut<'_>| {
+        [
+            (b, DistrictSpread),
+            (b, TurtlerPeaceful),
+            (b, TurtlerConquest),
+            (n, DistrictsLeading),
+            (n, DistrictsLagging),
+        ]
+        .map(|(id, k)| w.state().diplomacy().opinion(id, m, k).value)
+    };
+    w.set_turn(39);
+    for id in [n, b] {
+        start(r, &mut w, id);
+    }
+    assert_eq!(scores(&w), [0; 5]);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(40);
+    for id in [n, b] {
+        start(r, &mut w, id);
+    }
+    assert_eq!(scores(&w), [-10, 4, 0, 0, -8]);
+    w.edit_city(c, |city| city.original_owner = n);
+    for (kind, plot) in [(i.campus, 66), (i.holy_site, 64), (i.commercial_hub, 95)] {
+        let plot = PlotId::new(plot);
+        w.transfer_territory(c, plot);
+        complete(&mut w, c, ProductionItem::District { kind, plot });
+    }
+    assert_eq!(scores(&w), [-10, 4, 0, 8, 0]);
+    w.edit_city(c, |city| city.engineers.districts = 3);
+    complete(&mut w, c, ProductionItem::Building(i.monument));
+    w.set_turn(41);
+    for id in [n, b] {
+        start(r, &mut w, id);
+    }
+    assert_eq!(scores(&w), [-15, 0, -6, 8, 0]);
+    crate::progression::religion::benefits::change_population(r, &mut w, c, 8);
+    assert_eq!(scores(&w), [-15, 0, -6, 0, -8]);
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_district_opinions() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let r = stock_rules().0;
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [m, b, n] = [0, 1, 7].map(PlayerId::new);
+    let last = pair["turns"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["turn"], 243);
+    w.player_mut(m)
+        .unwrap()
+        .unique_districts_mut()
+        .insert(super::super::republic::hub().index());
+    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
+    w.player_mut(b).unwrap().set_civic_agenda(Some(Turtler));
+    w.player_mut(n).unwrap().set_leader(Some(Leader::Amanitore));
+    found(&mut w, b, 1358);
+    for id in [b, n] {
+        w.set_met(id, m);
+    }
+    let mut possible = 0;
+    for (j, city) in pair["cities"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(city["id"], last["roster"][j]);
+        let id = found(&mut w, m, num(&city["plot"]));
+        let pop = num(&last["population"][j]) as u16;
+        w.edit_city(id, |c| {
+            c.population = pop;
+            if city["plot"] == 3649 {
+                c.original_owner = PlayerId::new(3);
+            }
+        });
+        let c = w.state().cities().get(id).unwrap();
+        possible += economy::district_capacity(r, w.state(), c).limit;
+        let center = *w.state().districts().get(c.districts[0]).unwrap();
+        for d in pair["end"]["sites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|d| d["city"] == city["id"] && d["complete"] == true)
+        {
+            let key = match d["type"].as_str().unwrap() {
+                "DISTRICT_CITY_CENTER" | "DISTRICT_WONDER" => continue,
+                "DISTRICT_THEATER" => "theater_square",
+                name => name.strip_prefix("DISTRICT_").unwrap(),
+            };
+            let kind = r
+                .districts
+                .iter()
+                .find(|def| def.key.eq_ignore_ascii_case(key))
+                .unwrap()
+                .kind;
+            let plot = PlotId::new(num(&d["plot"]));
+            w.insert_district(c6_state::District {
+                city: id,
+                kind,
+                plot,
+                ..center
+            });
+        }
+        for wonder in city["wonders"].as_array().unwrap() {
+            let key = wonder["type"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("BUILDING_")
+                .unwrap();
+            let kind = r
+                .wonders
+                .iter()
+                .find(|def| def.key.eq_ignore_ascii_case(key))
+                .unwrap()
+                .kind;
+            w.complete_wonder(kind, id, PlotId::new(num(&wonder["plot"])));
+        }
+    }
+    assert_eq!(possible, 65);
+    let counts = crate::lifecycle::live_score(r, w.state(), m);
+    assert_eq!(
+        (counts.cities, counts.specialty_districts, counts.wonders),
+        (17, 76, 6)
+    );
+    // End-state sensitivity check, supplying contact and the last
+    // structure event without asserting the original activation dates.
+    w.set_turn(243);
+    agendas::districts::changed(r, &mut w, m);
+    for id in [b, n] {
+        agendas::districts::start(r, &mut w, id);
+    }
+    for (owner, kind, value) in [
+        (b, DistrictSpread, 15),
+        (b, TurtlerPeaceful, 4),
+        (n, DistrictsLeading, 8),
+    ] {
+        assert_eq!(w.state().diplomacy().opinion(owner, m, kind).value, value);
+    }
+}
+
+#[test]
+fn turtler_attaches_without_resampling_the_historical_agenda() {
+    let (r, i) = stock_rules();
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [b, m] = [0, 1].map(PlayerId::new);
+    w.player_mut(b).unwrap().set_leader(Some(Leader::Hammurabi));
+    w.player_mut(b)
+        .unwrap()
+        .set_pending_civic_agenda(Some(Turtler));
+    found(&mut w, b, 65);
+    let city = found(&mut w, m, 75);
+    w.set_turn(1);
+    w.set_met(b, m);
+    w.set_turn(31);
+    agendas::districts::start(r, &mut w, b);
+    crate::progression::religion::benefits::change_population(r, &mut w, city, 7);
+    crate::progression::grant_civic(r, &mut w, b, i.c_nationalism);
+    let scores = |s: &GameState| {
+        [TurtlerPeaceful, DistrictSpread].map(|kind| s.diplomacy().opinion(b, m, kind).value)
+    };
+    assert_eq!(scores(w.state()), [4, -3]);
+    w.set_turn(32);
+    agendas::districts::start(r, &mut w, b);
+    assert_eq!(scores(w.state()), [4, -10]);
+}

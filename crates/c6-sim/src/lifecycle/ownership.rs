@@ -200,6 +200,7 @@ fn transfer_with_identity(
     let center = c.plot;
     let faith = crate::progression::religion::benefits::Majority::of(c);
     let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
+    crate::diplomacy::agendas::districts::changed(rules, world, old);
     crate::diplomacy::neighbors::city_changed(world, old);
     crate::diplomacy::agendas::structure(rules, world, city);
     world.begin_city_replacement(city, recipient);
@@ -231,6 +232,7 @@ fn transfer_with_identity(
             std::mem::swap(&mut c.districts, &mut districts);
             c.buildings = Default::default();
         });
+        crate::diplomacy::agendas::districts::changed(rules, w, recipient);
         economy::borders::founding(rules, w, city);
         economy::reassign_citizens(rules, w, city);
         w.edit_city(city, |c| {
@@ -487,6 +489,7 @@ pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: City
         let owner = c.owner;
         // DestroyAll signals the center before the district is unlinked.
         crate::diplomacy::agendas::structure(rules, world, city);
+        crate::diplomacy::agendas::districts::changed(rules, world, owner);
         crate::diplomacy::neighbors::city_changed(world, owner);
     }
     let Some(lost) = world.remove_city(city) else {

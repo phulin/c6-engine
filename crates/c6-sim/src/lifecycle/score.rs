@@ -64,21 +64,7 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
         score.cities += 1;
         score.population += u32::from(c.population);
         score.buildings += c.buildings.count();
-        for d in c
-            .districts
-            .iter()
-            .filter_map(|&did| s.districts().get(did))
-            .filter(|d| d.completed)
-        {
-            let def = r.district(d.kind);
-            score.specialty_districts += u32::from(def.specialty);
-            // Stats also queries the base class using this owner's replacement.
-            if p.unique_districts.contains(d.kind.index())
-                && def.replaces.is_some_and(|base| r.district(base).specialty)
-            {
-                score.specialty_districts += 1;
-            }
-        }
+        score.specialty_districts += city_specialties(r, s, p, c);
     }
     score.wonders = r
         .wonders
@@ -111,3 +97,28 @@ pub fn live_score(r: &CompiledRules, s: &GameState, id: PlayerId) -> ScoreBreakd
 
 #[cfg(test)]
 mod gotm_218;
+
+pub(crate) fn city_specialties(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &c6_state::Player,
+    c: &c6_state::City,
+) -> u32 {
+    let mut count = 0;
+    for d in c
+        .districts
+        .iter()
+        .filter_map(|&did| s.districts().get(did))
+        .filter(|d| d.completed)
+    {
+        let def = r.district(d.kind);
+        count += u32::from(def.specialty);
+        // Stats also queries the base class using this owner's replacement.
+        if p.unique_districts.contains(d.kind.index())
+            && def.replaces.is_some_and(|base| r.district(base).specialty)
+        {
+            count += 1;
+        }
+    }
+    count
+}

@@ -23,7 +23,7 @@ pub enum Opinion {
     DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
     HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
     SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
-    GreatPeopleLeading, GreatPeopleLagging,
+    GreatPeopleLeading, GreatPeopleLagging, DistrictSpread, DistrictsLeading, DistrictsLagging, TurtlerPeaceful, TurtlerConquest,
 }
 }
 
@@ -69,6 +69,20 @@ impl OpinionDef {
 }
 
 impl crate::Leader {
+    pub const fn district_spread(self) -> Option<Opinion> {
+        match self {
+            Self::Hammurabi => Some(DistrictSpread),
+            _ => None,
+        }
+    }
+
+    pub const fn district_threshold(self) -> Option<[Opinion; 2]> {
+        match self {
+            Self::Amanitore => Some([DistrictsLeading, DistrictsLagging]),
+            _ => None,
+        }
+    }
+
     /// Historical agenda effects for neighboring and distant opponents.
     pub const fn neighbor_opinions(self) -> Option<[Opinion; 2]> {
         match self {
@@ -97,6 +111,7 @@ impl Opinion {
             SympathizerGolden | SympathizerDark => Sympathizer,
             HighStandingArmy | LowStandingArmy => StandingArmy,
             GreatPeopleLeading | GreatPeopleLagging => GreatPersonAdvocate,
+            TurtlerPeaceful | TurtlerConquest => Turtler,
             _ => return None,
         })
     }
@@ -190,6 +205,11 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(LowStandingArmy, -6, 0),
     row(GreatPeopleLeading, -6, 0),
     row(GreatPeopleLagging, 6, 0),
+    row(DistrictSpread, 0, 0),
+    row(DistrictsLeading, 8, 0),
+    row(DistrictsLagging, -8, 0),
+    row(TurtlerPeaceful, 4, 0),
+    row(TurtlerConquest, -6, 0),
 ];
 
 const _: () = {

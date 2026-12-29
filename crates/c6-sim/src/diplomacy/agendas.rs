@@ -49,6 +49,7 @@ fn apply(
 }
 
 mod civic;
+pub(crate) mod districts;
 pub(crate) use civic::nationalism;
 
 // PlayerMilitaryStrengthLead converts signed Q8 arguments to float

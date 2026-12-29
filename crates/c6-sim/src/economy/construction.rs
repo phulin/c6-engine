@@ -744,6 +744,7 @@ pub(super) fn finish_district(
     if original {
         crate::progression::archaeology::district_completed(rules, world, owner, plot);
         super::site_supply_changed(rules, world, plot);
+        crate::diplomacy::agendas::districts::changed(rules, world, owner);
         crate::diplomacy::agendas::structure(rules, world, city_id);
         if let Some(tech) = rules.district(kind).completion_tech {
             crate::progression::grant_technology(rules, world, owner, tech);

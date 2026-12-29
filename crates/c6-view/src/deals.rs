@@ -33,7 +33,8 @@ impl<'a> PlayerView<'a> {
                         .value;
                     use c6_rules::modifier::opinion::Opinion::*;
                     let required = match def.kind {
-                        LordOfMines | SixSkyNeighbor | SixSkyDistant => 0,
+                        LordOfMines | SixSkyNeighbor | SixSkyDistant | DistrictSpread
+                        | DistrictsLeading | DistrictsLagging => 0,
                         kind => match kind.random_agenda() {
                             Some(a) if owner.civic_agenda == Some(a) => 3,
                             Some(_) => 2,

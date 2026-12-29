@@ -317,6 +317,7 @@ pub(crate) fn create_city(
     if settler_id.is_some() {
         crate::movement::borders::center(rules, world, plot);
     }
+    crate::diplomacy::agendas::districts::changed(rules, world, actor);
     crate::diplomacy::neighbors::city_changed(world, actor);
     crate::world::barbarians::deals::city_built(rules, world, actor);
     // Cities::Create dispatches OnCityBuilt synchronously. City grants
@@ -494,5 +495,5 @@ fn eliminate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId) {
 mod victory;
 pub use victory::evaluate_victory;
 pub(crate) use victory::{action_victory, activation_victory, science, score_leader};
-mod score;
+pub(crate) mod score;
 pub use score::{ScoreBreakdown, live_score, victory_score};

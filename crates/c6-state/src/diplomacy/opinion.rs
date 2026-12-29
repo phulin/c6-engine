@@ -46,6 +46,9 @@ pub struct PairRequirements {
     pub sampled_meeting: bool,
     /// PlayerIsNeighbor updates on city signals, even before contact.
     pub neighbor: bool,
+    /// City Planner samples the subject on city and district events.
+    pub district_lead: Option<c6_rules::modifier::opinion::AgendaLead>,
+    pub district_contact_mature: bool,
     /// Fun Loving keeps the last structure signal even before first contact.
     pub happiness_lead: Option<c6_rules::modifier::opinion::AgendaLead>,
     /// PlayerMetXTurnsAgo becomes permanent at the observer's activation.

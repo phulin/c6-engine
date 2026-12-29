@@ -177,3 +177,41 @@ fn border_breach_is_private_until_reported_and_reasons_follow_access() {
         );
     }
 }
+
+#[test]
+fn historical_district_reasons_are_public_while_turtler_stays_hidden() {
+    use Opinion::*;
+    let mut s = duel();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_met(A, B);
+    w.player_mut(B)
+        .unwrap()
+        .set_civic_agenda(Some(c6_rules::RandomAgenda::Turtler));
+    for (kind, value) in [(DistrictSpread, 15), (TurtlerPeaceful, 4)] {
+        w.set_opinion(
+            B,
+            A,
+            kind,
+            c6_state::diplomacy::OpinionScore {
+                active: true,
+                value,
+                recovery_turns: 0,
+            },
+        );
+    }
+    let sim = Simulator::from_snapshot(s);
+    assert_eq!(
+        view(&sim, A).opinion_of_me(B),
+        Some(vec![
+            OpinionModifier {
+                reason: Some(DistrictSpread),
+                value: 15
+            },
+            OpinionModifier {
+                reason: None,
+                value: 4
+            },
+        ])
+    );
+}

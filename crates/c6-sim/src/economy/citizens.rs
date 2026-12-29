@@ -362,6 +362,7 @@ pub(crate) fn population_changed(
     // idle pool. Growth can therefore fill another job before a full reset.
     let idle = usize::from(previous).saturating_sub(c.worked_plots.len());
     let available = (idle + usize::from(c.population)).checked_sub(usize::from(previous));
+    crate::diplomacy::agendas::districts::changed(r, w, c.owner);
     if available != Some(0) {
         assign(r, w, id, available, None);
     }

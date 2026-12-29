@@ -86,6 +86,7 @@ pub(super) fn start(
     // has completed the internal district. Construction listeners (including
     // Rationalism) still see the original features, but no improvement.
     super::building_policies::refresh(rules, w, city);
+    crate::diplomacy::agendas::districts::changed(rules, w, owner);
     super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
     gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
     reassign_citizens(rules, w, city);
