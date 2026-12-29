@@ -1168,17 +1168,18 @@ impl Game {
             _ if !a["before"].is_null() => {
                 let b = &a["before"];
                 let unit = self.unit(b, a["unit_key"].as_str().unwrap())?;
-                // Online 61932. The AI drops the route before calling
-                // Promote, but the activity remains "mission" until the
-                // next operation (65858), even through a new turn.
-                if key == "UNITCOMMAND_PROMOTE"
-                    && matches!(
-                        self.sim.state().units().get(unit).unwrap().standing_order,
-                        c6_state::StandingOrder::MoveTo { .. }
-                    )
-                {
-                    self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
-                    self.mission_without_order.insert(unit);
+                // The AI drops its route before calling Promote. A started
+                // move keeps mission activity (Online 61932), but an order
+                // queued while out of moves never started (Standard 204261).
+                if key == "UNITCOMMAND_PROMOTE" {
+                    use c6_state::StandingOrder::{MoveTo, QueuedMoveTo};
+                    let order = self.sim.state().units().get(unit).unwrap().standing_order;
+                    if matches!(order, MoveTo { .. } | QueuedMoveTo { .. }) {
+                        self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+                        if matches!(order, MoveTo { .. }) {
+                            self.mission_without_order.insert(unit);
+                        }
+                    }
                 }
                 self.check_unit(unit, b)
                     .map_err(|e| format!("before {key}: {e}"))?;
@@ -2162,6 +2163,62 @@ fn blocked_shot_after_moving_replaces_the_route_and_survives_finish_moves() {
     game.step(&json!({"kind": "result", "action": 2, "after": unit}))
         .unwrap();
     assert_eq!(game.sim.state().units().get(target).unwrap().hp, 100);
+}
+
+#[test]
+fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
+    use c6_state::StandingOrder::{MoveTo, QueuedMoveTo};
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let actor = sim.state().active_player();
+    let (unit, warrior) = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .unwrap();
+    let c = sim.state().board().geometry().coord(warrior.plot);
+    let destination = PlotId::new(3);
+    for (order, activity) in [
+        (
+            QueuedMoveTo {
+                destination,
+                allow_attack: true,
+            },
+            "6b25012e",
+        ),
+        (
+            MoveTo {
+                destination,
+                allow_attack: true,
+            },
+            "490cc8e1",
+        ),
+    ] {
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut c6_state::DeltaLog::new())
+            .edit_unit(unit, |u| {
+                u.xp = u.xp_for_next_level();
+                u.standing_order = order;
+            });
+        let mut game = Game::new(Simulator::from_snapshot(state));
+        game.units.insert((actor, 1), unit);
+        let mut before = json!({
+            "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
+            "attacks": 1, "fortify": 0, "embarked": 0, "activity": activity, "queue": 0, "front": -1,
+        });
+        game.step(&json!({
+            "kind": "action", "name": "unit_command", "event_index": 1, "owner": 0,
+            "type_key": "UNITCOMMAND_PROMOTE", "unit_key": "UNIT_WARRIOR", "before": before,
+            "parameters": {"item": "PROMOTION_BATTLECRY"}
+        }))
+        .unwrap();
+        before["moves"] = json!(0);
+        game.step(&json!({"kind":"result", "action": 1, "after":before}))
+            .unwrap();
+        assert_eq!(game.orders, 2);
+    }
 }
 
 #[test]

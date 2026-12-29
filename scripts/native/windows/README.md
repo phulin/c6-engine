@@ -262,7 +262,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 66, event 202976 | 9,536 | Before the Archer promotion at 204261, Brussels had no pending order for the unit. The simulator still had a move queued. |
+| Standard | Turn 66, event 202976 | 9,590 | At 205401 Windows reported progress on Games and Recreation for the Free Cities. The simulator rejected that research path. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
