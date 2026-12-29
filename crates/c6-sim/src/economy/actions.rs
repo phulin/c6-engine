@@ -501,13 +501,6 @@ pub(crate) fn unit_pillage(
     gossip::notify(world, Gossip::Pillage(kind, payload), actor, None);
 }
 
-/// Pillage changes the issuer's balance directly. Like FinishMoves, this
-/// leaves prior healing eligibility intact. HasMoved still sees spent MP.
-pub(super) fn spend_pillage(u: &mut c6_state::Unit, cost: MovementPoints) {
-    u.movement = u.movement.spend(cost);
-    u.has_moved |= u.movement < u.movement_start;
-}
-
 pub fn apply_pillage(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -515,12 +508,12 @@ pub fn apply_pillage(
     plan: PillagePlan,
 ) -> Option<crate::GameEvent> {
     unit_pillage(rules, world, plan.unit, plan.plot, plan.target);
-    world.edit_unit(plan.unit, |u| {
-        spend_pillage(u, plan.cost);
-        if plan.plunder == PlunderKind::Heal {
+    crate::movement::spend_unit_moves(rules, world, plan.unit, plan.cost);
+    if plan.plunder == PlunderKind::Heal {
+        world.edit_unit(plan.unit, |u| {
             u.hp = (u.hp + plan.amount as i16).min(Unit::MAX_HP);
-        }
-    });
+        });
+    }
     if plan.bonus_faith > 0 {
         world
             .player_mut(actor)

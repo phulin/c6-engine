@@ -38,11 +38,9 @@ pub fn pillage(
 }
 
 impl PillageRoute {
-    pub(crate) fn apply(self, world: &mut WorldMut<'_>) {
+    pub(crate) fn apply(self, rules: &CompiledRules, world: &mut WorldMut<'_>) {
         world.set_route_pillaged(self.plot, true);
-        world.edit_unit(self.unit, |u| {
-            super::actions::spend_pillage(u, self.cost);
-        });
+        crate::movement::spend_unit_moves(rules, world, self.unit, self.cost);
     }
 }
 

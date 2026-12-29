@@ -11,6 +11,7 @@ mod growth;
 mod income;
 mod industries;
 mod mekewap;
+mod pillage;
 mod production;
 mod research;
 mod workers;

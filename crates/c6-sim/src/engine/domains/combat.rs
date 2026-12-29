@@ -287,7 +287,9 @@ impl Simulator {
             Plan::Clan(plan) => {
                 plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
             }
-            Plan::PillageRoute(plan) => plan.apply(&mut self.state.world_mut(&mut self.deltas)),
+            Plan::PillageRoute(plan) => {
+                plan.apply(&self.rules, &mut self.state.world_mut(&mut self.deltas))
+            }
             Plan::Pillage(pp) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 economy::actions::apply_pillage(&self.rules, &mut world, actor, pp);

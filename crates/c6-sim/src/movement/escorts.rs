@@ -165,29 +165,51 @@ pub(crate) fn change_escort(
         w.break_escort(first);
     }
 
-    let mut refresh = |member, inherited| {
-        let group = w.state().escort_group(member);
-        let moved = inherited
-            || group.members().any(|id| {
-                let s = w.state();
-                let u = s.units().get(id).unwrap();
-                id != joining && u.has_moved || below_maximum(r, s, u, super::NavView::Actual)
-            });
-        for id in group.members() {
-            w.edit_unit(id, |u| {
-                u.has_moved = moved;
-                // A fresh formation may have lost an allowance bonus.
-                // Its first-step exemption uses the synchronized balance.
-                if !moved {
-                    u.movement_start = u.movement;
-                }
-            });
-        }
-    };
     if let Some(remaining) = old.others(joining).next() {
-        refresh(remaining, previous);
+        refresh(r, w, remaining, Some(joining), previous);
     }
-    refresh(joining, false);
+    refresh(r, w, joining, Some(joining), false);
+}
+
+/// ChangeMovesRemaining debits one member without changing eligibility
+/// to heal. A zero delta skips SyncMovesRemaining entirely.
+pub(crate) fn spend_unit_moves(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    id: UnitId,
+    cost: Mp,
+) {
+    if cost.is_zero() || w.state().units().get(id).unwrap().movement.is_zero() {
+        return;
+    }
+    w.edit_unit(id, |u| u.movement = u.movement.spend(cost));
+    refresh(r, w, id, None, false);
+}
+
+fn refresh(
+    r: &CompiledRules,
+    w: &mut c6_state::WorldMut<'_>,
+    member: UnitId,
+    joining: Option<UnitId>,
+    inherited: bool,
+) {
+    let group = w.state().escort_group(member);
+    let moved = inherited
+        || group.members().any(|id| {
+            let s = w.state();
+            let u = s.units().get(id).unwrap();
+            (Some(id) != joining && u.has_moved) || below_maximum(r, s, u, super::NavView::Actual)
+        });
+    for id in group.members() {
+        w.edit_unit(id, |u| {
+            u.has_moved = moved;
+            // A fresh formation may have lost an allowance bonus.
+            // Its first-step exemption uses the synchronized balance.
+            if !moved {
+                u.movement_start = u.movement;
+            }
+        });
+    }
 }
 
 // XP2 tracks action points separately from the formation's movement.

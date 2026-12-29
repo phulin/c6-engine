@@ -176,10 +176,10 @@ impl Plan {
         w.edit_unit(unit, |u| {
             u.standing_order = StandingOrder::None;
             u.acted_this_turn = true;
-            if !advanced {
-                u.movement = MovementPoints::ZERO;
-            }
         });
+        if !advanced {
+            movement::finish_unit_moves(w, unit);
+        }
     }
 }
 

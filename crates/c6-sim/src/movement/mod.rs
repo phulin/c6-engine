@@ -8,7 +8,7 @@ pub mod exploration;
 pub use escorts::can_escort;
 pub(crate) use escorts::finish_preserving_activity;
 pub(crate) use escorts::{
-    Cursor, change_escort, exploration_view, finish_unit_moves, formation_cursor,
+    Cursor, change_escort, exploration_view, finish_unit_moves, formation_cursor, spend_unit_moves,
     technology_updated,
 };
 pub mod airlift;
