@@ -952,3 +952,95 @@ pub(super) fn matchup(
 pub(super) fn fortification(turns: u8) -> i32 {
     i32::from(turns.min(Unit::MAX_FORTIFY_TURNS)) * 3
 }
+
+#[test]
+fn scythia_only_gains_strength_when_attacking_a_wounded_unit() {
+    use c6_rules::Leader;
+    let sim = crate::Simulator::new_stock_with_leaders(
+        crate::MatchConfig::default(),
+        &[Leader::Tomyris, Leader::Trajan],
+    );
+    let mut s = sim.state().clone();
+    let warrior = |owner| {
+        s.players()
+            .get(PlayerId::new(owner))
+            .unwrap()
+            .units
+            .iter()
+            .copied()
+            .find(|&id| s.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+            .unwrap()
+    };
+    let unit = warrior(0);
+    let enemy = warrior(1);
+    let home = s.units().get(unit).unwrap().plot;
+    let away = s.units().get(enemy).unwrap().plot;
+    let strength = |s: &c6_state::GameState, attacking| {
+        let (from, to) = if attacking {
+            (home, away)
+        } else {
+            (away, home)
+        };
+        evaluate_unit_strength(
+            sim.rules(),
+            s,
+            sim.runtime(),
+            unit,
+            attacking,
+            AttackMode::Melee,
+            Some(CombatTarget::Unit(enemy)),
+            from,
+            to,
+        )
+    };
+    let attack = strength(&s, true);
+    let defense = strength(&s, false);
+    s.world_mut(&mut c6_state::DeltaLog::new())
+        .edit_unit(enemy, |u| u.hp = 76);
+    assert_eq!(strength(&s, true), attack + 5);
+    assert_eq!(strength(&s, false), defense);
+}
+
+#[test]
+fn hojo_uses_the_tile_under_attack_for_the_coastal_bonus() {
+    use c6_rules::Leader;
+    let sim = crate::Simulator::new_stock_with_leaders(
+        crate::MatchConfig::default(),
+        &[Leader::Hojo, Leader::Trajan],
+    );
+    let s = sim.state();
+    let warrior = |owner| {
+        *s.players()
+            .get(PlayerId::new(owner))
+            .unwrap()
+            .units
+            .iter()
+            .find(|&&id| s.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+            .unwrap()
+    };
+    let b = s.board();
+    let (shore, inland) = (0..b.geometry().plot_count())
+        .map(|i| PlotId::new(i as u32))
+        .filter(|&p| b.is_coastal_land(p))
+        .find_map(|p| {
+            b.geometry()
+                .neighborhood(p, 1)
+                .find(|&to| b.is_passable_land(to) && !b.is_coastal_land(to))
+                .map(|to| (p, to))
+        })
+        .unwrap();
+    let attack = |from, to| {
+        evaluate_unit_strength(
+            sim.rules(),
+            s,
+            sim.runtime(),
+            warrior(0),
+            true,
+            AttackMode::Melee,
+            Some(CombatTarget::Unit(warrior(1))),
+            from,
+            to,
+        )
+    };
+    assert_eq!(attack(inland, shore), attack(shore, inland) + 5);
+}

@@ -55,6 +55,13 @@ pub enum StandingOrder {
     /// The destination is hidden until this operation executes.
     Teleport,
     HeldTeleport,
+    /// The end of the turn woke the unit but it has not begun fortifying.
+    QueuedFortify,
+    /// Awake after the round, with a move that has not started yet.
+    QueuedMoveTo {
+        destination: PlotId,
+        allow_attack: bool,
+    },
 }
 
 impl Unit {
@@ -74,6 +81,8 @@ impl Unit {
             | MoveTo { .. }
             | HeldMoveTo { .. }
             | HeldFortify
+            | QueuedMoveTo { .. }
+            | QueuedFortify
             | HeldHeal
             | AutomateExploration
             | HeldExplore

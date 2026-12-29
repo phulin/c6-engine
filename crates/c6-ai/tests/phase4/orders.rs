@@ -49,6 +49,7 @@ fn cancel_removes_the_path_without_restore_spending_or_revealing() {
         view(&game).own_unit(unit),
         Some(&Unit {
             standing_order: StandingOrder::None,
+            avoid_capture: false,
             ..before
         })
     );

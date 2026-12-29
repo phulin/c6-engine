@@ -188,9 +188,11 @@ pub(crate) fn deficits(
             || u.tribe != Some(id)
             || u.hp <= 0
             || u.acted_this_turn
+            // A guard can fill a slot while holding a captured civilian
+            // (Standard, turn 27). The prisoner cannot join the raid.
             || s.barbarian_captures()
                 .iter()
-                .any(|e| e.captor == uid || e.civilian == uid)
+                .any(|e| e.civilian == uid)
             || recruits[..i].contains(&uid)
             || t.scout == uid && (t.report.is_some() || t.last_delivery == Some(s.turn()))
         {

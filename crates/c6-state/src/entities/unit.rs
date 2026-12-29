@@ -34,6 +34,9 @@ pub struct Unit {
     /// Combat strength lost to this unit's fuel deficit at activation.
     pub fuel_penalty: i32,
     pub standing_order: StandingOrder,
+    /// The pending move must avoid tiles where an enemy can capture the unit.
+    #[serde(default)]
+    pub avoid_capture: bool,
     pub acted_this_turn: bool,
     /// Set on activation and sampled again on movement or combat. FinishMoves
     /// and subsequent promotion changes leave this turn's eligibility alone.

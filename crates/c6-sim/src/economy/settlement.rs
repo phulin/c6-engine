@@ -571,6 +571,7 @@ pub(super) fn apply_production(
         Credit::Turn { turn, .. } => turn,
         _ => CityTurn::Live,
     };
+    let instant_yield = matches!(gain, Credit::Yield(_));
     let finished = super::production::invest(rules, world, city_id, gain);
     if let Some(completion) = finished {
         let item = completion.item;
@@ -580,6 +581,11 @@ pub(super) fn apply_production(
         let trained = super::construction::finish_order(rules, world, runtime, city_id, item, turn);
         completion.pop_district(world, city_id);
         let report = |world: &mut WorldMut<'_>, trained| {
+            // A harvest can finish training after activation. The new unit
+            // waits for its first turn (Standard 78116, 78132, 81496).
+            if instant_yield && let Some(id) = trained {
+                crate::movement::finish_unit_moves(world, id);
+            }
             if let (Some(kind), Some(id)) = (item.unit(), trained)
                 && let Some(city) = world.state().cities().get(city_id)
             {

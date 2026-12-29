@@ -88,14 +88,24 @@ pub(crate) fn initial_movement(
     MovementPoints::from_whole(u32::from(def.base_movement)).add_signed_whole(bonus)
 }
 
-/// Maximum movement allowance for `unit_id` at the start of a turn.
+/// Moves restored to one unit on activation, before limiting a route by
+/// the other members of its formation. XP2 reports this per unit at 0x3a3a00.
+pub fn individual_movement(
+    rules: &CompiledRules,
+    state: &GameState,
+    u: &c6_state::Unit,
+) -> MovementPoints {
+    allowance(rules, state, u, u.plot, u.embarked)
+}
+
+/// Maximum movement for the formation containing `unit_id`.
 #[inline]
 pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -> MovementPoints {
     let Some(u) = state.units().get(unit_id) else {
         return MovementPoints::ZERO;
     };
     if u.escort.is_none() {
-        return allowance(rules, state, u, u.plot, u.embarked);
+        return individual_movement(rules, state, u);
     }
     // GetMaxMoves reads each member at its own placement. A partial
     // expulsion can leave just the land unit on shore.
@@ -103,7 +113,7 @@ pub fn max_movement(rules: &CompiledRules, state: &GameState, unit_id: UnitId) -
     for id in state.escort_group(unit_id).members() {
         let m = state.units().get(id).unwrap();
         budget.add(
-            allowance(rules, state, m, m.plot, m.embarked),
+            individual_movement(rules, state, m),
             shares_mobility(rules, state, m),
         );
     }
@@ -692,6 +702,27 @@ pub(crate) fn resolve_step(
     // MoveTo places the moving formation before resolving occupants.
     // The first arriving member, not a subsequent captive, gets the site.
     let cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
+    // Placement reveals geography before a village draws its reward. The
+    // later sight update is idempotent for places already named here.
+    if world.state().board().has_goody(plan.to) {
+        let state = world.state();
+        let unit = state.units().get(plan.unit).unwrap();
+        let owner = unit.owner;
+        if state.players().get(owner).unwrap().kind == c6_state::PlayerKind::Major {
+            let mut plots = Vec::new();
+            crate::visibility::units::Source::resolve(rules, state, unit).visit(
+                rules,
+                state.board(),
+                state.districts(),
+                |i, _| {
+                    plots.push(PlotId::new(i as u32));
+                },
+            );
+            for plot in plots {
+                crate::world::geography::discover(rules, world, owner, plot);
+            }
+        }
+    }
     let claimed_village = villages::enter(rules, world, plan.to, plan.unit);
     let captured_civilians = capture::clear(rules, world, runtime, plan.unit, plan.to);
     // Formation::MoveTo tests control after capture. Losing the last

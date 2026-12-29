@@ -99,11 +99,17 @@ fn npc(s: &GameState, owner: PlayerId) -> bool {
 }
 
 pub fn can_finish_moves(r: &CompiledRules, s: &GameState, actor: PlayerId, id: UnitId) -> bool {
-    npc(s, actor)
-        && interruptible(s, actor, id).is_some_and(|u| {
-            let d = r.unit(u.kind);
-            !u.movement.is_zero() && !d.flags.spy && !d.flags.is_trader
-        })
+    // Major AI players use the same tactical call as city-states, e.g.
+    // China's warrior after entering a village (Online, turn 4).
+    s.players().get(actor).is_some_and(|p| {
+        p.human_difficulty.is_none()
+            && (p.kind != c6_state::PlayerKind::Major || p.computer_difficulty().is_some())
+    }) && interruptible(s, actor, id).is_some_and(|u| {
+        let d = r.unit(u.kind);
+        // An idle trader can spend the turn replacing a dispatch
+        // (Online 53926). interruptible excludes traders already en route.
+        !u.movement.is_zero() && !d.flags.spy
+    })
 }
 
 // XP2 AreTheSameType excludes air on the owner's side. Another peaceful

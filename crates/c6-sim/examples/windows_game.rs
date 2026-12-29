@@ -1,0 +1,1552 @@
+//! Consume one recording on a single Simulator. Never resynchronize from a later frame.
+#[path = "windows_game/governors.rs"]
+mod governors;
+#[path = "windows_game/opening.rs"]
+mod opening;
+#[path = "windows_game/raids.rs"]
+mod raids;
+use c6_core::{CityId, PlayerId, PlotId, UnitId};
+use c6_sim::{CityOrder, Command, MovementOrder as Move, ProgressionOrder, Simulator, UnitOrder};
+use c6_state::ProductionItem;
+use serde_json::Value;
+use std::{
+    collections::{BTreeSet, HashMap},
+    io::{BufRead, BufReader},
+};
+type Check<T> = Result<T, String>;
+fn num(v: &Value) -> u32 {
+    v.as_u64().unwrap().try_into().unwrap()
+}
+fn plot(v: &Value) -> PlotId {
+    coordinates(&v["x"], &v["y"])
+}
+fn coordinates(x: &Value, y: &Value) -> PlotId {
+    let (x, y) = (num(x), num(y));
+    assert!(x < 74 && y < 46);
+    PlotId::new(y * 74 + x)
+}
+fn seat(n: u32) -> PlayerId {
+    PlayerId::new(match n {
+        63 => 15,
+        62 => 16,
+        n => n,
+    })
+}
+struct Game {
+    sim: Simulator,
+    units: HashMap<(PlayerId, u32), UnitId>,
+    cities: HashMap<(PlayerId, u32), CityId>,
+    orders: usize,
+    ai: usize,
+    waiting: HashMap<UnitId, i64>,
+    previous_camps: Value,
+    results: usize,
+    frames: u32,
+    terminal: bool,
+    ended: bool,
+    pantheon: Option<PlayerId>,
+    boosts_before_activation: c6_core::BitMask128,
+    last: Option<(UnitId, Value)>,
+    promoted_in_motion: BTreeSet<UnitId>,
+    closing_traders: Vec<(UnitId, Value)>,
+}
+impl Game {
+    // Windows identifiers are local to the owner. An order can precede
+    // the first save after foundation. Bind only an unambiguous new city,
+    // then verify the association against the saved coordinates.
+    fn city(&mut self, actor: PlayerId, raw: u32, location: Option<PlotId>) -> Check<CityId> {
+        let s = self.sim.state();
+        let key = (actor, raw);
+        let mut matches = s.cities().iter().filter(|(id, c)| {
+            c.owner == actor
+                && location.is_none_or(|p| p == c.plot)
+                && self.cities.get(&key).map_or_else(
+                    || !self.cities.values().any(|other| other == id),
+                    |bound| bound == id,
+                )
+        });
+        let Some((id, _)) = matches.next() else {
+            return Err(format!("unmatched city {actor:?}/{raw} at {location:?}"));
+        };
+        if matches.next().is_some() {
+            return Err(format!("ambiguous city {actor:?}/{raw}"));
+        }
+        self.cities.insert(key, id);
+        Ok(id)
+    }
+    fn unit(&mut self, b: &Value, key: &str) -> Check<UnitId> {
+        let actor = seat(num(&b["owner"]));
+        let id = num(&b["id"]);
+        if let Some(&unit) = self.units.get(&(actor, id)) {
+            let u = self
+                .sim
+                .state()
+                .units()
+                .get(unit)
+                .ok_or_else(|| format!("missing {unit:?}"))?;
+            if u.owner != actor
+                || !self
+                    .sim
+                    .rules()
+                    .unit(u.kind)
+                    .key
+                    .eq_ignore_ascii_case(key.strip_prefix("UNIT_").ok_or("invalid unit type")?)
+            {
+                return Err(format!(
+                    "expected {actor:?} {key}, got {:?} {}",
+                    u.owner,
+                    self.sim.rules().unit(u.kind).key
+                ));
+            }
+            return Ok(unit);
+        }
+        let mut candidates = self.sim.state().units().iter().filter(|(sid, u)| {
+            u.owner == actor
+                && u.plot == plot(b)
+                && self
+                    .sim
+                    .rules()
+                    .unit(u.kind)
+                    .key
+                    .eq_ignore_ascii_case(key.strip_prefix("UNIT_").unwrap())
+                && !self.units.values().any(|s| s == sid)
+        });
+        let Some((unit, _)) = candidates.next() else {
+            return Err(format!(
+                "cannot bind {key} {actor:?}/{id} at {:?}, own units {:?}",
+                plot(b),
+                self.sim
+                    .state()
+                    .units()
+                    .iter()
+                    .filter(|(_, u)| u.owner == actor)
+                    .map(|(_, u)| (&self.sim.rules().unit(u.kind).key, u.plot.index()))
+                    .collect::<Vec<_>>()
+            ));
+        };
+        if candidates.next().is_some() {
+            return Err(format!("ambiguous {key} at {:?}", plot(b)));
+        }
+        self.units.insert((actor, id), unit);
+        Ok(unit)
+    }
+    fn check_unit(&self, id: UnitId, b: &Value) -> Check<()> {
+        let Some(u) = self.sim.state().units().get(id) else {
+            return if b.is_null() || b["x"] == -9999 {
+                Ok(())
+            } else {
+                Err(format!("missing {id:?}"))
+            };
+        };
+        use c6_state::StandingOrder as Order;
+        let state = self.sim.state();
+        let rules = self.sim.rules();
+        // A live trade route owns the trader's order until it returns.
+        let trading = rules.unit(u.kind).flags.is_trader
+            && state
+                .trade_routes()
+                .iter()
+                .any(|(_, route)| route.trader_unit == id);
+        let activity = if trading
+            || (self.promoted_in_motion.contains(&id) && u.standing_order == Order::None)
+        {
+            "490cc8e1"
+        } else {
+            match u.standing_order {
+                Order::None | Order::QueuedFortify | Order::QueuedMoveTo { .. } => "6b25012e",
+                Order::Skip | Order::HeldFortify | Order::HeldMoveTo { .. } => "047c048b",
+                Order::Fortify if !u.has_pending_operation() => "d0aed661",
+                Order::Sentry => "d0aed661",
+                Order::Fortify | Order::MoveTo { .. } => "490cc8e1",
+                other => return Err(format!("untranslated standing order {other:?}")),
+            }
+        };
+        if b["activity"] != activity {
+            return Err(format!(
+                "{id:?} activity {}, got {activity} ({:?} at {:?}, {} moves left in 256ths)",
+                b["activity"],
+                u.standing_order,
+                u.plot,
+                u.movement.q8()
+            ));
+        }
+        if b["queue"].is_number() {
+            let front = self
+                .waiting
+                .get(&id)
+                .copied()
+                .unwrap_or_else(|| match u.standing_order {
+                    _ if trading => 18,
+                    Order::MoveTo { .. }
+                    | Order::HeldMoveTo { .. }
+                    | Order::QueuedMoveTo { .. } => 19,
+                    Order::Fortify | Order::HeldFortify | Order::QueuedFortify
+                        if u.has_pending_operation() =>
+                    {
+                        12
+                    }
+                    _ => -1,
+                });
+            if b["queue"] != i64::from(front >= 0) || b["front"] != front {
+                return Err(format!(
+                    "{id:?} expected pending order {}, got {front}",
+                    b["front"]
+                ));
+            }
+        }
+        if b["max_moves"].is_number() {
+            let moves = c6_sim::movement::individual_movement(rules, state, u).q8() / 256;
+            let attacks = c6_sim::combat::attacks_per_turn(rules, state, u);
+            if b["max_moves"] != moves || b["max_attacks"] != attacks {
+                return Err(format!(
+                    "{id:?} expected limits {}/{}, got {moves}/{attacks}",
+                    b["max_moves"], b["max_attacks"]
+                ));
+            }
+        }
+        let c = self.sim.state().board().geometry().coord(u.plot);
+        let actual = [
+            c.x as i64,
+            c.y as i64,
+            (100 - u.hp) as i64,
+            u.movement.q8() as i64,
+            u.attacks_remaining as i64,
+            u.fortified_turns as i64,
+            u.embarked as i64,
+        ];
+        let expected = [
+            "x", "y", "damage", "moves", "attacks", "fortify", "embarked",
+        ]
+        .map(|k| b[k].as_i64().unwrap_or(-1));
+        if actual != expected {
+            return Err(format!(
+                "{id:?} expected {expected:?}, got {actual:?} {:?}",
+                u.standing_order
+            ));
+        }
+        Ok(())
+    }
+    fn check(&mut self, f: &Value) -> Check<()> {
+        self.frames += 1;
+        self.terminal = f["terminal"] == true;
+        let s = self.sim.state();
+        let mut cities: Vec<_> = s
+            .cities()
+            .iter()
+            .map(|(_, c)| {
+                let p = s.board().geometry().coord(c.plot);
+                [
+                    i64::from(p.x),
+                    i64::from(p.y),
+                    match c.owner.index() {
+                        15 => 63,
+                        16 => 62,
+                        n => n as i64,
+                    },
+                    i64::from(c.population),
+                ]
+            })
+            .collect();
+        cities.sort();
+        if std::env::var_os("C6_CULTURE").is_some() {
+            for owner in 0..15 {
+                let p = s.players().get(seat(owner)).unwrap();
+                eprintln!(
+                    "culture {} {} {:?} {:?} {} {:?} {:?}",
+                    s.turn(),
+                    owner,
+                    p.current_civic,
+                    &p.civic_progress[..6],
+                    p.culture_overflow,
+                    p.civics,
+                    p.civic_boosts
+                );
+            }
+        }
+        let expected_land: BTreeSet<_> = f["land"]
+            .as_array()
+            .ok_or("missing tile ownership")?
+            .iter()
+            .map(|v| (num(&v[0]), seat(num(&v[1])).index()))
+            .collect();
+        let land: BTreeSet<_> = (0..74 * 46)
+            .filter_map(|i| s.board().owner(PlotId::new(i)).map(|o| (i, o.index())))
+            .collect();
+        if land != expected_land {
+            return Err(format!(
+                "tile ownership differs (plot, seat), Windows {:?}, simulator {:?}",
+                expected_land.difference(&land).take(10).collect::<Vec<_>>(),
+                land.difference(&expected_land).take(10).collect::<Vec<_>>()
+            ));
+        }
+        let rng = s.rng().gameplay;
+        if s.turn() != num(&f["turn"])
+            || serde_json::json!(cities)
+                != serde_json::json!(
+                    f["cities"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|r| &r.as_array().unwrap()[..4])
+                        .collect::<Vec<_>>()
+                )
+        {
+            return Err(format!("cities {cities:?}, expected {}", f["cities"]));
+        }
+        for c in f["cities"].as_array().unwrap() {
+            let location = PlotId::new(num(&c[0]) + 74 * num(&c[1]));
+            self.city(seat(num(&c[2])), num(&c[4]), Some(location))?;
+        }
+        let mut seen = BTreeSet::new();
+        for u in f["units"].as_array().unwrap() {
+            // XP2 keeps a slot until delayed destruction. This includes
+            // lethal hits (Online 30897) and the builder's last charge
+            // (Online 49751). Require a known unit absent from the sim.
+            if u["x"] == -9999 && u["y"] == -9999 {
+                let key = (seat(num(&u["owner"])), num(&u["id"]));
+                let id = self
+                    .units
+                    .get(&key)
+                    .ok_or_else(|| format!("unknown removed unit {key:?}"))?;
+                if self.sim.state().units().get(*id).is_some() {
+                    return Err(format!("removed unit {key:?} still present"));
+                }
+                continue;
+            }
+            let id = self.unit(u, u["unit_key"].as_str().unwrap())?;
+            self.check_unit(id, u)?;
+            if !seen.insert(id.index()) {
+                return Err(format!("duplicate {id:?}"));
+            }
+        }
+        if seen.len() != self.sim.state().units().iter().count() {
+            let extra = self
+                .sim
+                .state()
+                .units()
+                .iter()
+                .filter(|(id, _)| !seen.contains(&id.index()))
+                .map(|(id, u)| (id, u.owner, &self.sim.rules().unit(u.kind).key, u.plot))
+                .collect::<Vec<_>>();
+            return Err(format!(
+                "extra units {extra:?}, draws {} vs {}",
+                rng.call_count(),
+                f["random"][1]
+            ));
+        }
+        if f["turn"] != 1
+            && (rng.call_count() != num(&f["random"][1]) || rng.seed() != num(&f["random"][0]))
+        {
+            return Err(format!(
+                "expected seed and count {}, got [{},{}]",
+                f["random"],
+                rng.seed(),
+                rng.call_count()
+            ));
+        }
+        println!(
+            "Checked turn {} at event {} after {} commands and {} unit results. {} cities, {} units, {} random draws in save.",
+            f["turn"],
+            f["event_index"],
+            self.orders,
+            self.results,
+            cities.len(),
+            seen.len(),
+            f["random"][1]
+        );
+        Ok(())
+    }
+    fn issue(&mut self, actor: PlayerId, cmd: Command) -> Check<()> {
+        if std::env::var_os("C6_VERBOSE").is_some() {
+            println!(
+                "{} {actor:?} {cmd:?} draws {}",
+                self.sim.state().turn(),
+                self.sim.state().rng().gameplay.call_count()
+            );
+        }
+        // The engine clears orders when their unit is attacked. Apply the
+        // same rule to requests still waiting outside the engine. Online
+        // 38487 remains queued until the attack at 40597 (clear at 40611).
+        let pending: Vec<_> = self
+            .waiting
+            .keys()
+            .filter_map(|&id| {
+                let u = self.sim.state().units().get(id)?;
+                Some((id, u.hp))
+            })
+            .collect();
+        let report = self.sim.execute(actor, cmd.clone()).map_err(|e| {
+            format!(
+                "{actor:?} {cmd:?}: {e:?}, obligations {:?}",
+                self.sim.obligations(actor)
+            )
+        })?;
+        if report
+            .events
+            .iter()
+            .any(|e| matches!(e, c6_sim::GameEvent::CombatResolved { .. }))
+        {
+            for (id, hp) in pending {
+                if self.sim.state().units().get(id).is_none_or(|u| u.hp < hp) {
+                    self.waiting.remove(&id);
+                }
+            }
+        }
+        if std::env::var_os("C6_EVENTS").is_some() {
+            println!("{:?}", report.events);
+        }
+        self.orders += 1;
+        Ok(())
+    }
+    fn civic(&self, key: &Value) -> Check<c6_core::CivicKind> {
+        let key = key
+            .as_str()
+            .and_then(|v| v.strip_prefix("CIVIC_"))
+            .ok_or("missing civic")?;
+        let key = match key {
+            "GAMES_RECREATION" => "games_and_recreation",
+            key => key,
+        };
+        self.sim
+            .rules()
+            .civics
+            .iter()
+            .find(|d| d.key.eq_ignore_ascii_case(key))
+            .map(|d| d.kind)
+            .ok_or_else(|| format!("unknown civic {key}"))
+    }
+    fn check_traders(&mut self) -> Check<()> {
+        for (id, after) in std::mem::take(&mut self.closing_traders) {
+            self.check_unit(id, &after)?;
+            self.results += 1;
+        }
+        Ok(())
+    }
+    fn step(&mut self, a: &Value) -> Check<()> {
+        match a["kind"].as_str().unwrap() {
+            "frame" => {
+                if self.ended {
+                    self.sim.finish_recorded_orders();
+                    self.check_traders()?;
+                }
+                return self.check(a);
+            }
+            "result" => {
+                let (id, order) = self.last.take().ok_or("orphan result")?;
+                if order["event_index"] != a["action"] {
+                    return Err("mismatched unit result".into());
+                }
+                if self.ended
+                    && order["name"] == "finish_moves"
+                    && order["unit_key"] == "UNIT_TRADER"
+                {
+                    self.closing_traders.push((id, a["after"].clone()));
+                    return Ok(());
+                }
+                self.check_unit(id, &a["after"]).map_err(|e| {
+                    format!(
+                        "after {} at event {} (player {}, unit {}, {}): {e}",
+                        order["type_key"],
+                        order["event_index"],
+                        order["owner"],
+                        order["unit"],
+                        order["unit_key"]
+                    )
+                })?;
+                self.results += 1;
+                return Ok(());
+            }
+            "action" => {}
+            _ => return Err(format!("unexpected record {a}")),
+        }
+
+        let raw = num(&a["owner"]);
+        let actor = seat(raw);
+        let name = a["name"].as_str().unwrap();
+        let active = self.sim.state().active_player();
+        if name == "activate" {
+            self.boosts_before_activation =
+                self.sim.state().players().get(actor).unwrap().civic_boosts;
+            if actor != active {
+                if !self.ended {
+                    return Err("missing end of turn".into());
+                }
+                let pending = self.sim.obligations(active);
+                let end = if !pending.is_empty()
+                    && pending.iter().all(|ob| {
+                        matches!(
+                            ob,
+                            c6_sim::Obligation::ChooseProduction(_)
+                                | c6_sim::Obligation::ChooseCivic
+                                | c6_sim::Obligation::ChooseTech
+                        )
+                    }) {
+                    Command::ForceEndTurn
+                } else {
+                    Command::EndTurn
+                };
+                self.issue(active, end)?;
+                self.check_traders()?;
+            }
+            // The simulator completes an empty Free Cities turn internally.
+            if raw == 62
+                && self.sim.state().active_player() == seat(63)
+                && self.sim.state().turn() == num(&a["turn"])
+            {
+                let p = self.sim.state().players().get(actor).unwrap();
+                if p.cities.is_empty() && p.units.is_empty() {
+                    self.ended = false;
+                    return Ok(());
+                }
+            }
+            self.ended = false;
+            if actor != self.sim.state().active_player()
+                || num(&a["turn"]) != self.sim.state().turn()
+            {
+                return Err(format!(
+                    "expected {actor:?} got {:?}",
+                    self.sim.state().active_player()
+                ));
+            }
+            return Ok(());
+        }
+        // Research can pause activation before units refresh. Counting
+        // recruits then would treat units that moved last turn as busy (Online 36622).
+        if raw == 63 && active == actor && name != "research" {
+            if name == "deactivate" && !a["camps"].is_array() {
+                return Err("missing camp orders, prepare this recording with game.py".into());
+            }
+            self.barbarian_orders(&a["camps"])?;
+            if name == "deactivate" {
+                self.previous_camps = a["camps"].clone();
+            }
+        }
+        if name == "deactivate" {
+            if (active != actor && !(raw == 62 && active == seat(63))) || self.ended {
+                return Err("wrong player ending turn".into());
+            }
+            // The inlined AI choice can be absent from the call log.
+            // Recover the outstanding order before ending the seat. Never
+            // infer the choice from a civic that completed next turn.
+            if let Some(queue) = a["civic_queue"].as_array()
+                && !queue.is_empty()
+                && self
+                    .sim
+                    .state()
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .current_civic
+                    .is_none()
+            {
+                // The same choice can be appended twice (Online 55513).
+                // Both entries finish when that civic is completed.
+                if queue.iter().any(|choice| choice != &queue[0]) {
+                    return Err(format!("unsupported civic queue {queue:?}"));
+                }
+                let civic = self.civic(&queue[0])?;
+                self.issue(
+                    actor,
+                    Command::Progression(ProgressionOrder::ChooseCivic { civic }),
+                )?;
+            }
+            self.ended = true;
+            return Ok(());
+        }
+        let pantheon = self.pantheon.take();
+        let key = a["type_key"].as_str().unwrap_or(name);
+        if matches!(
+            key,
+            "APPOINT_GOVERNOR"
+                | "ASSIGN_GOVERNOR"
+                | "PROMOTE_GOVERNOR"
+                | "appoint_governor"
+                | "assign_governor"
+                | "promote_governor"
+        ) {
+            return self.governor_order(actor, key, a);
+        }
+        let p = &a["parameters"];
+        let city = if a["city"].is_number() {
+            Some(self.city(actor, num(&a["city"]), None)?)
+        } else {
+            None
+        };
+        let r = self.sim.rules();
+        let cmd = match key {
+            // The pinned XP2 Governments and CommemorationTypes tables
+            // use the same order as the stock rules.
+            "government" => {
+                let government = r
+                    .governments
+                    .get(num(&a["choice"]) as usize)
+                    .ok_or("unknown government")?
+                    .kind;
+                Command::Progression(ProgressionOrder::SetGovernment { government })
+            }
+            "COMMEMORATE" => {
+                let dedication = *c6_rules::Dedication::ALL
+                    .get(num(&a["fields"]["6a475e64"]) as usize)
+                    .ok_or("unknown dedication")?;
+                Command::Progression(ProgressionOrder::ChooseDedication { dedication })
+            }
+            "envoy" => Command::Diplomacy(c6_sim::DiplomacyOrder::SendEnvoy {
+                city_state: seat(num(&a["choice"])),
+            }),
+            "LEVY_MILITARY" => Command::Diplomacy(c6_sim::DiplomacyOrder::Levy {
+                city_state: seat(num(&a["fields"]["0483191c"])),
+            }),
+            "delegation" | "embassy" if a["flag"] == 1 => {
+                use c6_sim::DiplomacyOrder;
+                use c6_state::diplomacy::DiplomaticMission;
+                let target = seat(num(&a["choice"]));
+                let mission = if name == "delegation" {
+                    DiplomaticMission::Delegation
+                } else {
+                    DiplomaticMission::Embassy
+                };
+                self.issue(
+                    actor,
+                    Command::Diplomacy(DiplomacyOrder::OfferMission { target, mission }),
+                )?;
+                return self.issue(
+                    target,
+                    Command::Diplomacy(DiplomacyOrder::AnswerMission {
+                        sender: actor,
+                        accept: true,
+                    }),
+                );
+            }
+            "BRIBE_CLAN" => {
+                let camp = PlotId::new(num(&a["fields"]["0d893a64"]));
+                let cmd = Command::Combat(c6_sim::CombatOrder::ClanDeal {
+                    camp,
+                    deal: c6_rules::barbarians::ClanDeal::Bribe,
+                });
+                // XP2 tries every turn even when the optional Clans mode
+                // is disabled. Check that this request remains unavailable.
+                if self.sim.state().clan_claim_counter().is_none() {
+                    return match self.sim.validate(actor, &cmd) {
+                        Err(c6_sim::CommandError::Rule(reason))
+                            if reason == "unavailable clan deal" =>
+                        {
+                            Ok(())
+                        }
+                        result => Err(format!("unexpected clan deal {result:?}")),
+                    };
+                }
+                cmd
+            }
+            "cancel_move" | "cancel_fortify" => {
+                let unit = *self
+                    .units
+                    .get(&(actor, num(&a["unit"])))
+                    .ok_or_else(|| format!("unknown unit in {a}"))?;
+                if key == "cancel_move" && self.waiting.get(&unit) == Some(&19) {
+                    self.waiting.remove(&unit);
+                    return Ok(());
+                }
+                let u = self
+                    .sim
+                    .state()
+                    .units()
+                    .get(unit)
+                    .ok_or("cleared missing unit")?;
+                use c6_state::StandingOrder::*;
+                if !matches!(
+                    (key, u.standing_order),
+                    (
+                        "cancel_move",
+                        MoveTo { .. } | HeldMoveTo { .. } | QueuedMoveTo { .. }
+                    ) | ("cancel_fortify", HeldFortify | QueuedFortify | Fortify)
+                ) {
+                    return Err(format!("{key} for {unit:?} with {:?}", u.standing_order));
+                }
+                Command::Movement(Move::Cancel { unit })
+            }
+            "found_pantheon" => {
+                let key = a["key"]
+                    .as_str()
+                    .and_then(|v| v.strip_prefix("BELIEF_"))
+                    .ok_or("unknown pantheon")?;
+                let belief = r
+                    .beliefs
+                    .iter()
+                    .find(|b| b.key.eq_ignore_ascii_case(key))
+                    .ok_or_else(|| format!("unknown belief {key}"))?
+                    .id;
+                self.pantheon = Some(actor);
+                Command::Religion(c6_sim::ReligionOrder::FoundPantheon { belief })
+            }
+            "production_clear" => {
+                let city = city.ok_or("missing city")?;
+                let size = self.sim.state().cities().get(city).unwrap().queue.len();
+                for index in (0..size).rev() {
+                    self.issue(
+                        actor,
+                        Command::City(CityOrder::CancelProduction { city, index }),
+                    )?;
+                }
+                return Ok(());
+            }
+            "civic" => {
+                let civic = self.civic(&a["key"])?;
+                // XP2 reports progress on Mysticism immediately after founding
+                // a pantheon. Check the inspiration without changing research.
+                if pantheon == Some(actor) && civic == self.sim.stock_ids().c_mysticism {
+                    if !self
+                        .sim
+                        .state()
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .civic_boosts
+                        .contains(civic.index())
+                    {
+                        return Err("missing inspiration for Mysticism".into());
+                    }
+                    return Ok(());
+                }
+                // CivicProgressChanged covers both ongoing research and
+                // inspirations earned while a district finishes. China
+                // received State Workforce while studying Craftsmanship.
+                let player = self.sim.state().players().get(actor).unwrap();
+                if a["hash"] == "c5613042"
+                    && !self.boosts_before_activation.contains(civic.index())
+                    && player.civic_boosts.contains(civic.index())
+                {
+                    return Ok(());
+                }
+                if player.current_civic == Some(civic) {
+                    return Ok(());
+                }
+                Command::Progression(ProgressionOrder::ChooseCivic { civic })
+            }
+            "research" => {
+                let tech = a["key"].as_str().unwrap()[5..].to_ascii_lowercase();
+                let tech = match tech.as_str() {
+                    "the_wheel" => "wheel",
+                    other => other,
+                };
+                let tech = r
+                    .techs
+                    .iter()
+                    .find(|t| t.key == tech)
+                    .ok_or(format!("unknown {tech}"))?
+                    .kind;
+                Command::Progression(ProgressionOrder::ChooseTech { tech })
+            }
+            "CITYCOMMAND_PURCHASE" if p["purchase_mode"] == 4 && p["item_index"] == -1 => {
+                let city = city.ok_or("missing city")?;
+                Command::City(CityOrder::PurchasePlot {
+                    city,
+                    plot: plot(p),
+                })
+            }
+            "CITYCOMMAND_SET_FOCUS" => {
+                let city = city.ok_or("missing city")?;
+                let focus = match p["wire"].as_str() {
+                    Some("0100000000000000000000000000000001") => c6_state::CitizenFocus::Food,
+                    Some("0100000000000000000000000000000000") => c6_state::CitizenFocus::Balanced,
+                    _ => return Err(format!("unknown citizen focus {p}")),
+                };
+                Command::City(CityOrder::SetCitizenFocus { city, focus })
+            }
+            "CITYOPERATION_BUILD" | "CITYCOMMAND_PURCHASE" => {
+                let city = city.ok_or("missing city")?;
+                let item = p["item"].as_str().ok_or("missing item")?;
+                let item = if let Some(k) = item.strip_prefix("UNIT_") {
+                    ProductionItem::Unit(
+                        r.units
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(k))
+                            .ok_or(item)?
+                            .kind,
+                    )
+                } else if let Some(k) = item.strip_prefix("BUILDING_") {
+                    if let Some(d) = r.buildings.iter().find(|d| d.key.eq_ignore_ascii_case(k)) {
+                        ProductionItem::Building(d.kind)
+                    } else {
+                        let kind = r
+                            .wonders
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(k))
+                            .ok_or(item)?
+                            .kind;
+                        ProductionItem::Wonder {
+                            kind,
+                            plot: plot(p),
+                        }
+                    }
+                } else if let Some(k) = item.strip_prefix("DISTRICT_") {
+                    let kind = r
+                        .districts
+                        .iter()
+                        .find(|d| d.key.eq_ignore_ascii_case(k))
+                        .ok_or(item)?
+                        .kind;
+                    ProductionItem::District {
+                        kind,
+                        plot: plot(p),
+                    }
+                } else if let Some(k) = item.strip_prefix("PROJECT_") {
+                    let k = match k {
+                        "ENHANCE_DISTRICT_HOLY_SITE" => "holy_site_prayers",
+                        "ENHANCE_DISTRICT_CAMPUS" => "campus_research_grants",
+                        "ENHANCE_DISTRICT_ENCAMPMENT" => "encampment_training",
+                        "ENHANCE_DISTRICT_HARBOR" => "harbor_shipping",
+                        "ENHANCE_DISTRICT_INDUSTRIAL_ZONE" => "industrial_zone_logistics",
+                        "ENHANCE_DISTRICT_COMMERCIAL_HUB" => "commercial_hub_investment",
+                        "ENHANCE_DISTRICT_THEATER" => "theater_square_festival",
+                        "LAUNCH_EARTH_SATELLITE" => "earth_satellite",
+                        "LAUNCH_MOON_LANDING" => "moon_landing",
+                        "LAUNCH_MARS_BASE" => "mars_colony",
+                        "LAUNCH_EXOPLANET_EXPEDITION" => "exoplanet",
+                        other => other,
+                    };
+                    ProductionItem::Project(
+                        r.projects
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(k))
+                            .ok_or(item)?
+                            .kind,
+                    )
+                } else {
+                    return Err(format!("unsupported {item}"));
+                };
+                if key == "CITYOPERATION_BUILD" {
+                    Command::City(CityOrder::SetProduction { city, item })
+                } else {
+                    if p["formation"].as_i64().unwrap_or(0) != 0 {
+                        return Err(format!("unhandled formation {p}"));
+                    }
+                    Command::City(match (p["yield_index"].as_i64(), item) {
+                        (Some(2), item) => CityOrder::PurchaseGold { city, item },
+                        (Some(5), ProductionItem::Unit(unit)) => {
+                            CityOrder::PurchaseFaith { city, unit }
+                        }
+                        (Some(5), ProductionItem::Building(building)) => {
+                            CityOrder::PurchaseBuildingFaith { city, building }
+                        }
+                        _ => return Err(format!("unknown purchase {p}")),
+                    })
+                }
+            }
+            _ if !a["before"].is_null() => {
+                let b = &a["before"];
+                let unit = self.unit(b, a["unit_key"].as_str().unwrap())?;
+                // The automatic trade step is part of EndTurn. Windows
+                // calls FinishMoves after changing tiles (Online 50797).
+                // Check movement here and the full result after EndTurn.
+                if self.ended && name == "finish_moves" && a["unit_key"] == "UNIT_TRADER" {
+                    let s = self.sim.state();
+                    if self.last.is_some()
+                        || !s.trade_routes().iter().any(|(_, r)| r.trader_unit == unit)
+                        || b["moves"] != s.units().get(unit).unwrap().movement.q8()
+                    {
+                        return Err(format!("unexpected trader at {:?}", a["event_index"]));
+                    }
+                    self.last = Some((unit, a.clone()));
+                    return Ok(());
+                }
+                // Online 61932. The AI drops the route before calling
+                // Promote, but the activity remains "mission" until the
+                // next operation (65858), even through a new turn.
+                if key == "UNITCOMMAND_PROMOTE"
+                    && matches!(
+                        self.sim.state().units().get(unit).unwrap().standing_order,
+                        c6_state::StandingOrder::MoveTo { .. }
+                    )
+                {
+                    self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+                    self.promoted_in_motion.insert(unit);
+                }
+                self.check_unit(unit, b)
+                    .map_err(|e| format!("before {key}: {e}"))?;
+                if self.last.is_some() {
+                    return Err("unresolved action".into());
+                }
+                self.last = Some((unit, a.clone()));
+                if name == "unit_operation" {
+                    self.promoted_in_motion.remove(&unit);
+                }
+                // Plunder can run while a movement request remains pending
+                // (Online 52528 through 52559). It does not replace it.
+                if key == "UNITCOMMAND_PLUNDER_TRADE_ROUTE" {
+                    return self.issue(
+                        actor,
+                        Command::Combat(c6_sim::CombatOrder::PlunderTradeRoute { unit }),
+                    );
+                }
+                let previous = self.waiting.remove(&unit);
+                if key == "UNITOPERATION_MAKE_TRADE_ROUTE"
+                    && (b["moves"] == 0 || previous == Some(18))
+                {
+                    // A newly placed trader can receive its destination
+                    // before it can move. Replacing a queued dispatch
+                    // consumes the turn (Online 49900 and 53926).
+                    self.waiting.insert(unit, 18);
+                    if b["moves"] != 0 {
+                        self.issue(actor, Command::Movement(Move::FinishMoves { unit }))?;
+                    }
+                    return Ok(());
+                }
+                if key == "UNITOPERATION_MOVE_TO" && plot(b) == plot(p) {
+                    // XP2 leaves the request in the queue if the unit
+                    // already spent movement (Online 28046 and 28049).
+                    let u = self.sim.state().units().get(unit).unwrap();
+                    // A fresh move to the current tile replaces the previous
+                    // route even though no step is needed (Standard 82782).
+                    if u.movement == u.movement_start && u.has_pending_operation() {
+                        return self.issue(actor, Command::Movement(Move::Cancel { unit }));
+                    }
+                    if u.movement < u.movement_start && !u.has_pending_operation() {
+                        self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                    }
+                    return Ok(());
+                }
+                if matches!(
+                    key,
+                    "UNITOPERATION_FOUND_CITY"
+                        | "UNITOPERATION_PILLAGE"
+                        | "UNITOPERATION_BUILD_IMPROVEMENT"
+                        | "UNITOPERATION_REPAIR"
+                        | "UNITOPERATION_REMOVE_FEATURE"
+                        | "UNITOPERATION_HARVEST_RESOURCE"
+                ) && b["moves"] == 0
+                {
+                    // Replacing a move clears it before the new operation
+                    // waits for movement (Standard 83266).
+                    if self
+                        .sim
+                        .state()
+                        .units()
+                        .get(unit)
+                        .unwrap()
+                        .has_pending_operation()
+                    {
+                        self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+                    }
+                    // An unstarted order may be replaced on the same turn
+                    // (Standard 29000 followed by Skip at 29003).
+                    self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                    return Ok(());
+                }
+                match key {
+                    "UNITOPERATION_MAKE_TRADE_ROUTE" => {
+                        let origin = coordinates(&p["origin_x"], &p["origin_y"]);
+                        if origin != plot(b) || p["route"] != -1 {
+                            return Err(format!("unsupported trade request {p}"));
+                        }
+                        let goal = coordinates(&p["destination_x"], &p["destination_y"]);
+                        let (destination, _) = self
+                            .sim
+                            .state()
+                            .cities()
+                            .iter()
+                            .find(|(_, c)| c.plot == goal)
+                            .ok_or_else(|| format!("no city at {goal:?}"))?;
+                        Command::Unit(UnitOrder::EstablishTradeRoute {
+                            trader: unit,
+                            destination,
+                        })
+                    }
+                    "UNITOPERATION_PILLAGE" => {
+                        let cmd = Command::Combat(c6_sim::CombatOrder::Pillage { unit });
+                        // A partially spent horseman can queue Pillage even
+                        // when the action cannot start yet (Standard 36668).
+                        if matches!(self.sim.validate(actor,&cmd),Err(c6_sim::CommandError::Rule(reason)) if reason=="insufficient movement to pillage")
+                        {
+                            self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                            return Ok(());
+                        }
+                        cmd
+                    }
+                    "UNITOPERATION_RANGE_ATTACK" => {
+                        let attack = Command::Combat(c6_sim::CombatOrder::RangeAttack {
+                            attacker: unit,
+                            plot: plot(p),
+                        });
+                        // A distant target is sometimes submitted even when
+                        // the AI lost sight of it (Online 34423). Verify
+                        // rejection here and unchanged stats at the return.
+                        if matches!(self.sim.validate(actor,&attack), Err(c6_sim::CommandError::Combat(reason)) if reason=="NotVisible" || reason=="OutOfRange")
+                        {
+                            return Ok(());
+                        }
+                        attack
+                    }
+                    "UNITCOMMAND_UPGRADE" => Command::Unit(UnitOrder::UpgradeUnit { unit }),
+                    "UNITCOMMAND_EXIT_FORMATION" => Command::Movement(Move::BreakEscort { unit }),
+                    "UNITCOMMAND_ENTER_FORMATION" => {
+                        if p["target_owner"] != raw || p["component"] != 1 {
+                            return Err(format!("invalid escort target {p}"));
+                        }
+                        let id = num(&p["target_id"]);
+                        // Captured builders get a new owner-local ID before
+                        // appearing in a save. Require a unique legal partner.
+                        let charge = if let Some(&other) = self.units.get(&(actor, id)) {
+                            other
+                        } else {
+                            let mut candidates =
+                                self.sim.runtime().units_at(plot(b)).filter(|other| {
+                                    !self.units.values().any(|known| known == other)
+                                        && self
+                                            .sim
+                                            .validate(
+                                                actor,
+                                                &Command::Movement(Move::Escort {
+                                                    guard: unit,
+                                                    charge: *other,
+                                                }),
+                                            )
+                                            .is_ok()
+                                });
+                            let other = candidates.next().ok_or("missing escort partner")?;
+                            if candidates.next().is_some() {
+                                return Err("ambiguous escort partner".into());
+                            }
+                            self.units.insert((actor, id), other);
+                            other
+                        };
+                        Command::Movement(Move::Escort {
+                            guard: unit,
+                            charge,
+                        })
+                    }
+                    "UNITCOMMAND_PROMOTE" => {
+                        let key = p["item"]
+                            .as_str()
+                            .and_then(|k| k.strip_prefix("PROMOTION_"))
+                            .ok_or_else(|| format!("unknown promotion {p}"))?;
+                        let promotion = self
+                            .sim
+                            .rules()
+                            .promotions
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key))
+                            .ok_or_else(|| format!("unknown promotion {key}"))?
+                            .kind;
+                        Command::Unit(UnitOrder::PromoteUnit { unit, promotion })
+                    }
+                    "UNITOPERATION_FOUND_CITY" => {
+                        let order = Command::Unit(UnitOrder::FoundCity {
+                            settler: unit,
+                            name: String::new(),
+                        });
+                        // A request may be rejected by the minimum distance
+                        // rule (Online 54216). The next result must match
+                        // the unchanged settler including its movement.
+                        if matches!(self.sim.validate(actor,&order),Err(c6_sim::CommandError::Rule(reason)) if reason=="too close to an existing city")
+                        {
+                            return Ok(());
+                        }
+                        order
+                    }
+                    "UNITOPERATION_MOVE_TO" => {
+                        let destination = plot(p);
+                        let flags = num(&p["flags"]);
+                        let state = self.sim.state();
+                        let u = state.units().get(unit).unwrap();
+                        let visible = state
+                            .players()
+                            .get(actor)
+                            .unwrap()
+                            .visible
+                            .contains(destination.index());
+                        let defender = self.sim.runtime().units_at(destination).any(|id| {
+                            state.units().get(id).is_some_and(|v| {
+                                state.is_at_war(actor, v.owner)
+                                    && self.sim.rules().unit(v.kind).on_primary_layer()
+                                    && self.sim.rules().unit(v.kind).is_combat()
+                            })
+                        });
+                        if std::env::var("C6_INSPECT_ACTION")
+                            .is_ok_and(|v| v == a["event_index"].to_string())
+                        {
+                            let board = state.board();
+                            let viewer = state.players().get(actor).unwrap();
+                            let radius = board.geometry().distance(u.plot, destination).max(4);
+                            let mut paths = c6_sim::movement::SpatialQueries::new(
+                                self.sim.rules(),
+                                state,
+                                self.sim.runtime(),
+                                actor,
+                            );
+                            let now = paths.danger().to_vec();
+                            let future = paths.take_next_turn_danger();
+                            let influence = paths.take_observed_influence();
+                            for (pos, _) in board.geometry().in_radius(u.plot, radius + 1) {
+                                if board.geometry().distance(pos, destination) > radius + 1 {
+                                    continue;
+                                }
+                                let units = self
+                                    .sim
+                                    .runtime()
+                                    .units_at(pos)
+                                    .filter_map(|id| state.units().get(id))
+                                    .map(|v| (v.id, v.owner, &self.sim.rules().unit(v.kind).key))
+                                    .collect::<Vec<_>>();
+                                let i = pos.index();
+                                eprintln!(
+                                    "tile {i} {:?} {:?} hills={} owner={:?} seen={} visible={} danger {} {} {} units={units:?}",
+                                    board.terrain(pos),
+                                    board.feature(pos),
+                                    board.is_hills(pos),
+                                    board.owner(pos),
+                                    viewer.discovered.contains(i),
+                                    viewer.visible.contains(i),
+                                    now[i],
+                                    future[i],
+                                    influence[i]
+                                );
+                            }
+                        }
+                        let ranged_approach = flags & 0x10 != 0
+                            && self.sim.rules().unit(u.kind).ranged > 0
+                            && state.board().geometry().distance(u.plot, destination) > 1
+                            && visible
+                            && defender;
+                        let mut q = c6_sim::movement::SpatialQueries::new(
+                            self.sim.rules(),
+                            state,
+                            self.sim.runtime(),
+                            actor,
+                        );
+                        if std::env::var_os("C6_ROUTES").is_some() {
+                            let describe = |path: Option<&[c6_sim::movement::Arrival]>| {
+                                path.map(|r| {
+                                    r.iter()
+                                        .map(|a| (a.plot.index(), a.turn))
+                                        .collect::<Vec<_>>()
+                                })
+                            };
+                            eprintln!(
+                                "event {} unit {unit:?} from {:?} to {destination:?} visible={visible} flags={flags:x}, known {:?}, projected {:?}, attack {:?}, ordered {:?}",
+                                a["event_index"],
+                                u.plot,
+                                describe(q.projected_route(unit, destination, None, &[])),
+                                describe(q.projected_move_to(unit, destination)),
+                                describe(q.attack_route(unit, destination)),
+                                describe(q.ordered_route(unit, destination))
+                            );
+                        }
+                        // The same flag also lets a warrior advance toward
+                        // an empty, unseen tile (Standard 32873).
+                        if flags & 0x10 != 0
+                            && !visible
+                            && !u.movement.is_zero()
+                            && self.sim.runtime().units_at(destination).next().is_some()
+                        {
+                            // XP2 rejects the immediate attack path after
+                            // losing sight of the goal. Replacing a previous
+                            // request still clears it (Standard 23573, 23586).
+                            if u.has_pending_operation() {
+                                return self.issue(actor, Command::Movement(Move::Cancel { unit }));
+                            }
+                            if u.is_waiting() {
+                                return self.issue(actor, Command::Movement(Move::Wake { unit }));
+                            }
+                            return Ok(());
+                        }
+                        if flags & 0x10 != 0 && !ranged_approach {
+                            return self.issue(
+                                actor,
+                                Command::Movement(Move::AttackMove { unit, destination }),
+                            );
+                        }
+                        if flags & 0x40 != 0 || ranged_approach {
+                            return self.issue(
+                                actor,
+                                Command::Movement(Move::ExploreTo {
+                                    unit,
+                                    destination,
+                                    ignore_future_blockers: ranged_approach || flags & 0x1000 != 0,
+                                }),
+                            );
+                        }
+                        if flags & 0x1000 != 0 {
+                            return self.issue(
+                                actor,
+                                Command::Movement(Move::ProjectedMove {
+                                    unit,
+                                    destination,
+                                    known_only: flags & 1 != 0,
+                                    avoid_land_danger: flags & 8 != 0,
+                                }),
+                            );
+                        }
+                        Command::Movement(Move::MoveTo { unit, destination })
+                    }
+                    "UNITOPERATION_SWAP_UNITS" if b["moves"] == 0 => {
+                        // Held swaps replace the pending request without
+                        // moving either unit. A later order can replace it.
+                        if self
+                            .sim
+                            .state()
+                            .units()
+                            .get(unit)
+                            .unwrap()
+                            .has_pending_operation()
+                        {
+                            self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+                        }
+                        self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                        return Ok(());
+                    }
+                    "UNITOPERATION_SWAP_UNITS" => {
+                        let mut matches = self
+                            .sim
+                            .state()
+                            .units()
+                            .iter()
+                            .filter(|(_, u)| u.owner == actor && u.plot == plot(p))
+                            .filter_map(|(second, _)| {
+                                let cmd = Command::Movement(Move::SwapUnits {
+                                    first: unit,
+                                    second,
+                                });
+                                self.sim.validate(actor, &cmd).is_ok().then_some(cmd)
+                            });
+                        let Some(command) = matches.next() else {
+                            drop(matches);
+                            // A replacement request cancels a pending MoveTo
+                            // even if there is no valid partner at the goal.
+                            let u = self.sim.state().units().get(unit).unwrap();
+                            let spent = u.movement < u.movement_start;
+                            if u.has_pending_operation() {
+                                self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
+                            }
+                            // An unavailable swap stays pending if this unit
+                            // already moved (Standard 74096, then 74099).
+                            if spent {
+                                self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                            }
+                            return Ok(());
+                        };
+                        if matches.next().is_some() {
+                            return Err("ambiguous swap".into());
+                        }
+                        command
+                    }
+                    "UNITOPERATION_BUILD_IMPROVEMENT" => {
+                        let key = p["item"]
+                            .as_str()
+                            .ok_or("missing improvement")?
+                            .strip_prefix("IMPROVEMENT_")
+                            .ok_or("invalid improvement")?;
+                        let improvement = self
+                            .sim
+                            .rules()
+                            .improvements
+                            .iter()
+                            .find(|d| d.key.eq_ignore_ascii_case(key))
+                            .ok_or(format!("unknown improvement {key}"))?
+                            .kind;
+                        Command::Unit(UnitOrder::ImproveTile {
+                            builder: unit,
+                            improvement,
+                        })
+                    }
+                    "UNITOPERATION_REPAIR" => Command::Unit(UnitOrder::BuilderAction {
+                        builder: unit,
+                        action: c6_sim::BuilderAction::RepairImprovement,
+                    }),
+                    "UNITOPERATION_HARVEST_RESOURCE" | "UNITOPERATION_REMOVE_FEATURE" => {
+                        let cmd = Command::Unit(UnitOrder::BuilderAction {
+                            builder: unit,
+                            action: if key == "UNITOPERATION_REMOVE_FEATURE" {
+                                c6_sim::BuilderAction::RemoveFeature
+                            } else {
+                                c6_sim::BuilderAction::HarvestResource
+                            },
+                        });
+                        if matches!(self.sim.validate(actor,&cmd),Err(c6_sim::CommandError::Rule(reason)) if reason=="missing harvest technology")
+                        {
+                            // A builder which already moved can leave the
+                            // operation pending. A fresh attempt replaces it.
+                            if b["moves"].as_i64().unwrap() < b["max_moves"].as_i64().unwrap() * 256
+                            {
+                                self.waiting.insert(unit, a["handler"].as_i64().unwrap());
+                            }
+                            return Ok(());
+                        }
+                        cmd
+                    }
+                    "UNITOPERATION_SKIP_TURN" => Command::Movement(Move::SkipUnit { unit }),
+                    "UNITOPERATION_FORTIFY" if b["fortify"] == 2 && b["activity"] == "d0aed661" => {
+                        return Ok(());
+                    }
+                    "UNITOPERATION_FORTIFY"
+                        if matches!(
+                            self.sim.state().units().get(unit).unwrap().standing_order,
+                            c6_state::StandingOrder::HeldMoveTo { .. }
+                        ) =>
+                    {
+                        Command::Movement(Move::Cancel { unit })
+                    }
+                    "UNITOPERATION_FORTIFY"
+                        if self.sim.state().units().get(unit).unwrap().is_waiting() =>
+                    {
+                        return Ok(());
+                    }
+                    "UNITOPERATION_FORTIFY" => Command::Movement(Move::FortifyUnit { unit }),
+                    "finish_moves" => Command::Movement(Move::FinishMoves { unit }),
+                    _ => return Err(format!("untranslated {key}")),
+                }
+            }
+            _ => return Err(format!("untranslated {key}")),
+        };
+        self.issue(actor, cmd)
+    }
+}
+fn main() -> Check<()> {
+    let path = std::env::args_os()
+        .nth(1)
+        .ok_or("usage: windows_game game.jsonl")?;
+    replay(std::path::Path::new(&path), None)
+}
+
+fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
+    let mut rows = BufReader::new(std::fs::File::open(path).unwrap())
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap());
+    let header = rows.next().unwrap();
+    let frame = rows.next().unwrap();
+    let expected = [
+        "AMERICA",
+        "JAPAN",
+        "ROME",
+        "CHINA",
+        "BRAZIL",
+        "SCYTHIA",
+        "KABUL",
+        "BRUSSELS",
+        "LISBON",
+        "PRESLAV",
+        "NAZCA",
+        "FEZ",
+        "KANDY",
+        "JAKARTA",
+        "RAPA_NUI",
+        "FREE_CITIES",
+        "BARBARIAN",
+    ];
+    let seats = header["seats"].as_array().ok_or("missing participants")?;
+    if header["schema"] != "windows-xp2-six-v1"
+        || seats.len() != expected.len()
+        || seats.iter().zip(expected).enumerate().any(|(i, (p, key))| {
+            p["civ"] != key
+                || p["human"] != false
+                || p["major"] != (i < 6)
+                || p["owner"] != p["team"]
+                || (i < 15 && p["owner"] != i)
+        })
+        || frame["kind"] != "frame"
+        || frame["turn"] != 1
+        || frame["step"] != 0
+    {
+        return Err("unsupported opening or player configuration".into());
+    }
+    let sim = opening::load(&header, &frame);
+    let mut game = Game {
+        sim,
+        units: HashMap::new(),
+        cities: HashMap::new(),
+        orders: 0,
+        last: None,
+        promoted_in_motion: BTreeSet::new(),
+        closing_traders: Vec::new(),
+        ai: 0,
+        waiting: HashMap::new(),
+        previous_camps: Value::Null,
+        results: 0,
+        frames: 0,
+        terminal: false,
+        ended: false,
+        pantheon: None,
+        boosts_before_activation: Default::default(),
+    };
+    game.check(&frame)?;
+    let mut rows = rows.peekable();
+    while let Some(row) = rows.next() {
+        if stop_after_save == Some(game.frames) && game.last.is_none() {
+            return Ok(());
+        }
+        if row["kind"] == "footer" {
+            if rows.next().is_some()
+                || !game.closing_traders.is_empty()
+                || !game.terminal
+                || game.last.is_some()
+                || game.frames != num(&row["frames"])
+            {
+                return Err("incomplete recording".into());
+            }
+            let v = game
+                .sim
+                .state()
+                .victory()
+                .ok_or("Windows won, simulator still running")?;
+            use c6_state::VictoryKind::*;
+            let condition = match v.kind {
+                Domination => "conquest",
+                Science => "technology",
+                Culture => "culture",
+                Religion => "religious",
+                Diplomacy => "diplomatic",
+                Score => "score",
+                LastStanding => "default",
+            };
+            if v.winner != seat(num(&row["winner"]))
+                || v.turn != num(&row["turn"])
+                || condition != row["condition"]
+            {
+                return Err(format!("Windows {row}, simulator {v:?}"));
+            }
+            println!(
+                "Verified {} commands, {} unit results, {} saves and {v:?}",
+                game.orders, game.results, game.frames
+            );
+            return Ok(());
+        }
+        if game.terminal {
+            return Err("missing victory footer".into());
+        }
+        if let Some(choices) = row["choices"].as_array() {
+            for d in choices {
+                let rng = game.sim.state().rng().gameplay;
+                if rng.seed() != num(&d[1]) || rng.call_count() != num(&d[2]) {
+                    return Err(format!(
+                        "turn {} event {} expected draw {}, got {} after {} commands",
+                        row["turn"],
+                        d[0],
+                        d[2],
+                        rng.call_count(),
+                        game.orders
+                    ));
+                }
+                game.sim.replay_choice(num(&d[3]).try_into().unwrap());
+                game.ai += 1;
+            }
+        }
+        if let Some(calls) = row["calls"].as_u64() {
+            let got = game.sim.state().rng().gameplay.call_count();
+            if u64::from(got) != calls {
+                return Err(format!(
+                    "turn {} event {} after {} commands: expected {calls} draws, got {got}",
+                    row["turn"], row["event_index"], game.orders
+                ));
+            }
+        }
+        let opening = row["name"] == "activate"
+            && rows.peek().is_some_and(|a| {
+                a["name"] == "slot_policy" && a["owner"] == row["owner"] && a["choices"].is_null()
+            });
+        if opening || row["name"] == "slot_policy" {
+            let actor = seat(num(&row["owner"]));
+            let mut policies = game
+                .sim
+                .state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .active_policies
+                .clone();
+            let mut next = if opening {
+                rows.next().unwrap()
+            } else {
+                row.clone()
+            };
+            loop {
+                let key = next["key"]
+                    .as_str()
+                    .unwrap()
+                    .strip_prefix("POLICY_")
+                    .unwrap();
+                let slot = num(&next["arg"]) as usize;
+                if slot > policies.len() {
+                    return Err(format!("partial policy change at {}", next["event_index"]));
+                }
+                let card = game
+                    .sim
+                    .rules()
+                    .policies
+                    .iter()
+                    .find(|p| p.key.eq_ignore_ascii_case(key))
+                    .ok_or(format!("unknown policy {key}"))?
+                    .kind;
+                if slot == policies.len() {
+                    policies.push(card)
+                } else {
+                    policies[slot] = card
+                }
+                if !rows.peek().is_some_and(|a| {
+                    a["name"] == "slot_policy"
+                        && a["owner"] == row["owner"]
+                        && a["choices"].is_null()
+                }) {
+                    break;
+                }
+                next = rows.next().unwrap();
+            }
+            if opening {
+                game.sim.request_opening_policies(actor, policies);
+                game.step(&row)?;
+                game.sim.check_opening_policies().map_err(|e| {
+                    format!(
+                        "turn {} event {} policies {e:?}",
+                        row["turn"], row["event_index"]
+                    )
+                })?;
+                game.orders += 1;
+                continue;
+            }
+            game.issue(
+                actor,
+                Command::Progression(ProgressionOrder::SetPolicies { policies }),
+            )
+            .map_err(|e| {
+                format!(
+                    "turn {} event {} after {} commands: {e}",
+                    row["turn"], row["event_index"], game.orders
+                )
+            })?;
+            continue;
+        }
+        if row["owner"] == 63
+            && row["name"] == "research"
+            && rows
+                .peek()
+                .is_some_and(|a| a["owner"] == 63 && a["name"] == "research")
+        {
+            continue;
+        }
+        if let Err(e) = game.step(&row) {
+            return Err(format!(
+                "turn {} event {} after {} commands, {} AI choices and {} unit results: {e}",
+                row["turn"], row["event_index"], game.orders, game.ai, game.results
+            ));
+        }
+    }
+    Err("recording ended without verified victory".into())
+}
+
+#[cfg(test)]
+fn check_opening(speed: &str, saves: u32) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+        "../../artifacts/windows-xp2/draws-{speed}/game.jsonl"
+    ));
+    replay(&path, Some(saves)).unwrap();
+}
+
+#[test]
+#[ignore = "requires the private Windows recording prepared with game.py"]
+fn windows_opening_standard() {
+    check_opening("standard", 35);
+}
+
+#[test]
+#[ignore = "requires the private Windows recording prepared with game.py"]
+fn windows_opening_online() {
+    check_opening("online", 22);
+}

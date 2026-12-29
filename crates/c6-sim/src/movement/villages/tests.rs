@@ -373,6 +373,7 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                             _ => ids.trader,
                         }
                     );
+                    assert!(gift.movement.is_zero());
                     assert_eq!(gift.plot, s.cities().get(near).unwrap().plot);
                 }
                 (3, 1) => assert_eq!((u.xp, u.hp), (15, 75)),
@@ -717,6 +718,7 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
     assert!(enter(r, &mut w, HUT, id));
     let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
     assert_ne!(scout, id);
+    assert!(s.units().get(scout).unwrap().movement.is_zero());
     assert_eq!(s.units().get(scout).unwrap().kind, ids.scout);
     assert_eq!(s.units().get(id).unwrap().xp, 5);
     let entries = log.entries();
@@ -729,4 +731,39 @@ fn recon_grant_initializes_before_the_villages_discovery_experience() {
         .position(|d| matches!(d,Delta::UnitChanged{id:k,..} if *k==id))
         .unwrap();
     assert!(grant < credit);
+}
+
+// Standard turn 5, events 7068..7072. Naming the lake uses the first
+// draw. The next three choose Culture, Inspiration and the civic.
+#[test]
+fn lake_discovery_precedes_the_village_reward() {
+    let (r, ids) = stock_rules();
+    let (mut state, unit) = setup(ids.warrior, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(5);
+    let lake = PlotId::new(HUT.index() as u32 + 2);
+    w.set_terrain(lake, Terrain::Coast, false);
+    w.set_feature(lake, c6_rules::Feature::Lake);
+    let mut labels = vec![0; 240];
+    labels[lake.index()] = 1;
+    w.set_territories(labels, vec![c6_rules::TerritoryClass::Lake]);
+    crate::progression::research::initialize(r, &mut w);
+    crate::progression::great_people::initialize(r, &mut w);
+    *w.gameplay_rng() = StockRng::from_seed(938910306);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        ACTOR,
+        Command::Movement(MovementOrder::MoveUnit { unit, to: HUT }),
+    )
+    .unwrap();
+    assert_eq!(sim.state().rng().gameplay.call_count(), 4);
+    assert!(
+        sim.state()
+            .players()
+            .get(ACTOR)
+            .unwrap()
+            .civic_boosts
+            .contains(ids.c_early_empire.index())
+    );
 }

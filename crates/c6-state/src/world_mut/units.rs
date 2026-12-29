@@ -121,6 +121,16 @@ impl WorldMut<'_> {
             let old_level = u.level;
             let old_xp = u.xp;
             f(u);
+            if u.avoid_capture
+                && !matches!(
+                    u.standing_order,
+                    crate::StandingOrder::MoveTo { .. }
+                        | crate::StandingOrder::QueuedMoveTo { .. }
+                        | crate::StandingOrder::HeldMoveTo { .. }
+                )
+            {
+                u.avoid_capture = false;
+            }
             let cleared_heal = u.hp >= Unit::MAX_HP
                 && matches!(
                     u.standing_order,
@@ -159,7 +169,8 @@ impl WorldMut<'_> {
                     (old_order, new_order),
                     (_, Teleport | HeldTeleport)
                         | (HeldExplore, AutomateExploration)
-                        | (HeldMoveTo { .. }, MoveTo { .. })
+                        | (HeldMoveTo { .. }, QueuedMoveTo { .. })
+                        | (HeldMoveTo { .. } | QueuedMoveTo { .. }, MoveTo { .. })
                         | (HeldHeal, FortifyUntilHealed)
                         | (Alert, AlertSentry)
                 ) {
@@ -169,7 +180,8 @@ impl WorldMut<'_> {
             if old_order != new_order
                 && !self.state.waypoints.is_empty()
                 && !matches!((old_order,new_order),
-                    (crate::StandingOrder::HeldMoveTo{destination:a,..},crate::StandingOrder::MoveTo{destination:b,..}) if a==b)
+                    (crate::StandingOrder::HeldMoveTo{destination:a,..} | crate::StandingOrder::QueuedMoveTo{destination:a,..},
+                     crate::StandingOrder::MoveTo{destination:b,..} | crate::StandingOrder::QueuedMoveTo{destination:b,..}) if a==b)
             {
                 self.take_waypoints(id);
             }

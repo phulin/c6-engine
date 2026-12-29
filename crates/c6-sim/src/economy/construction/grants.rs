@@ -57,20 +57,17 @@ pub(crate) fn grant_best_unit(
     city: CityId,
     at: PlotId,
     accepts: impl Fn(&c6_rules::UnitDef) -> bool,
-) {
+) -> Option<UnitId> {
     let s = w.state();
     let owner = s.cities().get(city).unwrap().owner;
     let player = s.players().get(owner).unwrap();
-    let Some(unit) = r
+    let unit = r
         .units
         .iter()
         .filter(|u| {
             accepts(u) && player.has_unit_prerequisites(u) && trainable_unit_type(r, player, u.kind)
         })
-        .max_by_key(|u| (u.melee.max(u.ranged), u.collection_index))
-    else {
-        return;
-    };
+        .max_by_key(|u| (u.melee.max(u.ranged), u.collection_index))?;
     grant_at_origin(
         r,
         w,
@@ -78,7 +75,7 @@ pub(crate) fn grant_best_unit(
         unit.kind,
         Some(at),
         c6_rules::MilitaryFormation::Single,
-    );
+    )
 }
 
 pub(crate) fn grant_at_origin(
@@ -209,6 +206,7 @@ pub(crate) fn grant_at_origin(
         embarked: false,
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
+        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,
         religion: unit_religion,

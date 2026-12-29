@@ -327,6 +327,39 @@ fn magnus_and_shortages_add_before_the_loyalty_multiplier() {
 }
 
 #[test]
+fn warrior_trained_by_harvest_waits_until_next_turn() {
+    let (rules, ids) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let item = ProductionItem::Unit(ids.warrior);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.edit_city(city, |c| {
+        c.queue.push(ProductionOrder {
+            item,
+            cost: 4000,
+            progress: 3900,
+            fraction: 0,
+        });
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    let before = w.state().players().get(CHINA).unwrap().units.clone();
+    assert_eq!(
+        economy::credit_production(rules, &mut w, &rt, city, 100),
+        Some(item)
+    );
+    let warrior = w
+        .state()
+        .units()
+        .iter()
+        .find(|(id, u)| u.owner == CHINA && u.kind == ids.warrior && !before.contains(id))
+        .unwrap()
+        .1;
+    assert!(warrior.movement.is_zero());
+    assert!(!warrior.movement_start.is_zero());
+}
+
+#[test]
 fn production_receipt_precedes_completion_and_preserves_uncapped_credit() {
     let (_, ids) = stock_rules();
     let mut s = duel();

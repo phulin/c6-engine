@@ -472,44 +472,7 @@ pub(crate) fn generate_seats(
     }) {
         geography::assign(&mut world, stock);
     }
-    opening::participants(
-        rules,
-        ids,
-        &mut world,
-        setup,
-        cfg.major_players,
-        &roster,
-        &start_plots,
-    );
-
-    // The first camp draw belongs to the first barbarian activation.
-    if cfg.barbarians {
-        let barbarian = world.add_player(Player::new(
-            PlayerId::NONE,
-            "Barbarians".into(),
-            PlayerKind::Barbarian,
-            plot_count,
-            rules.techs.len(),
-            rules.civics.len(),
-            rules.units.len(),
-            rules.resources.len(),
-            c6_core::GovernmentKind::NONE,
-        ));
-        world
-            .player_mut(barbarian)
-            .unwrap()
-            .set_computer_difficulty(Some(setup.difficulty));
-        opening::previous_research(rules, &mut world, barbarian);
-    }
-
-    // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
-    // The hidden computer seat has no starting plot or units.
-    if let Some(free) = crate::lifecycle::ownership::free_player(rules, &mut world) {
-        world
-            .player_mut(free)
-            .unwrap()
-            .set_computer_difficulty(Some(setup.difficulty));
-    }
+    populate(rules, ids, &mut world, cfg, setup, &roster, &start_plots);
 
     // Tribal Villages.
     if cfg.tribal_villages && stock.is_some() {
@@ -532,6 +495,84 @@ pub(crate) fn generate_seats(
     }
 
     Ok(state)
+}
+
+fn populate(
+    rules: &CompiledRules,
+    ids: StockIds,
+    world: &mut c6_state::WorldMut<'_>,
+    cfg: MatchConfig,
+    setup: StockSetup<'_>,
+    roster: &[c6_rules::CityState],
+    start_plots: &[PlotId],
+) {
+    let plot_count = world.state().board().plot_count();
+    opening::participants(
+        rules,
+        ids,
+        world,
+        setup,
+        cfg.major_players,
+        roster,
+        start_plots,
+    );
+
+    // The first camp draw belongs to the first barbarian activation.
+    if cfg.barbarians {
+        let barbarian = world.add_player(Player::new(
+            PlayerId::NONE,
+            "Barbarians".into(),
+            PlayerKind::Barbarian,
+            plot_count,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            c6_core::GovernmentKind::NONE,
+        ));
+        world
+            .player_mut(barbarian)
+            .unwrap()
+            .set_computer_difficulty(Some(setup.difficulty));
+        opening::previous_research(rules, world, barbarian);
+    }
+
+    // Resolver::FREE_CITIES takes the last unused seat after NO_BARBARIANS.
+    // The hidden computer seat has no starting plot or units.
+    if let Some(free) = crate::lifecycle::ownership::free_player(rules, world) {
+        world
+            .player_mut(free)
+            .unwrap()
+            .set_computer_difficulty(Some(setup.difficulty));
+    }
+}
+
+#[cfg(feature = "native-replay")]
+pub(crate) fn populate_recording(
+    rules: &CompiledRules,
+    ids: StockIds,
+    state: &mut GameState,
+    cfg: MatchConfig,
+    setup: StockSetup<'_>,
+    starts: &[PlotId],
+) -> Result<(), CityStateSelectionError> {
+    let mut deltas = DeltaLog::new();
+    let mut world = state.world_mut(&mut deltas);
+    let roster = resolve_minors(
+        &mut world,
+        setup,
+        cfg.major_players,
+        cfg.city_states,
+        cfg.barbarians,
+    )?;
+    assert_eq!(starts.len(), cfg.major_players as usize + roster.len());
+    crate::progression::research::initialize(rules, &mut world);
+    world.initialize_first_impressions(starts.len());
+    world.edit_climate(|c| c.map_size = cfg.profile.stock_selection().map(|(size, _)| size));
+    world.recompute_fresh_water();
+    coast::mark_lowlands(&mut world);
+    populate(rules, ids, &mut world, cfg, setup, &roster, starts);
+    Ok(())
 }
 
 pub(crate) fn spawn_unit(
@@ -597,6 +638,7 @@ pub(crate) fn fresh_unit(
         embarked: false,
         fuel_penalty: 0,
         standing_order: StandingOrder::None,
+        avoid_capture: false,
         acted_this_turn: false,
         eligible_to_heal: false,
         religion: None,

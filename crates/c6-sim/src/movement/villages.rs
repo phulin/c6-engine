@@ -266,12 +266,29 @@ fn apply(
             let center = s.cities().get(city).unwrap().plot;
             // GrantFreeUnitByClass uses the owner's trainable roster,
             // including exclusions for replaced base units.
-            construction::grant_best_unit(r, w, city, center, |d| d.promotion_class == class);
+            if let Some(id) =
+                construction::grant_best_unit(r, w, city, center, |d| d.promotion_class == class)
+            {
+                // The village grants a scout during the active player's turn.
+                // Windows spends its movement before placing it in the city.
+                super::finish_unit_moves(w, id);
+            }
             return Some(city);
         }
         Reward::Trader(k) | Reward::Unit(k) => {
             let city = nearest(s, required_unit());
-            construction::grant_in_city(r, w, city, k);
+            let kind = s
+                .players()
+                .get(owner)
+                .and_then(|p| r.leader(p.leader))
+                .map_or(k, |l| l.unit(k));
+            if let Some(id) =
+                construction::grant_formation(r, w, city, kind, c6_rules::MilitaryFormation::Single)
+            {
+                // XP2 finishes the new unit before deployment, including
+                // civilian gifts (Windows Standard, event 18375).
+                super::finish_unit_moves(w, id);
+            }
             return Some(city);
         }
         Reward::Relic => works::relic(

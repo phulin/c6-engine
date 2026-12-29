@@ -163,6 +163,7 @@ fn combat_forecast_matches_execution_strengths_and_river_penalty() {
             embarked: false,
             fuel_penalty: 0,
             standing_order: StandingOrder::None,
+            avoid_capture: false,
             acted_this_turn: false,
             eligible_to_heal: true,
             religion: None,

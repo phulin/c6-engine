@@ -32,7 +32,7 @@ impl SpatialQueries<'_> {
         std::mem::take(&mut self.scratch.danger)
     }
 
-    pub(super) fn threat_origins(&mut self, u: &Unit, next: bool) -> bool {
+    pub(super) fn threat_origins(&mut self, u: &Unit, next: bool, capture: bool) -> bool {
         self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
@@ -50,7 +50,11 @@ impl SpatialQueries<'_> {
             &mut self.scratch.paths,
             u,
             NavView::Observed(self.actor),
-            Target::AttackReach,
+            if capture {
+                Target::Reach(1)
+            } else {
+                Target::AttackReach
+            },
             usize::MAX,
             fresh.as_mut(),
         )
@@ -172,7 +176,7 @@ impl SpatialQueries<'_> {
                 ) {
                     continue;
                 }
-                let mobile = can_move && self.threat_origins(u, next);
+                let mobile = can_move && self.threat_origins(u, next, false);
                 let through = crate::visibility::through_features(self.rules, self.state, u);
                 let melee = if mode == AttackMode::Melee {
                     let Some(member) =

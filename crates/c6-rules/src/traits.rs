@@ -787,7 +787,9 @@ pub(crate) fn populate(
                 Add(2),
             ),
         ],
-        Leader::Tomyris => vec![combat(CombatVsWounded, 5)],
+        // OpponentIsWounded tests the defending unit. A wounded attacker
+        // does not give Scythia a defensive bonus (Windows Standard 17478).
+        Leader::Tomyris => vec![combat(All(vec![CombatAttacking, CombatVsWounded]), 5)],
         Leader::Philip => vec![combat(DifferentReligion, 5)],
         Leader::Pericles => vec![effect(
             City,

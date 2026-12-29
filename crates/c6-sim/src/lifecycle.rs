@@ -123,6 +123,13 @@ pub(crate) fn create_city(
         .get(actor)
         .is_some_and(|p| p.kind != PlayerKind::FreeCities && p.original_capital.is_none());
 
+    // The capital has a fixed name. XP2 draws once for later automatic
+    // names, before founding effects (Standard 58940, bound 55). The
+    // simulator does not yet localize the name selected by this draw.
+    if has_settler && !is_first_city && name.is_empty() {
+        world.gameplay_rng().draw_index(55);
+    }
+
     // Keep the previous working city indexed until its workers are released.
     let previous = world.state().board().city_owner(plot);
     let territory = previous.is_none().then_some(plot).into_iter().collect();

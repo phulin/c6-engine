@@ -223,13 +223,21 @@ impl Query<'_> {
                 },
             }
         };
+        // XP2 adds occupied intermediate tiles even on a later turn
+        // (Standard 73663). They participate in tie breaking but cannot
+        // be used to refill or end the order.
+        let intermediate = ORDERED && !self.planning() && self.goal != Some(to);
         if now {
             let next = arrive(a.turn, available, cost);
             // A last formation MP can still leave the attacker ready.
             if SINGLE && self.attack_reach && next.unit_remaining.is_none_or(Mp::is_zero) {
                 return;
             }
-            if can_stop || next.remaining > next.exit_cost {
+            // PathValid checks an intermediate stack when leaving
+            // it. Keep a blocked first-turn arrival in the search so a
+            // slower detour cannot replace it with a future arrival.
+            // It can neither refill here nor complete a move here.
+            if can_stop || next.remaining > next.exit_cost || intermediate {
                 accept(
                     next,
                     if step.triggers_zoc {
@@ -247,7 +255,7 @@ impl Query<'_> {
             // An unaffordable step increments the arrival turn with
             // zero MP. A voluntary end instead uses the partial node.
             let next = arrive(a.turn + 1, Mp::ZERO, cost);
-            if next.can_stop {
+            if next.can_stop || intermediate {
                 accept(next, cost);
             }
             return;
@@ -285,7 +293,7 @@ impl Query<'_> {
         // activation's independent tactical query has no parent.
         let price = if ORDERED { cost } else { step.cost };
         let next = arrive(a.turn + 1, refill, price);
-        if next.can_stop || next.remaining > next.exit_cost {
+        if next.can_stop || next.remaining > next.exit_cost || intermediate {
             accept(
                 next,
                 if step.triggers_zoc {

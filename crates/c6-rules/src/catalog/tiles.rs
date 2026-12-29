@@ -617,6 +617,18 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             land,
         );
     }
+    add_imp(
+        "kurgan",
+        "Kurgan",
+        Some(animal_husbandry),
+        Yields::whole(0, 0, 3, 0, 0, 1),
+        0,
+        0,
+        PlunderKind::Faith,
+        false,
+        false,
+        land,
+    );
     if r.content.monopolies {
         let kind = add_imp(
             "industry",

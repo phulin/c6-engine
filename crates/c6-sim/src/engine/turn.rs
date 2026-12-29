@@ -436,7 +436,13 @@ impl Simulator {
 
     /// End this seat's activation. Recovery waits for the last seat.
     pub(super) fn finish_activation(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
-        self.finish_unit_orders(actor, events);
+        #[cfg(feature = "native-replay")]
+        let finished = self.finished_orders.take() == Some(actor);
+        #[cfg(not(feature = "native-replay"))]
+        let finished = false;
+        if !finished {
+            self.finish_unit_orders(actor, events);
+        }
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
             &self.rules,
@@ -560,12 +566,31 @@ impl Simulator {
             };
             // DoEndTurn wakes HOLD even if the unit did not heal. Preserve
             // the queued operation behind a held move, fortify or repair.
-            if self.state.units().get(uid).is_some_and(|u| {
-                u.standing_order == StandingOrder::Skip && (human || u.fortified_turns == 0)
-            }) {
+            // Windows Standard 27187 wakes the warrior. The following
+            // activation (28088) still has Fortify at the front of the queue.
+            let Some(u) = self.state.units().get(uid) else {
+                continue;
+            };
+            let next = match u.standing_order {
+                // A guard that already earned defense keeps HOLD just
+                // like a fortified unit that skips (Standard 74846/77877).
+                StandingOrder::HeldFortify if human || u.fortified_turns == 0 => {
+                    Some(StandingOrder::QueuedFortify)
+                }
+                StandingOrder::HeldMoveTo {
+                    destination,
+                    allow_attack,
+                } => Some(StandingOrder::QueuedMoveTo {
+                    destination,
+                    allow_attack,
+                }),
+                StandingOrder::Skip if human || u.fortified_turns == 0 => Some(StandingOrder::None),
+                _ => None,
+            };
+            if let Some(order) = next {
                 self.state
                     .world_mut(&mut self.deltas)
-                    .edit_unit(uid, |u| u.standing_order = StandingOrder::None);
+                    .edit_unit(uid, |u| u.standing_order = order);
             }
             let Some(u) = self.state.units().get(uid) else {
                 continue;
@@ -722,6 +747,21 @@ impl Simulator {
                 events,
                 income::Scope::Live,
             );
+
+            #[cfg(feature = "native-replay")]
+            if let Some((seat, policies)) = &self.opening_policies
+                && *seat == actor
+                && let Ok(plan) = self.prepare_progression(
+                    actor,
+                    &super::ProgressionOrder::SetPolicies {
+                        policies: policies.clone(),
+                    },
+                    self.state.players().get(actor).unwrap(),
+                )
+            {
+                self.opening_policies = None;
+                self.apply_progression(actor, plan, events);
+            }
 
             let extracted = self.activate_components(actor, events);
             income::report_progress(&mut self.state.world_mut(&mut self.deltas), events);
@@ -899,6 +939,21 @@ impl Simulator {
             self.state
                 .world_mut(&mut self.deltas)
                 .collect_exploration_regions(actor);
+        }
+        // XP2 plans civilian moves with danger as assessed before the
+        // tactical attacks. China kills a warrior at 81026 but still
+        // avoids his reach at 81086 (Standard).
+        #[cfg(feature = "native-replay")]
+        if self.external_ai {
+            self.initial_danger = (player_kind == PlayerKind::Major).then(|| {
+                let mut q = crate::movement::SpatialQueries::new(
+                    &self.rules,
+                    &self.state,
+                    &self.runtime,
+                    actor,
+                );
+                (actor, q.capture_risk())
+            });
         }
         self.resume_orders(actor, events);
 

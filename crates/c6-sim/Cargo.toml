@@ -10,3 +10,10 @@ c6-rules.workspace = true
 c6-state.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[features]
+native-replay = []
+
+[[example]]
+name = "windows_game"
+required-features = ["native-replay"]

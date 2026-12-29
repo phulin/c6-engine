@@ -1,3 +1,6 @@
 /target
 **/*.rs.bk
 .DS_Store
+
+# Private Windows GameCore recordings
+/artifacts/windows-xp2/

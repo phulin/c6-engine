@@ -1,3 +1,4 @@
+use crate::engine::orders::RouteOrder;
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::movement;
 use c6_core::{PlayerId, PlotId, UnitId};
@@ -101,6 +102,22 @@ pub enum MovementOrder {
     FinishMoves {
         unit: UnitId,
     },
+    /// XP2 flag 0x1000 permits occupied goals on a future turn.
+    ProjectedMove {
+        /// XP2 0x9001 also requires known terrain and avoids threatened water.
+        known_only: bool,
+        /// 0x9009 avoids exposed land as well (Standard 59405).
+        avoid_land_danger: bool,
+        unit: UnitId,
+        destination: PlotId,
+    },
+    /// Exploratory MoveTo (0x40). Keep the arrival turn of each step
+    /// so new sight can trigger a search to this turn's stop.
+    ExploreTo {
+        unit: UnitId,
+        destination: PlotId,
+        ignore_future_blockers: bool,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -117,6 +134,7 @@ pub(in crate::engine) enum Plan {
         unit: UnitId,
         destination: PlotId,
         steps: Vec<c6_state::game::Waypoint>,
+        projection: Option<RouteOrder>,
         allow_attack: bool,
     },
     Fortify(UnitId),
@@ -263,6 +281,12 @@ impl Simulator {
             }
             MovementOrder::AttackMove { unit, destination }
             | MovementOrder::MoveTo { unit, destination }
+            | MovementOrder::ExploreTo {
+                unit, destination, ..
+            }
+            | MovementOrder::ProjectedMove {
+                unit, destination, ..
+            }
             | MovementOrder::MoveVia {
                 unit, destination, ..
             } => {
@@ -304,6 +328,19 @@ impl Simulator {
                     steps.reverse();
                 }
                 Ok(Plan::MoveTo {
+                    projection: match command {
+                        MovementOrder::ExploreTo {
+                            ignore_future_blockers,
+                            ..
+                        } => Some(RouteOrder::ExploreTo(*ignore_future_blockers)),
+                        MovementOrder::ProjectedMove {
+                            known_only: true,
+                            avoid_land_danger,
+                            ..
+                        } => Some(RouteOrder::KnownProjected(*avoid_land_danger)),
+                        MovementOrder::ProjectedMove { .. } => Some(RouteOrder::Projected),
+                        _ => None,
+                    },
                     allow_attack: matches!(command, MovementOrder::AttackMove { .. })
                         && self
                             .state
@@ -384,13 +421,29 @@ impl Simulator {
         match plan {
             Plan::DisperseStacks => self.disperse_stacks(actor, events),
             Plan::FinishMoves(unit) => {
-                self.state.world_mut(&mut self.deltas).edit_unit(unit, |u| {
-                    u.movement = c6_core::MovementPoints::ZERO;
-                })
+                // The tactical controller sets ProcessedTurn separately.
+                // FinishMoves still refreshes the whole formation's moved flag.
+                movement::finish_preserving_activity(
+                    &mut self.state.world_mut(&mut self.deltas),
+                    unit,
+                );
             }
             Plan::Escort(id, other) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 movement::change_escort(&self.rules, &mut world, id, other);
+                if other.is_none() {
+                    // ExitFormation::Start places the new solo formation at
+                    // its current position. Merely unlinking (e.g. on death)
+                    // does not do this. A completed fortify stays on sentry
+                    // even when placement removes its defense bonus.
+                    let u = world.state().units().get(id).unwrap();
+                    let plot = u.plot;
+                    if u.standing_order == StandingOrder::Fortify && !u.has_pending_operation() {
+                        world.edit_unit(id, |u| u.standing_order = StandingOrder::Sentry);
+                    }
+                    world.move_formation(id, plot);
+                    movement::placement::finish_placement(&self.rules, &mut world, id);
+                }
             }
             Plan::Swap(steps) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -480,6 +533,7 @@ impl Simulator {
                     .edit_unit(unit, |u| u.standing_order = order);
             }
             Plan::MoveTo {
+                projection,
                 allow_attack,
                 unit,
                 destination,
@@ -488,6 +542,8 @@ impl Simulator {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
                     world.edit_unit(unit, |u| {
+                        u.avoid_capture =
+                            matches!(projection, Some(RouteOrder::KnownProjected(true)));
                         u.standing_order = if u.movement.is_zero() {
                             StandingOrder::HeldMoveTo {
                                 destination,
@@ -502,7 +558,7 @@ impl Simulator {
                     });
                     world.set_waypoints(unit, steps);
                 }
-                self.advance_unit_move_to(actor, unit, false, events);
+                self.advance_unit_move_to(actor, unit, false, projection, events);
             }
             Plan::Wake(unit) | Plan::Cancel(unit) => {
                 movement::orders::clear(

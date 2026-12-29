@@ -102,6 +102,15 @@ impl Simulator {
         }
         let mut staged = Self::from_parts(self.rules.clone(), self.stock_ids, self.snapshot())
             .with_runtime_verification(self.verify_runtime);
+        // A successful direct order replaces the simulator with this copy.
+        // Subsequent seats must still get their orders from the recording.
+        #[cfg(feature = "native-replay")]
+        {
+            staged.external_ai = self.external_ai;
+            staged.finished_orders = self.finished_orders;
+            staged.initial_danger = self.initial_danger.clone();
+            staged.opening_policies = self.opening_policies.clone();
+        }
         let mut events = Vec::new();
         if let Some(cursor) = cursor {
             *staged.state.world_mut(&mut staged.deltas).gameplay_rng() = cursor;

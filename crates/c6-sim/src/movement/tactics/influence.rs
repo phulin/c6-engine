@@ -21,6 +21,18 @@ impl SpatialQueries<'_> {
     }
 
     pub fn observed_influence_into(&mut self, out: &mut Vec<u16>) {
+        self.project_influence(out, false);
+    }
+
+    /// A civilian risks capture on tiles a hostile unit can enter.
+    /// A ranged attack from a different tile cannot capture a settler.
+    pub(crate) fn capture_risk(&mut self) -> Vec<u16> {
+        let mut out = Vec::new();
+        self.project_influence(&mut out, true);
+        out
+    }
+
+    fn project_influence(&mut self, out: &mut Vec<u16>, capture: bool) {
         self.indexed_reach = false;
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);
         let g = s.board().geometry();
@@ -51,7 +63,20 @@ impl SpatialQueries<'_> {
                 NavView::Observed(actor),
             );
             u.movement_start = u.movement;
-            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true);
+            let mobile = d.domain != Domain::Air && self.threat_origins(&u, true, capture);
+            // Ranged units can take a settler by entering its tile. For
+            // melee units include attacks on occupied tiles below as well.
+            if capture && range > 0 {
+                out[plot.index()] = 1;
+                if mobile {
+                    for a in &self.scratch.paths.results {
+                        if a.can_stop {
+                            out[a.plot.index()] = 1;
+                        }
+                    }
+                }
+                continue;
+            }
             let raid =
                 crate::modifiers::has_ability(r, s, unit, c6_rules::RuleFlag::ConductCoastalRaid);
             let markers = &mut self.scratch.attackers;
@@ -81,6 +106,10 @@ impl SpatialQueries<'_> {
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
                         if p.is_some()
                             && player.discovered.contains(p.index())
+                            && (!capture
+                                || rt
+                                    .units_at(p)
+                                    .any(|id| s.units().get(id).is_some_and(|v| v.owner == actor)))
                             && m.can_attack(nav.edge(from, p, dir), embarked, parked)
                         {
                             add(p)
@@ -115,7 +144,9 @@ impl SpatialQueries<'_> {
                 }
             }
         }
-        self.site_influence(out);
+        if !capture {
+            self.site_influence(out);
+        }
     }
     fn site_influence(&self, out: &mut [u16]) {
         let (r, s, rt, actor) = (self.rules, self.state, self.runtime, self.actor);

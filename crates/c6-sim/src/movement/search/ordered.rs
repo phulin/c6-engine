@@ -113,6 +113,20 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
     queue.nodes.clear();
     queue.open.clear();
     let planning = q.planning();
+    #[cfg(feature = "native-replay")]
+    let inspect = q.goal.is_some_and(|goal| {
+        std::env::var("C6_SEARCH")
+            .is_ok_and(|v| v == format!("{},{}", origin.plot.index(), goal.index()))
+    });
+    #[cfg(feature = "native-replay")]
+    if inspect {
+        eprintln!(
+            "search {:?} {:?} future={}",
+            origin.plot,
+            q.goal,
+            q.projection.is_some()
+        );
+    }
     s.visits.clear();
     if planning {
         s.visits.push(Visit {
@@ -144,6 +158,16 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 end = queue.nodes[end.parent as usize];
             }
             s.results.reverse();
+            #[cfg(feature = "native-replay")]
+            if inspect {
+                eprintln!(
+                    "route {:?}",
+                    s.results
+                        .iter()
+                        .map(|p| (p.plot.index(), p.turn + 1, p.remaining.q8()))
+                        .collect::<Vec<_>>()
+                );
+            }
             return true;
         }
         // The planner lists stops when removed from the weighted open
@@ -194,7 +218,19 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
-            let edge = q.nav.edge_tiles(from, tile, to, dir);
+            let mut edge = q.nav.edge_tiles(from, tile, to, dir);
+            // A remembered hostile city in fog can be an intermediate
+            // step for both exploration (Standard 55583) and an ordinary
+            // move (69854). Live placement still requires legal entry.
+            if q.goal.is_some()
+                && q.goal != Some(to)
+                && !planning
+                && edge.guarded == Some(true)
+                && q.projection
+                    .is_some_and(|v| !v.visible.contains(to.index()))
+            {
+                edge.guarded = None;
+            }
             let defended = planning
                 && (edge.guarded == Some(true) || edge.occupants.defender(q.profile.formations));
             if controlled && !defended {
@@ -231,20 +267,44 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         open: true,
                     };
                     if slot.0 == s.generation {
-                        if known < queue.nodes[slot.1 as usize].known {
+                        // Keep the earliest arrival when another route would
+                        // cross a blocked stop on a later turn (Standard 86935).
+                        let prior = queue.nodes[slot.1 as usize];
+                        if known < prior.known
+                            && (!mode.explore || prior.at.can_stop || at.turn <= prior.at.turn)
+                        {
                             queue.improve(slot.1, child);
                         }
                         return;
                     }
+                    #[cfg(feature = "native-replay")]
+                    if inspect {
+                        eprintln!(
+                            "add {} {} {} {} {}",
+                            at.plot.index(),
+                            at.turn + 1,
+                            child.at.remaining.q8(),
+                            child.known,
+                            child.total
+                        );
+                    }
                     *slot = (s.generation, queue.push(child));
-                    if (!planning || mode.explore)
-                        && at.can_stop
-                        && !at.remaining.is_zero()
-                        && Some(to) != q.goal
+                    if (!planning || mode.explore) && !at.remaining.is_zero() && Some(to) != q.goal
                     {
                         let mut partial = child;
                         partial.known = add(known, at.remaining.q8().saturating_mul(1000));
                         partial.at.remaining = Mp::ZERO;
+                        #[cfg(feature = "native-replay")]
+                        if inspect {
+                            eprintln!(
+                                "add {} {} {} {} {}",
+                                at.plot.index(),
+                                at.turn + 1,
+                                partial.at.remaining.q8(),
+                                partial.known,
+                                partial.total
+                            );
+                        }
                         queue.push(partial);
                     }
                 },

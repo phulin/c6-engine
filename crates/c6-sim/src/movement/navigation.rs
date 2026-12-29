@@ -408,6 +408,29 @@ impl Navigation {
                 }
             }
         }
+        // Barbarian exploration pays for the control exerted by a city
+        // on explored ground even before the scout sees it. Japan settled
+        // (51,9) on Online 57919. On 61287, approaching (52,8) consumed
+        // the whole turn. This does not reveal the city or its occupants.
+        if matches!(view, NavView::Explore(id, _) if id==actor)
+            && let Some(p) = observer
+            && p.kind == c6_state::PlayerKind::Barbarian
+        {
+            for (_, city) in s.cities().iter() {
+                if !self.war.contains(city.owner.index())
+                    || !p.discovered.contains(city.plot.index())
+                {
+                    continue;
+                }
+                for n in g.neighbors_raw(city.plot) {
+                    if n.is_some() && p.discovered.contains(n.index()) {
+                        self.land_zoc.insert(n.index());
+                        self.sea_zoc.insert(n.index());
+                        self.site_zoc.insert(n.index());
+                    }
+                }
+            }
+        }
         let mut tunnels = false;
         for &p in &self.sources {
             let site = self.sites[p.index()];

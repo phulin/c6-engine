@@ -197,7 +197,17 @@ pub(crate) fn grant_pantheon_unit(
         && let Some(unit) = rules.belief(belief).free_unit
         && let Some(city) = p.capital.into_option()
     {
-        crate::economy::construction::grant_exact_in_city(rules, world, city, unit);
+        // XP2 spends the free unit's moves before placing it in the
+        // capital (Religious Settlements, Online event 22651).
+        if let Some(id) = crate::economy::construction::grant_formation(
+            rules,
+            world,
+            city,
+            unit,
+            c6_rules::MilitaryFormation::Single,
+        ) {
+            crate::movement::finish_unit_moves(world, id);
+        }
     }
 }
 

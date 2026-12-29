@@ -290,7 +290,22 @@ impl<'a> SpatialQueries<'a> {
         )
     }
 
+    /// MoveTo with XP2 flag 0x1000 can cross unknown terrain and consider
+    /// a currently occupied destination after the first turn.
+    pub fn projected_move_to(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
+        self.route_with_view(unit, Target::Projected(goal, None), true)
+    }
+
     fn route_with_policy(&mut self, unit: UnitId, target: Target<'_>) -> Option<&[Arrival]> {
+        self.route_with_view(unit, target, false)
+    }
+
+    fn route_with_view(
+        &mut self,
+        unit: UnitId,
+        target: Target<'_>,
+        allow_unknown: bool,
+    ) -> Option<&[Arrival]> {
         self.indexed_reach = false;
         self.last_reach = None;
         self.last_path = None;
@@ -301,10 +316,11 @@ impl<'a> SpatialQueries<'a> {
         let mut exploration;
         // A visible goal can lie beyond an unexplored intermediate.
         // PathValid restricts terrain entry only on revealed tiles.
-        let (nav, view) = if matches!(
-            target,
-            Target::Explore(..) | Target::Attack(..) | Target::MoveTo(_)
-        ) {
+        let (nav, view) = if allow_unknown
+            || matches!(
+                target,
+                Target::Explore(..) | Target::Attack(..) | Target::MoveTo(_)
+            ) {
             exploration = Navigation::default();
             (
                 &mut exploration,

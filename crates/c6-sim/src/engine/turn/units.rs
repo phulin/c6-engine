@@ -67,7 +67,7 @@ impl Simulator {
         let Some(u) = self.state.units().get(id) else {
             return;
         };
-        let max_mp = movement::allowance(&self.rules, &self.state, u, u.plot, u.embarked);
+        let max_mp = movement::individual_movement(&self.rules, &self.state, u);
         let attacks = crate::combat::attacks_per_turn(&self.rules, &self.state, u);
         let eligible = self
             .state
@@ -89,6 +89,14 @@ impl Simulator {
             }
             _ => false,
         };
+        // Barbarian orders issued with no moves stay on hold until their
+        // controller replaces or continues them (Windows Standard 19815).
+        let held_by_controller = self
+            .state
+            .players()
+            .get(u.owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian);
+        let defer_start = self.automation_after_orders(u.owner);
         let continuing = matches!(u.standing_order, StandingOrder::MoveTo { .. });
         let mut world = self.state.world_mut(&mut self.deltas);
         // Manager::Continue starts with a fresh path. A held MoveVia
@@ -109,10 +117,19 @@ impl Simulator {
                     StandingOrder::HeldExplore => {
                         u.standing_order = StandingOrder::AutomateExploration
                     }
+                    StandingOrder::QueuedMoveTo {
+                        destination,
+                        allow_attack,
+                    } if !defer_start => {
+                        u.standing_order = StandingOrder::MoveTo {
+                            destination,
+                            allow_attack,
+                        };
+                    }
                     StandingOrder::HeldMoveTo {
                         destination,
                         allow_attack,
-                    } => {
+                    } if !held_by_controller => {
                         u.standing_order = StandingOrder::MoveTo {
                             destination,
                             allow_attack,
@@ -193,10 +210,59 @@ impl Simulator {
                 }
             }
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
-                // Human MoveTo continues in slot order during DoAutomation.
-                // A restored balance leaves the player free to cancel first.
-                if human && matches!(u.standing_order, StandingOrder::MoveTo { .. }) {
-                    self.continue_move_order(actor, id, events);
+                // AI players can replace unfinished routes before closing automation.
+                // Windows Standard events 9670 (minor) and 11799 (major).
+                if self.automation_after_orders(actor)
+                    && matches!(
+                        u.standing_order,
+                        StandingOrder::MoveTo { .. } | StandingOrder::QueuedMoveTo { .. }
+                    )
+                {
+                    // Returning scouts reassess the approach to the occupied
+                    // camp after the other teams have moved. One point can be
+                    // enough for another step (Online 22186). Ordinary MoveTo
+                    // would discard the order because the guard is still there.
+                    let returning = u.tribe.is_some_and(|tribe| {
+                        let t = &self.state.tribes()[tribe.index()];
+                        t.alive
+                            && t.scout == id
+                            && matches!(
+                                u.standing_order,
+                                StandingOrder::MoveTo { destination, .. } if destination == t.camp
+                            )
+                    });
+                    // Another unit can vacate the next tile after the first
+                    // attempt (Standard 51953, 52419, 52873). Recheck known
+                    // terrain so the unit cannot detour into the fog.
+                    let retry = u.has_moved
+                        && !human
+                        && matches!(
+                            u.standing_order,
+                            StandingOrder::MoveTo {
+                                allow_attack: false,
+                                ..
+                            }
+                        );
+                    // Do not discard the settler's restriction when
+                    // checking again after military moves (Standard 59405).
+                    let avoid_capture = u.avoid_capture;
+                    if returning || retry || avoid_capture {
+                        self.state.world_mut(&mut self.deltas).take_waypoints(id);
+                        self.advance_unit_move_to(
+                            actor,
+                            id,
+                            true,
+                            Some(if returning {
+                                crate::engine::orders::RouteOrder::Projected
+                            } else {
+                                crate::engine::orders::RouteOrder::KnownProjected(avoid_capture)
+                            }),
+                            events,
+                        );
+                        self.publish_unit_arrivals();
+                    } else {
+                        self.continue_move_order(actor, id, events);
+                    }
                     continue;
                 }
                 if human && u.is_on_alert() {
@@ -226,7 +292,9 @@ impl Simulator {
                 }
                 if !matches!(
                     u.standing_order,
-                    StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
+                    StandingOrder::Fortify
+                        | StandingOrder::QueuedFortify
+                        | StandingOrder::FortifyUntilHealed
                 ) {
                     continue;
                 }
@@ -269,8 +337,35 @@ impl Simulator {
         });
     }
 
+    fn automation_after_orders(&self, actor: PlayerId) -> bool {
+        // With an external AI, its recorded orders arrive after activation.
+        // Stock matches own their automation and can continue immediately.
+        #[cfg(feature = "native-replay")]
+        if self.external_ai {
+            return true;
+        }
+        let p = self.state.players().get(actor).unwrap();
+        p.human_difficulty.is_some()
+            || matches!(
+                p.kind,
+                c6_state::PlayerKind::Barbarian | c6_state::PlayerKind::CityState
+            )
+    }
+
     fn continue_move_order(&mut self, actor: PlayerId, id: UnitId, events: &mut Vec<GameEvent>) {
-        self.advance_unit_move_to(actor, id, true, events);
+        if let StandingOrder::QueuedMoveTo {
+            destination,
+            allow_attack,
+        } = self.state.units().get(id).unwrap().standing_order
+        {
+            self.state.world_mut(&mut self.deltas).edit_unit(id, |u| {
+                u.standing_order = StandingOrder::MoveTo {
+                    destination,
+                    allow_attack,
+                };
+            });
+        }
+        self.advance_unit_move_to(actor, id, true, None, events);
         // An attack can finish the route without taking a normal step.
         self.publish_unit_arrivals();
     }
@@ -290,6 +385,20 @@ impl Simulator {
             else {
                 continue;
             };
+            // An AI can replace an unfinished fortification after movement
+            // is restored. Only the next order or closing automation should
+            // grant the second turn of defense (Windows, Online 5359).
+            if u.standing_order == StandingOrder::Fortify
+                && self
+                    .state
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .computer_difficulty()
+                    .is_some()
+            {
+                continue;
+            }
             // For human Alert and Heal, TurnStartCheck can wake a unit.
             // Starting a held request waits for closing automation.
             if (u.is_on_alert() || u.standing_order == StandingOrder::HeldHeal)
@@ -309,7 +418,22 @@ impl Simulator {
             let order = u.standing_order;
             if matches!(
                 order,
+                StandingOrder::QueuedFortify | StandingOrder::HeldFortify
+            ) && self.automation_after_orders(actor)
+                && self
+                    .state
+                    .players()
+                    .get(actor)
+                    .unwrap()
+                    .computer_difficulty()
+                    .is_some()
+            {
+                continue;
+            }
+            if matches!(
+                order,
                 StandingOrder::HeldFortify
+                    | StandingOrder::QueuedFortify
                     | StandingOrder::HeldHeal
                     | StandingOrder::HeldRestRepair
             ) {
@@ -317,7 +441,9 @@ impl Simulator {
                     .world_mut(&mut self.deltas)
                     .edit_unit(id, |u| u.standing_order = StandingOrder::None);
                 let can_start = match order {
-                    StandingOrder::HeldFortify => movement::orders::can_fortify,
+                    StandingOrder::HeldFortify | StandingOrder::QueuedFortify => {
+                        movement::orders::can_fortify
+                    }
                     StandingOrder::HeldHeal => movement::orders::can_heal,
                     StandingOrder::HeldRestRepair => movement::orders::can_rest_repair,
                     _ => unreachable!(),
@@ -407,14 +533,7 @@ impl Simulator {
                     }
                 }
                 StandingOrder::MoveTo { .. } => {
-                    if self
-                        .state
-                        .players()
-                        .get(actor)
-                        .unwrap()
-                        .human_difficulty
-                        .is_none()
-                    {
+                    if !self.automation_after_orders(actor) {
                         self.continue_move_order(actor, id, events);
                     }
                 }
@@ -434,7 +553,9 @@ impl Simulator {
                         u.standing_order = StandingOrder::FortifyUntilHealed;
                     });
                 }
-                StandingOrder::HeldFortify | StandingOrder::Fortify => {
+                StandingOrder::HeldFortify
+                | StandingOrder::QueuedFortify
+                | StandingOrder::Fortify => {
                     movement::orders::fortify(
                         &self.rules,
                         &mut self.state.world_mut(&mut self.deltas),
@@ -446,6 +567,64 @@ impl Simulator {
             }
         }
     }
+}
+
+#[test]
+fn computer_fortification_waits_for_the_order_after_restoring_moves() {
+    use crate::{Command, MovementOrder};
+
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let actor = sim.state.active_player();
+    let unit = sim
+        .state
+        .players()
+        .get(actor)
+        .unwrap()
+        .units
+        .iter()
+        .copied()
+        .find(|&id| sim.state.units().get(id).unwrap().kind == sim.stock_ids().warrior)
+        .unwrap();
+    let fortify = Command::Movement(MovementOrder::FortifyUnit { unit });
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::FinishMoves { unit }),
+    )
+    .unwrap();
+    sim.execute(actor, fortify.clone()).unwrap();
+    assert!(sim.state.units().get(unit).unwrap().is_waiting());
+    sim.finish_unit_turn(actor);
+    let u = sim.state.units().get(unit).unwrap();
+    assert!(!u.is_waiting() && u.has_pending_operation());
+    assert_eq!(u.standing_order, StandingOrder::QueuedFortify);
+    #[cfg(feature = "native-replay")]
+    {
+        sim.external_ai = true;
+    }
+    sim.activate_units(actor, &mut vec![]);
+    sim.resume_orders(actor, &mut vec![]);
+    if sim.automation_after_orders(actor) {
+        let u = sim.state.units().get(unit).unwrap();
+        assert_eq!(u.standing_order, StandingOrder::QueuedFortify);
+        assert_eq!(u.fortified_turns, 0);
+        sim.execute(actor, fortify.clone()).unwrap();
+    }
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::FinishMoves { unit }),
+    )
+    .unwrap();
+    assert!(sim.state.units().get(unit).unwrap().movement.is_zero());
+    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.activate_units(actor, &mut vec![]);
+    sim.resume_orders(actor, &mut vec![]);
+    let u = sim.state.units().get(unit).unwrap();
+    assert_eq!(u.fortified_turns, 1);
+    assert!(u.has_pending_operation());
+    sim.execute(actor, fortify).unwrap();
+    let u = sim.state.units().get(unit).unwrap();
+    assert_eq!(u.fortified_turns, 2);
+    assert!(!u.has_pending_operation());
 }
 
 #[test]
@@ -484,4 +663,46 @@ fn civilian_attack_counter_restores_without_granting_an_attack_mode() {
             ));
         }
     }
+}
+
+#[cfg(test)]
+mod windows_replay;
+
+#[test]
+fn a_move_issued_without_movement_survives_the_end_of_the_round() {
+    use crate::{Command, MovementOrder};
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let actor = sim.state.active_player();
+    let unit = sim.state.players().get(actor).unwrap().units[0];
+    let origin = sim.state.units().get(unit).unwrap().plot;
+    let destination = sim
+        .state
+        .board()
+        .geometry()
+        .neighbors_raw(origin)
+        .into_iter()
+        .find(|p| p.index() < sim.state.board().plot_count())
+        .unwrap();
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::FinishMoves { unit }),
+    )
+    .unwrap();
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveTo { unit, destination }),
+    )
+    .unwrap();
+    assert!(sim.state.units().get(unit).unwrap().is_waiting());
+    sim.finish_unit_turn(actor);
+    let u = sim.state.units().get(unit).unwrap();
+    assert!(!u.is_waiting() && u.has_pending_operation());
+    assert_eq!(u.plot, origin);
+    assert_eq!(
+        u.standing_order,
+        StandingOrder::QueuedMoveTo {
+            destination,
+            allow_attack: false
+        }
+    );
 }

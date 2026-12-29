@@ -309,3 +309,232 @@ fn galley_with_one_move_can_return_onto_a_reef_in_a_swap() {
     let steps = prepare_swap(r, &s, &SimRuntime::rebuild(&s), actor, first, second).unwrap();
     assert_eq!((steps[1].to, steps[1].cost), (reef, Mp::ONE));
 }
+
+// Standard turn 4, event 6070. Brussels spots a barbarian one step
+// before the requested tile and still reaches its destination.
+#[test]
+fn city_state_warrior_continues_past_first_sight_of_an_enemy() {
+    let (rules, ids) = stock_rules();
+    let mut state = GameState::new_at_speed(
+        42,
+        42,
+        500,
+        Board::new(12, 9, false, Terrain::Grassland),
+        rules.wonders.len(),
+        GameSpeed::Standard,
+    );
+    let mut log = DeltaLog::new();
+    let mut world = state.world_mut(&mut log);
+    for role in [
+        PlayerKind::CityState,
+        PlayerKind::Barbarian,
+        PlayerKind::Major,
+    ] {
+        world.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            role,
+            108,
+            rules.techs.len(),
+            rules.civics.len(),
+            rules.units.len(),
+            rules.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    let actor = PlayerId::new(0);
+    let barb = PlayerId::new(1);
+    let home = PlotId::new(48);
+    let settler = spawn_unit(rules, &mut world, actor, ids.settler, home, None);
+    crate::lifecycle::apply_found_city(rules, ids, &mut world, actor, settler, home, String::new());
+    spawn_unit(
+        rules,
+        &mut world,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(11),
+        None,
+    );
+    let start = PlotId::new(51);
+    let destination = PlotId::new(53);
+    let enemy = PlotId::new(54);
+    let unit = spawn_unit(rules, &mut world, actor, ids.warrior, start, None);
+    world.edit_unit(unit, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+    });
+    spawn_unit(rules, &mut world, barb, ids.warrior, enemy, None);
+    let mut rt = SimRuntime::rebuild(world.state());
+    crate::visibility::refresh_all(rules, &mut world, &mut rt);
+    let mut sim = Simulator::from_snapshot(state);
+    assert!(sim.state().is_at_war(actor, barb));
+    assert!(
+        !sim.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .visible
+            .contains(enemy.index())
+    );
+    let report = sim
+        .execute(
+            actor,
+            Command::Movement(MovementOrder::MoveTo { unit, destination }),
+        )
+        .unwrap();
+    assert_eq!(
+        sim.state().units().get(unit).map(|u| u.plot),
+        Some(destination),
+        "{:?}",
+        report.events
+    );
+    assert!(
+        sim.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .visible
+            .contains(enemy.index())
+    );
+    assert_eq!(sim.state().units().get(unit).unwrap().plot, destination);
+}
+
+// Windows Online 36675 and Standard 46815. A projected route can look
+// past obstructions but only an attack may target a visible opponent.
+#[test]
+fn projected_move_cannot_approach_a_visible_enemy_as_an_empty_tile() {
+    projected_enemy_goal(true);
+}
+
+// Online 48363. The warrior has explored the tile but lost sight of it.
+#[test]
+fn tactical_move_rejects_a_hostile_builder_in_fog() {
+    projected_enemy_goal(false);
+}
+
+fn tactical_board() -> GameState {
+    let (r, ids) = stock_rules();
+    let mut state = GameState::new_at_speed(
+        42,
+        42,
+        500,
+        Board::new(12, 9, false, Terrain::Grassland),
+        r.wonders.len(),
+        GameSpeed::Standard,
+    );
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for role in [PlayerKind::Major, PlayerKind::Barbarian, PlayerKind::Major] {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            role,
+            108,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            ids.chiefdom,
+        ));
+    }
+    state
+}
+
+// Standard 55583. The only land crossing passes through a city in fog.
+// A scout can plan to cross it, but must check again on seeing the city.
+#[test]
+fn exploration_can_plan_through_a_city_out_of_sight() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let owner = PlayerId::new(0);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    let city = PlotId::new(55);
+    let settler = spawn_unit(r, &mut w, owner, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, city, String::new());
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
+    w.edit_unit(scout, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    crate::visibility::survey_world(r, &mut w, actor);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let player = w.state().players().get(actor).unwrap();
+    assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let goal = PlotId::new(58);
+    let path = q.exploration_route(scout, goal, false, false).unwrap();
+    assert!(path.iter().any(|a| a.plot == city && a.turn > 0));
+    assert!(
+        q.ordered_route(scout, goal)
+            .unwrap()
+            .iter()
+            .any(|a| a.plot == city)
+    );
+    assert!(q.ordered_route(scout, city).is_none());
+}
+
+fn projected_enemy_goal(visible: bool) {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    spawn_unit(r, &mut w, actor, ids.settler, PlotId::new(48), None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(2),
+        ids.settler,
+        PlotId::new(11),
+        None,
+    );
+    let start = PlotId::new(51);
+    let destination = PlotId::new(53);
+    w.set_terrain(PlotId::new(52), Terrain::Grassland, true);
+    let unit = spawn_unit(r, &mut w, actor, ids.warrior, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = Mp::from_whole(2);
+        u.movement_start = u.movement;
+    });
+    if visible {
+        spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(54), None);
+    }
+    let kind = if visible { ids.warrior } else { ids.builder };
+    spawn_unit(r, &mut w, PlayerId::new(1), kind, destination, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |p, _, _| {
+        p.discovered.insert(destination.index());
+    });
+    let mut sim = Simulator::from_snapshot(state);
+    assert_eq!(
+        visible,
+        sim.state()
+            .players()
+            .get(actor)
+            .unwrap()
+            .visible
+            .contains(destination.index())
+    );
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination,
+            known_only: true,
+            avoid_land_danger: false,
+        }),
+    )
+    .unwrap();
+    let u = sim.state().units().get(unit).unwrap();
+    assert_eq!((u.plot, u.movement), (start, Mp::from_whole(2)));
+    assert!(!u.has_pending_operation());
+}

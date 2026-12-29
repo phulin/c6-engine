@@ -359,9 +359,17 @@ pub fn predicate_matches(
             .city
             .and_then(|c| state.cities().get(c))
             .is_some_and(|c| state.board().is_coastal_land(c.plot)),
-        Predicate::NearCoast => ctx.plot.is_some_and(|p| {
-            state.board().is_coastal_land(p) || state.board().terrain(p) == c6_rules::Terrain::Coast
-        }),
+        // XP2 tests the battlefield. Attacking inland from a coastal
+        // tile does not grant Hojo's bonus (Standard 80811).
+        Predicate::NearCoast => ctx
+            .combat
+            .as_ref()
+            .map(|f| f.defender_plot)
+            .or(ctx.plot)
+            .is_some_and(|p| {
+                state.board().is_coastal_land(p)
+                    || state.board().terrain(p) == c6_rules::Terrain::Coast
+            }),
         Predicate::OnRiver => ctx.plot.is_some_and(|p| state.board().has_any_river(p)),
         Predicate::Levied => ctx.unit.is_some_and(|id| state.diplomacy().is_levied(id)),
         Predicate::OpponentAge(age) => ctx

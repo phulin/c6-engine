@@ -42,6 +42,14 @@ pub struct Simulator {
     deltas: DeltaLog,
     pub(crate) verify_runtime: bool,
     reconciled: bool,
+    #[cfg(feature = "native-replay")]
+    opening_policies: Option<(PlayerId, Vec<c6_core::PolicyKind>)>,
+    #[cfg(feature = "native-replay")]
+    external_ai: bool,
+    #[cfg(feature = "native-replay")]
+    finished_orders: Option<PlayerId>,
+    #[cfg(feature = "native-replay")]
+    initial_danger: Option<(PlayerId, Vec<u16>)>,
 }
 
 impl Simulator {
@@ -176,6 +184,91 @@ impl Simulator {
         Ok(sim)
     }
 
+    /// Initialize the stock seats on a recorded turn-one map. Only the
+    /// pre-activation opening can set the synchronized random stream.
+    #[cfg(feature = "native-replay")]
+    pub fn from_recorded_map(
+        catalog: (Arc<CompiledRules>, StockIds),
+        mut state: GameState,
+        cfg: MatchConfig,
+        setup: crate::StockSetup<'_>,
+        starts: &[c6_core::PlotId],
+        opening_rng: c6_core::StockRng,
+    ) -> Result<Self, TeamMatchError> {
+        let (rules, ids) = catalog;
+        crate::world::populate_recording(&rules, ids, &mut state, cfg, setup, starts)
+            .map_err(TeamMatchError::CityStates)?;
+        let mut deltas = DeltaLog::new();
+        let mut world = state.world_mut(&mut deltas);
+        if let Some(teams) = setup.teams {
+            world
+                .initialize_teams(teams)
+                .map_err(TeamMatchError::Teams)?;
+        }
+        world.set_victory_options(setup.victories);
+        if world.state().pantheon_founder().is_none() {
+            progression::religion::select_pantheon_founder(&mut world);
+        }
+        *world.gameplay_rng() = opening_rng;
+        let mut sim = Self::from_parts(rules, ids, state);
+        sim.external_ai = true;
+        sim.initialize_match();
+        Ok(sim)
+    }
+
+    /// Windows can save after DoAutomation and before the next seat
+    /// activates (Online 57798). Expose that point without re-running
+    /// the orders when EndTurn advances to the next player.
+    #[cfg(feature = "native-replay")]
+    pub fn finish_recorded_orders(&mut self) {
+        let actor = self.state.active_player();
+        assert!(self.external_ai && self.finished_orders.is_none());
+        self.finish_unit_orders(actor, &mut Vec::new());
+        self.runtime.sync_spatial(&self.state, &mut self.deltas);
+        self.finished_orders = Some(actor);
+    }
+
+    /// Replay the native AI’s random choices.
+    /// Advance normally, with no way to load a later seed or skip to a count.
+    #[cfg(feature = "native-replay")]
+    pub fn replay_choice(&mut self, bound: u16) -> u32 {
+        self.state
+            .world_mut(&mut self.deltas)
+            .gameplay_rng()
+            .below(u32::from(bound))
+    }
+
+    /// XP2 can choose policies during civic completion, before production.
+    /// Keep the request until the matching seat can legally make the change.
+    #[cfg(feature = "native-replay")]
+    pub fn request_opening_policies(
+        &mut self,
+        actor: PlayerId,
+        policies: Vec<c6_core::PolicyKind>,
+    ) {
+        assert!(self.opening_policies.is_none());
+        self.opening_policies = Some((actor, policies));
+    }
+
+    #[cfg(feature = "native-replay")]
+    pub fn check_opening_policies(&mut self) -> Result<(), CommandError> {
+        if let Some((actor, policies)) = self.opening_policies.take() {
+            let cmd = ProgressionOrder::SetPolicies { policies };
+            self.prepare_progression(
+                actor,
+                &cmd,
+                self.state
+                    .players()
+                    .get(actor)
+                    .ok_or(CommandError::PlayerEliminated)?,
+            )?;
+            return Err(CommandError::Rule(
+                "policy request did not run during activation".into(),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn from_parts(
         rules: Arc<CompiledRules>,
         stock_ids: StockIds,
@@ -197,6 +290,14 @@ impl Simulator {
             deltas: DeltaLog::new(),
             verify_runtime: false,
             reconciled: false,
+            #[cfg(feature = "native-replay")]
+            opening_policies: None,
+            #[cfg(feature = "native-replay")]
+            external_ai: false,
+            #[cfg(feature = "native-replay")]
+            finished_orders: None,
+            #[cfg(feature = "native-replay")]
+            initial_danger: None,
         }
     }
 

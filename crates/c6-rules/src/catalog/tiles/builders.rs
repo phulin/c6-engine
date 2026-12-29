@@ -134,6 +134,21 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                     imp.adjacency.push(row(neighbor, 1, imp.yields, None, None));
                 }
             }
+            "kurgan" => {
+                imp.civilization = Some(crate::Civilization::Scythia);
+                imp.clear_site_hills = Some(0);
+                imp.faith_tourism_tech = Some(ids.flight);
+                let stirrups = Some(Tech(ids.stirrups));
+                for (amount, requires, obsolete) in [(1, None, stirrups), (2, stirrups, None)] {
+                    imp.adjacency.push(row(
+                        Improvement(ids.pasture),
+                        1,
+                        Yields::whole(0, 0, 0, 0, 0, amount),
+                        requires,
+                        obsolete,
+                    ));
+                }
+            }
             "sphinx" => {
                 imp.civilization = Some(crate::Civilization::Egypt);
                 imp.prereq_civic = Some(ids.c_craftsmanship);

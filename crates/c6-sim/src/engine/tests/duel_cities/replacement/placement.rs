@@ -108,6 +108,80 @@ fn replacing_a_slinger_preserves_the_fort_grant_and_reorders_the_stack() {
     assert!(replacement.escort.is_none());
 }
 
+// Online 620841 upgrades a Warrior with Commando to Line Infantry.
+// The successor has no moves left at 620867, then gets three at 625907.
+#[test]
+fn commando_still_adds_a_move_after_upgrading_across_multiple_eras() {
+    let (r, i) = stock_rules();
+    let (mut s, city, _) = grants::settlement();
+    let p = s.cities().get(city).unwrap().plot;
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mut kind = i.warrior;
+    {
+        let mut player = w.player_mut(CHINA).unwrap();
+        player.set_gold(1000000);
+        while r.unit(kind).key != "line_infantry" {
+            kind = r.unit(kind).upgrade_to.unwrap();
+            player.insert_tech(r.unit(kind).prereq_tech.unwrap());
+        }
+        player.strategic_stock_mut()[r.unit(kind).prereq_resource.unwrap().index()] = 40;
+    }
+    let unit = spawn_unit(r, &mut w, CHINA, i.warrior, p, None);
+    w.edit_unit(unit, |u| {
+        for key in ["battlecry", "commando"] {
+            let promotion = r.promotions.iter().find(|d| d.key == key).unwrap();
+            u.promotions.insert(promotion.kind.index());
+        }
+        u.movement = c6_core::MovementPoints::from_whole(3);
+    });
+    let mut sim = ready(s);
+    replay(&mut sim, Command::Unit(UnitOrder::UpgradeUnit { unit }));
+    let successor = sim
+        .runtime()
+        .units_at(p)
+        .find(|&id| sim.state().units().get(id).unwrap().kind == kind)
+        .unwrap();
+    assert_ne!(successor, unit);
+    assert!(
+        sim.state()
+            .units()
+            .get(successor)
+            .unwrap()
+            .movement
+            .is_zero()
+    );
+    assert_eq!(
+        crate::movement::max_movement(r, sim.state(), successor).q8(),
+        768
+    );
+}
+
+#[test]
+fn exit_formation_reinserts_only_the_departing_unit_and_keeps_fort_defense() {
+    let (r, i) = stock_rules();
+    let (mut s, _, ring) = grants::settlement();
+    let p = ring[0];
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_improvement(p, i.fort);
+    let guard = spawn_unit(r, &mut w, CHINA, i.warrior, p, None);
+    let worker = spawn_unit(r, &mut w, CHINA, i.builder, p, None);
+    w.link_escort(guard, worker);
+    let mut sim = ready(s);
+    let previous = sim.state().arrival_order(worker);
+    replay(
+        &mut sim,
+        Command::Movement(MovementOrder::BreakEscort { unit: guard }),
+    );
+    assert_eq!(sim.state().arrival_order(worker), previous);
+    assert_eq!(
+        sim.runtime().units_at(p).collect::<Vec<_>>(),
+        [worker, guard]
+    );
+    assert_eq!(sim.state().units().get(guard).unwrap().fortified_turns, 2);
+}
+
 #[test]
 fn reuniting_a_displaced_formation_reinserts_every_member_in_formation_order() {
     let (r, i) = stock_rules();

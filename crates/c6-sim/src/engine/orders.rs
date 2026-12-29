@@ -7,10 +7,13 @@ use c6_rules::AttackMode;
 use c6_state::{StandingOrder, Unit, game::Waypoint};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RouteOrder {
+pub(super) enum RouteOrder {
     Move,
     Attack,
     Explore,
+    Projected,
+    KnownProjected(bool),
+    ExploreTo(bool),
 }
 
 impl Simulator {
@@ -116,6 +119,7 @@ impl Simulator {
         actor: PlayerId,
         unit: UnitId,
         resumed: bool,
+        projection: Option<RouteOrder>,
         events: &mut Vec<GameEvent>,
     ) {
         let Some(u) = self.state.units().get(unit) else {
@@ -133,15 +137,50 @@ impl Simulator {
         }
         let u = *u;
         let mut w = self.state.world_mut(&mut self.deltas);
-        if !resumed && !u.movement.is_zero() {
-            // On its initial update MoveTo clears every other member's
-            // queue and wakes them, even if this request finds no path.
+        if !u.movement.is_zero() {
+            // Each update wakes the other members, even without a path.
+            // Standard 71598 clears the guard's Fortify when the settler
+            // retries a stalled move during closing automation.
             for other in w.state().escort_group(unit).others(unit) {
                 movement::orders::clear(&mut w, other, true);
             }
         }
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
-        let order = if allow_attack {
+        let projection =
+            projection.or_else(|| u.avoid_capture.then_some(RouteOrder::KnownProjected(true)));
+        let order = if let Some(projection) = projection {
+            // TestMoveTo checks the destination before generating a path.
+            // A tactical order with 0x9001 also fails when a hostile
+            // builder occupies a known tile in fog (Online 48363).
+            // 0x1000 relaxes future *intermediate* steps, but does not
+            // authorize attacking an occupied destination (0x10).
+            if matches!(
+                projection,
+                RouteOrder::Projected | RouteOrder::KnownProjected(_)
+            ) && !u.movement.is_zero()
+                && self.runtime.units_at(destination).any(|id| {
+                    self.state.units().get(id).is_some_and(|v| {
+                        // A peaceful foreign warrior blocks a builder's
+                        // destination too (Online 54260).
+                        actor != v.owner
+                            && self.rules.unit(v.kind).on_primary_layer()
+                            && (self.state.is_at_war(actor, v.owner)
+                                || movement::orders::friendly_slot(&self.rules, &self.state, &u, v))
+                            && (matches!(projection, RouteOrder::KnownProjected(_))
+                                || crate::visibility::sees_unit(
+                                    &self.rules,
+                                    &self.state,
+                                    self.state.players().get(actor).unwrap(),
+                                    v,
+                                ))
+                    })
+                })
+            {
+                movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);
+                return;
+            }
+            projection
+        } else if allow_attack {
             let visible = self
                 .state
                 .players()
@@ -271,6 +310,31 @@ impl Simulator {
             query = movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
             if order == RouteOrder::Attack {
                 query.attack_leg(cursor.id, goal)
+            } else if let RouteOrder::ExploreTo(ignore_future) = order {
+                query.exploration_route(cursor.id, goal, false, ignore_future)
+            } else if let RouteOrder::KnownProjected(avoid_land) = order {
+                let calculated;
+                #[cfg(feature = "native-replay")]
+                let initial = self
+                    .initial_danger
+                    .as_ref()
+                    .filter(|(p, _)| *p == actor)
+                    .map(|(_, v)| v.as_slice());
+                #[cfg(not(feature = "native-replay"))]
+                let initial: Option<&[u16]> = None;
+                let influence = if avoid_land && let Some(danger) = initial {
+                    danger
+                } else {
+                    calculated = if avoid_land {
+                        query.capture_risk()
+                    } else {
+                        query.take_observed_influence()
+                    };
+                    calculated.as_slice()
+                };
+                query.projected_route(cursor.id, goal, Some((influence, !avoid_land)), &[])
+            } else if order == RouteOrder::Projected {
+                query.projected_move_to(cursor.id, goal)
             } else {
                 query.exploration_route(cursor.id, goal, true, true)
             }
@@ -290,10 +354,12 @@ impl Simulator {
     ) {
         let exploring = order == RouteOrder::Explore;
         let attacking = order == RouteOrder::Attack;
-        // A barbarian MoveTo keeps processing after sighting a new
-        // enemy. Validate each edge and the actual defender as usual.
-        let halt_on_contact = !exploring
-            && self.state.players().get(actor).unwrap().kind != c6_state::PlayerKind::Barbarian;
+        // A tactical AI move can continue past newly sighted enemies.
+        // A newly visible defender on the goal still blocks a normal move.
+        let player = self.state.players().get(actor).unwrap();
+        let halt_on_contact = !exploring && player.kind != c6_state::PlayerKind::Barbarian;
+        let tactical = player.computer_difficulty().is_some()
+            || player.kind == c6_state::PlayerKind::CityState;
         let mut unit = unit;
         self.runtime.sync_spatial(&self.state, &mut self.deltas);
         let mut steps = {
@@ -329,13 +395,37 @@ impl Simulator {
                         .geometry()
                         .is_adjacent(cursor.plot, destination))
             {
+                // An escort with no moves delays departure, but the settler
+                // still has to find a safe route. Standard 71555 queues a
+                // path for tomorrow. At 74817 every exit is dangerous.
+                if matches!(order, RouteOrder::KnownProjected(true))
+                    && !cursor.movement.is_zero()
+                    && steps.is_empty()
+                {
+                    self.route_to(&cursor, destination, order, &mut steps);
+                    complete = steps.is_empty();
+                }
                 break;
             }
             // UpdatePathCache first retries a newly visible destination.
             // At the old visibility boundary try this turn's stop, then
             // fall back to the original goal if that stop became illegal.
             let visible = &self.state.players().get(actor).unwrap().visible;
-            if steps
+            if order == RouteOrder::Projected
+                && steps
+                    .last()
+                    .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
+            {
+                // Once the frontier is visible, retry on known terrain.
+                // A scout encountering a lake can take a different last step
+                // even with just one movement left (Standard event 13035).
+                steps.clear();
+                let mut query =
+                    movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+                if let Some(path) = query.projected_route(cursor.id, destination, None, &[]) {
+                    cache_route(&mut steps, path, self.state.turn(), visible);
+                }
+            } else if steps
                 .first()
                 .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
             {
@@ -438,7 +528,15 @@ impl Simulator {
                 self.publish_contact_effects(events);
                 interrupted = interrupted
                     || halt_on_contact
-                        && self.visible_enemies(actor).any(|id| !spotted.contains(&id));
+                        && self.visible_enemies(actor).any(|id| {
+                            !spotted.contains(&id)
+                                && (!tactical
+                                    || self
+                                        .state
+                                        .units()
+                                        .get(id)
+                                        .is_some_and(|u| u.plot == destination))
+                        });
                 events.push(GameEvent::UnitMoved {
                     unit,
                     from: step.from,
