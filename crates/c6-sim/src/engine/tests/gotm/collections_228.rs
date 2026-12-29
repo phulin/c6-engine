@@ -313,7 +313,7 @@ fn gotm_228_tourists_and_concert_history() {
     use crate::progression::concerts::{
         activation_plots, nearby_activation_plots, prepare, preview,
     };
-    // Use final infrastructure throughout. The histories have no performance dates.
+    // Hold infrastructure fixed. The gossip gives dates, but no past inventories.
     let venues = d["concert_sites"].as_array().unwrap();
     let plots: Vec<_> = venues
         .iter()
@@ -385,6 +385,7 @@ fn gotm_228_tourists_and_concert_history() {
         .find(|u| u.promotion_class == c6_rules::UnitClass::RockBand)
         .unwrap()
         .kind;
+    replay_shows(w.state().clone(), &d, kind);
     let mut played = 0;
     let mut offers = 0;
     for row in d["bands"].as_array().unwrap() {
@@ -407,7 +408,7 @@ fn gotm_228_tourists_and_concert_history() {
         let mut p = w.player_mut(actor).unwrap();
         p.tourism_mut().bands.push(c6_state::works::Band {
             unit,
-            name: String::from("Test"),
+            name: row["name"].as_str().unwrap().to_owned(),
             level: num(&row["level"]) as i32,
             sales: num(&row["sales"]) as i32,
             max_level: false,
@@ -418,6 +419,14 @@ fn gotm_228_tourists_and_concert_history() {
         assert!(prepare(r, s, actor, unit).is_none());
         let sites: Vec<_> = activation_plots(r, s, actor, unit).collect();
         for &plot in &plots {
+            use crate::progression::concerts::{ConcertRequirement, status_at};
+            let status = status_at(r, s, actor, unit, plot).unwrap();
+            assert_eq!(
+                status.unmet,
+                history
+                    .contains(&plot)
+                    .then_some(ConcertRequirement::NotPlayed)
+            );
             let offer = preview(r, s, actor, unit, plot);
             assert_eq!(
                 offer.is_some(),
@@ -426,6 +435,8 @@ fn gotm_228_tourists_and_concert_history() {
             );
             assert_eq!(sites.contains(&plot), offer.is_some());
             let Some(q) = offer else { continue };
+            assert_eq!(status.base_tourism, q.base_tourism);
+            assert_eq!(status.retirement_percent, q.retirement_percent());
             offers += 1;
             let base = match plot.index() {
                 1007 | 1519 | 1799 if current.index() != 1573 => 500,
@@ -447,6 +458,107 @@ fn gotm_228_tourists_and_concert_history() {
         }
     }
     assert_eq!((played, offers), (22, 90));
+}
+
+/// Supply the observed results and places, without reverse engineering
+/// rolls or routes. Promotions and city inventories are held at closing
+/// values. Only the album sales, levels and played lists are compared.
+fn replay_shows(mut state: GameState, d: &Value, kind: c6_core::UnitKind) {
+    use crate::progression::concerts;
+    let (r, _) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let mut units = Vec::new();
+    let mut count = 0;
+    let mut last = 0;
+    for show in d["concerts"].as_array().unwrap() {
+        let Some(plot) = show["plot"].as_u64() else {
+            continue;
+        };
+        let plot = PlotId::new(plot as u32);
+        w.set_turn(num(&show["turn"]));
+        let name = show["name"].as_str().unwrap();
+        let unit = if let Some(&(_, unit)) = units.iter().find(|&&(n, _)| n == name) {
+            w.move_unit(unit, plot);
+            w.edit_unit(unit, |u| {
+                u.movement = c6_core::MovementPoints::from_whole(4)
+            });
+            unit
+        } else {
+            let unit = spawn_unit(r, &mut w, actor, kind, plot, None);
+            let row = d["bands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|b| b["name"] == name)
+                .unwrap();
+            w.edit_unit(unit, |u| {
+                for key in row["promotions"].as_array().unwrap() {
+                    let p = r.promotions.iter().find(|p| *key == p.key).unwrap();
+                    u.promotions.insert(p.kind.index());
+                }
+            });
+            w.player_mut(actor)
+                .unwrap()
+                .tourism_mut()
+                .bands
+                .push(c6_state::works::Band {
+                    unit,
+                    name: name.into(),
+                    level: 1,
+                    sales: 0,
+                    max_level: false,
+                    max_promotions: false,
+                    played: vec![],
+                });
+            units.push((name, unit));
+            unit
+        };
+        let q = concerts::prepare(r, w.state(), actor, unit).unwrap();
+        let result = c6_rules::ConcertResult::STOCK[6 - num(&show["stars"]) as usize];
+        let event = concerts::resolve(r, &mut w, q, result);
+        let crate::GameEvent::ConcertPerformed {
+            tourism,
+            retired: false,
+            ..
+        } = event
+        else {
+            panic!()
+        };
+        if show["turn"] == 203 {
+            last += tourism;
+        }
+        assert!(w.state().units().get(unit).unwrap().movement.is_zero());
+        assert_eq!(
+            concerts::status_at(r, w.state(), actor, unit, plot)
+                .unwrap()
+                .unmet,
+            Some(concerts::ConcertRequirement::NotPlayed)
+        );
+        count += 1;
+    }
+    // Fixed closing venues, no policy or competition bonus.
+    assert_eq!((count, last), (22, 687 + 1750 + 812 + 1250));
+    for b in &w.state().players().get(actor).unwrap().tourism.bands {
+        let row = d["bands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == b.name)
+            .unwrap();
+        assert_eq!(b.sales, row["sales"]);
+        assert_eq!(b.level, row["level"]);
+        assert_eq!(
+            b.played.iter().map(|p| p.index()).collect::<Vec<_>>(),
+            row["played"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| num(v) as usize)
+                .collect::<Vec<_>>()
+        );
+    }
 }
 
 fn find(row: &Value) -> Artifact {

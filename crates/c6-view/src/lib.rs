@@ -502,6 +502,24 @@ impl<'a> PlayerView<'a> {
         progression::concerts::preview(self.rules, self.state, self.actor, unit, plot)
     }
 
+    /// Destination requirements and tooltip, independent of remaining movement.
+    pub fn concert_status_at(
+        &self,
+        unit: UnitId,
+        plot: PlotId,
+    ) -> Option<progression::concerts::ConcertStatus> {
+        progression::concerts::status_at(self.rules, self.state, self.actor, unit, plot)
+    }
+
+    /// XP2 excludes the operation entirely after movement ends.
+    pub fn concert_status(&self, unit: UnitId) -> Option<progression::concerts::ConcertStatus> {
+        let u = self.state.units().get(unit)?;
+        if u.movement.is_zero() {
+            return None;
+        }
+        self.concert_status_at(unit, u.plot)
+    }
+
     /// The concert the band can perform now, on its current plot.
     pub fn concert(&self, unit: UnitId) -> Option<progression::concerts::Concert> {
         progression::concerts::prepare(self.rules, self.state, self.actor, unit)

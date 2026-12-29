@@ -1053,7 +1053,7 @@ def attach(save, core, pair):
         owner = pair["end"]["plots"][plot]["saved_owner"]
         center, = (c["plot"] for c in pair["city_entities"]
                    if c["id"] == city and c["owner"] == owner)
-        venues.append(dict(plot=plot, owner=owner, center=center, kind=districts[kind],
+        venues.append(dict(plot=plot, city=city, owner=owner, center=center, kind=districts[kind],
                            buildings=[]))
 
     # The location and damage arrays have different strides.
@@ -1097,6 +1097,9 @@ def attach(save, core, pair):
         r = save.Reader(core, unit - 8)
         version, uid, kind = r.read("iiI")
         require(version == 28 and kind == code("UNIT_ROCK_BAND"), "bad band")
+        name = save.Reader(core, unit + flags + 120).string()
+        moves, = save.Reader(core, unit + 69).read("i")
+        require(name and moves == 0, "unexpected closing band")
         r = save.Reader(core, unit + level_offset)
         level, sales = r.read("ii")
         r.read("i" * 9)
@@ -1104,10 +1107,47 @@ def attach(save, core, pair):
         r.read("Ii" * 6)
         played = r.read("i" * r.count(8))
         require(r.count() == 36 and len(set(played)) == len(played), "bad band history")
-        bands.append(dict(uid=uid, level=level, sales=sales, played=played,
+        bands.append(dict(uid=uid, name=name, moves=moves, level=level, sales=sales, played=played,
                           plot=plot, promotions=promotions))
     require({p for band in bands for p in band["played"]} == {v["plot"] for v in venues},
             "unmatched concert district")
+    attach_shows(save, core, pair)
+
+
+def attach_shows(save, core, pair):
+    # RockConcertData carries the host city and result but no plot. Only
+    # surviving units retain a list of plots in performance order.
+    bands = {band["name"]: band for band in pair["bands"]}
+    sites = {site["plot"]: site for site in pair["concert_sites"]}
+    results = {code("RESULT_" + result): stars for stars, result in enumerate(
+        ("AGING_ROCKERS", "CREATIVE_DIFFERENCES", "OPENING_ACT", "RISING_STARS",
+         "HEADLINERS", "LEGENDS_OF_ROCK"), 1)}
+    shows = pair["concerts"] = []
+    counts = Counter()
+    retired = set()
+    marker = struct.pack("<I", code("GOSSIP_ROCK_CONCERT")) * 2
+    for match in re.finditer(re.escape(marker), core):
+        r = save.Reader(core, match.end())
+        turn, host, version, performer, city = r.read("5i")
+        name = r.string()
+        result, = r.read("I")
+        save.require(version == 6 and performer == 0 and result in results and name not in retired,
+                     "bad concert gossip")
+        stars = results[result]
+        plot = None
+        if name in bands:
+            plot = bands[name]["played"][counts[name]]
+            site = sites[plot]
+            save.require((host, city) == (site["owner"], site["city"]) and stars > 2,
+                         "concert venue mismatch")
+        if stars <= 2:
+            retired.add(name)
+        shows.append(dict(turn=turn, host=host, city=city, name=name, stars=stars, plot=plot))
+        counts[name] += 1
+    save.require(len(shows) == 26 and len(retired) == 2 and
+                 len(bands) + len(retired) == pair["totals"]["UnitsTrainedByType"]["UNIT_ROCK_BAND"]
+                 and all(counts[name] == len(b["played"]) for name, b in bands.items()),
+                 "unexpected concert totals")
 
 
 if __name__ == "__main__":

@@ -143,6 +143,28 @@ fn gotm_228_government_moments_and_closing_score() {
     w.edit_great_people(|g| g.past.push(past(ada)));
     w.award_era_score(US, num(&ada["moment"]["score"]), None);
     assert_eq!(live_score(r, w.state(), US).total(), 1210);
+    // Isolate the Inspiration with final travel flows held fixed. The last
+    // domestic sample predates both the civic completion and enactment.
+    let majors = d["major_culture"].as_array().unwrap();
+    let mut departed = 0;
+    for (i, row) in majors.iter().enumerate().skip(1) {
+        let other = PlayerId::new(i as _);
+        w.set_met(US, other);
+        w.player_mut(other).unwrap().cumulative_tourism_mut()[0] =
+            i64::from(num(&row["tourism_q8"][0]) / 256);
+        departed += num(&row["visitors"][0]);
+    }
+    let end = &majors[0];
+    let mut p = w.player_mut(US).unwrap();
+    p.tourism_mut().departed = departed as i32;
+    p.tourism_mut().last_domestic = num(&end["last_domestic"]) as i32;
+    p.set_lifetime_culture_precise(
+        i64::from(num(&end["lifetime_q8"]) - num(&d["future_progress"])) * c6_state::income::TICK,
+    );
+    assert_eq!(
+        crate::progression::culture::domestic_tourists(w.state(), US),
+        516
+    );
     w.take_progress().for_each(drop);
     government::can_adopt_government(r, w.state(), US, ids.digital_democracy).unwrap();
     government::adopt(r, &mut w, US, ids.digital_democracy);
@@ -163,6 +185,15 @@ fn gotm_228_government_moments_and_closing_score() {
     assert_eq!(
         p.culture_overflow_precise(),
         290031 * c6_state::income::TICK
+    );
+    assert_eq!(
+        p.lifetime_culture_precise(),
+        i64::from(num(&end["lifetime_q8"])) * c6_state::income::TICK
+    );
+    assert_eq!(p.tourism.last_domestic, 513);
+    assert_eq!(
+        crate::progression::culture::domestic_tourists(w.state(), US),
+        i64::from(num(&end["domestic"]))
     );
     assert_eq!(live_score(r, &state, US).total(), 1213);
     let mut loaded: GameState =

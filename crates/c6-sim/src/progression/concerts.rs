@@ -24,12 +24,7 @@ impl Concert {
     /// The tooltip computes Q8 survival against all 216 possible rolls.
     /// The actual weighted draw excludes rolls below the last row.
     pub fn retirement_percent(&self) -> u32 {
-        let survival: u32 = ConcertResult::STOCK
-            .iter()
-            .zip(self.weights)
-            .filter_map(|(row, weight)| (!row.retires).then_some(weight))
-            .sum();
-        (100 * 256 - (survival * 256 / 216) * 100) / 256
+        retirement_percent(self.weights)
     }
 
     /// One-time award in draw order, after album sales and Flower Power.
@@ -41,6 +36,60 @@ impl Concert {
         let amount = (100 + self.sales + row.tourism_percent) * self.base_tourism / 100;
         amount * (100 + self.peace_percent) / 100
     }
+}
+
+fn retirement_percent(weights: [u32; 6]) -> u32 {
+    let survival: u32 = ConcertResult::STOCK
+        .iter()
+        .zip(weights)
+        .filter_map(|(row, weight)| (!row.retires).then_some(weight))
+        .sum();
+    (100 * 256 - (survival * 256 / 216) * 100) / 256
+}
+
+/// TourismBomb::CanStart keeps these failures visible in the operation list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConcertRequirement {
+    Name,
+    DifferentOwner,
+    NotPlayed,
+    Location,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConcertStatus {
+    pub base_tourism: i32,
+    pub retirement_percent: u32,
+    pub unmet: Option<ConcertRequirement>,
+}
+
+/// Evaluate a revealed destination even when the band is unnamed or has
+/// already played here. Full placement failures exclude the operation.
+pub fn status_at(
+    r: &CompiledRules,
+    s: &GameState,
+    actor: PlayerId,
+    id: UnitId,
+    plot: PlotId,
+) -> Option<ConcertStatus> {
+    let u = s.units().get(id)?;
+    if u.owner != actor
+        || r.unit(u.kind).promotion_class != UnitClass::RockBand
+        || !s.players().get(actor)?.discovered.contains(plot.index())
+        || s.city_at_plot(plot).is_some()
+        || !crate::movement::placement::valid_at(r, s, u, plot)
+    {
+        return None;
+    }
+    let band = named_band(r, s, actor, id).map(|(_, band)| band);
+    let (base_tourism, level, valid) = details(r, s, u, band.map_or(1, |b| b.level), plot);
+    Some(ConcertStatus {
+        base_tourism,
+        retirement_percent: retirement_percent(weights(level)),
+        unmet: requirement(s, u, band, plot)
+            .err()
+            .or_else(|| (!valid).then_some(ConcertRequirement::Location)),
+    })
 }
 
 fn weights(level: i32) -> [u32; 6] {
@@ -193,17 +242,49 @@ fn venue(
     band: &c6_state::works::Band,
     plot: PlotId,
 ) -> Option<(CityId, PlayerId, i32, i32)> {
-    let b = s.board();
-    let target = b.owner(plot)?;
-    if target == u.owner
-        || s.players().get(target)?.kind != PlayerKind::Major
-        || s.city_at_plot(plot).is_some()
-        || band.played.contains(&plot)
-    {
+    let target = requirement(s, u, Some(band), plot).ok()?;
+    if s.city_at_plot(plot).is_some() {
         return None;
     }
-    let city = b.city_owner(plot)?;
-    let c = s.cities().get(city)?;
+    let city = s.board().city_owner(plot)?;
+    let (base, level, valid) = details(r, s, u, band.level, plot);
+    // Policy expulsion can strand a band if no alternate plot is available.
+    (valid && crate::movement::placement::valid_at(r, s, u, plot))
+        .then_some((city, target, base, level))
+}
+
+fn requirement(
+    s: &GameState,
+    u: &Unit,
+    band: Option<&c6_state::works::Band>,
+    plot: PlotId,
+) -> Result<PlayerId, ConcertRequirement> {
+    let band = band.ok_or(ConcertRequirement::Name)?;
+    let target = s
+        .board()
+        .owner(plot)
+        .filter(|&id| {
+            id != u.owner
+                && s.players()
+                    .get(id)
+                    .is_some_and(|p| p.kind == PlayerKind::Major)
+        })
+        .ok_or(ConcertRequirement::DifferentOwner)?;
+    if band.played.contains(&plot) {
+        return Err(ConcertRequirement::NotPlayed);
+    }
+    Ok(target)
+}
+
+fn details(
+    r: &CompiledRules,
+    s: &GameState,
+    u: &Unit,
+    mut level: i32,
+    plot: PlotId,
+) -> (i32, i32, bool) {
+    let b = s.board();
+    let city = b.city_owner(plot).and_then(|id| s.cities().get(id));
     let district = b.district(plot).and_then(|id| s.districts().get(id));
     let mut base = 0;
     let mut valid = false;
@@ -211,11 +292,13 @@ fn venue(
     // Both venue validation and valuation query GetBuildingsAtLocation.
     // An unplaced building cannot pay on a matching district. A damaged
     // one still adds value if a different building qualifies the venue.
-    for &(kind, site) in &c.building_plots {
-        if site == plot && c.has_building(kind) {
-            let value = r.building(kind).concert_tourism;
-            base += value;
-            valid |= value > 0 && !c.pillaged_buildings.contains(kind.index());
+    if let Some(c) = city {
+        for &(kind, site) in &c.building_plots {
+            if site == plot && c.has_building(kind) {
+                let value = r.building(kind).concert_tourism;
+                base += value;
+                valid |= value > 0 && !c.pillaged_buildings.contains(kind.index());
+            }
         }
     }
     if let Some(d) = district {
@@ -242,7 +325,7 @@ fn venue(
     {
         venues[4] = Some(Venue::Resort);
     }
-    let mut level = band.level;
+
     for effect in effects(r, u) {
         if let Effect::Venue(allowed, bonus, amount) = effect {
             for &venue in venues.iter().flatten() {
@@ -262,10 +345,12 @@ fn venue(
             }
         }
     }
-    // Policy expulsion may strand a band when no alternate plot is
-    // available. Check placement independently of the previous move.
-    (valid && crate::movement::placement::valid_at(r, s, u, plot))
-        .then_some((city, target, base, level))
+    // CalculateLevel can still count a natural wonder without an owning city.
+    if city.is_some() {
+        (base, level, valid)
+    } else {
+        (0, level, false)
+    }
 }
 
 pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> GameEvent {

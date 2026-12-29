@@ -637,6 +637,15 @@ fn flower_power_exempts_bands_and_rewards_peaceful_hosts() {
         );
         let play = Command::Culture(CultureOrder::PerformConcert { unit });
         assert!(sim.validate(A, &play).is_err());
+        let status = PlayerView::from_simulator(&sim, A)
+            .unwrap()
+            .concert_status(unit)
+            .unwrap();
+        assert_eq!(
+            status.unmet,
+            Some(c6_sim::progression::concerts::ConcertRequirement::Name)
+        );
+        assert_eq!((status.base_tourism, status.retirement_percent), (500, 50));
         sim.execute(
             A,
             Command::Culture(CultureOrder::NameBand {
