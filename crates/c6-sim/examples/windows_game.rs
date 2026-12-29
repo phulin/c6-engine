@@ -90,6 +90,27 @@ struct Game {
     mission_without_order: BTreeSet<UnitId>,
 }
 impl Game {
+    fn new(sim: Simulator) -> Self {
+        Self {
+            sim,
+            units: HashMap::new(),
+            cities: HashMap::new(),
+            orders: 0,
+            last: None,
+            mission_without_order: BTreeSet::new(),
+            ai: 0,
+            waiting: HashMap::new(),
+            previous_camps: Value::Null,
+            new_musters: BTreeSet::new(),
+            results: 0,
+            frames: 0,
+            terminal: false,
+            ended: false,
+            pantheon: None,
+            boosts_before_activation: Default::default(),
+        }
+    }
+
     // Windows identifiers are local to the owner. An order can precede
     // the first save after foundation. Bind only an unambiguous new city,
     // then verify the association against the saved coordinates.
@@ -1027,12 +1048,18 @@ impl Game {
                     }
                     "UNITOPERATION_PILLAGE" => {
                         let cmd = Command::Combat(c6_sim::CombatOrder::Pillage { unit });
-                        // A partially spent horseman can queue Pillage even
-                        // when the action cannot start yet (Standard 36668).
-                        if matches!(self.sim.validate(actor,&cmd),Err(c6_sim::CommandError::Rule(reason)) if reason=="insufficient movement to pillage")
+                        // A spent horseman can queue Pillage (Standard 36668).
+                        // A fresh galley whose approach failed can also try
+                        // an empty tile (Standard seed 46, 93784). The result
+                        // must then match the unchanged movement and empty queue.
+                        if let Err(c6_sim::CommandError::Rule(reason)) =
+                            self.sim.validate(actor, &cmd)
+                            && matches!(
+                                reason.as_str(),
+                                "insufficient movement to pillage" | "nothing pillageable on plot"
+                            )
                         {
-                            self.waiting.insert(unit, Waiting::request(a));
-                            return Ok(());
+                            return self.replace_unavailable(actor, unit, a);
                         }
                         cmd
                     }
@@ -1409,24 +1436,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         return Err("unsupported opening or player configuration".into());
     }
     let sim = opening::load(&header, &frame);
-    let mut game = Game {
-        sim,
-        units: HashMap::new(),
-        cities: HashMap::new(),
-        orders: 0,
-        last: None,
-        mission_without_order: BTreeSet::new(),
-        ai: 0,
-        waiting: HashMap::new(),
-        previous_camps: Value::Null,
-        new_musters: BTreeSet::new(),
-        results: 0,
-        frames: 0,
-        terminal: false,
-        ended: false,
-        pantheon: None,
-        boosts_before_activation: Default::default(),
-    };
+    let mut game = Game::new(sim);
     game.check(&frame)?;
     let mut rows = raids::camp_orders(rows).peekable();
     while let Some(row) = rows.next() {
@@ -1652,4 +1662,38 @@ fn held_swap_checks_adjacency_on_its_owners_activation() {
     assert!(!distant.retain_on_activation(state, u.owner, id));
     assert!(Waiting::Swap(target(1)).retain_on_activation(state, u.owner, id));
     assert!(Waiting::Other(19).retain_on_activation(state, u.owner, id));
+}
+
+#[test]
+fn empty_pillage_is_rejected_and_the_result_is_still_checked() {
+    use serde_json::json;
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let s = game.sim.state();
+    let (id, unit) = s
+        .units()
+        .iter()
+        .find(|(_, u)| {
+            u.owner == s.active_player() && game.sim.rules().unit(u.kind).key == "warrior"
+        })
+        .unwrap();
+    let c = s.board().geometry().coord(unit.plot);
+    let before = json!({
+        "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    game.units.insert((unit.owner, 1), id);
+    let request = json!({
+        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+        "unit_key": "UNIT_WARRIOR", "type_key": "UNITOPERATION_PILLAGE",
+        "handler": 23, "before": before,
+    });
+    let mut reply = json!({"kind": "result", "action": 1, "after": before});
+    game.step(&request).unwrap();
+    game.step(&reply).unwrap();
+    assert_eq!(game.orders, 0);
+    assert_eq!(game.results, 1);
+    game.step(&request).unwrap();
+    reply["after"]["moves"] = json!(0);
+    assert!(game.step(&reply).is_err());
 }
