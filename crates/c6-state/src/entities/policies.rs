@@ -42,6 +42,14 @@ impl Player {
     }
 }
 
+/// Each enterprise affects the same set of unit entries for its class.
+/// Keep two signed Q8 corrections instead of a table for every unit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IndustryRounding {
+    pub military: i32,
+    pub civilian: i32,
+}
+
 /// Residual Q8 ticks from retired production modifiers on this build queue.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ProjectRounding {

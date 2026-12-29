@@ -647,6 +647,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         r.industry = Some(IndustryRules {
             corporation,
             products: Vec::new(),
+            unit_effects: Vec::new(),
             kind,
             effects: Vec::new(),
         });

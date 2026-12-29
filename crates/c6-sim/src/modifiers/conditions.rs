@@ -25,6 +25,12 @@ pub fn predicate_matches(
             .is_some_and(|p| p.gp_bonuses.contains(*k as usize)),
         Predicate::Work(kind) => ctx.work == Some(*kind),
         Predicate::Always => true,
+        Predicate::IndustryUnit(effect) => ctx.target_unit_kind.is_some_and(|kind| {
+            rules
+                .industry
+                .as_ref()
+                .is_some_and(|mode| mode.unit_effects[kind.index()] == Some(*effect))
+        }),
         Predicate::CityIndustry(effect) => resources::industry(rules, state, ctx, *effect, false),
         Predicate::CityCorporation(effect) => {
             resources::industry(rules, state, ctx, Some(*effect), true)

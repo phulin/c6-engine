@@ -875,6 +875,8 @@ pub struct IndustryRules {
     pub products: Vec<(ProjectKind, ResourceKind, crate::works::Product)>,
     pub kind: ImprovementKind,
     pub effects: Vec<Option<IndustryEffect>>,
+    /// Which local production modifier targets each build queue entry.
+    pub unit_effects: Vec<Option<IndustryEffect>>,
 }
 
 impl IndustryRules {

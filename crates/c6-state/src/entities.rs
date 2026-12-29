@@ -750,6 +750,7 @@ pub struct City {
     pub food_fraction: u8,
     /// Q8 ticks left by completed pairs of city growth effects.
     pub growth_rounding_q8: i32,
+    pub industry_rounding: policies::IndustryRounding,
     pub growth_notices: GrowthNotices,
     /// Culture stored toward next border tile in hundredths.
     pub culture_stored: i32,

@@ -222,25 +222,30 @@ impl WorldMut<'_> {
         self.set_improvement_by(plot, kind, self.state.board.owner(plot));
     }
 
-    // XP2 AdjustCityGrowth applies and retracts two signed Q8 amounts.
-    // Industry gives +51/-52, Corporation +102/-103. The live percentage
-    // follows the board, but the old city keeps the uncancelled tick.
-    fn retract_improvement_growth(&mut self, rules: &CompiledRules, plot: PlotId) {
+    // XP2 converts each signed change independently. Growth gives
+    // +51/-52 or +102/-103, local unit production +76/-77 or +153/-154.
+    // Only the uncancelled tick stays behind when the site goes away.
+    fn retract_enterprise(&mut self, rules: &CompiledRules, plot: PlotId) {
         let Some(mode) = &rules.industry else { return };
         let b = &self.state.board;
         if !b.is_improvement_pillaged(plot)
             && let Some(kind) = b.improvement(plot)
             && (kind == mode.kind || kind == mode.corporation)
             && let Some(resource) = b.resource(plot)
-            && mode.effects[resource.index()] == Some(c6_rules::IndustryEffect::Growth)
             && let Some(city) = b.city_owner(plot)
         {
-            self.edit_city(city, |c| c.growth_rounding_q8 -= 1);
+            use c6_rules::IndustryEffect::*;
+            match mode.effects[resource.index()] {
+                Some(Growth) => self.edit_city(city, |c| c.growth_rounding_q8 -= 1),
+                Some(Military) => self.edit_city(city, |c| c.industry_rounding.military -= 1),
+                Some(Civilian) => self.edit_city(city, |c| c.industry_rounding.civilian -= 1),
+                _ => {}
+            }
         }
     }
 
     pub fn remove_improvement(&mut self, rules: &CompiledRules, plot: PlotId) {
-        self.retract_improvement_growth(rules, plot);
+        self.retract_enterprise(rules, plot);
         self.set_improvement(plot, ImprovementKind::NONE);
     }
 
@@ -252,7 +257,7 @@ impl WorldMut<'_> {
         builder: Option<PlayerId>,
     ) {
         if self.state.board.improvement(plot) != Some(kind) {
-            self.retract_improvement_growth(rules, plot);
+            self.retract_enterprise(rules, plot);
         }
         self.set_improvement_by(plot, kind, builder);
     }
@@ -333,7 +338,7 @@ impl WorldMut<'_> {
         if pillaged {
             if !self.state.board.is_improvement_pillaged(plot) {
                 self.pillage_incident(rules, plot);
-                self.retract_improvement_growth(rules, plot);
+                self.retract_enterprise(rules, plot);
             }
             self.state.board.improvement_pillaged.insert(i);
             self.state.board.annexed_power.retain(|&p| p != plot);

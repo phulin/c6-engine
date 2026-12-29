@@ -93,7 +93,7 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
     ctx.target_unit_kind = Some(ids.galley);
     assert_eq!(
         modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
-        153
+        152 // +76 -77 +153
     );
     let gold = |s: &GameState, id| {
         modifiers::sum_yields(

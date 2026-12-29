@@ -5,9 +5,7 @@ use super::*;
 pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     use IndustryEffect::*;
     use ModifierOp::{Add, AddPercent, AddYields, GreatPersonPoints};
-    use Predicate::{
-        All, Any, CityIndustry, MilitaryUnit, ProducingBuildingIn, UnitEraAtMost, UnitType,
-    };
+    use Predicate::{All, Any, CityIndustry, IndustryUnit, ProducingBuildingIn};
     let merchant = GreatPersonClass::Merchant.unit(r);
     let Some(industry) = &mut r.industry else {
         return;
@@ -20,6 +18,29 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
     merchant.build_charges = true;
     merchant.charges = 1;
     r.improvements[industry.kind.index()].exclusive_builder = Some(ids.builder);
+    // AdjustCityAllMilitaryUnitsProduction checks prerequisites, never
+    // the owner's era (even for a unit with no prerequisite). Support
+    // formations qualify. The civilian effect has an explicit list.
+    industry.unit_effects = r
+        .units
+        .iter()
+        .map(|unit| {
+            if [ids.builder, ids.settler, ids.trader].contains(&unit.kind) {
+                Some(Civilian)
+            } else if unit.formation != FormationClass::Civilian
+                && unit
+                    .prereq_civic
+                    .is_none_or(|k| r.civics[k.index()].era <= Era::Information)
+                && unit
+                    .prereq_tech
+                    .is_none_or(|k| r.techs[k.index()].era <= Era::Information)
+            {
+                Some(Military)
+            } else {
+                None
+            }
+        })
+        .collect();
     industry.effects = r
         .resources
         .iter()
@@ -115,21 +136,9 @@ pub(super) fn install(r: &mut Ruleset, ids: StockIds) {
                     add(Channel::GrowthPercent, has.clone(), AddPercent(20 * m));
                     add(Channel::Housing, has, Add(3 * m));
                 }
-                Military => add(
+                Military | Civilian => add(
                     Channel::UnitProductionPercent,
-                    All(vec![has, MilitaryUnit, UnitEraAtMost(Era::Information)]),
-                    AddPercent(30 * m),
-                ),
-                Civilian => add(
-                    Channel::UnitProductionPercent,
-                    All(vec![
-                        has,
-                        Any(vec![
-                            UnitType(ids.builder),
-                            UnitType(ids.settler),
-                            UnitType(ids.trader),
-                        ]),
-                    ]),
+                    All(vec![has, IndustryUnit(effect)]),
                     AddPercent(30 * m),
                 ),
                 Buildings => {

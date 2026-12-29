@@ -143,7 +143,11 @@ fn gotm_218_final_industries() {
         ctx.target_unit_kind = Some(ids.galley);
         assert_eq!(
             modifiers::production_bonus_q8(r, w.state(), Channel::UnitProductionPercent, &ctx),
-            if matches!(index, 788 | 3234) { 76 } else { 0 }
+            match index {
+                788 => 76,
+                3234 => 75,
+                _ => 0,
+            }
         );
         ctx.target_unit_kind = Some(ids.builder);
         assert_eq!(
@@ -428,3 +432,105 @@ fn gotm_218_merchant_repairs_use_build_charges_independently_of_activations() {
 
 mod corporations;
 mod monopolies;
+
+#[test]
+fn gotm_218_local_unit_production_after_site_loss() {
+    use c6_state::{ProductionItem, ProductionOrder};
+    let (r, i) = enabled();
+    let mode = r.industry.as_ref().unwrap();
+    let mut state = world_for_pair();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let a = PlayerId::new(0);
+    let b = PlayerId::new(1);
+    // Furs at 567 are foreign. Supply a controlled second city for that effect.
+    let [tobacco, furs] = [3234, 567].map(PlotId::new);
+    let [home, other] =
+        [(3319, tobacco, "tobacco"), (568, furs, "furs")].map(|(center, site, key)| {
+            let city = lifecycle::apply_found_city(
+                &r,
+                i,
+                &mut w,
+                a,
+                UnitId::NONE,
+                PlotId::new(center),
+                String::new(),
+            );
+            w.claim_plot_for_city(city, site);
+            w.set_resource(site, resource(&r, key));
+            w.set_improvement(site, mode.kind);
+            city
+        });
+    let check = |s: &GameState, city, military, civilian| {
+        let mut ctx = EvalContext::for_city(s.cities().get(city).unwrap().owner, city);
+        for (kind, ticks) in [
+            (i.warrior, military),
+            (i.battering_ram, military),
+            (i.builder, civilian),
+            (i.settler, civilian),
+            (i.trader, civilian),
+            (i.missionary, 0),
+        ] {
+            ctx.target_unit_kind = Some(kind);
+            assert_eq!(
+                modifiers::production_bonus_q8(&r, s, Channel::UnitProductionPercent, &ctx),
+                ticks,
+                "{city:?} {kind:?}"
+            );
+        }
+    };
+    check(w.state(), home, 76, 0);
+    check(w.state(), other, 0, 76);
+    w.remove_improvement(&r, furs);
+    for _ in 0..2 {
+        w.damage_improvement_with_rules(&r, tobacco);
+    }
+    let mut state: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut w = state.world_mut(&mut log);
+    check(w.state(), home, -1, 0);
+    check(w.state(), other, 0, -1);
+
+    // The Warrior costs 40. A base rate of 20 now needs three turns.
+    let item = ProductionItem::Unit(i.warrior);
+    let c = w.state().cities().get(home).unwrap();
+    let cost = economy::city_production_cost_hundredths(&r, w.state(), c, item);
+    assert_eq!(cost, 4000);
+    assert_eq!(
+        economy::production_turns(&r, w.state(), c, item, 2000),
+        Some(3)
+    );
+    economy::queue::place_order(
+        &r,
+        &mut w,
+        home,
+        ProductionOrder {
+            item,
+            cost,
+            progress: 0,
+            fraction: 0,
+        },
+        false,
+    );
+    let rt = SimRuntime::rebuild(w.state());
+    economy::credit_production(&r, &mut w, &rt, home, 100);
+    let order = w
+        .state()
+        .cities()
+        .get(home)
+        .unwrap()
+        .active_order()
+        .unwrap();
+    assert_eq!(order.progress * 64 + i32::from(order.fraction), 255 * 25);
+    w.set_improvement_pillaged(tobacco, false);
+    check(w.state(), home, 75, 0);
+    w.build_improvement(&r, tobacco, mode.corporation, Some(a));
+    check(w.state(), home, 151, 0);
+    w.damage_improvement_with_rules(&r, tobacco);
+    check(w.state(), home, -3, 0);
+    lifecycle::ownership::transfer(&r, &mut w, home, b, 50);
+    check(w.state(), home, -1, 0);
+    w.set_improvement_pillaged(tobacco, false);
+    check(w.state(), home, 152, 0);
+    check(w.state(), other, 0, -1);
+}

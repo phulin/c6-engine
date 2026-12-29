@@ -92,6 +92,23 @@ def city_activation(save, core, board, city, rates, specialists, assignments):
     return population
 
 
+def queue_end(save, core, city):
+    plot = city["plot"]
+    start = core.index(struct.pack("<IIII", 51, city["id"], plot % 84, plot // 84))
+    marker = struct.pack("<iII", 10, 138, save.type_id("BUILDING_MONUMENT"))
+    return core.index(marker, start + 19000, start + 20000)
+
+
+def unit_modifiers(save, core, city):
+    # BuildQueue v16, local Q8 multipliers keyed by unit definition hash.
+    end = queue_end(save, core, city)
+    r = save.Reader(core, end - 4571)
+    rows = dict(r.read("Ii") for _ in range(r.count()))
+    save.require(len(rows) == 144 and list(rows)[26] == save.type_id("UNIT_GALLEY"),
+                 "unit multipliers")
+    return rows
+
+
 def build_queue(save, core, city, end):
     # The v16 queue immediately precedes Buildings v10. Each of the
     # surviving queues has zero or one 36-byte operation in this save.
@@ -654,10 +671,8 @@ def prophet_sources(save, core, pair, local):
     upkeep = 0
     for city in local:
         plot = city["plot"]
-        start = core.index(struct.pack("<IIII", 51, city["id"], plot % 84, plot // 84))
         # Buildings v10, sorted hash arrays of int16 plot IDs and bool damage.
-        marker = struct.pack("<iII", 10, 138, save.type_id("BUILDING_MONUMENT"))
-        base = core.index(marker, start + 19000, start + 20000) + 8
+        base = queue_end(save, core, city) + 8
         build_queue(save, core, city, base - 8)
         damage = base + 138 * 6 + 4
         save.require(struct.unpack_from("<I", core, damage - 4)[0] == 138, "building count")

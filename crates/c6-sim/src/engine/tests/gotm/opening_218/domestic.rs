@@ -311,6 +311,9 @@ fn branch(
         }
         economy::trade::settle_routes(r, &mut w, a);
     }
+    if extra_luxury {
+        republic(r, i, &mut w, towns[1], pair);
+    }
     if improved {
         // Freeze these holdings for the Currency check. The city center
         // itself extracts Silver in addition to the two Mines.
@@ -331,6 +334,98 @@ fn branch(
                     known && site == p(3908)
                 );
             }
+        }
+        // The queue records at submission give the local contribution.
+        // Subtract all other active production effects in the control.
+        use crate::modifiers::{self, EvalContext};
+        let bonus = |s: &GameState, unit| {
+            let mut ctx = EvalContext::for_city(a, towns[3]);
+            ctx.target_unit_kind = Some(unit);
+            modifiers::production_bonus_q8(r, s, c6_rules::Channel::UnitProductionPercent, &ctx)
+        };
+        let before = r
+            .units
+            .iter()
+            .map(|u| bonus(w.state(), u.kind))
+            .collect::<Vec<_>>();
+        let site = p(3234);
+        let builder = world::spawn_unit(r, &mut w, a, i.builder, site, None);
+        assert_eq!(
+            economy::can_build_improvement(r, w.state(), a, builder, kind),
+            Ok(site)
+        );
+        economy::apply_build_improvement(r, i, &mut w, builder, site, kind);
+        for (u, prior) in r.units.iter().zip(before) {
+            assert_eq!(
+                pair["industry_unit_q8"][u.collection_index as usize],
+                bonus(w.state(), u.kind) - prior,
+                "{}",
+                u.key
+            );
+        }
+    }
+}
+
+// Hold the T80 jobs and amenities constant. Only the government, Serfdom
+// and Feudalism are dated. Re-enacting Urban Planning is a control.
+fn republic(
+    r: &CompiledRules,
+    i: StockIds,
+    w: &mut c6_state::WorldMut<'_>,
+    city: CityId,
+    pair: &Value,
+) {
+    use c6_state::{PolicyPlacement, PolicyPosition};
+    use progression::government;
+    let a = PlayerId::new(0);
+    let history = report(pair, &pair["cities"][1]);
+    for t in 81..=88 {
+        w.set_turn(t);
+        let turn = t.to_string();
+        let before = t <= 86;
+        assert_eq!(history["Production"][&turn], if before { 21 } else { 19 });
+        assert_eq!(history["Population"][&turn], if t == 81 { 7 } else { 8 });
+        let income = economy::trade::city_trade_route_yields(r, w.state(), city);
+        assert_eq!(
+            income,
+            if before {
+                Yields::whole(4, 5, 0, 0, 0, 0)
+            } else {
+                Yields::whole(2, 3, 0, 0, 0, 0)
+            }
+        );
+        let [food, production, ..] = economy::city_output_whole(r, w.state(), city);
+        assert_eq!(
+            (food, production),
+            if before { (23, 18) } else { (21, 15) },
+            "T{t}"
+        );
+        if t == 86 {
+            let card = r.policies.iter().find(|d| d.key == "serfdom").unwrap();
+            progression::grant_civic(r, w, a, card.prereq_civic.unwrap());
+            government::can_adopt_government(r, w.state(), a, i.classical_republic).unwrap();
+            government::adopt(r, w, a, i.classical_republic);
+            let player = w.state().players().get(a).unwrap();
+            let clear = government::placements(r, w.state(), player)
+                .iter()
+                .map(|p| p.position)
+                .collect::<Vec<_>>();
+            let slots = [i.urban_planning, card.kind].map(|policy| PolicyPlacement {
+                policy,
+                position: PolicyPosition {
+                    slot: c6_rules::PolicySlotKind::Economic,
+                    index: u8::from(policy == card.kind),
+                },
+            });
+            government::prepare(
+                r,
+                w.state(),
+                player,
+                government::Loadout::Edit(&clear, &slots),
+            )
+            .unwrap()
+            .unwrap()
+            .apply(r, w, a);
         }
     }
 }

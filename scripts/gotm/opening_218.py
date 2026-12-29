@@ -8,6 +8,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 import actions_218
+import faith_218
 import great_people
 import moments
 import research_218
@@ -210,6 +211,17 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
     check(len(records) == 3 and records == sorted(records), "entertainment construction order")
     check([dates[k] for k in ("TECH_CONSTRUCTION", "TECH_WRITING", "TECH_CURRENCY")] ==
           [73, 75, 88], "mill, Campus and Industry unlocks")
+    check(dates["CIVIC_FEUDALISM"] == 86 and
+          [e["name"] for e in actions if "name" in e and e["turn"] == 86] ==
+          ["GOVERNMENT_CLASSICAL_REPUBLIC", "POLICY_SERFDOM"], "Republic and Serfdom")
+    queues = {c["plot"]: faith_218.unit_modifiers(save, core, c)
+              for c in pair["city_entities"] if c["owner"] == 0 and "147" in c.get("Population", {})}
+    military = queues[3319]
+    check(len(queues) == 27 and list(military.values()).count(76) == 123 and
+          list(military.values()).count(0) == 21 and all(
+              (row == military if plot in (3319, 872) else not any(row.values()))
+              for plot, row in queues.items()), "local production multipliers")
+    pair["industry_unit_q8"] = list(military.values())
     pair["entertainment"] = [item for _, item in records]
     pair["artemis_sites"] = sites
     # Player Improvements v1 appends on acquisition and erases on loss.
