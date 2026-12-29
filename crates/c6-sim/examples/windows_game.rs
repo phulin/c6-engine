@@ -1282,6 +1282,13 @@ impl Game {
                 // queued while out of moves never started (Standard 204261).
                 if key == "UNITCOMMAND_PROMOTE" {
                     use c6_state::StandingOrder::{MoveTo, QueuedMoveTo};
+                    // A move to the current tile after spending movement
+                    // waits outside the simulator's standing orders. It
+                    // never enters mission activity (Standard 46, 182711
+                    // and 186323).
+                    if self.waiting.get(&unit) == Some(&Waiting::Other(19)) {
+                        self.waiting.remove(&unit);
+                    }
                     let order = self.sim.state().units().get(unit).unwrap().standing_order;
                     if matches!(order, MoveTo { .. } | QueuedMoveTo { .. }) {
                         self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
@@ -2377,6 +2384,7 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
     let c = sim.state().board().geometry().coord(warrior.plot);
     let destination = PlotId::new(3);
     for (order, activity) in [
+        (c6_state::StandingOrder::None, "6b25012e"),
         (
             QueuedMoveTo {
                 destination,
@@ -2401,6 +2409,10 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
             });
         let mut game = Game::new(Simulator::from_snapshot(state));
         game.units.insert((actor, 1), unit);
+        let current_tile = order == c6_state::StandingOrder::None;
+        if current_tile {
+            game.waiting.insert(unit, Waiting::Other(19));
+        }
         let mut before = json!({
             "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
             "attacks": 1, "fortify": 0, "embarked": 0, "activity": activity, "queue": 0, "front": -1,
@@ -2414,7 +2426,8 @@ fn promotion_cancels_unstarted_and_active_moves_with_distinct_activities() {
         before["moves"] = json!(0);
         game.step(&json!({"kind":"result", "action": 1, "after":before}))
             .unwrap();
-        assert_eq!(game.orders, 2);
+        assert_eq!(game.orders, if current_tile { 1 } else { 2 });
+        assert!(!game.waiting.contains_key(&unit));
     }
 }
 
