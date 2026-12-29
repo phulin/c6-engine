@@ -767,3 +767,48 @@ fn lake_discovery_precedes_the_village_reward() {
             .contains(ids.c_early_empire.index())
     );
 }
+
+// Standard seed 44, 142577. The warrior enters first, but the settler
+// issues the order and sees one tile farther. Naming the sea first
+// would change the reward from a recon unit to gold.
+#[test]
+fn village_reward_precedes_discovery_by_a_later_escort_member() {
+    let (r, ids) = stock_rules();
+    let (mut state, warrior) = setup(ids.warrior, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(51);
+    let settler = spawn_unit(r, &mut w, ACTOR, ids.settler, START, None);
+    w.link_escort(warrior, settler);
+    w.edit_unit(warrior, |u| u.hp = 72);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .village_history_mut()
+        .record(Category::Culture);
+    let sea = PlotId::new(HUT.index() as u32 + 3);
+    w.set_terrain(sea, Terrain::Coast, false);
+    let mut labels = vec![0; 240];
+    labels[sea.index()] = 1;
+    w.set_territories(labels, vec![c6_rules::TerritoryClass::Sea]);
+    crate::progression::research::initialize(r, &mut w);
+    crate::progression::great_people::initialize(r, &mut w);
+    *w.gameplay_rng() = StockRng::from_seed(1094575141);
+    let mut sim = Simulator::from_snapshot(state);
+    sim.execute(
+        ACTOR,
+        Command::Movement(MovementOrder::MoveUnit {
+            unit: settler,
+            to: HUT,
+        }),
+    )
+    .unwrap();
+    let state = sim.state();
+    assert!(
+        state
+            .units()
+            .iter()
+            .any(|(_, u)| u.owner == ACTOR && u.kind == ids.scout)
+    );
+    assert!(state.board().territory(sea).unwrap().name.is_some());
+    assert_eq!(state.rng().gameplay.call_count(), 3);
+}

@@ -703,11 +703,14 @@ pub(crate) fn resolve_step(
     // MoveTo places the moving formation before resolving occupants.
     // The first arriving member, not a subsequent captive, gets the site.
     let cleared_camp = crate::world::barbarians::enter_camp(rules, world, plan.to, plan.unit);
-    // Placement reveals geography before a village draws its reward. The
-    // later sight update is idempotent for places already named here.
-    if world.state().board().has_goody(plan.to) {
+    // The first arriving member reveals geography before claiming a
+    // village. A settler issuing the order may see farther than the
+    // warrior who claims it (Standard seed 44, 142577). Later members
+    // reveal their additional tiles during the ordinary sight update.
+    if world.state().board().has_goody(plan.to)
+        && let Some(unit) = activating_unit(rules, world.state(), plan.unit)
+    {
         let state = world.state();
-        let unit = state.units().get(plan.unit).unwrap();
         let owner = unit.owner;
         if state.players().get(owner).unwrap().kind == c6_state::PlayerKind::Major {
             let mut plots = Vec::new();
