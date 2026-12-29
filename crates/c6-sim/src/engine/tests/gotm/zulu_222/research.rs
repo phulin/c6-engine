@@ -184,3 +184,49 @@ fn gotm_222_late_city_state_research() {
         }
     }
 }
+
+#[test]
+fn trader_price_follows_both_research_tracks_before_another_credit() {
+    let (r, i) = stock_rules();
+    let mut s = field();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = add(&mut w, PlayerKind::Major);
+    let city = lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        PlotId::new(34),
+        String::new(),
+    );
+    w.player_mut(actor).unwrap().set_trade_capacity(1);
+    crate::progression::grant_civic(r, &mut w, actor, i.c_foreign_trade);
+    let item = ProductionItem::Unit(i.trader);
+    order(&mut w, city, item);
+    assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 4100);
+    let rt = SimRuntime::rebuild(w.state());
+    assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+    let paid = w.state().cities().get(city).unwrap().queue[0].progress;
+    assert!(paid > 0);
+    for tech in [i.mining, i.pottery] {
+        crate::progression::grant_technology(r, &mut w, actor, tech);
+    }
+    assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 4200);
+    crate::progression::grant_civic(r, &mut w, actor, i.c_code_of_laws);
+    let q = w.state().cities().get(city).unwrap().queue[0];
+    assert_eq!((q.cost, q.progress), (4300, paid));
+    assert_eq!(
+        economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
+        Some(17000)
+    );
+    w.edit_age(actor, |a| {
+        a.age = Age::Golden;
+        a.dedications.insert(Dedication::Monumentality as usize);
+    });
+    assert_eq!(
+        economy::faith_purchase_cost_hundredths(r, w.state(), city, i.trader),
+        Ok(8500)
+    );
+}

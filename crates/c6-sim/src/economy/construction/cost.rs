@@ -98,6 +98,35 @@ pub fn current_unit_cost(
     state.game_speed().adjust(cost)
 }
 
+/// SetTech and SetCivic recompute unit costs before the next production
+/// credit. Keep queued quotes in sync without touching the invested work.
+pub(crate) fn refresh_research_prices(r: &CompiledRules, w: &mut WorldMut<'_>, owner: PlayerId) {
+    let Some(player) = w.state().players().get(owner) else {
+        return;
+    };
+    let mut changes = Vec::new();
+    for &id in &player.cities {
+        let Some(city) = w.state().cities().get(id) else {
+            continue;
+        };
+        for (index, order) in city.queue.iter().enumerate() {
+            if order
+                .item
+                .unit()
+                .is_some_and(|k| r.unit(k).progress_target_percent.is_some())
+            {
+                let cost = city_production_cost_hundredths(r, w.state(), city, order.item);
+                if cost != order.cost {
+                    changes.push((id, index, cost));
+                }
+            }
+        }
+    }
+    for (id, index, cost) in changes {
+        w.edit_city(id, |c| c.queue[index].cost = cost);
+    }
+}
+
 /// Production cost before city-specific discounts. Use
 /// `city_production_cost_hundredths` for a queue or a purchase.
 pub fn production_cost_hundredths(

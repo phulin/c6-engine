@@ -13,21 +13,69 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     w.set_turn(turn as u32);
     let t = turn.to_string();
     let e = report(d, &d["cities"][0]);
-    // The intervening orders are unavailable. Supply a single unmodified
-    // Settler order using eight observed production credits, without overflow.
+    // Candidate orders only. Preserve all production and the Slinger account.
+    let actor = PlayerId::new(0);
     let settler = ProductionItem::Unit(ids.settler);
-    if turn == 16 {
-        // Empty-queue credits stand in for unknown earlier production.
-        w.edit_city(city, |c| {
-            c.production_overflow = 0;
-            c.overflow_fraction = 0;
-        });
-        order(w, city, settler);
-        assert_eq!(w.state().cities().get(city).unwrap().queue[0].cost, 8000);
-    }
+    let scout = ProductionItem::Unit(ids.scout);
+    let warrior = ProductionItem::Unit(ids.warrior);
     let trader = ProductionItem::Unit(ids.trader);
-    if turn == 24 {
-        order(w, city, trader);
+    match turn {
+        3 => order(w, city, ProductionItem::Unit(ids.slinger)),
+        7 => {
+            let c = w.state().cities().get(city).unwrap();
+            assert_eq!(c.queue[0].progress, 2400);
+            economy::can_produce(r, w.state(), city, scout).unwrap();
+            let cost = economy::city_production_cost_hundredths(r, w.state(), c, scout);
+            economy::queue::place_order(
+                r,
+                w,
+                city,
+                c6_state::ProductionOrder {
+                    item: scout,
+                    cost,
+                    progress: 0,
+                    fraction: 0,
+                },
+                false,
+            );
+        }
+        12 => order(w, city, warrior),
+        16 => {
+            order(w, city, settler);
+            let c = w.state().cities().get(city).unwrap();
+            assert_eq!((c.queue[0].cost, c.production_overflow), (8000, 400));
+        }
+        24 => {
+            order(w, city, trader);
+            let c = w.state().cities().get(city).unwrap();
+            assert_eq!((c.queue[0].cost, c.production_overflow), (4300, 400));
+            // Repeat the previous zero-carry assumption separately.
+            let mut branch = w.state().clone();
+            let mut log = DeltaLog::new();
+            let mut test = branch.world_mut(&mut log);
+            test.edit_city(city, |c| c.production_overflow = 0);
+            for t in 24..=27 {
+                test.set_turn(t);
+                if t == 27 {
+                    crate::progression::grant_civic(r, &mut test, actor, ids.c_craftsmanship);
+                }
+                let rt = SimRuntime::rebuild(test.state());
+                assert_eq!(
+                    economy::settle_city_activation(r, &mut test, &rt, city),
+                    None
+                );
+            }
+            let q = test.state().cities().get(city).unwrap().queue[0];
+            assert_eq!((q.progress, q.cost), (4000, 4400));
+        }
+        27 => {
+            // The count is observed. Supply Craftsmanship as the third civic.
+            assert_eq!(d["turns"][26]["civics"], 3);
+            crate::progression::grant_civic(r, w, actor, ids.c_craftsmanship);
+            let q = w.state().cities().get(city).unwrap().queue[0];
+            assert_eq!((q.progress, q.cost), (3400, 4400));
+        }
+        _ => {}
     }
     let opening = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), city);
     assert_eq!(opening.food_q8, 256 * i64::from(num(&e["Food"][&t])));
@@ -37,6 +85,8 @@ pub(super) fn capital(d: &Value, w: &mut WorldMut<'_>, city: CityId, turn: usize
     assert_eq!(
         step.completed,
         match turn {
+            11 => Some(scout),
+            15 => Some(warrior),
             23 => Some(settler),
             27 => Some(trader),
             _ => None,

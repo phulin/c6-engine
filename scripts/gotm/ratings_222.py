@@ -56,6 +56,29 @@ def ratings(core, stats, save, *, activated=False):
     return candidates[0]
 
 
+def civilian_costs(core, stats, save, peaks):
+    # Seat zero's Stats v27 ends its construction counters with the project
+    # vector. The first Units cost table follows in the same player block.
+    prefix = struct.pack("<11I", 27, *(peaks[k] for k in
+                         ("melee", "ranged", "bombard", "total", "gold", "air", "land", "naval")),
+                         stats["BarbariansKilled"], stats["BarbarianCampsCleared"])
+    start, = re.finditer(re.escape(prefix), core)
+    projects = struct.pack("<II", 38, save.type_id("PROJECT_REPAIR_OUTER_DEFENSES"))
+    end = core.index(projects, start.end())
+    counters = end - 144 * 8
+    favor, _, _, _, count = struct.unpack_from("<5I", core, counters - 20)
+    save.require(count == 144 and favor == stats["Favor"], "construction counters")
+    marker = struct.pack("<II", count, save.type_id("UNIT_SETTLER"))
+    prices = core.index(marker, end) + 4
+    def vector(offset):
+        return dict(struct.iter_unpack("<II", core[offset:offset + count * 8]))
+    built, costs = vector(counters), vector(prices)
+    save.require(len(built) == count and list(built) == list(costs), "unit vector order")
+    save.require(core.startswith(marker, prices + count * 8), "unit cost modifiers")
+    return {k.lower(): [built[key], costs[key]] for k in ("SETTLER", "BUILDER", "TRADER")
+            for key in [save.type_id("UNIT_" + k)]}
+
+
 def policies(core, save, offset, government):
     # Five player Culture policy vectors precede the live slot table.
     # Distinct enactments have no associated date or ordering.
@@ -399,6 +422,7 @@ if __name__ == "__main__":
     pair = json.loads(args.pair.read_text())
     save.require(all(pair["seat"][k] == v for k, v in seat.items()), "seat mismatch")
     result = ratings(raw, pair["turns"][-1]["stats"], save)
+    result["civilian_costs"] = civilian_costs(raw, pair["turns"][-1]["stats"], save, result)
     if args.start:
         first, first_seat = save.game_core(args.start)
         save.require(first_seat == seat, "opening seat mismatch")

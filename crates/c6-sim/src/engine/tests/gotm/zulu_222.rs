@@ -5,6 +5,7 @@ mod barbarian_eras;
 mod builders;
 mod campus;
 mod church;
+mod civilian_prices;
 mod controls;
 mod formations;
 mod inspirations;

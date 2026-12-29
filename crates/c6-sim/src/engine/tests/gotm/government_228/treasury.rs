@@ -419,8 +419,8 @@ fn gotm_228_opening_gold() {
         })
         .collect();
     // Both Settler payments, plus the zero-modifier callbacks on
-    // the first Settler, purchased Builder, Trader, and second Settler.
-    assert_eq!(sizes, [1, 2, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
+    // the Scout, Warrior, both Settlers, purchased Builder and Trader.
+    assert_eq!(sizes, [1, 2, 2, 3, 3, 2, 2, 3, 3, 3, 4, 3, 3, 4]);
     use c6_state::delta::CityPlotChange::{Acquired, Workers};
     let plots: Vec<_> = log
         .entries()

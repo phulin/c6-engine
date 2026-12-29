@@ -558,6 +558,7 @@ fn set_science(
     record_tech(&mut p, def);
     p.set_district_discounts(None);
     crate::movement::technology_updated(rules, world, actor);
+    crate::economy::refresh_research_prices(rules, world, actor);
     crate::economy::district_cost::refresh_all(rules, world, actor);
     teammate_boosts(world, actor, |world, other| {
         boost_tech(rules, world, other, tech);
@@ -671,6 +672,7 @@ fn set_culture(
     if progress < i64::from(cost) * CENT {
         return None;
     }
+    crate::economy::refresh_research_prices(rules, world, actor);
     crate::economy::district_cost::refresh_all(rules, world, actor);
     teammate_boosts(world, actor, |world, other| {
         boost_civic(rules, world, other, civic);

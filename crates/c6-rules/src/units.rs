@@ -149,7 +149,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 build_charges: matches!($key,"builder"|"military_engineer"|"roman_legion"|"portuguese_nau"|"maori_toa"),
                 charges: $charges,
                 cost_progression: $progression, population_cost: $pop,
-                progress_target_percent: ($key=="lahore_nihang").then_some(400),
+                progress_target_percent: matches!($key,"trader"|"lahore_nihang").then_some(400),
                 city_state_unlock: ($key=="lahore_nihang").then_some(crate::CityState::Lahore),
                 faith_cost: if flags.faith_purchase { 2*$cost } else { 0 },
                 prereq_tech, prereq_civic,
