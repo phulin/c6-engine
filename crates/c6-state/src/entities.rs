@@ -164,6 +164,8 @@ pub struct Player {
     pub buildings_constructed: u32,
     /// Original wonder completions by this player, retained after capture or destruction.
     pub wonders_constructed: u32,
+    /// Lifetime specialty completions, including sites recreated on city transfer.
+    pub specialty_districts_constructed: u32,
     pub(crate) project_counts: Vec<u32>,
     pub id: PlayerId,
     pub team: c6_core::TeamId,
@@ -478,6 +480,7 @@ impl Player {
             village_history: VillageHistory::default(),
             buildings_constructed: 0,
             wonders_constructed: 0,
+            specialty_districts_constructed: 0,
             project_counts: Vec::new(),
             faith: 0,
             era: Era::Ancient,

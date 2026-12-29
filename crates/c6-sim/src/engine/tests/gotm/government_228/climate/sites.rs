@@ -817,6 +817,8 @@ fn gotm_228_circumnavigation_and_everest() {
     }
 }
 
+#[path = "sites/campus.rs"]
+mod campus;
 #[path = "sites/industry.rs"]
 mod industry;
 

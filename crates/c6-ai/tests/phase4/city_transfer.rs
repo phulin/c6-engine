@@ -126,6 +126,10 @@ fn unfinished_district_and_plaza_are_removed_from_city_arena_and_board() {
     let s = sim.state();
     let c = s.cities().get(city).unwrap();
     assert_eq!(c.districts.len(), 1);
+    assert_eq!(
+        s.players().get(A).unwrap().specialty_districts_constructed,
+        0
+    );
     assert!(!c.has_building(gov));
     let old = s.players().get(B).unwrap();
     assert!(!old.government_legacies.contains(ids.oligarchy.index()));
@@ -158,6 +162,14 @@ fn surviving_district_keeps_its_cost_pillage_and_damage_across_civilizations() {
         assert_eq!(
             (d.kind, d.construction_cost, d.suspended_progress),
             (target, 113, 0)
+        );
+        assert_eq!(
+            state
+                .players()
+                .get(A)
+                .unwrap()
+                .specialty_districts_constructed,
+            1
         );
         // Neither Campus nor Seowon defines HitPoints. GetMaxDamage
         // also gates outer defenses on a positive garrison capacity.

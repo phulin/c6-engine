@@ -182,6 +182,21 @@ def opening_sites(save, core, pair):
     wonders(save, core, pair, moment)
     recruitment(save, core, pair)
     first_specialties(save, core, pair)
+    campus = moment(31473577, 1108, first + "CAMPUS", dict(DISTRICT=2), "LOC_CITY_NAME_BOSTON")
+    james = moment(31473818, 1111, "GREAT_PERSON_CREATED_GAME_ERA",
+                   dict(GREAT_PERSON_INDIVIDUAL=40), "LOC_CITY_NAME_BOSTON")
+    boston = pair["cities"][3]
+    site, = (d for d in boston["districts"] if d["type"] == "DISTRICT_CAMPUS")
+    key = struct.pack("<4I", site["x"], site["y"], boston["id"], save.type_id(site["type"]))
+    save.require(core.count(key) == 1, "ambiguous second Campus")
+    r = save.Reader(core, core.index(key) - 8)
+    version, uid, cost, completed = r.read("II32xII")
+    save.require((version, uid >> 16, completed) == (15, 35, 1) and
+                 campus == [124, site["plot"], 3] and james == [124, boston["plot"], 1] and
+                 pair["recruitment"][4]["person"] == "james_of_st_george" and
+                 pair["recruitment"][4]["turn"] == james[0] and
+                 [124, 1] in pair["graphs"]["TOTALDISTRICTSBUILT"], "bad second Campus")
+    pair["boston_campus"] = dict(moment=campus, james=james, cost=cost)
 
 
 def first_specialties(save, core, pair):

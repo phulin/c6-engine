@@ -54,6 +54,11 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .filter(|&kind| rules.district(kind).repeatable || !kept.contains(kind.index()));
         if let Some(kind) = replacement {
             crate::progression::archaeology::district_completed(rules, w, owner, d.plot);
+            // GameSummary counts SetComplete even when original construction
+            // is false. Transfer restores pillage after this signal.
+            if rules.district(kind).specialty {
+                w.player_mut(owner).unwrap().record_specialty_district();
+            }
             kept.insert(kind.index());
             w.forget_district_grants(id);
             if !d.pillaged && rules.district(kind).role == DistrictRole::Canal {

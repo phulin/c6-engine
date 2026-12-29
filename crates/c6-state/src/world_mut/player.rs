@@ -175,6 +175,11 @@ impl PlayerEdit<'_> {
         self.player.wonders_constructed = self.player.wonders_constructed.wrapping_add(1);
     }
 
+    pub fn record_specialty_district(&mut self) {
+        let count = &mut self.player.specialty_districts_constructed;
+        *count = count.wrapping_add(1);
+    }
+
     pub fn record_project(&mut self, kind: c6_core::ProjectKind) {
         let i = kind.index();
         let counts = &mut self.player.project_counts;

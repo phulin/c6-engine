@@ -716,7 +716,8 @@ pub(super) fn finish_district(
     crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
     crate::progression::boosts::district(rules, world, owner, kind, plot);
     crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
-    if rules.district(kind).specialty {
+    if d.specialty {
+        world.player_mut(owner).unwrap().record_specialty_district();
         crate::progression::ages::record_with_rules(
             rules,
             world,
