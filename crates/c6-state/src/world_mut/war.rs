@@ -37,6 +37,21 @@ impl WorldMut<'_> {
         }
     }
 
+    /// Renewal resets only the alliance clock. Keep both the existing sight
+    /// link and the original participants' order.
+    pub fn renew_alliance(&mut self, a: PlayerId, b: PlayerId, expires: u32) {
+        let deal = self
+            .state
+            .diplomacy
+            .deals
+            .iter_mut()
+            .find(|d| d.active && d.between(a, b) && d.terms.alliance.is_some())
+            .expect("renewal requires an active alliance");
+        deal.expires = expires;
+        self.declaration(a, b, false, true);
+        self.deltas.push(Delta::DiplomacyChanged { a, b });
+    }
+
     /// Set all major team assignments together, after generating starts
     /// and before the first activation. No RNG stream participates.
     pub fn initialize_teams(&mut self, teams: &[c6_core::TeamId]) -> Result<(), TeamSetupError> {
@@ -67,6 +82,7 @@ impl WorldMut<'_> {
             for (j, &other) in ids[..i].iter().enumerate() {
                 if teams[i] == teams[j] {
                     self.state.diplomacy.permanent_alliance(id, other);
+                    self.declaration(id, other, true, false);
                     self.deltas
                         .push(Delta::DiplomacyChanged { a: id, b: other });
                 }

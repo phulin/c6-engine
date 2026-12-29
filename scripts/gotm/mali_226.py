@@ -416,10 +416,14 @@ def check_tourism(core, save):
 def check_partners(core, save):
     events = []
     maya = []
+    late = []
     for key in ("DECLARED_FRIENDSHIP", "ALLIED", "TRADE_DEAL", "MAKE_DOW", "RECEIVE_DOW"):
         tag = struct.pack("<I", save.type_id("GOSSIP_" + key))
         for match in re.finditer(re.escape(tag * 2), core):
             turn, subject, version, partner = struct.unpack_from("<4i", core, match.end())
+            if turn > 212 and (key == "ALLIED" or
+                               (key == "DECLARED_FRIENDSHIP" and subject < partner)):
+                late.append((turn, key, subject, partner))
             if key in ("MAKE_DOW", "RECEIVE_DOW"):
                 save.require(11 not in (subject, partner), "Cahokia declaration gossip")
             if key == "ALLIED" and {subject, partner} == {6, 7}:
@@ -431,6 +435,14 @@ def check_partners(core, save):
     news = [struct.unpack_from("<4i", core, m.end()) for m in re.finditer(re.escape(tag * 2), core)]
     save.require([(t, a) for t, a, v, b in news if b == 11 and 88 <= t <= 190]
                  == [(88, 3), (175, 5), (182, 3), (182, 3)], "Cahokia influence gossip")
+    save.require([(t, a, b) for t, k, a, b in late if k == "DECLARED_FRIENDSHIP"] == [
+        (215, 6, 7), (217, 3, 5), (225, 2, 3), (225, 2, 7), (228, 0, 1), (229, 1, 2),
+        (230, 1, 3), (230, 1, 5), (232, 3, 7), (236, 5, 7), (237, 5, 6), (240, 3, 6),
+    ], "late friendship declarations")
+    save.require([(t, a, b) for t, k, a, b in late if k == "ALLIED"] == [
+        (217, 3, 5), (220, 6, 7), (231, 7, 2), (235, 1, 3), (236, 5, 7), (237, 5, 6),
+        (240, 3, 6),
+    ], "late alliances")
     save.require(maya == [(151, 6, 7), (184, 6, 7), (220, 6, 7)], "Maya alliances with seat 7")
     events.sort()
     friends = [(t, a, b) for _, t, k, a, b in events if k == "DECLARED_FRIENDSHIP"]
@@ -625,6 +637,17 @@ def check_incidents(core, save):
         key, arg = r.string(), r.string()
         save.require(version == 16 and key.startswith("LOC_DIPLO_GRIEVANCE_LOG_"), "incident")
         ledger.append((turn, actor, victim, amount, key.removeprefix("LOC_DIPLO_GRIEVANCE_LOG_"), arg))
+    save.require([row for row in ledger if row[0] == 172] == [
+        (172, 6, seat, 100, "CITY_STATE_RAZED", "LOC_CITY_NAME_LA_VENTA")
+        for seat in [*range(6), *range(7, 17), 18, 19, 62, 63]
+    ], "La Venta listeners")
+    save.require([row for row in ledger if row[0] == 71 and row[1] == 6] ==
+                 [(71, 6, 1, 50, "CITY_STATE_CONQUERED", "LOC_CITY_NAME_WOLIN")],
+                 "Wolin occupation")
+    save.require([(turn, victim) for turn, actor, victim, amount, reason, arg in ledger
+                  if actor == 4 and reason == "DENOUNCED" and turn >= 230] ==
+                 [(230, 5), (235, 3), (237, 7), (238, 6)], "Norwegian denouncements")
+    check_maya_opinions(core, save)
     wars = [row for row in ledger if "WAR_DECLARED" in row[4] and row[0] >= 79]
     france = "LOC_CIVILIZATION_FRANCE_NAME"
     venta = "LOC_CIVILIZATION_LA_VENTA_NAME"
@@ -665,3 +688,26 @@ def check_incidents(core, save):
     save.require(r.read("8i") == (-17 * 256, -18 * 256, -18 * 256, 0, 0, 15, 7, 256)
                  and r.string() == "LOC_TOOLTIP_SAMPLE_DIPLOMACY_ESPIONAGE", "spy opinion")
     print("Norwegian espionage incursions T194/221, last answer T209, breach reported T222")
+
+
+def check_maya_opinions(core, save):
+    # Maya's v13 opinion records are grouped by the subject's seat.
+    r = save.Reader(core, 18764976)
+    save.require(r.count() == 64, "Maya opinion seats")
+    effects = ["DECLARED_FRIENDHIP_With_FRIEND", "ALLIED_WITH_FRIEND", "DENOUNCED_FRIEND"]
+    observed = []
+    for seat in range(8):
+        scores = {}
+        for _ in range(r.count()):
+            _, version, _, value, *_ = r.read("iiB8i")
+            key = r.string().removeprefix("LOC_TOOLTIP_SAMPLE_DIPLOMACY_")
+            r.read("i")
+            save.require(version == 13, "Maya opinion version")
+            if key in effects and value:
+                save.require(value % 256 == 0, key)
+                scores[key] = value // 256
+        observed.append(tuple(scores.get(key, 0) for key in effects))
+    save.require(observed == [(0, 0, 0), (8, 7, 0), (6, 6, 0), (5, 2, 0),
+                              (0, 0, -8), (6, 8, 0), (0, 0, 0), (8, 7, 0)],
+                 "Maya third-party effects")
+    print("Maya shared friendships, alliances and denounced friends by seat", observed)

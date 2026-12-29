@@ -2,6 +2,25 @@ use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::WorldMut<'_> {
+    pub(super) fn declaration(
+        &mut self,
+        a: PlayerId,
+        b: PlayerId,
+        friendship: bool,
+        alliance: bool,
+    ) {
+        for (owner, other) in [(a, b), (b, a)] {
+            let mut req = self.state.diplomacy.requirements(owner, other);
+            if friendship {
+                req.friendship_on = Some(self.state.turn());
+            }
+            if alliance {
+                req.alliance_on = Some(self.state.turn());
+            }
+            self.set_requirements(owner, other, req);
+        }
+    }
+
     pub fn set_requirements(
         &mut self,
         a: PlayerId,

@@ -1,4 +1,4 @@
-//! XP2 samples trade, incursions and net grievances on the owner's turn-start
+//! XP2 samples trade, incursions, grievances and third parties on the owner's turn-start
 //! signal. Changing a route or the signed balance between signals does not
 //! retroactively change that snapshot.
 use c6_core::{EntityId, PlayerId};
@@ -27,6 +27,59 @@ fn third_party(s: &GameState, owner: PlayerId, other: PlayerId) -> i32 {
     them.max(0) - us.max(0)
 }
 
+// DiplomacyThirdPartyEffects rounds each incident away from zero
+// after Q8 division. Only the total for each effect is capped.
+fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i32); 8] {
+    let d = s.diplomacy();
+    let mut scores = [
+        (SurpriseWarOnFriend, 0),
+        (DenouncedFriend, 0),
+        (FriendOfFriend, 0),
+        (AlliedWithFriend, 0),
+        (SurpriseWarOnEnemy, 0),
+        (DenouncedEnemy, 0),
+        (FriendOfEnemy, 0),
+        (AlliedWithEnemy, 0),
+    ];
+    for (id, p) in s.players().iter() {
+        if id == owner || id == other || !p.alive || p.kind != PlayerKind::Major {
+            continue;
+        }
+        let ours = d.get(owner, id);
+        let friend = ours.friendship || ours.alliance;
+        let enemy = ours.at_war || ours.history.denounced_on.is_some();
+        if !friend && !enemy {
+            continue;
+        }
+        let theirs = d.get(other, id);
+        let dates = if theirs.friendship || theirs.alliance {
+            d.requirements(other, id)
+        } else {
+            Default::default()
+        };
+        let incidents = [
+            (theirs.initiated_war == Some(c6_state::diplomacy::WarCause::Surprise))
+                .then_some(theirs.war_declared_turn),
+            theirs.history.denounced_on,
+            dates.friendship_on.filter(|_| theirs.friendship),
+            dates.alliance_on.filter(|_| theirs.alliance),
+        ];
+        for (group, applies) in scores.chunks_exact_mut(4).zip([friend, enemy]) {
+            if !applies {
+                continue;
+            }
+            for ((kind, total), date) in group.iter_mut().zip(incidents) {
+                let Some(turn) = date else { continue };
+                let remaining = 30_u32.saturating_sub(s.turn().saturating_sub(turn));
+                let amount = kind.def().amount;
+                let magnitude = (remaining * 256 / 30 * amount.unsigned_abs()).div_ceil(256);
+                *total += amount.signum() * magnitude as i32;
+            }
+        }
+    }
+    scores.map(|(kind, total)| (kind, total.clamp(-8, 8)))
+}
+
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
     // XP2 deletes all three ordinary promise effects. Refusal and breach
     // contribute through grievances. Troop pledges are a separate system.
@@ -39,7 +92,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
             || !s
                 .players()
                 .get(other)
-                .is_some_and(|p| p.kind == PlayerKind::Major)
+                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
             continue;
         }
@@ -66,7 +119,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
                 Archaeology.def().amount * d.incursions(owner, other, PromiseKind::Excavation),
             ),
         ];
-        for (kind, value) in samples {
+        for (kind, value) in samples.into_iter().chain(connections(s, owner, other)) {
             w.set_opinion(
                 owner,
                 other,

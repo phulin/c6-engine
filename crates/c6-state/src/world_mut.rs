@@ -844,6 +844,9 @@ impl<'a> WorldMut<'a> {
         let (a, b) = (deal.from, deal.to);
         let active = deal.active;
         let alliance = deal.terms.alliance.is_some();
+        if active && (deal.terms.friendship || alliance) {
+            self.declaration(a, b, deal.terms.friendship, alliance);
+        }
         self.state.diplomacy.deals.push(deal);
         if active {
             let old = self.state.diplomacy.get(a, b);
@@ -853,20 +856,6 @@ impl<'a> WorldMut<'a> {
                 self.expel_allied_spies(a, b);
             }
         }
-        self.deltas.push(Delta::DiplomacyChanged { a, b });
-    }
-
-    /// Renewal resets only the alliance clock. Keep both the existing sight
-    /// link and the original participants' order.
-    pub fn renew_alliance(&mut self, a: PlayerId, b: PlayerId, expires: u32) {
-        let deal = self
-            .state
-            .diplomacy
-            .deals
-            .iter_mut()
-            .find(|d| d.active && d.between(a, b) && d.terms.alliance.is_some())
-            .expect("renewal requires an active alliance");
-        deal.expires = expires;
         self.deltas.push(Delta::DiplomacyChanged { a, b });
     }
 

@@ -1,0 +1,193 @@
+//! Directed snapshots from the last complete Maya activation.
+use super::*;
+use crate::diplomacy::{opinion, statements};
+use c6_rules::{Alliance, modifier::opinion::Opinion::*};
+use c6_state::{
+    WorldMut,
+    diplomacy::{Deal, Terms, WarCause},
+};
+
+fn agreement(w: &mut WorldMut<'_>, turn: u32, a: u32, b: u32, alliance: Option<Alliance>) {
+    w.set_turn(turn);
+    let [from, to] = [a, b].map(PlayerId::new);
+    w.set_met(from, to);
+    w.add_deal(Deal {
+        from,
+        to,
+        active: true,
+        expires: turn + 30,
+        terms: Terms {
+            friendship: alliance.is_none(),
+            alliance,
+            ..Default::default()
+        },
+    });
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_maya_third_party_opinions() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let maya = PlayerId::new(6);
+    let norway = PlayerId::new(4);
+    // Supply only the relationships used in these samples. The T212
+    // declarations have faded completely. Alliance types are controls.
+    for id in 0..8 {
+        w.set_met(maya, PlayerId::new(id));
+    }
+    use Alliance::*;
+    let agreements = [
+        (215, 6, 7, None),
+        (217, 3, 5, None),
+        (217, 3, 5, Some(Economic)),
+        (220, 6, 7, Some(Economic)),
+        (225, 2, 3, None),
+        (225, 2, 7, None),
+        (229, 1, 2, None),
+        (230, 1, 3, None),
+        (230, 1, 5, None),
+        (231, 2, 7, Some(Research)),
+        (232, 3, 7, None),
+        (235, 1, 3, Some(Research)),
+        (236, 5, 7, None),
+        (236, 5, 7, Some(Cultural)),
+        (237, 5, 6, None),
+        (237, 5, 6, Some(Research)),
+        (240, 3, 6, None),
+        (240, 3, 6, Some(Cultural)),
+    ];
+    for turn in 215..=240 {
+        for (_, a, b, kind) in agreements.into_iter().filter(|&(t, ..)| t == turn) {
+            agreement(&mut w, turn, a, b, kind);
+        }
+        let target = match turn {
+            230 => 5,
+            235 => 3,
+            237 => 7,
+            238 => 6,
+            _ => continue,
+        };
+        w.set_turn(turn);
+        w.set_met(norway, PlayerId::new(target));
+        statements::denounce(&mut w, norway, PlayerId::new(target), &mut vec![]);
+    }
+    w.set_turn(242);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    let mut w = s.world_mut(&mut log);
+    opinion::start(&mut w, maya);
+    w.set_turn(243);
+    let s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let d = s.diplomacy();
+    for (other, friend, allied) in [(1, 8, 7), (2, 6, 6), (3, 5, 2), (5, 6, 8), (7, 8, 7)] {
+        let sample = |kind| d.opinion(maya, PlayerId::new(other), kind).value;
+        assert_eq!(
+            (sample(FriendOfFriend), sample(AlliedWithFriend)),
+            (friend, allied),
+            "seat {other}"
+        );
+    }
+    assert_eq!(d.opinion(maya, norway, DenouncedFriend).value, -8);
+}
+
+fn seats() -> GameState {
+    let (r, i) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(8, 8, false, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for _ in 0..6 {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::Major,
+            64,
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+    }
+    s
+}
+
+#[test]
+fn third_party_subject_rejoins_the_major_collection_on_revival() {
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [owner, other] = [0, 1].map(PlayerId::new);
+    w.set_met(owner, other);
+    agreement(&mut w, 1, 0, 2, None);
+    agreement(&mut w, 1, 1, 2, None);
+    w.mark_defeated(other);
+    opinion::start(&mut w, owner);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(owner, other, FriendOfFriend)
+            .value,
+        0
+    );
+    w.revive(other);
+    opinion::start(&mut w, owner);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .opinion(owner, other, FriendOfFriend)
+            .value,
+        6
+    );
+}
+
+#[test]
+fn third_party_opinions_follow_initiators_and_independent_clocks() {
+    let mut s = seats();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let [owner, other, friend, enemy, reverse, mutual] = [0, 1, 2, 3, 4, 5].map(PlayerId::new);
+    agreement(&mut w, 1, 0, 2, None);
+    agreement(&mut w, 1, 0, 4, None);
+    agreement(&mut w, 1, 1, 5, None);
+    agreement(&mut w, 4, 1, 5, Some(Alliance::Research));
+    w.begin_war(owner, mutual, WarCause::Formal);
+    w.begin_war(other, friend, WarCause::Surprise);
+    w.begin_war(reverse, other, WarCause::Surprise);
+    statements::denounce(&mut w, owner, enemy, &mut vec![]);
+    statements::denounce(&mut w, other, enemy, &mut vec![]);
+    opinion::start(&mut w, owner);
+    let sample = |w: &WorldMut<'_>, kind| w.state().diplomacy().opinion(owner, other, kind).value;
+    assert_eq!(sample(&w, SurpriseWarOnFriend), 0);
+    w.set_met(owner, other);
+    w.set_turn(19);
+    opinion::start(&mut w, owner);
+    assert_eq!(sample(&w, SurpriseWarOnFriend), -4);
+    assert_eq!(sample(&w, DenouncedEnemy), 3);
+    assert_eq!(sample(&w, FriendOfEnemy), -3);
+    assert_eq!(sample(&w, AlliedWithEnemy), -4);
+    w.set_turn(30);
+    w.renew_alliance(other, mutual, 60);
+    w.mark_defeated(friend);
+    w.begin_war(other, enemy, WarCause::Surprise);
+    assert_eq!(sample(&w, AlliedWithEnemy), -4);
+    opinion::start(&mut w, owner);
+    assert_eq!(sample(&w, SurpriseWarOnFriend), 0);
+    assert_eq!(sample(&w, SurpriseWarOnEnemy), 8);
+    assert_eq!(sample(&w, DenouncedEnemy), 0);
+    assert_eq!(sample(&w, FriendOfEnemy), -1);
+    assert_eq!(sample(&w, AlliedWithEnemy), -8);
+    w.set_turn(31);
+    opinion::start(&mut w, owner);
+    assert_eq!(sample(&w, FriendOfEnemy), 0);
+}

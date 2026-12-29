@@ -11,6 +11,8 @@ pub enum Opinion {
     ThirdPartyGrievances, LiberatedCity, OpenBorders, Delegation, Embassy,
     Occupation, Conversion, FriendlyMeeting, Demand, Peace,
     SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
+    SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
+    SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy,
 }
 }
 
@@ -102,6 +104,14 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(BrokenPledge, -6, 15),
     row(KeptPledge, 4, 15),
     row(NoPledge, -3, 10),
+    row(SurpriseWarOnFriend, -8, 0),
+    row(DenouncedFriend, -6, 0),
+    row(FriendOfFriend, 6, 0),
+    row(AlliedWithFriend, 8, 0),
+    row(SurpriseWarOnEnemy, 8, 0),
+    row(DenouncedEnemy, 6, 0),
+    row(FriendOfEnemy, -6, 0),
+    row(AlliedWithEnemy, -8, 0),
 ];
 
 const _: () = {
