@@ -18,7 +18,7 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
     let (r, i) = stock_rules();
     let a = PlayerId::new(0);
     let b = PlayerId::new(4);
-    let mut s = opening(&pair, Leader::Shaka);
+    let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     w.set_turn(211);
@@ -137,7 +137,90 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
         assert_eq!(c.loyalty_q8(), num(&row["loyalty_q8"]) as i32);
         assert_eq!(c.identity.trend, trend);
     }
+    let record = pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["plot"] == 2602)
+        .unwrap();
+    super::wetlands::capital_sites(&mut w, &pair, record, target);
+    use c6_core::{BeliefId, ReligionId};
+    let belief = |key: &str| r.beliefs.iter().find(|v| v.key == key).unwrap().id;
+    let orthodox = w.register_religion_with_identity(
+        c6_state::Religion {
+            id: ReligionId::NONE,
+            founder: b,
+            holy_city: target,
+            founder_belief: BeliefId::NONE,
+            follower_belief: belief("feed_the_world"),
+            worship: Some(belief("synagogue")),
+            enhancer: None,
+        },
+        c6_rules::ReligionKind::Orthodoxy.identity(None).unwrap(),
+    );
+    let amenities = &ratings["amenities"];
+    w.edit_city(target, |c| {
+        c.faiths.clear();
+        c.add_pressure_q8(ReligionId::NONE, num(&amenities["pressure"][0]) as i32);
+        c.add_pressure_q8(orthodox, num(&amenities["pressure"][1]) as i32);
+    });
     crate::lifecycle::ownership::transfer_at_population(r, &mut w, target, a, 50, 8);
+    // Replay the recorded allocation, independently of the missing
+    // improvements and amenity buildings elsewhere in this control.
+    let mut allocations = vec![];
+    for &q in &[2322, 1235, 1680] {
+        w.edit_city(id(q), |c| {
+            c.weariness_amenities = num(&amenities["losses"][q.to_string()]) as u16
+        });
+    }
+    for &kind in &r.resource_order {
+        if let Some(rows) = amenities["grants"][&r.resource(kind).key].as_array() {
+            for row in rows {
+                allocations.push((if row == 2602 { target } else { id(num(row)) }, kind));
+            }
+        }
+    }
+    assert_eq!(allocations.len(), 48);
+    for city in ids.iter().map(|x| x.1).chain([target]) {
+        w.edit_city(city, |c| {
+            c.luxury_amenities = allocations.iter().filter(|x| x.0 == city).count() as i16
+        });
+    }
+    *w.player_mut(a).unwrap().luxury_allocations_mut() = allocations;
+    let local = economy::city_amenities(r, w.state(), target);
+    assert_eq!(
+        (local.required, local.districts, local.luxuries, local.net()),
+        (4, 1, 2, -1)
+    );
+    assert_eq!(
+        w.state().cities().get(target).unwrap().followers(orthodox),
+        8
+    );
+    let output =
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), target);
+    assert_eq!(output.food_q8, 18 * 256);
+    let tank = ratings["combat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["plot"] == 2602)
+        .unwrap();
+    let kind = r.units.iter().find(|u| tank["kind"] == u.key).unwrap().kind;
+    let guard = crate::world::spawn_unit(r, &mut w, a, kind, PlotId::new(2602), None);
+    w.edit_unit(guard, |u| u.formation = Army);
+    crate::diplomacy::loyalty::refresh_trend(r, &mut w, target);
+    let rt = SimRuntime::rebuild(w.state());
+    assert_eq!(
+        crate::diplomacy::loyalty::loyalty_per_turn_q8(r, w.state(), &rt, target),
+        588
+    );
+    assert_eq!(
+        w.state().cities().get(target).unwrap().identity.trend,
+        LoyaltyTrend::Gaining {
+            turns: num(&saved["2602"]["trend_turns"])
+        }
+    );
+
     assert_eq!(w.state().players().get(b).unwrap().capital, id(2155));
     let restored: GameState =
         serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
@@ -228,5 +311,62 @@ fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
         let saved = serde_json::to_vec(sim.state()).unwrap();
         sim = crate::Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
         assert_eq!(rate(&sim), initial + extra * 256);
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 222 map"]
+fn gotm_222_center_and_improvement_resource_events_rank_at_different_populations() {
+    let pair = read("C6_GOTM_222");
+    let (r, i) = stock_rules();
+    let a = PlayerId::new(0);
+    // Limit the pool and vary the extractor layout to isolate timing.
+    for (q, after_resort, expected) in [(1543, false, 0), (2180, false, 1), (2180, true, 0)] {
+        let mut s = load_map(&pair, "end", Leader::Shaka);
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for center in [1578, 1510, 1798, 2026] {
+            let id = found(&mut w, 0, center);
+            let bonus = economy::city_amenities(r, w.state(), id).net() + 1;
+            w.edit_city(id, |c| c.population = ((3 + bonus) * 2) as u16);
+            assert_eq!(economy::city_net_amenities(r, w.state(), id), -3);
+        }
+        let city = found(&mut w, 1, q);
+        let resource = |name: &str| r.resources.iter().find(|d| d.key == name).unwrap().kind;
+        if q == 1543 {
+            assert_eq!(pair["end"]["plots"][1543]["r"], "RESOURCE_MAIZE");
+            w.set_resource(PlotId::new(1543), resource("maize"));
+        } else {
+            assert_eq!(pair["end"]["plots"][2108]["im"], "IMPROVEMENT_SKI_RESORT");
+            let resort = PlotId::new(2108);
+            w.transfer_territory(city, resort);
+            w.set_improvement(resort, i.ski_resort);
+            for site in [2179, 2030] {
+                if site == 2030 && !after_resort {
+                    continue;
+                }
+                assert_eq!(pair["end"]["plots"][site]["r"], "RESOURCE_COFFEE");
+                let plot = PlotId::new(site as u32);
+                w.transfer_territory(city, plot);
+                w.set_resource(plot, resource("coffee"));
+                w.set_improvement(plot, i.plantation);
+            }
+        }
+        if q == 1543 {
+            w.player_mut(a)
+                .unwrap()
+                .free_luxuries_mut()
+                .push((i.toys, 1));
+        }
+        economy::reconcile_luxury_amenities(r, &mut w);
+        crate::lifecycle::ownership::transfer_at_population(r, &mut w, city, a, 50, 8);
+        let local = economy::city_amenities(r, w.state(), city);
+        assert_eq!(local.improvements, i32::from(q == 2180));
+        assert_eq!(local.luxuries, expected, "{q} {after_resort}");
+        economy::allocate_luxuries(r, &mut w, a);
+        assert_eq!(
+            w.state().cities().get(city).unwrap().luxury_amenities,
+            i16::from(q == 1543)
+        );
     }
 }

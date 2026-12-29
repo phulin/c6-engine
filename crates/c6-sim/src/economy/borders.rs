@@ -216,17 +216,14 @@ impl FormerImprovement {
             return;
         }
         w.set_improvement(plot, kind);
-        // Culture bombs construct the captured site before restoring
-        // damage. Both changes precede the recipient's final worker pass.
-        if !city_transfer {
-            super::site_supply_changed(r, w, plot);
-        }
+        // Both transfers and culture bombs connect each extractor as
+        // it returns. A later amenity improvement or restored religion
+        // does not by itself rank the cities again.
+        super::site_supply_changed(r, w, plot);
         crate::progression::improvement_signal(r, w, plot, city_transfer);
         if pillaged {
             w.damage_improvement_with_rules(r, plot);
-            if !city_transfer {
-                super::site_supply_changed(r, w, plot);
-            }
+            super::site_supply_changed(r, w, plot);
         }
     }
 }

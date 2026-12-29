@@ -212,6 +212,11 @@ fn transfer_with_identity(
     let mut faiths = Vec::new();
     world.edit_city(city, |c| {
         faiths = std::mem::take(&mut c.faiths);
+        c.luxury_amenities = 0;
+        c.park_amenities = 0;
+        c.weariness_amenities = 0;
+        c.wonder_amenities = 0;
+        c.engineers = Default::default();
         c.first_city_at_founding = first;
         c.population = initial;
         c.citizen_focus = c6_state::CitizenFocus::Balanced;
@@ -234,6 +239,19 @@ fn transfer_with_identity(
             c.buildings = Default::default();
         });
         crate::diplomacy::agendas::districts::changed(rules, w, recipient);
+        // As on founding, the replacement center connects its deposit
+        // before the first citizen creates amenity demand. Preserve the
+        // resulting grants until another resource event redistributes them.
+        if w.state().board().resource(center).is_some_and(|k| {
+            matches!(
+                rules.resource(k).class,
+                c6_rules::ResourceClass::Luxury | c6_rules::ResourceClass::Bonus
+            )
+        }) {
+            w.edit_city(city, |c| c.population = 0);
+            economy::site_supply_changed(rules, w, center);
+            w.edit_city(city, |c| c.population = initial);
+        }
         economy::borders::founding(rules, w, city);
         economy::reassign_citizens(rules, w, city);
         w.edit_city(city, |c| {
@@ -259,9 +277,7 @@ fn transfer_with_identity(
         // Great Person grants affected the old instances. The construction
         // signal also skips RunOnce modifiers, including Huey's lake count.
         // Medici's extra slots instead belong to the copied Buildings data.
-        c.engineers = Default::default();
         c.incoming_trade_bonuses = 0;
-        c.wonder_amenities = 0;
         c.military_loyalty = 0;
         // XP2 reconstructs Growth, Culture, Citizens and BuildQueue on
         // transfer. The territory and surviving buildings are restored
@@ -276,9 +292,6 @@ fn transfer_with_identity(
         c.culture_fraction = 0;
         c.culture_border_count = 0;
         c.next_culture_plot = None;
-        c.luxury_amenities = 0;
-        c.park_amenities = 0;
-        c.weariness_amenities = 0;
         // The old city object is destroyed on transfer. Its nonpermanent
         // project modifiers disappear, including terrestrial power demand.
         c.orbital_speed = 0;

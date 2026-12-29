@@ -392,6 +392,8 @@ def strategic_production(core, pair, save):
             }[c["plot"]]
             targets = {"LIBRARY", "UNIVERSITY", "RESEARCH_LAB", "ZOO", "MILITARY_ACADEMY",
                        "SEAPORT", "STAR_FORT"}
+            if c["plot"] == 2602:
+                targets.update(["ARENA", "STADIUM"])
             for name in sorted(targets.union(expected)):
                 b = save.type_id("BUILDING_" + name)
                 save.require(locations[b] == expected.get(name, -1) and not damage[b], name)
@@ -441,7 +443,7 @@ def strategic_production(core, pair, save):
                 mirror = struct.unpack_from("<iiII", core, pos + 325)
                 save.require(mirror == (1, 15, y, save.type_id("YIELD_PRODUCTION")),
                              "one Campus Science to Production mirror")
-            if d["plot"] not in (1344, 2237, 2249, 2323, 1657, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
+            if d["plot"] not in (2678, 2676, 1344, 2237, 2249, 2323, 1657, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
             pos = core.index(loc, 2240000, 2313457) - 8
@@ -822,6 +824,43 @@ def identity_row(core, save, start):
     return rows[0]
 
 
+def acquisition_amenities(core, save, pair):
+    plots = {c["id"]: c["plot"] for c in pair["cities"]}
+    # Player Resources v16 records a separate city and type per amenity.
+    reader = save.Reader(core, 2323523)
+    names = "coffee cotton dyes furs incense marble silver spices wine toys amber olives".split()
+    save.require(reader.count() == 4 * len(names), "luxury grants")
+    grants = {}
+    for name in names:
+        group = []
+        for _ in range(4):
+            city, resource = reader.read("II")
+            save.require(resource == save.type_id("RESOURCE_" + name.upper()), "luxury type")
+            group.append(plots[city])
+        save.require(len(set(group)) == 4, "repeated grant")
+        grants[name] = group
+    reader = save.Reader(core, 2237490)
+    losses = {plots[k]: n for k, n in (reader.read("Ii") for _ in range(reader.count()))}
+    save.require(losses == {2322: 7, 1235: 7, 1680: 1}, "weariness")
+    # Orthodox founding and the follower and worship beliefs in ReligionData v7.
+    save.require(struct.unpack_from("<iIiiiiiiII", core, 1540282) ==
+                 (7, save.type_id("RELIGION_ORTHODOXY"), 4, 37, 12, 35, 0, 4,
+                  save.type_id("BELIEF_FEED_THE_WORLD"), save.type_id("BELIEF_SYNAGOGUE")),
+                 "Orthodox beliefs")
+    city, = [k for k, q in plots.items() if q == 2602]
+    start = core.index(struct.pack("<5i", 51, city, 12, 35, 0))
+    growth = start + 7778
+    v = struct.unpack_from("<11iB22i", core, growth)
+    save.require(v[0] == 23 and v[4] == 5 and not any(v[8:20] + v[24:]), "capital growth")
+    reader = save.Reader(core, growth + 129)
+    save.require(reader.count() == 0, "appeal")
+    faith = save.type_id("RELIGION_ORTHODOXY")
+    save.require(reader.read("iII") == (5, faith, 2), "capital majority")
+    rows = [reader.read("iIiiB") for _ in range(2)]
+    save.require([r[:3] for r in rows] == [(5, 0xffffffff, 0), (5, faith, 8)], "followers")
+    return dict(grants=grants, losses=losses, pressure=[r[3] for r in rows])
+
+
 def pressure_sources(core, save, pair):
     # DiplomaticRelations v16 symmetric arrays, pair (0,n) in reverse
     # triangular order. Holder and balance are separate value/turn pairs.
@@ -873,6 +912,7 @@ if __name__ == "__main__":
     pair = json.loads(args.pair.read_text())
     save.require(all(pair["seat"][k] == v for k, v in seat.items()), "seat mismatch")
     result = ratings(raw, pair["turns"][-1]["stats"], save)
+    result["amenities"] = acquisition_amenities(raw, save, pair)
     result["pressure"] = pressure_sources(raw, save, pair)
     result["production"] = strategic_production(raw, pair, save)
     result["global_construction"] = global_construction(raw, save)

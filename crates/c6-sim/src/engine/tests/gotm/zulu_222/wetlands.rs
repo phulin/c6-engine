@@ -405,13 +405,39 @@ fn gotm_222_automatic_jobs_at_last_conquest() {
         .unwrap();
     let data = &ratings["production"]["science"]["2602"];
     assert_eq!(data["locked"], serde_json::json!([]));
-    let (r, i) = stock_rules();
+    let (r, _) = stock_rules();
     let mut s = load_map(&pair, "end", Leader::Shaka);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let a = PlayerId::new(0);
     found(&mut w, 0, 1578);
     let city = found(&mut w, 4, 2602);
+    capital_sites(&mut w, &pair, record, city);
+    assert_eq!(report(&pair, record)["Population"]["211"], 1);
+    crate::lifecycle::ownership::transfer_at_population(r, &mut w, city, a, 50, 8);
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.locked_plots.is_empty());
+    assert_eq!(c.worked_plots[0], PlotId::new(2601));
+    let mut actual = c.worked_plots.clone();
+    let mut expected = data["worked"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|q| PlotId::new(num(q)))
+        .collect::<Vec<_>>();
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
+pub(super) fn capital_sites(
+    w: &mut WorldMut<'_>,
+    pair: &Value,
+    record: &Value,
+    city: c6_core::CityId,
+) {
+    let (r, i) = stock_rules();
+    let a = PlayerId::new(0);
     for (index, tile) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
         if tile["o"] != 0 || tile["oc"] != record["id"] {
             continue;
@@ -444,34 +470,13 @@ fn gotm_222_automatic_jobs_at_last_conquest() {
                 .kind
         };
         let rt = SimRuntime::rebuild(w.state());
-        economy::complete_item(
-            r,
-            &mut w,
-            &rt,
-            city,
-            ProductionItem::District { kind, plot },
-        );
+        economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
     }
     for key in ["library", "university", "shrine", "temple", "synagogue"] {
         let kind = r.buildings.iter().find(|b| b.key == key).unwrap().kind;
-        economy::create_building(r, &mut w, city, kind);
+        economy::create_building(r, w, city, kind);
     }
     for q in [2528, 2677] {
-        restore_wonder(&mut w, &pair, city, q);
+        restore_wonder(w, pair, city, q);
     }
-    assert_eq!(report(&pair, record)["Population"]["211"], 1);
-    crate::lifecycle::ownership::transfer_at_population(r, &mut w, city, a, 50, 8);
-    let c = w.state().cities().get(city).unwrap();
-    assert!(c.locked_plots.is_empty());
-    assert_eq!(c.worked_plots[0], PlotId::new(2601));
-    let mut actual = c.worked_plots.clone();
-    let mut expected = data["worked"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|q| PlotId::new(num(q)))
-        .collect::<Vec<_>>();
-    actual.sort_unstable();
-    expected.sort_unstable();
-    assert_eq!(actual, expected);
 }
