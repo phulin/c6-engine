@@ -200,7 +200,20 @@ fn gotm_218_industry_construction_and_transfer() {
     w.set_resource(other, k);
     w.set_improvement(other, ids.plantation);
     assert!(site(w.state()).is_err());
+    let forecast = |s: &GameState, clearing| {
+        economy::projected_improvement_site(r, s, owner, p, industry.kind, clearing, true)
+    };
+    assert!(forecast(w.state(), None).is_err());
     w.player_mut(owner).unwrap().complete_tech(ids.currency);
+    let remove = Some(crate::BuilderAction::RemoveImprovement);
+    assert_eq!(forecast(w.state(), None), Ok(p));
+    assert!(forecast(w.state(), remove).is_err());
+    let third = PlotId::new(2483);
+    w.set_resource(third, k);
+    w.set_improvement(third, ids.plantation);
+    assert_eq!(forecast(w.state(), remove), Ok(p));
+    w.set_improvement(third, c6_core::ImprovementKind::NONE);
+    w.set_resource(third, ResourceKind::NONE);
     w.damage_improvement_with_rules(r, other);
     assert!(site(w.state()).is_err());
     w.set_improvement_pillaged(other, false);

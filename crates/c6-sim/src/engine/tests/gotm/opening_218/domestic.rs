@@ -8,11 +8,27 @@ use c6_rules::{CompiledRules, StockIds};
 pub(super) fn check(
     r: &CompiledRules,
     i: StockIds,
-    mut state: GameState,
+    state: GameState,
     towns: &[CityId],
     trader: UnitId,
     pair: &Value,
 ) {
+    assert_eq!(pair["builder_grant"], serde_json::json!([72, 3319]));
+    for improved in [false, true] {
+        branch(r, i, state.clone(), towns, trader, pair, improved);
+    }
+}
+
+fn branch(
+    r: &CompiledRules,
+    i: StockIds,
+    mut state: GameState,
+    towns: &[CityId],
+    trader: UnitId,
+    pair: &Value,
+    improved: bool,
+) {
+    let mut builder = UnitId::NONE;
     let mut log = DeltaLog::new();
     let mut w = state.world_mut(&mut log);
     let a = PlayerId::new(0);
@@ -92,7 +108,17 @@ pub(super) fn check(
                 _ => {
                     // Leave improvement orders unknown. Measure the deficit with
                     // the two unimproved resources, including half growth at four.
-                    if t <= 73 {
+                    if improved {
+                        assert_eq!(
+                            economy::city_housing(r, w.state(), id),
+                            if t >= 76 { 6 } else { 5 }
+                        );
+                        if t < 80 {
+                            dark::sample(r, w.state(), id, history, t);
+                        } else {
+                            assert_eq!(history["Population"]["80"], c.population);
+                        }
+                    } else if t <= 73 {
                         dark::sample(r, w.state(), id, history, t);
                     } else {
                         let [food, _, gold, ..] = economy::city_output_whole(r, w.state(), id);
@@ -126,6 +152,31 @@ pub(super) fn check(
                 ProductionItem::Building(i.lighthouse),
             );
         }
+        if t == 72 {
+            assert!(economy::construction::grant_in_city(
+                r, &mut w, towns[3], i.builder
+            ));
+            builder = *w.state().players().get(a).unwrap().units.last().unwrap();
+            assert_eq!(w.state().units().get(builder).unwrap().plot, p(3319));
+        }
+        // Supply the two sites as controls. Neither the Builder's itinerary
+        // nor the acquisition dates survive in the improvement roster.
+        if improved && matches!(t, 73 | 75) {
+            let (plot, kind) = if t == 73 {
+                (p(3152), i.fishing_boats)
+            } else {
+                (p(3234), i.plantation)
+            };
+            w.move_unit(builder, plot);
+            w.edit_unit(builder, |u| u.embarked = t == 73);
+            let moves = movement::max_movement(r, w.state(), builder);
+            w.edit_unit(builder, |u| u.movement = moves);
+            assert_eq!(
+                economy::can_build_improvement(r, w.state(), a, builder, kind),
+                Ok(plot)
+            );
+            economy::apply_build_improvement(r, i, &mut w, builder, plot, kind);
+        }
         if let Some(k) = starts.iter().position(|&s| s == t) {
             // Supply idle units locally without inventing production or transfer dates.
             if k != 0 {
@@ -139,6 +190,28 @@ pub(super) fn check(
             economy::trade::apply_establish_route(r, i, &mut w, route);
         }
         economy::trade::settle_routes(r, &mut w, a);
+    }
+    if improved {
+        // Freeze these holdings for the Currency check. The city center
+        // itself extracts Silver in addition to the two Mines.
+        w.set_turn(88);
+        assert_eq!(pair["start"]["plots"][3824]["r"], "RESOURCE_SILVER");
+        let kind = r.industry.as_ref().unwrap().kind;
+        for known in [false, true] {
+            if known {
+                progression::grant_technology(r, &mut w, a, i.currency);
+            }
+            for site in [p(3234), p(3908)] {
+                let forecast = |action| {
+                    economy::projected_improvement_site(r, w.state(), a, site, kind, action, true)
+                };
+                assert_eq!(forecast(None).is_ok(), known);
+                assert_eq!(
+                    forecast(Some(crate::BuilderAction::RemoveImprovement)).is_ok(),
+                    known && site == p(3908)
+                );
+            }
+        }
     }
 }
 

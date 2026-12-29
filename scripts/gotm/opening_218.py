@@ -206,6 +206,17 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
                             if row.get("o") == 0 and row.get("im")]
           and r.read("4i") == (0, 6, 12, 65537), "Indonesian improvement roster")
     pair["first_improvements"] = plots[:13]
+    check(plots[12:16] == (3152, 3318, 3234, 3908) and
+          [pair["end"]["plots"][i]["im"] for i in plots[12:16]] ==
+          ["IMPROVEMENT_FISHING_BOATS", "IMPROVEMENT_LUMBER_MILL",
+           "IMPROVEMENT_INDUSTRY", "IMPROVEMENT_INDUSTRY"], "fourth city improvements")
+    # The grant follows the first two visits and precedes the permanent
+    # Defensive Tactics grant. Only one village is recorded in that interval.
+    visits = [t["turn"] for t in pair["turns"] if t["stats"].get("GoodyHutsPopped")]
+    check(dates["CIVIC_DEFENSIVE_TACTICS"] == 75 and visits[2:4] == [72, 77] and
+          modifiers[2254] == (823, "GOODY_SURVIVORS_GRANT_BUILDER", (1656,)) and
+          modifiers[2302][1] == "CIVIC_GRANT_PLAYER_GOVERNOR_POINTS", "Builder grant interval")
+    pair["builder_grant"] = [visits[2], pair["cities"][3]["plot"]]
     check(dates["CIVIC_MILITARY_TRAINING"] == 69 and
           [a["name"] for a in actions if a["turn"] == 69 and a["kind"] == "POLICY_ENACTED"]
           == ["POLICY_CHARISMATIC_LEADER", "POLICY_VETERANCY"], "Military Training cards")

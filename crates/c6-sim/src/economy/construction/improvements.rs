@@ -149,7 +149,10 @@ pub fn projected_improvement_site(
         // below with the same projected resource and feature as other sites.
         placement::require_adjacent_sea_resource(rules, state, player, plot)?;
     }
-    if !prospective
+    // Economic::Manager checks the enterprise technology independently,
+    // even for CanHaveImprovement's prospective site evaluation.
+    let enterprise = rules.industry.as_ref().filter(|i| i.enterprise(kind));
+    if (!prospective || enterprise.is_some())
         && let Some(t) = idef.prereq_tech
         && !player.has_tech(t)
     {
@@ -242,7 +245,7 @@ pub fn projected_improvement_site(
     if !valid_territory {
         return Err("improvement cannot be built in this territory");
     }
-    if let Some(industry) = rules.industry.as_ref().filter(|i| i.enterprise(kind)) {
+    if let Some(industry) = enterprise {
         if kind == industry.corporation && clearing == Some(RemoveImprovement) {
             return Err("requires an existing Industry");
         }
@@ -254,6 +257,7 @@ pub fn projected_improvement_site(
             resource,
             industry,
             kind == industry.corporation,
+            clearing == Some(RemoveImprovement),
         );
     }
     // OnePerCity counts all plots belonging to the builder's city, including

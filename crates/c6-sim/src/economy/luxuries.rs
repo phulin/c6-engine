@@ -159,6 +159,7 @@ pub(super) fn industry_site(
     resource: Option<ResourceKind>,
     industry: &c6_rules::IndustryRules,
     upgrade: bool,
+    clearing: bool,
 ) -> Result<PlotId, &'static str> {
     let b = s.board();
     let k = resource
@@ -182,15 +183,18 @@ pub(super) fn industry_site(
         }
         return monopolies::corporation_site(r, s, player, industry, k).map(|_| plot);
     }
+    let removed = clearing.then_some(plot);
     for c in player.cities.iter().filter_map(|&id| s.cities().get(id)) {
         if c.territory.iter().any(|&site| {
-            b.improvement(site).is_some_and(|i| industry.enterprise(i))
+            Some(site) != removed
+                && b.improvement(site).is_some_and(|i| industry.enterprise(i))
                 && (c.id == city.id || b.resource(site) == Some(k))
         }) {
             return Err("industry already established in city or on luxury");
         }
     }
-    if monopolies::holdings(r, s, player, industry).controlled[k.index()] < 2 {
+    if monopolies::holdings_after_removal(r, s, player, industry, removed).controlled[k.index()] < 2
+    {
         return Err("requires two controlled luxury deposits");
     }
     Ok(plot)

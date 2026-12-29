@@ -32,13 +32,25 @@ pub(super) fn holdings(
     p: &Player,
     mode: &c6_rules::IndustryRules,
 ) -> Holdings {
+    holdings_after_removal(r, s, p, mode, None)
+}
+
+pub(super) fn holdings_after_removal(
+    r: &CompiledRules,
+    s: &GameState,
+    p: &Player,
+    mode: &c6_rules::IndustryRules,
+    removed: Option<PlotId>,
+) -> Holdings {
     let mut h = Holdings {
         controlled: [0; 64],
         industries: BitMask64::EMPTY,
         corporations: BitMask64::EMPTY,
     };
     let b = s.board();
-    for site in deposits(s, p) {
+    // OnImprovementDestroyed recalculates control before a subsequent
+    // build. Losing the last domestic copy also drops the minor's copies.
+    for site in deposits(s, p).filter(|&site| Some(site) != removed) {
         let Some(k) = b.resource(site) else { continue };
         if b.owner(site) != Some(p.id) || r.resource(k).class != ResourceClass::Luxury {
             continue;

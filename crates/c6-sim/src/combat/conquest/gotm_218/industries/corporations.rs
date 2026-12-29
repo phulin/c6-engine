@@ -49,6 +49,10 @@ pub(super) fn follow_on(r: &CompiledRules, ids: StockIds, mut state: GameState) 
         );
         let u = w.state().units().get(unit).unwrap();
         assert_eq!((u.build_charges(r), u.charges), (1, 1));
+        assert!(
+            economy::projected_improvement_site(r, w.state(), owner, u.plot, corp, None, true)
+                .is_err()
+        );
     }
     // Everything below requires a change from the submitted state.
     w.player_mut(owner)
