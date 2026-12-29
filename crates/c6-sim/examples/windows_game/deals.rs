@@ -8,6 +8,9 @@ impl Game {
         let items = a["items"]
             .as_array()
             .ok_or("missing working deal, prepare with game.py --deals-from")?;
+        if let Some(effect) = a["effects"].as_array().and_then(|effects| effects.first()) {
+            return Err(format!("unsupported deal effect {effect}"));
+        }
         let target = seat(num(&a["target"]));
         let mut terms = Terms::default();
         for item in items {

@@ -164,7 +164,12 @@ cargo run -q -p c6-sim --features native-replay --example windows_game -- "$run/
 New captures also write `deals.jsonl`. The probe records working deals
 after validation and before settlement, in the order the AI specified the
 items. Python matches each proposal to the Windows confirmation event
-(`01c9372d`). Rust issues a proposal and a reply through the simulator.
+(`01c9372d`). The confirmation identifies the enacting player. The working
+deal can list the participants in either order, and each item specifies
+its own payer and recipient. Settlement calls such as declaring war or
+moving units when peace takes effect stay attached to the deal. Indexing
+preserves these records and replay stops at unsupported effects.
+Rust issues a proposal and a reply through the simulator.
 It supports luxury resources, recurring gold and open borders. Missing
 terms or other item types stop the replay when reached. For example,
 on Standard turn 44 Scythia offered America open borders and five gold

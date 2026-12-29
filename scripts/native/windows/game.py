@@ -12,7 +12,7 @@ from pathlib import Path
 
 from audit import RULES, VICTORIES, digest
 from capture import RE
-from deals import confirmed_deal, read_deals
+from deals import confirmed_deal, deal_effect, read_deals
 from parameters import annotate
 from roster import read_tiles
 from saves import read_save
@@ -375,8 +375,9 @@ def prepare(run, limit=None, deals_from=None):
                 yield confirmed_deal(json.loads(line), pending_deal)
                 pending_deal = None
                 continue
-            if pending_deal and b'"kind":"event"' not in line:
-                raise ValueError("unexpected order within deal")
+            if pending_deal:
+                deal_effect(pending_deal, json.loads(line))
+                continue
             if pending_clear:
                 if b'"hash":"383669f1"' in line:
                     ref = struct.pack(

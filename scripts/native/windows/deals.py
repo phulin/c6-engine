@@ -70,11 +70,39 @@ def read_deals(run, source, resources):
     return deals
 
 
+def deal_effect(pending, row):
+    # EnactWorkingDeal can call into diplomacy and displace units before
+    # reporting its confirmation. These calls belong to the settlement.
+    if row["kind"] in ("event", "notification"):
+        return
+    if row["kind"] == "action" and row["name"] in (
+        "declare_war",
+        "make_peace",
+        "damage",
+        "finish_moves",
+        "slot_policy",
+    ):
+        pending.setdefault("effects", []).append(row)
+        return
+    if row["kind"] == "result" and any(
+        a["event_index"] == row["action"] and a["kind"] == "action"
+        for a in pending.get("effects", ())
+    ):
+        pending["effects"].append(row)
+        return
+    raise ValueError(f"unexpected record within deal at {row['event_index']}")
+
+
 def confirmed_deal(row, pending):
     data = bytes.fromhex(row["payload"])
     owner = struct.unpack_from("<i", data, 40)[0]
     target = struct.unpack_from("<i", data, 60)[0]
-    if pending and (owner, target) != (pending["owner"], pending["target"]):
+    # The working instance can list the players in the opposite order
+    # (Standard 45, 322927). The confirmation names the enacting player
+    # first. Each item independently specifies the direction of payment.
+    if owner == target or (
+        pending and {owner, target} != {pending["owner"], pending["target"]}
+    ):
         raise ValueError("working deal partners disagree with native confirmation")
     return {
         "kind": "action",
@@ -85,4 +113,5 @@ def confirmed_deal(row, pending):
         "step": row["step"],
         "event_index": row["event_index"],
         "items": pending["items"] if pending else None,
+        "effects": pending.get("effects", []) if pending else [],
     }

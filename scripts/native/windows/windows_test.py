@@ -35,8 +35,30 @@ class ContinuousReplay(unittest.TestCase):
         order = deals.confirmed_deal(event, proposal)
         self.assertEqual(order["items"], proposal["items"])
         self.assertIsNone(deals.confirmed_deal(event, None)["items"])
+        reversed_order = deals.confirmed_deal(event, dict(proposal, owner=1, target=3))
+        self.assertEqual(reversed_order, order)
         with self.assertRaises(ValueError):
-            deals.confirmed_deal(event, dict(proposal, owner=1, target=3))
+            deals.confirmed_deal(event, dict(proposal, owner=2))
+
+    def test_deal_effects_preserve_calls_and_returns(self):
+        proposal = {"owner": 0, "target": 2, "items": []}
+        peace = {"kind": "action", "name": "make_peace", "event_index": 4}
+        damage = {"kind": "action", "name": "damage", "event_index": 5}
+        result = {"kind": "result", "action": 5, "event_index": 6}
+        policy = {"kind": "action", "name": "slot_policy", "event_index": 7}
+        for row in [peace, {"kind": "notification"}, damage, result, policy]:
+            deals.deal_effect(proposal, row)
+        event = {
+            "turn": 7,
+            "step": 8,
+            "event_index": 9,
+            "payload": struct.pack("<40xi16xi", 2, 0).hex(),
+        }
+        order = deals.confirmed_deal(event, proposal)
+        self.assertEqual(order["effects"], [peace, damage, result, policy])
+        for row in [dict(result, action=3), dict(peace, name="activate")]:
+            with self.assertRaises(ValueError):
+                deals.deal_effect(proposal, row)
 
     def test_deal_prefix_checks_orders_and_random_draws(self):
         with TemporaryDirectory() as tmp:
