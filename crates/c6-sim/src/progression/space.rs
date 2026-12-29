@@ -43,7 +43,7 @@ pub(crate) fn complete(
         SpaceProject::TerrestrialLaser => {
             world.edit_city(city, |c| {
                 c.terrestrial_lasers = c.terrestrial_lasers.saturating_add(1);
-                c.power_demand = c.power_demand.saturating_add(SpaceProject::LASER_POWER);
+                c.refresh_power_demand(rules);
             });
             return;
         }

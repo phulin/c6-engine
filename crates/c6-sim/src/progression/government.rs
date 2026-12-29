@@ -253,6 +253,7 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
     let s = w.state();
     let turn = s.turn();
     let p = s.players().get(actor).unwrap();
+    let prior = crate::economy::power::pending_supply(r, s, actor);
     let turns = anarchy_turns(p, gov);
     let previous = assignments(r, s, p);
     let former = p.government;
@@ -286,8 +287,9 @@ pub(crate) fn adopt(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, go
             GovernmentEvent::GovernmentChanged(GovernmentKind::NONE),
         );
         crate::movement::borders::policies(r, w, actor);
+        crate::economy::power::government_changed(r, w, actor, &prior);
     } else {
-        enact(r, w, actor, gov, previous);
+        enact(r, w, actor, gov, previous, &prior);
     }
 }
 
@@ -303,7 +305,8 @@ pub(crate) fn restore(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
     };
     let (gov, previous) = (pending.government, pending.previous.clone());
     w.report_government(actor, GovernmentEvent::AnarchyEnded);
-    enact(r, w, actor, gov, previous);
+    let prior = crate::economy::power::pending_supply(r, w.state(), actor);
+    enact(r, w, actor, gov, previous, &prior);
     true
 }
 
@@ -313,6 +316,7 @@ fn enact(
     actor: PlayerId,
     gov: GovernmentKind,
     previous: Vec<(Slot, PolicyKind)>,
+    prior: &[(c6_core::CityId, i32)],
 ) {
     let turn = w.state().turn();
     w.player_mut(actor)
@@ -324,7 +328,7 @@ fn enact(
         wonder_slots: None,
     }
     .rebuild(r, w);
-    crate::economy::power::government_changed(r, w, actor);
+    crate::economy::power::government_changed(r, w, actor, prior);
     crate::diplomacy::check_envoys(r, w, actor);
     for i in 0..w.state().players().slot_count() {
         crate::diplomacy::opinion::governments(r, w, actor, PlayerId::new(i as u32));

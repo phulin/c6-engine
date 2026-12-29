@@ -150,13 +150,13 @@ pub fn building_output(
         flat(YieldPercent, &ctx) + super::happiness_yield(c, super::city_net_amenities(r, s, id));
     // No new fuel conversion takes place in a preview. Add the load
     // exactly once, including when repairing a pillaged building.
-    let demand = c
-        .required_power(r)
-        .saturating_add(if c.has_operating_building(kind) {
+    let demand = c.required_power(r).saturating_add(
+        if c.has_operating_building(kind) || c.pending_power_changes.contains(kind.index()) {
             0
         } else {
             b.power_demand
-        });
+        },
+    );
     let powered = b.power_demand > 0 && crate::economy::power::covers(r, s, c, demand);
     let role = r.district(b.district).role;
     let district = crate::economy::construction::buildings::district(r, s, c, kind);

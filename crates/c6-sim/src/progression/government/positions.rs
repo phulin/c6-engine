@@ -176,6 +176,7 @@ impl PolicyChange {
     pub(crate) fn apply(self, r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
         use GovernmentEvent::*;
         let turn = w.state().turn();
+        let prior = crate::economy::power::pending_supply(r, w.state(), actor);
         let mut active = placements(r, w.state(), w.state().players().get(actor).unwrap());
         let retract = |w: &mut WorldMut<'_>, k| {
             retract_policy_modifiers(r, w, actor, k);
@@ -215,6 +216,6 @@ impl PolicyChange {
         p.set_last_policy_change(Some(turn));
         p.set_policy_slots(&self.slots);
         crate::movement::borders::policies(r, w, actor);
-        crate::economy::power::government_changed(r, w, actor);
+        crate::economy::power::government_changed(r, w, actor, &prior);
     }
 }

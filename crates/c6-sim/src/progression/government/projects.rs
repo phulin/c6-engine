@@ -91,7 +91,26 @@ pub(crate) fn pillage_building(
     city: CityId,
     k: BuildingKind,
 ) {
-    site_loss(r, w, city, |w| w.pillage_building_with_rules(r, city, k));
+    site_loss(r, w, city, |w| {
+        if w.state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(k)
+        {
+            w.pillage_building_with_rules(r, city, k);
+            let b = r.building(k);
+            if b.power_demand > 0 {
+                w.edit_city(city, |c| c.power_consumer_changed(k));
+            }
+            if b.modifiers
+                .iter()
+                .any(|m| m.channel == c6_rules::Channel::CityPower)
+            {
+                crate::economy::power::free_source_changed(r, w, city);
+            }
+        }
+    });
 }
 
 pub(crate) fn remove_building(

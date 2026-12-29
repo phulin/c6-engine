@@ -71,6 +71,10 @@ fn gotm_222_strategic_balances() {
         for b in sites.iter().filter(|b| b[0] == row["plot"]) {
             assert_eq!(b[3], 0);
             let def = r.buildings.iter().find(|d| b[2] == d.key).unwrap();
+            if row["plot"] == 2180 && def.kind == i.research_lab {
+                economy::create_building(r, &mut w, city, i.university);
+                continue;
+            }
             economy::create_building(r, &mut w, city, def.kind);
             if def
                 .modifiers
@@ -152,7 +156,7 @@ fn gotm_222_strategic_balances() {
     }
     let extracted = stockpile::collect(r, &mut w, a);
     power::military_upkeep(r, &mut w, a);
-    power::dispatch(r, &mut w, a, Some(extracted));
+    let deliveries = power::dispatch(r, &mut w, a, Some(extracted));
     let mut events = vec![];
     stockpile::check_notifications(r, w.state().players().get(a).unwrap(), &mut events);
     assert!(events.is_empty());
@@ -175,6 +179,67 @@ fn gotm_222_strategic_balances() {
         .unwrap()
         .0;
     crate::lifecycle::ownership::transfer(r, &mut w, last, a, 50);
+    // Construction counts for the Zulu incarnation of 2180 advanced on
+    // 204 and 211. The University is the Lab's prerequisite. The v10
+    // demand list excludes the Lab. No payment method is recorded.
+    let history = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["owner"] == 0 && c["plot"] == 2180)
+        .unwrap();
+    assert_eq!(
+        history["BuildingsBuiltByType"],
+        serde_json::json!({"BUILDING_UNIVERSITY":1, "BUILDING_RESEARCH_LAB":1})
+    );
+    let built = &history["BuildingsConstructed"];
+    assert_eq!(
+        ["203", "204", "210", "211"].map(|t| num(&built[t])),
+        [5, 6, 6, 7]
+    );
+    let lab = cities.iter().find(|(_, c)| c["plot"] == 2180).unwrap().0;
+    economy::create_building(r, &mut w, lab, i.research_lab);
+    let packed = |id| num(&cities.iter().find(|(k, _)| *k == id).unwrap().1["id"]);
+    for &(city, row) in &cities {
+        let plot = num(&row["plot"]);
+        let oracle = &data["power"][plot.to_string()];
+        let c = w.state().cities().get(city).unwrap();
+        let panel = power::CityPower::current(r, w.state(), city).unwrap();
+        assert_eq!(panel.free, 0);
+        assert_eq!(c.ever_generated_power, oracle["ever"], "{plot}");
+        let loads = panel
+            .requirements
+            .iter()
+            .map(|&(k, n)| serde_json::json!([r.building(k.unwrap()).key, u32::from(n) * 256]))
+            .collect::<Vec<_>>();
+        assert_eq!(oracle["loads"], serde_json::json!(loads), "{plot}");
+        let mut temp = 0;
+        let mut received = vec![];
+        let mut generated = vec![];
+        for d in &deliveries {
+            assert_eq!(d.fuel, i.coal);
+            let amount = u32::from(d.power) * 256;
+            if d.city == city {
+                temp += d.power;
+                received.push([packed(d.host), amount]);
+            }
+            if d.host == city {
+                let site = c.building_plot(i.coal_plant).unwrap();
+                generated.push([
+                    packed(d.city),
+                    amount,
+                    d.units as u32 * 256,
+                    site.index() as u32,
+                ]);
+            }
+        }
+        assert_eq!(panel.temporary, temp);
+        assert_eq!(oracle["received"], serde_json::json!(received), "{plot}");
+        assert_eq!(oracle["generated"], serde_json::json!(generated), "{plot}");
+        if oracle["last"] == 211 {
+            assert_eq!(panel.last_power_notice, 211);
+        }
+    }
     // Closing stocks are supplied independently. There is no opening
     // inventory or transaction log for this activation.
     for d in r

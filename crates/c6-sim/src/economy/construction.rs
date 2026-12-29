@@ -524,6 +524,18 @@ fn commission(
             d.repair_air_slots += i32::from(building.air_slots)
         });
     }
+    // Commissioning changes yields immediately, but does not itself
+    // trigger Power::RecalculatePower.
+    if building.power_demand > 0
+        && !world
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .has_operating_building(kind)
+    {
+        world.edit_city(city, |c| c.power_consumer_changed(kind));
+    }
     world.add_city_building(city, kind);
     if building
         .modifiers

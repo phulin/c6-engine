@@ -762,6 +762,8 @@ pub struct City {
     pub ever_generated_power: bool,
     /// Last shortage warning, initially zero to suppress warnings before turn ten.
     pub last_power_notice: u32,
+    /// Consumers whose operating status has changed since RecalculatePower.
+    pub pending_power_changes: BitMask128,
     pub power_demand: u16,
     #[serde(default)]
     pub power_supplied: u16,

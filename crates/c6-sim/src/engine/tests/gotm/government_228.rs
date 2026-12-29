@@ -563,6 +563,7 @@ fn gotm_228_studio_power_and_festivals() {
         }
         if c["power"].is_object() {
             w.edit_city(id, |city| {
+                city.refresh_power_demand(r);
                 city.power_supplied = num(&c["power"]["delivered"]) as u16
             });
             assert_eq!(

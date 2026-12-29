@@ -601,3 +601,78 @@ fn shortage_notice_after_partial_dispatch_observes_cooldown_and_project_power() 
         41
     );
 }
+
+#[test]
+fn late_lab_gets_its_power_bonus_until_activation_or_a_source_change() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    district(&mut w, home, i.campus);
+    for k in [i.library, i.university, i.research_lab] {
+        economy::create_building(r, &mut w, home, k);
+    }
+    let mut restored: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    assert_eq!(&restored, w.state());
+    let panel = |s: &GameState| power::CityPower::current(r, s, home).unwrap();
+    assert_eq!(panel(&restored).required, 0);
+    let forecast = predict(&restored, None);
+    assert_eq!(forecast.activation[0].before_production.required, 0);
+    assert_eq!(forecast.cities[0].missing, 3);
+    let before = panel(&restored).yields.science;
+    let mut w = restored.world_mut(&mut log);
+    let rt = SimRuntime::rebuild(w.state());
+    let output =
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), home);
+    economy::finish_city(r, &mut w, &rt, home, output);
+    assert_eq!(panel(w.state()).missing, 3);
+    assert!(panel(w.state()).yields.science < before);
+    crate::progression::government::pillage_building(r, &mut w, home, i.research_lab);
+    assert_eq!(panel(w.state()).missing, 3);
+    economy::complete_item(r, &mut w, &rt, home, RepairBuilding(i.research_lab));
+    assert_eq!(panel(w.state()).missing, 3);
+    assert!(
+        w.state()
+            .cities()
+            .get(home)
+            .unwrap()
+            .pending_power_changes
+            .is_empty()
+    );
+
+    let mut w = s.world_mut(&mut log);
+    let hydro = building("hydroelectric_dam");
+    district(&mut w, home, r.building(hydro).district);
+    economy::create_building(r, &mut w, home, hydro);
+    let p = panel(w.state());
+    assert_eq!((p.free, p.required, p.missing), (6, 3, 0));
+}
+
+#[test]
+fn late_factory_waits_for_a_government_that_changes_power() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    district(&mut w, home, i.industrial_zone);
+    economy::create_building(r, &mut w, home, i.factory);
+    for (gov, demand, free) in [
+        (i.digital_democracy, 0, 0),
+        (
+            r.governments
+                .iter()
+                .find(|g| g.key == "synthetic_technocracy")
+                .unwrap()
+                .kind,
+            2,
+            3,
+        ),
+    ] {
+        crate::progression::government::adopt(r, &mut w, CHINA, gov);
+        let panel = power::CityPower::current(r, w.state(), home).unwrap();
+        assert_eq!((panel.required, panel.free), (demand, free));
+    }
+}

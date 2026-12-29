@@ -101,6 +101,35 @@ def construction_counts(core, stats, save, peaks):
             for key in [save.type_id("UNIT_" + k)]}
 
 
+def power_table(core, save, base, width, names):
+    # Power v10. No free sources, project loads or modifier demand in 777255.
+    matches = []
+    for pos in range(base + 4400, base + 4800):
+        v, free, temp, demand, extra, ever, last, count = struct.unpack_from("<5iB2i", core, pos)
+        if (v == 10 and free == extra == count == 0 and ever <= 1 and 0 <= last <= 211
+                and 0 <= temp <= demand <= 20*256 and temp % 256 == demand % 256 == 0):
+            matches.append((pos, temp, demand, ever, last))
+    (pos, temp, demand, ever, last), = matches
+    r = save.Reader(core, pos + 29)
+    coal = save.type_id("RESOURCE_COAL")
+    received, loads, generated = [], [], []
+    for _ in range(r.count()):
+        v, amount, fuel, owner, host = r.read("iiIii")
+        save.require((v, fuel, owner) == (10, coal, 131072), "temporary source")
+        received.append([host, amount])
+    for _ in range(r.count()):
+        v, amount, building, project = r.read("iiIi")
+        save.require((v, project) == (10, -1), "consumer")
+        loads.append([names[building], amount])
+    for _ in range(r.count()):
+        v, amount, fuel, cost, owner, dest, x, y = r.read("iiI5i")
+        save.require((v, fuel, owner) == (10, coal, 131072), "generator")
+        generated.append([dest, amount, cost, x + width*y])
+    save.require(r.read("i") == (0,) and sum(n for _, n in received) == temp
+                 and sum(n for _, n in loads) == demand, "city power totals")
+    return dict(received=received, loads=loads, generated=generated, ever=bool(ever), last=last)
+
+
 def strategic_production(core, pair, save):
     # Player::Resources v16. The accumulated rates are Q8. Reservations,
     # free extraction and cap modifiers follow the luxury assignments.
@@ -132,7 +161,7 @@ def strategic_production(core, pair, save):
 
     # Construction histories omit inherited buildings. Check the locations
     # and pillage flags in each city's complete Buildings v10 arrays.
-    sites = []
+    sites, power = [], {}
     count = 138
     marker = struct.pack("<iiI", 10, count, save.type_id("BUILDING_MONUMENT"))
     for c in pair["cities"]:
@@ -144,6 +173,7 @@ def strategic_production(core, pair, save):
         locations = dict(struct.iter_unpack("<Ih", core[base:flags-4]))
         damage = dict(struct.iter_unpack("<IB", core[flags:flags + count * 5]))
         save.require(len(locations) == count and list(locations) == list(damage), "building order")
+        names = {}
         for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY COAL_POWER_PLANT FACTORY "
                      "RESEARCH_LAB BROADCAST_CENTER STOCK_EXCHANGE").split():
             k = save.type_id("BUILDING_" + name)
@@ -151,11 +181,13 @@ def strategic_production(core, pair, save):
                 save.require(any(d["plot"] == locations[k] and d["complete"] for d in c["districts"]),
                              "building host")
                 sites.append([c["plot"], locations[k], name.lower(), damage[k]])
+                names[k] = name.lower()
+        power[c["plot"]] = power_table(core, save, base, pair["end"]["width"], names)
 
         # District v15 ends with four integers, siege and pillage after
         # the ten Great Person classes. The preceding arrays vary by site.
         for d in c["districts"]:
-            if d["type"] != "DISTRICT_IKANDA" and d["plot"] not in (1344, 2237, 2249, 2601):
+            if d["plot"] not in (1344, 2237, 2249, 2601) and not any(b[1] == d["plot"] for b in sites):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
             pos = core.index(loc, 2240000, 2313457) - 8
@@ -181,7 +213,7 @@ def strategic_production(core, pair, save):
     progress = list(struct.iter_unpack("<Ii", core[start:start + 144 * 8]))
     save.require(len(dict(progress)) == 144 and progress[54][0] == save.type_id("UNIT_BOMBARD"),
                  "unit production accounts")
-    return dict(stock=stock, sites=sites, city=city["plot"], bombard_q8=progress[54][1])
+    return dict(stock=stock, sites=sites, power=power, city=city["plot"], bombard_q8=progress[54][1])
 
 
 def policies(core, save, offset, government):

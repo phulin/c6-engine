@@ -117,6 +117,7 @@ fn restored() -> (Value, GameState) {
                 crate::economy::create_building(r, &mut w, city, b);
             }
         }
+        w.edit_city(city, |c| c.refresh_power_demand(r));
         for (key, rows) in collections {
             let venue = if let Some(b) = r.buildings.iter().find(|b| b.key == *key) {
                 Venue::Building(b.kind)

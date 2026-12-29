@@ -282,7 +282,12 @@ pub(crate) fn free_source_changed(r: &CompiledRules, w: &mut WorldMut<'_>, city:
     let Some(c) = w.state().cities().get(city) else {
         return;
     };
-    if !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0) {
+    let first =
+        !c.ever_generated_power && (c.temporary_power() > 0 || free_power(r, w.state(), c) > 0);
+    if !c.pending_power_changes.is_empty() {
+        w.edit_city(city, |c| c.refresh_power_demand(r));
+    }
+    if first {
         first_power(w, city);
     }
 }
@@ -295,10 +300,38 @@ fn first_power(w: &mut WorldMut<'_>, city: c6_core::CityId) {
     }
 }
 
-pub(crate) fn government_changed(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
+// A policy edit with no change in power is not a RecalculatePower
+// signal. Only cities with pending consumers need a before/after check.
+pub(crate) fn pending_supply(
+    r: &CompiledRules,
+    s: &c6_state::GameState,
+    actor: PlayerId,
+) -> Vec<(CityId, i32)> {
+    s.players()
+        .get(actor)
+        .unwrap()
+        .cities
+        .iter()
+        .filter_map(|&id| s.cities().get(id))
+        .filter(|c| !c.pending_power_changes.is_empty())
+        .map(|c| (c.id, free_power(r, s, c)))
+        .collect()
+}
+
+pub(crate) fn government_changed(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    before: &[(CityId, i32)],
+) {
     let cities = w.state().players().get(actor).unwrap().cities.len();
     for i in 0..cities {
         let city = w.state().players().get(actor).unwrap().cities[i];
+        if let Some((_, prior)) = before.iter().find(|(id, _)| *id == city)
+            && *prior == free_power(r, w.state(), w.state().cities().get(city).unwrap())
+        {
+            continue;
+        }
         free_source_changed(r, w, city);
     }
 }
@@ -490,6 +523,26 @@ pub(crate) fn dispatch(
     actor: PlayerId,
     extraction: Option<[i32; 64]>,
 ) -> Vec<Delivery> {
+    // Standalone settlement includes the city's power activation.
+    // The turn engine calls dispatch_with_notices after finish_city.
+    let count = world
+        .state()
+        .players()
+        .get(actor)
+        .map_or(0, |p| p.cities.len());
+    for i in 0..count {
+        let city = world.state().players().get(actor).unwrap().cities[i];
+        if !world
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .pending_power_changes
+            .is_empty()
+        {
+            world.edit_city(city, |c| c.refresh_power_demand(rules));
+        }
+    }
     dispatch_with_notices(rules, world, actor, extraction, |_| {})
 }
 

@@ -508,6 +508,7 @@ pub(super) fn restore_amenities(d: &Value, w: &mut c6_state::WorldMut<'_>) {
                 economy::create_building(r, w, id, b.kind);
             }
         }
+        w.edit_city(id, |c| c.refresh_power_demand(r));
     }
     // Only the local deposits, grant and aggregate imports and exports
     // are required. Use one stand-in counterparty for the saved balances.

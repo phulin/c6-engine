@@ -6,7 +6,17 @@ impl City {
             .is_some_and(|a| a.fully_powered)
     }
 
-    /// Buildings can be completed or pillaged after the last fuel dispatch.
+    /// The required list stays fixed between power recalculations. Changes
+    /// to the same building cancel if it returns to its previous status.
+    pub fn power_consumer_changed(&mut self, kind: c6_core::BuildingKind) {
+        self.pending_power_changes.0 ^= 1u128 << kind.index();
+    }
+
+    pub fn refresh_power_demand(&mut self, rules: &c6_rules::CompiledRules) {
+        self.pending_power_changes = Default::default();
+        self.power_demand = self.required_power(rules);
+    }
+
     pub fn required_power(&self, rules: &c6_rules::CompiledRules) -> u16 {
         self.power_consumers(rules)
             .fold(self.modifier_power(), |load, b| {
@@ -23,9 +33,9 @@ impl City {
         &'a self,
         rules: &'a c6_rules::CompiledRules,
     ) -> impl Iterator<Item = &'a c6_rules::BuildingDef> + 'a {
-        self.buildings
+        let operating = self.buildings.0 & !self.pillaged_buildings.0;
+        c6_core::BitMask128(operating ^ self.pending_power_changes.0)
             .iter_ones()
-            .filter(|&i| !self.pillaged_buildings.contains(i))
             .map(|i| &rules.buildings[i])
             .filter(|b| b.power_demand > 0)
     }
