@@ -1,7 +1,7 @@
 //! XP2 player operations against a named outpost.
 use super::{clans, interaction};
 use crate::movement::{orders, placement};
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, TribeId, UnitId, UnitKind};
+use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules,
     barbarians::{ClanDeal, ClanKind, TribeKind},
@@ -245,10 +245,7 @@ impl Plan {
             crate::progression::unit_created(r, w, uid);
             placement::finish_placement(r, w, uid);
             if let Some(old) = captive {
-                w.edit_unit(uid, |u| {
-                    u.movement = MovementPoints::ZERO;
-                    u.acted_this_turn = true;
-                });
+                crate::movement::finish_unit_moves(w, uid);
                 crate::lifecycle::destroy_unit(r, w, old);
             }
         }

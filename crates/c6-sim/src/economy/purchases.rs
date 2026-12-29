@@ -116,11 +116,11 @@ pub(crate) fn purchase_with_payment(
             w.edit_city(city, |c| c.building_plots.retain(|&(other, _)| other != k));
         }
     }
-    // XP2 delegates both currencies to the XP1 unit directive. FinishMoves
-    // only clears remaining movement. CAN_MOVE_AFTER_PURCHASE is exclusive
+    // XP2 delegates both currencies to XP1. FinishMoves synchronizes the
+    // formation without processing the unit. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
     if let Some(unit) = complete_immediate(r, w, rt, city, item, pay) {
-        w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
+        crate::movement::finish_preserving_activity(w, unit);
     }
     if matches!(item, ProductionItem::Building(_)) {
         if queue::retain_orders(w, city, |o| o.item != item) {

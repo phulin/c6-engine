@@ -195,6 +195,8 @@ fn gotm_222_clan_dispersals_after_theft() {
         let report = sim
             .execute(actor, Command::Combat(CombatOrder::DisperseClan { unit }))
             .unwrap();
+        let guard = sim.state().units().get(unit).unwrap();
+        assert!(guard.has_moved && guard.movement.is_zero() && !guard.acted_this_turn);
         let cleared = GameEvent::CampCleared {
             player: actor,
             plot: site,

@@ -211,7 +211,7 @@ pub(crate) fn expel_from_camp(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitI
         .and_then(|m| alternate_for(r, s, w.pending_changes(), u, &m, 2));
     if let Some(to) = to {
         relocate(r, w, id, to);
-        w.edit_unit(id, |u| u.movement = c6_core::MovementPoints::ZERO);
+        super::finish_preserving_activity(w, id);
     } else {
         crate::lifecycle::destroy_unit(r, w, id);
     }

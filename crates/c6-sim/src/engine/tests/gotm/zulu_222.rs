@@ -11,6 +11,7 @@ mod controls;
 mod formations;
 mod haboob;
 mod inspirations;
+mod payments;
 mod policies;
 mod research;
 mod scores;

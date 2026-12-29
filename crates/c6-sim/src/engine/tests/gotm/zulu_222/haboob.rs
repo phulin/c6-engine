@@ -100,6 +100,12 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         actions["universities"],
         serde_json::json!([[114, 1578], [117, 1798], [117, 1064]])
     );
+    assert_eq!(ratings["newton"], 127);
+    for t in [114, 117] {
+        let stats = &pair["turns"][t - 1]["stats"];
+        assert_eq!(stats["Faith"], 0);
+        assert!(num(&stats["Gold"]) < 1000);
+    }
     let c = &pair["cities"][4];
     assert_eq!(c["plot"], 1064);
     assert_eq!(c["founded"], 106);
@@ -175,7 +181,13 @@ fn gotm_222_haboob_university_loss_and_repair_control() {
         let key = t.to_string();
         match t {
             117 => {
-                for b in [i.library, i.university] {
+                for (b, price) in [(i.library, 36000), (i.university, 100000)] {
+                    let item = ProductionItem::Building(b);
+                    assert!(economy::can_produce(r, w.state(), city, item).is_ok());
+                    assert_eq!(
+                        economy::gold_purchase_cost_hundredths(r, w.state(), city, item),
+                        Some(price)
+                    );
                     economy::complete_item(r, &mut w, &rt, city, ProductionItem::Building(b));
                 }
                 continue;

@@ -113,6 +113,7 @@ fn gold_buys_a_corps_after_truncating_discount_and_prefers_a_free_encampment() {
         .unwrap()
         .1;
     assert!(corps.movement.is_zero() && !corps.movement_start.is_zero());
+    assert!(corps.has_moved && !corps.acted_this_turn);
     sim.execute(A, purchase.clone()).unwrap();
     assert!(sim.execute(A, purchase).is_err());
     assert_eq!(
@@ -253,6 +254,14 @@ fn grand_masters_chapel_in_another_city_enables_land_formation_faith_purchases()
         if !damaged {
             assert_eq!(sim.state().players().get(A).unwrap().faith, 2000);
             assert_eq!(deployed(sim.state(), i.warrior, Army), plot(4));
+            let army = sim
+                .state()
+                .units()
+                .iter()
+                .find(|(_, u)| u.formation == Army)
+                .unwrap()
+                .1;
+            assert!(army.has_moved && army.movement.is_zero() && !army.acted_this_turn);
         }
     }
 }

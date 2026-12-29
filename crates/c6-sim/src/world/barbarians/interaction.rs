@@ -1,5 +1,5 @@
 //! XP2 RaidClan and DisperseClan unit commands.
-use c6_core::{EntityId, MovementPoints, PlayerId, PlotId, TribeId, UnitId};
+use c6_core::{EntityId, PlayerId, PlotId, TribeId, UnitId};
 use c6_rules::{CompiledRules, barbarians::ClanKind};
 use c6_state::{GameState, PlayerKind, WorldMut};
 
@@ -123,9 +123,9 @@ impl Plan {
             plot,
             raid,
         } = self;
-        for member in w.state().escort_group(unit).members() {
-            w.edit_unit(member, |u| u.movement = MovementPoints::ZERO);
-        }
+        // Both clan commands finish only the issuer. Escort members
+        // share the moved flag and retain their individual balances.
+        crate::movement::finish_preserving_activity(w, unit);
         if let Some((id, gold)) = raid {
             *w.player_mut(actor).unwrap().gold_mut() += 100 * gold;
             let turn = w.state().turn();
@@ -218,6 +218,12 @@ mod tests {
                 .apply(r, &mut w);
             if leave {
                 w.move_unit(unit, PlotId::new(104));
+            } else {
+                // Isolate expulsion from movement spent raiding.
+                w.edit_unit(unit, |u| {
+                    u.has_moved = false;
+                    u.movement = u.movement_start;
+                });
             }
             let mut rt = crate::SimRuntime::rebuild(&s);
             log.clear();
@@ -226,6 +232,8 @@ mod tests {
             let t = &s.tribes()[id.index()];
             assert_eq!(t.defender.is_some(), !leave);
             if !leave {
+                let expelled = s.units().get(unit).unwrap();
+                assert!(expelled.has_moved && expelled.movement.is_zero());
                 let d = s.units().get(t.defender).unwrap();
                 assert_eq!((d.owner, d.plot, d.tribe), (BARB, CAMP, Some(id)));
             }

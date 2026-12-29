@@ -241,6 +241,37 @@ fn clan_entry_preserves_the_choice_and_disperse_grants_only_new_eurekas() {
 }
 
 #[test]
+fn clan_orders_finish_the_guard_but_leave_the_builder_its_points() {
+    let i = stock_rules().1;
+    for raid in [true, false] {
+        let (mut sim, (unit, builder)) = scenario(&[PlayerKind::Major; 2], |w| {
+            found(w, A, 2);
+            found(w, B, 18);
+            clan(w, 7);
+            let guard = spawn(w, A, i.warrior, 7);
+            let charge = spawn(w, A, i.builder, 7);
+            w.link_escort(guard, charge);
+            (guard, charge)
+        });
+        let points = sim.state().units().get(builder).unwrap().movement;
+        assert!(!points.is_zero());
+        let command = if raid {
+            CombatOrder::RaidClan { unit }
+        } else {
+            CombatOrder::DisperseClan { unit }
+        };
+        sim.execute(A, Command::Combat(command)).unwrap();
+        let s: GameState =
+            serde_json::from_slice(&serde_json::to_vec(sim.state()).unwrap()).unwrap();
+        let guard = s.units().get(unit).unwrap();
+        let charge = s.units().get(builder).unwrap();
+        assert!(guard.has_moved && guard.movement.is_zero() && !guard.acted_this_turn);
+        assert!(charge.has_moved && !charge.acted_this_turn);
+        assert_eq!(charge.movement, points);
+    }
+}
+
+#[test]
 fn raid_records_the_player_and_raw_turn_across_reload() {
     let i = stock_rules().1;
     let (mut sim, unit) =
@@ -481,7 +512,7 @@ fn clan_transactions_reprice_and_survive_save() {
         .unwrap();
     let u = sim.state().units().get(hired).unwrap();
     assert_eq!(u.kind, i.archer);
-    assert!(!u.movement.is_zero());
+    assert!(!u.movement.is_zero() && !u.has_moved);
     assert_eq!(u.plot, plot(3));
     sim.execute(A, command(Incite(B))).unwrap();
     sim.execute(A, command(Ransom)).unwrap();
@@ -489,7 +520,7 @@ fn clan_transactions_reprice_and_survive_save() {
     let recovered = *sim.state().players().get(A).unwrap().units.last().unwrap();
     let u = sim.state().units().get(recovered).unwrap();
     assert_eq!((u.plot, u.kind, u.charges), (plot(2), i.builder, 3));
-    assert!(u.movement.is_zero());
+    assert!(u.movement.is_zero() && u.has_moved && u.acted_this_turn);
     assert_eq!(sim.state().players().get(A).unwrap().gold, 34700);
     let t = &sim.state().tribes()[0];
     assert_eq!(
