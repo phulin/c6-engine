@@ -1226,26 +1226,19 @@ impl Game {
                         return Ok(());
                     }
                     "UNITOPERATION_SWAP_UNITS" => {
-                        let mut matches = self
-                            .sim
-                            .state()
-                            .units()
-                            .iter()
-                            .filter(|(_, u)| u.owner == actor && u.plot == plot(p))
-                            .filter_map(|(second, _)| {
-                                let cmd = Command::Movement(Move::SwapUnits {
-                                    first: unit,
-                                    second,
-                                });
-                                self.sim.validate(actor, &cmd).is_ok().then_some(cmd)
+                        // The request names a tile. GetSwapUnit takes the
+                        // first eligible arrival, even when a new recruit
+                        // shares the target's slot (Standard 51880).
+                        let command = self.sim.runtime().units_at(plot(p)).find_map(|second| {
+                            let cmd = Command::Movement(Move::SwapUnits {
+                                first: unit,
+                                second,
                             });
-                        let Some(command) = matches.next() else {
-                            drop(matches);
+                            self.sim.validate(actor, &cmd).is_ok().then_some(cmd)
+                        });
+                        let Some(command) = command else {
                             return self.replace_unavailable(actor, unit, a);
                         };
-                        if matches.next().is_some() {
-                            return Err("ambiguous swap".into());
-                        }
                         command
                     }
                     "UNITOPERATION_BUILD_IMPROVEMENT" => {

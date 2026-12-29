@@ -83,15 +83,14 @@ pub(crate) fn prepare_swap_order(
                         == rules.unit(occupant.kind).stack_bit()
                 })
             {
-                // SwapUnits::Start allows stacking on the outward move.
-                // If the issuer shared its slot already, the partner's
-                // ordinary return move cannot stop there (Standard 46133).
-                if id == second
-                    && rules.unit(occupant.kind).stack_bit() == rules.unit(a.kind).stack_bit()
-                {
-                    blocked_return = true;
-                } else {
+                // SwapUnits::Start allows the outward move to stack
+                // beside another unit in the partner's slot (Standard
+                // 51880). The ordinary return still needs room (46133).
+                if rules.unit(occupant.kind).stack_bit() != rules.unit(a.kind).stack_bit() {
                     return Err(MoveError::BlockedByFriendlyStack);
+                }
+                if id == second {
+                    blocked_return = true;
                 }
             }
         }

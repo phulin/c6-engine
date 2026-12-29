@@ -452,6 +452,40 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
     }
 }
 
+// Standard 51880. A recruit shares the destination with a veteran.
+// The veteran returns to the slinger's plot and the recruit stays put.
+#[test]
+fn swap_into_a_crowded_plot_exchanges_both_units() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (_, target, _) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
+    let veteran = spawn_unit(r, &mut w, ROME, ids.warrior, target, None);
+    let recruit = spawn_unit(r, &mut w, ROME, ids.warrior, target, None);
+    publish(&mut sim);
+    let before = *sim.state.units().get(recruit).unwrap();
+    let second = sim
+        .runtime
+        .units_at(target)
+        .find(|&id| {
+            crate::movement::prepare_swap(r, &sim.state, &sim.runtime, ROME, first, id).is_ok()
+        })
+        .unwrap();
+    assert_eq!(second, veteran);
+    assert_eq!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::SwapUnits { first, second })
+        ),
+        [target, start]
+    );
+    let units = sim.state.units();
+    assert_eq!(units.get(first).unwrap().plot, target);
+    assert_eq!(units.get(veteran).unwrap().plot, start);
+    assert_eq!(units.get(recruit).unwrap(), &before);
+}
+
 // Windows Standard seed 46, events 46133–46156. A newly trained warrior
 // still occupies the slinger's starting plot. The wounded partner stays
 // on the jungle with its full movement and can retreat immediately.
