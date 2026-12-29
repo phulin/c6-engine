@@ -1,6 +1,7 @@
 //! Diplomacy: war/peace, open borders, grievances, city-state envoys, loyalty, and governors.
 
 use c6_core::EntityId;
+pub(crate) mod agendas;
 pub mod agreements;
 pub mod alliances;
 pub(crate) mod borders;

@@ -99,6 +99,7 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
         {
             continue;
         }
+        super::agendas::activate(w, owner, other);
         if let Some(kinds) = neighbors {
             super::neighbors::activate(w, owner, other, kinds);
         }

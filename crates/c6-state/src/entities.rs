@@ -300,6 +300,8 @@ pub struct Player {
     pub air_military_strength: i32,
     pub naval_military_strength: i32,
     pub land_military_strength: i32,
+    /// Player Stats city totals for Industrialist and Devout, before city turns.
+    pub agenda_yields_q8: [i64; 2],
     /// Stats activation across all domains, net of the integer gold contribution.
     pub military_strength_without_gold: i32,
     pub highest_melee_strength: i16,
@@ -565,6 +567,7 @@ impl Player {
             air_military_strength: 0,
             naval_military_strength: 0,
             land_military_strength: 0,
+            agenda_yields_q8: [0; 2],
             military_strength_without_gold: 0,
             highest_melee_strength: if kind == PlayerKind::Major { 20 } else { 25 },
             highest_ranged_strength: 0,

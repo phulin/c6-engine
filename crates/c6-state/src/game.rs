@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 350;
+pub const SNAPSHOT_VERSION: u32 = 351;
 
 /// RouteChanged copies the names in discovery order. City IDs and
 /// ownership may change after the historic moment.

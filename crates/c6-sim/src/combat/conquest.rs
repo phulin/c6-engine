@@ -172,11 +172,13 @@ fn destroy_buildings(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot
         if center && b.palace {
             // Combat destroys the Palace before Transfer snapshots the
             // collections. A noncombat transfer only clears its location.
+            crate::diplomacy::agendas::structure(r, w, city);
             w.remove_city_building(city, b.kind);
             w.edit_works(city, |works| {
                 works.retain(|work| work.slot.venue != c6_state::works::Venue::Building(b.kind))
             });
         } else if center && b.outer_defense_hp > 0 {
+            crate::diplomacy::agendas::structure(r, w, city);
             w.remove_city_building(city, b.kind);
             // Transfer recomputes capacity after preserving pre-removal damage.
         } else if b.pillageable

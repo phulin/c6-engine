@@ -813,6 +813,8 @@ player_fields! {
         set_improvements_built: improvements_built: u16,
         set_influence_points: influence_points: i32,
         set_launched_inquisition: launched_inquisition: bool,
+        set_agenda_yields_q8: agenda_yields_q8: [i64; 2],
+        set_opening_agenda: opening_agenda: Option<c6_rules::OpeningAgenda>,
         set_leader: leader: Option<c6_rules::Leader>,
         set_liberation_war_turn: liberation_war_turn: Option<u32>,
         set_pantheon: pantheon: Option<BeliefId>,

@@ -270,6 +270,7 @@ pub(crate) fn create_city(
     // OnDistrictConstructed can connect even a bonus resource and rank
     // this city for luxury allocation while demand is still zero.
     economy::site_supply_changed(rules, world, plot);
+    crate::diplomacy::agendas::structure(rules, world, city_id);
     world.edit_city(city_id, |c| c.population = population);
     // Initial population changes the secular follower count from zero.
     crate::progression::religion::benefits::report_followers(world, city_id, None);

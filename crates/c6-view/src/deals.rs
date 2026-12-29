@@ -4,7 +4,7 @@ use c6_core::PlayerId;
 use c6_sim::{diplomacy, economy};
 
 /// One nonzero standard effect in the other civilization's opinion of us.
-/// At no diplomatic access the score is visible but the reason is hidden.
+/// Opening agenda reasons need Open access. Other reasons need Limited.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpinionModifier {
     pub reason: Option<c6_rules::modifier::opinion::Opinion>,
@@ -32,7 +32,8 @@ impl<'a> PlayerView<'a> {
                         .value;
                     (value != 0).then_some(OpinionModifier {
                         value,
-                        reason: (access >= 1).then_some(def.kind),
+                        reason: (access >= if def.kind.hidden_agenda() { 2 } else { 1 })
+                            .then_some(def.kind),
                     })
                 })
                 .collect(),

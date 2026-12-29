@@ -230,14 +230,6 @@ impl<'a> WorldMut<'a> {
         }
     }
 
-    pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::AgeProgress)) {
-        let Some(p) = self.state.players.get_mut(id) else {
-            return;
-        };
-        update(&mut p.ages);
-        self.deltas.push(Delta::AgeChanged { player: id });
-    }
-
     pub fn update_player_sight(
         &mut self,
         player: PlayerId,
@@ -915,6 +907,7 @@ impl<'a> WorldMut<'a> {
         if !self.state.diplomacy.has_met(a, b) {
             self.state.diplomacy.set_met(a, b, self.state.turn);
             for (major, minor) in [(a, b), (b, a)] {
+                self.age_opinion(major, minor);
                 if self
                     .state
                     .players

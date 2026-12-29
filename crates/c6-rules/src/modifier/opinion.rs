@@ -2,6 +2,13 @@
 //! Values come from Leaders and the XP2 overrides.
 use serde::{Deserialize, Serialize};
 
+/// Which of the two signed lead requirements passed for the subject.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AgendaLead {
+    High,
+    Low,
+}
+
 indexed_enum! {
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -14,6 +21,8 @@ pub enum Opinion {
     SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
     SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
     DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
+    HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
+    SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark,
 }
 }
 
@@ -77,6 +86,22 @@ impl crate::Leader {
 }
 
 impl Opinion {
+    pub const fn hidden_agenda(self) -> bool {
+        matches!(
+            self,
+            HighHappiness
+                | LowHappiness
+                | HighIndustry
+                | LowIndustry
+                | HighFaith
+                | LowFaith
+                | SycophantGolden
+                | SycophantDark
+                | SympathizerGolden
+                | SympathizerDark
+        )
+    }
+
     /// XP2 Lord of Mines compares the lower cutoff as a float. Only
     /// the upper cutoff truncates and guarantees a place for rank one.
     pub fn income_rank_score(self, rank: usize, majors: usize) -> i32 {
@@ -152,6 +177,16 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(LordOfMines, 8, 0),
     row(SixSkyNeighbor, -8, 0),
     row(SixSkyDistant, 8, 0),
+    row(HighHappiness, 6, 0),
+    row(LowHappiness, -6, 0),
+    row(HighIndustry, 6, 0),
+    row(LowIndustry, -6, 0),
+    row(HighFaith, 6, 0),
+    row(LowFaith, -6, 0),
+    row(SycophantGolden, 6, 0),
+    row(SycophantDark, -6, 0),
+    row(SympathizerGolden, -6, 0),
+    row(SympathizerDark, 6, 0),
 ];
 
 const _: () = {

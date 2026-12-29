@@ -113,6 +113,7 @@ pub(crate) fn resolve_site(rules: &CompiledRules, w: &mut WorldMut<'_>, plot: Pl
             continue;
         };
         if d.city == site.city {
+            crate::diplomacy::agendas::structure(rules, w, d.city);
             w.remove_district(d.id);
             super::building_policies::refresh(rules, w, d.city);
         } else if w
@@ -226,6 +227,7 @@ pub(super) fn finish(
         layout.rebuild(rules, w);
     }
     crate::progression::choices::wonder_acquired(rules, w, city, kind);
+    crate::diplomacy::agendas::structure(rules, w, city);
 
     // Orders waiting behind another item have not reserved a site. A
     // suspended order retains its investment even if queued again later.

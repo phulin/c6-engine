@@ -213,6 +213,8 @@ pub(crate) fn move_capital(r: &CompiledRules, w: &mut WorldMut<'_>, owner: Playe
     let Some(palace) = r.buildings.iter().find(|b| b.palace).map(|b| b.kind) else {
         return;
     };
+    // MoveCapital destroys the old Palace but only relocates its site.
+    crate::diplomacy::agendas::structure(r, w, from);
     w.remove_city_building(from, palace);
     w.add_city_building(to, palace);
     w.edit_city(to, |c| {

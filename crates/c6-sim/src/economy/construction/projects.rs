@@ -115,6 +115,7 @@ pub(super) fn finish(
             .player_mut(owner)
             .unwrap()
             .record_building_construction();
+        crate::diplomacy::agendas::structure(rules, world, city_id);
     }
     if rules
         .leader(world.state().players().get(owner).and_then(|p| p.leader))
@@ -182,6 +183,7 @@ pub(super) fn finish(
         }
         match plant {
             PlantProject::Decommission(building) => {
+                crate::diplomacy::agendas::structure(rules, world, city_id);
                 world.remove_city_building(city_id, building);
             }
             PlantProject::Recommission(building) => {
@@ -205,6 +207,7 @@ pub(super) fn finish(
                         .get(city_id)
                         .is_some_and(|c| c.has_building(kind))
                     {
+                        crate::diplomacy::agendas::structure(rules, world, city_id);
                         world.remove_city_building(city_id, kind);
                     }
                 }

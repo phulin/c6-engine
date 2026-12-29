@@ -430,24 +430,31 @@ fn happiness_yield(city: &c6_state::City, net: i32) -> i32 {
     }
 }
 
+/// XP2 happiness collection order, from Revolt through Ecstatic.
+pub(crate) fn happiness_index(net: i32) -> usize {
+    match net {
+        ..=-7 => 0,
+        -6..=-5 => 1,
+        -4..=-3 => 2,
+        -2..=-1 => 3,
+        0..=2 => 4,
+        3..=4 => 5,
+        5.. => 6,
+    }
+}
+
 /// (growth_percent, non_food_yield_percent) from net amenities (verified GS table).
 #[inline]
 pub fn amenity_modifiers(net: i32) -> (i32, i32) {
-    if net >= 5 {
-        (20, 20)
-    } else if net >= 3 {
-        (10, 10)
-    } else if net >= 0 {
-        (0, 0)
-    } else if net >= -2 {
-        (-15, -10)
-    } else if net >= -4 {
-        (-30, -20)
-    } else if net >= -6 {
-        (-100, -30)
-    } else {
-        (-100, -40)
-    }
+    [
+        (-100, -40),
+        (-100, -30),
+        (-30, -20),
+        (-15, -10),
+        (0, 0),
+        (10, 10),
+        (20, 20),
+    ][happiness_index(net)]
 }
 
 /// Housing growth multiplier in percent (`100`, `50`, `25`, `0`).

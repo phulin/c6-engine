@@ -46,6 +46,10 @@ pub struct PairRequirements {
     pub sampled_meeting: bool,
     /// PlayerIsNeighbor updates on city signals, even before contact.
     pub neighbor: bool,
+    /// Fun Loving keeps the last structure signal even before first contact.
+    pub happiness_lead: Option<c6_rules::modifier::opinion::AgendaLead>,
+    /// PlayerMetXTurnsAgo becomes permanent at the observer's activation.
+    pub agenda_contact_mature: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,

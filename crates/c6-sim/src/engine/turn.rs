@@ -771,6 +771,11 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
             );
+            diplomacy::agendas::stats(
+                &self.rules,
+                &mut self.state.world_mut(&mut self.deltas),
+                actor,
+            );
             // Player Stats advances the expedition after passive conversions
             // and before the individual cities process their opening turns.
             self.publish_claim(events);

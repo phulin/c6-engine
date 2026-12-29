@@ -325,6 +325,14 @@ fn gotm_226_zanzibar_levy_and_ages() {
             String::new(),
         )
     };
+    // Supply the trait evidenced in both T243 maps, without claiming
+    // an era of assignment or a particular random draw.
+    let observers = [3, 5].map(PlayerId::new);
+    for id in observers {
+        w.player_mut(id)
+            .unwrap()
+            .set_opening_agenda(Some(c6_rules::OpeningAgenda::Sycophant));
+    }
     // Supply centers for the age thresholds only. This includes acquired
     // cities and omits all rival rosters and intervening yield settlement.
     for (t, era, age, gained) in [
@@ -386,9 +394,28 @@ fn gotm_226_zanzibar_levy_and_ages() {
             w.edit_age(ACTOR, |a| a.era_score = num(&row["era"]));
         }
         w.set_turn(t as u32);
+        if t == 209 {
+            // Both were friends by T95. Only test the evidenced Heroic transition.
+            for id in observers {
+                w.set_met(ACTOR, id);
+            }
+        }
         let before = trade::trade_capacity(r, w.state(), ACTOR);
         assert!(ages::advance(&mut w, era).contains(&(ACTOR, age)));
         assert_eq!(trade::trade_capacity(r, w.state(), ACTOR), before + gained);
+        if t == 209 {
+            use c6_rules::modifier::opinion::Opinion::*;
+            for id in observers {
+                assert_eq!(
+                    [SycophantGolden, SycophantDark].map(|k| w
+                        .state()
+                        .diplomacy()
+                        .opinion(id, ACTOR, k)
+                        .value),
+                    [6, 0]
+                );
+            }
+        }
     }
 }
 

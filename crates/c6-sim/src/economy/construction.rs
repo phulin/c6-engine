@@ -548,6 +548,7 @@ fn post_create_building(
     // buildings such as city-state walls. Repairs only recommission.
     if constructed {
         crate::progression::boosts::building(rules, world, city, kind);
+        crate::diplomacy::agendas::structure(rules, world, city);
     }
 }
 
@@ -582,7 +583,17 @@ fn commission(
     {
         world.edit_city(city, |c| c.power_consumer_changed(kind));
     }
+    let repaired = world
+        .state()
+        .cities()
+        .get(city)
+        .unwrap()
+        .pillaged_buildings
+        .contains(kind.index());
     super::power::building_change(rules, world, city, |w| w.add_city_building(city, kind));
+    if repaired {
+        crate::diplomacy::agendas::structure(rules, world, city);
+    }
 }
 
 pub(super) fn finish_funded(
@@ -733,6 +744,7 @@ pub(super) fn finish_district(
     if original {
         crate::progression::archaeology::district_completed(rules, world, owner, plot);
         super::site_supply_changed(rules, world, plot);
+        crate::diplomacy::agendas::structure(rules, world, city_id);
         if let Some(tech) = rules.district(kind).completion_tech {
             crate::progression::grant_technology(rules, world, owner, tech);
         }

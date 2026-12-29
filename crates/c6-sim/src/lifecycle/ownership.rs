@@ -201,6 +201,7 @@ fn transfer_with_identity(
     let faith = crate::progression::religion::benefits::Majority::of(c);
     let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
     crate::diplomacy::neighbors::city_changed(world, old);
+    crate::diplomacy::agendas::structure(rules, world, city);
     world.begin_city_replacement(city, recipient);
     crate::diplomacy::neighbors::city_changed(world, recipient);
     crate::progression::archaeology::district_completed(rules, world, recipient, center);
@@ -482,7 +483,10 @@ pub(crate) fn resolve(
 pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
     // Cities::Destroy dispatches before unlinking the delayed-death city.
     if let Some(c) = world.state().cities().get(city) {
-        crate::diplomacy::neighbors::city_changed(world, c.owner);
+        let owner = c.owner;
+        // DestroyAll signals the center before the district is unlinked.
+        crate::diplomacy::agendas::structure(rules, world, city);
+        crate::diplomacy::neighbors::city_changed(world, owner);
     }
     let Some(lost) = world.remove_city(city) else {
         return;

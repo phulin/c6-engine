@@ -187,6 +187,7 @@ pub(crate) fn pillage_building(
             .has_operating_building(k)
         {
             w.pillage_building_with_rules(r, city, k);
+            crate::diplomacy::agendas::structure(r, w, city);
             let b = r.building(k);
             if b.power_demand > 0 {
                 w.edit_city(city, |c| c.power_consumer_changed(k));
@@ -201,5 +202,6 @@ pub(crate) fn remove_building(
     city: CityId,
     k: BuildingKind,
 ) {
+    crate::diplomacy::agendas::structure(r, w, city);
     site_loss(r, w, city, |w| w.remove_city_building(city, k));
 }

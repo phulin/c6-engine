@@ -10,6 +10,7 @@ use c6_core::{CityId, DistrictKind, EntityId};
 use c6_rules::{Channel, TargetKind};
 use c6_state::{MomentKey, WorldMut};
 
+mod agendas;
 mod labs;
 mod neighbors;
 

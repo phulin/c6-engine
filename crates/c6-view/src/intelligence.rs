@@ -276,15 +276,46 @@ fn opening_agenda_requires_contact_and_open_visibility() {
             .unwrap()
             .opening_agenda(target)
     };
+    let score = |s: &c6_state::GameState| {
+        let sim = Simulator::from_snapshot(s.clone());
+        PlayerView::from_simulator(&sim, a)
+            .unwrap()
+            .opinion_of_me(b)
+            .unwrap()
+    };
+    use c6_rules::modifier::opinion::Opinion::*;
+    w.edit_age(a, |p| p.age = c6_rules::Age::Heroic);
+    assert_eq!(
+        w.state().diplomacy().opinion(b, a, SympathizerGolden).value,
+        0
+    );
     assert_eq!(observe(w.state(), a), Some(OpeningAgenda::StandingArmy));
     assert_eq!(observe(w.state(), b), None);
     w.set_met(a, b);
     w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
     assert_eq!(observe(w.state(), b), None);
+    assert!(
+        score(w.state())
+            .iter()
+            .any(|m| m.reason.is_none() && m.value == -6)
+    );
     w.player_mut(a)
         .unwrap()
         .insert_tech(sim.stock_ids().printing);
     assert_eq!(observe(w.state(), b), Some(OpeningAgenda::Sympathizer));
+    assert!(
+        score(w.state())
+            .iter()
+            .any(|m| m.reason == Some(SympathizerGolden) && m.value == -6)
+    );
+    w.edit_age(a, |p| p.age = c6_rules::Age::Dark);
+    assert!(
+        score(w.state())
+            .iter()
+            .any(|m| m.reason == Some(SympathizerDark) && m.value == 6)
+    );
+    w.edit_age(a, |p| p.age = c6_rules::Age::Normal);
+    assert!(score(w.state()).iter().all(|m| m.value.abs() != 6));
     w.set_representation(a, b, Representation::None);
     assert_eq!(observe(w.state(), b), None);
 }

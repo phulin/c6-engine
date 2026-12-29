@@ -2,6 +2,18 @@ use crate::diplomacy::{OpinionScore, PromiseKind, opinion::Incursion};
 use c6_core::PlayerId;
 use c6_rules::modifier::opinion::Opinion;
 impl crate::WorldMut<'_> {
+    pub fn edit_age(&mut self, id: PlayerId, update: impl FnOnce(&mut crate::AgeProgress)) {
+        let Some(p) = self.state.players.get_mut(id) else {
+            return;
+        };
+        let old = p.ages.age;
+        update(&mut p.ages);
+        if old != p.ages.age {
+            self.refresh_age_opinions(id);
+        }
+        self.deltas.push(crate::Delta::AgeChanged { player: id });
+    }
+
     /// A positive first meeting answer writes history after PlayersMet.
     /// Each subsequent contact of the visitor samples all previous hosts.
     pub fn sample_friendly_meetings(&mut self, owner: PlayerId) {
@@ -208,5 +220,52 @@ impl crate::WorldMut<'_> {
             }
             score.value != 0
         });
+    }
+}
+
+impl crate::WorldMut<'_> {
+    fn refresh_age_opinions(&mut self, other: PlayerId) {
+        for i in 0..self.state.players.slot_count() {
+            let owner = PlayerId::new(i as u32);
+            if owner != other && self.state.diplomacy.has_met(owner, other) {
+                self.age_opinion(owner, other);
+            }
+        }
+    }
+
+    // Unlike the relative leads, these requirements listen directly to
+    // contact and age changes, with no minimum relationship duration.
+    pub(super) fn age_opinion(&mut self, owner: PlayerId, other: PlayerId) {
+        use c6_rules::{OpeningAgenda, modifier::opinion::Opinion::*};
+        let Some(p) = self.state.players.get(owner) else {
+            return;
+        };
+        let kinds = match p.opening_agenda {
+            Some(OpeningAgenda::Sycophant) => [SycophantGolden, SycophantDark],
+            Some(OpeningAgenda::Sympathizer) => [SympathizerGolden, SympathizerDark],
+            _ => return,
+        };
+        let Some(q) = self.state.players.get(other) else {
+            return;
+        };
+        if !p.alive || !q.alive || q.kind != crate::PlayerKind::Major {
+            return;
+        }
+        let age = q.ages.age;
+        for (kind, active) in kinds
+            .into_iter()
+            .zip([age.is_golden(), age == c6_rules::Age::Dark])
+        {
+            self.set_opinion(
+                owner,
+                other,
+                kind,
+                OpinionScore {
+                    active,
+                    value: if active { kind.def().amount } else { 0 },
+                    recovery_turns: 0,
+                },
+            );
+        }
     }
 }
