@@ -1564,3 +1564,60 @@ fn city_state_builder_uses_danger_before_the_archer_reveals_a_scout() {
     .unwrap();
     assert_eq!(sim.state.units().get(builder).unwrap().plot, goal);
 }
+
+// Standard 43, 246005. The planned stop in woods consumes tomorrow's
+// whole budget. A builder can instead retrace one step, pass a friendly
+// settler tomorrow, then reach the same rainforest on schedule.
+#[test]
+fn closing_builder_can_bypass_woods_to_rejoin_the_next_waypoint() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let g = sim.state.board().geometry();
+    let woods = g.neighbor(start, Direction::NorthEast).unwrap();
+    let stack = g.neighbor(start, Direction::NorthWest).unwrap();
+    let west = g.neighbor(start, Direction::West).unwrap();
+    let destination = g.neighbor(woods, Direction::NorthWest).unwrap();
+    let nearby = g.neighborhood(start, 2).collect::<Vec<_>>();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    for plot in nearby {
+        if ![start, woods, stack, west, destination].contains(&plot) {
+            w.set_terrain(plot, Terrain::Mountain, false);
+        }
+    }
+    for plot in [start, west, stack] {
+        w.set_route(plot, RouteTier::Classical);
+    }
+    w.claim_plot_for_city(capital(w.state(), MOHENJO), west);
+    w.set_feature(woods, Feature::Woods);
+    w.set_feature(destination, Feature::Rainforest);
+    spawn_unit(r, &mut w, MOHENJO, ids.settler, stack, None);
+    let builder = spawn_unit(r, &mut w, MOHENJO, ids.builder, start, None);
+    w.edit_unit(builder, |u| {
+        u.standing_order = StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+        u.avoid_capture = true;
+        u.has_moved = true;
+        u.movement = MovementPoints::ONE;
+    });
+    publish(&mut sim);
+    sim.deltas.clear();
+    let tomorrow = sim.state.turn() + 1;
+    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        builder,
+        [destination, woods]
+            .map(|plot| c6_state::game::Waypoint {
+                plot,
+                turn: tomorrow + u32::from(plot == destination),
+                tunnel: false,
+                unseen: false,
+            })
+            .to_vec(),
+    );
+    sim.finish_unit_orders(MOHENJO, &mut vec![]);
+    let u = sim.state.units().get(builder).unwrap();
+    assert_eq!(u.plot, west);
+    assert!(u.movement.is_zero());
+    assert!(u.has_pending_operation());
+}

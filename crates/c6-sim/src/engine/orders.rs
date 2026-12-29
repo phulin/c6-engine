@@ -469,7 +469,9 @@ impl Simulator {
                 next.plot,
             ) {
                 Ok(_) => steps.clear(),
-                Err(MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement) => {
+                Err(
+                    reason @ (MoveError::BlockedByFriendlyStack | MoveError::InsufficientMovement),
+                ) => {
                     // Standard 45, 194875. A prophet can use its last move to
                     // approach a builder from another side and still pass
                     // through its tile tomorrow. The same applies to a builder
@@ -483,13 +485,24 @@ impl Simulator {
                         .first()
                         .zip(steps.first())
                         .is_some_and(|(new, old)| old.plot == destination && new.turn < old.turn);
+                    let rejoins = |step: &Waypoint| {
+                        alternate
+                            .iter()
+                            .any(|p| p.plot == step.plot && p.turn <= step.turn)
+                    };
+                    // Standard 43, 246005. If rough terrain takes the whole
+                    // next turn, a builder can bypass that stop by returning
+                    // to its city and rejoining the following leg on time.
+                    let bypass = reason == MoveError::InsufficientMovement
+                        && steps
+                            .iter()
+                            .rev()
+                            .nth(1)
+                            .is_some_and(|after| after.turn > next.turn && rejoins(after));
                     if alternate
                         .last()
                         .is_some_and(|p| p.turn == self.state.turn())
-                        && (faster
-                            || alternate
-                                .iter()
-                                .any(|p| p.plot == next.plot && p.turn <= next.turn))
+                        && (faster || rejoins(next) || bypass)
                     {
                         steps = alternate;
                     }
