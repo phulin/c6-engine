@@ -865,12 +865,15 @@ impl Simulator {
                 if let Some(item) = step.completed {
                     events.push(GameEvent::ProductionCompleted { city: cid, item });
                     self.publish_unit_arrivals();
-                    // A district can inspire and finish a civic. Standard 45,
-                    // 152382 replaces Urban Planning after the capital's
-                    // production, before the other cities take their turns.
-                    #[cfg(feature = "native-replay")]
-                    self.apply_opening_policies(actor, events);
-                    // Arrivals can change amenities and plot yields before loyalty.
+                }
+                // Both production (Standard 45, 152382) and population
+                // growth (Standard 46, 251221) can inspire a civic. Apply
+                // its policy change before the next city takes its turn.
+                let refresh = step.completed.is_some();
+                #[cfg(feature = "native-replay")]
+                let refresh = self.apply_opening_policies(actor, events) || refresh;
+                if refresh {
+                    // Arrivals and policy changes can affect loyalty.
                     step.output = economy::opening_yields(
                         &mut modifiers::YieldBatch::new(&self.rules, &self.state),
                         cid,

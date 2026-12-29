@@ -422,3 +422,50 @@ fn opening_policy_waits_for_a_district_inspiration_before_the_next_city() {
     );
     assert!(after_progress < progress);
 }
+
+#[cfg(feature = "native-replay")]
+#[test]
+fn growth_can_unlock_policies_without_finishing_production() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let origin = w.state().cities().get(home).unwrap().plot;
+    let other = found(&mut w, origin, 5);
+    // The capital's new citizen brings the empire to six.
+    w.edit_city(home, |c| c.food_stored = 1499);
+    w.edit_city(other, |c| c.population = 4);
+    let civic = i.c_early_empire;
+    let cost = crate::progression::civic_cost(w.state(), r.civic(civic));
+    let mut p = w.player_mut(CHINA).unwrap();
+    p.insert_civic(i.c_code_of_laws);
+    p.set_government(i.chiefdom);
+    p.set_current_civic(Some(civic));
+    p.set_civic_progress_precise(civic.index(), i64::from(cost) * 48);
+    p.set_policy_unlocked_this_turn(false);
+    policy(&mut w, "discipline");
+    policy(&mut w, "urban_planning");
+    let mut s = orders(s, &[(home, Unit(i.builder)), (other, Unit(i.builder))]);
+    for city in [home, other] {
+        s.world_mut(&mut log)
+            .edit_city(city, |c| c.queue[0].progress = 0);
+    }
+    let activate = |change| {
+        let mut sim = Simulator::from_snapshot(s.clone());
+        if change {
+            sim.request_opening_policies(CHINA, vec![i.discipline, i.god_king]);
+        }
+        sim.finish_activation(ROME, &mut vec![]);
+        sim.check_opening_policies().unwrap();
+        let p = sim.state().players().get(CHINA).unwrap();
+        assert!(p.has_civic(civic));
+        assert_eq!(p.has_policy(i.god_king), change);
+        assert_eq!(sim.state().cities().get(home).unwrap().population, 2);
+        [home, other].map(|cid| sim.state().cities().get(cid).unwrap().queue[0].progress)
+    };
+    let [first, second] = activate(false);
+    let [before, after] = activate(true);
+    assert_eq!(before, first);
+    assert!(after < second);
+}
