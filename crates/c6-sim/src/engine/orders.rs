@@ -427,7 +427,11 @@ impl Simulator {
                 other != unit
                     && movement::orders::friendly_slot(&self.rules, &self.state, u, v)
                     && if actor == v.owner {
+                        // Standard 45, 265315. A missionary blocked by another
+                        // missionary detours on closing even if the new path
+                        // does not pass through the occupied tile next turn.
                         !order.avoids_capture()
+                            || self.rules.unit(u.kind).class == c6_rules::UnitClass::Religious
                     } else {
                         crate::visibility::sees_unit(&self.rules, &self.state, player, v)
                     }

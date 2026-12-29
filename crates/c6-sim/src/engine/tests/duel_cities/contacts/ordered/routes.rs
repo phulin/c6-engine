@@ -1020,23 +1020,26 @@ fn rejoin_civilian_route(rough: bool) {
 #[test]
 fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     let (r, ids) = stock_rules();
-    for (cached, blocker, civilian) in [
-        (false, None, false),
-        (true, None, false),
-        (true, Some(MOHENJO), false),
+    for (cached, blocker, kind) in [
+        (false, None, ids.slinger),
+        (true, None, ids.slinger),
+        (true, Some(MOHENJO), ids.slinger),
         // Standard 43, 181900. A peaceful foreign archer occupies the
         // next stop. The scout takes an open alternate step at turn end.
-        (true, Some(ROME), false),
+        (true, Some(ROME), ids.slinger),
         // Standard 44, 253163. A builder takes an alternate approach
         // instead of waiting behind a peaceful foreign warrior.
-        (true, Some(ROME), true),
-        (false, Some(MOHENJO), true),
-        (true, Some(MOHENJO), true),
+        (true, Some(ROME), ids.builder),
+        (false, Some(MOHENJO), ids.builder),
+        (true, Some(MOHENJO), ids.builder),
+        // Standard 45, 265315. The next missionary still occupies
+        // the planned stop when the second one takes the detour.
+        (true, Some(MOHENJO), ids.missionary),
     ] {
         let (mut sim, start) = field();
         let (next, east, destination) = fork(&mut sim, start);
         let mut w = sim.state.world_mut(&mut sim.deltas);
-        let kind = if civilian { ids.builder } else { ids.slinger };
+        let civilian = kind != ids.slinger;
         if let Some(owner) = blocker {
             // Standard seed 44, 117355 reroutes around a friendly slinger.
             // Seed 46, 98345 waits before a friendly builder on the next
@@ -1081,7 +1084,7 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
         let u = sim.state.units().get(id).unwrap();
-        let wait = cached && (blocker.is_none() || civilian && blocker == Some(MOHENJO));
+        let wait = cached && (blocker.is_none() || kind == ids.builder && blocker == Some(MOHENJO));
         assert_eq!(u.plot, if wait { start } else { east });
         assert_eq!(u.movement.is_zero(), !wait);
         assert!(u.has_pending_operation());
