@@ -588,3 +588,114 @@ fn gotm_228_cincinnati_marsh_growth_control() {
     assert!(economy::credit_food(&mut w, city, 100));
     assert_eq!(w.state().cities().get(city).unwrap().population, pop["91"]);
 }
+
+fn complete_site(
+    w: &mut WorldMut<'_>,
+    city: c6_core::CityId,
+    plot: PlotId,
+    role: c6_rules::DistrictRole,
+) {
+    let (r, _) = stock_rules();
+    let kind = r
+        .districts
+        .iter()
+        .find(|d| d.role == role && !d.unique)
+        .unwrap()
+        .kind;
+    let rt = crate::SimRuntime::rebuild(w.state());
+    economy::complete_item(r, w, &rt, city, ProductionItem::District { kind, plot });
+}
+
+#[test]
+fn minor_preserve_does_not_receive_the_major_culture_bomb() {
+    let (r, i) = stock_rules();
+    let (mut state, _, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let minor = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::CityState,
+        81,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        minor,
+        UnitId::NONE,
+        PlotId::new(0),
+        String::new(),
+    );
+    let site = PlotId::new(2);
+    w.claim_plot_for_city(city, site);
+    let vacant = PlotId::new(3);
+    assert_eq!(w.state().board().owner(vacant), None);
+    complete_site(&mut w, city, site, c6_rules::DistrictRole::Preserve);
+    assert_eq!(w.state().board().owner(vacant), None);
+    assert_eq!(crate::progression::parks::appeal(r, w.state(), vacant), 1);
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with both Preserve trigger counts"]
+fn gotm_228_boston_preserve_and_cincinnati_hub() {
+    let d: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    assert_eq!(
+        d["preserve_triggers"],
+        serde_json::json!({"start":8,"finish":8})
+    );
+    assert_eq!(d["opening_sites"][18], serde_json::json!([93, 2661, 180]));
+    assert_eq!(d["opening_sites"][19], serde_json::json!([95, 3078, 180]));
+    let found = |w: &mut WorldMut<'_>, n: usize| {
+        let row = &d["cities"][n];
+        w.set_turn(num(&row["founded"]));
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            w,
+            A,
+            UnitId::NONE,
+            PlotId::new(num(&row["plot"])),
+            String::new(),
+        )
+    };
+    let boston = found(&mut w, 3);
+    let cincinnati = found(&mut w, 5);
+    // Keep the outer ring vacant to isolate the scope of the trigger.
+    // The final owners do not specify the order of past border changes.
+    let site = PlotId::new(num(&d["opening_sites"][14][1]));
+    w.claim_plot_for_city(boston, site);
+    let mountain = PlotId::new(3167);
+    assert_eq!(w.state().board().owner(mountain), None);
+    complete_site(&mut w, boston, site, c6_rules::DistrictRole::Preserve);
+    assert_eq!(w.state().board().city_owner(mountain), Some(boston));
+    assert_eq!(d["end"]["plots"][3167]["oc"], d["cities"][3]["id"]);
+    let hub = PlotId::new(num(&d["opening_sites"][17][1]));
+    complete_site(
+        &mut w,
+        cincinnati,
+        hub,
+        c6_rules::DistrictRole::CommercialHub,
+    );
+    let id = w.state().board().district(hub).unwrap();
+    assert_eq!(economy::district_output(r, w.state(), id).unwrap().gold, 0);
+    let row = report(&d, &d["cities"][5]);
+    for t in 90..=104 {
+        assert_eq!(row["Gold"][t.to_string()], 0);
+    }
+    assert_eq!(row["Population"]["96"], 3);
+    assert_eq!(row["Population"]["97"], 4);
+    assert_eq!(row["Population"]["98"], 5);
+}

@@ -1,9 +1,20 @@
 """Join the American district placement sequence to city histories."""
 
+import re
 import struct
 
 
+def preserve_triggers(save, core, pair, snapshot):
+    # Player::CultureBombTrigger v45 stores the Building, District and
+    # Improvement hashes followed by the capture-owned-territory flag.
+    row = struct.pack("<IiIiB", 45, -1, save.type_id("DISTRICT_PRESERVE"), -1, 0)
+    count = core.count(row)
+    save.require(count == pair["seat"]["players"], "unexpected Preserve trigger count")
+    pair.setdefault("preserve_triggers", {})[snapshot] = count
+
+
 def opening_sites(save, core, pair):
+    preserve_triggers(save, core, pair, "finish")
     # District::Instance v15. The serial orders placements (including
     # unfinished sites). Join its saved cost to the first city count step.
     rows = []
@@ -13,7 +24,7 @@ def opening_sites(save, core, pair):
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for n, district in enumerate([center] + city["districts"], 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 90:
+            if turn > 95:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -25,7 +36,7 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 19)) and
+    save.require([row[0] for row in rows] == list(range(1, 21)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
@@ -114,3 +125,42 @@ def opening_sites(save, core, pair):
                  "bad Baltimore location")
     pair["pantanal"] = discoveries
     pair["marco_polo"] = merchant
+    first_specialties(save, core, pair)
+
+
+def first_specialties(save, core, pair):
+    """Bracket first type counters with the interleaved city building counters."""
+    # GameSummary::Repository v0 writes its data point slots in order.
+    # Grouping totals by object loses the order across the two kinds.
+    cities = {city["uid"]: city for city in pair["city_entities"] if city["owner"] == 0}
+    seen = {}
+    sequence = []
+    for hit in re.finditer(rb"\x14\0\0\0(?:Buildings|Districts)BuiltByType", core):
+        reader = save.Reader(core, hit.start())
+        key = reader.string()
+        uid, _, numeric, value, _ = reader.read("iiBii")
+        if key == "BuildingsBuiltByType" and uid in cities:
+            ordinal = seen[uid] = seen.get(uid, 0) + 1
+            counts = cities[uid]["BuildingsConstructed"]
+            turn = min(int(t) for t, n in counts.items() if n >= ordinal) - 1
+            if turn > 101:
+                break
+            save.require(numeric == value == 1, "repeated early building")
+            sequence.append((reader.string(), turn))
+        elif key == "DistrictsBuiltByType" and uid == 1:
+            sequence.append((reader.string(), None))
+    anchors = [t for _, t in sequence if t is not None]
+    save.require(anchors == sorted(anchors) and anchors[-1] == 101, "unordered building anchors")
+    # Aqueducts are absent from the specialty graph. Repeated types
+    # update an existing counter and provide no new anchor of their own.
+    graph = dict(pair["graphs"]["TOTALDISTRICTSBUILT"])
+    graph.pop(pair["boston_hub"][0])  # T83's only completion has its own moment.
+    for name, expected in [("CAMPUS", 78), ("PRESERVE", 91), ("INDUSTRIAL_ZONE", 93),
+                           ("THEATER", 93), ("ENTERTAINMENT_COMPLEX", 100)]:
+        index = sequence.index(("DISTRICT_" + name, None))
+        lower = max(t for _, t in sequence[:index] if t is not None)
+        upper = min(t for _, t in sequence[index:] if t is not None)
+        candidates = [t for t in graph if lower <= t <= upper]
+        save.require(candidates == [expected] and graph[expected] >= 1,
+                     "ambiguous first specialty " + name)
+        graph[expected] -= 1

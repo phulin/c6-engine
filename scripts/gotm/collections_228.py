@@ -983,5 +983,8 @@ if __name__ == "__main__":
     pair = json.load(sys.stdin)
     attach(save, save.game_core(args.finish)[0], pair)
     if args.start:
-        opening_volcanoes(save, save.game_core(args.start)[0], pair)
+        from sites_228 import preserve_triggers
+        start = save.game_core(args.start)[0]
+        opening_volcanoes(save, start, pair)
+        preserve_triggers(save, start, pair, "start")
     json.dump(pair, sys.stdout, separators=(",", ":"))

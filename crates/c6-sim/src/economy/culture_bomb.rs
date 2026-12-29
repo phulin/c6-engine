@@ -43,7 +43,14 @@ pub(super) fn district(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, pl
         || modifiers::has_flag(r, s, RuleFlag::DistrictCultureBombOwned, &ctx)
         || (role == Some(c6_rules::DistrictRole::HolySite)
             && modifiers::has_flag(r, s, RuleFlag::HolySiteBomb, &ctx));
-    if capture || role == Some(c6_rules::DistrictRole::Preserve) {
+    // MAJOR_PLAYERS_ACTIVATE_PRESERVE_CULTURE_BOMB attaches only to
+    // COLLECTION_MAJOR_PLAYERS. An independent owned-territory trigger
+    // takes priority over the Preserve's vacant-land trigger.
+    let vacant = role == Some(c6_rules::DistrictRole::Preserve)
+        && s.players()
+            .get(c.owner)
+            .is_some_and(|p| p.kind == c6_state::PlayerKind::Major);
+    if capture || vacant {
         annex(r, w, city, plot, capture);
     }
 }
