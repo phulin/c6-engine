@@ -3,6 +3,13 @@ use c6_core::PlayerId;
 use c6_sim::diplomacy;
 
 impl PlayerView<'_> {
+    /// City-state and capital location at loss of suzerainty, in issue order.
+    pub fn usurpation_notices(
+        &self,
+    ) -> impl Iterator<Item = (PlayerId, Option<c6_core::PlotId>)> + '_ {
+        self.state.usurpation_notices(self.actor)
+    }
+
     /// Price in hundredths of gold, available only to the current suzerain.
     pub fn levy_cost(&self, city_state: PlayerId) -> Option<i64> {
         diplomacy::levy::cost(self.rules, self.state, self.actor, city_state)

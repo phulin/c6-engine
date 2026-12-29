@@ -712,6 +712,31 @@ def main():
                                 (127, 17, 63, 9, 1), (160, 17, 63, 9, 1), (176, 18, 63, 25, 1),
                                 (192, 17, 63, 9, 1)], "unexpected Norwegian levies")
         print("Norwegian levies", levies)
+        # OnPlayerGaveInfluenceToken records the displaced patron, not
+        # the new one. A tie is enough to cancel an active levy.
+        latest = {}
+        interruptions = []
+        for m in ledger:
+            if m["kind"] == "MOMENT_PLAYER_LEVIED_MILITARY":
+                latest[m["extra"][0][1]] = m
+            elif m["kind"] == "MOMENT_PLAYER_GAVE_ENVOY_CANCELED_LEVY":
+                minor, patron = [v for _, v in m["extra"]]
+                start = latest.pop(minor)
+                save.require(start["seat"] == patron and start["score"] == 1, "unexpected levy")
+                interruptions.append((m["serial"], start["turn"], m["turn"], minor,
+                                      start["y"] * 84 + start["x"], patron, m["seat"], m["score"]))
+        save.require(interruptions == [
+            (406, 60, 63, 18, 2163, 5, 7, 2),
+            (1183, 128, 144, 10, 2050, 0, 6, 2),
+            (1469, 158, 175, 11, 2900, 3, 5, 2),
+            (1708, 172, 195, 13, 1922, 5, 0, 3),
+            (1932, 192, 219, 17, 819, 4, 0, 3),
+        ], "unexpected levy interruptions")
+        renewals = [(m["turn"], m["seat"], m["extra"][0][1]) for m in ledger
+                    if m["kind"] == "MOMENT_PLAYER_LEVIED_MILITARY" and m["extra"][0][1] in (11, 18)]
+        save.require(renewals == [(60, 5, 18), (73, 5, 18), (158, 3, 11),
+                                  (176, 4, 18), (192, 3, 11)], "unexpected later levies")
+        print("Interrupted levies", interruptions)
         norway = [(m["serial"], m["turn"], m["kind"], m["extra"][0][1],
                    m["x"], m["y"], m["score"]) for m in ledger
                   if m["seat"] == 4 and m["kind"].endswith("_FIRST_UNIQUE")]

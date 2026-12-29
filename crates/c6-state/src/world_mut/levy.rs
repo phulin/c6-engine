@@ -1,4 +1,61 @@
-use super::{Delta, UnitId, WorldMut};
+use super::{Delta, GameState, PlayerId, UnitId, WorldMut};
+use c6_core::PlotId;
+
+impl GameState {
+    pub fn usurpation_notices(
+        &self,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = (PlayerId, Option<PlotId>)> + '_ {
+        self.usurpations
+            .iter()
+            .filter_map(move |&(player, target, location)| {
+                (owner == player).then_some((target, location))
+            })
+    }
+}
+
+impl WorldMut<'_> {
+    /// UpdateSuzerain targets the minor itself, even without a capital.
+    /// Instance::IsDuplicate compares both target and original location.
+    pub fn report_usurpation(&mut self, player: PlayerId, minor: PlayerId) {
+        if !self
+            .state
+            .players()
+            .get(player)
+            .is_some_and(|p| p.human_difficulty.is_some())
+        {
+            return;
+        }
+        let location = self
+            .state
+            .players()
+            .get(minor)
+            .and_then(|p| self.state.cities().get(p.capital))
+            .map(|c| c.plot);
+        let notice = (player, minor, location);
+        if !self.state.usurpations.contains(&notice) {
+            self.state.usurpations.push(notice);
+            self.deltas.push(Delta::PlayerChanged { player });
+        }
+    }
+
+    pub fn dismiss_usurpation(
+        &mut self,
+        player: PlayerId,
+        minor: PlayerId,
+        location: Option<PlotId>,
+    ) {
+        if let Some(index) = self
+            .state
+            .usurpations
+            .iter()
+            .position(|&notice| notice == (player, minor, location))
+        {
+            self.state.usurpations.remove(index);
+            self.deltas.push(Delta::PlayerChanged { player });
+        }
+    }
+}
 
 impl WorldMut<'_> {
     /// Any ownership change ends this unit's temporary service. The

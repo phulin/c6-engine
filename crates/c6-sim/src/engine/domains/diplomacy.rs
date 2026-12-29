@@ -1,6 +1,6 @@
 use crate::diplomacy;
 use crate::engine::{CommandError, GameEvent, Simulator};
-use c6_core::PlayerId;
+use c6_core::{PlayerId, PlotId};
 use c6_state::diplomacy::{DiplomaticMission, Representation};
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +61,10 @@ pub enum DiplomacyOrder {
     ReturnLevy {
         city_state: PlayerId,
     },
+    DismissUsurpation {
+        city_state: PlayerId,
+        location: Option<PlotId>,
+    },
 }
 
 pub(in crate::engine) enum Plan {
@@ -76,6 +80,7 @@ pub(in crate::engine) enum Plan {
     OfferPeace(diplomacy::deals::Plan),
     Levy(PlayerId, i64),
     ReturnLevy(PlayerId),
+    DismissUsurpation(PlayerId, Option<PlotId>),
     SendEnvoy(PlayerId),
 }
 
@@ -184,6 +189,15 @@ impl Simulator {
                     .map(|cost| Plan::Levy(*city_state, cost))
                     .map_err(|m| CommandError::Rule(m.into()))
             }
+            DiplomacyOrder::DismissUsurpation {
+                city_state,
+                location,
+            } => self
+                .state
+                .usurpation_notices(actor)
+                .any(|entry| entry == (*city_state, *location))
+                .then_some(Plan::DismissUsurpation(*city_state, *location))
+                .ok_or_else(|| CommandError::Rule("no matching usurpation notice".into())),
             DiplomacyOrder::ReturnLevy { city_state } => self
                 .state
                 .players()
@@ -292,6 +306,11 @@ impl Simulator {
             Plan::Levy(cs, cost) => {
                 let mut world = self.state.world_mut(&mut self.deltas);
                 diplomacy::levy::apply(&self.rules, &mut world, actor, cs, cost);
+            }
+            Plan::DismissUsurpation(subject, location) => {
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .dismiss_usurpation(actor, subject, location);
             }
             Plan::ReturnLevy(subject) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

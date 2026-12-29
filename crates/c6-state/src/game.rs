@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 376;
+pub const SNAPSHOT_VERSION: u32 = 379;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -269,6 +269,8 @@ pub struct GameState {
     /// Members left behind by partial placement, including a sole survivor.
     pub(crate) displaced: Vec<(UnitId, PlotId)>,
     pub(crate) escorts: Vec<crate::world_mut::escorts::EscortGroup>,
+    /// Undismissed human notices, in delivery order until the next global turn.
+    pub(crate) usurpations: Vec<(PlayerId, PlayerId, Option<PlotId>)>,
     /// One nonblocking promotion notice per human, in notification order.
     pub(crate) promotion_notices: Vec<(PlayerId, UnitId)>,
     /// Custom veterans only. Bands and agents carry names in their own records.
@@ -404,6 +406,7 @@ impl GameState {
             placements: Placements::default(),
             displaced: Vec::new(),
             escorts: Vec::new(),
+            usurpations: Vec::new(),
             promotion_notices: Vec::new(),
             veteran_names: Vec::new(),
             unit_grants: Vec::new(),

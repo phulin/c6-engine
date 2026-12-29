@@ -93,12 +93,11 @@ impl<'a> WorldMut<'a> {
         &mut self.state.rng.policy
     }
 
-    // --- Turn / Phase / Global ---
-
     pub fn set_turn(&mut self, turn: u32) {
         if self.state.turn != turn {
             self.state.revived_this_turn = c6_core::BitMask64::EMPTY;
             self.state.fired_silos.clear();
+            self.state.usurpations.clear();
             self.state.fallout.retain(|&(plot, until)| {
                 if until <= turn {
                     self.deltas.push(Delta::PlotChanged { plot });
