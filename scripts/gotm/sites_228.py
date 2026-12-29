@@ -174,16 +174,12 @@ def opening_sites(save, core, pair):
     key = save.type_id("GOSSIP_CULTUREVATE_CIVIC")
     save.require(save.Reader(core, 31810053).read("6I") ==
                  (key, key, 117, 0, 6, save.type_id("CIVIC_MERCANTILISM")), "bad mill unlock")
-    key = save.type_id("GOSSIP_WONDER_STARTED")
-    save.require(save.Reader(core, 31806868).read("7I") ==
-                 (key, key, 107, 0, 6, pair["cities"][4]["id"], save.type_id("BUILDING_COLOSSEUM"))
-                 and pair["end"]["plots"][2660]["wonder_type"] == "BUILDING_COLOSSEUM",
-                 "unexpected Colosseum reservation")
     key = save.type_id("GOSSIP_TRADE_DEAL")
     gold = dict(pair["graphs"]["TOTALGOLD"])
     save.require(gold[114] == 127 + 114 / 256 and gold[115] == 391 + 241 / 256
                  and struct.pack("<5I", key, key, 114, 0, 6) not in core,
                  "unexpected Grove funding history")
+    wonders(save, core, pair, moment)
     recruitment(save, core, pair)
     first_specialties(save, core, pair)
 
@@ -259,3 +255,51 @@ def recruitment(save, core, pair):
                  [[row["turn"], 1] for row in rows] == pair["graphs"]["GREATPEOPLEEARNED"],
                  "unexpected Great People history")
     pair["recruitment"] = rows
+
+
+def wonders(save, core, pair, moment):
+    """Join original construction moments to reservations, final sites and both graphs."""
+    key = save.type_id("GOSSIP_WONDER_STARTED")
+    starts = {}
+    for hit in re.finditer(re.escape(struct.pack("<II", key, key)), core):
+        turn, owner, version, city, building = save.Reader(core, hit.end()).read("5I")
+        if owner == 0:
+            save.require(version == 6 and building not in starts, "repeated wonder reservation")
+            starts[building] = (turn, city)
+    buildings = dict(pair["graphs"]["TOTALBUILDINGSBUILT"])
+    rows = []
+    for offset, serial, kind, name, past in [
+            (31469122, 1050, 55, "PHILADELPHIA", True),
+            (31473658, 1109, 54, "NEW_YORK", True),
+            (31484012, 1239, 92, "PHILADELPHIA", True),
+            (31493084, 1359, 88, "CHICAGO", True),
+            (31497248, 1414, 66, "BOSTON", False),
+            (31511805, 1606, 94, "WASHINGTON", True),
+            (31517000, 1675, 74, "ST_LOUIS", False),
+            (31517229, 1678, 72, "DETROIT", False),
+            (31519046, 1701, 68, "PHILADELPHIA", False)]:
+        event = "BUILDING_CONSTRUCTED_" + ("PAST" if past else "GAME") + "_ERA_WONDER"
+        t, center, score = moment(offset, serial, event, dict(BUILDING=kind), "LOC_CITY_NAME_" + name)
+        city, = (c for c in pair["cities"] if c["plot"] == center)
+        entity, = (c for c in pair["city_entities"] if c["uid"] == city["uid"])
+        counts = entity["WondersConstructed"]
+        save.require(counts[str(t + 1)] == counts[str(t)] + 1 and score == 4 - past
+                     and buildings[t] == pair["turns"][t]["changes"]["BuildingsConstructed"] + 1,
+                     "unexpected wonder completion")
+        site = city["wonders"][counts[str(t)]]
+        start, host = starts.pop(save.type_id(site["type"]))
+        save.require(host == city["id"] and start <= t, "wonder changed host")
+        rows.append(dict(start=start, turn=t, host=center, plot=site["plot"], kind=kind,
+                         building=site["type"], score=score))
+    save.require(not starts and [[row["turn"], 1] for row in rows] ==
+                 pair["graphs"]["TOTALWONDERSBUILT"], "missing wonder history")
+    city = pair["cities"][4]
+    report, = (c for c in pair["city_entities"] if c["uid"] == city["uid"])
+    names = list(report["BuildingsBuiltByType"])
+    counts = report["BuildingsConstructed"]
+    save.require([counts[str(t)] for t in (118, 119, 121)] == [4, 5, 6]
+                 and names[4:6] == ["BUILDING_AMPHITHEATER", "BUILDING_MUSEUM_ARTIFACT"]
+                 and rows[0]["plot"] == 2660 and rows[0]["start"] == 107
+                 and rows[2]["plot"] == 2580 and rows[2]["start"] == 115,
+                 "unexpected Philadelphia sequence")
+    pair["wonder_history"] = rows

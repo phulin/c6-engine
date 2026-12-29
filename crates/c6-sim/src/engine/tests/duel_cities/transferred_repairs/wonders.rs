@@ -162,7 +162,9 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
             .1
             .science
     };
-    let initial = w.state().players().get(ROME).unwrap().envoys_available;
+    let before = w.state().players().get(ROME).unwrap();
+    let initial = before.envoys_available;
+    let buildings = before.buildings_constructed;
     let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(r, &mut w, &rt, id, item);
     assert_eq!(science(w.state()), 15);
@@ -198,11 +200,18 @@ fn kilwa_repair_restores_bologna_without_repeating_envoys_or_random_draws() {
     let rng = w.state().rng().gameplay;
     assert_eq!(invest(&mut w, id, 71000), Some(item));
     assert_eq!(w.state().rng().gameplay, rng);
-    assert_eq!(science(w.state()), 15);
+    let p = w.state().players().get(ROME).unwrap();
     assert_eq!(
-        w.state().players().get(ROME).unwrap().envoys_available,
-        initial + 3
+        (p.buildings_constructed, p.wonders_constructed),
+        (buildings + 1, 1)
     );
+    assert_eq!(science(w.state()), 15);
+    assert_eq!(p.envoys_available, initial + 3);
+    lifecycle::ownership::transfer(r, &mut w, id, CHINA, 100);
+    let s = reload(w.state());
+    assert_eq!(s.wonder_city(k), Some(id));
+    assert_eq!(s.players().get(ROME).unwrap().wonders_constructed, 1);
+    assert_eq!(s.players().get(CHINA).unwrap().wonders_constructed, 0);
 }
 
 #[test]

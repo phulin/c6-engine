@@ -169,6 +169,12 @@ impl PlayerEdit<'_> {
         self.player.buildings_constructed = self.player.buildings_constructed.wrapping_add(1);
     }
 
+    /// GameSummary counts an original wonder in both construction series.
+    pub fn record_wonder_construction(&mut self) {
+        self.record_building_construction();
+        self.player.wonders_constructed = self.player.wonders_constructed.wrapping_add(1);
+    }
+
     pub fn record_project(&mut self, kind: c6_core::ProjectKind) {
         let i = kind.index();
         let counts = &mut self.player.project_counts;

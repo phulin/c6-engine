@@ -619,7 +619,7 @@ pub(super) fn finish_order(
             world
                 .player_mut(owner)
                 .unwrap()
-                .record_building_construction();
+                .record_wonder_construction();
             let def = rules.wonder(kind);
             if gossip::current(
                 rules,
