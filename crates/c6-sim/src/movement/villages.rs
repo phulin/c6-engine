@@ -172,21 +172,18 @@ fn activate(
             c6_state::archaeology::Source::Village,
             None,
         );
-        if let Some(unit) = unit
-            && human
-        {
-            experience::recon(r, w, unit.id, table.recon_experience);
-        }
         use c6_state::delta::{VillageReward, VillageTrigger};
         let trigger = match unit {
             Some(u) => Some(VillageTrigger::Unit(u.id)),
             None => w.state().board().city_owner(plot).map(VillageTrigger::City),
         };
         let nearest_city = apply(r, w, owner, unit.as_ref(), resource, reward);
-        // Both the goody modifier and the recon award precede the check.
+        // OnUnitTriggerGoodyHut resolves the reward (including city
+        // creation callbacks for free units) before the Scout earns XP.
         if let Some(u) = unit
             && human
         {
+            experience::recon(r, w, u.id, table.recon_experience);
             w.check_promotion_notification(u.id);
         }
         if let Some(trigger) = trigger {
@@ -232,7 +229,6 @@ fn apply(
 ) -> Option<CityId> {
     let required_unit = || unit.expect("unit-only reward selected without unit");
     let s = w.state();
-    let p = s.players().get(owner).unwrap();
     let speed = s.game_speed();
     let grant = |n: u16| i64::from(speed.adjust(i32::from(n))) * 100;
     match reward {
@@ -266,26 +262,16 @@ fn apply(
             return Some(city);
         }
         Reward::BestUnit(class) => {
-            let best = r
-                .units
-                .iter()
-                .filter(|d| {
-                    d.promotion_class == class
-                        && d.trainable()
-                        && (!d.flags.unique || p.unique_units.contains(d.kind.index()))
-                        && d.prereq_civic.is_none_or(|k| p.has_civic(k))
-                        && d.prereq_tech.is_none_or(|k| p.has_tech(k))
-                })
-                .max_by_key(|d| (d.melee.max(d.ranged), d.collection_index));
-            if let Some(def) = best {
-                let city = nearest(s, required_unit());
-                construction::grant_exact_in_city(r, w, city, def.kind);
-                return Some(city);
-            }
+            let city = nearest(s, required_unit());
+            let center = s.cities().get(city).unwrap().plot;
+            // GrantFreeUnitByClass uses the owner's trainable roster,
+            // including exclusions for replaced base units.
+            construction::grant_best_unit(r, w, city, center, |d| d.promotion_class == class);
+            return Some(city);
         }
         Reward::Trader(k) | Reward::Unit(k) => {
             let city = nearest(s, required_unit());
-            construction::grant_exact_in_city(r, w, city, k);
+            construction::grant_in_city(r, w, city, k);
             return Some(city);
         }
         Reward::Relic => works::relic(r, w, owner, UnitId::NONE),

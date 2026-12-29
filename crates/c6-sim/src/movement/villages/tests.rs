@@ -691,3 +691,33 @@ fn village_checks_promotion_immediately_for_human_recon() {
     assert!(enter(r, &mut w, HUT, id));
     assert!(w.state().promotion_notice(ACTOR).eq([id]));
 }
+
+#[test]
+fn recon_grant_initializes_before_the_villages_discovery_experience() {
+    use c6_state::delta::Delta;
+    let (r, ids) = stock_rules();
+    let (mut s, id) = setup(ids.scout, &[61]);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(ACTOR)
+        .unwrap()
+        .set_human_difficulty(Some(Difficulty::Deity));
+    w.set_turn(12);
+    w.move_unit(id, HUT);
+    *w.gameplay_rng() = StockRng::from_seed(2);
+    assert!(enter(r, &mut w, HUT, id));
+    let scout = *s.players().get(ACTOR).unwrap().units.last().unwrap();
+    assert_ne!(scout, id);
+    assert_eq!(s.units().get(scout).unwrap().kind, ids.scout);
+    assert_eq!(s.units().get(id).unwrap().xp, 5);
+    let entries = log.entries();
+    let grant = entries
+        .iter()
+        .position(|d| matches!(d,Delta::UnitSpawned{id,..} if *id==scout))
+        .unwrap();
+    let credit = entries
+        .iter()
+        .position(|d| matches!(d,Delta::UnitChanged{id:k,..} if *k==id))
+        .unwrap();
+    assert!(grant < credit);
+}
