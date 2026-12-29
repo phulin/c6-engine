@@ -172,6 +172,13 @@ impl SpatialQueries<'_> {
                 let mut occupied = false;
                 for defender in rt.units_at(p).filter_map(|id| s.units().get(id)) {
                     if defender.owner != actor {
+                        // Standard 46, 193554. A scout can attack the
+                        // city-state warrior. Its tile is unsafe for a
+                        // builder even though the scout cannot enter it.
+                        occupied |= s.is_at_war(u.owner, defender.owner)
+                            && r.unit(defender.kind).on_primary_layer()
+                            && r.unit(defender.kind).is_combat()
+                            && crate::visibility::sees_unit(r, s, player, defender);
                         continue;
                     }
                     occupied = true;

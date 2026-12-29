@@ -1303,6 +1303,15 @@ fn military_defender_protects_a_destination_from_capture_but_not_attack() {
     w.edit_unit(guard, |u| u.hp = 3);
     let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
     assert!(q.capture_risk()[guarded.index()] > 0);
+
+    // Standard 46, 193554. A healthy third-party warrior can be
+    // attacked by the scout, but cannot cover our builder.
+    w.edit_unit(guard, |u| u.hp = c6_state::Unit::MAX_HP);
+    w.transfer_unit(guard, PlayerId::new(2));
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.capture_risk()[guarded.index()] > 0);
 }
 
 // Standard 46, 163510–163584. The warrior leaves its post and an
