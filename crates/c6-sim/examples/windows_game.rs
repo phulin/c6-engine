@@ -1423,6 +1423,9 @@ impl Game {
                         }
                         attack
                     }
+                    "UNITCOMMAND_ACTIVATE_GREAT_PERSON" => {
+                        Command::Unit(UnitOrder::ActivateGreatPerson { unit })
+                    }
                     "UNITCOMMAND_UPGRADE" => Command::Unit(UnitOrder::UpgradeUnit { unit }),
                     "UNITCOMMAND_ENTER_FORMATION" => {
                         if p["target_owner"] != raw || p["component"] != 1 {
@@ -2003,7 +2006,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 76);
+    check_opening("standard", 80);
 }
 
 #[test]
