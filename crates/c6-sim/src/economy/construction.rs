@@ -777,21 +777,9 @@ pub(crate) fn record_training(
     kind: UnitKind,
 ) {
     let def = rules.unit(kind);
-    // XP2 counts the first construction globally, not the first per player.
-    if gossip::current(
-        rules,
-        world.state(),
-        owner,
-        def.prereq_tech,
-        def.prereq_civic,
-    ) && !world
-        .state()
-        .players()
-        .iter()
-        .any(|(_, p)| p.unit_built_count(kind) != 0)
-    {
-        gossip::notify(world, Gossip::Trained(kind), owner, None);
-    }
+    // UnitCreated gossip tests Game::Stats == 1 during initialization.
+    // Stock training and free grants update only Player::Stats afterward.
+    // Those counters drive prices, but cannot qualify a unit for news.
     if let Some(mut p) = world.player_mut(owner) {
         p.record_training(kind);
     }

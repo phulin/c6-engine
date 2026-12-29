@@ -49,6 +49,10 @@ def actions(core, save, pair, policies):
     influence = [[t, seat] for t, seat, _ in occurrences("CITY_STATE_INFLUENCE")]
     check(len(influence) == 30 and all(6 <= seat <= 18 for _, seat in influence),
           "city-state influence")
+    # Count every seat before filtering for Shaka. An occurrence exists
+    # even when nobody receives a report about it.
+    training = core.count(struct.pack("<I", save.type_id("GOSSIP_TRAIN_UNIT")) * 2,
+                          start + 8, end)
     settlers = []
     for turn, unit, _ in occurrences("TRAIN_SETTLER"):
         check(unit == save.type_id("UNIT_SETTLER"), "founder type")
@@ -65,6 +69,19 @@ def actions(core, save, pair, policies):
         check(city in cities and building in buildings, "wonder start")
         starts.append([turn, cities[city], buildings[building]])
     check(len(starts) == 3, "wonder starts")
+
+    capital = pair["cities"][0]["id"]
+    structures = []
+    for event, prefix, keys in [
+        ("CONSTRUCT_DISTRICT", "DISTRICT_", ("CAMPUS", "COMMERCIAL_HUB", "IKANDA")),
+        ("CONSTRUCT_BUILDING", "BUILDING_", ("MARKET", "UNIVERSITY", "MILITARY_ACADEMY",
+                                             "RESEARCH_LAB")),
+    ]:
+        labels = {save.type_id(prefix + k): k.lower() for k in keys}
+        for turn, city, pos in occurrences(event):
+            if city == capital:
+                key, = struct.unpack_from("<I", core, pos)
+                structures.append([turn, labels[key]])
 
     # Use the same collection indices as the validated research vectors.
     # Gossip omits obsolete research. Only require complete coverage in
@@ -105,7 +122,8 @@ def actions(core, save, pair, policies):
                 check(owner not in centers, "multiple original capitals")
                 centers[owner] = n
     check(len(centers) == 7, "converted capitals")
-    return dict(eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
+    return dict(training=training, capital_structures=sorted(structures),
+                eras=eras, centers=centers, cards=cards, changes=changes, pillages=raids,
                 hires=hires(core, save, pair), influence=influence, settlers=settlers,
                 discoveries=discoveries, wonder_starts=starts)
 

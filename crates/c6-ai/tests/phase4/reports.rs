@@ -344,13 +344,13 @@ fn religion_founding_is_public_but_the_empire_majority_requires_secret_access() 
 }
 
 #[test]
-fn first_construction_is_global_and_older_units_do_not_generate_news() {
+fn first_construction_updates_local_counts_without_competing_for_the_research_report() {
     let (r, ids) = stock_rules();
     let (sim, _) = scenario(&[MAJOR; 3], |w| {
         let a = found(w, A, 3);
         let b = found(w, B, 12);
         let c = found(w, C, 21);
-        contact(w, C, A, 1);
+        contact(w, C, A, 3);
         contact(w, C, B, 1);
         contact(w, B, C, 1);
         w.player_mut(C).unwrap().set_era(Era::Industrial);
@@ -358,18 +358,18 @@ fn first_construction_is_global_and_older_units_do_not_generate_news() {
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(r, w, &rt, city, ProductionItem::Unit(kind));
         }
+        w.player_mut(A).unwrap().set_current_tech(Some(ids.mining));
+        progression::credit_science(r, w, A, 100_000);
     });
-    let units: Vec<_> = sim
-        .state()
-        .intelligence()
-        .pending
-        .iter()
-        .filter_map(|i| match i.kind {
-            Gossip::Trained(k) => Some((i.subject, k)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(units, vec![(A, ids.archer)]);
+    let s = sim.state();
+    for (owner, kind) in [(A, ids.archer), (B, ids.archer), (C, ids.galley)] {
+        assert_eq!(s.players().get(owner).unwrap().unit_built_count(kind), 1);
+    }
+    let queue = &s.intelligence().pending;
+    assert_eq!(queue.len(), 1);
+    assert_eq!(queue[0].kind, Gossip::Technology(ids.mining));
+    let restored = reload(&sim, C, 1);
+    assert_eq!(restored.state().intelligence().pending, *queue);
 }
 
 #[test]

@@ -56,6 +56,22 @@ def ratings(core, stats, save, *, activated=False):
     return candidates[0]
 
 
+def global_construction(core, save):
+    # Game::Stats v4 serializes units and buildings together. The player
+    # construction vector instead precedes projects in Player::Stats v27.
+    header = struct.pack("<III", 4, 144, save.type_id("UNIT_SETTLER"))
+    hit, = re.finditer(re.escape(header), core)
+    pos = hit.start() + 8
+    units = dict(struct.iter_unpack("<II", core[pos:pos + 144 * 8]))
+    pos += 144 * 8
+    save.require(len(units) == 144 and struct.unpack_from("<I", core, pos)[0] == 138,
+                 "Game::Stats unit and building counts")
+    buildings = dict(struct.iter_unpack("<II", core[pos + 4:pos + 4 + 138 * 8]))
+    save.require(len(buildings) == 138, "global building vector")
+    return dict(units=sum(units.values()), buildings=sum(buildings.values()),
+                markets=buildings[save.type_id("BUILDING_MARKET")])
+
+
 def civilian_costs(core, stats, save, peaks):
     # Seat zero's Stats v27 ends its construction counters with the project
     # vector. The first Units cost table follows in the same player block.
@@ -422,11 +438,13 @@ if __name__ == "__main__":
     pair = json.loads(args.pair.read_text())
     save.require(all(pair["seat"][k] == v for k, v in seat.items()), "seat mismatch")
     result = ratings(raw, pair["turns"][-1]["stats"], save)
+    result["global_construction"] = global_construction(raw, save)
     result["civilian_costs"] = civilian_costs(raw, pair["turns"][-1]["stats"], save, result)
     if args.start:
         first, first_seat = save.game_core(args.start)
         save.require(first_seat == seat, "opening seat mismatch")
         result["opening"] = opening(first, pair, save)
+        result["opening"]["global_construction"] = global_construction(first, save)
         seed, initial = minor_slots(args.start, save)
         final_seed, final = minor_slots(args.finish, save)
         save.require(seed == final_seed and

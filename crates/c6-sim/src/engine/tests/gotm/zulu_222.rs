@@ -6,6 +6,7 @@ mod builders;
 mod campus;
 mod church;
 mod civilian_prices;
+mod construction_news;
 mod controls;
 mod formations;
 mod inspirations;
