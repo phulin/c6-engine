@@ -256,7 +256,7 @@ The Standard opening test reads `trades/standard-42/game.jsonl` under
 `artifacts/windows-xp2`. It falls back to `draws-standard/game.jsonl` only
 when the current file is absent. Older recordings can lack trade terms
 needed to reach the checkpoint. To check Standard through the start of
-turn 84, run
+turn 86, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -269,7 +269,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 84, event 278897 | 12,986 | At 278946 Japan ordered a Shrine. The simulator rejected the order because the city already had one. |
+| Standard | Turn 86, event 287382 | 13,393 | At 287863 the recording lacks the amount for a diplomatic favor trade from Brazil to China. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

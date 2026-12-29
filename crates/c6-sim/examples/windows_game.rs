@@ -1193,7 +1193,16 @@ impl Game {
                     )
                 } else if let Some(k) = item.strip_prefix("BUILDING_") {
                     if let Some(kind) = building_kind(r, k) {
-                        ProductionItem::Building(kind)
+                        // A pillaged building keeps its host and is repaired
+                        // with an ordinary build order (Standard 268953, 278946).
+                        let c = self.sim.state().cities().get(city).ok_or("unknown city")?;
+                        if key == "CITYOPERATION_BUILD"
+                            && c.pillaged_buildings.contains(kind.index())
+                        {
+                            ProductionItem::RepairBuilding(kind)
+                        } else {
+                            ProductionItem::Building(kind)
+                        }
                     } else {
                         let kind = r
                             .wonders
@@ -2066,7 +2075,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 84);
+    check_opening("standard", 86);
 }
 
 #[test]
