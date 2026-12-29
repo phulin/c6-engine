@@ -377,29 +377,25 @@ fn individual(
             _ => {}
         }
     }
-    if !minor {
-        // A pact does not invoke a second pact. Forced contact is allowed
-        // here, but friendship and the ten-turn peace treaty still apply.
-        for i in 0..w.state().players().slot_count() {
-            let id = PlayerId::from_index(i);
-            let s = w.state();
-            // A teammate already participates in the receiving side.
-            if !s.diplomacy().get(b, id).alliance
-                || s.same_team(id, b)
-                || eligible(s, id, a).is_err()
-            {
-                continue;
-            }
+    let amount = warmonger_percent(rules, w.state(), a, cause);
+    let patron = minor.then(|| w.state().suzerain(b)).flatten();
+    // Each OnWarDeclared listener handles its own defensive pact before
+    // checking contact and sampling the signed grievance balance.
+    for i in 0..w.state().players().slot_count() {
+        let id = PlayerId::from_index(i);
+        let s = w.state();
+        if id == a {
+            continue;
+        }
+        if !minor
+            && s.diplomacy().get(b, id).alliance
+            && !s.same_team(id, b)
+            && eligible(s, id, a).is_ok()
+        {
             expand(rules, ids, w, id, a, WarCause::DefensivePact, events);
         }
+        grievances(w, a, b, id, minor, patron, amount);
     }
-    grievances(
-        w,
-        a,
-        b,
-        minor,
-        warmonger_percent(rules, w.state(), a, cause),
-    );
 }
 
 /// The player's maximum affects declarations and combat weariness.
@@ -421,66 +417,57 @@ pub(super) fn warmonger_percent(
     if limit > 0 { base.min(limit) } else { base }
 }
 
-fn grievances(w: &mut WorldMut<'_>, a: PlayerId, b: PlayerId, minor: bool, amount: i32) {
-    let d = w.state().diplomacy();
-    let defensive = d.get(a, b).grievances > d.get(b, a).grievances;
-    let shared = if defensive { amount * 25 / 100 } else { amount };
-    let patron = minor.then(|| w.state().suzerain(b)).flatten();
+fn grievances(
+    w: &mut WorldMut<'_>,
+    a: PlayerId,
+    b: PlayerId,
+    id: PlayerId,
+    minor: bool,
+    patron: Option<PlayerId>,
+    amount: i32,
+) {
     use c6_state::diplomacy::GrievanceReason::*;
-    w.record_grievances(
-        a,
-        b,
-        amount,
-        if minor {
-            WarOnCityState(b)
-        } else {
-            WarDeclared
-        },
-    );
-    for i in 0..w.state().players().slot_count() {
-        let id = PlayerId::from_index(i);
-        let s = w.state();
-        if id == a
-            || id == b
-            || !s.diplomacy().has_met(id, a)
-            || !s
-                .players()
-                .get(id)
-                .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
-        {
-            continue;
-        }
-        let rel = s.diplomacy().get(id, b);
-        let points = if minor {
-            if patron == Some(id) {
-                100
-            } else if s.effective_envoys(id, b) > 0 {
-                50
-            } else {
-                0
-            }
-        } else if rel.alliance {
-            shared * 50 / 100
-        } else if rel.friendship {
-            shared * 25 / 100
-        } else {
-            0
-        };
-        if points > 0 {
-            w.record_grievances(
-                a,
-                id,
-                points,
-                if minor {
-                    WarOnCityState(b)
-                } else if rel.alliance {
-                    WarOnAlly(b)
-                } else {
-                    WarOnFriend(b)
-                },
-            );
-        }
+    let s = w.state();
+    let d = s.diplomacy();
+    if !d.has_met(id, a) {
+        return;
     }
+    let (points, reason) = if id == b {
+        (
+            amount,
+            if minor {
+                WarOnCityState(b)
+            } else {
+                WarDeclared
+            },
+        )
+    } else if minor {
+        let points = if patron == Some(id) {
+            100
+        } else if s.effective_envoys(id, b) > 0 {
+            50
+        } else {
+            return;
+        };
+        (points, WarOnCityState(b))
+    } else {
+        // The victim's own charge may have reversed the balance by
+        // the time a later friend or ally receives the declaration.
+        let shared = if d.get(a, b).grievances > d.get(b, a).grievances {
+            amount * 25 / 100
+        } else {
+            amount
+        };
+        let rel = d.get(id, b);
+        if rel.alliance {
+            (shared * 50 / 100, WarOnAlly(b))
+        } else if rel.friendship {
+            (shared * 25 / 100, WarOnFriend(b))
+        } else {
+            return;
+        }
+    };
+    w.record_grievances(a, id, points, reason);
 }
 
 fn enemy_patron(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {

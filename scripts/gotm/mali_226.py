@@ -6,6 +6,7 @@ import struct
 
 def check_mali(core, save):
     check_espionage(core, save)
+    check_incidents(core, save)
     # Allocation serials and slot indices advance together. Join them in
     # order to the seven single hires in the GOVERNORS graph.
     r = save.Reader(core, 4604164)
@@ -613,3 +614,54 @@ def check_espionage(core, save):
                      (1, 1, operation, 2, -1, 0, start), "active spy operation")
         print("Agent seat, level, plot, order, start, deadline, peak", seat, level,
               plot, choices[index], start, end, -peak)
+
+
+def check_incidents(core, save):
+    # The global v16 grievance vector retains dispatch order across players.
+    r = save.Reader(core, 35157342)
+    ledger = []
+    for _ in range(r.count()):
+        version, victim, actor, amount, turn = r.read("5i")
+        key, arg = r.string(), r.string()
+        save.require(version == 16 and key.startswith("LOC_DIPLO_GRIEVANCE_LOG_"), "incident")
+        ledger.append((turn, actor, victim, amount, key.removeprefix("LOC_DIPLO_GRIEVANCE_LOG_"), arg))
+    wars = [row for row in ledger if "WAR_DECLARED" in row[4] and row[0] >= 79]
+    france = "LOC_CIVILIZATION_FRANCE_NAME"
+    venta = "LOC_CIVILIZATION_LA_VENTA_NAME"
+    norway = "LOC_CIVILIZATION_NORWAY_NAME"
+    babylon = "LOC_CIVILIZATION_BABYLON_STK_NAME"
+    save.require(wars == [
+        (79, 6, 1, 150, "WAR_DECLARED", ""),
+        (115, 4, 0, 37, "WAR_DECLARED_FRIEND", france),
+        (115, 4, 2, 150, "WAR_DECLARED", ""),
+        (146, 6, 1, 100, "CITY_STATE_WAR_DECLARED", venta),
+        (146, 6, 14, 150, "CITY_STATE_WAR_DECLARED", venta),
+        (153, 2, 0, 25, "WAR_DECLARED_FRIEND", norway),
+        (153, 2, 4, 100, "WAR_DECLARED", ""),
+        (153, 1, 0, 25, "WAR_DECLARED_FRIEND", norway),
+        (153, 1, 4, 100, "WAR_DECLARED", ""),
+        (182, 6, 0, 9, "WAR_DECLARED_FRIEND", babylon),
+        (182, 6, 1, 150, "WAR_DECLARED", ""),
+        (182, 6, 2, 9, "WAR_DECLARED_FRIEND", babylon),
+    ], "declaration grievance order")
+    save.require([row for row in ledger if row[1:3] == (4, 0) and row[0] >= 153] ==
+                 [(t, 4, 0, amount, "PROMISE_BROKEN", "")
+                  for t, amount in [(182, 100), (194, 50), (221, 100)]], "Norwegian breaches")
+
+    spy = save.type_id("PROMISE_DONT_SPY_ON_ME")
+    settle = save.type_id("PROMISE_DONT_SETTLE_NEAR_ME")
+    # Mali's list of incursions and map of last answers. Last answers
+    # retain only the turn, not the original acceptance or breach flags.
+    r = save.Reader(core, 4213424)
+    save.require(r.read("3iIi2iIii") == (4, 1, 2, spy, 2, 194, 221, settle, 1, 195),
+                 "Norwegian incursions")
+    save.require(r.read("4i") == (1, 4, 1, 2), "last answers")
+    for kind in (spy, settle):
+        save.require(r.read("I4i") == (kind, 50, 209, 0, -1), "answer turn")
+    r = save.Reader(core, 4209274)
+    save.require(r.count() == 64 and r.read("64i") == (-1,) * 4 + (222,) + (-1,) * 59,
+                 "last promise breach notification")
+    r = save.Reader(core, 4202297 - 36)
+    save.require(r.read("8i") == (-17 * 256, -18 * 256, -18 * 256, 0, 0, 15, 7, 256)
+                 and r.string() == "LOC_TOOLTIP_SAMPLE_DIPLOMACY_ESPIONAGE", "spy opinion")
+    print("Norwegian espionage incursions T194/221, last answer T209, breach reported T222")

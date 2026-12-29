@@ -40,6 +40,11 @@ pub struct Tension {
 }
 
 impl DiplomacyMatrix {
+    /// All incidents in listener order, before filtering to a bilateral view.
+    pub fn grievance_history(&self) -> &[GrievanceEntry] {
+        &self.grievance_log
+    }
+
     pub fn grievance_log(
         &self,
         a: PlayerId,

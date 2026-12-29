@@ -103,10 +103,19 @@ impl DiplomacyMatrix {
     }
 
     pub fn incursions(&self, owner: PlayerId, other: PlayerId, kind: PromiseKind) -> i32 {
+        self.incursion_turns(owner, other, kind).count() as i32
+    }
+
+    pub fn incursion_turns(
+        &self,
+        owner: PlayerId,
+        other: PlayerId,
+        kind: PromiseKind,
+    ) -> impl Iterator<Item = u32> + '_ {
         self.incursions
             .iter()
-            .filter(|e| (e.owner, e.other, e.kind) == (owner, other, kind))
-            .count() as i32
+            .filter(move |e| (e.owner, e.other, e.kind) == (owner, other, kind))
+            .map(|e| e.turn)
     }
 
     pub(crate) fn set_opinion(

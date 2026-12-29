@@ -50,11 +50,11 @@ impl crate::WorldMut<'_> {
         }
     }
 
-    /// The warning stores only the latest turn. Opinion counts each
-    /// settlement and dig independently, even on the same turn.
+    /// The warning stores only the latest turn. Keep every incursion
+    /// separately until its owner ages it out, including same-turn repeats.
     pub fn record_incursion(&mut self, a: PlayerId, b: PlayerId, kind: PromiseKind) {
         let turn = self.state().turn();
-        if turn > 0 && matches!(kind, PromiseKind::Settlement | PromiseKind::Excavation) {
+        if turn > 0 && kind != PromiseKind::Troops {
             self.state.diplomacy.incursions.push(Incursion {
                 owner: a,
                 other: b,

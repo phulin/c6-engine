@@ -59,7 +59,7 @@ fn eliminated_offender_loses_each_observers_incursions_but_keeps_its_own() {
         w.begin_war(A, B, WarCause::Formal);
         w.set_met(A, C);
         w.set_met(B, C);
-        for kind in [Settlement, Excavation] {
+        for kind in [Settlement, Excavation, Espionage, Conversion] {
             for (owner, other) in [(A, B), (C, B), (B, C), (A, C)] {
                 w.record_incursion(owner, other, kind);
                 w.record_incursion(owner, other, kind);
@@ -71,7 +71,7 @@ fn eliminated_offender_loses_each_observers_incursions_but_keeps_its_own() {
     resolve(&mut sim, city, Choice::Keep);
     let sim = reload(&sim, A, 6);
     let d = sim.state().diplomacy();
-    for kind in [Settlement, Excavation] {
+    for kind in [Settlement, Excavation, Espionage, Conversion] {
         assert_eq!(d.incursions(A, B, kind), 0);
         assert_eq!(d.incursions(C, B, kind), 0);
         assert_eq!(d.incursions(B, C, kind), 2);

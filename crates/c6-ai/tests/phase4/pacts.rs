@@ -90,7 +90,7 @@ fn pact_defenders_join_once_force_contact_and_do_not_chain() {
     assert!(!s.is_at_war(D, B));
     assert!(!s.is_at_war(D, C));
     assert_eq!(d.get(A, B).grievances, 150);
-    assert_eq!(d.get(A, C).grievances, 75);
+    assert_eq!(d.get(A, C).grievances, 18);
     assert_eq!(d.get(C, A).grievances, 0);
     for id in [A, B] {
         assert!(
@@ -166,8 +166,8 @@ fn pact_respects_friendship_alliance_peace_and_existing_war() {
             assert_eq!(d.get(A, C).war_declared_turn, 1);
         }
         assert!(!d.at_war(A, D));
-        assert_eq!(d.get(A, D).grievances, 37);
-        assert_eq!(d.get(A, C).grievances, 75);
+        assert_eq!(d.get(A, D).grievances, 9);
+        assert_eq!(d.get(A, C).grievances, 18);
     }
 }
 
@@ -395,4 +395,27 @@ fn defensive_grievance_share_truncates_before_alliance_and_friendship_percentage
     assert_eq!(d.get(A, B).grievances, 160);
     assert_eq!(d.get(A, C).grievances, 18);
     assert_eq!(d.get(A, D).grievances, 9);
+}
+
+#[test]
+fn declaration_charges_the_victim_between_earlier_and_later_friends() {
+    for (credit, later) in [(0, 9), (149, 9), (150, 37), (151, 37)] {
+        let (mut sim, _) = scenario(&[MAJOR; 4], |w| {
+            four(w);
+            w.set_met(A, C);
+            w.set_met(A, D);
+            agreement(w, B, C, None);
+            agreement(w, C, D, None);
+            w.add_grievances(C, A, credit);
+        });
+        wars(&mut sim, C);
+        let d = sim.state().diplomacy();
+        assert_eq!(
+            d.grievance_history()
+                .iter()
+                .map(|e| (e.target, e.amount))
+                .collect::<Vec<_>>(),
+            [(B, 37), (C, 150), (D, later)]
+        );
+    }
 }

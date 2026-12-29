@@ -159,7 +159,7 @@ fn shared_to_arms_declares_twice_and_each_attacker_faces_the_pact_once() {
         assert_eq!(d.get(who, C).initiated_war, Some(GoldenAge));
         assert_eq!(d.get(D, who).initiated_war, Some(DefensivePact));
         assert_eq!(d.get(who, C).grievances, 25);
-        assert_eq!(d.get(who, D).grievances, 12);
+        assert_eq!(d.get(who, D).grievances, 3);
         assert!(
             s.state()
                 .players()

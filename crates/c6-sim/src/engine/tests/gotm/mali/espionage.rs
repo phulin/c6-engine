@@ -151,3 +151,105 @@ fn gotm_226_pact_and_niani_operation_clocks() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_grievances_at_declaration_and_interception() {
+    use crate::diplomacy::{apply_declare_war, statements};
+    use c6_rules::modifier::opinion::Opinion;
+    use c6_state::diplomacy::{Deal, GrievanceReason::*, PromiseKind, Terms};
+
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [mali, babylon, france, norway, maya] = [0, 1, 2, 4, 6].map(PlayerId::new);
+
+    // Declaration controls only. Carry the T79 charge forward to supply
+    // the sign at T182. The intervening peace and decay are not replayed.
+    w.set_turn(79);
+    w.record_grievances(maya, babylon, 150, WarDeclared);
+    for (turn, from, to) in [
+        (104, mali, france),
+        (166, mali, babylon),
+        (181, babylon, france),
+    ] {
+        w.set_turn(turn);
+        w.set_met(from, to);
+        w.add_deal(Deal {
+            from,
+            to,
+            active: true,
+            expires: turn + 30,
+            terms: Terms {
+                friendship: true,
+                ..Default::default()
+            },
+        });
+        if turn == 104 {
+            w.set_met(norway, mali);
+            w.set_met(norway, france);
+            w.set_turn(115);
+            apply_declare_war(&mut w, norway, france);
+        }
+    }
+    for p in [mali, babylon, france] {
+        w.set_met(maya, p);
+    }
+    w.set_turn(182);
+    apply_declare_war(&mut w, maya, babylon);
+    assert_eq!(
+        w.state()
+            .diplomacy()
+            .grievance_history()
+            .iter()
+            .skip(1)
+            .map(|e| (e.turn, e.initiator, e.target, e.amount, e.reason.clone()))
+            .collect::<Vec<_>>(),
+        [
+            (115, norway, mali, 37, WarOnFriend(france)),
+            (115, norway, france, 150, WarDeclared),
+            (182, maya, mali, 9, WarOnFriend(babylon)),
+            (182, maya, babylon, 150, WarDeclared),
+            (182, maya, france, 9, WarOnFriend(babylon)),
+        ]
+    );
+
+    // Supply detections directly. The last-answer map only preserves T209.
+    // Do not place the earlier promise that generated the first two charges.
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut w = state.world_mut(&mut log);
+    w.set_met(mali, norway);
+    let mut events = Vec::new();
+    let kind = PromiseKind::Espionage;
+    for turn in 153..=243 {
+        w.set_turn(turn);
+        statements::settle(&mut w, mali, &mut events);
+        if turn == 209 {
+            w.player_mut(mali).unwrap().change_diplomatic_favor(30);
+            assert!(statements::can_request_kind(w.state(), mali, norway, kind));
+            statements::request(kind, &mut w, mali, norway, &mut events);
+            statements::answer(kind, &mut w, norway, mali, true, &mut events);
+        }
+        if matches!(turn, 153 | 182 | 194 | 221) {
+            statements::detected(&mut w, mali, norway);
+        }
+    }
+    let d = w.state().diplomacy();
+    let score = d.opinion(mali, norway, Opinion::Espionage);
+    assert_eq!((score.value, score.recovery_turns), (-17, 7));
+    assert_eq!(
+        d.incursion_turns(mali, norway, kind).collect::<Vec<_>>(),
+        [194, 221]
+    );
+    assert_eq!(d.get(mali, norway).history.broken_promise_on, Some(222));
+    assert_eq!(
+        d.grievance_log(mali, norway)
+            .map(|e| (e.turn, e.amount, e.reason.clone()))
+            .collect::<Vec<_>>(),
+        [(221, 100, PromiseBroken)]
+    );
+}
