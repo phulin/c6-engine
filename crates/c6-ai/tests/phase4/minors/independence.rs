@@ -564,7 +564,21 @@ fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_resea
         let new = found(w, C, 7);
         let old = found(w, C, 15);
         w.set_active_player(C);
-        w.player_mut(C).unwrap().insert_tech(ids.castles);
+        // GOTM 228 has a prior Crossbowman and the City Center
+        // production resolution. Newly created Free Cities start
+        // without a trained unit, which changes the competing unit bid.
+        let mut player = w.player_mut(C).unwrap();
+        player.insert_tech(ids.castles);
+        player.set_era(c6_rules::Era::Modern);
+        player.set_highest_melee_strength(30);
+        player.set_highest_ranged_strength(40);
+        drop(player);
+        w.edit_congress(|c| {
+            c.resolutions.push(c6_state::congress::Resolution {
+                target: c6_state::congress::Target::District(ids.city_center),
+                support: true,
+            })
+        });
         w.set_war(A, C, true);
         w.set_war(B, C, true);
         for id in [old, new] {

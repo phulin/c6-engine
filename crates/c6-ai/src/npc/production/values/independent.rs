@@ -6,7 +6,10 @@ use c6_rules::{Era, Terrain, stock_rules};
 use c6_sim::{SimRuntime, lifecycle, visibility};
 use c6_state::{Board, DeltaLog, GameState, Player};
 
-fn independent(test: impl FnOnce(&PlayerView<'_>, CityId, CityId, PlayerId)) {
+fn independent(
+    saved: Option<&serde_json::Value>,
+    test: impl FnOnce(&PlayerView<'_>, &GameState, CityId, CityId, PlayerId),
+) {
     let (r, ids) = stock_rules();
     let mut s = GameState::new(
         1,
@@ -47,19 +50,54 @@ fn independent(test: impl FnOnce(&PlayerView<'_>, CityId, CityId, PlayerId)) {
     let second = found(116);
     w.edit_city(first, |c| c.population = 7);
     w.edit_city(second, |c| c.population = 4);
+    let center = w.state().cities().get(first).unwrap().districts[0];
+    let template = *w.state().districts().get(center).unwrap();
+    w.insert_district(c6_state::District {
+        plot: PlotId::new(105),
+        kind: ids.theater_square,
+        ..template
+    });
+    let museum = r.buildings.iter().find(|b| b.key == "museum_art").unwrap();
+    w.player_mut(actor)
+        .unwrap()
+        .insert_civic(museum.prereq_civic.unwrap());
+    w.player_mut(actor).unwrap().insert_tech(ids.writing);
     w.add_city_building(second, ids.ancient_walls);
     w.player_mut(major).unwrap().set_highest_melee_strength(75);
     w.player_mut(actor).unwrap().set_era(Era::Modern);
     w.player_mut(actor).unwrap().insert_tech(ids.castles);
+    if let Some(saved) = saved {
+        use c6_state::congress::{Resolution, Target};
+        w.edit_congress(|c| {
+            c.resolutions.push(Resolution {
+                target: Target::District(ids.city_center),
+                support: true,
+            })
+        });
+        for (index, (id, kind)) in [(first, museum.kind), (second, ids.medieval_walls)]
+            .into_iter()
+            .enumerate()
+        {
+            let ticks = saved[index]["progress"].as_i64().unwrap() as i32 * 25;
+            w.edit_city(id, |c| {
+                c.queue.push(c6_state::ProductionOrder {
+                    item: ProductionItem::Building(kind),
+                    cost: r.building(kind).cost * 100,
+                    progress: ticks / 64,
+                    fraction: (ticks % 64) as u8,
+                })
+            });
+        }
+    }
     let mut rt = SimRuntime::rebuild(w.state());
     visibility::refresh_all(r, &mut w, &mut rt);
     let v = PlayerView::new(r, ids, &s, &rt, actor).unwrap();
-    test(&v, first, second, major);
+    test(&v, &s, first, second, major);
 }
 
 #[test]
 fn wartime_wall_value_uses_other_cities_reviews_and_training_history_without_sightings() {
-    independent(|v, first, second, major| {
+    independent(None, |v, _, first, second, major| {
         let (research, outputs) = Research::forecasts(v);
         let safe = *outputs.iter().find(|f| f.city().id == second).unwrap();
         let mut reports = Reviews::default();
@@ -107,22 +145,43 @@ fn gotm_228_museum_center_evaluations() {
         (Some(4), Some(-1))
     );
     assert_eq!(second["score"], 630602);
-    independent(|v, city, _, _| {
+    independent(Some(&d["independent"]), |v, state, city, other, _| {
         let (research, outputs) = Research::forecasts(v);
+        // Neither city has a Campus. Both know Writing and both are
+        // building something else. Charge a switch for each missing step.
+        let i = v.stock_ids();
+        let library = v.rules().building(i.library);
+        for (id, saved) in [(city, first), (other, second)] {
+            let forecast = *outputs.iter().find(|f| f.city().id == id).unwrap();
+            let eval = Evaluation::new(v, forecast, &outputs, research, Military::default(), 0);
+            let rate = saved["production"].as_i64().unwrap() as i32;
+            let turns = |cost| (cost * 256 + rate - 1) / rate;
+            let campus = d["campus_cost"].as_i64().unwrap() as i32;
+            let start = turns(campus) + 10 + turns(library.cost) + 10;
+            assert_eq!(
+                eval.building_at(i.library, start, false),
+                saved["library"].as_i64().unwrap() as i32
+            );
+        }
         let forecast = *outputs.iter().find(|f| f.city().id == city).unwrap();
         let eval = Evaluation::new(v, forecast, &outputs, research, Military::default(), 0);
-        let rate = first["production"].as_i64().unwrap() as i32;
-        for (name, progress, delay, key) in [
-            (
-                "museum_art",
-                first["progress"].as_i64().unwrap() as i32,
+        let turns = |city, kind, row: &serde_json::Value| {
+            c6_sim::economy::production_turns_q8(
+                v.rules(),
+                state,
+                city,
+                ProductionItem::Building(kind),
+                row["production"].as_i64().unwrap(),
                 0,
-                "score",
-            ),
-            ("museum_artifact", 0, 10, "archaeology"),
+            )
+            .unwrap()
+        };
+        for (name, delay, key) in [
+            ("museum_art", 0, "score"),
+            ("museum_artifact", 10, "archaeology"),
         ] {
             let b = v.rules().buildings.iter().find(|b| b.key == name).unwrap();
-            let turn = (b.cost * 256 - progress + rate - 1) / rate + delay;
+            let turn = turns(eval.c, b.kind, first) + delay;
             assert_ne!(
                 v.building_output(city, b.kind).unwrap().culture,
                 b.yields.culture
@@ -132,5 +191,60 @@ fn gotm_228_museum_center_evaluations() {
                 first[key].as_i64().unwrap() as i32
             );
         }
+        let safe = *outputs.iter().find(|f| f.city().id == other).unwrap();
+        assert_eq!(v.minor_wall_pressure(other), Some((true, true)));
+        let mut military = Military::default();
+        military.any_threat = first["threat"].as_i64().unwrap() >= 0;
+        let eval = Evaluation::new(v, safe, &outputs, research, military, 0);
+        let turn = turns(eval.c, i.medieval_walls, second);
+        assert_eq!(turn, 5);
+        assert_eq!(
+            eval.building_at(i.medieval_walls, turn, false),
+            second["score"].as_i64().unwrap() as i32
+        );
     });
+}
+
+#[test]
+fn completed_host_and_research_control_era_credit_independently_of_build_orders() {
+    let (r, i) = stock_rules();
+    let museum = r.buildings.iter().find(|b| b.key == "museum_art").unwrap();
+    for (complete, known) in [(false, true), (true, false), (true, true)] {
+        with_city(
+            |w, p, city| {
+                let center = w.state().cities().get(city).unwrap().districts[0];
+                let template = *w.state().districts().get(center).unwrap();
+                for (kind, plot) in [(i.theater_square, 54), (i.campus, 56)] {
+                    w.insert_district(c6_state::District {
+                        plot: PlotId::new(plot),
+                        kind,
+                        completed: complete,
+                        pillaged: complete,
+                        ..template
+                    });
+                }
+                let mut player = w.player_mut(p).unwrap();
+                player.set_era(Era::Modern);
+                if known {
+                    player.insert_civic(museum.prereq_civic.unwrap());
+                    player.insert_tech(i.writing);
+                }
+            },
+            |eval| {
+                for b in [museum, r.building(i.library)] {
+                    assert_eq!(eval.building_era_bonus_applies(b), complete && known);
+                    assert!(
+                        eval.v
+                            .production_cost(eval.c.id, ProductionItem::Building(b.kind))
+                            .is_none()
+                    );
+                }
+                let income = if complete && known { 7 } else { 2 };
+                assert_eq!(
+                    eval.building_at(i.library, 5, false),
+                    eval.stream(income * 256, 5)
+                );
+            },
+        );
+    }
 }

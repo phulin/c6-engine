@@ -162,7 +162,10 @@ impl<'a> Evaluation<'a> {
             self.forecast
                 .building_output_before_happiness(k)
                 .unwrap_or(b.yields),
-        ) + 256 * self.v.player().era as i32;
+        );
+        if self.building_era_bonus_applies(b) {
+            income += 256 * self.v.player().era as i32;
+        }
         income += b
             .person_points
             .iter()

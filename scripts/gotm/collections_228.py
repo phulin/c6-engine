@@ -961,6 +961,20 @@ def attach_independence(save, core, pair):
         save.require(key == code("BUILDING_" + building) and progress[key] > 0
                      and placed[key] == -1 and key not in inherited
                      and placed[code("BUILDING_WALLS")] == q, "ordinary Free City order")
+        # BuildQueue v16. Check all production inputs needed by the
+        # Library, its host district and the two existing orders.
+        save.require(save.Reader(core, front + 48).read("9i") == (256,) * 9,
+                     "unexpected general production multiplier")
+        for offset, count, base in [(3988, 36, 0), (4808, 138, 256), (7072, 36, 256)]:
+            row = save.Reader(core, front + offset)
+            save.require(row.count() == count and
+                         all(row.read("Ii")[1] == base for _ in range(count)),
+                         "district balance or item multiplier")
+        save.require(save.Reader(core, front + 8774).read("ii") == (0, 0)
+                     and save.Reader(core, sites - 20).read("iiIii") ==
+                     (1, 16, code("DISTRICT_CITY_CENTER"), 100, 10),
+                     "overflow, salvage or City Center production")
+        save.require(progress[code("BUILDING_LIBRARY")] == 0, "Library investment")
         # CityBuild v17 writes the off-turn center separately from the
         # queue. Each plot has a hash array for every building definition.
         ai, first = [(28672409, 28682967), (28755451, 28773027)][index]
@@ -977,11 +991,27 @@ def attach_independence(save, core, pair):
                      "queued building leads center array")
         free.append(dict(building=building, progress=progress[key], inherited=len(inherited),
                          production=yields[code("YIELD_PRODUCTION")], threat=threat,
+                         library=scores[code("BUILDING_LIBRARY")],
                          score=scores[key], archaeology=scores[code("BUILDING_MUSEUM_ARTIFACT")],
                          plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
                          ledger=ledger, local=local, timer=timer, defenses=defenses,
                          attacker=attacker, tree=tree))
 
+    save.require(save.Reader(core, 3804491).read("ii") == (27, 75),
+                 "wartime major peak strength")
+    for offset, district in enumerate(("CITY_CENTER", "HOLY_SITE", "THEATER",
+                                       "AQUEDUCT", "CITY_CENTER")):
+        row = save.Reader(core, 28595618 + 435 * offset)
+        city = 131073 if offset == 4 else 65536
+        save.require(row.read("i12xiI20xB") == (15, city, code("DISTRICT_" + district), 1),
+                     "Free City district roster")
+    prices = save.Reader(core, 28597825)
+    save.require(prices.count() == 36, "Free City district prices")
+    pair["campus_cost"] = dict(prices.read("Ii") for _ in range(36))[code("DISTRICT_CAMPUS")]
+    for pos, size, key in [(28615607, 77, "TECH_WRITING"), (28603211, 61, "CIVIC_HUMANISM")]:
+        known = save.Reader(core, pos)
+        save.require(known.count() == size and
+                     dict(known.read("IB") for _ in range(size))[code(key)] == 1, key)
     save.require(save.Reader(core, 28631058).read("iII") ==
                  (2, code("ERA_MODERN"), code("ERA_INDUSTRIAL")), "Free Cities era")
     for pos, tech, known in [(28615736, "CASTLES", 1), (28615836, "STEEL", 0)]:

@@ -83,6 +83,16 @@ impl Evaluation<'_> {
             })
     }
 
+    // ValueManager reads just NeededDistrict, NeededTech and NeededCivic.
+    // A pillaged but complete host, or a missing prerequisite building,
+    // can block an order without taking away the era bonus.
+    pub(super) fn building_era_bonus_applies(&self, b: &BuildingDef) -> bool {
+        let player = self.v.player();
+        b.prereq_tech.is_none_or(|t| player.has_tech(t))
+            && b.prereq_civic.is_none_or(|c| player.has_civic(c))
+            && self.host(b.district).any(|d| d.completed)
+    }
+
     fn operating_host(&self, district: DistrictKind) -> bool {
         self.host(district).any(|d| d.completed && !d.pillaged)
     }
