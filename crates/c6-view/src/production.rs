@@ -718,6 +718,28 @@ impl<'a> PlayerView<'a> {
         Some(delta)
     }
 
+    /// Live Tourism lens for owned plots, independent of the last distribution.
+    pub fn tourism_at(&self, plot: PlotId) -> Option<i32> {
+        if plot.index() >= self.state.board().geometry().plot_count()
+            || self.state.board().owner(plot) != Some(self.actor)
+        {
+            return None;
+        }
+        Some(progression::culture::tourism_at(
+            self.rules, self.state, plot,
+        ))
+    }
+
+    /// The owner's accumulated credits remain available after a site changes hands.
+    pub fn lifetime_tourism_at(&self, plot: PlotId) -> i32 {
+        self.player
+            .tourism
+            .locations
+            .iter()
+            .find(|row| row.plot == plot)
+            .map_or(0, |row| row.lifetime)
+    }
+
     pub fn city_tourism(&self, city: CityId) -> Option<i32> {
         self.own_city(city)?;
         progression::culture::city_tourism_per_turn(self.rules, self.state, city)

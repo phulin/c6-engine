@@ -170,24 +170,13 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
     let Some(player) = state.players().get(actor) else {
         return 0;
     };
-    let board = state.board();
-    // Renewable Energy adds two units per producing improvement,
-    // including a four-power Geothermal Plant.
-    let bonus =
-        if player.has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy) {
-            2
-        } else {
-            0
-        };
+    let bonus = renewable_bonus(player, city);
     let renewable = c
         .territory
         .iter()
         .copied()
-        .filter(|&p| board.city_owner(p) == Some(city))
-        .filter_map(|p| {
-            let power = rules.improvement(board.improvement(p)?).renewable_power;
-            (power > 0).then(|| (i32::from(power) + bonus) * board.improvement_power_sources(p))
-        })
+        .filter(|&p| state.board().city_owner(p) == Some(city))
+        .map(|p| renewable_at(rules, state, p, bonus))
         .sum::<i32>();
     let local = renewable
         + crate::modifiers::sum_i32(
@@ -197,14 +186,93 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
             c6_rules::Channel::CityPower,
             &crate::modifiers::EvalContext::for_city(actor, city),
         );
-    let modifier = crate::modifiers::sum_i32(
-        rules,
-        state,
+    local * (100 + free_power_bonus(rules, state, c)) / 100
+}
+
+fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
+    // Renewable Energy adds two units per producing improvement,
+    // including a four-power Geothermal Plant.
+
+    if player.has_established_promotion(city, c6_rules::GovernorPromotion::RenewableEnergy) {
+        2
+    } else {
+        0
+    }
+}
+
+fn renewable_at(
+    rules: &CompiledRules,
+    state: &c6_state::GameState,
+    plot: c6_core::PlotId,
+    bonus: i32,
+) -> i32 {
+    let b = state.board();
+    let Some(k) = b.improvement(plot) else {
+        return 0;
+    };
+    let power = rules.improvement(k).renewable_power;
+    if power == 0 {
+        return 0;
+    }
+    (i32::from(power) + bonus) * b.improvement_power_sources(plot)
+}
+
+fn free_power_bonus(r: &CompiledRules, s: &c6_state::GameState, c: &c6_state::City) -> i32 {
+    crate::modifiers::sum_i32(
+        r,
+        s,
         c6_rules::TargetKind::City,
         c6_rules::Channel::FreePowerPercent,
-        &crate::modifiers::EvalContext::for_city(actor, city),
-    );
-    local * (100 + modifier.max(0)) / 100
+        &crate::modifiers::EvalContext::for_city(c.owner, c.id),
+    )
+    .max(0)
+}
+
+/// GetFreePowerAtPlot only exposes sources when free power is amplified.
+/// City modifiers share the center. Building modifiers attach to the
+/// building's district, while improvements keep their own coordinates.
+pub fn free_power_at_plot(
+    r: &CompiledRules,
+    s: &c6_state::GameState,
+    plot: c6_core::PlotId,
+) -> i32 {
+    use crate::modifiers::{self, EvalContext};
+    use c6_rules::{Channel, ModifierSource, TargetKind};
+    let Some(city) = s.board().city_owner(plot).and_then(|id| s.cities().get(id)) else {
+        return 0;
+    };
+    let modifier = free_power_bonus(r, s, city);
+    if modifier == 0 {
+        return 0;
+    }
+    let local = if s.board().improvement(plot).is_some() {
+        let Some(player) = s.players().get(city.owner) else {
+            return 0;
+        };
+        renewable_at(r, s, plot, renewable_bonus(player, city.id))
+    } else if plot == city.plot || s.board().district(plot).is_some() {
+        let mut amount = 0;
+        modifiers::scalar_contributions(
+            r,
+            s,
+            TargetKind::City,
+            Channel::CityPower,
+            &EvalContext::for_city(city.owner, city.id),
+            |m, n| {
+                let location = match m.source {
+                    ModifierSource::Building(k) => city.building_plot(k),
+                    _ => Some(city.plot),
+                };
+                if location == Some(plot) {
+                    amount += n;
+                }
+            },
+        );
+        amount
+    } else {
+        0
+    };
+    local * (100 + modifier) / 100
 }
 
 /// XP2 ChangeFreePower recalculates the city immediately. First power can

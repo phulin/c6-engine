@@ -1,10 +1,12 @@
 //! Tourism is applied during DoCulture. Each destination keeps its own
 //! visitor count, which can change even when this turn's output is zero.
+mod lens;
 mod locations;
 use crate::modifiers::{self, EvalContext};
 use c6_core::{BitMask64, PlayerId, ReligionId};
 use c6_rules::{Channel, CompiledRules, RuleFlag, TargetKind};
 use c6_state::{GameState, Player, PlayerKind, Victory, VictoryKind, WorldMut};
+pub use lens::tourism_at;
 
 #[derive(Default)]
 struct Output {
@@ -45,6 +47,24 @@ pub(super) fn religious_tourism_bonus(
         Channel::ReligiousTourismPercent,
         &EvalContext::for_city(city.owner, city.id),
     )
+}
+
+fn wonder_tourism(
+    r: &CompiledRules,
+    s: &GameState,
+    player: &Player,
+    id: c6_core::CityId,
+    kind: c6_core::WonderKind,
+) -> i32 {
+    let base = 2 + (player.era as i32 - r.wonder(kind).era as i32).max(0);
+    let extra = modifiers::sum_i32(
+        r,
+        s,
+        TargetKind::City,
+        Channel::WonderTourismPercent,
+        &EvalContext::for_city(player.id, id),
+    );
+    base * (100 + extra) / 100
 }
 
 fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Output {
@@ -103,15 +123,7 @@ fn output(r: &CompiledRules, s: &GameState, player: &Player, record: bool) -> Ou
         if let Some(id) = s.operating_wonder_city(w.kind)
             && s.cities().get(id).is_some_and(|c| c.owner == actor)
         {
-            let base = 2 + (player.era as i32 - w.era as i32).max(0);
-            let extra = modifiers::sum_i32(
-                r,
-                s,
-                TargetKind::City,
-                Channel::WonderTourismPercent,
-                &EvalContext::for_city(actor, id),
-            );
-            let value = base * (100 + extra) / 100;
+            let value = wonder_tourism(r, s, player, id, w.kind);
             add(&mut by_city, id, value);
             if record {
                 wonders.push((id, w.kind, value));
@@ -216,6 +228,37 @@ pub fn improvement_tourism_source(
     }
 }
 
+fn improvement_value(
+    r: &CompiledRules,
+    s: &GameState,
+    player: &Player,
+    ctx: EvalContext,
+    plot: c6_core::PlotId,
+    kind: c6_core::ImprovementKind,
+    multiplier: &mut Option<i32>,
+) -> Option<i32> {
+    let def = r.improvement(kind);
+    if !def.appeal_tourism
+        && !def.unconditional_culture_tourism
+        && !def
+            .food_tourism_tech
+            .or(def.culture_tourism_tech)
+            .or(def.faith_tourism_tech)
+            .is_some_and(|tech| player.has_tech(tech))
+    {
+        return None;
+    }
+    let local = |channel| modifiers::sum_i32(r, s, TargetKind::City, channel, &ctx);
+    let mut value = improvement_tourism_source(r, s, plot, kind);
+    if def.seaside_resort {
+        value = value * (100 + local(Channel::ResortTourismPercent)) / 100;
+    }
+    let factor =
+        *multiplier.get_or_insert_with(|| 100 + local(Channel::ImprovementTourismPercent).max(0));
+    let value = value * factor / 100;
+    Some(value)
+}
+
 fn tile_tourism(
     r: &CompiledRules,
     s: &GameState,
@@ -238,24 +281,9 @@ fn tile_tourism(
         let Some(kind) = b.improvement(plot) else {
             continue;
         };
-        let def = r.improvement(kind);
-        if !def.appeal_tourism
-            && !def.unconditional_culture_tourism
-            && !def
-                .food_tourism_tech
-                .or(def.culture_tourism_tech)
-                .or(def.faith_tourism_tech)
-                .is_some_and(|tech| player.has_tech(tech))
-        {
+        let Some(value) = improvement_value(r, s, player, ctx, plot, kind, &mut multiplier) else {
             continue;
-        }
-        let mut value = improvement_tourism_source(r, s, plot, kind);
-        if def.seaside_resort {
-            value = value * (100 + local(Channel::ResortTourismPercent)) / 100;
-        }
-        let factor = *multiplier
-            .get_or_insert_with(|| 100 + local(Channel::ImprovementTourismPercent).max(0));
-        let value = value * factor / 100;
+        };
         records.add(plot, value);
         amount += value;
     }

@@ -110,6 +110,7 @@ def city_power(core, save, start, center, pair):
         save.require(v == 10 and ((amount > 0 and n > 0) or (amount == n == 0)), "bad free source")
         sources.append([amount, kind, n, x + 84 * y])
     save.require(sum(row[0] for row in sources) == free, "power supply")
+    pair.setdefault("free_sources", {})[center] = sources
     for _ in range(r.count()):
         v, amount, _, _, _ = r.read("5i")
         save.require(v == 10 and amount == 0, "temporary source")

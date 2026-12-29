@@ -18,6 +18,7 @@ mod history;
 mod imports;
 mod laser_power;
 mod launches;
+mod lens;
 mod meteors;
 mod rinks;
 mod volcanoes;
@@ -654,10 +655,13 @@ fn gotm_227_final_tourism() {
                 .find(|d| d.key.eq_ignore_ascii_case(key))
                 .unwrap();
             w.add_city_building(id, d.kind);
+            let site = PlotId::new(num(&c["live_buildings"][name.as_str().unwrap()]));
+            w.edit_city(id, |city| city.building_plots.push((d.kind, site)));
         }
     }
     districts::theaters(&pair, w.state(), &cities);
     excavations::displays(&pair, &mut w, &cities);
+    lens::check(&pair, &mut w, &cities);
     assert_eq!(cities.len(), 15);
     let mut diffs = vec![];
     for (id, c) in cities {

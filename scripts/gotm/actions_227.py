@@ -202,3 +202,24 @@ def excavations(core, save, moments, pair):
                  and all([k for k, _ in v] == keys for v in vectors), "Gaul civic order")
     heritage = save.type_id("CIVIC_CULTURAL_HERITAGE")
     pair["cultural_heritage"] = [dict(v)[heritage] for v in vectors]
+
+
+def attractions(core, save, pair):
+    """Seat zero's Culture arrays followed by the counted Tourism locations."""
+    r = save.Reader(core, 3892115)
+    for fmt in ("i", "B", "i"):
+        save.require(r.count() == 64, "culture vector size")
+        r.read(fmt * 64)
+    modifier, *_, visitors = r.read("10i")
+    save.require(modifier == 40 and r.count() == 64 and sum(r.read("64i")) == visitors == 87,
+                 "closing Tourism modifier and visitor sources")
+    save.require(r.read("ii") == (0, -1), "trade and automatic theme")
+    sites = pair["attractions"] = {}
+    for _ in range(r.count(4536)):
+        plot, lifetime = r.read("ii")
+        save.require(0 <= plot < 4536 and plot not in sites, "unique Tourism location")
+        origin, count = r.read("ii") if r.count(1) else (-1, 0)
+        save.require(origin == -1 and count >= 0, "aggregate tourist count")
+        sites[plot] = [lifetime, count]
+    save.require(len(sites) == 230 and sum(x for x, _ in sites.values()) == 12840
+                 and sum(n for _, n in sites.values()) == visitors, "Gaul attraction totals")
