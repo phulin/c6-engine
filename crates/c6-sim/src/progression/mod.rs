@@ -565,7 +565,7 @@ fn set_science(
         .iter()
         .filter(|res| res.reveal_tech == Some(tech))
     {
-        crate::visibility::reveal_resource(world, actor, resource);
+        crate::visibility::reveal_resource(rules, world, actor, resource);
     }
     gossip::research(world, actor, def.era, Gossip::Technology(tech));
     ages::record_with_rules(rules, world, actor, ages::Moment::Technology(def.era));

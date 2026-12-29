@@ -6,6 +6,7 @@ use c6_state::WorldMut;
 
 mod actions;
 mod aid;
+mod bronze;
 mod coast;
 mod districts;
 mod fuel;
@@ -184,6 +185,8 @@ fn gotm_227_opening() {
     let mut s = opening(&pair, Leader::Ambiorix);
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
+    let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
+    crate::traits::initialize(r, &mut w, A, leader);
     let faith = minor(&mut w, CityState::Jerusalem);
     for site in [3344, 3590, 2670] {
         let plot = PlotId::new(site);
@@ -317,16 +320,30 @@ fn gotm_227_opening() {
             // A candidate build sequence. Every order starts at zero
             // investment and keeps the actual overflow from its predecessor.
             let unit = ProductionItem::Unit;
+            let gaesatae = unit(leader.unit(i.warrior));
             let monument = ProductionItem::Building(i.monument);
             let start = match turn {
-                5 | 30 | 34 => Some(unit(i.builder)),
+                5 | 33 | 36 => Some(unit(i.builder)),
                 14 => Some(unit(i.slinger)),
-                18 | 38 => Some(unit(i.settler)),
+                18 | 40 => Some(unit(i.settler)),
+                30 => Some(gaesatae),
                 25 => Some(monument),
                 _ => None,
             };
             if let Some(item) = start {
                 order(&mut w, id, item);
+                if turn == 40 {
+                    let capital = w.state().cities().get(id).unwrap();
+                    assert_eq!(capital.active_order().unwrap().cost, 14000);
+                    assert_eq!(
+                        w.state()
+                            .players()
+                            .get(A)
+                            .unwrap()
+                            .unit_production_rounding_q8(i.builder),
+                        -1
+                    );
+                }
             }
             if turn > 32 {
                 w.advance_governors(A);
@@ -343,18 +360,25 @@ fn gotm_227_opening() {
                 assert_eq!(notices.amenities, Some(turn));
             }
             let finished = match turn {
-                13 | 33 | 37 => Some(unit(i.builder)),
+                13 | 35 | 39 => Some(unit(i.builder)),
+                32 => Some(gaesatae),
                 17 => Some(unit(i.slinger)),
                 24 | 46 => Some(unit(i.settler)),
                 29 => Some(monument),
                 _ => None,
             };
             assert_eq!(item, finished, "T{turn}");
-            if matches!(turn, 24 | 29 | 46) {
+            if matches!(turn, 24 | 29 | 32 | 35 | 39 | 46) {
                 let u = w.state().cities().get(id).unwrap();
                 assert_eq!(
                     (u.production_overflow, u.overflow_fraction),
-                    (if turn == 29 { 570 } else { 770 }, 20),
+                    match turn {
+                        24 => (770, 20),
+                        29 => (570, 20),
+                        32 => (455, 30),
+                        39 => (557, 52),
+                        _ => (0, 0),
+                    },
                     "T{turn}"
                 );
             }
@@ -368,6 +392,7 @@ fn gotm_227_opening() {
                     (turn == 46 && record["plot"] == 3338).then_some(monument)
                 );
             }
+            bronze::advance(&pair, &mut w, turn, income.faith);
             let next = &pair["cities"][1 + others.len()];
             if turn == num(&next["founded"]) {
                 others.push((
@@ -391,10 +416,7 @@ fn gotm_227_opening() {
                 }
                 14 | 19 | 20 | 39..=43 => {
                     let (site, improvement, owner) = match turn {
-                        14 => {
-                            w.player_mut(A).unwrap().insert_tech(i.mining);
-                            (3511, i.mine, id)
-                        }
+                        14 => (3511, i.mine, id),
                         19 => (3512, i.mine, id),
                         20 => (3596, i.mine, id),
                         39 => {
@@ -402,14 +424,11 @@ fn gotm_227_opening() {
                                 pair["graphs"]["GOVERNORTITLES"][1],
                                 serde_json::json!([39, 1.0])
                             );
-                            w.player_mut(A).unwrap().set_governor_titles(1);
+                            assert_eq!(w.state().players().get(A).unwrap().governor_titles, 1);
                             w.promote_governor(A, c6_rules::GovernorPromotion::Researcher);
                             (3337, i.farm, others[0].0)
                         }
-                        40 => {
-                            w.player_mut(A).unwrap().insert_tech(i.irrigation);
-                            (3342, i.plantation, id)
-                        }
+                        40 => (3342, i.plantation, id),
                         41 => (3422, i.mine, others[0].0),
                         42 => (3426, i.plantation, id),
                         _ => (3506, i.mine, others[0].0),
@@ -427,23 +446,12 @@ fn gotm_227_opening() {
                         }
                     }
                 }
-                16 => w
-                    .player_mut(A)
-                    .unwrap()
-                    .active_policies_mut()
-                    .push(i.god_king),
                 32 => {
                     assert_eq!(pair["graphs"]["GOVERNORS"][0], serde_json::json!([32, 1.0]));
-                    w.player_mut(A).unwrap().active_policies_mut().clear();
-                    w.player_mut(A).unwrap().set_governor_titles(1);
+
+                    assert_eq!(w.state().players().get(A).unwrap().governor_titles, 1);
                     w.appoint_governor(A, c6_rules::GovernorKind::Pingala);
                     w.assign_governor(A, c6_rules::GovernorKind::Pingala, id);
-                }
-                26 => {
-                    let mut player = w.player_mut(A).unwrap();
-                    let policies = player.active_policies_mut();
-                    policies.clear();
-                    policies.push(i.urban_planning);
                 }
                 18 => {
                     assert_eq!(pair["turns"][17]["stats"]["GoodyHutsPopped"], 1);
@@ -463,7 +471,7 @@ fn gotm_227_opening() {
             })
             .count();
         assert_eq!(warnings, 1);
-        let mut w = replay.world_mut(&mut log);
+        let w = replay.world_mut(&mut log);
         let current = w.state().cities().get(id).unwrap();
         assert_eq!(current.population, 5);
         if supply_jade {
@@ -476,30 +484,6 @@ fn gotm_227_opening() {
                 second["Culture"]["47"],
                 economy::city_output_whole(r, w.state(), others[0].0)[4]
             );
-            // T47 records three placements, but the player graph
-            // has no new completion. Use one possible tech/civic set
-            // matching the counts and the submission's Campus site.
-            assert_eq!(pair["turns"][45]["techs"], 7);
-            assert_eq!(pair["turns"][45]["civics"], 5);
-            let mut player = w.player_mut(A).unwrap();
-            for tech in [
-                i.writing,
-                i.pottery,
-                i.animal_husbandry,
-                i.archery,
-                i.sailing,
-            ] {
-                player.insert_tech(tech);
-            }
-            for civic in [
-                i.c_code_of_laws,
-                i.c_craftsmanship,
-                i.c_foreign_trade,
-                i.c_state_workforce,
-                i.c_early_empire,
-            ] {
-                player.insert_civic(civic);
-            }
             assert!(
                 c["districts"]
                     .as_array()
@@ -523,13 +507,13 @@ fn gotm_227_opening() {
             );
             assert_eq!(
                 economy::forecast_turns(r, w.state(), capital, item, 0),
-                Some(7)
+                Some(8)
             );
             assert_eq!(
                 economy::forecast_turns(r, w.state(), capital, item, 150),
                 Some(5)
             );
-            campus_forecast(w.state(), id, PlotId::new(3344), 1300, [7, 7, 14, 5]);
+            campus_forecast(w.state(), id, PlotId::new(3344), 1300, [8, 8, 15, 5]);
             districts::campuses(&pair, w.state(), [id, others[0].0, others[1].0]);
             history::run(&pair, w.state(), [id, others[0].0, others[1].0]);
         }

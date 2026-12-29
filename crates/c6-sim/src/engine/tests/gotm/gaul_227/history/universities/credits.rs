@@ -85,7 +85,7 @@ pub(super) fn run(
         for tech in [
             i.celestial_navigation,
             i.astrology,
-            i.machinery,
+            i.shipbuilding,
             i.castles,
             i.cartography,
         ] {

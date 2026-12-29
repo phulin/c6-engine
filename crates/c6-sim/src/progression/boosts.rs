@@ -36,17 +36,13 @@ pub(super) fn researched(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerI
             boost_civic(r, w, actor, civic);
         }
     }
-    for (resource, _) in b.resource_rewards() {
-        if r.resource(resource).reveal_tech == Some(k) {
-            resource_revealed(r, w, actor, resource);
-        }
-    }
 }
 pub(crate) fn resource_revealed(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     resource: c6_core::ResourceKind,
+    plot: PlotId,
 ) {
     if let Some(b) = &r.boosts
         && let Some((_, reward)) = b.resource_rewards().find(|&(id, _)| id == resource)
@@ -54,11 +50,11 @@ pub(crate) fn resource_revealed(
         let def = r.resource(resource);
         let s = w.state();
         let map = s.board();
-        if territory(s, actor).any(|plot| {
-            map.resource(plot) == Some(resource)
-                && map.improvement(plot) == Some(def.improvement_on(map.terrain(plot)))
-                && !map.is_improvement_pillaged(plot)
-        }) {
+        if map.owner(plot) == Some(actor)
+            && map.resource(plot) == Some(resource)
+            && map.improvement(plot) == Some(def.improvement_on(map.terrain(plot)))
+            && !map.is_improvement_pillaged(plot)
+        {
             fire(r, w, actor, reward);
         }
     }

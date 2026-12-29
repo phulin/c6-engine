@@ -27,6 +27,19 @@ fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
 }
 
 impl WorldMut<'_> {
+    pub fn report_resource_discovery(
+        &mut self,
+        player: PlayerId,
+        plot: PlotId,
+        resource: ResourceKind,
+    ) {
+        self.deltas.push(Delta::ResourceDiscovered {
+            player,
+            plot,
+            resource,
+        });
+    }
+
     pub fn report_government(&mut self, player: PlayerId, event: crate::delta::GovernmentEvent) {
         self.deltas.push(Delta::Government { player, event });
     }

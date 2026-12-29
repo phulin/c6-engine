@@ -478,11 +478,12 @@ impl Activation {
                     w.edit_great_people(|gp| gp.holy_science = Some(self.district.unwrap()))
                 }
                 RevealOil => {
-                    w.player_mut(actor)
+                    if w.player_mut(actor)
                         .unwrap()
-                        .insert_revealed_resource(ids.oil);
-                    crate::visibility::reveal_resource(w, actor, r.resource(ids.oil));
-                    crate::progression::boosts::resource_revealed(r, w, actor, ids.oil);
+                        .insert_revealed_resource(ids.oil)
+                    {
+                        crate::visibility::reveal_resource(r, w, actor, r.resource(ids.oil));
+                    }
                 }
                 SurroundingScience(n) | ArtifactScience(n) => {
                     let n = speed.adjust(n);

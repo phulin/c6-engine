@@ -341,7 +341,13 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
         economy::stockpile::accumulation(r, w.state(), p)[i.iron.index()],
         0
     );
-    let (sim, _) = activate_qin(s);
+    let (sim, events) = activate_qin(s);
+    // Rome's end turn resolves Qin's research, but cannot report Qin's deposits.
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, GameEvent::ResourceDiscovered { player: QIN, .. }))
+    );
     let p = sim.state().players().get(QIN).unwrap();
     assert_eq!(p.strategic_amount(i.iron), r.resource(i.iron).extraction);
 }

@@ -285,6 +285,11 @@ pub enum Delta {
         player: PlayerId,
         event: GovernmentEvent,
     },
+    ResourceDiscovered {
+        player: PlayerId,
+        plot: PlotId,
+        resource: c6_core::ResourceKind,
+    },
     ResearchCompleted(ResearchCompletion),
     GovernorChanged {
         player: PlayerId,
@@ -518,6 +523,7 @@ impl DeltaLog {
     pub fn push(&mut self, delta: Delta) {
         match delta {
             Delta::Government { .. }
+            | Delta::ResourceDiscovered { .. }
             | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
             | Delta::GovernorChanged { .. }
@@ -651,6 +657,7 @@ impl DeltaLog {
             matches!(
                 d,
                 Delta::Government { .. }
+                    | Delta::ResourceDiscovered { .. }
                     | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }
                     | Delta::GovernorChanged { .. }

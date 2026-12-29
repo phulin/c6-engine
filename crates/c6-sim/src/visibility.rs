@@ -128,14 +128,35 @@ pub(crate) use survey::{grant_map, grant_pair, reveal_capital, survey_world};
 /// Resources::RevealResourceOnVisibleTiles updates the resource layer
 /// throughout explored territory, even outside current sight.
 pub(crate) fn reveal_resource(
+    r: &CompiledRules,
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     resource: &c6_rules::ResourceDef,
 ) {
+    let mut owned = Vec::new();
+    refresh_resource(w, actor, resource, |plot| owned.push(plot));
+    // XP2 fires the plot signal before sending the owner notification.
+    // A nested Eureka may itself complete another technology.
+    for plot in owned {
+        crate::progression::boosts::resource_revealed(r, w, actor, resource.kind, plot);
+        w.report_resource_discovery(actor, plot, resource.kind);
+    }
+}
+
+pub(crate) fn refresh_resource(
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    resource: &c6_rules::ResourceDef,
+    mut owned: impl FnMut(PlotId),
+) {
     w.update_player_sight(actor, |p, board, _| {
         for i in p.discovered.iter_ones() {
-            if board.resource(PlotId::from_index(i)) == Some(resource.kind) {
+            let plot = PlotId::from_index(i);
+            if board.resource(plot) == Some(resource.kind) {
                 p.remembered[i].resource = resource.kind;
+                if board.owner(plot) == Some(actor) {
+                    owned(plot);
+                }
             }
         }
     });

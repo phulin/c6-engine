@@ -71,7 +71,7 @@ fn third_mine_dispatches_craftsmanship_wheel_iron_and_apprenticeship_in_order() 
         let mut w = hidden.world_mut(&mut log);
         w.set_improvement_pillaged(sites[0], true);
         w.set_improvement_pillaged(plot, true);
-        boosts::resource_revealed(r, &mut w, owner, i.iron);
+        boosts::resource_revealed(r, &mut w, owner, i.iron, plot);
         w.set_improvement_pillaged(plot, false);
         boosts::improvement(r, &mut w, plot, false);
         w.set_improvement_pillaged(sites[0], false);

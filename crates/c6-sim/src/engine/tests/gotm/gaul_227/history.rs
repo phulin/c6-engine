@@ -60,6 +60,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             100 * base
         );
     }
+    let campus = ProductionItem::District {
+        kind: i.campus,
+        plot: PlotId::new(3344),
+    };
+    order(&mut w, capital, campus);
     let mut sum = 0;
     let gardens = ProductionItem::Wonder {
         kind: r
@@ -137,6 +142,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     "T{t} city {n}"
                 );
             }
+            if city == second && t <= 76 || city == capital && t <= 68 {
+                for (k, v) in [
+                    ("Food", opening.yields.food),
+                    ("Production", opening.yields.production),
+                    ("Gold", opening.yields.gold),
+                ] {
+                    assert_eq!(sample[k][t.to_string()], v / 100, "T{t} city {n} {k}");
+                }
+            }
             if t >= 77 && city == second {
                 assert_eq!(
                     sample["DistrictsConstructed"][t.to_string()],
@@ -187,6 +201,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             sum += total.culture;
             let completed = progression::credit_culture_q8(r, &mut w, A, total.culture);
             assert_eq!(completed, (t == 65).then_some(history));
+        }
+        if t <= 54 {
+            let credit = economy::city_output_whole(r, w.state(), capital)[1] * 100;
+            let rt = SimRuntime::rebuild(w.state());
+            let done = economy::credit_production(r, &mut w, &rt, capital, credit);
+            assert_eq!(done, (t == 54).then_some(campus));
         }
         if matches!(t, 78..=80 | 89..=94) {
             // Supply the capital's reported whole credits as a lower bound.
@@ -270,6 +290,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 let mut p = w.player_mut(A).unwrap();
                 p.insert_civic(i.c_political_philosophy);
                 p.set_government(i.classical_republic);
+                p.active_policies_mut().clear();
                 p.active_policies_mut()
                     .extend([i.urban_planning, i.god_king]);
             }
@@ -280,7 +301,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             52 => staff(&mut w, second, &[3337, 3506, 3507]),
             54 => {
-                districts::complete(&mut w, capital, &records[0], i.campus, 3344);
                 let fourth = &records[3];
                 assert_eq!(fourth["founded"], t);
                 cities.push(crate::lifecycle::apply_found_city(
@@ -302,11 +322,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, third, &[3008, 2840, 2839]);
                 w.player_mut(A).unwrap().insert_civic(drama);
                 assert!(progression::can_research_civic(r, w.state(), A, history));
-                // The earlier control trained a Slinger without selecting
-                // a civic. Its seven Culture belongs to the supplied prior
+                // The opening supplied a Slinger and Gaesatae without selecting
+                // a civic. Their 19 Culture belongs to the supplied prior
                 // advances, not the new ledger.
                 let mut p = w.player_mut(A).unwrap();
-                assert_eq!(p.culture_overflow_precise(), 7 * 256 * TICK);
+                assert_eq!(p.culture_overflow_precise(), 19 * 256 * TICK);
                 p.set_culture_overflow(0);
                 p.set_current_civic(Some(history));
             }
@@ -322,13 +342,34 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, second, &[3337, 3506, 3507]);
             }
             61 => {
-                w.player_mut(A).unwrap().insert_tech(i.masonry);
+                w.player_mut(A).unwrap().insert_tech(i.sailing);
             }
             63 => {
+                // The Iron site gives one Science too many on the next report.
+                // Supply a different Plains hill Mine and three Pastures.
+                for site in [3170, 3507, 3591, 3086] {
+                    let kind = if site == 3086 { i.mine } else { i.pasture };
+                    assert_eq!(
+                        pair["end"]["plots"][site]["im"],
+                        if site == 3086 {
+                            "IMPROVEMENT_MINE"
+                        } else {
+                            "IMPROVEMENT_PASTURE"
+                        }
+                    );
+                    w.transfer_territory(second, PlotId::new(site as u32));
+                    w.set_improvement(PlotId::new(site as u32), kind);
+                }
                 w.set_improvement(iron, i.mine);
                 staff(&mut w, second, &[3504, 3506, 3507]);
+                let trial = economy::city_output_whole(r, w.state(), second);
+                assert_eq!(
+                    trial[3],
+                    num(&report(pair, &records[1])["Science"]["64"]) as i32 + 1
+                );
+                staff(&mut w, second, &[3086, 3506, 3507]);
             }
-            64 => staff(&mut w, second, &[3337, 3421, 3507]),
+            64 => staff(&mut w, second, &[3170, 3591, 3507]),
             65 => {
                 assert_eq!(
                     pair["graphs"]["GOVERNORTITLES"][2],
@@ -343,15 +384,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     .unwrap()
                     .active_policies_mut()
                     .push(policy.kind);
-                progression::grant_technology(r, &mut w, A, i.bronze_working);
-                staff(&mut w, second, &[3504, 3421, 3507]);
+                progression::grant_technology(r, &mut w, A, i.horseback_riding);
+                staff(&mut w, second, &[3504, 3591, 3507]);
             }
             66 => {
                 districts::complete(&mut w, third, &records[2], i.campus, 2670);
                 w.add_city_building(cities[3], i.monument);
-                staff(&mut w, second, &[3504, 3421, 3507, 3591]);
+                staff(&mut w, second, &[3504, 3170, 3507, 3591]);
                 let mut p = w.player_mut(A).unwrap();
-                p.insert_tech(i.currency);
+                p.insert_tech(i.iron_working);
                 p.insert_civic(i.c_military_tradition);
             }
             68 => {
@@ -372,7 +413,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 if t == 69 {
                     assert_eq!(base.science, 300);
                     let mut p = w.player_mut(A).unwrap();
-                    p.insert_tech(i.horseback_riding);
+                    p.insert_tech(i.currency);
                     p.insert_civic(i.c_games_and_recreation);
                     staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3260, 3594]);
                 } else {
@@ -382,11 +423,11 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             71 => {
                 staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3260, 3261, 3594]);
-                staff(&mut w, second, &[3504, 3421, 3507, 3591, 3506]);
+                staff(&mut w, second, &[3504, 3170, 3507, 3591, 3506]);
                 staff(&mut w, cities[3], &[3179, 3012, 3011]);
             }
             72 => w.add_city_building(second, i.library),
-            73 => staff(&mut w, second, &[3504, 3421, 3507, 3422, 3506]),
+            73 => staff(&mut w, second, &[3504, 3086, 3507, 3591, 3506]),
             74 => {
                 first_oppidum(pair, w.state(), &cities);
                 progression::grant_technology(r, &mut w, A, i.apprenticeship);
@@ -395,7 +436,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, cities[3], &[3179, 3014, 3097]);
             }
             75 => {
-                w.player_mut(A).unwrap().insert_tech(i.iron_working);
+                assign(&mut w, second, &[3504, 3421, 3507, 3422, 3506]);
+                // No occurrence. Construction needs Masonry, now too old for gossip.
+                w.player_mut(A).unwrap().insert_tech(i.masonry);
                 w.add_city_building(third, i.library);
                 w.set_improvement(PlotId::new(3425), i.mine);
                 staff(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
@@ -430,19 +473,14 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     c.overflow_fraction = 0;
                 });
                 order(&mut w, second, gardens);
-                for site in [3170, 3507, 3591] {
-                    assert_eq!(pair["end"]["plots"][site]["im"], "IMPROVEMENT_PASTURE");
-                    w.set_improvement(PlotId::new(site as u32), i.pasture);
-                }
-
                 w.set_improvement(PlotId::new(2923), i.mine);
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }
             77 => {
-                w.player_mut(A).unwrap().insert_tech(i.engineering);
+                w.player_mut(A).unwrap().insert_tech(i.construction);
                 w.add_city_building(capital, i.granary);
                 w.add_city_building(cities[3], i.granary);
-                crate::traits::initialize(r, &mut w, A, leader);
+
                 w.transfer_territory(capital, PlotId::new(3424));
                 w.edit_city(capital, |c| {
                     c.production_overflow = 0;
@@ -537,7 +575,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .tech_boosts
                         .contains(i.mathematics.index())
                 );
-                progression::grant_technology(r, &mut w, A, i.construction);
+                progression::grant_technology(r, &mut w, A, i.mathematics);
                 w.player_mut(A)
                     .unwrap()
                     .active_policies_mut()
@@ -554,23 +592,32 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             91 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
+                // Border growth and automatic reassignment can move the workers.
+                // Supply the same assignments as on reports 91 and 93.
+                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
                 w.assign_governor(A, c6_rules::GovernorKind::Moksha, second);
-                progression::grant_technology(r, &mut w, A, i.mathematics);
-                w.player_mut(A).unwrap().insert_civic(i.c_civil_service);
+                progression::grant_technology(r, &mut w, A, i.engineering);
+                w.player_mut(A).unwrap().insert_civic(i.c_military_training);
                 let science = minor(&mut w, CityState::Bologna);
                 w.add_envoys(A, science, 1);
                 assert_eq!(pair["end"]["plots"][3176]["im"], "IMPROVEMENT_MINE");
                 w.set_improvement(PlotId::new(3176), i.mine);
             }
             92 => {
-                progression::grant_technology(r, &mut w, A, i.shipbuilding);
+                progression::grant_technology(r, &mut w, A, i.machinery);
                 assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
                 assert_eq!(pair["end"]["plots"][3007]["im"], "IMPROVEMENT_MINE");
                 w.set_improvement(PlotId::new(3007), i.mine);
                 assign(&mut w, third, &[3008, 2840, 3007, 2923, 2757]);
             }
             94 => {
-                w.player_mut(A).unwrap().insert_civic(i.c_military_training);
+                w.player_mut(A).unwrap().insert_civic(
+                    r.civics
+                        .iter()
+                        .find(|c| c.key == "mercenaries")
+                        .unwrap()
+                        .kind,
+                );
                 w.player_mut(A)
                     .unwrap()
                     .active_policies_mut()
@@ -635,7 +682,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
     let mut log = DeltaLog::new();
     let mut w = trial.world_mut(&mut log);
     let leader = r.leader(Some(Leader::Ambiorix)).unwrap();
-    crate::traits::initialize(r, &mut w, A, leader);
+
     let kind = leader.district(i.industrial_zone);
     let before = &pair["turns"][79];
     let after = &pair["turns"][80];
@@ -650,7 +697,7 @@ fn first_oppidum(pair: &Value, s: &GameState, cities: &[CityId]) {
     let mut p = w.player_mut(A).unwrap();
     // No new tech is recorded with this completion. Supply prior
     // Apprenticeship, and other advances consistent with the counts.
-    for tech in [i.apprenticeship, i.iron_working, i.engineering] {
+    for tech in [i.apprenticeship, i.masonry, i.construction] {
         p.insert_tech(tech);
     }
     p.insert_civic(i.c_defensive_tactics);

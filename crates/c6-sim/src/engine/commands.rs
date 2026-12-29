@@ -275,6 +275,11 @@ pub enum GameEvent {
         city: CityId,
         item: ProductionItem,
     },
+    ResourceDiscovered {
+        player: PlayerId,
+        plot: PlotId,
+        resource: c6_core::ResourceKind,
+    },
     TechCompleted {
         player: PlayerId,
         tech: TechKind,

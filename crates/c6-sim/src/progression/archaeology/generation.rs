@@ -248,7 +248,11 @@ pub(crate) fn reveal(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId, c
         {
             continue;
         }
-        crate::visibility::reveal_resource(w, id, r.resource(resource));
+        if id == actor {
+            crate::visibility::reveal_resource(r, w, id, r.resource(resource));
+        } else {
+            crate::visibility::refresh_resource(w, id, r.resource(resource), |_| {});
+        }
     }
 }
 
