@@ -1,7 +1,7 @@
 //! XP2 rolls each damage row across all plots before advancing to the next.
 //! The extended eruption ring instead rolls the whole table on each plot.
 use crate::diplomacy::intelligence::gossip::{self, Gossip};
-use c6_core::{ImprovementKind, PlayerId, PlotId};
+use c6_core::{PlayerId, PlotId};
 use c6_rules::{
     CompiledRules, DistrictRole, Domain, FormationClass, GovernorPromotion,
     disasters::{Event, Severity, Source},
@@ -200,7 +200,7 @@ pub(super) fn apply(
     if matches!(kind, Destroy | Improvement) {
         if let Some(k) = b.improvement(p) {
             if kind == Destroy && !r.improvement(k).disaster_resistant {
-                w.set_improvement(p, ImprovementKind::NONE);
+                w.remove_improvement(r, p);
                 // PlayerRandomDamageArray omits specific destruction (slot 3).
                 if record.source != Source::Drought {
                     impact.owner(owner).tiles += 1;

@@ -196,6 +196,21 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
                               "TECH_MASONRY", "TECH_SHIPBUILDING", "TECH_THE_WHEEL",
                               "TECH_HORSEBACK_RIDING")] == [35, 40, 61, 64, 65, 67, 68],
           "Artemis research")
+    # The two construction reports and the wonder start name the same
+    # second city. Only the submission supplies their plot locations.
+    records = []
+    for kind, item in [("CONSTRUCT_DISTRICT", "DISTRICT_ENTERTAINMENT_COMPLEX"),
+                       ("CONSTRUCT_BUILDING", "BUILDING_ARENA"),
+                       ("WONDER_STARTED", "BUILDING_COLOSSEUM")]:
+        marker = struct.pack("<I", save.type_id("GOSSIP_" + kind)) * 2
+        for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232):
+            row = struct.unpack_from("<4iI", core, hit.end())
+            if row == (78, 0, 6, pair["cities"][1]["id"], save.type_id(item)):
+                records.append((hit.start(), item))
+    check(len(records) == 3 and records == sorted(records), "entertainment construction order")
+    check([dates[k] for k in ("TECH_CONSTRUCTION", "TECH_WRITING", "TECH_CURRENCY")] ==
+          [73, 75, 88], "mill, Campus and Industry unlocks")
+    pair["entertainment"] = [item for _, item in records]
     pair["artemis_sites"] = sites
     # Player Improvements v1 appends on acquisition and erases on loss.
     # Check the entire list against the final map and the following header.

@@ -422,7 +422,7 @@ pub(crate) fn remove_duplicate_industries(
         })
         .collect();
     for p in duplicates {
-        w.set_improvement(p, c6_core::ImprovementKind::NONE);
+        w.remove_improvement(r, p);
         super::site_supply_changed(r, w, p);
     }
 }

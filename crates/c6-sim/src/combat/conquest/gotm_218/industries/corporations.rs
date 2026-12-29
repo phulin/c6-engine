@@ -221,8 +221,15 @@ fn corporation_takeover_and_transfer() {
             &EvalContext::for_city(owner, city),
         )
     };
+    let ticks = |s: &GameState, plot| {
+        let c = s.cities().get(s.board().city_owner(plot).unwrap()).unwrap();
+        economy::other_growth_q8(&r, s, c)
+    };
     assert_eq!(growth(w.state(), a), 40);
+    assert_eq!(ticks(w.state(), p), 101);
+    assert_eq!(ticks(w.state(), rival), -1);
     w.damage_improvement_with_rules(&r, p);
+    assert_eq!(ticks(w.state(), p), -2);
     lifecycle::ownership::transfer(&r, &mut w, city, b, 50);
     assert_eq!(w.state().board().improvement(p), Some(corp));
     assert!(!w.state().history().contains(&(b, MomentKey::Corporation)));
@@ -230,5 +237,7 @@ fn corporation_takeover_and_transfer() {
     let h = economy::city_housing(&r, w.state(), city);
     w.set_improvement_pillaged(p, false);
     assert_eq!(growth(w.state(), b), 40);
+    // The new owner also sees one grant and removal during restoration.
+    assert_eq!(ticks(w.state(), p), 101);
     assert_eq!(economy::city_housing(&r, w.state(), city), h + 6);
 }

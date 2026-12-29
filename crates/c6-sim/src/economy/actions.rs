@@ -884,7 +884,7 @@ pub fn apply_builder_action(
             crate::progression::boosts::improvement(rules, world, plan.plot, false);
         }
         BuilderAction::RemoveImprovement => {
-            world.set_improvement(plan.plot, c6_core::ImprovementKind::NONE);
+            world.remove_improvement(rules, plan.plot);
             super::site_supply_changed(rules, world, plan.plot);
             // Disabled aircraft bases are resolved at the owner’s next activation.
         }

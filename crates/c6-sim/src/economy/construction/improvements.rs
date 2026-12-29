@@ -405,7 +405,7 @@ pub fn apply_build_improvement(
     kind: ImprovementKind,
 ) {
     let owner = world.state().units().get(builder_id).map(|u| u.owner);
-    world.set_improvement_by(plot, kind, owner);
+    world.build_improvement(rules, plot, kind, owner);
     if let Some(mode) = rules.industry.as_ref().filter(|i| i.corporation == kind) {
         crate::economy::luxuries::takeover(rules, world, mode, plot);
     }

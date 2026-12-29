@@ -1,5 +1,5 @@
 //! Construction terrain and resource checks shared by site selection and reservation.
-use c6_core::{DistrictKind, EntityId, ImprovementKind, PlayerId, PlotId, ResourceKind};
+use c6_core::{DistrictKind, EntityId, PlayerId, PlotId, ResourceKind};
 use c6_rules::{CompiledRules, DistrictDef, DistrictRole, Feature, Terrain};
 use c6_state::{City, District, GameState, Player, WorldMut};
 
@@ -95,7 +95,7 @@ pub(super) fn clear_improvement(rules: &CompiledRules, world: &mut WorldMut<'_>,
             world.set_improvement_pillaged(plot, false);
             super::site_supply_changed(rules, world, plot);
         }
-        world.set_improvement(plot, ImprovementKind::NONE);
+        world.remove_improvement(rules, plot);
         super::site_supply_changed(rules, world, plot);
     }
 }

@@ -1,7 +1,7 @@
 //! Flood barriers apply to the owning city, including plots outside work range.
 //! Water damage is reversible until the second event for that elevation.
 use crate::economy;
-use c6_core::{CityId, ImprovementKind, PlotId, ResourceKind, RouteTier};
+use c6_core::{CityId, PlotId, ResourceKind, RouteTier};
 use c6_rules::{CompiledRules, Feature, Terrain};
 use c6_state::{City, GameState, ProductionItem, WorldMut};
 
@@ -152,7 +152,7 @@ fn submerge(r: &CompiledRules, w: &mut WorldMut<'_>, p: PlotId) {
         w.take_goody(p);
     }
     if w.state().board().improvement(p).is_some() {
-        w.set_improvement(p, ImprovementKind::NONE);
+        w.remove_improvement(r, p);
         economy::site_supply_changed(r, w, p);
     } else if let Some(id) = w.state().board().district(p) {
         economy::district_loss::submerged(r, w, id);

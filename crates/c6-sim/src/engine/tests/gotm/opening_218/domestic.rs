@@ -14,8 +14,8 @@ pub(super) fn check(
     pair: &Value,
 ) {
     assert_eq!(pair["builder_grant"], serde_json::json!([72, 3319]));
-    for improved in [false, true] {
-        branch(r, i, state.clone(), towns, trader, pair, improved);
+    for controls in [(false, false), (true, false), (true, true)] {
+        branch(r, i, state.clone(), towns, trader, pair, controls);
     }
 }
 
@@ -26,7 +26,7 @@ fn branch(
     towns: &[CityId],
     trader: UnitId,
     pair: &Value,
-    improved: bool,
+    (improved, extra_luxury): (bool, bool),
 ) {
     let mut builder = UnitId::NONE;
     let mut log = DeltaLog::new();
@@ -96,8 +96,14 @@ fn branch(
                         assert!(c.worked_plots.contains(&p(3569)));
                         assert!(c.worked_plots.contains(&p(3570)));
                         assert_eq!(history["Population"][&turn], c.population);
-                        if t <= 78 {
+                        if t <= 78 || extra_luxury {
                             dark::seventh(r, w.state(), id, history, t);
+                        } else if improved {
+                            assert_eq!(economy::city_net_amenities(r, w.state(), id), 4);
+                            assert_eq!(
+                                economy::city_output_whole(r, w.state(), id),
+                                [23, 16, 6, 3, 5, 2]
+                            );
                         }
                     }
                 }
@@ -113,10 +119,15 @@ fn branch(
                             economy::city_housing(r, w.state(), id),
                             if t >= 76 { 6 } else { 5 }
                         );
-                        if t < 80 {
+                        if t < 80 || extra_luxury {
                             dark::sample(r, w.state(), id, history, t);
                         } else {
-                            assert_eq!(history["Population"]["80"], c.population);
+                            assert_eq!(c.population, 5);
+                            assert_eq!(economy::city_net_amenities(r, w.state(), id), -1);
+                            assert_eq!(
+                                economy::city_output_whole(r, w.state(), id),
+                                [18, 12, 6, 2, 3, 2]
+                            );
                         }
                     } else if t <= 73 {
                         dark::sample(r, w.state(), id, history, t);
@@ -142,6 +153,97 @@ fn branch(
                 (t == 74 && k != 0).then(|| dark::harbor(i, [0, 3741, 3403][k]))
             );
         }
+        if improved && t == 73 {
+            progression::grant_technology(r, &mut w, a, i.construction);
+        }
+        if improved && t == 75 {
+            progression::grant_technology(r, &mut w, a, i.writing);
+        }
+        if improved && t == 78 {
+            assert_eq!(
+                pair["entertainment"],
+                serde_json::json!([
+                    "DISTRICT_ENTERTAINMENT_COMPLEX",
+                    "BUILDING_ARENA",
+                    "BUILDING_COLOSSEUM"
+                ])
+            );
+            // Sensitivity check only. Neither the source nor the date
+            // of an extra Amenity can be inferred from whole yields.
+            if extra_luxury {
+                w.player_mut(a)
+                    .unwrap()
+                    .free_luxuries_mut()
+                    .push((i.silk, 1));
+                economy::allocate_luxuries(r, &mut w, a);
+            }
+            let second = towns[1];
+            assert_eq!(pair["cities"][1]["districts"][1]["plot"], 3820);
+            assert_eq!(pair["cities"][1]["wonders"][0]["plot"], 3737);
+            if w.state().board().city_owner(p(3820)).is_none() {
+                w.claim_plot_for_city(second, p(3820));
+            }
+            let before = economy::city_net_amenities(r, w.state(), second);
+            for item in [
+                ProductionItem::District {
+                    kind: i.entertainment_complex,
+                    plot: p(3820),
+                },
+                ProductionItem::Building(i.arena),
+            ] {
+                economy::can_produce(r, w.state(), second, item).unwrap();
+                let rt = SimRuntime::rebuild(w.state());
+                economy::complete_item(r, &mut w, &rt, second, item);
+            }
+            assert_eq!(
+                economy::city_net_amenities(r, w.state(), second),
+                before + 4
+            );
+            assert!(
+                w.state()
+                    .players()
+                    .get(a)
+                    .unwrap()
+                    .tech_boosts
+                    .contains(i.mathematics.index())
+            );
+            let kind = r
+                .wonders
+                .iter()
+                .find(|d| d.key == "colosseum")
+                .unwrap()
+                .kind;
+            order(
+                &mut w,
+                second,
+                ProductionItem::Wonder {
+                    kind,
+                    plot: p(3737),
+                },
+            );
+        }
+        if improved && t == 79 {
+            let fourth = towns[3];
+            let c = w.state().cities().get(fourth).unwrap();
+            assert!(c.worked_plots.contains(&p(3404)));
+            assert!(!c.worked_plots.contains(&p(3320)));
+            let before = economy::city_output_whole(r, w.state(), fourth);
+            assert_eq!(pair["cities"][3]["districts"][1]["plot"], 3404);
+            order(
+                &mut w,
+                fourth,
+                ProductionItem::District {
+                    kind: i.campus,
+                    plot: p(3404),
+                },
+            );
+            let c = w.state().cities().get(fourth).unwrap();
+            assert!(!c.worked_plots.contains(&p(3404)));
+            assert!(c.worked_plots.contains(&p(3320)));
+            let after = economy::city_output_whole(r, w.state(), fourth);
+            assert_eq!(after[0], before[0] - 1);
+            assert_eq!(after[2], before[2] + 1);
+        }
         if t == 73 {
             let rt = SimRuntime::rebuild(w.state());
             economy::complete_item(
@@ -159,11 +261,13 @@ fn branch(
             builder = *w.state().players().get(a).unwrap().units.last().unwrap();
             assert_eq!(w.state().units().get(builder).unwrap().plot, p(3319));
         }
-        // Supply the two sites as controls. Neither the Builder's itinerary
+        // Supply the three sites as controls. Neither the Builder's itinerary
         // nor the acquisition dates survive in the improvement roster.
-        if improved && matches!(t, 73 | 75) {
+        if improved && matches!(t, 73 | 75 | 79) {
             let (plot, kind) = if t == 73 {
                 (p(3152), i.fishing_boats)
+            } else if t == 79 {
+                (p(3318), i.lumber_mill)
             } else {
                 (p(3234), i.plantation)
             };
@@ -176,6 +280,22 @@ fn branch(
                 Ok(plot)
             );
             economy::apply_build_improvement(r, i, &mut w, builder, plot, kind);
+            if t == 79 {
+                let mass = r
+                    .techs
+                    .iter()
+                    .find(|def| def.key == "mass_production")
+                    .unwrap()
+                    .kind;
+                assert!(
+                    w.state()
+                        .players()
+                        .get(a)
+                        .unwrap()
+                        .tech_boosts
+                        .contains(mass.index())
+                );
+            }
         }
         if let Some(k) = starts.iter().position(|&s| s == t) {
             // Supply idle units locally without inventing production or transfer dates.

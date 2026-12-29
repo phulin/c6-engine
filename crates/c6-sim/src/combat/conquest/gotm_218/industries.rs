@@ -236,13 +236,24 @@ fn gotm_218_industry_construction_and_transfer() {
             &EvalContext::for_city(player, city),
         )
     };
+    let ticks = |s: &GameState| economy::other_growth_q8(r, s, s.cities().get(city).unwrap());
     assert_eq!(growth(w.state(), owner), 20);
+    assert_eq!(ticks(w.state()), 51);
     w.damage_improvement_with_rules(r, p);
     assert_eq!(growth(w.state(), owner), 0);
+    assert_eq!(ticks(w.state()), -1);
+    w.damage_improvement_with_rules(r, p);
+    assert_eq!(ticks(w.state()), -1);
+    w.set_improvement_pillaged(p, false);
+    assert_eq!(ticks(w.state()), 50);
+    w.damage_improvement_with_rules(r, p);
+    assert_eq!(ticks(w.state()), -2);
     assert_eq!(supply(w.state(), owner), 1);
     lifecycle::ownership::transfer(r, &mut w, city, recipient, 50);
     assert!(w.state().board().is_improvement_pillaged(p));
     assert_eq!(growth(w.state(), recipient), 0);
+    // Transfer rebuilds the site intact before replaying its pillage.
+    assert_eq!(ticks(w.state()), -1);
     w.set_improvement_pillaged(p, false);
     assert_eq!(growth(w.state(), recipient), 20);
     assert_eq!(supply(w.state(), recipient), 2);

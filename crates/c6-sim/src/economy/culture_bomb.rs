@@ -1,6 +1,6 @@
 //! Capture neighboring territory when a qualifying district or improvement completes.
 use crate::modifiers::{self, EvalContext};
-use c6_core::{CityId, EntityId, ImprovementKind, PlayerId, PlotId};
+use c6_core::{CityId, EntityId, PlayerId, PlotId};
 use c6_rules::{CompiledRules, RuleFlag};
 use c6_state::{ProductionItem, WorldMut};
 
@@ -112,7 +112,7 @@ fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, plot: PlotId, ca
             // Destruction removes the old supply before AnnexPlot runs
             // either city's worker pass. Pillage already removed it.
             let intact = !b.is_improvement_pillaged(p);
-            w.set_improvement(p, ImprovementKind::NONE);
+            w.remove_improvement(r, p);
             if intact {
                 super::site_supply_changed(r, w, p);
             }
