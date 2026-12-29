@@ -9,6 +9,17 @@ from game import canceled_order, selected_belief, replay
 
 
 class CanceledOrders(unittest.TestCase):
+    def test_roman_fort_order_deactivation(self):
+        # Standard 43, 233682. Build Improvement uses the operation hash,
+        # independent of the specific improvement named in the request.
+        ref = bytes.fromhex("b78b54f0000400000100002108000000")
+        payload = bytes(60) + struct.pack("<I", 0x1D60E778) + ref
+        row = dict(event_index=233682, step=1316, turn=74)
+        row["payload"] = (payload + struct.pack("<HHI", 2, 1, 1114114)).hex()
+        cancel = canceled_order(row)
+        self.assertEqual(cancel["name"], "cancel_build_improvement")
+        self.assertEqual((cancel["owner"], cancel["unit"]), (2, 1114114))
+
     def test_swap_deactivation_preserves_the_unit_reference(self):
         # Standard 46, 235681. The operation hash precedes the unit reference.
         ref = bytes.fromhex("b78b54f0000400000100002108000000")

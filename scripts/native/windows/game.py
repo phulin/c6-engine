@@ -256,6 +256,7 @@ def canceled_order(row):
         "682f0f58": "cancel_move",
         "e8f7a6d3": "cancel_fortify",
         "d105a27f": "cancel_swap",
+        "78e7601d": "cancel_build_improvement",
     }.get(payload[60:64].hex())
     if len(payload) != 88 or not name:
         return None

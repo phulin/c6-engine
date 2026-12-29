@@ -1170,7 +1170,7 @@ impl Game {
                 }
                 cmd
             }
-            "cancel_move" | "cancel_fortify" | "cancel_swap" => {
+            "cancel_move" | "cancel_fortify" | "cancel_swap" | "cancel_build_improvement" => {
                 let unit = *self
                     .units
                     .get(&(actor, num(&a["unit"])))
@@ -1181,6 +1181,9 @@ impl Game {
                     (key, self.waiting.get(&unit)),
                     ("cancel_move", Some(Waiting::Other(19)))
                         | ("cancel_swap", Some(Waiting::Swap(_)))
+                        // Standard 43, 233682. A spent Legion cancels its
+                        // queued Roman Fort before the next activation.
+                        | ("cancel_build_improvement", Some(Waiting::Other(2)))
                 ) {
                     self.waiting.remove(&unit);
                     return Ok(());
@@ -2426,7 +2429,7 @@ fn held_swap_checks_adjacency_on_its_owners_activation() {
 }
 
 #[test]
-fn explicit_swap_cancellation_requires_a_pending_swap() {
+fn explicit_cancellation_requires_the_matching_pending_request() {
     let mut game = Game::new(Simulator::new_stock(Default::default()));
     let actor = seat(0);
     let (id, _) = game
@@ -2437,14 +2440,19 @@ fn explicit_swap_cancellation_requires_a_pending_swap() {
         .find(|(_, u)| u.owner == actor)
         .unwrap();
     game.units.insert((actor, 1), id);
-    let cancel = serde_json::json!({"kind":"action", "name":"cancel_swap", "owner":0, "unit":1});
-    game.waiting.insert(id, Waiting::Other(19));
-    assert!(game.step(&cancel).is_err());
-    assert_eq!(game.waiting[&id].handler(), 19);
-    game.waiting.insert(id, Waiting::Swap(PlotId::new(12)));
-    game.step(&cancel).unwrap();
-    assert!(!game.waiting.contains_key(&id));
-    assert!(game.step(&cancel).is_err());
+    for (name, request) in [
+        ("cancel_swap", Waiting::Swap(PlotId::new(12))),
+        ("cancel_build_improvement", Waiting::Other(2)),
+    ] {
+        let cancel = serde_json::json!({"kind":"action", "name":name, "owner":0, "unit":1});
+        game.waiting.insert(id, Waiting::Other(19));
+        assert!(game.step(&cancel).is_err());
+        assert_eq!(game.waiting[&id].handler(), 19);
+        game.waiting.insert(id, request);
+        game.step(&cancel).unwrap();
+        assert!(!game.waiting.contains_key(&id));
+        assert!(game.step(&cancel).is_err());
+    }
     assert_eq!(game.orders, 0);
 }
 
