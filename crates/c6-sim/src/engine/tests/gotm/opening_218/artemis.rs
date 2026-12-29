@@ -3,6 +3,20 @@ use super::*;
 use c6_core::CityId;
 use c6_state::WorldMut;
 
+pub(super) fn item() -> ProductionItem {
+    let (r, _) = stock_rules();
+    let kind = r
+        .wonders
+        .iter()
+        .find(|d| d.collection_index == 91)
+        .unwrap()
+        .kind;
+    ProductionItem::Wonder {
+        kind,
+        plot: PlotId::new(3651),
+    }
+}
+
 pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: CityId, t: usize) {
     let (r, _) = stock_rules();
     let a = PlayerId::new(0);
@@ -12,20 +26,11 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
         pair["artemis_sites"],
         serde_json::json!([3735, 3564, 3565, 3568, 3654])
     );
-    let kind = r
-        .wonders
-        .iter()
-        .find(|d| d.collection_index == 91)
-        .unwrap()
-        .kind;
-    let artemis = ProductionItem::Wonder {
-        kind,
-        plot: p(3651),
-    };
-    if (66..=68).contains(&t) {
+    let artemis = item();
+    if (66..=67).contains(&t) {
         assert_eq!(history["Production"][t.to_string()], 18);
         let q = w.state().cities().get(city).unwrap().queue[0];
-        let invested = 18 * (t as i32 - 65) + if t == 68 { 45 } else { 0 };
+        let invested = 18 * (t as i32 - 65);
         assert_eq!(q.progress * 64 + i32::from(q.fraction), invested * 322 * 25);
     }
     match t {
@@ -50,19 +55,27 @@ pub(super) fn step(w: &mut WorldMut<'_>, pair: &Value, city: CityId, second: Cit
         }
         67 => {
             assert_eq!(harvest_stone(w, pair, city, 3566, 45), None);
+            // Keep the second credit until after growth in a parallel control.
+            let mut late = w.state().clone();
+            let mut log = DeltaLog::new();
+            let mut alt = late.world_mut(&mut log);
+            alt.set_turn(68);
+            let rt = SimRuntime::rebuild(alt.state());
+            assert_eq!(
+                economy::settle_city_activation(r, &mut alt, &rt, city),
+                None
+            );
+            progression::grant_technology(r, &mut alt, a, stock_rules().1.horseback_riding);
+            assert_eq!(harvest_stone(&mut alt, pair, city, 3649, 47), Some(artemis));
+            let c = alt.state().cities().get(city).unwrap();
+            assert_eq!((c.population, c.food_stored, c.food_fraction), (7, 7600, 0));
+
+            assert_eq!(harvest_stone(w, pair, city, 3649, 45), None);
+            let q = w.state().cities().get(city).unwrap().queue[0];
+            assert_eq!(q.progress * 64 + i32::from(q.fraction), 126 * 322 * 25);
         }
         68 => {
-            let housing = economy::city_housing(r, w.state(), city);
-            let before = w.state().players().get(a).unwrap().ages.era_score;
-            for id in [city, second] {
-                assert_eq!(economy::city_amenities(r, w.state(), id).improvements, 0);
-            }
-            assert_eq!(harvest_stone(w, pair, city, 3649, 47), Some(artemis));
-            assert_eq!(economy::city_housing(r, w.state(), city), housing + 3);
-            assert_eq!(
-                w.state().players().get(a).unwrap().ages.era_score - before,
-                3
-            );
+            assert_eq!(economy::city_housing(r, w.state(), city), 12);
             for (id, n) in [(city, 3), (second, 2)] {
                 assert_eq!(economy::city_amenities(r, w.state(), id).improvements, n);
             }

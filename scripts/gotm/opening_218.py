@@ -163,6 +163,20 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
                               "TECH_HORSEBACK_RIDING")] == [35, 40, 61, 64, 65, 67, 68],
           "Artemis research")
     pair["artemis_sites"] = sites
+    # Player Improvements v1 appends on acquisition and erases on loss.
+    # Check the entire list against the final map and the following header.
+    r = save.Reader(core, 3627588)
+    check(r.read("ii") == (1, 211), "improvements v1")
+    plots = r.read("211i")
+    check(sorted(plots) == [i for i, row in enumerate(pair["end"]["plots"])
+                            if row.get("o") == 0 and row.get("im")]
+          and r.read("4i") == (0, 6, 12, 65537), "Indonesian improvement roster")
+    pair["first_improvements"] = plots[:11]
+    check([i for i in plots if i in sites] == sites, "Artemis improvement order")
+    for i in (3816, 3901):
+        row = pair["end"]["plots"][i]
+        check((row["oc"], row["im"], row["r"]) ==
+              (65536, "IMPROVEMENT_FISHING_BOATS", "RESOURCE_CRABS"), "capital boats")
     people = great_people.timeline(core, save)
     check([row for row in people if row[2] in ("artemisia", "themistocles", "gaius_duilius")] ==
           [(62, 1, "artemisia", 60), (72, 2, "themistocles", 60), (78, 0, "gaius_duilius", 60)],

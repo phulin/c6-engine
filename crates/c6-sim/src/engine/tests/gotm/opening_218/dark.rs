@@ -5,6 +5,31 @@ use c6_rules::{CompiledRules, StockIds};
 use c6_state::{MomentKey, WorldMut};
 const A: PlayerId = PlayerId::new(0);
 
+pub(super) fn evidence(pair: &Value) {
+    // The roster orders surviving acquisitions. Exact dates remain controls.
+    assert_eq!(
+        pair["first_improvements"],
+        serde_json::json!([
+            3732, 3735, 3564, 3565, 3816, 3568, 3901, 3654, 3815, 3993, 3647
+        ])
+    );
+    assert_eq!(
+        pair["harbors"],
+        serde_json::json!([
+            [61, 3570, "DISTRICT_HARBOR"],
+            [65, 3817, "DISTRICT_HARBOR"],
+            [70, 3570, "BUILDING_LIGHTHOUSE"],
+            [73, 3817, "BUILDING_LIGHTHOUSE"],
+            [74, 3403, "DISTRICT_HARBOR"],
+            [74, 3741, "DISTRICT_HARBOR"]
+        ])
+    );
+    assert_eq!(
+        pair["early_deals"],
+        serde_json::json!([[48, 1], [51, 1], [63, 5], [63, 5], [63, 1], [63, 1]])
+    );
+}
+
 pub(super) fn ship(r: &CompiledRules, i: StockIds, w: &mut WorldMut<'_>, city: CityId) {
     let price = economy::faith_purchase_cost_hundredths(r, w.state(), city, i.galley).unwrap();
     let faith = w.state().players().get(A).unwrap().faith_precise();
@@ -308,13 +333,23 @@ pub(super) fn activate(
     let a = A;
     let mut trained = None;
     let rt = SimRuntime::rebuild(w.state());
+    let before = w.state().players().get(a).unwrap().ages.era_score;
     let result = economy::settle_city_activation(r, w, &rt, city);
+    if t == 68 {
+        assert_eq!(
+            w.state().players().get(a).unwrap().ages.era_score - before,
+            3
+        );
+        let c = w.state().cities().get(city).unwrap();
+        assert_eq!((c.population, c.food_stored, c.food_fraction), (8, 426, 61));
+    }
     assert_eq!(
         result,
         match t {
             40 => Some(ProductionItem::Unit(i.trader)),
             46 | 52 => Some(ProductionItem::Unit(i.settler)),
             56 => Some(plaza(i)),
+            68 => Some(artemis::item()),
             _ => None,
         },
         "T{t}"

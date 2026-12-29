@@ -394,24 +394,13 @@ fn gotm_218_opening_through_foreign_trade() {
         pair["opening_policies"],
         serde_json::json!([[39, "POLICY_COLONIZATION"], [39, "POLICY_DISCIPLINE"]])
     );
-    // After T68 isolate the empire rates with recorded populations.
+    dark::evidence(&pair);
     let mut events = Vec::new();
     let second = second_city.unwrap();
     let mut towns = vec![city, second];
     let bologna = bologna.unwrap();
     use c6_rules::{Era, GreatPersonClass::Admiral};
     use progression::{government, great_people};
-    assert_eq!(
-        pair["harbors"],
-        serde_json::json!([
-            [61, 3570, "DISTRICT_HARBOR"],
-            [65, 3817, "DISTRICT_HARBOR"],
-            [70, 3570, "BUILDING_LIGHTHOUSE"],
-            [73, 3817, "BUILDING_LIGHTHOUSE"],
-            [74, 3403, "DISTRICT_HARBOR"],
-            [74, 3741, "DISTRICT_HARBOR"]
-        ])
-    );
     // With no offer, unused Admiral earnings would be counted as Faith.
     // Keep the recorded sequence active without simulating rival recruitment.
     let offer = |key: &str| c6_state::great_people::Offer {
@@ -424,29 +413,18 @@ fn gotm_218_opening_through_foreign_trade() {
         passed: Default::default(),
     };
     w.edit_great_people(|g| g.current[Admiral as usize] = Some(offer("artemisia")));
-    assert_eq!(
-        pair["early_deals"],
-        serde_json::json!([[48, 1], [51, 1], [63, 5], [63, 5], [63, 1], [63, 1]])
-    );
     let mut trader = None;
     for t in 39..=78usize {
         w.set_turn(t as u32);
         for (n, &id) in towns.iter().enumerate() {
             let history = report(&pair, &pair["cities"][n]);
-            if t <= 68 || n == 2 && t <= 71 || n == 3 && t <= 72 {
+            if t <= 68 || n == 0 && t <= 74 || n == 2 && t <= 71 || n == 3 && t <= 72 {
                 dark::sample(r, w.state(), id, history, t);
                 continue;
             }
             if t == 69 {
                 let c = w.state().cities().get(id).unwrap();
-                if n == 0 {
-                    // The control is one Food short. The recorded population
-                    // is used only for the later rate and points comparisons.
-                    assert_eq!((c.population, c.food_stored, c.food_fraction), (7, 7600, 0));
-                    assert_eq!(history["Population"]["69"], 8);
-                } else {
-                    assert_eq!(history["Population"]["69"], c.population);
-                }
+                assert_eq!(history["Population"]["69"], c.population);
             }
             w.edit_city(id, |c| {
                 c.population = num(&history["Population"][t.to_string()]) as u16
@@ -550,6 +528,25 @@ fn gotm_218_opening_through_foreign_trade() {
             }
         }
 
+        if (69..=74).contains(&t) {
+            let rt = SimRuntime::rebuild(w.state());
+            assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+            if t == 71 {
+                economy::complete_item(
+                    r,
+                    &mut w,
+                    &rt,
+                    city,
+                    ProductionItem::Building(i.water_mill),
+                );
+            }
+            if t == 74 {
+                assert_eq!(
+                    history["Population"]["75"],
+                    w.state().cities().get(city).unwrap().population
+                );
+            }
+        }
         if (69..=71).contains(&t) {
             let rt = SimRuntime::rebuild(w.state());
             for &id in &towns[2..] {
@@ -579,6 +576,12 @@ fn gotm_218_opening_through_foreign_trade() {
         }
         match t {
             39 => {
+                let boats = coastal_builder.unwrap();
+                w.move_unit(boats, p(3901));
+                let moves = crate::movement::max_movement(r, w.state(), boats);
+                w.edit_unit(boats, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, boats, i.fishing_boats).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, boats, p(3901), i.fishing_boats);
                 let cards = [i.colonization, i.discipline];
                 progression::government::validate_policies(r, w.state(), a, &cards).unwrap();
                 let mut actor = w.player_mut(a).unwrap();
@@ -692,12 +695,9 @@ fn gotm_218_opening_through_foreign_trade() {
             58 => {
                 // A temporary Cattle Pasture is one way to account for
                 // the extra Production. It does not survive to T147.
-                let unit = coastal_builder.unwrap();
-                w.move_unit(unit, p(3485));
-                let moves = crate::movement::max_movement(r, w.state(), unit);
-                w.edit_unit(unit, |u| u.movement = moves);
-                economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
-                economy::apply_build_improvement(r, i, &mut w, unit, p(3485), i.pasture);
+                // The coastal Builder spent its third charge on Rice.
+                w.set_improvement(p(3485), i.pasture);
+                economy::reassign_citizens(r, &mut w, second);
                 let row = &pair["cities"][3];
                 assert_eq!(row["founded"], 58);
                 w.move_unit(settler.unwrap(), p(num(&row["plot"])));
