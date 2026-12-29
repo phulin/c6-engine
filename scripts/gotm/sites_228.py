@@ -13,7 +13,7 @@ def opening_sites(save, core, pair):
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
         for n, district in enumerate([center] + city["districts"], 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 78:
+            if turn > 84:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -25,7 +25,7 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 13)) and
+    save.require([row[0] for row in rows] == list(range(1, 16)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]

@@ -86,15 +86,7 @@ pub(super) fn feature_mask(rules: &CompiledRules, player: &Player, def: &Distric
     }
 }
 
-/// Only remove what was needed to make a new site legal. Automatic clearing
-/// does not grant builder harvest yields or touch unrevealed resources.
-pub(super) fn clear_site(
-    rules: &CompiledRules,
-    world: &mut WorldMut<'_>,
-    owner: PlayerId,
-    required_features: u16,
-    plot: PlotId,
-) {
+pub(super) fn clear_improvement(rules: &CompiledRules, world: &mut WorldMut<'_>, plot: PlotId) {
     // SetDistrictType and SetWonderType repair and then destroy the
     // improvement while its resource is still present. Both changes
     // can redistribute luxuries before the city assigns workers.
@@ -106,6 +98,17 @@ pub(super) fn clear_site(
         world.set_improvement(plot, ImprovementKind::NONE);
         super::site_supply_changed(rules, world, plot);
     }
+}
+
+/// Only remove what was needed to make a new site legal. Automatic clearing
+/// does not grant builder harvest yields or touch unrevealed resources.
+pub(super) fn clear_site(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    owner: PlayerId,
+    required_features: u16,
+    plot: PlotId,
+) {
     let state = world.state();
     let Some(player) = state.players().get(owner) else {
         return;

@@ -172,6 +172,7 @@ pub(super) fn completion(d: &Value, s: &GameState, cities: &[CityId]) {
         report(d, &d["cities"][1])["Science"]["79"],
         output(w.state(), second).income.science / 256
     );
+    later_sites(d, w.state(), cities);
 }
 
 #[test]
@@ -371,5 +372,108 @@ pub(super) fn fifth_growth(d: &Value, s: &GameState, city: CityId, builder: Unit
         if turn < 84 {
             economy::settle_opening(r, &mut trial, &rt, city, y).unwrap();
         }
+    }
+}
+
+// Isolate the three placements after the Campus branch. Supply reported
+// populations, without crediting an unknown source of growth or production.
+fn later_sites(d: &Value, s: &GameState, cities: &[CityId]) {
+    use c6_state::Delta;
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut state = s.clone();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    crate::progression::grant_technology(r, &mut w, actor, i.mathematics);
+    w.set_turn(79);
+    for (j, &id) in cities.iter().enumerate() {
+        let pop = num(&report(d, &d["cities"][j])["Population"]["79"]) as u16;
+        let previous = w.state().cities().get(id).unwrap().population;
+        if pop > previous {
+            w.edit_city(id, |c| c.population = pop);
+            economy::citizens::population_changed(r, &mut w, id, previous);
+        }
+    }
+    let y = economy::treasury::budget(r, i, w.state(), actor, |_, _| {});
+    // Supplying the population alone reproduces Culture. It overshoots
+    // Science and Faith by one apiece before any new citizen orders.
+    for (key, value, excess) in [
+        ("SCIENCEPERTURN", y.total.science, 256),
+        ("CULTURE", y.total.culture, 0),
+        ("FAITHPERTURN", y.total.faith, 256),
+    ] {
+        let recorded = d["graphs"][key][78][1].as_f64().unwrap();
+        assert_eq!(value, (recorded * 256.) as i64 + excess, "{key}");
+    }
+    // Fill in the prerequisites omitted from the yield-only branch.
+    // Military Tradition supplies the remaining Ancient slot. Military
+    // Training would also require it. No acquisition date is implied.
+    for key in [
+        "craftsmanship",
+        "state_workforce",
+        "early_empire",
+        "military_tradition",
+        "games_and_recreation",
+        "defensive_tactics",
+        "recorded_history",
+        "mysticism",
+        "theology",
+    ] {
+        let civic = r.civics.iter().find(|c| c.key == key).unwrap().kind;
+        w.player_mut(actor).unwrap().insert_civic(civic);
+    }
+    w.set_turn(83);
+    let p = w.state().players().get(actor).unwrap();
+    assert_eq!(d["turns"][83]["civics"], p.civics.count());
+    let preserve = r
+        .districts
+        .iter()
+        .find(|d| d.key == "preserve")
+        .unwrap()
+        .kind;
+    for (a, kind) in [i.aqueduct, i.theater_square, preserve]
+        .into_iter()
+        .enumerate()
+    {
+        let city = cities[a + 1];
+        let index = 12 + a;
+        let plot = PlotId::new(num(&d["opening_sites"][index][1]));
+        let mut w = state.world_mut(&mut log);
+        if w.state().board().city_owner(plot).is_none() {
+            economy::borders::annex(r, &mut w, city, plot);
+        }
+        assert_eq!(w.state().board().city_owner(plot), Some(city));
+        if a < 2 {
+            assert_eq!(
+                w.state().board().feature(plot),
+                c6_rules::Feature::Rainforest
+            );
+        } else {
+            assert!(w.state().board().resource(plot).is_some());
+        }
+        let mut events = DeltaLog::new();
+        let mut trial = state.world_mut(&mut events);
+        reserve(d, &mut trial, city, index, kind);
+        assert_eq!(trial.state().board().feature(plot), c6_rules::Feature::None);
+        assert!(trial.state().board().resource(plot).is_none());
+        assert!(
+            !trial
+                .state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .worked_plots
+                .contains(&plot)
+        );
+        let entries = events.entries();
+        let placed = entries
+            .iter()
+            .position(|e| matches!(e, Delta::DistrictChanged { plot: p, .. } if *p == plot))
+            .unwrap();
+        let cleared = entries
+            .iter()
+            .position(|e| matches!(e, Delta::PlotChanged { plot: p } if *p == plot))
+            .unwrap();
+        assert!(placed < cleared);
     }
 }

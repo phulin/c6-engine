@@ -267,3 +267,38 @@ fn thanh_receives_but_does_not_raise_the_specialty_discount() {
         assert_eq!(cost(w.state(), site(ids.holy_site, 6)), 6800);
     });
 }
+
+#[test]
+fn resuming_a_site_requotes_its_type_for_other_cities_only() {
+    let ids = stock_rules().1;
+    let (mut sim, (city, others)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let others = [7, 12, 17].map(|x| found(w, A, x));
+        found(w, B, 21);
+        w.player_mut(A).unwrap().insert_tech(ids.writing);
+        research(w, ids.astrology);
+        (city, others)
+    });
+    let holy = site(ids.holy_site, 3);
+    for item in [holy, ProductionItem::Unit(ids.scout)] {
+        sim.execute(A, Command::City(CityOrder::SetProduction { city, item }))
+            .unwrap();
+    }
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    for (id, x) in others.into_iter().zip([8, 13, 18]) {
+        build(&mut w, id, ids.campus, x);
+    }
+    // Three Campuses raise the average to 1.5 but only reprice Campuses.
+    let other = site(ids.holy_site, 6);
+    assert_eq!(cost(&s, other), 6300);
+    let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
+    sim.execute(
+        A,
+        Command::City(CityOrder::SetProduction { city, item: holy }),
+    )
+    .unwrap();
+    assert_eq!(cost(sim.state(), holy), 6300);
+    assert_eq!(cost(sim.state(), other), 3700);
+}

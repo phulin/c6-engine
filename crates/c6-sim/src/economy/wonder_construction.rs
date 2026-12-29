@@ -72,6 +72,7 @@ pub(super) fn start(
         });
     }
     gossip::notify(w, Gossip::Wonder(city, kind), owner, None);
+    super::placement::clear_improvement(rules, w, plot);
     super::placement::clear_site(rules, w, owner, def.feature_mask, plot);
     // SetWonderType completes the internal wonder district immediately.
     // Its road survives suspension and losing the race. Panama's adjacent

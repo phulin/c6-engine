@@ -41,17 +41,6 @@ pub(super) fn reserve_district(
         c6_rules::Channel::DistrictPlacementGoldPerAppeal,
         &ctx,
     );
-    super::placement::clear_site(
-        rules,
-        world,
-        owner,
-        super::placement::feature_mask(
-            rules,
-            world.state().players().get(owner).unwrap(),
-            rules.district(kind),
-        ),
-        plot,
-    );
     let outer = if hp > 0 {
         world.state().cities().get(city).unwrap().outer_max_hp
     } else {
@@ -82,6 +71,9 @@ pub(super) fn reserve_district(
         outer_hp: outer,
         outer_max_hp: outer,
     });
+    // SetDistrictType attaches the unfinished district before clearing
+    // the old improvement. PreCreateDistrict then removes terrain.
+    super::placement::clear_improvement(rules, world, plot);
     if per_appeal != 0 {
         let appeal = crate::progression::parks::appeal(rules, world.state(), plot);
         if appeal > 0 {
@@ -91,6 +83,17 @@ pub(super) fn reserve_district(
                 .change_gold(i64::from(per_appeal) * i64::from(appeal) * 100);
         }
     }
+    super::placement::clear_site(
+        rules,
+        world,
+        owner,
+        super::placement::feature_mask(
+            rules,
+            world.state().players().get(owner).unwrap(),
+            rules.district(kind),
+        ),
+        plot,
+    );
     super::district_cost::refresh_type(rules, world, owner, kind);
     super::reassign_citizens(rules, world, city);
     id
@@ -442,7 +445,10 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                 }
                 ProductionItem::District { kind, plot } => {
                     if w.state().board().district(plot).is_some() {
-                        // Restarting an existing site runs the same worker pass.
+                        // PreCreateDistrict keeps the site price but updates the
+                        // player quote for this type on every activation.
+                        let owner = w.state().cities().get(city).unwrap().owner;
+                        super::district_cost::refresh_type(rules, w, owner, kind);
                         super::reassign_citizens(rules, w, city);
                     } else {
                         reserve_district(rules, w, city, kind, plot);
