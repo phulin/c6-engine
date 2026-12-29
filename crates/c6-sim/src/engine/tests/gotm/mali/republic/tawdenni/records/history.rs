@@ -249,6 +249,37 @@ fn gotm_226_niani_three_egyptian_routes() {
                 let mut branch = repeat.world_mut(&mut changes);
                 let income = dispatch(&mut branch, if t == 84 { &mem[..] } else { &akh });
                 assert_eq!(income.gold, 1300);
+                if t == 99 {
+                    // Second dispatch on this directed edge. The first
+                    // launch date is a control, only the last one survives.
+                    for turn in [100, 101] {
+                        branch.set_turn(turn);
+                        trade::settle_routes(r, &mut branch, ACTOR);
+                    }
+                    crate::lifecycle::ownership::rebel(
+                        r,
+                        &mut branch,
+                        akhetaten,
+                        crate::diplomacy::loyalty::Rebellion::Free,
+                    )
+                    .unwrap();
+                    let saved = serde_json::to_vec(branch.state()).unwrap();
+                    let restored: GameState = serde_json::from_slice(&saved).unwrap();
+                    assert!(restored.trade_itinerary(home, akhetaten).is_none());
+                    let (record, path) = restored
+                        .trade_history()
+                        .find(|(h, _)| h.origin == home && h.destination == akhetaten)
+                        .unwrap();
+                    assert!(record.retired);
+                    assert_eq!((record.sender, record.recipient), (ACTOR, egypt));
+                    assert_eq!(
+                        (record.starts, record.removals, record.started_turn),
+                        (2, 2, 99)
+                    );
+                    assert_eq!((record.index, record.outward), (3, true));
+                    assert_eq!(path, akh.map(PlotId::new));
+                    assert_eq!(restored.units().get(record.trader).unwrap().plot, path[0]);
+                }
                 let mut amount = economy::IncomeQ8 {
                     gold: if t == 84 { 66 * 256 } else { 71 * 256 },
                     ..Default::default()

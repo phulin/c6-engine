@@ -254,3 +254,51 @@ fn submerging_a_shared_tile_recalls_active_traders_to_their_own_homes_before_red
     assert!(!u.embarked && u.movement.is_zero());
     assert_eq!(s.board().route(crossing), RouteTier::None);
 }
+
+#[test]
+fn spent_trader_checks_actual_home_and_retains_cursor_after_path_refresh() {
+    let (r, ids) = stock_rules();
+    let (mut state, home, port, _, trader) = crossing();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    unlock(&mut w);
+    let route = trade::prepare_route(r, w.state(), ROME, trader, port).unwrap();
+    let path = route.path.clone();
+    let start = route.started_turn;
+    trade::apply_establish_route(r, ids, &mut w, route);
+    let id = w.state().trade_routes().iter().next().unwrap().0;
+    for step in 1..=3 {
+        w.set_turn(start + step);
+        trade::settle_routes(r, &mut w, ROME);
+    }
+    w.set_turn(start + 40);
+    // Supply an independent placement without another movement update.
+    w.move_unit(trader, path[0]);
+    trade::settle_route(r, &mut w, id, false);
+    assert!(w.state().trade_routes().is_empty());
+    assert!(
+        w.state()
+            .cities()
+            .get(port)
+            .unwrap()
+            .trading_posts
+            .contains(ROME.index())
+    );
+    let short = vec![path[0], *path.last().unwrap()];
+    w.refresh_trade_edge(home, port, Some(short.clone()));
+    let sim = checkpoint(w.state());
+    let (h, current) = sim.state().trade_history().next().unwrap();
+    assert_eq!(current, short);
+    assert_eq!((h.index, h.outward, h.removals), (4, true, 1));
+    // Reusing the same edge starts at zero and replaces the last Trader.
+    let next = dispatch(&mut w, home, port);
+    let (h, _) = w.state().trade_history().next().unwrap();
+    assert_eq!((h.starts, h.removals, h.trader), (2, 1, next));
+    assert_eq!((h.index, h.outward), (1, true));
+    for step in 1..=21 {
+        w.set_turn(start + 40 + step);
+        trade::settle_routes(r, &mut w, ROME);
+    }
+    let (h, _) = w.state().trade_history().next().unwrap();
+    assert_eq!((h.index, h.outward, h.removals), (0, false, 2));
+}

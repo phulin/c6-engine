@@ -79,6 +79,13 @@ fn gotm_226_egypt_declarations_and_route_115() {
             deals::start_round(r, i, &mut branch, &mut vec![]);
             let state = branch.state();
             assert!(state.trade_routes().is_empty());
+            let (record, _) = state.trade_history().next().unwrap();
+            assert_eq!((record.started_turn, record.trader), (183, visitor));
+            assert_eq!((record.index, record.outward), (20, true));
+            assert_eq!(
+                (record.starts, record.removals, record.retired),
+                (1, 1, false)
+            );
             let recalled = state.units().get(visitor).unwrap();
             assert_eq!(recalled.plot, PlotId::new(3059));
             assert!(recalled.movement.is_zero());

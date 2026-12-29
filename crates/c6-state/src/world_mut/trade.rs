@@ -1,8 +1,24 @@
 use super::*;
-use crate::StandingOrder;
+use crate::{StandingOrder, entities::TradeHistory};
 use c6_core::MovementPoints;
 
 impl GameState {
+    /// Includes former city components even when their CityId now
+    /// identifies a replacement. Only the latest path survives a refresh.
+    pub fn trade_history(&self) -> impl Iterator<Item = (TradeHistory, &[PlotId])> {
+        self.trade_edges.iter().filter_map(|edge| {
+            let mut record = *edge.history.as_deref()?;
+            if let Some(route) = self.trade_routes.get(record.last_route) {
+                (record.index, record.outward) = route.cursor();
+                record.trader = route.trader_unit;
+                record.started_turn = route.started_turn;
+                Some((record, route.path.as_slice()))
+            } else {
+                Some((record, edge.path.as_slice()))
+            }
+        })
+    }
+
     /// Authoritative trade graph. The reverse direction has independent
     /// eligibility, and can retain a different path between the same cities.
     pub fn trade_itinerary(&self, origin: CityId, destination: CityId) -> Option<&[PlotId]> {
@@ -13,7 +29,7 @@ impl GameState {
             .or_else(|| {
                 self.trade_edges
                     .iter()
-                    .find(|i| i.origin == origin && i.destination == destination)
+                    .find(|i| i.current(origin, destination))
                     .map(|i| i.path.as_slice())
             })
             .filter(|path| path.len() >= 2)
@@ -73,11 +89,22 @@ impl WorldMut<'_> {
         }
     }
 
-    fn forget_city_itineraries(&mut self, city: CityId) {
+    fn retire_city_itineraries(&mut self, city: CityId) {
         let entries = &mut self.state.trade_edges;
-        let old = entries.len();
-        entries.retain(|i| i.origin != city && i.destination != city);
-        if old != entries.len() {
+        let mut changed = false;
+        entries.retain_mut(|edge| {
+            if edge.origin != city && edge.destination != city {
+                return true;
+            }
+            let Some(history) = &mut edge.history else {
+                changed = true;
+                return false;
+            };
+            changed |= !history.retired;
+            history.retired = true;
+            true
+        });
+        if changed {
             self.deltas.push(Delta::TradeRoutesChanged);
         }
     }
@@ -90,12 +117,13 @@ impl WorldMut<'_> {
         let edges = &mut self.state.trade_edges;
         let index = edges
             .iter()
-            .position(|e| e.origin == origin && e.destination == destination)
+            .position(|e| e.current(origin, destination))
             .unwrap_or_else(|| {
                 edges.push(crate::entities::Itinerary {
                     origin,
                     destination,
                     path: Vec::new(),
+                    history: None,
                 });
                 self.deltas.push(Delta::TradeRoutesChanged);
                 edges.len() - 1
@@ -168,16 +196,49 @@ impl WorldMut<'_> {
     }
 
     pub fn add_trade_route(&mut self, route: TradeRoute) -> TradeRouteId {
-        self.trade_edge(route.origin, route.destination).path = Vec::new();
         self.update_trade_traffic(route.owner, &route.path, true);
+        let (origin, destination) = (route.origin, route.destination);
+        let recipient = self
+            .state
+            .cities
+            .get(destination)
+            .map_or(PlayerId::NONE, |c| c.owner);
+        let sender = route.owner;
+        let trader = route.trader_unit;
+        let started_turn = route.started_turn;
+        let id = self.state.trade_routes.insert(route);
+        let edge = self.trade_edge(origin, destination);
+        edge.path = Vec::new();
+        let starts = edge.history.as_ref().map_or(1, |h| h.starts + 1);
+        edge.history = Some(Box::new(TradeHistory {
+            origin,
+            destination,
+            sender,
+            recipient,
+            starts,
+            removals: starts - 1,
+            last_route: id,
+            trader,
+            started_turn,
+            index: 0,
+            outward: true,
+            retired: false,
+        }));
         self.deltas.push(Delta::TradeRoutesChanged);
-        self.state.trade_routes.insert(route)
+        id
     }
 
     pub fn remove_trade_route(&mut self, id: TradeRouteId) -> Option<TradeRoute> {
         let removed = self.state.trade_routes.remove(id)?;
         self.update_trade_traffic(removed.owner, &removed.path, false);
-        self.remember_itinerary(removed.origin, removed.destination, removed.path.clone());
+        let edge = self.trade_edge(removed.origin, removed.destination);
+        edge.path.clone_from(&removed.path);
+        if let Some(h) = &mut edge.history {
+            h.removals += 1;
+            h.started_turn = removed.started_turn;
+            h.trader = removed.trader_unit;
+            (h.index, h.outward) = removed.cursor();
+        }
         self.deltas.push(Delta::TradeRoutesChanged);
         Some(removed)
     }
@@ -232,7 +293,7 @@ impl WorldMut<'_> {
         let mut routes = Vec::new();
         self.collect_trade_edges(&mut routes, |r| r.origin == city || r.destination == city);
         self.recall_traders(routes);
-        self.forget_city_itineraries(city);
+        self.retire_city_itineraries(city);
     }
 
     fn collect_trade_edges(
@@ -252,7 +313,7 @@ impl WorldMut<'_> {
             self.state
                 .trade_edges
                 .iter()
-                .position(|e| e.origin == route.origin && e.destination == route.destination)
+                .position(|e| e.current(route.origin, route.destination))
         });
     }
 

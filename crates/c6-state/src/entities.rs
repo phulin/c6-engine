@@ -976,7 +976,7 @@ pub use unit::Unit;
 
 mod trade;
 pub(crate) use trade::Itinerary;
-pub use trade::TradeRoute;
+pub use trade::{TradeHistory, TradeRoute};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Religion {

@@ -284,12 +284,20 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, ca
     let left = u32::from(r.turns_remaining);
     let to_home = (left % cycle + cycle - u32::from(can_move)) % cycle;
     let remaining = through_return(cycle, to_home, earliest);
-    // Continue checks completion even when it cannot run Update.
+    // CheckComplete tests the unit location, even on an activation
+    // without Update. Placement can diverge from the graph cursor.
     if !can_move {
-        if remaining == 0 {
+        let at_home = state
+            .units()
+            .get(r.trader_unit)
+            .is_some_and(|u| u.plot == r.path[0]);
+        if earliest == 0 && at_home {
             complete(rules, world, id);
-        } else if remaining != left {
-            world.set_trade_route_remaining(id, remaining as u16);
+        } else {
+            let next = if remaining == 0 { cycle } else { remaining };
+            if next != left {
+                world.set_trade_route_remaining(id, next as u16);
+            }
         }
         return;
     }
@@ -324,10 +332,10 @@ fn advance(rules: &CompiledRules, world: &mut WorldMut<'_>, id: TradeRouteId, ca
     if world.state().board().owner(to).is_none() {
         crate::traits::trader_moved(rules, world, actor, trader, to);
     }
+    // Commit the final step before removal freezes the return cursor.
+    world.set_trade_route_remaining(id, remaining as u16);
     if remaining == 0 {
         complete(rules, world, id);
-    } else {
-        world.set_trade_route_remaining(id, remaining as u16);
     }
 }
 
