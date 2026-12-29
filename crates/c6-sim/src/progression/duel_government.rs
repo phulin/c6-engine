@@ -107,13 +107,13 @@ fn construction_finishes_games_before_opening_income_is_banked() {
                 total: before + 3,
                 dedication: Some(dedication)
             },
-            GameEvent::CivicCompleted { player: QIN, civic },
             GameEvent::EraScoreAwarded {
                 player: QIN,
                 points: 2,
                 total: before + 5,
                 dedication: None
             },
+            GameEvent::CivicCompleted { player: QIN, civic },
             GameEvent::TechCompleted {
                 player: QIN,
                 tech: i.construction

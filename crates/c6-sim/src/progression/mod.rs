@@ -278,29 +278,11 @@ fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Tech
     p.add_researched_tech(def.kind);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
-fn record_civic(
-    r: &CompiledRules,
-    p: &mut c6_state::world_mut::PlayerEdit<'_>,
-    def: &c6_rules::CivicDef,
-) {
+fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
     if def.repeatable && p.has_civic(def.kind) {
         p.repeat_civic()
     }
-    p.complete_civic_with_titles(def.kind, def.governor_titles);
-    use c6_state::GovernmentReview;
-    if p.government_review != GovernmentReview::Considered {
-        let opens = r
-            .governments
-            .iter()
-            .any(|g| g.prereq_civic == Some(def.kind));
-        p.set_government_review(if opens {
-            GovernmentReview::CivicUnlock
-        } else {
-            GovernmentReview::None
-        });
-    }
-    // A completion waives the price but leaves the last actual swap intact.
-    p.set_policy_unlocked_this_turn(true);
+    p.add_researched_civic(def.kind, def.governor_titles);
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
@@ -654,19 +636,16 @@ fn set_culture(
     cost: i32,
 ) -> Option<CivicKind> {
     let mut p = world.player_mut(actor)?;
-    let applied = progress
-        .min(i64::from(cost) * CENT)
-        .saturating_sub(p.civic_progress_precise(civic.index()));
+    let progress = progress.min(i64::from(cost) * CENT);
+    let applied = progress.saturating_sub(p.civic_progress_precise(civic.index()));
+    p.set_civic_progress_precise(civic.index(), progress);
     if applied > 0 {
         p.set_lifetime_culture_precise(p.lifetime_culture_precise() + applied);
     }
     let def = rules.civic(civic);
     if progress >= i64::from(cost) * CENT {
-        p.set_civic_progress_precise(civic.index(), 0);
-        record_civic(rules, &mut p, def);
+        record_civic(&mut p, def);
         p.set_district_discounts(None);
-    } else {
-        p.set_civic_progress_precise(civic.index(), progress);
     }
     if applied > 0 {
         culture::refresh_departures(world, actor);
@@ -690,6 +669,24 @@ fn set_culture(
     if def.enforces_borders {
         crate::movement::borders::enforce(rules, world, actor);
     }
+    // The last returning discovery determines ConsiderGovernmentChange,
+    // even if a nested Inspiration unlocked a government in the meantime.
+    let mut p = world.player_mut(actor).unwrap();
+    p.finish_civic(civic);
+    use c6_state::GovernmentReview;
+    if p.government_review != GovernmentReview::Considered {
+        let opens = rules
+            .governments
+            .iter()
+            .any(|g| g.prereq_civic == Some(def.kind));
+        p.set_government_review(if opens {
+            GovernmentReview::CivicUnlock
+        } else {
+            GovernmentReview::None
+        });
+    }
+    // A completion waives the price but leaves the last actual swap intact.
+    p.set_policy_unlocked_this_turn(true);
     Some(civic)
 }
 

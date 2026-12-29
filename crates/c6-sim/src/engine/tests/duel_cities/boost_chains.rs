@@ -137,7 +137,7 @@ fn delayed_archer_counts_for_machinery_but_not_mercenaries() {
 }
 
 #[test]
-fn copied_markets_finish_guilds_then_banking_in_collection_order_without_qin_rolls() {
+fn copied_markets_report_banking_before_guilds_without_qin_rolls() {
     let (r, i) = stock_rules();
     let guilds = r.civics.iter().find(|c| c.key == "guilds").unwrap();
     let banking = r.techs.iter().find(|t| t.key == "banking").unwrap().kind;
@@ -200,14 +200,14 @@ fn copied_markets_finish_guilds_then_banking_in_collection_order_without_qin_rol
         assert_eq!(
             w.take_research_completions().collect::<Vec<_>>(),
             [
+                ResearchCompletion::Technology {
+                    player: CHINA,
+                    tech: banking
+                },
                 ResearchCompletion::Civic {
                     player: CHINA,
                     civic: guilds.kind
                 },
-                ResearchCompletion::Technology {
-                    player: CHINA,
-                    tech: banking
-                }
             ]
         );
         let p = w.state().players().get(CHINA).unwrap();

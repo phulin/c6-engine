@@ -102,27 +102,36 @@ impl PlayerEdit<'_> {
         }
     }
     pub fn complete_civic(&mut self, kind: CivicKind) {
-        self.complete_civic_with_titles(kind, 0);
+        self.add_researched_civic(kind, 0);
+        self.finish_civic(kind);
     }
 
-    /// SetCivic attaches its title modifier synchronously. SetCulturalProgress
-    /// reports the discovery and advances the queue only after that grant.
-    pub fn complete_civic_with_titles(&mut self, kind: CivicKind, titles: u8) {
+    /// OnCivicCompleted captures the minor's vote before any nested boosts.
+    pub fn add_researched_civic(&mut self, kind: CivicKind, titles: u8) {
         self.insert_civic(kind);
+        self.capture_research(ResearchCompletion::Civic {
+            player: self.player.id,
+            civic: kind,
+        });
         if titles > 0 {
             self.set_governor_titles(self.governor_titles.saturating_add(titles));
         }
+    }
+
+    /// SetCulturalProgress reports discovery after all SetCivic listeners return.
+    pub fn finish_civic(&mut self, kind: CivicKind) {
+        debug_assert!(self.has_civic(kind));
+        self.set_civic_progress_precise(kind.index(), 0);
+        self.log
+            .push(Delta::ResearchCompleted(ResearchCompletion::Civic {
+                player: self.player.id,
+                civic: kind,
+            }));
         if self.current_civic == Some(kind) {
             let known = self.civics;
             self.player.current_civic = advance(&mut self.player.queued_civics, |item| {
                 known.contains(item.index())
             });
         }
-        let item = ResearchCompletion::Civic {
-            player: self.player.id,
-            civic: kind,
-        };
-        self.capture_research(item);
-        self.log.push(Delta::ResearchCompleted(item));
     }
 }

@@ -204,25 +204,30 @@ def actions(core, save, data, pair, moments):
 
 
 def research(core, save, pair, names):
-    # Seat 0's three parallel vectors retain the flags after discovery.
-    r = save.Reader(core, 3907317)
-    rows = []
-    for fmt in ("IB", "IB", "Ii"):
-        save.require(r.count() == 77, "technology count")
-        rows.append([r.read(fmt) for _ in range(77)])
-    known, boosts, progress = rows
-    keys = [key for key, _ in known]
-    save.require(len(set(keys)) == 77 and keys[0] == save.type_id("TECH_POTTERY")
-                 and all([key for key, _ in row] == keys for row in (boosts, progress)),
-                 "technology order")
-    save.require(all(value in (0, 1) for row in (known, boosts) for _, value in row)
-                 and sum(value for _, value in known) == pair["turns"][-1]["techs"],
-                 "research flags")
-    save.require(all(value >= 0 and (not complete or not value or
-                     key == save.type_id("TECH_FUTURE_TECH"))
-                     for (_, complete), (key, value) in zip(known, progress)),
-                 "remaining investment")
-    pair["eurekas"] = [names[key] for key, value in boosts if value]
+    # The two components retain boost flags after discovery. Each stores
+    # ownership, boosts and Q8 investment in the same definition order.
+    for offset, size, first, total, flags, balances in (
+            (3907317, 77, "TECH_POTTERY", "techs", "eurekas", "tech_progress_q8"),
+            (3890976, 61, "CIVIC_CODE_OF_LAWS", "civics", "inspirations", "civic_progress_q8")):
+        r = save.Reader(core, offset)
+        rows = []
+        for fmt in ("IB", "IB", "Ii"):
+            save.require(r.count() == size, f"{total} count")
+            rows.append([r.read(fmt) for _ in range(size)])
+        known, boosts, progress = rows
+        keys = [key for key, _ in known]
+        save.require(len(set(keys)) == size and keys[0] == save.type_id(first)
+                     and all([key for key, _ in row] == keys for row in (boosts, progress)),
+                     f"{total} order")
+        save.require(all(value in (0, 1) for row in (known, boosts) for _, value in row)
+                     and sum(value for _, value in known) == pair["turns"][-1][total],
+                     f"{total} flags")
+        save.require(all(value >= 0 and (not complete or not value or
+                         key == save.type_id("TECH_FUTURE_TECH"))
+                         for (_, complete), (key, value) in zip(known, progress)),
+                     f"remaining {total} investment")
+        pair[flags] = [names[key] for key, value in boosts if value]
+        pair[balances] = {names[key]: value for key, value in progress if value}
 
 
 def excavations(core, save, moments, pair):
