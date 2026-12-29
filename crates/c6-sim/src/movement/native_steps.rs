@@ -1060,6 +1060,49 @@ fn issued_barbarian_exploration_prices_hidden_city_control_only_on_execution() {
     assert_eq!(preview(&mut q), Mp::from_whole(2));
 }
 
+// Standard 45, 200853. The scout crossed this ground before the
+// encampment was built. Only the issued route pays its control in fog.
+#[test]
+fn issued_barbarian_exploration_checks_an_encampment_completed_in_fog() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let owner = PlayerId::new(0);
+    let [center, post, goal, start] = [66, 64, 52, 51].map(PlotId::new);
+    let settler = spawn_unit(r, &mut w, owner, ids.settler, center, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, center, String::new());
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, start, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        s.visible.remove(post.index());
+    });
+    w.claim_plot_for_city(city, post);
+    crate::economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        c6_state::ProductionItem::District {
+            kind: ids.encampment,
+            plot: post,
+        },
+    );
+    let district = w.state().board().district(post).unwrap();
+    for pillaged in [false, true] {
+        w.edit_district(district, |d| d.pillaged = pillaged);
+        let rt = SimRuntime::rebuild(w.state());
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let path = q.exploration_leg(scout, goal, false).unwrap();
+        assert_eq!(path[0].remaining.is_zero(), !pillaged);
+        let preview = q.exploration_route(scout, goal, false, false).unwrap();
+        assert_eq!(preview[0].remaining, Mp::from_whole(2));
+    }
+}
+
 // Standard 46 event 55727 charges control entering the first unknown
 // plot. Standard 43 event 29589 skips it between two unknown plots.
 #[test]

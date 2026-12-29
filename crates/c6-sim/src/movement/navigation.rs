@@ -416,7 +416,7 @@ impl Navigation {
             && let Some(p) = observer
             && p.kind == c6_state::PlayerKind::Barbarian
         {
-            self.add_city_control(s, Some(&p.discovered));
+            self.add_district_control(r, s, Some(&p.discovered));
         }
         let mut tunnels = false;
         for &p in &self.sources {
@@ -452,14 +452,27 @@ impl Navigation {
         Some(())
     }
 
-    pub(super) fn add_city_control(&mut self, s: &GameState, discovered: Option<&BitSet>) {
-        for (_, city) in s.cities().iter() {
-            if !self.war.contains(city.owner.index())
-                || discovered.is_some_and(|seen| !seen.contains(city.plot.index()))
-            {
+    // A preview uses cities on discovered ground. An issued barbarian
+    // exploration order also pays for defenses built in fog. Standard 45,
+    // 200853, spends the scout's turn at (31,18) beside a new encampment.
+    pub(super) fn add_district_control(
+        &mut self,
+        r: &CompiledRules,
+        s: &GameState,
+        discovered: Option<&BitSet>,
+    ) {
+        for (_, district) in s.districts().iter() {
+            if discovered.is_some_and(|seen| {
+                r.district(district.kind).role != DistrictRole::Center
+                    || !seen.contains(district.plot.index())
+            }) {
                 continue;
             }
-            for n in s.board().geometry().neighbors_raw(city.plot) {
+            let site = Site::live(r, s, district.plot);
+            if !site.defensible || !site.owner.is_some_and(|id| self.war.contains(id.index())) {
+                continue;
+            }
+            for n in s.board().geometry().neighbors_raw(district.plot) {
                 if n.is_some() && discovered.is_none_or(|seen| seen.contains(n.index())) {
                     self.land_zoc.insert(n.index());
                     self.sea_zoc.insert(n.index());

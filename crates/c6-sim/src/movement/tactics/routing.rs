@@ -395,14 +395,14 @@ impl<'a> SpatialQueries<'a> {
             ) {
             exploration = Navigation::default();
             let view = crate::movement::exploration_view(self.rules, self.state, u);
-            // An issued barbarian exploration order pays city control on
+            // An issued barbarian exploration order pays district control on
             // either side of the frontier (Standard seed 45, 89000).
             // Keep the live projection local to this order.
             if matches!(target, Target::Explore(.., Some(_)))
                 && self.state.players().get(self.actor)?.kind == c6_state::PlayerKind::Barbarian
             {
                 exploration.prepare(self.rules, self.state, self.actor, view)?;
-                exploration.add_city_control(self.state, None);
+                exploration.add_district_control(self.rules, self.state, None);
             }
             (&mut exploration, view)
         } else {
