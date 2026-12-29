@@ -575,6 +575,17 @@ fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
         q.projected_route(warrior, goal, Some(exposure), &[])
             .unwrap()
     ));
+    // Seed 44, action 103307. Only the issued exploration order
+    // pays for ending a turn on a remembered tile with a hidden unit.
+    assert!(stops_on_stack(
+        q.exploration_route(warrior, goal, false, false).unwrap()
+    ));
+    assert!(!stops_on_stack(
+        q.exploration_leg(warrior, goal, false).unwrap()
+    ));
+    assert!(stops_on_stack(
+        q.exploration_route(warrior, goal, false, false).unwrap()
+    ));
     // Seed 45, action 58378. The ordinary MoveTo order also avoids
     // ending its turn on the unseen stack, unlike its route preview.
     assert!(stops_on_stack(q.ordered_route(warrior, goal).unwrap()));

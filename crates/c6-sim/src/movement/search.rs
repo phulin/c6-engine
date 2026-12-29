@@ -254,11 +254,17 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    // The final flag enables frontier costs only when executing an attack or exploration order.
+    // The final flag enables frontier costs only when executing an attack order.
     Attack(PlotId, &'a SimRuntime, bool),
     ProjectedLeg(PlotId),
     Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
-    Explore(PlotId, bool, bool, Option<&'a [u16]>, bool),
+    Explore(
+        PlotId,
+        bool,
+        bool,
+        Option<&'a [u16]>,
+        Option<&'a SimRuntime>,
+    ),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate {
         end: PlotId,
@@ -540,14 +546,14 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     Target::Attack(_, _, true)
                         | Target::ProjectedLeg(_)
                         | Target::Projected(_, _, Some(_))
-                        | Target::Explore(.., true)
+                        | Target::Explore(.., Some(_))
                         | Target::MoveTo(_, Some(_))
                 )
                 .then_some(state),
                 live_stacks: match target {
-                    Target::MoveTo(_, Some(rt)) | Target::Projected(_, _, Some(rt)) => {
-                        Some((r, state, rt))
-                    }
+                    Target::MoveTo(_, Some(rt))
+                    | Target::Explore(.., Some(rt))
+                    | Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
                     _ => None,
                 },
                 known_only: matches!(

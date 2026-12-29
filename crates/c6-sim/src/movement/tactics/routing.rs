@@ -282,7 +282,8 @@ impl<'a> SpatialQueries<'a> {
     }
 
     // The issued 0x40 order prices the first step into unexplored
-    // terrain. The public route preview uses only the player's memory.
+    // terrain and checks stack conflicts at stops on known ground.
+    // The public route preview uses only the player's memory.
     pub(crate) fn exploration_leg(
         &mut self,
         unit: UnitId,
@@ -314,7 +315,7 @@ impl<'a> SpatialQueries<'a> {
                 avoid_enemy_territory,
                 ignore_future_blockers,
                 danger.as_deref(),
-                issued,
+                issued.then_some(self.runtime),
             ),
         )
     }
@@ -388,7 +389,7 @@ impl<'a> SpatialQueries<'a> {
             // An issued barbarian exploration order pays city control on
             // either side of the frontier (Standard seed 45, 89000).
             // Keep the live projection local to this order.
-            if matches!(target, Target::Explore(.., true))
+            if matches!(target, Target::Explore(.., Some(_)))
                 && self.state.players().get(self.actor)?.kind == c6_state::PlayerKind::Barbarian
             {
                 exploration.prepare(self.rules, self.state, self.actor, view)?;
