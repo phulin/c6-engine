@@ -483,6 +483,7 @@ impl Member {
             owner,
             guarded,
             occupants,
+            ..
         } = edge;
         if dir == 6
             && (self.domain != Domain::Land || embarked || !from.tunnel_exit() || !to.tunnel_exit())
@@ -571,7 +572,10 @@ impl Member {
                 && !to
                     .district_shores()
                     .or_else(|| from.district_shores())
-                    .unwrap_or(false)
+                    // Standard 43, 195004 and 431375: leaving claimed
+                    // water waives the surcharge even onto unowned land.
+                    // Entering those waters still costs extra (44, 501354).
+                    .unwrap_or(from.water() && edge.source_claimed)
             {
                 whole += 2;
             }
@@ -596,6 +600,7 @@ impl Member {
 #[derive(Clone, Copy)]
 pub(super) struct Edge {
     pub from: TileNav,
+    pub source_claimed: bool,
     pub to: TileNav,
     pub dir: usize,
     pub closed: bool,

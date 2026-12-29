@@ -341,6 +341,8 @@ pub(in crate::movement) fn attack_edge(
     let (to, site) = project(r, s, NavView::Observed(viewer.id), Some(viewer), target);
     Edge {
         from,
+        // Attack legality calls entry only, without charging movement.
+        source_claimed: false,
         to,
         dir,
         owner: site.owner,

@@ -727,12 +727,13 @@ impl Navigation {
 
     #[inline]
     pub(super) fn edge(&self, from: PlotId, to: PlotId, dir: usize) -> Edge {
-        self.edge_tiles(self.tile(from), self.tile(to), to, dir)
+        self.edge_tiles(from, self.tile(from), self.tile(to), to, dir)
     }
 
     #[inline(always)]
     pub(super) fn edge_tiles(
         &self,
+        origin: PlotId,
         from: TileNav,
         destination: TileNav,
         to: PlotId,
@@ -741,6 +742,7 @@ impl Navigation {
         let i = to.index();
         Edge {
             from,
+            source_claimed: self.sites[origin.index()].owner.is_some(),
             to: destination,
             dir,
             closed: !self.allowed(to),

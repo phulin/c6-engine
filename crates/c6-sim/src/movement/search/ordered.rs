@@ -257,7 +257,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             if q.blocked_by_fire(tile, to) {
                 continue;
             }
-            let mut edge = q.nav.edge_tiles(from, tile, to, dir);
+            let mut edge = q.nav.edge_tiles(p, from, tile, to, dir);
             // A remembered hostile city in fog can be an intermediate
             // step for both exploration (Standard 55583) and an ordinary
             // move (69854). Live placement still requires legal entry.

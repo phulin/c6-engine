@@ -1895,3 +1895,65 @@ fn ranged_influence_uses_occupied_positions_with_movement_left() {
         );
     }
 }
+
+// Standard 43, 195004. The builder reaches the plains with its last move.
+// Standard 42, 358929 spends a full turn leaving unclaimed water for grass.
+#[test]
+fn claimed_water_waives_the_landing_surcharge_only_on_departure() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let [home, start, coast, land] = [49, 51, 52, 53].map(PlotId::new);
+    for claimed in [false, true] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        // Isolate the sea lane so an early landing cannot detour around it.
+        for p in w.state().board().geometry().neighbors_raw(start) {
+            if p != coast {
+                w.set_terrain(p, Terrain::Mountain, false);
+            }
+        }
+        w.set_terrain(start, Terrain::Coast, false);
+        w.set_terrain(coast, Terrain::Coast, false);
+        let settler = spawn_unit(r, &mut w, actor, ids.settler, home, None);
+        let city =
+            crate::lifecycle::apply_found_city(r, ids, &mut w, actor, settler, home, String::new());
+        if claimed {
+            w.claim_plot_for_city(city, coast);
+        }
+        w.player_mut(actor).unwrap().insert_tech(ids.sailing);
+        let unit = spawn_unit(r, &mut w, actor, ids.builder, start, None);
+        w.edit_unit(unit, |u| u.embarked = true);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut sim = Simulator::from_snapshot(state);
+        sim.execute(
+            actor,
+            Command::Movement(MovementOrder::ProjectedMove {
+                unit,
+                destination: land,
+                known_only: false,
+                avoid_land_danger: true,
+            }),
+        )
+        .unwrap();
+        let u = sim.state().units().get(unit).unwrap();
+        if claimed {
+            assert_eq!((u.plot, u.movement, u.embarked), (land, Mp::ZERO, false));
+            let reverse = evaluate_step(
+                r,
+                sim.state(),
+                sim.runtime(),
+                unit,
+                land,
+                coast,
+                false,
+                false,
+            )
+            .unwrap();
+            assert_eq!(reverse.cost, Mp::from_whole(3));
+        } else {
+            assert_eq!((u.plot, u.movement, u.embarked), (coast, Mp::ONE, true));
+        }
+    }
+}

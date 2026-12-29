@@ -449,6 +449,7 @@ fn movement_edge(
     let b = state.board();
     Edge {
         from: TileNav::live(rules, state, from),
+        source_claimed: b.owner(from).is_some(),
         to: TileNav::live(rules, state, to),
         dir,
         owner: b.owner(to),
@@ -966,6 +967,7 @@ pub(crate) fn combat_edge(
     }
     let edge = Edge {
         from: TileNav::live(r, s, u.plot),
+        source_claimed: s.board().owner(u.plot).is_some(),
         to: TileNav::live(r, s, to),
         dir: s
             .board()

@@ -422,7 +422,7 @@ impl Query<'_> {
             s.skipped_hazard = true;
             return;
         }
-        let edge = self.nav.edge_tiles(from, destination, to, dir);
+        let edge = self.nav.edge_tiles(a.plot, from, destination, to, dir);
         self.traverse::<SINGLE, SOLO, false>(a, label.parent == NONE, to, edge, |next, _| {
             s.insert::<SOLO>(self, next, id)
         });
