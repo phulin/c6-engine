@@ -366,6 +366,9 @@ pub struct Player {
     pub(crate) instances: crate::instances::Instances,
     pub discovered: BitSet,
     pub visible: BitSet,
+    /// Terrain mapped without a resource update. A map exchange can give
+    /// live sight of these plots without supplying the missing report.
+    pub surveyed_without_resources: BitSet,
     /// Plots where a normally concealed unit can be identified.
     #[serde(default)]
     pub detection: BitSet,
@@ -603,6 +606,7 @@ impl Player {
             instances: Default::default(),
             discovered: BitSet::new(plot_count),
             visible: BitSet::new(plot_count),
+            surveyed_without_resources: BitSet::new(plot_count),
             detection: BitSet::new(plot_count),
             remembered: vec![RememberedPlot::default(); plot_count],
             score: 0,

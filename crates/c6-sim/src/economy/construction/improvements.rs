@@ -200,6 +200,9 @@ pub fn projected_improvement_site(
         }
         if idef.requires_adjacent_bonus_or_luxury
             && !neighbors.into_iter().any(|n| {
+                if player.surveyed_without_resources.contains(n.index()) {
+                    return false;
+                }
                 let resource = if player.visible.contains(n.index()) {
                     b.resource(n)
                         .filter(|&k| state.sees_resource(player, rules.resource(k)))

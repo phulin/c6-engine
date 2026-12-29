@@ -36,6 +36,41 @@ def surveyed_resources(core, save, pair, moments):
         return struct.unpack_from(f"<{n}h", core, offset + 20)
 
     sight = explicit(7363, 0, 0x11351026)
+    # Visibility v6 serializes explicit counts and outgoing links. Combined
+    # sight can be reconstructed from each unblocked direct donor.
+    shared = pair["survey_shared"] = []
+    offsets = [m.start() for m in re.finditer(
+        re.escape(struct.pack("<5I", 0x11351026, 0, n, 84, n)), core[:1004298])]
+    save.require(len(offsets) == 20 and offsets[0] == 7363, "visibility seats")
+    for seat, offset in enumerate(offsets):
+        counts = explicit(offset, 0, 0x11351026)
+        resources = explicit(offset + 2 * (20 + 2*n), 2, 0xd180288f)
+        cursor = offset + 5 * (20 + 2*n)
+
+        def links():
+            nonlocal cursor
+            count, = struct.unpack_from("<i", core, cursor)
+            cursor += 4
+            players = set()
+            for _ in range(count):
+                version, player, strength = struct.unpack_from("<3i", core, cursor)
+                save.require(version == 6 and strength > 0, "visibility link")
+                players.add(player)
+                cursor += 12
+            return players
+
+        outgoing, blockers = links(), links()
+        save.require(seat in outgoing, "visibility donor")
+        if seat and 0 in outgoing - blockers:
+            save.require(8 <= seat < 20 and pair["minor_imports"][seat-8]["patron"] == 0,
+                         "Gaul patronage")
+            for i in hidden:
+                if counts[i] > 0:
+                    save.require(not sight[i] and resources[i] >= 0 and
+                                 names[resources[i]] == pair["end"]["plots"][i]["r"],
+                                 "donor resource")
+                    shared.append([seat, i, counts[i]])
+    save.require(len(shared) == 7, "visible without Gaul resource reports")
     improvements = explicit(16455, 1, 0xf7a356cf)
     routes = explicit(34639, 3, 0xa8a6f95c)
     kinds = {}

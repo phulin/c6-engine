@@ -153,6 +153,7 @@ pub(crate) fn refresh_resource(
         for i in p.discovered.iter_ones() {
             let plot = PlotId::from_index(i);
             if board.resource(plot) == Some(resource.kind) {
+                p.surveyed_without_resources.remove(i);
                 p.remembered[i].resource = resource.kind;
                 if board.owner(plot) == Some(actor) {
                     owned(plot);
@@ -160,6 +161,23 @@ pub(crate) fn refresh_resource(
             }
         }
     });
+}
+
+/// Visual refreshes can change terrain while the resource layer is
+/// still empty from a prior zero-count survey.
+#[inline]
+fn report(
+    rules: &CompiledRules,
+    b: &Board,
+    districts: &c6_core::EntityStore<c6_core::DistrictId, c6_state::District>,
+    p: &c6_state::world_mut::SightEdit<'_>,
+    plot: PlotId,
+) -> RememberedPlot {
+    let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
+    if p.surveyed_without_resources.contains(plot.index()) {
+        memory.resource = c6_core::ResourceKind::NONE;
+    }
+    memory
 }
 
 #[inline]
@@ -602,8 +620,7 @@ pub(crate) fn refresh_memory(
         world.update_player_sight(player, |p, b, districts| {
             for &plot in plots {
                 if p.visible.contains(plot.index()) {
-                    p.remembered[plot.index()] =
-                        snapshot(rules, b, districts, Some(p.resources), plot);
+                    p.remembered[plot.index()] = report(rules, b, districts, &p, plot);
                 }
             }
         });
@@ -666,12 +683,17 @@ pub(crate) fn refresh_changed(
             p.detection.clear();
             p.detection.union_with(detection);
             p.discovered.union_with(visible);
+            // A rescan or reload is not a sight transition. Only newly
+            // gained ordinary sight fills a survey's resource layer here.
+            for i in visible.difference(p.visible) {
+                p.surveyed_without_resources.remove(i);
+            }
             if all {
                 p.visible.clear();
             }
             for i in visible.difference(p.visible) {
                 let plot = PlotId::from_index(i);
-                let memory = snapshot(rules, b, districts, Some(p.resources), plot);
+                let memory = report(rules, b, districts, &p, plot);
                 if p.remembered[i] != memory {
                     runtime.terrain.changed(pid, plot);
                     p.remembered[i] = memory;
@@ -680,8 +702,7 @@ pub(crate) fn refresh_changed(
             if !all {
                 for &plot in &runtime.scratch.seen_changes {
                     if visible.contains(plot.index()) && p.visible.contains(plot.index()) {
-                        p.remembered[plot.index()] =
-                            snapshot(rules, b, districts, Some(p.resources), plot);
+                        p.remembered[plot.index()] = report(rules, b, districts, &p, plot);
                     }
                 }
             }
@@ -790,9 +811,12 @@ pub(crate) fn verify_sight(
                     verify_contact(state, pid, unit.owner, plot);
                 }
             }
+            let mut report = snapshot_plot_for_player(rules, state, pid, plot);
+            if player.surveyed_without_resources.contains(j) {
+                report.resource = c6_core::ResourceKind::NONE;
+            }
             assert_eq!(
-                player.remembered[j],
-                snapshot_plot_for_player(rules, state, pid, PlotId::from_index(j)),
+                player.remembered[j], report,
                 "memory drifted for {pid:?} on {j}"
             );
         }

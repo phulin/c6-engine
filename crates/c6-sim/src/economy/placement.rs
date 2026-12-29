@@ -328,6 +328,9 @@ pub(super) fn require_adjacent_sea_resource(
         .into_iter()
         .filter_map(|p| p.into_option())
         .any(|n| {
+            if player.surveyed_without_resources.contains(n.index()) {
+                return false;
+            }
             let (terrain, resource) = if player.visible.contains(n.index()) {
                 (board.terrain(n), board.resource(n))
             } else if player.discovered.contains(n.index()) {

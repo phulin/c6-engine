@@ -47,6 +47,7 @@ pub struct SightEdit<'a> {
     pub id: PlayerId,
     pub resources: crate::entities::ResourceVisibility,
     pub visible: &'a mut c6_core::BitSet,
+    pub surveyed_without_resources: &'a mut c6_core::BitSet,
     pub discovered: &'a mut c6_core::BitSet,
     pub detection: &'a mut c6_core::BitSet,
     pub remembered: &'a mut [RememberedPlot],
@@ -256,6 +257,7 @@ impl<'a> WorldMut<'a> {
                 id: p.id,
                 resources,
                 visible: &mut p.visible,
+                surveyed_without_resources: &mut p.surveyed_without_resources,
                 discovered: &mut p.discovered,
                 detection: &mut p.detection,
                 remembered: &mut p.remembered,
@@ -285,6 +287,7 @@ impl<'a> WorldMut<'a> {
             if old.district_city != snapshot.district_city || old.owner() != snapshot.owner() {
                 p.trading_post_reports.retain(|&(_, site)| site != plot);
             }
+            p.surveyed_without_resources.remove(plot.index());
             p.remembered[plot.index()] = snapshot;
             self.deltas.push(Delta::FogUpdated { player });
         }

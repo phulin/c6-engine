@@ -868,6 +868,7 @@ pub fn improvement_adjacency_with_site(
                     SeaResource => {
                         b.terrain(p).is_water()
                             && owner.discovered.contains(p.index())
+                            && !owner.surveyed_without_resources.contains(p.index())
                             && b.resource(p).is_some_and(|k| {
                                 let res = rules.resource(k);
                                 res.class != c6_rules::ResourceClass::Artifact
@@ -878,6 +879,7 @@ pub fn improvement_adjacency_with_site(
                         let res = rules.resource(k);
                         res.class == class
                             && owner.discovered.contains(p.index())
+                            && !owner.surveyed_without_resources.contains(p.index())
                             && state.sees_resource(owner, res)
                     }),
                     OwnedDistrict if added.is_some_and(|(site, _)| site == p) => true,

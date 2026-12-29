@@ -68,6 +68,9 @@ fn collect(
             // ChangeVisibilityCount(0) maps terrain without calling
             // Resource::Builder::UpdateRevealedAt. AddOutgoingVisibility
             // calls it only when copying a previously unexplored tile.
+            if direct.is_none() {
+                p.surveyed_without_resources.insert(i);
+            }
             if direct.is_none() || p.discovered.contains(i) {
                 report.resource = p.remembered[i].resource;
             }

@@ -188,6 +188,9 @@ pub(super) fn at_event(
                     bonus += i32::from(tile.quarry) * quarry_strategic.unwrap_or(1);
                 }
                 let Some(p) = player else { continue };
+                if p.surveyed_without_resources.contains(n.index()) {
+                    continue;
+                }
                 // GetRevealedResourceType has no entry before discovery.
                 // In fog, classify a reported resource using the same survey
                 // so changes to the hidden coast cannot affect the preview.

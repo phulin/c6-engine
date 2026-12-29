@@ -456,7 +456,10 @@ pub(crate) fn stage(
         && matches!(first.1,
         Delta::UnitMoved { owner, .. } | Delta::UnitSpawned { owner, .. }
         if s.players().get(owner).is_some_and(|p| p.kind == c6_state::PlayerKind::Barbarian));
-    if !tribal && steps.clone().next().is_none() {
+    // Even a single new link differs from an ordinary placement on
+    // surveyed ground. Keep its provenance through publication.
+    let grant = shared::link(r, s, first.1).is_some_and(|(_, _, added)| added);
+    if !tribal && !grant && steps.clone().next().is_none() {
         if let Delta::UnitSpawned { owner, plot, .. }
         | Delta::UnitMoved {
             owner, to: plot, ..
@@ -799,7 +802,13 @@ pub(crate) fn publish(
                             p.visible.insert(i);
                             p.discovered.insert(i);
                             let plot = PlotId::from_index(i);
-                            let mut memory = snapshot(rules, b, districts, Some(p.resources), plot);
+                            // A link copies the donor's current counts but only
+                            // updates resources on newly mapped ground. A later
+                            // placement crossing zero sight does update them.
+                            if !matches!(ch.projection, Projection::Shared(_)) {
+                                p.surveyed_without_resources.remove(i);
+                            }
+                            let mut memory = report(rules, b, districts, &p, plot);
                             // The observer can depart before a later claim.
                             // Persist only the territory seen at this step.
                             memory.owner_slot = territory(b, plot, &changes[index + 1..])
