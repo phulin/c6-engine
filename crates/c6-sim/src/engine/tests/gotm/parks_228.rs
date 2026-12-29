@@ -16,7 +16,7 @@ fn gotm_228_mountain_appeal_and_park_selection() {
     tourism_controls(&d, final_map(&d));
 }
 
-fn final_map(d: &Value) -> GameState {
+fn before_parks(d: &Value) -> (GameState, Vec<PlotId>) {
     let (r, ids) = stock_rules();
     assert_eq!(d["seat"]["leader"], "LEADER_T_ROOSEVELT");
     assert_eq!(d["end"]["turn"], 203);
@@ -171,6 +171,15 @@ fn final_map(d: &Value) -> GameState {
                 .push((governor, city, governor.turns_to_establish()));
         });
     }
+    (state, mountains)
+}
+
+fn final_map(d: &Value) -> GameState {
+    let (r, ids) = stock_rules();
+    let (mut state, mountains) = before_parks(d);
+    let ps = d["end"]["plots"].as_array().unwrap();
+    let actor = PlayerId::new(0);
+    let mut log = DeltaLog::new();
     let north = |base: u32| PlotId::new(base + 2 * num(&d["end"]["width"]));
     // At the finish the first park already exists. In its absence the
     // higher-Appeal site with base 3000 would now take precedence.
@@ -364,4 +373,98 @@ fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
         String::new(),
     );
     (state, actor, city)
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_park_history_and_industrialization() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = stock_rules();
+    let (mut state, _) = before_parks(&d);
+    let actor = PlayerId::new(0);
+    let radio = r.boosts.as_ref().unwrap().park;
+    let mut log = DeltaLog::new();
+    for (index, plot) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        if plot["r"] == "RESOURCE_COAL" {
+            state
+                .world_mut(&mut log)
+                .set_resource(PlotId::new(index as _), ids.coal);
+        }
+    }
+    let mut credit = None;
+    let mut total = 0;
+    // Hold the final terrain fixed. Supply a different assignment for
+    // one plot to suppress the higher ranked 3000 until 2917 exists.
+    let rival = PlotId::new(3084);
+    let original = state.board().city_owner(rival).unwrap();
+    let capital = state.city_at_plot(PlotId::new(2912)).unwrap().0;
+    state.world_mut(&mut log).transfer_territory(capital, rival);
+    for row in d["park_history"].as_array().unwrap() {
+        let turn = num(&row[0]);
+        let base = num(&row[1]);
+        let mut w = state.world_mut(&mut log);
+        if turn == 149 {
+            w.set_turn(147);
+            industrialization(&mut w, actor);
+        }
+        if turn == 179 {
+            w.set_turn(178);
+            crate::progression::grant_technology(r, &mut w, actor, radio);
+        }
+        w.set_turn(turn);
+        let north = PlotId::new(base + 2 * num(&d["end"]["width"]));
+        let tile = parks::site(w.state(), north)
+            .unwrap()
+            .into_iter()
+            .find(|&p| w.state().board().is_passable_land(p))
+            .unwrap();
+        let naturalist = spawn_unit(r, &mut w, actor, ids.naturalist, tile, None);
+        let before = w.state().players().get(actor).unwrap().ages.era_score;
+        // Isolate park points from discovery on initial sight reconciliation.
+        let site = parks::prepare(r, w.state(), actor, naturalist, north)
+            .unwrap_or_else(|| panic!("turn {turn}, base {base}"));
+        parks::apply(r, &mut w, actor, naturalist, site);
+        assert!(w.state().units().get(naturalist).is_none());
+        assert_eq!(state.parks().last().unwrap().plots[3], PlotId::new(base));
+        let player = state.players().get(actor).unwrap();
+        assert_eq!(player.ages.era_score - before, num(&row[2]));
+        total += num(&row[2]);
+        assert!(player.tech_boosts.contains(radio.index()));
+        if turn < 178 {
+            let progress = player.tech_progress_precise(radio.index());
+            assert!(progress > 0);
+            assert_eq!(*credit.get_or_insert(progress), progress);
+        }
+        if base == 2917 {
+            state
+                .world_mut(&mut log)
+                .transfer_territory(original, rival);
+        }
+    }
+    assert_eq!((state.parks().len(), total), (9, 28));
+}
+
+fn industrialization(w: &mut c6_state::WorldMut<'_>, actor: PlayerId) {
+    let (r, i) = stock_rules();
+    let yields = |s: &GameState, p| crate::economy::plot_yields(r, s, p, Some(actor));
+    let b = w.state().board();
+    let plots = (0..b.plot_count())
+        .map(|i| PlotId::new(i as _))
+        .filter(|&p| b.owner(p) == Some(actor))
+        .map(|p| (p, yields(w.state(), p)))
+        .collect::<Vec<_>>();
+    let tech = r.resource(i.coal).reveal_tech.unwrap();
+    crate::progression::grant_technology(r, w, actor, tech);
+    let b = w.state().board();
+    let mut counts = [0; 4];
+    for (p, mut expected) in plots {
+        let mine = b.improvement(p) == Some(i.mine) && !b.is_improvement_pillaged(p);
+        let coal = b.resource(p) == Some(i.coal);
+        let production = usize::from(mine) + 2 * usize::from(coal);
+        counts[production] += 1;
+        expected.production += production as i32 * 100;
+        assert_eq!(yields(w.state(), p), expected, "plot {p:?}");
+    }
+    assert_eq!(counts, [384, 13, 2, 4]);
 }

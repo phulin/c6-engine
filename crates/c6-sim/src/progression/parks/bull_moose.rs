@@ -284,3 +284,60 @@ fn park_amenities_reorder_large_equidistant_city_lists() {
         }
     }
 }
+
+#[test]
+fn park_designation_refreshes_escorts_and_only_spends_surviving_designators_moves() {
+    let (r, ids) = stock_rules();
+    let mountie = r
+        .units
+        .iter()
+        .find(|u| u.key == "canada_mountie")
+        .unwrap()
+        .kind;
+    for (kind, companion, logistics, moved) in [
+        (ids.naturalist, ids.warrior, false, false),
+        (ids.naturalist, ids.warrior, true, true),
+        (mountie, ids.builder, false, true),
+    ] {
+        let (mut game, actor, home, _) = two_cities();
+        let mut log = DeltaLog::new();
+        let mut w = game.world_mut(&mut log);
+        let north = PlotId::new(132);
+        for q in site(w.state(), north).unwrap() {
+            w.transfer_territory(home, q);
+            w.set_feature(q, Feature::Woods);
+        }
+        let unit = crate::world::spawn_unit(r, &mut w, actor, kind, north, None);
+        let other = crate::world::spawn_unit(r, &mut w, actor, companion, north, None);
+        w.link_escort(unit, other);
+        let points = w.state().units().get(other).unwrap().movement;
+        if logistics {
+            let policy = r
+                .policies
+                .iter()
+                .find(|p| p.key == "logistics")
+                .unwrap()
+                .kind;
+            w.player_mut(actor)
+                .unwrap()
+                .active_policies_mut()
+                .push(policy);
+        }
+        assert!(!w.state().units().get(other).unwrap().has_moved);
+        let park = prepare(r, w.state(), actor, unit, north).unwrap();
+        apply(r, &mut w, actor, unit, park);
+        let survivor = w.state().units().get(other).unwrap();
+        assert_eq!(survivor.has_moved, moved);
+        assert_eq!(survivor.movement, points);
+        assert!(!survivor.acted_this_turn);
+        if kind == mountie {
+            let guard = w.state().units().get(unit).unwrap();
+            assert!(guard.has_moved && guard.movement.is_zero() && guard.acted_this_turn);
+            assert_eq!(guard.charges, 1);
+            assert!(survivor.escort.is_some());
+        } else {
+            assert!(w.state().units().get(unit).is_none());
+            assert!(survivor.escort.is_none());
+        }
+    }
+}

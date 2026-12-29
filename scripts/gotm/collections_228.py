@@ -445,7 +445,7 @@ def attach_progress(save, core, pair):
         save.require([h for h, _ in boosts] == keys_in_order and
                      all(v <= 1 for _, v in boosts), "bad boost vector")
         if kind == "TECH":
-            for key in ["TECH_APPRENTICESHIP", "TECH_SAILING"]:
+            for key in ["TECH_APPRENTICESHIP", "TECH_SAILING", "TECH_RADIO", "TECH_INDUSTRIALIZATION"]:
                 save.require((code(key), 1) in boosts, f"missing boost for {key}")
         target = "TECH_MATHEMATICS" if kind == "TECH" else "CIVIC_RECORDED_HISTORY"
         save.require((code(target), 1) in boosts, f"missing boost for {target}")
@@ -775,6 +775,23 @@ def opening_occurrences(save, core, pair):
     check(31813023, 125, "POLICY_ENACTED", "POLICY_COLONIAL_TAXES")
     check(31813584, 127, "RESEARCH_TECH", "TECH_BANKING")
     check(31814328, 128, "CITY_STATE_INFLUENCE", 15)
+    check(31822389, 147, "RESEARCH_TECH", "TECH_INDUSTRIALIZATION")
+    check(31834846, 178, "RESEARCH_TECH", "TECH_RADIO")
+    # v8 moments carry the southern tip and awarded score. Join the
+    # separate v6 gossip stream to check the dates and designation order.
+    parks = pair["park_history"] = []
+    marker = struct.pack("<I", code("GOSSIP_NATIONAL_PARK_CREATED")) * 2
+    offsets = [31486305, 31486358, 31486411, 31490941, 31493478,
+               31497329, 31502734, 31507509, 31510193]
+    for offset, hit in zip(offsets, re.finditer(re.escape(marker), core), strict=True):
+        name = "MOMENT_NATIONAL_PARK_CREATED" + ("_FIRST_IN_WORLD" if not parks else "")
+        r = save.Reader(core, offset)
+        save.require(r.read("iI") == (8, code(name)), "park moment")
+        turn, x, y, actor, _, _, _, n = r.read("5iBIi")
+        save.require(actor == n == 0 and not r.string() and
+                     save.Reader(core, hit.end()).read("5i") == (turn, actor, 6, x, y),
+                     "park designation")
+        parks.append([turn, y * pair["end"]["width"] + x, r.read("3i")[2]])
     marker = struct.pack("<I", code("GOSSIP_CITY_STATE_INFLUENCE")) * 2
     signals = []
     contest = []

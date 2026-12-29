@@ -297,13 +297,14 @@ pub(crate) fn apply(
     // DesignatePark consumes only civilians on their final park charge.
     let u = world.state().units().get(unit).unwrap();
     if u.charges == 1 && rules.unit(u.kind).formation == c6_rules::FormationClass::Civilian {
+        // DelayedDestroy removes the civilian from its formation first.
+        // The survivors retain their balances but refresh movement status
+        // against their current personal allowances.
+        crate::movement::change_escort(rules, world, unit, None);
         world.delay_unit_death(unit);
     } else {
-        world.edit_unit(unit, |u| {
-            u.charges -= 1;
-            u.movement = c6_core::MovementPoints::ZERO;
-            u.acted_this_turn = true;
-        });
+        world.edit_unit(unit, |u| u.charges -= 1);
+        crate::movement::finish_unit_moves(world, unit);
     }
 }
 
