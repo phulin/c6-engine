@@ -110,7 +110,7 @@ static void packet(Request *req, Family kind) {
     open_stream(out, 128);
     METHOD(p, 0x20, void, void *)(p, out);
     fprintf(trace, "{\"vtable\":%llu,\"wire\":\"", (uintptr_t)PTR(p, 0) - (uintptr_t)core);
-    hex_data((void *)out[1], out[2]);
+    hex_data(trace, (void *)out[1], out[2]);
     fputs("\"}", trace);
     close_stream(out);
 }
@@ -149,7 +149,12 @@ static void observe(const Site *s, CONTEXT *r) {
             fprintf(deals, "%s{\"type\":\"%08x\",\"subtype\":\"%08x\",\"duration\":%d,"
                            "\"from\":%d,\"to\":%d", it == begin ? "" : ",", type,
                     I(item, 0x1c), I(item, 0x24), I(item, 0x28), I(item, 0x2c));
-            if (type == 0xc03f9783 || type == 0x05eb0df7)
+            // The common item parameter collection holds the value ID
+            // (Great Work, city, captive or agreement target) and optional
+            // fields such as the joint war type. Keep parent links too.
+            fprintf(deals, ",\"id\":%d,\"parent\":%d,\"parameters\":", I(item, 0x10), I(item, 0x14));
+            fields(deals, (char *)item + 0x30);
+            if (type == 0xc03f9783 || type == 0x05eb0df7 || type == 0x89431d84)
                 fprintf(deals, ",\"amount\":%d", I(item, 0x90));
             if (type == 0xc03f9783) {
                 void *resource = ((void *(*)(void *))PTR(PTR(item, 0), 0x50))(item);
@@ -244,7 +249,7 @@ static void observe(const Site *s, CONTEXT *r) {
     } else if (k == PLAYER_OP) {
         fprintf(trace, ",\"owner\":%d,\"hash\":\"%08x\",\"directive\":%d,\"payload\":", (int)r->Rcx,
                 I(b, 0), I(b, 4));
-        fields((char *)b + 8);
+        fields(trace, (char *)b + 8);
     } else if (k == TURN) {
         fprintf(trace, ",\"owner\":%d", I(a, 0xd8));
     } else if (k == GAME) {
@@ -258,7 +263,7 @@ static void observe(const Site *s, CONTEXT *r) {
                     extra);
         if (s->rva != 0x183f60) {
             fputs(",\"payload\":", trace);
-            fields(d);
+            fields(trace, d);
         }
     } else if (k == GOVERNOR) {
         fprintf(trace, ",\"owner\":%d", I(PTR(a, 0x70), 0xd8));

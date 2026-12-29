@@ -34,7 +34,7 @@ static int event(void *self, unsigned hash, void *params) {
     if (trace) {
         row("event");
         fprintf(trace, ",\"hash\":\"%08x\",\"payload\":", hash);
-        fields(params);
+        fields(trace, params);
         fputs("}\n", trace);
     }
     return -1; // no UI subscribers

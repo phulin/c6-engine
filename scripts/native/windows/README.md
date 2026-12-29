@@ -167,7 +167,10 @@ after validation and before settlement, in the order the AI specified the
 items. Python matches each proposal to the Windows confirmation event
 (`01c9372d`). The confirmation identifies the enacting player. The working
 deal can list the participants in either order, and each item specifies
-its own payer and recipient. Settlement calls such as declaring war or
+its own payer and recipient. The recorder includes the item and parent IDs,
+the serialized item parameters and the amount of gold, Diplomatic Favor or
+resources. Item parameters preserve the traded object or target and any
+agreement options before settlement. Settlement calls such as declaring war or
 moving units when peace takes effect stay attached to the deal. Indexing
 preserves these records and replay stops at unsupported effects.
 Rust issues a proposal and a reply through the simulator.
