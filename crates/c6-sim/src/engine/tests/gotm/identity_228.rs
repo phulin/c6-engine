@@ -1,0 +1,155 @@
+//! Isolate the two independent cities' cumulative identity from growth,
+//! combat, reinforcement orders and the unknown earlier loyalty balances.
+use super::*;
+use crate::{
+    SimRuntime,
+    diplomacy::loyalty::{self, Rebellion},
+    lifecycle,
+};
+use c6_core::CityId;
+use c6_state::WorldMut;
+
+fn site(w: &mut WorldMut<'_>, seat: u32, q: u32) -> CityId {
+    let (r, ids) = stock_rules();
+    lifecycle::apply_found_city(
+        r,
+        ids,
+        w,
+        PlayerId::new(seat),
+        UnitId::NONE,
+        PlotId::new(q),
+        String::new(),
+    )
+}
+
+#[test]
+#[ignore = "requires GOTM 228 collections with Free Cities identities"]
+fn gotm_228_free_city_identity_ledgers() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let rows = d["city_entities"].as_array().unwrap();
+    let saved = d["independent"].as_array().unwrap();
+    assert_eq!(d["survivors_3"], serde_json::json!([907, 1242, 1154]));
+    // Use the surviving capitals outside the two radii. 1496 served as
+    // the replacement capital after the original at 1247 was captured.
+    for (seat, q) in [(1, 3522), (2, 2590), (4, 757), (3, 1496), (3, 907)] {
+        site(&mut w, seat, q);
+    }
+    let targets = saved
+        .iter()
+        .map(|row| num(&row["plot"]))
+        .collect::<Vec<_>>();
+    let mut active = Vec::new();
+    for turn in 102..=203 {
+        w.set_turn(turn);
+        for age in d["pressure_ages"].as_array().unwrap() {
+            if num(&age[0]).max(102) == turn {
+                w.edit_age(PlayerId::new(num(&age[1])), |a| {
+                    a.age = match age[2].as_str().unwrap() {
+                        "DARK" => Age::Dark,
+                        "NORMAL" => Age::Normal,
+                        "GOLDEN" => Age::Golden,
+                        _ => unreachable!(),
+                    }
+                });
+            }
+        }
+        // Process the other majors before Free Cities. The following
+        // opening supplies today's population. Closing v51 counts agree
+        // with opening 203 for every contributing source.
+        let sample = (turn + 1).min(203).to_string();
+        for row in rows {
+            let q = num(&row["plot"]);
+            if targets.contains(&q)
+                || row["Population"][&sample].is_null()
+                || !targets.iter().any(|&t| {
+                    w.state()
+                        .board()
+                        .geometry()
+                        .distance(PlotId::new(t), PlotId::new(q))
+                        <= 9
+                })
+            {
+                continue;
+            }
+            let seat = num(&row["owner"]);
+            let id = if let Some((id, c)) = w.state().city_at_plot(PlotId::new(q)) {
+                if c.owner != PlayerId::new(seat) {
+                    assert_eq!((turn, q, seat), (108, 1247, 4));
+                    w.transfer_city(id, PlayerId::new(seat));
+                }
+                id
+            } else {
+                site(&mut w, seat, q)
+            };
+            w.edit_city(id, |c| {
+                c.population = num(&row["Population"][&sample]) as u16
+            });
+        }
+        if turn == 108 {
+            let id = w.state().city_at_plot(PlotId::new(1496)).unwrap().0;
+            w.remove_city(id).unwrap();
+        }
+        for (row, &q) in saved.iter().zip(&targets) {
+            let Some(prior) = rows.iter().find(|c| {
+                c["plot"] == q
+                    && c["Population"][turn.to_string()].is_number()
+                    && c["Population"][&sample].is_null()
+            }) else {
+                continue;
+            };
+            let seat = num(&prior["owner"]);
+            if seat == num(&row["founder"]) && q == 1501 {
+                continue;
+            }
+            assert!(matches!((turn, seat, q), (102, 4, 1501) | (179, 1, 2194)));
+            let id = site(&mut w, seat, q);
+            w.edit_city(id, |c| {
+                c.original_owner = PlayerId::new(num(&row["founder"]));
+                c.population = num(&prior["Population"][turn.to_string()]) as u16;
+            });
+            if row["local"] == 256 {
+                w.add_city_building(id, ids.monument);
+            }
+            if row["defenses"] == 400 {
+                w.player_mut(PlayerId::new(seat))
+                    .unwrap()
+                    .insert_tech(r.urban_defenses.unwrap().0);
+            }
+            let free = lifecycle::ownership::rebel(r, &mut w, id, Rebellion::Free).unwrap();
+            assert!(w.state().players().get(free).unwrap().capital.is_none());
+            active.push(id);
+        }
+        let runtime = SimRuntime::rebuild(w.state());
+        for (&id, row) in active.iter().zip(saved) {
+            // Only source population affects accumulated totals. Hold
+            // the destination at its final size to test the closing rate.
+            w.edit_city(id, |c| c.population = num(&row["population"]) as u16);
+            loyalty::settle_city_loyalty(r, &mut w, &runtime, id);
+        }
+    }
+    assert_eq!(active.len(), 2);
+    for (id, row) in active.into_iter().zip(saved) {
+        let c = w.state().cities().get(id).unwrap();
+        let ledger = c
+            .identity
+            .accumulated
+            .iter()
+            .map(|(p, n)| [p.index() as i64, *n])
+            .collect::<Vec<_>>();
+        assert_eq!(serde_json::json!(ledger), row["ledger"]);
+        assert_eq!(
+            c.identity.last_change_q8,
+            row["rate"].as_i64().unwrap() as i32
+        );
+        assert_eq!(
+            c.identity.inherited_urban_defenses,
+            num(&row["defenses"]) as i16
+        );
+        assert_eq!(c.loyalty_q8(), num(&row["loyalty"]) as i32);
+    }
+}

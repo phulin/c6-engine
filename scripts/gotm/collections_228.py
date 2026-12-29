@@ -920,7 +920,58 @@ def opening_occurrences(save, core, pair):
     pair["opening_settlers"] = dates
 
 
+def attach_independence(save, core, pair):
+    # Read the manager independently from the two City v51 components.
+    free = pair["independent"] = []
+    r = save.Reader(core, 30533899)
+    save.require(r.read("4i") == (3, 62, 4, 2), "Free Cities manager")
+    for index, (city, identity) in enumerate(((28541300, 28563305), (28564109, 28586010))):
+        version, seat, serial, x, y, live, timer, defenses, _, _ = r.read("5iB4i")
+        save.require((version, seat, serial, live) == (5, 62, index, 1), "Free City instance")
+        for size in (144, 138):
+            save.require(r.count() == size, "inherited choices")
+            r.read(f"{size*5}x")
+        q = y * pair["end"]["width"] + x
+        v, _, cx, cy, owner, founder, _, _, _, pop, capital = save.Reader(core, city).read("10iB")
+        save.require((v, cx, cy, owner, capital) == (51, x, y, 62, 0) and
+                     pair["end"]["plots"][q]["saved_owner"] == owner, "Free City center")
+        identity = save.Reader(core, identity)
+        version, loyalty, rate = identity.read("3i")
+        save.require(version == 14, "Free City identity")
+        ledger = []
+        for _ in range(identity.count()):
+            version, source, total, rejected = identity.read("iiiB")
+            save.require(version == 14 and not rejected, "identity source")
+            ledger.append([source, total])
+        trend, turns, _, _, _, _, _, _, _, _, local = identity.read("11i")
+        save.require((trend, turns) == (2, 0), "gaining at maximum")
+        free.append(dict(plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
+                         ledger=ledger, local=local, timer=timer, defenses=defenses))
+
+    # All three surviving cities of the original owner of 1501 lack a Palace.
+    survivors = pair["survivors_3"] = []
+    for c in pair["city_entities"]:
+        if c["owner"] != 3 or "203" not in c["Population"]:
+            continue
+        y, x = divmod(c["plot"], pair["end"]["width"])
+        header = struct.pack("<5i", 51, c["id"], x, y, 3)
+        pos = core.index(header)
+        population, capital = save.Reader(core, pos + 36).read("iB")
+        save.require(population == c["Population"]["203"] and not capital, "seat 3 capital")
+        survivors.append(c["plot"])
+    save.require(save.Reader(core, 10317176).read("17i")[-1] == -128, "1242 dark age")
+    ages = pair["pressure_ages"] = []
+    for age in ("DARK", "NORMAL", "GOLDEN", "HEROIC"):
+        marker = struct.pack("<II", 8, code(f"MOMENT_GAME_ERA_STARTED_WITH_{age}_AGE"))
+        for match in re.finditer(re.escape(marker), core):
+            turn, _, _, owner = save.Reader(core, match.end()).read("4i")
+            if turn >= 88 and 1 <= owner <= 4:
+                ages.append([turn, owner, age])
+    save.require(len(ages) == 12, "age changes")
+
+
 def attach(save, core, pair):
+    attach_independence(save, core, pair)
     from sites_228 import excavations, opening_sites
     opening_sites(save, core, pair)
     opening_occurrences(save, core, pair)

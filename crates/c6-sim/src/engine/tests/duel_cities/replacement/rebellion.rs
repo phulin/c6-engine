@@ -149,14 +149,16 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
         end(&mut sim);
     }
     let c = sim.state().cities().get(city).unwrap();
-    assert_eq!(c.identity.accumulated, [(ROME, 1792), (CHINA, 128)]);
+    // The Chinese site is the first eligible plot on the same fifth
+    // ring as Rome. Its claimant is registered before the larger one.
+    assert_eq!(c.identity.accumulated, [(CHINA, 128), (ROME, 1792)]);
     let mut s = sim.snapshot();
     let mut log = DeltaLog::new();
     // Resume just before the next two activations. Earlier Chinese
     // pressure offsets two turns of Rome's current advantage.
     s.world_mut(&mut log).edit_city(city, |c| {
         c.loyalty = 1;
-        c.identity.accumulated[1].1 += 2 * (1792 - 128);
+        c.identity.accumulated[0].1 += 2 * (1792 - 128);
     });
     let mut sim = ready(s);
     end(&mut sim);
@@ -165,7 +167,7 @@ fn occupied_outpost_breaks_away_then_rejects_or_rejoins_the_founder() {
     }
     let c = sim.state().cities().get(city).unwrap();
     assert_eq!(c.loyalty_q8(), 0);
-    assert_eq!(c.identity.accumulated, [(ROME, 3584), (CHINA, 3584)]);
+    assert_eq!(c.identity.accumulated, [(CHINA, 3584), (ROME, 3584)]);
     end(&mut sim);
     assert_eq!(
         sim.state()

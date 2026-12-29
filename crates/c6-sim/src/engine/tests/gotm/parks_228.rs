@@ -345,6 +345,8 @@ mod alerts_228;
 mod collections_228;
 #[path = "engineer_228.rs"]
 mod engineer_228;
+#[path = "identity_228.rs"]
+mod identity_228;
 
 fn grassland_city() -> (GameState, PlayerId, c6_core::CityId) {
     let (r, ids) = stock_rules();

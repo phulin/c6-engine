@@ -129,13 +129,16 @@ impl Pressure {
     }
 }
 
-fn pressure(
-    rules: &CompiledRules,
-    state: &GameState,
-    city: &City,
-    contributions: &mut [i64; 64],
-) -> Pressure {
-    pressure_for_owner(rules, state, city, city.owner, contributions)
+// Free Cities append new claimants in source order. City sources use
+// IterateNeighbors, then governors and Great Works each use player order.
+enum Origin {
+    Citizen(c6_core::PlotId),
+    Governor,
+    Work,
+}
+
+fn pressure(rules: &CompiledRules, state: &GameState, city: &City) -> Pressure {
+    pressure_for_owner(rules, state, city, city.owner, |_, _, _| {})
 }
 
 /// The captured source still supplies its original age, population and
@@ -146,7 +149,7 @@ pub fn captured_identity_pressure_q8(
     city: &City,
     captor: PlayerId,
 ) -> i32 {
-    pressure_for_owner(rules, state, city, captor, &mut [0; 64]).delta()
+    pressure_for_owner(rules, state, city, captor, |_, _, _| {}).delta()
 }
 
 fn pressure_for_owner(
@@ -154,7 +157,7 @@ fn pressure_for_owner(
     state: &GameState,
     city: &City,
     owner: PlayerId,
-    contributions: &mut [i64; 64],
+    mut credit: impl FnMut(PlayerId, i64, Origin),
 ) -> Pressure {
     let liberator = city.identity.liberator.filter(|_| owner == city.owner);
     let mut result = Pressure::default();
@@ -199,7 +202,7 @@ fn pressure_for_owner(
                 result.friendly += raw;
             } else {
                 result.direct -= raw;
-                contributions[id.index()] += i64::from(raw);
+                credit(id, i64::from(raw), Origin::Governor);
             }
         }
     }
@@ -246,19 +249,26 @@ fn pressure_for_owner(
                 );
             result.direct -= works;
             if !rejected {
-                contributions[other.index()] += i64::from(works);
+                credit(other, i64::from(works), Origin::Work);
             }
         }
         if dist > LOYALTY_RADIUS || rejected {
             continue;
         }
-        let age = sum_i32(
-            rules,
-            state,
-            TargetKind::Player,
-            Channel::CitizenPressurePercent,
-            &ctx,
-        );
+        // GetIdentityPerTurnPerCitizen replaces the capital's extra
+        // pressure with this city's only when the owner has a capital.
+        // A surviving empire can lose its palace to direct destruction.
+        let age = if p.capital.is_none() {
+            0
+        } else {
+            sum_i32(
+                rules,
+                state,
+                TargetKind::Player,
+                Channel::CitizenPressurePercent,
+                &ctx,
+            )
+        };
         let project = match source.active_order().map(|order| order.item) {
             Some(c6_state::ProductionItem::Project(kind)) => {
                 i32::from(rules.project(kind).citizen_pressure_q8)
@@ -293,7 +303,7 @@ fn pressure_for_owner(
         raw = raw * i64::from(factor) / 256;
         if foreign {
             result.foreign += raw;
-            contributions[other.index()] += raw;
+            credit(other, raw, Origin::Citizen(source.plot));
         } else {
             result.domestic += raw;
         }
@@ -413,7 +423,7 @@ fn opening(rules: &CompiledRules, state: &GameState, city_id: CityId) -> economy
 /// Identity pressure at an existing city, before local loyalty effects
 /// such as amenities, garrison, governors and envoy bonuses.
 pub fn identity_pressure_q8(rules: &CompiledRules, state: &GameState, city: &City) -> i32 {
-    pressure(rules, state, city, &mut [0; 64]).delta()
+    pressure(rules, state, city).delta()
 }
 
 pub fn loyalty_per_turn_q8(
@@ -511,14 +521,14 @@ pub(crate) fn can_project(
     }) {
         return true;
     }
-    let old = pressure(r, before, c, &mut [0; 64]);
+    let old = pressure(r, before, c);
     let c = after.cities().get(city).unwrap();
     // IsAlwaysFullyLoyal overrides even an unknown pressure ratio. Use
     // the live status after this city's production (including a new Statue).
     if loyalty_floor(r, after, c) == 100 {
         return true;
     }
-    let new = pressure(r, after, c, &mut [0; 64]);
+    let new = pressure(r, after, c);
     if old.domestic == new.domestic {
         return true;
     }
@@ -619,7 +629,24 @@ pub(crate) fn settle(
     let floor = loyalty_floor(rules, state, city);
     // Independent cities accumulate foreign contributions even while
     // protected. A guarantee restores only the missing balance.
-    let pressure = pressure(rules, state, city, &mut totals);
+    let mut newcomers = Vec::new();
+    let pressure = pressure_for_owner(rules, state, city, city.owner, |player, amount, origin| {
+        totals[player.index()] += amount;
+        if free && amount > 0 && !city.identity.accumulated.iter().any(|&(p, _)| p == player) {
+            let rank = match origin {
+                Origin::Citizen(plot) => state
+                    .board()
+                    .geometry()
+                    .neighborhood(city.plot, LOYALTY_RADIUS as u16)
+                    .position(|q| q == plot)
+                    .unwrap(),
+                Origin::Governor => usize::MAX - 1,
+                Origin::Work => usize::MAX,
+            };
+            newcomers.push((rank, player));
+        }
+    });
+    newcomers.sort_unstable();
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
@@ -647,10 +674,11 @@ pub(crate) fn settle(
                 c.set_loyalty_q8(floor * ONE);
             }
             if free {
-                for (i, &n) in totals.iter().enumerate() {
-                    if n != 0 {
-                        accumulate(c, PlayerId::new(i as u32), n);
-                    }
+                for (player, value) in &mut c.identity.accumulated {
+                    *value = (*value + totals[player.index()]).max(0);
+                }
+                for (_, player) in newcomers {
+                    accumulate(c, player, std::mem::take(&mut totals[player.index()]));
                 }
             }
         });

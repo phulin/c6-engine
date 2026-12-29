@@ -692,3 +692,36 @@ fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer(
     assert_eq!(visible(&acquired, B), Some(false));
     assert_eq!(visible(&acquired, A), None);
 }
+
+#[test]
+fn capital_loss_suspends_age_pressure_and_claimants_follow_source_order() {
+    let (sim, (city, capital)) = scenario(
+        &[PlayerKind::FreeCities, PlayerKind::Major, PlayerKind::Major],
+        |w| {
+            let city = found(w, A, 10);
+            let capital = found(w, B, 21);
+            let source = found(w, B, 5);
+            w.edit_city(source, |c| c.population = 4);
+            w.edit_age(B, |a| a.age = c6_rules::Age::Dark);
+            found(w, C, 14);
+            w.set_met(A, B);
+            w.set_met(A, C);
+            (city, capital)
+        },
+    );
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    settle_city_loyalty(sim.rules(), &mut w, sim.runtime(), city);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().identity.accumulated,
+        [(C, 306), (B, 256)]
+    );
+    w.remove_city(capital).unwrap();
+    let rt = c6_sim::SimRuntime::rebuild(w.state());
+    settle_city_loyalty(sim.rules(), &mut w, &rt, city);
+    assert_eq!(
+        w.state().cities().get(city).unwrap().identity.accumulated,
+        [(C, 612), (B, 768)]
+    );
+}
