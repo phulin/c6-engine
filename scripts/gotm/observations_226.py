@@ -559,6 +559,11 @@ def check_concerts(core, save):
                  + [(232, 4), (233, 3), (234, 2)]
                  and [(s[0], s[4]) for s in shows if s[1:4] == (1, 0, 393221)]
                  == [(222, "Petit Books"), (231, "Arctic Buffalo")], "unexpected Borsippa tour")
+    first = {}
+    for turn, host, owner, city, _, result in shows:
+        first.setdefault(owner, (turn, host, city, result))
+    save.require(first == {0: (215, 1, 262147, 4), 1: (219, 0, 983054, 4),
+                           6: (221, 0, 589832, 5)}, "unexpected first concert gossip")
     check_survivors(core, save, shows)
     # The final occurrence array is followed by counted TurnVisibility v3
     # entries and an empty pending list. A visibility change replaces the
@@ -795,6 +800,18 @@ def main():
                     for m in ledger if m["kind"].startswith("MOMENT_UNIT_TOURISM_BOMB")]
         save.require(concerts == [(1884, 215, 0, 1779, 4), (1936, 219, 1, 2204, 2),
                                   (1958, 221, 6, 2791, 2)], "unexpected first concerts")
+        # Moment v8 stores the unit type, then three strings. The first
+        # is the venue city at performance time, even for a visiting act.
+        for (serial, turn, owner, plot, score), city in zip(
+                concerts, ("MASHKAN_SHAPIR", "KAYES", "KUMBI_SALEH"), strict=True):
+            moment = ledger[serial]
+            name = ("LOC_CITY_NAME_" + city).encode()
+            kind = "MOMENT_UNIT_TOURISM_BOMB" + ("_FIRST_IN_WORLD" if owner == 0 else "")
+            payload = struct.pack("<iIiiiiiBIiIiI", 8, save.type_id(kind), turn,
+                                  plot % 84, plot // 84, owner, serial, 0, moment["era"],
+                                  1, save.type_id("MOMENT_DATA_UNIT"), 121, len(name))
+            save.require(core.count(payload + name + struct.pack("<3i", 0, 0, score)) == 1,
+                         "unexpected first concert venue or unit")
         local = [m for m in ledger if m["seat"] == 0]
         unit_events = [(m["turn"], m["kind"], m["extra"][0][1]) for m in local
                        if m["kind"].startswith(("MOMENT_UNIT_CREATED_", "MOMENT_FORMATION_",

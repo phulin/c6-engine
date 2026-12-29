@@ -237,6 +237,22 @@ fn all_six_rows_credit_the_band_owner_including_final_shows() {
         assert_eq!(visiting_tourists(s, ROME), i64::from(awards[i] / 400));
         assert_eq!(domestic_tourists(s, CHINA), 10 - i64::from(awards[i] / 400));
         assert_eq!(p.tourism.bands.is_empty(), i >= 4);
+        let debut = p.tourism.first_concert.as_ref().unwrap();
+        assert_eq!(
+            (debut.unit, debut.plot, debut.turn),
+            (band(), plot, s.turn())
+        );
+        assert_eq!(debut.city_name, s.cities().get(host).unwrap().name);
+        assert!(debut.world_first);
+        assert_eq!(debut.era_score, 3);
+        assert!(
+            s.players()
+                .get(CHINA)
+                .unwrap()
+                .tourism
+                .first_concert
+                .is_none()
+        );
         let escort = s.units().get(guard).unwrap();
         assert_eq!(escort.movement, allowance);
         assert_eq!(escort.has_moved, i < 4);

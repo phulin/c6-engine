@@ -31,8 +31,18 @@ pub(super) fn band(
     level: i32,
     sales: i32,
 ) -> UnitId {
+    performer(w, PlayerId::new(0), plot, name, level, sales)
+}
+
+fn performer(
+    w: &mut WorldMut<'_>,
+    owner: PlayerId,
+    plot: PlotId,
+    name: &str,
+    level: i32,
+    sales: i32,
+) -> UnitId {
     let (r, _) = stock_rules();
-    let owner = PlayerId::new(0);
     let kind = r
         .units
         .iter()
@@ -130,6 +140,16 @@ fn gotm_226_concert_outcomes_survive_retirement_and_visibility_changes() {
             }
         );
         assert_eq!(w.state().units().get(unit).is_none(), retired);
+        let debut = w
+            .state()
+            .players()
+            .get(mali)
+            .unwrap()
+            .tourism
+            .first_concert
+            .as_ref()
+            .unwrap();
+        assert_eq!((debut.turn, debut.plot), (215, PlotId::new(1779)));
         if !retired {
             let u = w.state().units().get(unit).unwrap();
             assert!(u.has_moved && u.movement.is_zero() && !u.acted_this_turn);
@@ -385,4 +405,106 @@ fn gotm_226_concert_political_hippos_tour() {
     assert_eq!(state.units().get(unit).unwrap().level, 3);
     assert_eq!(state.intelligence().concerts.len(), 5);
     assert_eq!(total, 17000);
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_concert_moments_belong_to_performers() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let mut state = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let (r, i) = stock_rules();
+    let [mali, babylon, maya] = [0, 1, 6].map(PlayerId::new);
+    let home = found(&mut w, mali, 3059);
+    let taj = r.wonders.iter().find(|d| d.key == "taj_mahal").unwrap();
+    w.complete_wonder(taj.kind, home, PlotId::new(2976));
+    let games = found(&mut w, babylon, 1612);
+    let colosseum = r.wonders.iter().find(|d| d.collection_index == 55).unwrap();
+    w.transfer_territory(games, PlotId::new(1779));
+    w.complete_wonder(colosseum.kind, games, PlotId::new(1779));
+    // Supply an eligible building at both recorded Theater Squares.
+    let mut theater = |center, site| {
+        let city = found(&mut w, mali, center);
+        let plot = PlotId::new(site);
+        w.set_feature(plot, Feature::None);
+        w.transfer_territory(city, plot);
+        republic::district(
+            &pair,
+            &mut w,
+            city,
+            site as usize,
+            i.theater_square,
+            "DISTRICT_THEATER",
+        );
+        economy::create_building(r, &mut w, city, i.amphitheater);
+        city
+    };
+    let kayes = theater(2288, 2204);
+    let kumbi = theater(2708, 2791);
+    for (turn, owner, city, site, name, stars, score) in [
+        (215, mali, games, 1779, "LOC_CITY_NAME_MASHKAN_SHAPIR", 4, 4),
+        (219, babylon, kayes, 2204, "LOC_CITY_NAME_KAYES", 4, 2),
+        (221, maya, kumbi, 2791, "LOC_CITY_NAME_KUMBI_SALEH", 5, 2),
+    ] {
+        w.set_turn(turn);
+        w.edit_city(city, |c| c.name = name.into());
+        let host = w.state().cities().get(city).unwrap().owner;
+        w.set_met(owner, host);
+        w.set_open_borders(host, owner, true);
+        let plot = PlotId::new(site);
+        let unit = performer(&mut w, owner, plot, "Debut", 1, 0);
+        let kind = w.state().units().get(unit).unwrap().kind;
+        let plan = concerts::prepare(r, w.state(), owner, unit).unwrap();
+        let draw: u32 = plan.weights[..6 - stars as usize].iter().sum();
+        *w.gameplay_rng() = (0..)
+            .map(StockRng::from_seed)
+            .find(|&seed| {
+                let mut rng = seed;
+                rng.below(plan.weights.iter().sum()) == draw
+            })
+            .unwrap();
+        let player = |s: &GameState, id| s.players().get(id).unwrap().ages.era_score;
+        let before = player(w.state(), owner);
+        let previous = w
+            .state()
+            .players()
+            .get(host)
+            .unwrap()
+            .tourism
+            .first_concert
+            .clone();
+        assert!(
+            matches!(concerts::apply(r, &mut w, plan), GameEvent::ConcertPerformed {stars: n, ..} if n == stars)
+        );
+        assert_eq!(player(w.state(), owner), before + score);
+        w.remove_unit(unit);
+        w.edit_city(city, |c| c.name.clear());
+        assert_eq!(
+            w.state().players().get(host).unwrap().tourism.first_concert,
+            previous
+        );
+        assert_eq!(
+            w.state()
+                .players()
+                .get(owner)
+                .unwrap()
+                .tourism
+                .first_concert,
+            Some(c6_state::works::FirstConcert {
+                turn,
+                plot,
+                unit: kind,
+                city_name: name.into(),
+                world_first: owner == mali,
+                era_score: score,
+            })
+        );
+    }
+    let saved = serde_json::to_vec(w.state()).unwrap();
+    let restored: GameState = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(restored, *w.state());
 }

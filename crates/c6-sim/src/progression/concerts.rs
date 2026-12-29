@@ -371,7 +371,7 @@ pub(crate) fn apply(r: &CompiledRules, w: &mut WorldMut<'_>, plan: Concert) -> G
         r,
         w,
         owner,
-        crate::progression::ages::Moment::First(c6_state::MomentKey::TourismBomb),
+        crate::progression::ages::Moment::Concert { unit: u.kind, plot },
     );
     if retired {
         // TourismBomb kills retiring bands before FinishMoves. Refresh

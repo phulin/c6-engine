@@ -19,17 +19,28 @@ pub enum Recruitment {
 #[derive(Clone, Copy, Debug)]
 pub enum Moment {
     Village,
-    Artifact { first: bool, world_first: bool },
-    Camp { plot: c6_core::PlotId },
+    Artifact {
+        first: bool,
+        world_first: bool,
+    },
+    Camp {
+        plot: c6_core::PlotId,
+    },
     WeaponsProgram,
     Wonder(Era),
     SettledNearRival,
     SettledHarshTerrain,
     SettledNewContinent,
     First(MomentKey),
+    Concert {
+        unit: c6_core::UnitKind,
+        plot: c6_core::PlotId,
+    },
     NewContinent,
     MetMajor,
-    MetEveryone { world_first: bool },
+    MetEveryone {
+        world_first: bool,
+    },
     CasusBelli,
     LastCityTaken,
     Veteran,
@@ -43,24 +54,32 @@ pub enum Moment {
     AccessionKept,
     LevyCanceled,
     EnemySuzerainOusted,
-    Levied { near_enemy: bool },
+    Levied {
+        near_enemy: bool,
+    },
     Pantheon,
     Religion,
-    CompleteBeliefs { world_first: bool },
+    CompleteBeliefs {
+        world_first: bool,
+    },
     WartimeConversion,
     HolyCityConversion,
     GreatPerson(Recruitment),
     GovernmentTier(u8),
     GovernorAppointed,
     GovernorPromoted(c6_rules::GovernorKind),
-    Park { world_first: bool },
+    Park {
+        world_first: bool,
+    },
     Technology(Era),
     Civic(Era),
     Eureka,
     Inspiration,
     SpecialtyDistrict,
     Conversion,
-    SpaceMilestone { world_first: bool },
+    SpaceMilestone {
+        world_first: bool,
+    },
 }
 
 // TechCompleted and CivicCompleted use the owned items in the item's era,
@@ -154,6 +173,7 @@ pub(crate) fn record_with_rules(
     if let Some(source) = quest {
         return quests::award(rules, world, actor, source);
     }
+    let mut debut = None;
     let points = match moment {
         // ProjectCompletedMomentDispatcher awards exactly one moment per
         // launch. Only the four space missions have a world-first variant.
@@ -222,6 +242,18 @@ pub(crate) fn record_with_rules(
         Moment::MasterSpy => 1 + u32::from(world.remember_moment(actor, MomentKey::MasterSpy)),
         Moment::ForeignCapital => 4,
         Moment::Levied { near_enemy } => 1 + u32::from(near_enemy),
+        Moment::Concert { unit, plot } => {
+            let world_first = !world
+                .state()
+                .history()
+                .iter()
+                .any(|&(_, key)| key == MomentKey::TourismBomb);
+            if !world.remember_moment(actor, MomentKey::TourismBomb) {
+                return;
+            }
+            debut = Some((unit, plot, world_first));
+            2 + u32::from(world_first)
+        }
         Moment::First(key) => {
             let (personal, world_bonus) = match key {
                 MomentKey::LargestByThreeCities
@@ -237,10 +269,9 @@ pub(crate) fn record_with_rules(
                 | MomentKey::StrategicUnit(_)
                 | MomentKey::Formation { .. } => (1, 1),
                 MomentKey::CommanderVictory(_) => (2, 0),
-                MomentKey::ResourcePower
-                | MomentKey::TourismBomb
-                | MomentKey::RailroadConnection
-                | MomentKey::FirstShip => (2, 1),
+                MomentKey::ResourcePower | MomentKey::RailroadConnection | MomentKey::FirstShip => {
+                    (2, 1)
+                }
                 MomentKey::FirstAircraft => (3, 2),
                 MomentKey::UniqueUnit(_)
                 | MomentKey::UniqueBuilding(_)
@@ -354,6 +385,25 @@ pub(crate) fn record_with_rules(
         0
     };
     world.award_era_score(actor, points + bonus, None);
+    if let Some((unit, plot, world_first)) = debut {
+        // The moment takes its own copy of the venue name before the
+        // operation removes a retiring band. Gossip retains the city ID.
+        let state = world.state();
+        let debut = c6_state::works::FirstConcert {
+            turn: state.turn(),
+            plot,
+            unit,
+            city_name: state
+                .board()
+                .city_owner(plot)
+                .and_then(|id| state.cities().get(id))
+                .map(|c| c.name.clone())
+                .unwrap_or_default(),
+            world_first,
+            era_score: points + bonus,
+        };
+        world.player_mut(actor).unwrap().tourism_mut().first_concert = Some(debut);
+    }
     if matches!(moment, Moment::Park { .. }) {
         world.edit_age(actor, |p| p.has_created_park = true);
     }

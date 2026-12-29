@@ -132,8 +132,20 @@ pub struct TourismFlow {
     pub visitors: i32,
 }
 
+/// The performer's historic moment survives retirement and changes of host.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstConcert {
+    pub turn: u32,
+    pub plot: c6_core::PlotId,
+    pub unit: c6_core::UnitKind,
+    pub city_name: String,
+    pub world_first: bool,
+    pub era_score: u32,
+}
+
 #[derive(Clone, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TourismProgress {
+    pub first_concert: Option<FirstConcert>,
     /// Player-owned history, retained when a plot changes hands.
     pub locations: Vec<TourismLocation>,
     /// Sampled by ApplyTourism, reused between activations by ComputeTourismOn.
