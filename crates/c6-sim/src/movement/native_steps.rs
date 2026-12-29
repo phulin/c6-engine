@@ -888,12 +888,12 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
     }
 }
 
-// Standard seed 43, 29589. The visible camp defender controls adjacent
-// explored land, but the scout can plan two steps across unknown land.
+// Standard 46 event 55727 charges control entering the first unknown
+// plot. Standard 43 event 29589 skips it between two unknown plots.
 #[test]
-fn scout_prices_control_only_on_discovered_terrain() {
+fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
     let (r, ids) = stock_rules();
-    for discovered in [false, true] {
+    for (known_middle, known_goal) in [(false, false), (true, false), (false, true), (true, true)] {
         let mut state = tactical_board();
         let mut log = DeltaLog::new();
         let mut w = state.world_mut(&mut log);
@@ -917,7 +917,7 @@ fn scout_prices_control_only_on_discovered_terrain() {
         crate::visibility::refresh_all(r, &mut w, &mut rt);
         w.update_player_sight(actor, |s, _, _| {
             assert!(s.visible.contains(enemy.index()));
-            for p in [middle, goal] {
+            for (p, discovered) in [(middle, known_middle), (goal, known_goal)] {
                 s.visible.remove(p.index());
                 if !discovered {
                     s.discovered.remove(p.index());
@@ -927,18 +927,15 @@ fn scout_prices_control_only_on_discovered_terrain() {
         let unit = w.state().units().get(scout).unwrap();
         let path = search::move_to(r, w.state(), &mut rt, unit, goal).unwrap();
         assert_eq!(path[0].plot, middle);
+        assert_eq!(path[0].remaining, Mp::ZERO);
+        assert_eq!(path[1].turn, 1);
         assert_eq!(
-            path[0].remaining,
-            if discovered {
+            path[1].remaining,
+            if known_middle || known_goal {
                 Mp::ZERO
             } else {
                 Mp::from_whole(2)
             }
-        );
-        assert_eq!(path[1].turn, u32::from(discovered));
-        assert_eq!(
-            path[1].remaining,
-            if discovered { Mp::ZERO } else { Mp::ONE }
         );
     }
 }
