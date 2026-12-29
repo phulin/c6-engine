@@ -18,13 +18,18 @@ def opening_sites(save, core, pair):
     # District::Instance v15. The serial orders placements (including
     # unfinished sites). Join its saved cost to the first city count step.
     rows = []
-    for city in pair["cities"][:7]:
+    for city in pair["cities"][:8]:
         entity, = (e for e in pair["city_entities"] if e["uid"] == city["uid"])
         counts = entity["DistrictsConstructed"]
         center = dict(plot=city["plot"], type="DISTRICT_CITY_CENTER")
-        for n, district in enumerate([center] + city["districts"], 1):
+        sites = [center] + city["districts"]
+        if city["plot"] == 2578:
+            # The city count includes the internal wonder district on
+            # placement. Without it, the later Holy Site takes this slot.
+            sites.insert(4, dict(plot=2660, type="DISTRICT_WONDER"))
+        for n, district in enumerate(sites, 1):
             turn = min(int(t) for t, count in counts.items() if count >= n)
-            if turn > 105:
+            if turn > 110:
                 break
             y, x = divmod(district["plot"], pair["start"]["width"])
             key = struct.pack("<4I", x, y, city["id"], save.type_id(district["type"]))
@@ -36,7 +41,7 @@ def opening_sites(save, core, pair):
                          "unexpected opening district")
             rows.append((uid >> 16, turn, district["plot"], cost))
     rows.sort()
-    save.require([row[0] for row in rows] == list(range(1, 27)) and
+    save.require([row[0] for row in rows] == list(range(1, 31)) and
                  [row[1] for row in rows] == sorted(row[1] for row in rows),
                  "district serials disagree with opening counts")
     pair["opening_sites"] = [row[1:] for row in rows]
@@ -151,6 +156,35 @@ def opening_sites(save, core, pair):
                  and [109, 2] in pair["graphs"]["TOTALDISTRICTSBUILT"]
                  and pair["turns"][109]["era"] - pair["turns"][108]["era"] == holy[2] + theater[2],
                  "unexpected high adjacency moments")
+    cairo = moment(31412014, 311, "CITY_SIZE_SMALL_FIRST_IN_WORLD", {},
+                   "LOC_CITY_NAME_CAIRO", player=1)
+    save.require(cairo == [58, None, 2], "unexpected size ten world first")
+    growth = moment(31462976, 969, "CITY_SIZE_SMALL_FIRST", {}, "LOC_CITY_NAME_WASHINGTON")
+    industry = moment(31463053, 970, first + "INDUSTRIAL_ZONE", dict(DISTRICT=9),
+                      "LOC_CITY_NAME_BOSTON")
+    save.require(growth == [113, None, 1] and industry == [113, rows[29][2], 3]
+                 and [113, 1] in pair["graphs"]["TOTALDISTRICTSBUILT"]
+                 and pair["turns"][113]["era"] - pair["turns"][112]["era"] == growth[2] + industry[2],
+                 "unexpected Boston industry")
+    pair["boston_industry"] = industry
+    engineer = moment(31465610, 1004, "GREAT_PERSON_CREATED_GAME_ERA",
+                      dict(GREAT_PERSON_INDIVIDUAL=194), "LOC_CITY_NAME_BOSTON")
+    save.require(engineer == [115, rows[8][2], 1], "bad engineer spawn")
+    pair["imhotep"] = engineer
+    key = save.type_id("GOSSIP_CULTUREVATE_CIVIC")
+    save.require(save.Reader(core, 31810053).read("6I") ==
+                 (key, key, 117, 0, 6, save.type_id("CIVIC_MERCANTILISM")), "bad mill unlock")
+    key = save.type_id("GOSSIP_WONDER_STARTED")
+    save.require(save.Reader(core, 31806868).read("7I") ==
+                 (key, key, 107, 0, 6, pair["cities"][4]["id"], save.type_id("BUILDING_COLOSSEUM"))
+                 and pair["end"]["plots"][2660]["wonder_type"] == "BUILDING_COLOSSEUM",
+                 "unexpected Colosseum reservation")
+    key = save.type_id("GOSSIP_TRADE_DEAL")
+    gold = dict(pair["graphs"]["TOTALGOLD"])
+    save.require(gold[114] == 127 + 114 / 256 and gold[115] == 391 + 241 / 256
+                 and struct.pack("<5I", key, key, 114, 0, 6) not in core,
+                 "unexpected Grove funding history")
+    recruitment(save, core, pair)
     first_specialties(save, core, pair)
 
 
@@ -190,3 +224,38 @@ def first_specialties(save, core, pair):
         save.require(candidates == [expected] and graph[expected] >= 1,
                      "ambiguous first specialty " + name)
         graph[expected] -= 1
+
+
+def recruitment(save, core, pair):
+    """Join the v5 past timeline to the actual unit and individual in v6 gossip."""
+    key = save.type_id("GOSSIP_GREATPERSON_CREATED")
+    news = []
+    for hit in re.finditer(re.escape(struct.pack("<II", key, key)), core):
+        turn, owner, version, unit, _, person = save.Reader(core, hit.end()).read("6I")
+        if owner == 0:
+            # The handler writes neither the class nor a reliable sentinel for it.
+            save.require(version == 6, "bad Great Person gossip")
+            news.append((turn, person, unit))
+    people = """merchant:marcus_licinius_crassus merchant:marco_polo engineer:imhotep
+                 merchant:zhou_daguan engineer:james_of_st_george admiral:zheng_he
+                 engineer:isidore_of_miletus merchant:giovanni_de_medici merchant:john_spilsbury
+                 engineer:leonardo_da_vinci writer:edgar_allen_poe artist:hasegawa_tohaku
+                 merchant:john_rockefeller musician:ludwig_van_beethoven artist:katsushika_hokusai
+                 writer:mark_twain engineer:ada_lovelace""".split()
+    rows = []
+    for offset in range(31362314, 31365254 + 1, 28):
+        v, person, cls, _, cost, owner, turn = save.Reader(core, offset).read("iIIIiii")
+        save.require(v == 5, "bad past timeline entry")
+        if owner == 0:
+            t, k, unit = news[len(rows)]
+            save.require((turn, person) == (t, k), "inconsistent recruitment")
+            category, name = people[len(rows)].split(":")
+            save.require(cls == save.type_id("GREAT_PERSON_CLASS_" + category.upper())
+                         and unit == save.type_id("UNIT_GREAT_" + category.upper())
+                         and k == save.type_id("GREAT_PERSON_INDIVIDUAL_" + name.upper()),
+                         "unexpected recruitment types")
+            rows.append(dict(turn=t, person=name, unit="great_" + category, cost=cost))
+    save.require(len(rows) == len(news) == 17 and
+                 [[row["turn"], 1] for row in rows] == pair["graphs"]["GREATPEOPLEEARNED"],
+                 "unexpected Great People history")
+    pair["recruitment"] = rows

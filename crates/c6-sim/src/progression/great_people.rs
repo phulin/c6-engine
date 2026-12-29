@@ -806,8 +806,10 @@ fn grant(
         crate::movement::finish_unit_moves(world, unit);
     }
     super::unit_created(rules, world, unit);
-    gossip::notify(world, Gossip::GreatPerson(person), actor, None);
     pool::replace(rules, world, offer, Some((actor, unit)));
+    // OnGreatPersonCreated runs after the successor draw. Retain the
+    // recruited unit type even after this individual has been expended.
+    gossip::notify(world, Gossip::GreatPerson(kind, person), actor, None);
     crate::diplomacy::quests::recruited(rules, world, actor, class);
     super::boosts::recruited(rules, world, actor);
     let recipients: Vec<_> = world

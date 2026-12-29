@@ -111,7 +111,7 @@ pub enum Gossip {
     Building(CityId, crate::works::Venue),
     District(CityId, DistrictKind),
     Discovery(NaturalWonderKind),
-    GreatPerson(IndividualId),
+    GreatPerson(UnitKind, IndividualId),
     Inquisition(ReligionId),
     Park,
     Policy(PolicyKind),
@@ -162,7 +162,7 @@ impl Gossip {
             | Self::Building(..)
             | Self::District(..)
             | Self::Discovery(_)
-            | Self::GreatPerson(_)
+            | Self::GreatPerson(..)
             | Self::Inquisition(_)
             | Self::Park
             | Self::Policy(_)

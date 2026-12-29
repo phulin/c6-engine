@@ -816,3 +816,6 @@ fn gotm_228_circumnavigation_and_everest() {
         );
     }
 }
+
+#[path = "sites/industry.rs"]
+mod industry;
