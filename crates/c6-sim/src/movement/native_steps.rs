@@ -2139,10 +2139,14 @@ fn civilian_route_avoids_the_exposed_side_of_a_visible_unwalled_city() {
         assert_eq!(exposure[hill.index()] > 0, visible);
         for unit in [settler, archer] {
             assert_eq!(
-                q.known_move_to(unit, hill, (&exposure, false)).is_none(),
+                q.known_move_to(unit, hill, Some((&exposure, false)))
+                    .is_none(),
                 visible
             );
-            assert!(q.known_move_to(unit, hill, (&exposure, true)).is_some());
+            assert!(
+                q.known_move_to(unit, hill, Some((&exposure, true)))
+                    .is_some()
+            );
         }
     }
 }
