@@ -1426,6 +1426,9 @@ impl Game {
                     "UNITCOMMAND_ACTIVATE_GREAT_PERSON" => {
                         Command::Unit(UnitOrder::ActivateGreatPerson { unit })
                     }
+                    "UNITCOMMAND_WONDER_PRODUCTION" => {
+                        Command::Unit(UnitOrder::WonderProduction { unit })
+                    }
                     "UNITCOMMAND_UPGRADE" => Command::Unit(UnitOrder::UpgradeUnit { unit }),
                     "UNITCOMMAND_ENTER_FORMATION" => {
                         if p["target_owner"] != raw || p["component"] != 1 {
