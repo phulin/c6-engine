@@ -366,6 +366,7 @@ pub(super) fn exchange(
         c.owner_before_occupation = Some(to);
         c.identity.gifted_from = decision.then_some(from);
     });
+    super::loyalty::refresh_trend(rules, w, id);
     crate::movement::borders::transferred(rules, w, id, false);
     for (observer, amount) in ledger {
         if w.state().players().get(observer).is_some_and(|p| p.alive)

@@ -180,3 +180,147 @@ fn gotm_222_undetected_operations() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with v14 identities"]
+fn gotm_222_loyalty_and_theft_balances() {
+    use crate::diplomacy::loyalty::{LoyaltyTrend, settle_city_loyalty};
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let cities = ratings["production"]["science"].as_object().unwrap();
+    assert_eq!(cities.len(), 28);
+    let mut losses = Vec::new();
+    for (plot, v) in cities {
+        let balance = num(&v["loyalty_q8"]) as i32;
+        let delta = v["last_q8"].as_i64().unwrap() as i32;
+        if plot == "2602" {
+            // Captured this turn. DoCityKept has a forecast but this city
+            // has never taken a loyalty step under its current owner.
+            assert_eq!(
+                (balance, delta, num(&v["trend"]), num(&v["trend_turns"])),
+                (12800, 0, 2, 22)
+            );
+            continue;
+        }
+        let turns = num(&v["trend_turns"]);
+        let trend = if v["trend"] == 1 {
+            losses.push(plot.as_str());
+            LoyaltyTrend::Losing { turns }
+        } else {
+            LoyaltyTrend::Gaining { turns }
+        };
+        assert_eq!(LoyaltyTrend::at_rate(balance, delta), trend, "{plot}");
+    }
+    assert_eq!(losses, ["1346"]);
+    let (r, _) = stock_rules();
+    let mut s = opening(&pair, Leader::Shaka);
+    let mut log = DeltaLog::new();
+    // Supply foreign pressure independently of the saved rate. Continuing
+    // a loss after reload must not issue a fresh onset warning.
+    let mut w = s.world_mut(&mut log);
+    let city = found(&mut w, 0, 1346);
+    let other = found(&mut w, 2, 1643);
+    w.set_met(PlayerId::new(0), PlayerId::new(2));
+    w.edit_city(other, |c| c.population = 2);
+    let v = &cities["1346"];
+    w.edit_city(city, |c| {
+        c.set_loyalty_q8(num(&v["loyalty_q8"]) as i32);
+        c.identity.last_change_q8 = v["last_q8"].as_i64().unwrap() as i32;
+        c.identity.losing_loyalty = v["trend"] == 1;
+    });
+    let rt = SimRuntime::rebuild(&s);
+    log.clear();
+    assert!(!settle_city_loyalty(
+        r,
+        &mut s.world_mut(&mut log),
+        &rt,
+        city
+    ));
+    assert!(s.cities().get(city).unwrap().identity.losing_loyalty);
+    assert!(
+        !log.entries()
+            .iter()
+            .any(|d| matches!(d, c6_state::Delta::CityLosingLoyalty { .. }))
+    );
+
+    let treasury = &ratings["treasury"];
+    assert_eq!(
+        num(&treasury["excluding_deals"]) - num(&treasury["net"]),
+        206 * 256
+    );
+    let mut w = s.world_mut(&mut log);
+    for row in ratings["actions"]["spies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["operation"] == "SIPHON_FUNDS")
+    {
+        let plot = num(&row["city"]);
+        let turn = num(&row["turn"]);
+        let history = pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["plot"] == plot && c["owner"] == 0)
+            .unwrap();
+        let gold = |t: u32| num(&history["Gold"][t.to_string()]);
+        let peak = (turn - 7..turn).map(gold).max().unwrap();
+        assert_eq!(num(&row["loot"]), (peak + 1) * 8);
+        let target = found(&mut w, 0, plot);
+        w.edit_city(target, |c| c.siphoned_gold = num(&row["loot"]) as i32);
+        // Hold the T210 reading through the second tax before the Lab.
+        // Earlier city samples are proxies, not dated tax receipts.
+        for t in turn + 1..=211 {
+            let mut output = economy::OpeningYields::default();
+            output.income.gold = i64::from(gold(t.min(210))) * 256;
+            economy::treasury::apply_siphon_losses(&mut w, &[(target, output)]);
+        }
+        assert_eq!(
+            w.state().cities().get(target).unwrap().siphoned_gold as u32,
+            num(&cities[&plot.to_string()]["siphoned"])
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 222 pair"]
+fn gotm_222_garrison_changes_the_warning_baseline_before_activation() {
+    use crate::diplomacy::loyalty;
+    let pair = read("C6_GOTM_222");
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = found(&mut w, 0, 1346);
+    let source = found(&mut w, 2, 1643);
+    let zulu = PlayerId::new(0);
+    w.edit_city(source, |c| c.population = 2);
+    w.set_met(zulu, PlayerId::new(2));
+    // Supply a single garrison and two capitals four tiles apart. Neither
+    // the submitted unit rank nor the actual pressure history is assumed.
+    let unit = crate::world::spawn_unit(r, &mut w, zulu, i.warrior, PlotId::new(1346), None);
+    let mut sim = crate::Simulator::from_snapshot(s);
+    let losing = |s: &GameState| s.cities().get(city).unwrap().identity.losing_loyalty;
+    for (q, decline) in [(1347, true), (1346, false), (1347, true)] {
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .move_unit(unit, PlotId::new(q));
+        sim.resolve_arrivals();
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        assert_eq!(losing(sim.state()), decline);
+        assert_eq!(
+            sim.state()
+                .cities()
+                .get(city)
+                .unwrap()
+                .identity
+                .last_change_q8,
+            0
+        );
+        sim.runtime().verify_matches_rebuild(sim.state()).unwrap();
+    }
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    assert!(!loyalty::settle_city_loyalty(r, &mut w, &sim.runtime, city));
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.identity.last_change_q8 < 0 && !c.identity.loyalty_warning);
+}

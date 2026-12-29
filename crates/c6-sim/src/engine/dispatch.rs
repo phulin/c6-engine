@@ -148,6 +148,7 @@ impl Simulator {
             GameEvent::VillageReward(reward) => reward.player == actor,
             GameEvent::CityPlot(report) => report.player == actor,
             GameEvent::ResearchBoosted { player, .. }
+            | GameEvent::CityLosingLoyalty { player, .. }
             | GameEvent::ArtifactChoiceRequired { player }
             | GameEvent::EnterpriseOpportunity { player, .. }
             | GameEvent::TradeRouteAvailable { player }

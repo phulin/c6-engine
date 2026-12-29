@@ -454,6 +454,7 @@ fn reward(
             crate::economy::power::posting_change(rules, world, s.owner, |w| {
                 w.neutralize_governor(s.owner, s.city, turns);
             });
+            crate::diplomacy::loyalty::refresh_trend(rules, world, s.city);
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
         Mission::FabricateScandal => scandal::resolve(rules, world, actor, s, rank),
@@ -474,6 +475,7 @@ fn reward(
                     );
                 }
             });
+            crate::diplomacy::loyalty::refresh_trend(rules, world, s.city);
         }
         Mission::SiphonFunds => {
             if job.siphon > 0 {

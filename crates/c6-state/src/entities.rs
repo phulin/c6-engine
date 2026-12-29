@@ -671,6 +671,12 @@ pub struct CityIdentity {
     pub fraction_q8: u8,
     /// Most recent nonzero ChangeLoyalty input, before clamping the balance.
     pub last_change_q8: i32,
+    /// Direction at the last conversion check. Entering loss at activation
+    /// triggers a warning even when the previous nonzero change was negative.
+    pub losing_loyalty: bool,
+    /// Owner's warning from this city's most recent activation. The
+    /// command activating the city may belong to another player.
+    pub loyalty_warning: bool,
     pub liberator: Option<PlayerId>,
     /// Major civilizations' cumulative influence during independence.
     pub accumulated: Vec<(PlayerId, i64)>,

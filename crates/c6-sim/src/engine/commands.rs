@@ -472,6 +472,11 @@ pub enum GameEvent {
     CityPopulation(c6_state::delta::CityPopulationReport),
     CityReligion(c6_state::delta::CityReligionReport),
     CityGrowth(c6_state::delta::GrowthReport),
+    /// Private warning on entering loss or crossing the quarter mark.
+    CityLosingLoyalty {
+        player: PlayerId,
+        city: CityId,
+    },
     /// Private activation notice when more routes can be dispatched.
     TradeRouteAvailable {
         player: PlayerId,

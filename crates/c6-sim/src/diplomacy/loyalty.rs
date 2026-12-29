@@ -60,18 +60,18 @@ pub(crate) fn assign_governor(
     city: CityId,
 ) {
     use super::influence::Influence;
+    let previous = world
+        .state()
+        .players()
+        .get(actor)
+        .unwrap()
+        .governor_assignments[governor as usize];
     // Unassign the visitor before applying any retained time on site.
     // Imports from the former host end before a new posting takes effect.
     if governor == GovernorKind::Amani
         && let Some(before) = Influence::ambassador(world.state(), actor)
     {
-        let site = world
-            .state()
-            .players()
-            .get(actor)
-            .unwrap()
-            .governor_assignments[governor as usize];
-        world.unassign_governor(actor, site);
+        world.unassign_governor(actor, previous);
         before.resolve(r, world, actor);
     }
     let posting = Influence::posting(world.state(), city, actor);
@@ -81,6 +81,10 @@ pub(crate) fn assign_governor(
     if let Some(before) = posting {
         before.arrive(r, world, actor);
     }
+    if previous.is_some() && previous != city {
+        refresh_trend(r, world, previous);
+    }
+    refresh_trend(r, world, city);
 }
 
 /// True if `city_id` has any assigned Governor.
@@ -300,7 +304,7 @@ fn pressure_for_owner(
 fn local(
     rules: &CompiledRules,
     state: &GameState,
-    runtime: &SimRuntime,
+    runtime: Option<&SimRuntime>,
     city: &City,
     opening: economy::OpeningYields,
 ) -> i32 {
@@ -346,7 +350,7 @@ fn local(
     // Isibongo tests whether any defensible district has a corps or
     // army. Both loyalty bonuses apply once per city.
     if let Some(garrison) =
-        economy::garrisons(rules, state, city, Some(runtime)).max_by_key(|u| u.formation as u8)
+        economy::garrisons(rules, state, city, runtime).max_by_key(|u| u.formation as u8)
     {
         if city.occupied {
             points += 8 + sum_i32(
@@ -423,7 +427,13 @@ pub fn loyalty_per_turn_q8(
         return 0;
     }
     identity_pressure_q8(rules, state, c)
-        + local(rules, state, runtime, c, opening(rules, state, city_id))
+        + local(
+            rules,
+            state,
+            Some(runtime),
+            c,
+            opening(rules, state, city_id),
+        )
 }
 
 /// Recalculate the trend at the current rate. XP2 divides in fixed point
@@ -545,7 +555,20 @@ pub(crate) fn can_project(
     }
     .delta();
     minimum == 20 * ONE + new.friendly
-        || c.loyalty_q8() + minimum + local(r, after, runtime, c, output) >= 100 * ONE
+        || c.loyalty_q8() + minimum + local(r, after, Some(runtime), c, output) >= 100 * ONE
+}
+
+/// Only the previous loss flag affects DoTurnActivate. Timers for display
+/// are computed separately. A governor or unit change updates the baseline
+/// without changing loyalty, recording a delta in points or issuing a warning.
+pub(crate) fn refresh_trend(r: &CompiledRules, w: &mut WorldMut<'_>, id: CityId) {
+    let s = w.state();
+    let Some(c) = s.cities().get(id) else { return };
+    let losing = loyalty_floor(r, s, c) != 100
+        && identity_pressure_q8(r, s, c) + local(r, s, None, c, opening(r, s, id)) < 0;
+    if c.identity.losing_loyalty != losing {
+        w.edit_city(id, |c| c.identity.losing_loyalty = losing);
+    }
 }
 
 pub(crate) fn settle(
@@ -566,11 +589,21 @@ pub(crate) fn settle(
     let delta = if floor == 100 {
         100 * ONE - city.loyalty_q8()
     } else {
-        pressure.delta() + local(rules, state, runtime, city, opening)
+        pressure.delta() + local(rules, state, Some(runtime), city, opening)
     };
     let next = (city.loyalty_q8() + delta).clamp(floor * ONE, 100 * ONE);
-    if next != city.loyalty_q8() || free || (delta != 0 && delta != city.identity.last_change_q8) {
+    let losing = delta < 0;
+    let changed = city.identity.losing_loyalty != losing;
+    let warn = (changed && losing) || (city.loyalty_q8() > 25 * ONE && next <= 25 * ONE);
+    if changed
+        || warn != city.identity.loyalty_warning
+        || next != city.loyalty_q8()
+        || free
+        || (delta != 0 && delta != city.identity.last_change_q8)
+    {
         world.edit_city(id, |c| {
+            c.identity.losing_loyalty = losing;
+            c.identity.loyalty_warning = warn;
             c.change_loyalty_q8(delta);
             if c.loyalty_q8() < floor * ONE {
                 c.set_loyalty_q8(floor * ONE);
@@ -583,6 +616,9 @@ pub(crate) fn settle(
                 }
             }
         });
+    }
+    if warn {
+        world.report_loyalty_warning(id);
     }
     // ChangeLoyalty(0) leaves an existing transfer intact. A major city
     // reduced to zero by Foment Unrest still revolts on a flat turn. Free

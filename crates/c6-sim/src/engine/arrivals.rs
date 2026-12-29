@@ -104,8 +104,40 @@ impl Simulator {
     /// movement step. Transfers emit a fresh spawn, so ignore entries
     /// belonging to a previous owner or an already removed unit.
     pub(super) fn resolve_arrivals(&mut self) {
-        while let Some((id, owner, plot)) = self.deltas.next_arrival() {
-            if self.state.units().get(id).is_some_and(|u| u.owner == owner) {
+        use c6_state::Delta;
+        while let Some(delta) = self.deltas.next_placement() {
+            let (unit, from, plot) = match delta {
+                Delta::UnitSpawned {
+                    id, owner, plot, ..
+                } => (Some((id, owner)), None, plot),
+                Delta::UnitMoved {
+                    id,
+                    owner,
+                    from,
+                    to,
+                    ..
+                } => (Some((id, owner)), Some(from), to),
+                Delta::SpyPlaced {
+                    from, to: Some(to), ..
+                } => (None, from, to),
+                _ => unreachable!(),
+            };
+            // Placement refreshes the receiving district's city first and
+            // then the previous one, before any post-move rewards.
+            for q in [Some(plot), from].into_iter().flatten() {
+                if let Some(d) = self.state.board().district(q)
+                    && let Some(city) = self.state.districts().get(d).map(|d| d.city)
+                {
+                    crate::diplomacy::loyalty::refresh_trend(
+                        &self.rules,
+                        &mut self.state.world_mut(&mut self.deltas),
+                        city,
+                    );
+                }
+            }
+            if let Some((id, owner)) = unit
+                && self.state.units().get(id).is_some_and(|u| u.owner == owner)
+            {
                 self.on_arrival(id, plot);
             }
         }

@@ -412,7 +412,10 @@ pub(crate) fn resolve(
     for effect in effects(r, &u) {
         match effect {
             Effect::Venue(..) => {}
-            Effect::Loyalty(n) => w.edit_city(city, |c| c.change_loyalty_q8(256 * n)),
+            Effect::Loyalty(n) => {
+                w.edit_city(city, |c| c.change_loyalty_q8(256 * n));
+                crate::diplomacy::loyalty::refresh_trend(r, w, city);
+            }
             Effect::Share { range, percent } => share = Some((range, percent)),
             Effect::Convert => convert = true,
             Effect::Gold(pct) => gold = Some(pct),

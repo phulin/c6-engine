@@ -110,6 +110,13 @@ impl WorldMut<'_> {
         }
     }
 
+    pub fn report_loyalty_warning(&mut self, city: CityId) {
+        if let Some(c) = self.state.cities.get(city) {
+            let player = c.owner;
+            self.deltas.push(Delta::CityLosingLoyalty { player, city });
+        }
+    }
+
     pub fn report_city_religion(&mut self, city: CityId, change: crate::delta::CityReligionChange) {
         if let Some(c) = self.state.cities.get(city) {
             self.deltas

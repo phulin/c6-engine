@@ -566,3 +566,99 @@ fn a_loyalty_transfer_only_ejects_the_visitors_the_new_owner_would_block() {
         );
     }
 }
+
+#[test]
+fn loyalty_warning_remembers_direction_across_reloads_and_governor_moves() {
+    use c6_rules::GovernorKind::Pingala;
+    use c6_sim::diplomacy::loyalty::apply_assign_governor;
+    let (sim, (city, other)) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, B, 6);
+        w.edit_city(other, |c| c.population = 2);
+        w.set_met(A, B);
+        (city, other)
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let tick = |s: &mut GameState, log: &mut DeltaLog| {
+        log.clear();
+        assert!(!settle_city_loyalty(
+            sim.rules(),
+            &mut s.world_mut(log),
+            sim.runtime(),
+            city
+        ));
+        log.entries()
+            .iter()
+            .filter(
+                |d| matches!(d,c6_state::Delta::CityLosingLoyalty{player:A,city:id} if *id==city),
+            )
+            .count()
+    };
+    assert_eq!(tick(&mut s, &mut log), 1);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    assert_eq!(tick(&mut s, &mut log), 0);
+    let mut w = s.world_mut(&mut log);
+    // A garrison or governor can end a downward trend between activations.
+    w.player_mut(A).unwrap().set_governor_titles(1);
+    apply_assign_governor(&mut w, A, Pingala, city);
+    let c = s.cities().get(city).unwrap();
+    assert!(!c.identity.losing_loyalty);
+    assert_eq!(c.identity.last_change_q8, -500);
+    s.world_mut(&mut log).edit_city(other, |c| c.population = 8);
+    assert_eq!(tick(&mut s, &mut log), 1);
+    let loss = -s.cities().get(city).unwrap().identity.last_change_q8;
+    s.world_mut(&mut log)
+        .edit_city(city, |c| c.set_loyalty_q8(25 * 256 + loss));
+    assert_eq!(tick(&mut s, &mut log), 1);
+    assert_eq!(s.cities().get(city).unwrap().loyalty_q8(), 25 * 256);
+    assert_eq!(tick(&mut s, &mut log), 0);
+}
+
+#[test]
+fn loyalty_warning_is_private_to_the_current_owner_until_activation_or_transfer() {
+    let (sim, city) = scenario(&[PlayerKind::Major; 2], |w| {
+        let city = found(w, A, 2);
+        let other = found(w, B, 6);
+        w.edit_city(other, |c| c.population = 2);
+        w.set_met(A, B);
+        w.edit_city(city, |c| c.loyalty = 26);
+        city
+    });
+    let mut s = sim.snapshot();
+    let mut log = DeltaLog::new();
+    // Both warning conditions hold. They generate only one message.
+    assert!(!settle_city_loyalty(
+        sim.rules(),
+        &mut s.world_mut(&mut log),
+        sim.runtime(),
+        city
+    ));
+    assert_eq!(
+        log.entries()
+            .iter()
+            .filter(|d| matches!(d, c6_state::Delta::CityLosingLoyalty { .. }))
+            .count(),
+        1
+    );
+    let saved: GameState = serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+    let visible = |s: &GameState, actor| {
+        PlayerView::new(sim.rules(), sim.stock_ids(), s, sim.runtime(), actor)
+            .unwrap()
+            .own_city(city)
+            .map(|c| c.identity.loyalty_warning)
+    };
+    assert_eq!(visible(&saved, A), Some(true));
+    assert_eq!(visible(&saved, B), None);
+    assert!(!settle_city_loyalty(
+        sim.rules(),
+        &mut s.world_mut(&mut log),
+        sim.runtime(),
+        city
+    ));
+    assert_eq!(visible(&s, A), Some(false));
+    let mut acquired = saved;
+    acquired.world_mut(&mut log).transfer_city(city, B);
+    assert_eq!(visible(&acquired, B), Some(false));
+    assert_eq!(visible(&acquired, A), None);
+}

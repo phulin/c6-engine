@@ -328,6 +328,7 @@ fn transfer_with_identity(
     crate::progression::ages::settlement::growth(rules, world, city, initial);
     crate::progression::boosts::population(rules, world, city);
     world.report_city_population(city);
+    crate::diplomacy::loyalty::refresh_trend(rules, world, city);
     // CulturalIdentity runs with restored districts but no improvements.
     // The additional deal-item sweep occurs after Transfer returns.
     if cultural {
@@ -476,6 +477,9 @@ pub(crate) fn resolve(
             gossip::notify(world, Gossip::Liberated(city), actor, Some(recipient));
             conquest::liberate(rules, world, city, actor);
         }
+    }
+    if choice == CaptureDisposition::Keep {
+        crate::diplomacy::loyalty::refresh_trend(rules, world, city);
     }
     world.set_pending_capture(None);
     queue_accession(world, actor);

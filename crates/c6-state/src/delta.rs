@@ -533,6 +533,10 @@ pub enum Delta {
     CityPopulation(CityPopulationReport),
     CityReligion(CityReligionReport),
     CityGrowth(GrowthReport),
+    CityLosingLoyalty {
+        player: PlayerId,
+        city: CityId,
+    },
     WonderNotice(WonderReport),
     Builder(BuilderReport),
     VillageReward(VillageReward),
@@ -613,6 +617,7 @@ impl DeltaLog {
             Delta::CityPlot(_)
             | Delta::CityPopulation(_)
             | Delta::CityReligion(_)
+            | Delta::CityLosingLoyalty { .. }
             | Delta::CityGrowth(_)
             | Delta::WonderNotice(_) => self.dirty.set(DirtyMask::CITY_PLOT),
             Delta::MeteorClaimed { .. }
@@ -755,9 +760,23 @@ impl DeltaLog {
     /// (such as a teleport) while handling this one. Independent of sight
     /// publication and spatial-index synchronization.
     #[inline]
-    pub fn next_arrival(&mut self) -> Option<(UnitId, PlayerId, PlotId)> {
+    pub fn next_placement(&mut self) -> Option<Delta> {
         while let Some(&delta) = self.entries.get(self.arrival_cursor) {
             self.arrival_cursor += 1;
+            if matches!(
+                delta,
+                Delta::UnitSpawned { .. }
+                    | Delta::UnitMoved { .. }
+                    | Delta::SpyPlaced { to: Some(_), .. }
+            ) {
+                return Some(delta);
+            }
+        }
+        None
+    }
+
+    pub fn next_arrival(&mut self) -> Option<(UnitId, PlayerId, PlotId)> {
+        while let Some(delta) = self.next_placement() {
             match delta {
                 Delta::UnitSpawned {
                     id, owner, plot, ..

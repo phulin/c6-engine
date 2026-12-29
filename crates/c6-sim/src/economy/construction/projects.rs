@@ -165,6 +165,7 @@ pub(super) fn finish(
         world.edit_city(city_id, |c| {
             c.change_loyalty_q8(i32::from(pdef.completion_loyalty) * 256)
         });
+        crate::diplomacy::loyalty::refresh_trend(rules, world, city_id);
     }
     if let Some(mission) = pdef.space {
         // GameEffects handles OnProjectAdvancedInCity before gossip.

@@ -34,6 +34,7 @@ pub(super) fn resolve(
         {
             let before = crate::diplomacy::influence::Influence::before(w.state(), minor, id);
             w.unassign_governor(id, station.city);
+            crate::diplomacy::loyalty::refresh_trend(rules, w, station.city);
             before.resolve(rules, w, id);
         }
     }

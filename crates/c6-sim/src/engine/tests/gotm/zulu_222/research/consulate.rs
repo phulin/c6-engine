@@ -314,6 +314,27 @@ fn gotm_222_unpowered_lab_with_eighteen_locks() {
             i64::from(num(&history["Science"][turn]))
         );
     }
+
+    // The returned governor is assigned but not yet established. This
+    // restores the personal eight points while the Chamber still costs two.
+    economy::create_building(r, &mut w, origin, building("gov_tall"));
+    economy::create_building(r, &mut w, city, i.monument);
+    w.player_mut(a).unwrap().set_governor_titles(1);
+    crate::diplomacy::loyalty::apply_assign_governor(&mut w, a, Pingala, city);
+    w.advance_governors(a);
+    assert!(!w.state().players().get(a).unwrap().is_established(Pingala));
+    amenities(&mut w, city, 3);
+    let rt = SimRuntime::rebuild(w.state());
+    // The Science fixture omits improvements. Use the recorded Food
+    // to decide starvation, which would otherwise cost four loyalty.
+    let mut output =
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, w.state()), city);
+    output.food_q8 = i64::from(num(&history["Food"]["211"])) * 256;
+    assert!(crate::diplomacy::loyalty::settle(r, &mut w, &rt, city, output).is_none());
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(c.identity.last_change_q8, num(&saved["last_q8"]) as i32);
+    assert_eq!(c.loyalty_q8(), num(&saved["loyalty_q8"]) as i32);
+    assert!(!c.identity.losing_loyalty);
 }
 
 #[test]

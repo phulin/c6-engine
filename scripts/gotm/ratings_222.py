@@ -395,13 +395,30 @@ def strategic_production(core, pair, save):
                 save.require(locations[b] == expected.get(name, -1) and not damage[b], name)
         if c["plot"] == 2238:
             save.require(all(extra.get(q, [0]*6)[3] == 0 for q in worked + [2238]), "fertility")
-            levels = []
-            for hit in re.finditer(struct.pack("<I", 14), core[start+22000:start+26000]):
-                row = struct.unpack_from("<15iIi", core, start + 22000 + hit.start())
-                if row[3] == 0 and row[15] == save.type_id("LOYALTY_LEVEL_3"):
-                    levels.append(row[1])
-            save.require(levels == [100 * 256], "2238 loyalty")
-            science[2238]["loyalty_q8"] = levels[0]
+        # CulturalIdentity v14. The T211 acquisition has no previous
+        # activation and therefore no cached loyalty level yet.
+        rows = []
+        for hit in re.finditer(struct.pack("<I", 14), core[start+21500:start+26000]):
+            row = struct.unpack_from("<15iIi", core, start+21500+hit.start())
+            if row[3] == 0 and row[11] == -(1 << 31) and row[4] in (1, 2):
+                rows.append(row)
+        save.require(len(rows) == 1, "city identity")
+        row = rows[0]
+        level = sum(row[1] // 256 > limit for limit in (25, 50, 75))
+        expected = 0xffffffff if c["plot"] == 2602 else save.type_id(f"LOYALTY_LEVEL_{level}")
+        save.require(0 <= row[1] <= 25600 and row[15] == expected, "city loyalty level")
+        if c["plot"] == 2238:
+            save.require(row[1] == 100 * 256, "2238 loyalty")
+        science[c["plot"]].update(loyalty_q8=row[1], last_q8=row[2], trend=row[4],
+                                  trend_turns=row[5], loyalty_modifiers_q8=row[14])
+
+        # Gold v11 follows Culture v17. The debt lies between the last
+        # district cost and the building faith purchase flags.
+        gold = core.index(struct.pack("<iii", 11, 0, 144), pos + 400, pos + 1100)
+        debt, flags_count, first = struct.unpack_from("<iiI", core, gold + 2704)
+        save.require(flags_count == count and first == save.type_id("BUILDING_MONUMENT")
+                     and debt >= 0, "siphon balance")
+        science[c["plot"]]["siphoned"] = debt
 
         names = {}
         for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY COAL_POWER_PLANT FACTORY "
@@ -838,6 +855,13 @@ if __name__ == "__main__":
     from actions_222 import actions
     result["actions"] = actions(raw, save, pair, result["policies"])
     result["civics"] = research(raw, save, False)
+    # Player Treasury v10. Excluding deals and the net tax sample
+    # precede the improvement array. Purchases would break this equality.
+    ledger = struct.unpack_from("<12i", raw, 2333319)
+    save.require(ledger[0] == 10 and ledger[-1] == 59 and
+                 ledger[1] == pair["graphs"]["TOTALGOLD"][-1][1]*256 + ledger[9],
+                 "Zulu treasury")
+    result["treasury"] = dict(balance=ledger[1], excluding_deals=ledger[3], net=ledger[9])
     result["techs"] = research(raw, save, False, science=True)
     result["hunza"] = hunza(raw, pair, save)
     result["declarations"] = declarations(raw, save)

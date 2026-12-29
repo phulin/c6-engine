@@ -294,6 +294,7 @@ pub(crate) fn create_city(
         economy::create_building(rules, world, city_id, ids.palace);
     }
 
+    crate::diplomacy::loyalty::refresh_trend(rules, world, city_id);
     economy::district_cost::refresh_all(rules, world, actor);
     if let Some(rel) = colonization {
         crate::progression::religion::benefits::change(rules, world, city_id, |c| {
