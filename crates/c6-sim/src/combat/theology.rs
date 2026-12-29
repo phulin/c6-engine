@@ -304,7 +304,13 @@ pub(super) fn victory(
     let actor = victor.owner;
     if mode == AttackMode::Theological && modifiers::has_ability(rules, s, &loser, RuleFlag::Martyr)
     {
-        crate::progression::works::relic(rules, world, loser.owner, loser.id);
+        crate::progression::works::relic(
+            rules,
+            world,
+            loser.owner,
+            loser.id,
+            c6_state::works::RelicSource::ReligiousUnit,
+        );
     }
     spread(rules, world, actor, gain, &loser, center, 250);
 }

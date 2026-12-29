@@ -260,7 +260,13 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
     w.insert_district(d);
     economy::create_building(r, &mut w, city, gallery);
     let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, d.plot, None);
-    works::relic(r, &mut w, CHINA, apostle);
+    works::relic(
+        r,
+        &mut w,
+        CHINA,
+        apostle,
+        c6_state::works::RelicSource::ReligiousUnit,
+    );
     let relic = w.state().cities().get(city).unwrap().works[3];
     assert_eq!(relic.slot.venue, Venue::Building(gallery));
     w.remove_unit(apostle);

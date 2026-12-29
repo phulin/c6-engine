@@ -159,7 +159,13 @@ fn naval_conquest_keeps_the_temple_or_releases_the_holy_plot_for_a_new_settlemen
         .unwrap()
         .set_pantheon(Some(i.belief_religious_settlements));
     let prophet = spawn_unit(r, &mut w, CHINA, i.great_prophet, site, None);
-    works::relic(r, &mut w, CHINA, prophet);
+    works::relic(
+        r,
+        &mut w,
+        CHINA,
+        prophet,
+        c6_state::works::RelicSource::ReligiousUnit,
+    );
     let relic = w.state().cities().get(city).unwrap().works[0];
     let trader = spawn_unit(r, &mut w, CHINA, i.trader, plot, None);
     let galley = spawn_unit(r, &mut w, ROME, i.galley, water, None);

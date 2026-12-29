@@ -6,6 +6,37 @@ use c6_core::{
 use c6_rules::CompiledRules;
 
 impl WorldMut<'_> {
+    pub fn create_relic(
+        &mut self,
+        slot: crate::works::Slot,
+        index: u8,
+        creator: c6_core::UnitId,
+        source: crate::works::RelicSource,
+    ) {
+        let origin = self.state.cities.get(slot.city).unwrap().owner;
+        let turn = self.state.turn();
+        self.state.relic_history.push(crate::works::Relic {
+            index,
+            origin,
+            turn,
+            source,
+        });
+        self.edit_works(slot.city, |works| {
+            // GetFreeSlot returns a row-relative index. AddGreatWorkToSlot
+            // writes that index in the first row even after a Palace rebuild.
+            works.retain(|w| w.slot != slot);
+            works.push(crate::works::Work {
+                authorship: None,
+                kind: c6_rules::WorkKind::Relic,
+                relic: Some(index),
+                artifact: None,
+                creator,
+                slot,
+                movable_on: turn,
+            })
+        });
+    }
+
     pub fn report_builder(&mut self, unit: c6_core::UnitId, change: crate::delta::BuilderChange) {
         if let Some(u) = self.state.units.get(unit) {
             self.deltas

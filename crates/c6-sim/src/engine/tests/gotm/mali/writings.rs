@@ -252,6 +252,73 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
     display(&mut w, first_display, 1, "qu_yuan", 4, 83);
     recorded_policy(&mut w, "heritage_tourism", None);
     recorded_policy(&mut w, "satellite_broadcasts", None);
+    // Complete the other two submitted locations. Work 126 is a
+    // transferred relic. Its acquisition and earlier display are undated.
+    republic::district(
+        &pair,
+        &mut w,
+        first_display,
+        2973,
+        i.holy_site,
+        "DISTRICT_HOLY_SITE",
+    );
+    for b in [
+        i.ancient_walls,
+        i.medieval_walls,
+        i.renaissance_walls,
+        building("temple"),
+        building("cathedral"),
+    ] {
+        economy::create_building(r, &mut w, first_display, b);
+    }
+    w.player_mut(actor).unwrap().insert_civic(
+        r.civics
+            .iter()
+            .find(|c| c.key == "conservation")
+            .unwrap()
+            .kind,
+    );
+    let greco = WorkId {
+        person: person("el_greco"),
+        ordinal: 0,
+    };
+    w.edit_great_people(|g| g.created.push(greco));
+    w.edit_works(first_display, |v| {
+        for (key, kind, authorship, relic, movable_on) in [
+            ("temple", c6_rules::WorkKind::Relic, None, Some(12), 220),
+            (
+                "cathedral",
+                c6_rules::WorkKind::Art,
+                Some(Authorship {
+                    id: greco,
+                    origin: actor,
+                    turn: 177,
+                }),
+                None,
+                187,
+            ),
+        ] {
+            v.push(Work {
+                slot: Slot {
+                    city: first_display,
+                    venue: Venue::Building(building(key)),
+                    index: 0,
+                },
+                creator: UnitId::NONE,
+                authorship,
+                kind,
+                movable_on,
+                relic,
+                artifact: None,
+            });
+        }
+    });
+    let sample = &pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["plot"] == 2888)
+        .unwrap()["Tourism"];
     let person = person("edmonia_lewis");
     let class = person.definition().unwrap().class;
     let site = PlotId::new(2971);
@@ -309,6 +376,12 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         w.set_turn(241 + u32::from(ordinal));
         culture::settle_tourism(r, &mut w, actor);
         assert_eq!(ledger(w.state()), lifetime);
+        let rate = culture::city_tourism_per_turn(r, w.state(), first_display).unwrap();
+        assert_eq!(rate, [63, 66, 69][ordinal as usize]);
+        assert_eq!(
+            num(&sample[(241 + u32::from(ordinal)).to_string()]) as i32 - rate,
+            if ordinal == 1 { 3 } else { 0 }
+        );
     }
 }
 
@@ -601,6 +674,96 @@ fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
                 .lifetime,
             value,
             "{plot}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_joan_grants_a_relic_from_the_capital() {
+    use c6_state::works::{Relic, RelicSource};
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = PlayerId::new(7);
+    let capital = shows::found(&mut w, actor, 3438);
+    let other = shows::found(&mut w, actor, 3774);
+    let temple = r.buildings.iter().find(|b| b.key == "temple").unwrap().kind;
+    let plot = PlotId::new(3857);
+    assert_eq!(pair["end"]["plots"][3857]["saved_owner"], 7);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        other,
+        ProductionItem::District {
+            kind: i.holy_site,
+            plot,
+        },
+    );
+    economy::create_building(r, &mut w, other, temple);
+    // Supply a remote activation next to the second city's Temple to
+    // distinguish the two search origins. Only recruitment is located.
+    let person = individuals()
+        .find(|(_, p)| p.key == "joan_of_arc")
+        .unwrap()
+        .0;
+    let class = person.definition().unwrap().class;
+    w.set_turn(133);
+    let unit = spawn_unit(
+        r,
+        &mut w,
+        actor,
+        r.great_people_units[class as usize].unwrap(),
+        plot,
+        None,
+    );
+    w.edit_unit(unit, |u| u.charges = 1);
+    w.edit_great_people(|g| {
+        g.past.push(Past {
+            cost: 240,
+            person,
+            turn: 132,
+            recipient: Some((actor, unit)),
+        })
+    });
+    assert_eq!(
+        works::relic_slot(r, w.state(), actor, plot).unwrap().city,
+        other
+    );
+    let rt = SimRuntime::rebuild(w.state());
+    actions::prepare(i, r, w.state(), &rt, actor, unit)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+    let s = w.state();
+    assert!(s.units().get(unit).is_none());
+    let work = s.cities().get(capital).unwrap().works[0];
+    assert_eq!(work.slot.venue, Venue::Building(i.palace));
+    assert_eq!(
+        s.relic_history(),
+        &[Relic {
+            index: work.relic.unwrap(),
+            origin: actor,
+            turn: 133,
+            source: RelicSource::Unspecified
+        }]
+    );
+    for (center, city) in [(3438, capital), (3774, other)] {
+        let row = pair["city_entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["plot"] == center && v["owner"] == 7)
+            .unwrap();
+        assert_eq!(
+            num(&row["Tourism"]["134"]) - num(&row["Tourism"]["133"]),
+            culture::city_tourism_per_turn(r, s, city).unwrap() as u32
         );
     }
 }

@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 320;
+pub const SNAPSHOT_VERSION: u32 = 321;
 
 /// World construction limits count original completions even after the
 /// building and its host district or city have been destroyed.
@@ -189,10 +189,11 @@ pub struct GameState {
     pub(crate) world_era: Era,
     pub(crate) era_start_turn: u32,
     pub(crate) era_transition_turn: Option<u32>,
-    /// The 24 ordinary relics can each be created only once, even if lost.
     #[serde(default)]
     pub(crate) created_products: [u8; c6_rules::works::Product::ALL.len()],
+    /// Includes work identities supplied directly by scenario setup.
     pub(crate) created_relics: BitMask64,
+    pub(crate) relic_history: Vec<crate::works::Relic>,
     pub(crate) archaeology: crate::archaeology::Archaeology,
     pub(crate) exploration: Vec<ExplorationRegions>,
     pub(crate) free_city_research: FreeCityResearch,
@@ -337,6 +338,7 @@ impl GameState {
             history: Vec::new(),
             created_products: [0; c6_rules::works::Product::ALL.len()],
             created_relics: BitMask64::EMPTY,
+            relic_history: Vec::new(),
             active_player: PlayerId::new(0),
             revived_this_turn: BitMask64::EMPTY,
             phase: Phase::Decisions,
@@ -443,6 +445,11 @@ impl GameState {
     #[inline]
     pub fn available_products(&self, k: c6_rules::works::Product) -> u8 {
         0b11111 & !self.created_products[k as usize]
+    }
+
+    /// In creation order, independent of later movement, ownership or loss.
+    pub fn relic_history(&self) -> &[crate::works::Relic] {
+        &self.relic_history
     }
 
     pub fn available_relics(&self) -> BitMask64 {

@@ -342,6 +342,15 @@ fn all_twenty_two_rewards_are_reachable_and_applied_by_stock_draws() {
                     assert_eq!(work.kind, WorkKind::Relic);
                     assert_eq!(work.relic, Some(rng.below(24) as u8));
                     assert_eq!(s.available_relics().count(), 23);
+                    assert_eq!(
+                        s.relic_history(),
+                        &[c6_state::works::Relic {
+                            index: work.relic.unwrap(),
+                            turn: s.turn(),
+                            origin: ACTOR,
+                            source: c6_state::works::RelicSource::TribalVillage
+                        }]
+                    );
                     assert_eq!(weights(&s, id)[0], 85);
                 }
                 (0, _) => {

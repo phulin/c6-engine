@@ -296,6 +296,7 @@ def check_tourism(core, save):
     # Major Culture component. The counted location table follows the
     # tourism, dominance, timer and visitor arrays, each with 64 entries.
     for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102, 2971: 117,
+                                        2888: 337, 2973: 378,
                                         2797: 27, 2630: 18, 2633: 27, 2635: 18,
                                         2556: 27, 2637: 9, 2387: 349,
                                         2303: 1196, 2302: 126, 2470: 2096}),

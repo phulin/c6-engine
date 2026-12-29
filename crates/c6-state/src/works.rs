@@ -37,6 +37,24 @@ pub struct Work {
     pub movable_on: u32,
 }
 
+/// The label stored in the global Great Work list. Player grants with
+/// no RelicSource argument (including Great People) have an empty label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RelicSource {
+    Unspecified,
+    TribalVillage,
+    NaturalWonder,
+    ReligiousUnit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Relic {
+    pub index: u8,
+    pub origin: c6_core::PlayerId,
+    pub turn: u32,
+    pub source: RelicSource,
+}
+
 /// A proposal follows a particular work even when its owner changes venues.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkIdentity {

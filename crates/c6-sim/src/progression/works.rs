@@ -779,9 +779,15 @@ pub(crate) fn relic(
     world: &mut WorldMut<'_>,
     owner: PlayerId,
     creator: UnitId,
+    source: c6_state::works::RelicSource,
 ) {
     let state = world.state();
-    let origin = if let Some(unit) = state.units().get(creator) {
+    // Combat uses the martyr's position. GrantRelic targets the player
+    // and searches from the capital even for a remote activating unit.
+    let origin = if source == c6_state::works::RelicSource::ReligiousUnit {
+        let Some(unit) = state.units().get(creator) else {
+            return;
+        };
         unit.plot
     } else if let Some(city) = state
         .players()
@@ -799,24 +805,10 @@ pub(crate) fn relic(
     if pool.is_empty() {
         return;
     }
-    let movable_on = state.turn();
     let draw = world.gameplay_rng().draw_index(pool.count() as usize);
     let relic = pool.iter_ones().nth(draw).unwrap() as u8;
+    world.create_relic(slot, relic, creator, source);
     gossip::notify(world, Gossip::Relic(relic), owner, None);
-    world.edit_works(slot.city, |works| {
-        // GetFreeSlot returns a row-relative index. AddGreatWorkToSlot
-        // writes that index in the first row even after a Palace rebuild.
-        works.retain(|w| w.slot != slot);
-        works.push(Work {
-            authorship: None,
-            kind: WorkKind::Relic,
-            relic: Some(relic),
-            artifact: None,
-            creator,
-            slot,
-            movable_on,
-        })
-    });
     inspire_if_themed(rules, world, slot);
 }
 

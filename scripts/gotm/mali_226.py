@@ -84,10 +84,14 @@ def check_excavations(core, save, ledger):
     save.require(r.count() == 161, "global Great Works")
     exhibits = []
     works = []
+    relics = []
+    relic_keys = {save.type_id(f"GREATWORK_RELIC_{i}"): i for i in range(1, 25)}
     for n in range(161):
         _, key, origin, turn = r.read("iIii")
         name = r.string()
         works.append((key, origin, turn))
+        if key in relic_keys:
+            relics.append((n, relic_keys[key], origin, turn, name))
         if key in keys:
             exhibits.append((n, key, origin, turn, name))
     arrivals = [(m["serial"], m["turn"], m["kind"], m["x"] + 84 * m["y"], m["extra"], m["score"])
@@ -106,6 +110,7 @@ def check_excavations(core, save, ledger):
                  == [(170, 0, 6), (174, 0, 3), (174, 0, 2)], "Mali trades around T173")
     save.require([(t, b) for t, a, _, b in deals if 239 <= t and a == 0]
                  == [(239, 4), (239, 6), (239, 5), (239, 7), (240, 6)], "late Mali deals")
+    check_relics(core, save, ledger, works, relics, deals)
     check_writing_session(core, save, works)
     check_displays_2387(core, save, works)
     digs = [m for m in ledger if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
@@ -210,7 +215,8 @@ def check_writing_session(core, save, works):
                  choices[:8] == (5, 5, 0, 5, 0, 0, 3, 5) and
                  votes[:8] == (3, 1, 1, 1, 1, 1, 1, 1) and options[:8] == (1,) * 8,
                  "Heritage Organization voting")
-    for event, key, turn in [("RESEARCH_TECH", "TECH_PRINTING", 139),
+    for event, key, turn in [("CULTUREVATE_CIVIC", "CIVIC_CONSERVATION", 194),
+                             ("RESEARCH_TECH", "TECH_PRINTING", 139),
                              ("RESEARCH_TECH", "TECH_COMPUTERS", 209),
                              ("CULTUREVATE_CIVIC", "CIVIC_ENVIRONMENTALISM", 237)]:
         tag = save.type_id("GOSSIP_" + event)
@@ -279,3 +285,34 @@ def check_displays_2387(core, save, works):
         save.require([event for event in news if event[1] == 0 and event[3] == policy]
                      == [(turn, 0, 6, policy)], key)
     print("Cantemir in the Bank and Palace, Satellite Broadcasts T217 and Hallyu T242")
+
+def check_relics(core, save, ledger, works, relics, deals):
+    martyr = "LOC_RELIGION_MARTYRED_APOSTLE"
+    save.require(relics == [(0, 11, 1, 6, "LOC_RELIC_TRIBAL_VILLAGE"),
+                            (19, 22, 7, 133, ""), (102, 1, 4, 212, martyr),
+                            (126, 13, 4, 220, martyr), (132, 21, 4, 222, martyr)],
+                 "global relics in creation order")
+    save.require(struct.unpack_from("<IIIiii", core, 34716277) ==
+                 (save.type_id("GREAT_PERSON_INDIVIDUAL_JOAN_OF_ARC"),
+                  save.type_id("GREAT_PERSON_CLASS_GENERAL"), save.type_id("ERA_RENAISSANCE"),
+                  240, 7, 132), "Joan of Arc recruitment")
+    save.require([(m["turn"], m["seat"], 84*m["y"] + m["x"], m["extra"])
+                  for m in ledger if m["serial"] == 1099] == [(132, 7, 3438, [(3872860004, 62)])],
+                 "Joan arrival")
+    save.require([(t, b) for t, a, _, b in deals if a == 0 and b == 4 and 220 <= t <= 225]
+                 == [(224, 4), (225, 4), (225, 4), (225, 4)], "Mali deals with seat 4")
+    save.require(works[51] == (save.type_id("GREATWORK_GRECO_1"), 0, 177), "Cathedral work")
+    for location, plot, key, slots, kind, index in [
+        (21540354, 3857, "TEMPLE", 21543620, 5, -1),
+        (3925748, 3978, "TEMPLE", 3929218, 5, 19),
+        (3830789, 2973, "TEMPLE", 3834267, 5, 126),
+        (3830951, 2973, "CATHEDRAL", 3834287, 2, 51),
+    ]:
+        building = save.type_id("BUILDING_" + key)
+        save.require(struct.unpack_from("<Ih", core, location) == (building, plot)
+                     and struct.unpack_from("<Iiiii", core, slots) == (building, 1, 10, kind, index),
+                     f"submitted {key} at {plot}")
+    for offset, key in [(3830801, "AMPHITHEATER"), (3830855, "MUSEUM_ART")]:
+        save.require(struct.unpack_from("<Ih", core, offset) ==
+                     (save.type_id("BUILDING_" + key), 2971), key)
+    print("Joan T132 at 3438 and global relics", relics)

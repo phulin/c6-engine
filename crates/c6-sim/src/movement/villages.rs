@@ -274,7 +274,13 @@ fn apply(
             construction::grant_in_city(r, w, city, k);
             return Some(city);
         }
-        Reward::Relic => works::relic(r, w, owner, UnitId::NONE),
+        Reward::Relic => works::relic(
+            r,
+            w,
+            owner,
+            UnitId::NONE,
+            c6_state::works::RelicSource::TribalVillage,
+        ),
         Reward::Technology => progression::grant_random_technologies(r, w, owner, 1),
         Reward::Eurekas(n) => eurekas(r, w, owner, n),
         Reward::Inspirations(n) => inspirations(r, w, owner, n),

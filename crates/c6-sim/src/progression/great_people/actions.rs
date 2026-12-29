@@ -482,7 +482,13 @@ impl ChargedAction {
                     w.retire_person(actor, bonus);
                 }
                 Technologies(n) => progression::grant_random_technologies(r, w, actor, n),
-                Relic => progression::works::relic(r, w, actor, self.unit),
+                Relic => progression::works::relic(
+                    r,
+                    w,
+                    actor,
+                    self.unit,
+                    c6_state::works::RelicSource::Unspecified,
+                ),
                 AirSlot => w.edit_great_people(|gp| gp.extra_air_slot = self.district),
                 Loyalty(n) => w.edit_city(city(), |c| c.military_loyalty += n),
                 Convert => super::military::convert(r, w, rt, actor, plot),

@@ -387,7 +387,13 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     let next = lifecycle::apply_found_city(r, i, &mut w, CHINA, settler, site, String::new());
     w.set_met(ROME, CHINA);
     w.set_war(ROME, CHINA, true);
-    works::relic(r, &mut w, CHINA, UnitId::NONE);
+    works::relic(
+        r,
+        &mut w,
+        CHINA,
+        UnitId::NONE,
+        c6_state::works::RelicSource::Unspecified,
+    );
     let first = w.state().cities().get(original).unwrap().works[0];
     // Noncombat loss leaves an empty Palace collection behind. A
     // subsequent combat recapture finds no physical Palace to destroy.
@@ -419,7 +425,13 @@ fn recaptured_palace_row_receives_imports_but_martyr_needs_a_physical_building()
     works::validate(r, w.state(), CHINA, order).unwrap();
     works::apply(r, &mut w, order, &mut Vec::new());
     assert_eq!(works::relic_slot(r, w.state(), CHINA, plot), Some(from));
-    works::relic(r, &mut w, CHINA, UnitId::NONE);
+    works::relic(
+        r,
+        &mut w,
+        CHINA,
+        UnitId::NONE,
+        c6_state::works::RelicSource::Unspecified,
+    );
     settle_tourism(r, &mut w, CHINA);
     let q = w.state().players().get(CHINA).unwrap();
     let history = q

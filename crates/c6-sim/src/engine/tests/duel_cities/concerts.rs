@@ -338,6 +338,15 @@ fn martyr_uses_building_definition_before_city_order_only_for_tied_distances() {
     assert!(s.units().get(defender).is_none());
     let work = s.cities().get(second).unwrap().works[0];
     assert_eq!(
+        s.relic_history(),
+        &[c6_state::works::Relic {
+            index: work.relic.unwrap(),
+            turn: s.turn(),
+            origin: CHINA,
+            source: c6_state::works::RelicSource::ReligiousUnit
+        }]
+    );
+    assert_eq!(
         (work.slot.venue, work.slot.index, work.creator),
         (temple, 0, defender)
     );

@@ -150,7 +150,13 @@ impl Discovery {
                 && w.state()
                     .has_city_state_bonus(actor, c6_rules::CityState::Kandy)
             {
-                crate::progression::works::relic(r, w, actor, UnitId::NONE);
+                crate::progression::works::relic(
+                    r,
+                    w,
+                    actor,
+                    UnitId::NONE,
+                    c6_state::works::RelicSource::NaturalWonder,
+                );
             }
             // Unit sight checks the feature transition after visibility
             // changes return, independently of major-only history rewards.

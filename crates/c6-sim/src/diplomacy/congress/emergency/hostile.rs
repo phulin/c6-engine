@@ -350,7 +350,13 @@ pub(super) fn reward(
     if success {
         for m in members.iter().filter(|m| m.score != 0) {
             if key.kind == Kind::Religious {
-                crate::progression::works::relic(r, w, m.player, UnitId::NONE)
+                crate::progression::works::relic(
+                    r,
+                    w,
+                    m.player,
+                    UnitId::NONE,
+                    c6_state::works::RelicSource::Unspecified,
+                )
             }
             super::super::rewards::favor(r, w, m.player, 100);
         }
