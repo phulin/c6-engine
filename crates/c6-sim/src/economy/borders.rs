@@ -126,12 +126,22 @@ pub(crate) fn annex(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, p: Pl
         .city_owner(p)
         .and_then(|id| s.cities().get(id))
         .map(|c| (c.id, super::citizens::ordinary(c, p)));
+    let donor = former.filter(|_| {
+        s.board()
+            .improvement(p)
+            .is_some_and(|k| r.improvement(k).renewable_power > 0)
+            && s.board().improvement_power_sources(p) > 0
+    });
     crate::climate::coast::claim(r, w, city, p);
     crate::world::activate_annexed_plot(r, w, p);
     super::reassign_citizens(r, w, city);
     w.report_city_plot(city, p, CityPlotChange::Acquired);
     // Culture::AnnexPlot signals after the recipient's worker pass and
-    // before the donor's. First generation can precede fuel dispatch.
+    // before the donor's. OnPlotAnnexed destroys the previous modifier
+    // owner before attaching the recipient's effects.
+    if let Some((other, _)) = donor {
+        super::power::free_source_changed(r, w, other);
+    }
     if w.state()
         .board()
         .improvement(p)

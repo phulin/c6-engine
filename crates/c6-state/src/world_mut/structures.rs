@@ -222,17 +222,36 @@ impl WorldMut<'_> {
         self.set_improvement_by(plot, kind, self.state.board.owner(plot));
     }
 
-    // XP2 converts each signed change independently. Growth gives
-    // +51/-52 or +102/-103, local unit production +76/-77 or +153/-154.
-    // Only the uncancelled tick stays behind when the site goes away.
-    fn retract_enterprise(&mut self, rules: &CompiledRules, plot: PlotId) {
-        let Some(mode) = &rules.industry else { return };
+    // Pillage, destruction and replacement all withdraw active modifiers.
+    // A damaged site can still have a power source after annexation.
+    fn retract_improvement_effects(&mut self, rules: &CompiledRules, plot: PlotId) {
         let b = &self.state.board;
-        if !b.is_improvement_pillaged(plot)
-            && let Some(kind) = b.improvement(plot)
-            && (kind == mode.kind || kind == mode.corporation)
+        let (Some(kind), Some(city)) = (b.improvement(plot), b.city_owner(plot)) else {
+            return;
+        };
+        if rules
+            .improvements
+            .get(kind.index())
+            .is_some_and(|d| d.renewable_power > 0)
+        {
+            // ChangeFreePower rebuilds the consumer list even on withdrawal.
+            // The live amount follows the board and temporary deliveries stay put.
+            if b.improvement_power_sources(plot) > 0
+                && self
+                    .state
+                    .cities
+                    .get(city)
+                    .is_some_and(|c| !c.pending_power_changes.is_empty())
+            {
+                self.edit_city(city, |c| c.refresh_power_demand(rules));
+            }
+            return;
+        }
+        // Growth and unit production use signed Q8 changes, leaving one tick on removal.
+        if let Some(mode) = &rules.industry
+            && !b.is_improvement_pillaged(plot)
+            && mode.enterprise(kind)
             && let Some(resource) = b.resource(plot)
-            && let Some(city) = b.city_owner(plot)
         {
             use c6_rules::IndustryEffect::*;
             match mode.effects[resource.index()] {
@@ -245,7 +264,7 @@ impl WorldMut<'_> {
     }
 
     pub fn remove_improvement(&mut self, rules: &CompiledRules, plot: PlotId) {
-        self.retract_enterprise(rules, plot);
+        self.retract_improvement_effects(rules, plot);
         self.set_improvement(plot, ImprovementKind::NONE);
     }
 
@@ -257,7 +276,7 @@ impl WorldMut<'_> {
         builder: Option<PlayerId>,
     ) {
         if self.state.board.improvement(plot) != Some(kind) {
-            self.retract_enterprise(rules, plot);
+            self.retract_improvement_effects(rules, plot);
         }
         self.set_improvement_by(plot, kind, builder);
     }
@@ -338,7 +357,7 @@ impl WorldMut<'_> {
         if pillaged {
             if !self.state.board.is_improvement_pillaged(plot) {
                 self.pillage_incident(rules, plot);
-                self.retract_enterprise(rules, plot);
+                self.retract_improvement_effects(rules, plot);
             }
             self.state.board.improvement_pillaged.insert(i);
             self.state.board.annexed_power.retain(|&p| p != plot);

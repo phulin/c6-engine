@@ -412,6 +412,11 @@ pub fn apply_build_improvement(
     // SetImprovementType dispatches before the unit's culture bomb,
     // fortification or charge consumption.
     crate::economy::site_supply_changed(rules, world, plot);
+    if rules.improvement(kind).renewable_power > 0
+        && let Some(city) = world.state().board().city_owner(plot)
+    {
+        crate::economy::power::free_source_changed(rules, world, city);
+    }
     crate::progression::constructed_improvement(rules, world, plot);
     if rules.improvement(kind).tunnel
         && let Some(actor) = owner
@@ -447,9 +452,6 @@ pub fn apply_build_improvement(
         }
     }
     if let Some(city) = world.state().board().city_owner(plot) {
-        if rules.improvement(kind).renewable_power > 0 {
-            crate::economy::power::free_source_changed(rules, world, city);
-        }
         reassign_citizens(rules, world, city);
     }
     let unit = world.state().units().get(builder_id).unwrap();

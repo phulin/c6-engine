@@ -46,7 +46,7 @@ def postings(core, save, pair, centers):
 
 
 def check_power_chronology(core, save, pair):
-    """Join the three Cardiff subject sets and two dated effects before Magnus."""
+    """Join Cardiff, research and the solar attachments at Liang’s posting."""
     check = save.require
     offsets = (33884334, 33889216, 33893476, 33898802, 33912382, 33919322,
                33920994, 33922354, 33930452, 33939740, 33954386, 33962832,
@@ -72,4 +72,17 @@ def check_power_chronology(core, save, pair):
         check(save.Reader(core, offset).read("iBB16xiiiI") ==
               (uid, 1, 1, 2, 0, kind, save.type_id(key)), "research preceding postings")
         sources[serial] = (uid, name, (uid,))
+    # ImprovementReference v3. The final attachment at 3094 follows
+    # Reyna, but a subsequent repair could also replace old modifiers.
+    host = pair["cities"][2]
+    check(host["plot"] == 2924, "solar host")
+    for offset, uid, plot, serial in [
+            (33982474, 11421, 3010, 9266), (33985736, 11608, 2920, 9464),
+            (33985782, 11610, 3094, 9468), (33991490, 12058, 2669, 9783)]:
+        obj = save.Reader(core, offset)
+        check(obj.read("iBB16xiiIiii") == (
+            uid, 1, 1, 3, plot, save.type_id("IMPROVEMENT_SOLAR_FARM"),
+            131072, host["id"], 0), "solar modifier owner")
+        sources[serial] = (uid, "MERCHANT_RENEWABLE_ENERGY_SOLAR_FARM_GENERATE_POWER", ())
+        sources[serial+1] = (uid, "SOLAR_FARM_GENERATE_POWER", (uid,))
     return sources

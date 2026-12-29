@@ -93,6 +93,15 @@ pub(super) fn clear_improvement(rules: &CompiledRules, world: &mut WorldMut<'_>,
     if world.state().board().improvement(plot).is_some() {
         if world.state().board().is_improvement_pillaged(plot) {
             world.set_improvement_pillaged(plot, false);
+            if let Some(city) = world.state().board().city_owner(plot)
+                && world
+                    .state()
+                    .board()
+                    .improvement(plot)
+                    .is_some_and(|k| rules.improvement(k).renewable_power > 0)
+            {
+                super::power::free_source_changed(rules, world, city);
+            }
             super::site_supply_changed(rules, world, plot);
         }
         world.remove_improvement(rules, plot);

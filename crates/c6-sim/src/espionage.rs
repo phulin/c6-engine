@@ -458,7 +458,9 @@ fn reward(
         Mission::NeutralizeGovernor => {
             // Experience starts at level one, before this mission can earn a promotion.
             let turns = briefing::neutralization(world.state(), rank);
-            world.neutralize_governor(s.owner, s.city, turns);
+            crate::economy::power::posting_change(rules, world, s.owner, |w| {
+                w.neutralize_governor(s.owner, s.city, turns);
+            });
         }
         Mission::GreatWorkHeist => heist::transfer(rules, world, actor, s),
         Mission::FabricateScandal => scandal::resolve(rules, world, actor, s, rank),

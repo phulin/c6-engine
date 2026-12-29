@@ -191,6 +191,46 @@ pub fn free_power(rules: &CompiledRules, state: &c6_state::GameState, c: &c6_sta
     local * (100 + free_power_bonus(rules, state, c)) / 100
 }
 
+/// CityHasSpecificGovernorPromotion retests the host on establishment
+/// and removal, including immediate re-establishment at a retained post.
+/// A change without an attached improvement or dam leaves demand pending.
+pub(crate) fn posting_change<T>(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    actor: PlayerId,
+    change: impl FnOnce(&mut WorldMut<'_>) -> T,
+) -> T {
+    use c6_rules::{
+        Channel, GovernorPromotion::RenewableEnergy, ModifierSource, Predicate, TargetKind,
+    };
+    let host = |s: &c6_state::GameState| {
+        let p = s.players().get(actor)?;
+        let city = p.governor_assignments[RenewableEnergy.governor() as usize];
+        p.has_established_promotion(city, RenewableEnergy)
+            .then_some(city)
+    };
+    let before = host(w.state());
+    let result = change(w);
+    let after = host(w.state());
+    if before != after {
+        for id in [before, after].into_iter().flatten() {
+            let s = w.state();
+            let Some(c) = s.cities().get(id) else {
+                continue;
+            };
+            if c.territory.iter().any(|&p| {
+                s.board().city_owner(p) == Some(id) && renewable_at(r, s, p, 0) > 0
+            }) || r.modifiers.candidates(TargetKind::City, Channel::CityPower, None).iter().any(|m| {
+                matches!(m.source, ModifierSource::Building(k) if c.has_operating_building(k))
+                    && m.def.predicate == Predicate::EstablishedPromotion(RenewableEnergy)
+            }) {
+                free_source_changed(r, w, id);
+            }
+        }
+    }
+    result
+}
+
 fn renewable_bonus(player: &c6_state::Player, city: CityId) -> i32 {
     // Renewable Energy adds two units per producing improvement,
     // including a four-power Geothermal Plant.
