@@ -683,7 +683,15 @@ impl Game {
     // (Standard seed 42 swap 74096 and seed 46 ranged attack 22846).
     fn replace_unavailable(&mut self, actor: PlayerId, unit: UnitId, request: &Value) -> Check<()> {
         let u = self.sim.state().units().get(unit).unwrap();
-        let spent = u.movement < u.movement_start;
+        // Standard 44, 298982–299012. A swap costs the chariot a point,
+        // but its new tile also removes the open-terrain bonus. It still
+        // has the full movement allowance of its current position.
+        let allowance = if request["type_key"] == "UNITOPERATION_MOVE_TO" {
+            c6_sim::movement::individual_movement(self.sim.rules(), self.sim.state(), u)
+        } else {
+            u.movement_start
+        };
+        let spent = u.movement < allowance;
         if u.has_pending_operation() {
             self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
         }
@@ -2557,6 +2565,45 @@ fn swap_clears_only_the_participating_formations_requests() {
     assert!(!game.mission_without_order.contains(&first));
     assert!(!game.waiting.contains_key(&second));
     assert!(game.waiting.contains_key(&other));
+}
+
+#[test]
+fn replacement_after_a_swap_uses_the_chariots_current_allowance() {
+    use c6_core::MovementPoints;
+    use c6_rules::{Feature, Terrain};
+    let sim = Simulator::new_stock(Default::default());
+    let actor = seat(0);
+    let (unit, u) = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().warrior)
+        .unwrap();
+    for (feature, remaining, queued) in [
+        (Feature::Woods, 2, false),
+        (Feature::Woods, 1, true),
+        (Feature::None, 2, true),
+    ] {
+        let mut state = sim.snapshot();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_terrain(u.plot, Terrain::Grassland, false);
+        w.set_feature(u.plot, feature);
+        w.edit_unit(unit, |u| {
+            u.kind = sim.stock_ids().heavy_chariot;
+            u.has_moved = true;
+            u.movement_start = MovementPoints::from_whole(3);
+            u.movement = MovementPoints::from_whole(remaining);
+        });
+        let mut game = Game::new(Simulator::from_snapshot(state));
+        game.replace_unavailable(
+            actor,
+            unit,
+            &serde_json::json!({"type_key": "UNITOPERATION_MOVE_TO", "handler": 19}),
+        )
+        .unwrap();
+        assert_eq!(game.waiting.get(&unit) == Some(&Waiting::Other(19)), queued);
+    }
 }
 
 #[test]
