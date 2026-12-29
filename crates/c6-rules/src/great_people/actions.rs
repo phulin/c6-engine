@@ -307,7 +307,10 @@ impl super::Individual {
             ),
             "leif_erikson" => (Any, &[Retire(OceanNavigation)]),
             "rajendra_chola" => (Any, &[Retire(NavalCombat)]),
-            "zheng_he" => (harbor, &[IncomingGold, Trader, TradeCapacity]),
+            // XP2 attaches district effects in ModifierId order. ACTIVE
+            // expands capacity before FREE_TRADER_UNIT initializes the
+            // Trader. Both GOLD modifiers follow the unit grant.
+            "zheng_he" => (harbor, &[TradeCapacity, Trader, IncomingGold]),
             "francis_drake" => (Vacant, &[Retire(DrakePlunder), Spawn(Privateer, true)]),
             "yi_sun_sin" => (Vacant, &[Spawn(Ironclad, true), Retire(IroncladCoal)]),
             "ching_shih" => (Any, &[Gold(500), Retire(ChingPlunder)]),
@@ -387,8 +390,9 @@ impl super::Individual {
             "wernher_von_braun" => (District(D::Spaceport), &[Retire(SpaceEngineering)]),
             "colaeus" => (VisibleLuxury, &[CopyResource, Faith(100)]),
             "marcus_licinius_crassus" => (Frontier, &[Annex, Gold(60)]),
-            "zhang_qian" => (hub, &[IncomingGold, TradeCapacity]),
-            "marco_polo" => (hub, &[IncomingGold, Trader, TradeCapacity]),
+            // EXTRA_TRADE_ROUTE_CAPACITY also precedes FREE and GOLD.
+            "zhang_qian" => (hub, &[TradeCapacity, IncomingGold]),
+            "marco_polo" => (hub, &[TradeCapacity, Trader, IncomingGold]),
             "piero_de_bardi" => (hub, &[Gold(200), Envoys(1)]),
             "irene_of_athens" => (hub, &[GovernorTitle]),
             "giovanni_de_medici" => (

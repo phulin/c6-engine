@@ -824,3 +824,6 @@ mod industry;
 
 #[path = "sites/wonders.rs"]
 mod wonders;
+
+#[path = "sites/chicago.rs"]
+mod chicago;

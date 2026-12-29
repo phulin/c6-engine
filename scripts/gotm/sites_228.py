@@ -206,6 +206,39 @@ def opening_sites(save, core, pair):
                  pair["recruitment"][4]["turn"] == james[0] and
                  [124, 1] in pair["graphs"]["TOTALDISTRICTSBUILT"], "bad second Campus")
     pair["boston_campus"] = dict(moment=campus, james=james, cost=cost)
+    first_sea = moment(31395912, 87, "UNIT_CREATED_FIRST_DOMAIN_SEA_IN_WORLD",
+                       dict(UNIT=129, PLAYER_ERA=0), player=5)
+    sea = moment(31474809, 1123, "UNIT_CREATED_FIRST_DOMAIN_SEA", dict(UNIT=10, PLAYER_ERA=4))
+    gold = moment(31474878, 1124, "GREAT_PERSON_CREATED_PATRONAGE_GOLD_OVER_HALF",
+                  dict(GREAT_PERSON_INDIVIDUAL=5), "LOC_CITY_NAME_CHICAGO")
+    save.require(first_sea == [24, None, 3] and sea == [126, None, 2] and
+                 gold == [126, pair["cities"][10]["plot"], 3] and
+                 pair["recruitment"][5]["turn"] == sea[0], "unexpected naval recruitment")
+
+    # First mentions in the v0 summary repository preserve cross-city order.
+    # Each building occurs once in its city's lifetime counter. Check the
+    # opening-count steps independently before attributing these keys to 126.
+    index = {city["uid"]: city for city in pair["city_entities"] if city["owner"] == 0}
+    sequence = []
+    reader = save.Reader(core, 33373598)
+    for n in range(6):
+        key = reader.string()
+        uid, _, numeric, count, _ = reader.read("iiBii")
+        item = reader.string()
+        save.require(numeric == count == 1, "repeated completion")
+        if n == 3:
+            save.require((key, uid, item) == ("UnitsTrainedByType", 1, "UNIT_GREAT_ADMIRAL"),
+                         "unexpected unit between completions")
+            continue
+        city = index[uid]
+        ordinal = list(city["BuildingsBuiltByType"]).index(item) + 1
+        totals = city["BuildingsConstructed"]
+        save.require(key == "BuildingsBuiltByType" and totals["126"] < ordinal <= totals["127"],
+                     "unexpected building date")
+        sequence.append([city["plot"], item])
+    save.require([126, len(sequence)] in pair["graphs"]["TOTALBUILDINGSBUILT"],
+                 "incomplete building history")
+    pair["chicago"] = dict(sea=sea, gold=gold, buildings=sequence)
 
 
 def first_specialties(save, core, pair):
