@@ -1412,6 +1412,8 @@ impl Game {
                         | "UNITOPERATION_REPAIR"
                         | "UNITOPERATION_REMOVE_FEATURE"
                         | "UNITOPERATION_HARVEST_RESOURCE"
+                        | "UNITOPERATION_REMOVE_HERESY"
+                        | "UNITOPERATION_SPREAD_RELIGION"
                 ) && b["moves"] == 0
                 {
                     // Replacing a move clears it before the new operation
@@ -1432,6 +1434,19 @@ impl Game {
                     return Ok(());
                 }
                 match key {
+                    "UNITOPERATION_REMOVE_HERESY" => {
+                        // A missionary can request a purge after moving (Standard 45,
+                        // 214723). It cannot perform one. The request waits until
+                        // Spread Religion replaces it on the next activation.
+                        let u = self.sim.state().units().get(unit).unwrap();
+                        if !self.sim.rules().unit(u.kind).flags.requires_inquisition {
+                            return self.replace_unavailable(actor, unit, a);
+                        }
+                        Command::Religion(c6_sim::ReligionOrder::RemoveHeresy { inquisitor: unit })
+                    }
+                    "UNITOPERATION_SPREAD_RELIGION" => {
+                        Command::Religion(c6_sim::ReligionOrder::SpreadReligion { unit })
+                    }
                     "UNITOPERATION_MAKE_TRADE_ROUTE" => {
                         let origin = coordinates(&p["origin_x"], &p["origin_y"]);
                         if origin != plot(b) || p["route"] != -1 {
@@ -2306,6 +2321,52 @@ fn exhausted_unit_replaces_an_active_route_with_a_queued_current_tile_move() {
             .has_pending_operation()
     );
     assert!(game.waiting.get(&id) == Some(&Waiting::Other(19)));
+}
+
+#[test]
+fn unavailable_missionary_purge_waits_only_after_spending_movement() {
+    use c6_core::MovementPoints;
+    use serde_json::json;
+    let sim = Simulator::new_stock(Default::default());
+    let ids = sim.stock_ids();
+    for moves in [6, 5, 0] {
+        let mut state = sim.snapshot();
+        let (id, u) = state
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+            .unwrap();
+        let c = state.board().geometry().coord(u.plot);
+        state
+            .world_mut(&mut c6_state::DeltaLog::new())
+            .edit_unit(id, |u| {
+                u.kind = ids.missionary;
+                u.movement_start = MovementPoints::from_whole(6);
+                u.movement = MovementPoints::from_whole(moves);
+                u.has_moved = moves < 6;
+                u.charges = 3;
+            });
+        let mut game = Game::new(Simulator::from_snapshot(state));
+        game.units.insert((seat(0), 1), id);
+        let mut unit = json!({
+            "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": moves * 256,
+            "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+            "queue": 0, "front": -1,
+        });
+        game.step(&json!({
+            "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+            "type_key": "UNITOPERATION_REMOVE_HERESY", "unit_key": "UNIT_MISSIONARY",
+            "handler": 29, "parameters": null, "before": unit,
+        }))
+        .unwrap();
+        if moves < 6 {
+            unit["queue"] = json!(1);
+            unit["front"] = json!(29);
+        }
+        game.step(&json!({"kind":"result", "action":1, "after":unit}))
+            .unwrap();
+        assert_eq!(game.sim.state().units().get(id).unwrap().charges, 3);
+    }
 }
 
 #[test]
