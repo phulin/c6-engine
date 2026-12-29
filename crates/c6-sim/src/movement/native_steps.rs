@@ -1112,6 +1112,38 @@ fn scout_prices_control_when_either_end_of_the_step_is_discovered() {
     }
 }
 
+// Standard 206994. The goal costs two points and holds a friendly
+// settler. A direct arrival today must not become a detour to tomorrow.
+#[test]
+fn projected_builder_cannot_detour_around_a_blocked_destination() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let goal = PlotId::new(51);
+    for start in [49, 50] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_terrain(goal, Terrain::Plains, false);
+        w.set_feature(goal, Feature::Rainforest);
+        spawn_unit(r, &mut w, actor, ids.settler, goal, None);
+        let unit = spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(start), None);
+        w.edit_unit(unit, |u| {
+            u.movement = Mp::from_whole(2);
+            u.movement_start = u.movement;
+        });
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let path = q.projected_safe_move_to(unit, goal, &[0; 108]);
+        if start == 50 {
+            assert!(path.is_none());
+        } else {
+            let end = path.unwrap().last().unwrap();
+            assert_eq!((end.plot, end.turn), (goal, 1));
+        }
+    }
+}
+
 // Standard 117665. A hill occupied by a friendly unit is the only
 // approach to the visible defender. The blocker matters this turn only.
 #[test]

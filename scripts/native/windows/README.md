@@ -252,7 +252,7 @@ The Standard opening test reads `trades/standard-42/game.jsonl` under
 `artifacts/windows-xp2`. It falls back to `draws-standard/game.jsonl` only
 when the current file is absent. Older recordings can lack trade terms
 needed to reach the checkpoint. To check Standard through the start of
-turn 66, run
+turn 70, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -265,7 +265,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 66, event 202976 | 9,672 | At 206994 the American Builder stayed at (26, 22) in Windows. The simulator moved it to (26, 21). |
+| Standard | Turn 70, event 219419 | 10,274 | At 219552 the Japanese Builder stopped at (53, 9) in Windows and (52, 9) in the simulator. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

@@ -335,6 +335,7 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         .with_live_city(state, to);
                 }
             }
+            let mut blocked_goal = false;
             q.traverse::<false, false, true>(
                 node.at,
                 node.parent == NONE,
@@ -358,6 +359,10 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         });
                     }
                     if Some(to) == q.goal && !at.can_stop {
+                        // Standard 206994. A settler blocks a builder's
+                        // arrival this turn. The search ends here instead
+                        // of detouring to use the future-stack exemption.
+                        blocked_goal = true;
                         return;
                     }
                     let known = add(node.known, edge_score(q, mode, at, cost));
@@ -408,6 +413,9 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                     }
                 },
             );
+            if blocked_goal {
+                return false;
+            }
         }
     }
     planning

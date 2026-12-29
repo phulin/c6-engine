@@ -234,7 +234,8 @@ impl Query<'_> {
         // XP2 adds occupied intermediate tiles even on a later turn
         // (Standard 73663). They participate in tie breaking but cannot
         // be used to refill or end the order.
-        let intermediate = ORDERED && !self.planning() && self.goal != Some(to);
+        let ordered = ORDERED && !self.planning();
+        let intermediate = ordered && self.goal != Some(to);
         if now {
             let next = arrive(a.turn, available, cost);
             // A last formation MP can still leave the attacker ready.
@@ -245,7 +246,8 @@ impl Query<'_> {
             // it. Keep a blocked first-turn arrival in the search so a
             // slower detour cannot replace it with a future arrival.
             // It can neither refill here nor complete a move here.
-            if can_stop || next.remaining > next.exit_cost || intermediate {
+            // Report blocked goals too so the ordered search can stop.
+            if can_stop || next.remaining > next.exit_cost || ordered {
                 accept(
                     next,
                     if step.triggers_zoc {

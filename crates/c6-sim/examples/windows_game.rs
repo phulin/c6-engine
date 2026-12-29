@@ -1894,7 +1894,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 66);
+    check_opening("standard", 70);
 }
 
 #[test]
