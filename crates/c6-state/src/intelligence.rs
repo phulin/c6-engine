@@ -223,6 +223,17 @@ impl Gossip {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Occurrence {
+    /// XP2 retains this signal even after removing its public gossip definition.
+    EraChanged {
+        turn: u32,
+        subject: PlayerId,
+        old: c6_rules::Era,
+        new: c6_rules::Era,
+    },
+    Incident(Incident),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Incident {
     /// Private occurrence index, never sent to an observer.
     pub concert: Option<usize>,
@@ -250,6 +261,8 @@ struct Observer {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Intelligence {
     observers: Vec<Observer>,
+    /// Chronological, unredacted game history. Never expose through PlayerView.
+    occurrences: Vec<Occurrence>,
     pub pending: Vec<Incident>,
     /// All shows, including those filtered out before delivery.
     pub concerts: Vec<ConcertRecord>,
@@ -279,6 +292,12 @@ impl Intelligence {
             .get(id.index())
             .and_then(|o| o.contacts.get(other.index()))
             .map_or(&[], Vec::as_slice)
+    }
+    pub fn occurrences(&self) -> &[Occurrence] {
+        &self.occurrences
+    }
+    pub fn append_occurrence(&mut self, item: Occurrence) {
+        self.occurrences.push(item);
     }
     pub fn has_contacts(&self) -> bool {
         self.observers.iter().any(|o| !o.contacts.is_empty())

@@ -4,7 +4,7 @@ use c6_core::{EntityId, PlayerId};
 pub(crate) use c6_state::intelligence::Gossip;
 use c6_state::{
     GameState, PlayerKind, WorldMut,
-    intelligence::{ConcertRecord, Incident, Report},
+    intelligence::{ConcertRecord, Incident, Occurrence, Report},
 };
 
 fn report(s: &GameState, id: PlayerId, item: Incident) -> Option<Report> {
@@ -76,7 +76,33 @@ pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
     publish(w, item);
 }
 
+// Manager::AddGossipItem starts the global archive with the first
+// TurnVisibility, even when no observer qualifies for this subject.
+// EraChanged has a registered handler but no Gossips row in XP2.
+pub(crate) fn era_changed(
+    w: &mut WorldMut<'_>,
+    subject: PlayerId,
+    old: c6_rules::Era,
+    new: c6_rules::Era,
+) {
+    if w.state().intelligence().has_contacts() {
+        let turn = w.state().turn();
+        w.edit_intelligence(|intel| {
+            intel.append_occurrence(Occurrence::EraChanged {
+                turn,
+                subject,
+                old,
+                new,
+            })
+        });
+    }
+}
+
 fn publish(w: &mut WorldMut<'_>, item: Incident) {
+    if !w.state().intelligence().has_contacts() {
+        return;
+    }
+    w.edit_intelligence(|intel| intel.append_occurrence(Occurrence::Incident(item)));
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         let Some(news) = report(w.state(), id, item) else {

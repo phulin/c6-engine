@@ -1,0 +1,55 @@
+"""Gaul's dated signals. The private ledger precedes report visibility filtering."""
+
+from collections import Counter
+import re
+import struct
+
+
+def actions(core, save, data, pair):
+    start, end = 33711548, 33785827
+    save.require(struct.unpack_from("<ii", core, start - 8) == (3, 2849), "gossip ledger")
+    # Every occurrence has two type hashes, turn, subject and payload version.
+    headers = list(re.compile(rb"(?=(.{4})\1.{8}\x06\0\0\0)", re.S).finditer(core, start, end))
+    headers = [hit.start() for hit in headers
+               if 1 <= struct.unpack_from("<i", core, hit.start()+8)[0] <= 221
+               and 0 <= struct.unpack_from("<i", core, hit.start()+12)[0] <= 65]
+    save.require(len(headers) == 2849 and headers[0] == start and headers[-1] == end-24,
+                 "gossip boundaries")
+    names = {}
+    assets = data.parents[2]
+    for folder in [assets / "Base/assets/gameplay/data", data.parent.parent / "expansion1/data", data]:
+        for path in folder.glob("*.xml"):
+            for name in set(re.findall(r"\b(?:POLICY|GOVERNMENT|TECH|CIVIC|ERA|UNIT|BELIEF)_[A-Z0-9_]+\b",
+                                       path.read_text(errors="ignore"))):
+                names[save.type_id(name)] = name
+    counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,
+                  RESEARCH_TECH=71, CULTUREVATE_CIVIC=40, CITY_STATE_INFLUENCE=39,
+                  FOUND_CITY=13, TRAIN_SETTLER=13, CREATE_PANTHEON=1, POWERED_CITY=15)
+    kinds = {save.type_id("GOSSIP_" + key): key for key in counts}
+    rows = pair["actions"] = []
+    last = 0
+    for pos, stop in zip(headers, headers[1:] + [end]):
+        key, _, turn, owner, _, value = struct.unpack_from("<6I", core, pos)
+        save.require(last <= turn, "gossip chronology")
+        last = turn
+        if owner or key not in kinds:
+            continue
+        kind = kinds[key]
+        save.require(stop-pos == (28 if kind in ("ERA_CHANGED", "CITY_STATE_INFLUENCE") else 24),
+                     f"payload {kind}")
+        if kind == "ERA_CHANGED":
+            value = [names[value], names[struct.unpack_from("<I", core, pos+24)[0]]]
+        elif kind not in ("CITY_STATE_INFLUENCE", "FOUND_CITY", "POWERED_CITY"):
+            value = names[value]
+        rows.append([turn, kind, value])
+    save.require(Counter(row[1] for row in rows) == counts, "Gaul action totals")
+
+    cities = {c["id"]: c for c in pair["cities"]}
+    foundings = [(t, uid) for t, kind, uid in rows if kind == "FOUND_CITY"]
+    save.require(foundings == [(c["founded"], c["id"]) for c in pair["cities"][1:]
+                                if c["founded"] is not None], "post-contact foundings")
+    powered = [(t, uid) for t, kind, uid in rows if kind == "POWERED_CITY"]
+    save.require({uid for _, uid in powered} == set(cities), "one first power per city")
+    change = rows.index([208, "CHANGE_GOVERNMENT", "GOVERNMENT_SYNTHETIC_TECHNOCRACY"])
+    save.require(rows[change-4:change] == [[208, "POWERED_CITY", c["id"]]
+                                         for c in pair["cities"][-4:]], "T208 power order")
