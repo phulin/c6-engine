@@ -194,11 +194,55 @@ pub(super) fn assert_live_expedition(s: &GameState, id: TribeId) {
 
 #[test]
 fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
-    use c6_rules::Leader;
-    let mut runner = c6_ai::stock_heuristic_runner(Simulator::new_stock_with_leaders(
-        Default::default(),
-        &[Leader::Trajan, Leader::QinShiHuang],
-    ));
+    // Start at the reporting activation so major production choices cannot
+    // remove the camps before the checkpoint. Neither raid is preassigned.
+    let ids = stock_rules().1;
+    let (sim, (land, target)) = scenario(PLAYERS, |w| {
+        w.set_turn(60);
+        w.set_active_player(C);
+        let target = ScoutReport {
+            city: found(w, A, 3),
+            owner: A,
+            plot: plot(3),
+            difficulty: Difficulty::Prince,
+        };
+        found(w, B, 22);
+        let (land, _) = camp(w, 10, 11);
+        for (x, kind) in [(6, ids.warrior), (7, ids.warrior), (8, ids.archer)] {
+            let unit = spawn(w, C, kind, x);
+            w.edit_unit(unit, |u| u.tribe = Some(land));
+        }
+        w.edit_tribe(land, |t| {
+            t.boldness = 24;
+            t.report = Some(target);
+        });
+        // The galley can see its camp but cannot enter it to report.
+        for x in 14..17 {
+            w.set_terrain(plot(x), Terrain::Coast, false);
+        }
+        w.place_camp(plot(17), 1);
+        let sea = w
+            .start_tribe(
+                plot(17),
+                TribeName {
+                    kind: TribeKind::Naval,
+                    number: 1,
+                },
+            )
+            .unwrap();
+        let scout = spawn(w, C, ids.galley, 14);
+        let guard = spawn(w, C, ids.spearman, 17);
+        for unit in [scout, guard] {
+            w.edit_unit(unit, |u| u.tribe = Some(sea));
+        }
+        w.edit_tribe(sea, |t| {
+            t.scout = scout;
+            t.defender = guard;
+            t.report = Some(target);
+        });
+        (land, target)
+    });
+    let mut runner = c6_ai::stock_heuristic_runner(sim);
     let mut abandoned = 0;
     let mut delivered = 0;
     let mut deployed = 0;
@@ -207,7 +251,7 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
     let mut returns = 0;
     let mut checkpoint = None;
     let mut expected = Vec::new();
-    for turn in 1..=120 {
+    for turn in 60..=120 {
         runner
             .run_until_observed(turn, |actor, kind, cmd, forced| {
                 if checkpoint.is_some() {
@@ -233,7 +277,12 @@ fn duel_midgame_raid_commands_preserve_live_membership_and_target_identity() {
             if t.expedition.is_none() {
                 continue;
             }
-            if turn >= 60 && checkpoint.is_none() {
+            if turn == 60 && i == land.index() {
+                let expedition = t.expedition.as_ref().unwrap();
+                assert_eq!(expedition.target, target);
+                assert_eq!(expedition.members.len(), 3);
+                assert_eq!(t.last_delivery, Some(turn));
+                assert_eq!(t.last_recruit, Some(turn));
                 checkpoint = Some(bincode::serialize(&runner.snapshot()).unwrap());
             }
             assert_live_expedition(s, TribeId::new(i as u32));
