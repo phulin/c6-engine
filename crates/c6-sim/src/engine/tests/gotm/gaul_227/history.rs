@@ -1,11 +1,12 @@
 //! Continue the T46 branch with supplied population and assignment changes.
-//! Reconstruct the Recorded History ledger and bound the missing Science for Construction.
+//! Reconstruct the Recorded History ledger and carry Science through Construction.
 use super::*;
 use crate::progression;
 use c6_core::CityId;
 use c6_rules::GovernorPromotion::Connoisseur;
 use c6_state::income::TICK;
 
+mod science;
 mod universities;
 
 fn staff(w: &mut WorldMut<'_>, city: CityId, sites: &[u32]) {
@@ -224,6 +225,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             let completed = progression::credit_culture_q8(r, &mut w, A, total.culture);
             assert_eq!(completed, (t == 65).then_some(history));
         }
+        if t == 68 {
+            science::start(pair, &mut w, second, capital);
+        }
+        if (68..=77).contains(&t) {
+            science::settle(pair, &mut w, t, total.science);
+        }
         if t <= 54 {
             let credit = economy::city_output_whole(r, w.state(), capital)[1] * 100;
             let rt = SimRuntime::rebuild(w.state());
@@ -291,7 +298,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
         }
         if t == 76 {
             let c = w.state().cities().get(second).unwrap();
-            assert_eq!(c.active_order().unwrap().progress, 6900);
+            assert_eq!(c.active_order().unwrap().progress, 7200);
             assert_eq!(
                 economy::growth_forecast(r, w.state(), second)
                     .unwrap()
@@ -303,21 +310,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 c.food_stored = 900;
                 c.food_fraction = 0;
             });
-            assert!(progression::can_research_tech(
-                r,
-                w.state(),
-                A,
-                i.construction
-            ));
-            let mut p = w.player_mut(A).unwrap();
-            p.set_current_tech(Some(i.construction));
-            p.set_science_overflow(0);
-        }
-        if matches!(t, 76 | 77) {
-            assert_eq!(
-                progression::credit_science_q8(r, &mut w, A, total.science),
-                None
-            );
         }
         if (76..=92).contains(&t) {
             if t == 89 {
@@ -364,7 +356,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 let c = w.state().cities().get(second).unwrap();
                 assert_eq!(
                     (step.food_change_q8, c.food_stored, c.production_overflow),
-                    (0, 900, 900)
+                    (0, 900, 1200)
                 );
                 assert_eq!(c.growth_notices.food_focus, Some(76));
                 assert_eq!(pair["growth"]["3338"]["notices"][1], 76);
@@ -375,7 +367,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 assert!(events.contains(&crate::GameEvent::ResearchBoosted {
                     player: A,
                     reward: c6_rules::boosts::Reward::Eureka(i.construction),
-                    progress_before: 52
+                    progress_before: 68
                 }));
                 assert_eq!(
                     w.state()
@@ -383,7 +375,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                         .get(A)
                         .unwrap()
                         .tech_progress_precise(i.construction.index()),
-                    (total.science + 79 * 256) * TICK
+                    (4186 + total.science + 79 * 256) * TICK
                 );
             }
             assert_eq!(
@@ -540,7 +532,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 if t == 69 {
                     assert_eq!(base.science, 300);
                     let mut p = w.player_mut(A).unwrap();
-                    p.insert_tech(i.currency);
                     p.insert_civic(i.c_games_and_recreation);
                     staff(&mut w, capital, &[3342, 3426, 3511, 3512, 3260, 3594]);
                 } else {
@@ -556,15 +547,12 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             73 => staff(&mut w, second, &[3504, 3086, 3507, 3591, 3506]),
             74 => {
                 first_oppidum(pair, w.state(), &cities);
-                progression::grant_technology(r, &mut w, A, i.apprenticeship);
                 w.add_city_building(capital, i.library);
                 staff(&mut w, capital, &[3342, 3426, 3175, 3512, 3260, 3261, 3594]);
                 staff(&mut w, cities[3], &[3179, 3014, 3097]);
             }
             75 => {
                 assign(&mut w, second, &[3504, 3421, 3507, 3422, 3506]);
-                // No occurrence. Construction needs Masonry, now too old for gossip.
-                w.player_mut(A).unwrap().insert_tech(i.masonry);
                 w.add_city_building(third, i.library);
                 w.set_improvement(PlotId::new(3425), i.mine);
                 staff(&mut w, capital, &[3342, 3426, 3175, 3425, 3260, 3261, 3594]);
@@ -599,27 +587,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }
             77 => {
-                // The two reports and Eureka leave a deficit. The earlier
-                // investment or carry is not identified by the save.
-                assert_eq!(
-                    w.state()
-                        .players()
-                        .get(A)
-                        .unwrap()
-                        .tech_progress_precise(i.construction.index()),
-                    47014 * TICK
-                );
-                assert!(
-                    pair["actions"]
-                        .as_array()
-                        .unwrap()
-                        .contains(&serde_json::json!([
-                            77,
-                            "RESEARCH_TECH",
-                            "TECH_CONSTRUCTION"
-                        ]))
-                );
-                progression::grant_technology(r, &mut w, A, i.construction);
                 w.add_city_building(capital, i.granary);
                 w.add_city_building(cities[3], i.granary);
 

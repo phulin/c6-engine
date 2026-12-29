@@ -17,14 +17,7 @@ pub struct PlayerEdit<'a> {
     log: &'a mut DeltaLog,
 }
 
-// XP2 pops a completed front, then skips every already owned successor.
-// An off-front grant leaves the displayed path intact until then.
-fn advance<K: Copy>(tail: &mut Vec<K>, known: impl Fn(K) -> bool) -> Option<K> {
-    let next = tail.iter().position(|&k| !known(k));
-    let front = next.map(|i| tail[i]);
-    tail.drain(..next.map_or(tail.len(), |i| i + 1));
-    front
-}
+mod research;
 
 impl WorldMut<'_> {
     pub fn report_resource_discovery(
@@ -44,7 +37,7 @@ impl WorldMut<'_> {
         self.deltas.push(Delta::Government { player, event });
     }
 
-    /// Consume the newly completed research in grant order, including
+    /// Consume the newly completed research in notification order, including
     /// repeated Future items and boosts triggered in the other tree.
     pub fn take_research_completions(&mut self) -> impl Iterator<Item = ResearchCompletion> + '_ {
         self.take_progress().filter_map(|d| match d {
@@ -431,94 +424,6 @@ impl PlayerEdit<'_> {
             self.research_changed();
         }
     }
-    pub fn trigger_boost(&mut self, reward: c6_rules::boosts::Reward) -> bool {
-        use c6_rules::boosts::Reward::*;
-        let changed = match reward {
-            Eureka(t) => self.player.tech_boosts.insert(t.index()),
-            Inspiration(c) => self.player.civic_boosts.insert(c.index()),
-        };
-        if changed {
-            // TriggerBoost reports AsInt before a quest, dedication or
-            // chained completion can change the account.
-            let progress = match reward {
-                Eureka(t) => self.player.tech_progress[t.index()],
-                Inspiration(c) => self.player.civic_progress[c.index()],
-            };
-            self.log.push(Delta::ResearchBoosted {
-                player: self.player.id,
-                reward,
-                progress_before: progress.div_euclid(100),
-            });
-        }
-        changed
-    }
-
-    /// Barbarian::Manager calls SetTech directly. Each OnTechAdded listener
-    /// sees the tree after that grant, before the next definition is visited.
-    pub fn grant_barbarian_tech(&mut self, tech: TechKind) {
-        assert_eq!(self.kind, crate::PlayerKind::Barbarian);
-        if self.insert_tech(tech) {
-            self.player.research_reports.push(crate::research::Report {
-                completion: ResearchCompletion::Technology {
-                    player: self.player.id,
-                    tech,
-                },
-                known: self.player.techs,
-            });
-        }
-    }
-
-    pub fn clear_research_reports(&mut self) {
-        self.player.research_reports.clear();
-    }
-
-    fn report_completion(&mut self, item: ResearchCompletion) {
-        if self.alive
-            && matches!(
-                self.kind,
-                crate::PlayerKind::CityState | crate::PlayerKind::FreeCities
-            )
-        {
-            let known = match item {
-                ResearchCompletion::Technology { .. } => self.techs,
-                ResearchCompletion::Civic { .. } => self.civics,
-            };
-            self.player.research_reports.push(crate::research::Report {
-                completion: item,
-                known,
-            });
-        }
-        self.log.push(Delta::ResearchCompleted(item));
-    }
-
-    /// A completion is distinct from setting known research during setup.
-    pub fn complete_tech(&mut self, kind: TechKind) {
-        self.insert_tech(kind);
-        if self.current_tech == Some(kind) {
-            let known = self.techs;
-            self.player.current_tech = advance(&mut self.player.queued_techs, |item| {
-                known.contains(item.index())
-            });
-        }
-        self.report_completion(ResearchCompletion::Technology {
-            player: self.player.id,
-            tech: kind,
-        });
-    }
-    pub fn complete_civic(&mut self, kind: CivicKind) {
-        self.insert_civic(kind);
-        if self.current_civic == Some(kind) {
-            let known = self.civics;
-            self.player.current_civic = advance(&mut self.player.queued_civics, |item| {
-                known.contains(item.index())
-            });
-        }
-        self.report_completion(ResearchCompletion::Civic {
-            player: self.player.id,
-            civic: kind,
-        });
-    }
-
     pub fn insert_tech(&mut self, kind: TechKind) -> bool {
         let index = kind.index();
         let changed = self.player.techs.insert(index);

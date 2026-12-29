@@ -123,22 +123,44 @@ fn gotm_227_radio_at_the_second_center() {
         economy::stockpile::accumulation(r, s, s.players().get(A).unwrap())[i.aluminum.index()]
     };
     assert_eq!(rate(w.state()), 0);
+    let before = w.state().players().get(A).unwrap().ages.era_score;
     progression::grant_technology(r, &mut w, A, radio);
     assert_eq!(rate(w.state()), 2);
     let mut events = vec![];
     crate::engine::turn::income::report_progress(&mut w, &mut events);
-    assert!(events.windows(2).any(|e| e
-        == [
-            crate::GameEvent::TechCompleted {
-                player: A,
-                tech: radio
-            },
-            crate::GameEvent::ResourceDiscovered {
-                player: A,
-                plot: site,
-                resource: i.aluminum
-            }
-        ]));
+    let media = r
+        .civics
+        .iter()
+        .find(|d| d.key == "mass_media")
+        .unwrap()
+        .kind;
+    assert!(
+        events.windows(4).any(|e| e
+            == [
+                crate::GameEvent::ResourceDiscovered {
+                    player: A,
+                    plot: site,
+                    resource: i.aluminum
+                },
+                // This isolated branch has no earlier Modern technology.
+                crate::GameEvent::EraScoreAwarded {
+                    player: A,
+                    points: 2,
+                    total: before + 2,
+                    dedication: None
+                },
+                crate::GameEvent::ResearchBoosted {
+                    player: A,
+                    reward: c6_rules::boosts::Reward::Inspiration(media),
+                    progress_before: 0
+                },
+                crate::GameEvent::TechCompleted {
+                    player: A,
+                    tech: radio
+                },
+            ]),
+        "{events:?}"
+    );
 }
 
 #[test]
@@ -188,10 +210,37 @@ fn discovery_checks_each_explored_owned_mine_before_its_report() {
                 p.discovered.insert(mine.index());
             }
         });
+        let mut p = w.player_mut(A).unwrap();
+        p.set_tech_queue(&[i.bronze_working, i.iron_working, i.pottery]);
+        let cost = progression::scaled_research_cost(
+            r.tech(i.iron_working).cost,
+            Era::Classical,
+            Era::Ancient,
+        );
+        p.set_tech_progress_precise(i.iron_working.index(), i64::from(cost) * 64 - TICK);
         progression::grant_technology(r, &mut w, A, i.bronze_working);
         let p = w.state().players().get(A).unwrap();
         assert_eq!(p.remembered[neutral.index()].resource, i.iron);
         assert_eq!(p.tech_boosts.contains(i.iron_working.index()), explored);
+        assert_eq!(
+            p.current_tech,
+            Some(if explored { i.pottery } else { i.iron_working })
+        );
+        let completions: Vec<_> = w
+            .take_research_completions()
+            .filter_map(|d| match d {
+                c6_state::delta::ResearchCompletion::Technology { tech, .. } => Some(tech),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            completions,
+            if explored {
+                vec![i.iron_working, i.bronze_working]
+            } else {
+                vec![i.bronze_working]
+            }
+        );
         let sequence: Vec<_> = log
             .entries()
             .iter()

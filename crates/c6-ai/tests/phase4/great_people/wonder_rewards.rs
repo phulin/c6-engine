@@ -125,7 +125,6 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     let mut expected = vec![GameEvent::ProductionCompleted { city, item }];
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     for tech in pool {
-        expected.push(GameEvent::TechCompleted { player: A, tech });
         if tech == i.construction {
             expected.push(GameEvent::ResearchBoosted {
                 player: A,
@@ -134,6 +133,7 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
             });
             expected.push(GameEvent::CivicCompleted { player: A, civic });
         }
+        expected.push(GameEvent::TechCompleted { player: A, tech });
     }
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))
@@ -382,10 +382,6 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
             reward: c6_rules::boosts::Reward::Eureka(d.kind),
             progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
         });
-        expected.push(GameEvent::TechCompleted {
-            player: A,
-            tech: d.kind,
-        });
         if d.kind == stock_rules().1.construction {
             expected.push(GameEvent::ResearchBoosted {
                 player: A,
@@ -399,6 +395,10 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
             expected.push(moment(2, 3));
             first = false;
         }
+        expected.push(GameEvent::TechCompleted {
+            player: A,
+            tech: d.kind,
+        });
     }
     let boosts = r.boosts.as_ref().unwrap();
     expected.push(GameEvent::ResearchBoosted {

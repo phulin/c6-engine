@@ -274,7 +274,7 @@ fn record_tech(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Tech
     if def.repeatable && p.has_tech(def.kind) {
         p.repeat_tech()
     }
-    p.complete_tech(def.kind);
+    p.add_researched_tech(def.kind);
     p.change_diplomatic_victory_points(i32::from(def.victory_points));
 }
 fn record_civic(
@@ -551,12 +551,11 @@ fn set_science(
     cost: i32,
 ) -> Option<TechKind> {
     let mut p = world.player_mut(actor)?;
+    p.set_tech_progress_precise(tech.index(), progress);
     if progress < i64::from(cost) * CENT {
-        p.set_tech_progress_precise(tech.index(), progress);
         return None;
     }
     let def = rules.tech(tech);
-    p.set_tech_progress_precise(tech.index(), 0);
     record_tech(&mut p, def);
     p.set_district_discounts(None);
     crate::movement::technology_updated(rules, world, actor);
@@ -576,6 +575,7 @@ fn set_science(
         boost_tech(rules, world, other, tech);
     });
     boosts::researched(rules, world, actor, tech);
+    world.player_mut(actor).unwrap().finish_tech(tech);
     Some(tech)
 }
 

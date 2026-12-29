@@ -22,6 +22,7 @@ def actions(core, save, data, pair):
             for name in set(re.findall(r"\b(?:POLICY|GOVERNMENT|TECH|CIVIC|ERA|UNIT|BELIEF)_[A-Z0-9_]+\b",
                                        path.read_text(errors="ignore"))):
                 names[save.type_id(name)] = name
+    research(core, save, pair, names)
     counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,
                   RESEARCH_TECH=71, CULTUREVATE_CIVIC=40, CITY_STATE_INFLUENCE=39,
                   FOUND_CITY=13, TRAIN_SETTLER=13, CREATE_PANTHEON=1, POWERED_CITY=15)
@@ -53,3 +54,25 @@ def actions(core, save, data, pair):
     change = rows.index([208, "CHANGE_GOVERNMENT", "GOVERNMENT_SYNTHETIC_TECHNOCRACY"])
     save.require(rows[change-4:change] == [[208, "POWERED_CITY", c["id"]]
                                          for c in pair["cities"][-4:]], "T208 power order")
+
+
+def research(core, save, pair, names):
+    # Seat 0's three parallel vectors retain the flags after discovery.
+    r = save.Reader(core, 3907317)
+    rows = []
+    for fmt in ("IB", "IB", "Ii"):
+        save.require(r.count() == 77, "technology count")
+        rows.append([r.read(fmt) for _ in range(77)])
+    known, boosts, progress = rows
+    keys = [key for key, _ in known]
+    save.require(len(set(keys)) == 77 and keys[0] == save.type_id("TECH_POTTERY")
+                 and all([key for key, _ in row] == keys for row in (boosts, progress)),
+                 "technology order")
+    save.require(all(value in (0, 1) for row in (known, boosts) for _, value in row)
+                 and sum(value for _, value in known) == pair["turns"][-1]["techs"],
+                 "research flags")
+    save.require(all(value >= 0 and (not complete or not value or
+                     key == save.type_id("TECH_FUTURE_TECH"))
+                     for (_, complete), (key, value) in zip(known, progress)),
+                 "remaining investment")
+    pair["eurekas"] = [names[key] for key, value in boosts if value]

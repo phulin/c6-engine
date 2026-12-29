@@ -147,8 +147,8 @@ fn gotm_226_oxford_grants_precede_flight_and_rail_connects_the_capital() {
     assert_eq!(
         events,
         [
-            (Some(68), 0),
             (None, 2),
+            (Some(68), 0),
             (Some(45), 0),
             (Some(43), 0),
             (None, 4)

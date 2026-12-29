@@ -95,10 +95,6 @@ fn construction_finishes_games_before_opening_income_is_banked() {
     assert!(p.current_civic.is_none() && p.policy_unlocked_this_turn);
     assert!(events.windows(5).any(|pair| pair
         == [
-            GameEvent::TechCompleted {
-                player: QIN,
-                tech: i.construction
-            },
             GameEvent::EraScoreAwarded {
                 player: QIN,
                 points: 2,
@@ -117,6 +113,10 @@ fn construction_finishes_games_before_opening_income_is_banked() {
                 points: 2,
                 total: before + 5,
                 dedication: None
+            },
+            GameEvent::TechCompleted {
+                player: QIN,
+                tech: i.construction
             },
         ]));
 }
