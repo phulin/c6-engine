@@ -135,6 +135,15 @@ pub fn load(header: &Value, frame: &Value) -> Simulator {
             w.place_village(p);
         }
     }
+    // Plot iteration differs from the order of XP2's activity and
+    // eruption rolls. Restore the feature manager's opening registry.
+    let volcanoes: Vec<(u32, bool, i32)> = serde_json::from_value(frame["volcanoes"].clone())
+        .expect("regenerate opening with game.py");
+    let registry: Vec<_> = volcanoes
+        .into_iter()
+        .map(|(p, named, turn)| (PlotId::new(p), named, turn))
+        .collect();
+    w.restore_xp2_volcanoes(&registry).unwrap();
     w.set_camp_regions(regions);
     let mut labels = vec![0; plots.len()];
     let mut kinds = vec![];

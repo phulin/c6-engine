@@ -328,6 +328,11 @@ None of these diagnostics supply the route or the tile to the simulator.
   The opening lists floodplains separately from riverbanks. Using the
   floodplain order put tile 1816 back among the candidates for expansion.
   With the same random draw, Rome then claimed 1519 in both games.
+* Standard seed 44, event 163153. The opening Feature component stores
+  ordinary volcanoes in registration order. Sorting them by tile changed
+  which volcano activated on turn 55. On turn 56, the eruption then hit
+  six land tiles instead of five and consumed three extra fertility draws.
+  Regenerate older `game.jsonl` files with `game.py` to include this registry.
 * Standard 34896. A warrior with two moves tried to go from (67, 33)
   to (66, 29). Windows considered occupied tiles on the first turn
   but could not take another step from them. The simulator discarded

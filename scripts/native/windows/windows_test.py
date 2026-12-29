@@ -28,6 +28,23 @@ def slot(slot_id, owner):
 
 
 class ContinuousReplay(unittest.TestCase):
+    def test_volcano_registry_keeps_registration_order(self):
+        plots = [["", "VOLCANO"], ["", "VESUVIUS"], ["", "VOLCANO"]]
+
+        def registry(first, second):
+            data = struct.pack("<9i", 7, 4, 0, 3, -1, -1, -1, 0, 2)
+            for plot in (first, second):
+                data += struct.pack("<10i", 5, -1, plot, 0, -1, 0, 0, 2, plot, 1)
+                data += struct.pack("<8i", 3, 204, 128, 76, 3, 32000, 51200, 85333)
+            return struct.pack("<I7sI", 7, b"Feature", len(data)) + data
+
+        self.assertEqual(
+            game.volcanoes(registry(2, 0), plots), [[2, False, -1], [0, False, -1]]
+        )
+        for invalid in (registry(2, 2), registry(2, 1)):
+            with self.assertRaisesRegex(ValueError, "invalid opening volcano"):
+                game.volcanoes(invalid, plots)
+
     def test_working_deal_requires_the_same_native_partners(self):
         payload = struct.pack("<40xi16xi", 3, 1)
         event = {"payload": payload.hex(), "turn": 4, "step": 9, "event_index": 12}

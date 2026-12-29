@@ -152,6 +152,43 @@ def territories(data, names, limits, catalogs, seats):
     return result
 
 
+def volcanoes(data, plots):
+    # Feature v7 stores ordinary volcanoes in registration order. XP2
+    # indexes that vector for both activation and the eruption lottery.
+    features = component(data, b"Feature")
+    version, table, kinds = struct.unpack_from("<3I", features)
+    offset = 12 + 8 * kinds
+    (tiles,) = struct.unpack_from("<I", features, offset)
+    if (version, table, tiles) != (7, 4, len(plots)):
+        raise ValueError("unexpected Feature component")
+    offset += 4 + 4 * tiles
+    extra, count = struct.unpack_from("<II", features, offset)
+    offset += 8
+    remaining = {i for i, row in enumerate(plots) if row[1] == "VOLCANO"}
+    if extra or count != len(remaining):
+        raise ValueError("unexpected volcano registry")
+    rows = []
+    for _ in range(count):
+        version, name, plot, _, active, length, eruptions, size = struct.unpack_from(
+            "<8i", features, offset
+        )
+        if (
+            version != 5
+            or plot not in remaining
+            or length
+            or eruptions
+            or not 1 <= size <= 7
+        ):
+            raise ValueError("invalid opening volcano")
+        footprint = struct.unpack_from(f"<{size}i", features, offset + 32)
+        if footprint[0] != plot:
+            raise ValueError("invalid volcano footprint")
+        remaining.remove(plot)
+        rows.append([plot, name != -1, active])
+        offset += 32 + 4 * size + 32  # footprint and two eruption frequency vectors
+    return rows
+
+
 def rivers(data):
     # RiverComponent v4. Both pinned openings have eighteen rivers.
     tag = struct.pack("<4I", 4, 18, 18, 4)
@@ -430,6 +467,7 @@ def prepare(run, limit=None, deals_from=None):
                 frame["random"] = random_state(data, header.get("seed", 42))
                 if frame["turn"] == 1:
                     frame["plots"] = opening(data, names)
+                    frame["volcanoes"] = volcanoes(data, frame["plots"])
                     frame["rivers"] = rivers(data)
                     frame["territories"] = territories(
                         data,
