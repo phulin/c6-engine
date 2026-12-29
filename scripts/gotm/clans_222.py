@@ -8,6 +8,58 @@ import struct
 import sys
 
 
+def survey(core, save, opening):
+    # Seat 63 Visibility v6. The discovery mask precedes the five explicit
+    # layers. Check the signed resource indices against the 54-entry collection.
+    n = 74 * 46
+    header = struct.pack("<iiiBi", 6, 63, 0 if opening else 2091, 0, n)
+    hit, = re.finditer(re.escape(header), core)
+    mask = core[hit.end():hit.end()+n]
+    save.require(set(mask) <= {0, 1} and sum(mask) == (0 if opening else 2091), "tribe survey")
+
+    def layer(index, tag):
+        pos = hit.end() + n + 4 + index * (20 + 2*n)
+        save.require(struct.unpack_from("<5I", core, pos) == (tag, index, n, 74, n),
+                     "tribe visibility layer")
+        return struct.unpack_from(f"<{n}h", core, pos + 20)
+
+    sight = layer(0, 0x11351026)
+    reports = layer(2, 0xd180288f)
+    names = "ALUMINUM COAL HORSES IRON NITER OIL URANIUM ANTIQUITY_SITE SHIPWRECK".split()
+    save.require(struct.unpack_from("<I", core, 1922) == (54,) and all(
+        struct.unpack_from("<I", core, 1926 + 8*i)[0] == save.type_id("RESOURCE_" + name)
+        for i, name in enumerate(names, 40)), "resource collection")
+    save.require(all(v == -1 or (mask[i] and 0 <= v < 54)
+                     for i, v in enumerate(reports)), "unexplored resource")
+    return dict(explored=[i for i, v in enumerate(mask) if v],
+                visible=[i for i, v in enumerate(sight) if v > 0],
+                resources={name.lower(): [i for i, v in enumerate(reports) if v == j]
+                           for j, name in enumerate(names, 40)})
+
+
+def check_early_boosts(core, save, techs, zulu):
+    for name in ("MASONRY", "CURRENCY", "BRONZE_WORKING"):
+        index = techs[save.type_id("TECH_" + name)]
+        save.require(index in zulu["boosted"], "opening boost flags")
+
+    # Trade::Edge v3 retains the latest route v4 even on inactive edges.
+    # Start counts may therefore exceed the number of surviving dates.
+    turns = []
+    yields = struct.pack("<iI", 6, save.type_id("YIELD_FOOD"))
+    for hit in re.finditer(re.escape(yields), core):
+        at = hit.start() - 52
+        edge, _, version, _, turn = struct.unpack_from("<5i", core, at)
+        if (edge, version) != (3, 4):
+            continue
+        active, starts, ends = struct.unpack_from("<Bii", core, at + 156)
+        owner, = struct.unpack_from("<h", core, at + 36)
+        if starts and owner == 0:
+            save.require(core.startswith(yields, at + 104) and active in (0, 1)
+                         and starts == ends + active and 0 < turn <= 211, "Zulu trade edge")
+            turns.append(turn)
+    save.require(len(turns) == 21 and min(turns) == 125, "surviving dispatch dates")
+
+
 def ledger(save, file, names):
     core, _ = save.game_core(file)
     # Tribe records carry both the barbarian seat and their chronological
@@ -112,8 +164,13 @@ def ledger(save, file, names):
                      ((tribe == turn == -1) or (0 <= tribe < len(rows) and 0 < turn <= 211)),
                      "unique claim")
         claims.append([keys.index(key), tribe, turn])
-    shared = research(core, save, not rows, science=True)[13]["known"]
-    return rows, founded if rows else {}, claims, shared
+    techs = research(core, save, not rows, science=True)
+    if rows:
+        check_early_boosts(core, save, technologies, techs[0])
+    shared = techs[13]["known"]
+    observations = survey(core, save, not rows)
+    observations["civics"] = research(core, save, not rows)[13]["known"]
+    return rows, founded if rows else {}, claims, shared, observations
 
 
 def main():
@@ -129,10 +186,10 @@ def main():
     names = {save.type_id(name) & 0xffffffff: name
              for name in re.findall(r'TribeNameType="([^"]+)"', xml)}
     save.require(bool(names), "missing clan definitions")
-    opening, _, initial, _ = ledger(save, args.start, names)
-    finish, founded, claims, shared = ledger(save, args.finish, names)
+    opening, _, initial, _, _ = ledger(save, args.start, names)
+    finish, founded, claims, shared, observations = ledger(save, args.finish, names)
     save.require(initial == [[k, -1, -1] for k, _, _ in claims], "opening claim table")
-    json.dump([opening, finish, founded, claims, shared], sys.stdout)
+    json.dump([opening, finish, founded, claims, shared, observations], sys.stdout)
     print()
 
 

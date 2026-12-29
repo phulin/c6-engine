@@ -231,3 +231,96 @@ fn trader_price_follows_both_research_tracks_before_another_credit() {
         Ok(8500)
     );
 }
+
+#[test]
+#[ignore = "requires the GOTM 222 pair and clan survey"]
+fn gotm_222_shared_research_refreshes_barbarian_surveys() {
+    let read = |key| -> Value {
+        serde_json::from_reader(std::fs::File::open(std::env::var(key).unwrap()).unwrap()).unwrap()
+    };
+    let pair = read("C6_GOTM_222");
+    let clans = read("C6_GOTM_222_CLANS");
+    let survey = &clans[5];
+    let (r, _) = stock_rules();
+    let mut s = load_map(&pair, "end", Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let barb = add(&mut w, PlayerKind::Barbarian);
+    // Hold the observed footprint fixed in fog. Supply existing deposits
+    // and the sharing threshold without assigning actual discovery turns.
+    w.update_player_sight(barb, |p, _, _| {
+        for n in survey["explored"].as_array().unwrap() {
+            p.discovered.insert(num(n) as usize);
+        }
+    });
+    let reports = survey["resources"].as_object().unwrap();
+    let mut deposits = vec![];
+    for (n, tile) in pair["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        let Some(name) = tile["r"].as_str() else {
+            continue;
+        };
+        let name = name.strip_prefix("RESOURCE_").unwrap().to_ascii_lowercase();
+        let Some(plots) = reports.get(&name) else {
+            continue;
+        };
+        let kind = r.resources.iter().find(|k| k.key == name).unwrap().kind;
+        w.set_resource(PlotId::new(n as u32), kind);
+        let expected = plots.as_array().unwrap().iter().any(|v| v == n);
+        deposits.push((n, kind, expected));
+    }
+    assert_eq!(deposits.len(), 138);
+    assert_eq!(deposits.iter().filter(|x| x.2).count(), 81);
+    w.edit_archaeology(|a| {
+        a.land_generated = true;
+        a.sea_generated = true;
+    });
+    for seat in 0..3 {
+        let mut p = w.player_mut(PlayerId::new(seat)).unwrap();
+        for n in clans[4].as_array().unwrap() {
+            p.insert_tech(
+                r.techs
+                    .iter()
+                    .find(|t| n == t.collection_index)
+                    .unwrap()
+                    .kind,
+            );
+        }
+        for n in survey["civics"].as_array().unwrap() {
+            p.insert_civic(
+                r.civics
+                    .iter()
+                    .find(|c| n == c.collection_index)
+                    .unwrap()
+                    .kind,
+            );
+        }
+    }
+    let mut rt = SimRuntime::rebuild(&s);
+    log.clear();
+    crate::world::barbarians::activate_research(r, &mut s.world_mut(&mut log), barb);
+    rt.sync_spatial(&s, &mut log);
+    rt.verify_matches_rebuild(&s).unwrap();
+    let p = s.players().get(barb).unwrap();
+    assert_eq!((p.techs.count(), p.civics.count()), (43, 31));
+    for (n, kind, expected) in deposits {
+        assert_eq!(
+            p.remembered[n].resource,
+            if expected {
+                kind
+            } else {
+                c6_core::ResourceKind::NONE
+            },
+            "plot {n}"
+        );
+    }
+    for plot in [2599, 2781, 796, 1351] {
+        assert!(
+            !survey["visible"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v == plot)
+        );
+        assert!(p.remembered[plot].resource.is_some());
+    }
+}

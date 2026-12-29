@@ -58,18 +58,42 @@ fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
             }
         }
     }
-    if (techs, civics) != (p.techs, p.civics)
-        && let Some(mut p) = w.player_mut(actor)
+    let added_techs = BitMask128(techs.0 & !p.techs.0);
+    let added_civics = BitMask128(civics.0 & !p.civics.0);
+    if added_techs.is_empty() && added_civics.is_empty() {
+        return;
+    }
     {
-        let mut grants: Vec<_> = BitMask128(techs.0 & !p.techs.0)
-            .iter_ones()
-            .map(|i| &rules.techs[i])
-            .collect();
+        let mut p = w.player_mut(actor).unwrap();
+        let mut grants: Vec<_> = added_techs.iter_ones().map(|i| &rules.techs[i]).collect();
         grants.sort_unstable_by_key(|t| t.collection_index);
         for grant in grants {
             p.grant_barbarian_tech(grant.kind);
         }
         p.set_civics(civics);
+    }
+    // Direct SetTech / SetCivic grants keep research progress, but still
+    // update formations and the resource layer on previously explored land.
+    // No orders intervene and the movement flags only change to moved.
+    if !added_techs.is_empty() {
+        crate::movement::technology_updated(rules, w, actor);
+    }
+    for resource in &rules.resources {
+        if (resource
+            .reveal_tech
+            .is_some_and(|k| added_techs.contains(k.index()))
+            || resource
+                .reveal_civic
+                .is_some_and(|k| added_civics.contains(k.index())))
+            && resource
+                .reveal_tech
+                .is_none_or(|k| techs.contains(k.index()))
+            && resource
+                .reveal_civic
+                .is_none_or(|k| civics.contains(k.index()))
+        {
+            crate::visibility::reveal_resource(rules, w, actor, resource);
+        }
     }
 }
 
@@ -171,6 +195,51 @@ mod tests {
         for (majors, needed) in [1, 1, 1, 2, 2, 3, 3, 4, 4].into_iter().enumerate() {
             assert_eq!(ResearchSharing::threshold(majors), needed);
         }
+    }
+
+    #[test]
+    fn direct_grants_refresh_only_new_reports_and_spent_formations() {
+        use super::scenarios::{BARB, CAMP, setup};
+        use c6_core::MovementPoints;
+        let (r, i) = stock_rules();
+        let mut state = setup();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let unit = crate::world::spawn_unit(r, &mut w, BARB, i.warrior, CAMP, None);
+        w.edit_unit(unit, |u| {
+            u.movement = MovementPoints::ZERO;
+            u.has_moved = false;
+        });
+        w.set_resource(PlotId::new(1), i.iron);
+        w.set_resource(PlotId::new(2), i.horses);
+        w.set_resource(PlotId::new(3), i.iron);
+        w.update_player_sight(BARB, |p, _, _| {
+            for j in 1..=2 {
+                p.discovered.insert(j);
+                p.surveyed_without_resources.insert(j);
+            }
+        });
+        share_research(r, &mut w, BARB);
+        let p = w.state().players().get(BARB).unwrap();
+        assert_eq!(p.remembered[1].resource, i.iron);
+        assert!(!p.surveyed_without_resources.contains(1));
+        assert!(p.surveyed_without_resources.contains(2));
+        assert!(p.remembered[3].resource.is_none());
+        let u = w.state().units().get(unit).unwrap();
+        assert!(u.has_moved && u.movement.is_zero());
+
+        let major = PlayerId::new(1);
+        w.edit_unit(unit, |u| u.has_moved = false);
+        w.player_mut(major).unwrap().insert_civic(i.c_foreign_trade);
+        share_research(r, &mut w, BARB);
+        assert!(!w.state().units().get(unit).unwrap().has_moved);
+        w.player_mut(major).unwrap().insert_tech(i.animal_husbandry);
+        share_research(r, &mut w, BARB);
+        assert!(w.state().units().get(unit).unwrap().has_moved);
+        let p = w.state().players().get(BARB).unwrap();
+        assert_eq!(p.remembered[2].resource, i.horses);
+        assert!(!p.visible.contains(2));
+        assert!(!p.discovered.contains(3));
     }
 
     #[test]
