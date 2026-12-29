@@ -32,6 +32,9 @@ def actions(core, save, data, pair):
                   FIND_NATURAL_WONDER=5, PROJECT_STARTED=4, SPACE_RACE_PROJECT_COMPLETED=21)
     kinds = {save.type_id("GOSSIP_" + key): key for key in counts}
     gardens = save.type_id("BUILDING_HANGING_GARDENS")
+    camps = pair["camp_clears"] = []
+    resorts = []
+    barkal = pair["barkal_starts"] = []
     placements = []
     rows = pair["actions"] = []
     last = 0
@@ -39,6 +42,17 @@ def actions(core, save, data, pair):
         key, _, turn, owner, _, value = struct.unpack_from("<6I", core, pos)
         save.require(last <= turn, "gossip chronology")
         last = turn
+        if key == save.type_id("GOSSIP_CLEAR_CAMP"):
+            save.require(owner < 8 and stop-pos == 28 and struct.unpack_from("<I", core, pos+24)[0]
+                         == save.type_id("IMPROVEMENT_BARBARIAN_CAMP"), "major camp clearance")
+            if not owner:
+                camps.append([turn, names[value]])
+        if not owner and key == save.type_id("GOSSIP_BEACH_RESORT_CREATED"):
+            save.require(stop-pos == 28, "resort coordinates")
+            resorts.append([turn, value, struct.unpack_from("<I", core, pos+24)[0]])
+        if key == save.type_id("GOSSIP_WONDER_STARTED") and owner in (0, 7):
+            if struct.unpack_from("<I", core, pos+24)[0] == save.type_id("BUILDING_JEBEL_BARKAL"):
+                barkal.append([turn, owner, value])
         if not owner and key == save.type_id("GOSSIP_WONDER_STARTED"):
             save.require(stop-pos == 28, "wonder payload")
             if struct.unpack_from("<I", core, pos+24)[0] == gardens:
@@ -55,6 +69,7 @@ def actions(core, save, data, pair):
         rows.append([turn, kind, value])
     save.require(Counter(row[1] for row in rows) == counts, "Gaul action totals")
 
+    pair["resort_start"], = resorts
     cities = {c["id"]: c for c in pair["cities"]}
     save.require(len(placements) == 1 and placements[0][1] in cities, "Gardens host")
     pair["gardens_start"] = placements[0]

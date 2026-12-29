@@ -306,12 +306,24 @@ fn raid_records_the_player_and_raw_turn_across_reload() {
 #[test]
 fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
     for x in [10, 11] {
-        let (sim, unit) = scenario(
+        let (mut sim, unit) = scenario(
             &[PlayerKind::CityState, PlayerKind::Major, PlayerKind::Major],
             |w| {
                 found(w, A, 2);
                 found(w, B, 18);
                 found(w, C, 22);
+                w.edit_intelligence(|i| {
+                    i.record(
+                        B,
+                        A,
+                        c6_state::intelligence::Contact {
+                            since: 1,
+                            level: 1,
+                            source: None,
+                            citizen: None,
+                        },
+                    )
+                });
                 clan(w, x);
                 spawn(w, A, stock_rules().1.warrior, x)
             },
@@ -326,7 +338,12 @@ fn minor_prefers_dispersal_within_eight_tiles_and_raids_at_nine() {
                 CombatOrder::RaidClan { unit }
             })
         );
-        sim.validate(A, &cmd).unwrap();
+        sim.execute(A, cmd).unwrap();
+        assert!(sim.state().intelligence().has_contacts());
+        use c6_state::intelligence::{Gossip, Occurrence};
+        assert!(!sim.state().intelligence().occurrences().iter().any(|o| {
+            matches!(o, Occurrence::Incident(i) if matches!(i.kind, Gossip::CampCleared(_)))
+        }));
     }
 }
 

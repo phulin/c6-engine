@@ -152,7 +152,7 @@ pub(crate) fn improvement_signal(
         .is_some_and(|kind| rules.improvement(kind).seaside_resort)
         && let Some(owner) = b.owner(plot)
     {
-        gossip::notify(w, Gossip::Resort, owner, None);
+        gossip::plot_created(w, Gossip::Resort, owner, plot);
     }
     crate::economy::luxuries::monopolies::record(rules, w);
     if !city_transfer {

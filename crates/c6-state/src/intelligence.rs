@@ -236,6 +236,9 @@ pub enum Occurrence {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Incident {
+    /// Private PlotData for a resort or the southern tip of a national park.
+    /// Observer reports retain the event kind without revealing terrain.
+    pub plot: Option<c6_core::PlotId>,
     /// Private occurrence index, never sent to an observer.
     pub concert: Option<usize>,
     pub turn: u32,

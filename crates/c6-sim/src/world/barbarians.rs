@@ -102,11 +102,8 @@ pub(super) fn disperse(
     if p.kind == PlayerKind::Barbarian {
         return false;
     }
-    let human = if p.kind == PlayerKind::Major {
-        p.human_difficulty
-    } else {
-        None
-    };
+    let major = p.kind == PlayerKind::Major;
+    let human = if major { p.human_difficulty } else { None };
     let clan_clear = world.state().clan_claim_counter().is_some() && unit.is_some();
     use crate::progression::{ages, boost_civic};
     let tribe = clan_clear
@@ -123,9 +120,10 @@ pub(super) fn disperse(
     if !clan_clear && let Some(mut p) = world.player_mut(actor) {
         *p.gold_mut() += 100 * gold;
     }
-    if let Some(kind) = unit
-        .and_then(|id| world.state().units().get(id))
-        .map(|u| u.kind)
+    if major
+        && let Some(kind) = unit
+            .and_then(|id| world.state().units().get(id))
+            .map(|u| u.kind)
     {
         gossip::notify(world, Gossip::CampCleared(kind), actor, None);
     }

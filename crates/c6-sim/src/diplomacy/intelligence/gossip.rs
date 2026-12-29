@@ -48,7 +48,28 @@ pub(crate) fn notify(
     subject: PlayerId,
     other: Option<PlayerId>,
 ) {
+    publish_incident(w, kind, subject, other, None);
+}
+
+pub(crate) fn plot_created(
+    w: &mut WorldMut<'_>,
+    kind: Gossip,
+    subject: PlayerId,
+    plot: c6_core::PlotId,
+) {
+    debug_assert!(matches!(kind, Gossip::Resort | Gossip::Park));
+    publish_incident(w, kind, subject, None, Some(plot));
+}
+
+fn publish_incident(
+    w: &mut WorldMut<'_>,
+    kind: Gossip,
+    subject: PlayerId,
+    other: Option<PlayerId>,
+    plot: Option<c6_core::PlotId>,
+) {
     let item = Incident {
+        plot,
         concert: None,
         turn: w.state().turn(),
         kind,
@@ -66,6 +87,7 @@ pub(crate) fn concert(w: &mut WorldMut<'_>, show: ConcertRecord) {
         return;
     }
     let item = Incident {
+        plot: None,
         turn: show.turn,
         kind: Gossip::Concert(show.city, show.stars),
         subject: show.host,

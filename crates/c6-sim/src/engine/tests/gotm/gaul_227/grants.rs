@@ -471,14 +471,55 @@ fn gotm_227_barkal_race_notices_and_salvage() {
     );
     w.set_turn(60);
     w.set_met(A, winner);
-    w.set_turn(94);
-    w.set_world_era(Era::Medieval);
-    for (owner, city, site) in [(A, home, lost), (winner, host, plot)] {
+    let starts = &pair["barkal_starts"];
+    let rival = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["plot"] == 3188 && c["owner"] == 7)
+        .unwrap();
+    assert_eq!(
+        starts,
+        &serde_json::json!([[72, 7, rival["id"]], [94, 0, capital["id"]]])
+    );
+    super::actions::contact(&mut w, 0);
+    for (n, (owner, city, site)) in [(winner, host, plot), (A, home, lost)]
+        .into_iter()
+        .enumerate()
+    {
+        w.set_turn(num(&starts[n][0]));
+        if owner == A {
+            w.set_world_era(Era::Medieval);
+        }
         w.set_active_player(owner);
         w.player_mut(owner).unwrap().insert_tech(i.iron_working);
         w.transfer_territory(city, site);
         order(&mut w, city, ProductionItem::Wonder { kind, plot: site });
     }
+    use c6_state::intelligence::{Gossip, Occurrence};
+    let actual: Vec<_> = w
+        .state()
+        .intelligence()
+        .occurrences()
+        .iter()
+        .filter_map(|o| {
+            let Occurrence::Incident(item) = o else {
+                return None;
+            };
+            matches!(item.kind, Gossip::Wonder(_, k) if k == kind).then_some((
+                item.turn,
+                item.subject,
+                item.kind,
+            ))
+        })
+        .collect();
+    assert_eq!(
+        actual,
+        [
+            (72, winner, Gossip::Wonder(host, kind)),
+            (94, A, Gossip::Wonder(home, kind))
+        ]
+    );
     // Supply uninterrupted work at the four reported whole rates.
     w.set_active_player(A);
     let rt = SimRuntime::rebuild(w.state());

@@ -352,3 +352,109 @@ fn gotm_227_private_occurrences() {
         );
     }
 }
+
+#[test]
+#[ignore = "requires volcanoes_227.py"]
+fn gotm_227_camp_and_resort_same_site() {
+    let pair = pair();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let moments = pair["gaul_moments"].as_array().unwrap();
+    let at = |kind: &str| moments.iter().find(|m| m["kind"] == kind).unwrap();
+    let camp = at("MOMENT_BARBARIAN_CAMP_DESTROYED_NEAR_YOUR_CITY");
+    let resort = at("MOMENT_IMPROVEMENT_CONSTRUCTED_SEASIDE_RESORT_FIRST_IN_WORLD");
+    assert_eq!(
+        pair["camp_clears"],
+        serde_json::json!([
+            [34, "UNIT_SLINGER"],
+            [142, "UNIT_KNIGHT"],
+            [216, "UNIT_TANK"]
+        ])
+    );
+    assert_eq!(pair["resort_start"], serde_json::json!([207, 63, 33]));
+    for m in [camp, resort] {
+        assert_eq!(
+            (&m["x"], &m["y"]),
+            (&pair["resort_start"][1], &pair["resort_start"][2])
+        );
+    }
+    let plot = PlotId::new(num(&camp["x"]) + 84 * num(&camp["y"]));
+    let found = |w: &mut WorldMut<'_>, index: usize| {
+        let city = &pair["cities"][index];
+        w.set_turn(num(&city["founded"]));
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            w,
+            A,
+            UnitId::NONE,
+            PlotId::new(num(&city["plot"])),
+            String::new(),
+        )
+    };
+    found(&mut w, 0);
+    found(&mut w, 1);
+    assert_eq!(pair["seat"]["difficulty"], "DIFFICULTY_DEITY");
+    w.player_mut(A)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    contact(&mut w, 1);
+    let player = |s: &GameState| {
+        let p = s.players().get(A).unwrap();
+        (p.gold, p.ages.era_score)
+    };
+    w.set_turn(num(&camp["turn"]));
+    assert_eq!(camp["turn"], pair["camp_clears"][0][0]);
+    w.place_camp(plot, 34);
+    let unit = crate::world::spawn_unit(r, &mut w, A, i.slinger, plot, None);
+    let (gold, score) = player(w.state());
+    assert!(crate::world::barbarians::enter_camp(r, &mut w, plot, unit));
+    assert_eq!(
+        player(w.state()),
+        (gold + 3000, score + num(&camp["score"]))
+    );
+    intelligence::gossip::flush(&mut w);
+    assert_eq!(
+        w.state().intelligence().reports(B)[0].kind,
+        Gossip::CampCleared(i.slinger)
+    );
+    w.remove_unit(unit);
+    let city = found(&mut w, 2);
+    assert_eq!(
+        pair["end"]["plots"][plot.index()]["oc"],
+        pair["cities"][2]["id"]
+    );
+    assert_eq!(
+        pair["end"]["plots"][plot.index()]["im"],
+        "IMPROVEMENT_BEACH_RESORT"
+    );
+    w.set_turn(num(&resort["turn"]));
+    assert_eq!(resort["turn"], pair["resort_start"][0]);
+    w.transfer_territory(city, plot);
+    w.set_feature(plot, Feature::None);
+    // Replay the construction signal only. Earlier appeal and neighboring sites are unknown.
+    w.set_improvement(
+        plot,
+        r.improvements
+            .iter()
+            .find(|d| d.seaside_resort)
+            .unwrap()
+            .kind,
+    );
+    let (_, score) = player(w.state());
+    progression::constructed_improvement(r, &mut w, plot);
+    assert_eq!(player(w.state()).1 - score, num(&resort["score"]));
+    let intel = w.state().intelligence();
+    let site = intel
+        .occurrences()
+        .iter()
+        .find_map(|o| match o {
+            Occurrence::Incident(item) if item.kind == Gossip::Resort => Some(item),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!((site.turn, site.subject, site.plot), (207, A, Some(plot)));
+    assert!(!intel.pending.iter().any(|i| i.kind == Gossip::Resort));
+}

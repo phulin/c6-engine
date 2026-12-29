@@ -268,7 +268,15 @@ pub(crate) fn apply(
     unit: UnitId,
     park: Park,
 ) {
-    gossip::notify(world, Gossip::Park, actor, None);
+    // NationalParks::Create dispatches the base tile. Our array starts at the north tip.
+    if world
+        .state()
+        .players()
+        .get(actor)
+        .is_some_and(|p| p.kind == c6_state::PlayerKind::Major)
+    {
+        gossip::plot_created(world, Gossip::Park, actor, park.plots[3]);
+    }
     // An older snapshot may have existing parks but no recorded moment.
     let world_first = world.state().parks().is_empty()
         && !world

@@ -469,7 +469,7 @@ fn liberation_rebuilds_the_resort_and_roman_fort_without_granting_an_era_moment(
             .intelligence()
             .pending
             .iter()
-            .any(|g| g.subject == ROME && g.kind == Gossip::Resort)
+            .any(|g| g.subject == ROME && g.kind == Gossip::Resort && g.plot == Some(resort))
     );
     assert!(
         !w.state()

@@ -99,6 +99,18 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
         let home = found(w, A, 5);
         let nearby = found(w, A, 12);
         found(w, B, 21);
+        w.edit_intelligence(|i| {
+            i.record(
+                B,
+                A,
+                c6_state::intelligence::Contact {
+                    since: 1,
+                    level: 0,
+                    source: None,
+                    citizen: None,
+                },
+            )
+        });
         for p in parks::site(w.state(), north).unwrap() {
             w.claim_plot_for_city(home, p);
             w.set_feature(p, c6_rules::Feature::Woods);
@@ -130,6 +142,11 @@ fn parks_require_a_single_owner_and_protect_the_diamond() {
     sim.execute(A, order).unwrap();
     assert!(sim.state().units().get(naturalist).is_none());
     assert_eq!(sim.state().players().get(A).unwrap().ages.era_score, 4);
+    let south = parks::site(sim.state(), north).unwrap()[3];
+    use c6_state::intelligence::{Gossip, Occurrence};
+    assert!(sim.state().intelligence().occurrences().iter().any(|o| {
+        matches!(o, Occurrence::Incident(i) if i.kind == Gossip::Park && i.plot == Some(south))
+    }));
     assert_eq!(parks::amenities(sim.state(), home), 2);
     assert_eq!(parks::amenities(sim.state(), nearby), 1);
     // CreatePark changes the next award. Current grants wait for activation.
