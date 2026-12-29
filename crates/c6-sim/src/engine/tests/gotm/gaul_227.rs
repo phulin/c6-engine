@@ -9,6 +9,7 @@ mod aid;
 mod bronze;
 mod coast;
 mod districts;
+mod excavations;
 mod fuel;
 mod governors;
 mod grants;

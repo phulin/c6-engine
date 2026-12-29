@@ -443,6 +443,11 @@ pub enum GameEvent {
         kind: c6_state::VictoryKind,
         turn: u32,
     },
+    /// Owner notification. The next attribution uses the current unit slots,
+    /// independent of which extraction prompted the notification.
+    ArtifactChoiceRequired {
+        player: PlayerId,
+    },
     ArtifactExtracted {
         unit: UnitId,
         artifact: c6_state::archaeology::Artifact,

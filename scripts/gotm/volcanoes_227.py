@@ -177,8 +177,9 @@ def main(reader, finish, data):
     ]
     placement(core, save, pair, moments, reader)
     attach_fuel(core, save, pair)
-    from actions_227 import actions
+    from actions_227 import actions, excavations
     actions(core, save, data, pair)
+    excavations(core, save, moments, pair)
     pair["gaul_moments"] = [row for row in moments if row["seat"] == 0]
     # Check the founded religion containing Divine Inspiration against
     # the independent founding moment for the same player and turn.

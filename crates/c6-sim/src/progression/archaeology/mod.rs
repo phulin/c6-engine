@@ -1,6 +1,10 @@
 mod generation;
 pub(crate) use generation::{battle, remember, reveal};
 
+use crate::{
+    GameEvent,
+    diplomacy::intelligence::gossip::{self, Gossip},
+};
 use c6_core::{BuildingKind, PlayerId, ResourceKind, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules, WorkKind,
@@ -118,6 +122,7 @@ pub(crate) fn extract(
     actor: PlayerId,
     unit: UnitId,
     site: Record,
+    events: &mut Vec<GameEvent>,
 ) -> Artifact {
     let def = r.archaeology.unwrap();
     let plot = site.plot;
@@ -129,6 +134,9 @@ pub(crate) fn extract(
         .owner(plot)
         .filter(|&owner| owner != actor && !w.state().is_at_war(actor, owner));
     w.set_resource(plot, ResourceKind::NONE);
+    // ExtractArtifact::Start sends the owner a blocking notification
+    // before assigning a Great Work or dispatching OnArtifactExtracted.
+    events.push(GameEvent::ArtifactChoiceRequired { player: actor });
     // Draw uniformly among the least common definitions in the older era.
     let start = site.oldest() as usize * ARTIFACTS_PER_ERA;
     let created = w.state().archaeology().definition_counts();
@@ -175,14 +183,20 @@ pub(crate) fn extract(
             c6_state::diplomacy::PromiseKind::Excavation,
         );
     }
-    super::boost_tech(r, w, actor, def.combustion);
+    events.push(GameEvent::ArtifactExtracted { unit, artifact });
+    // XP2 registers the gossip handler before the boost manager. A
+    // completing Eureka can itself publish technology gossip.
+    if w.state().players().get(actor).unwrap().kind == c6_state::PlayerKind::Major {
+        gossip::notify(w, Gossip::Artifact(kind), actor, None);
+    }
+    super::ages::quests::artifact_extracted(r, w, actor);
     super::ages::record_with_rules(
         r,
         w,
         actor,
         super::ages::Moment::Artifact { first, world_first },
     );
-    super::ages::quests::artifact_extracted(r, w, actor);
+    super::boost_tech(r, w, actor, def.combustion);
     w.edit_unit(unit, |u| {
         // ExtractArtifact completes in Start even when issued in HOLD.
         u.standing_order = if u.movement.is_zero() {
@@ -235,6 +249,7 @@ pub(crate) fn choose(
     w: &mut WorldMut<'_>,
     actor: PlayerId,
     origin: PlayerId,
+    events: &mut Vec<GameEvent>,
 ) -> Option<Work> {
     let a = pending(w.state(), actor)?;
     let pending = a.pending?;
@@ -272,16 +287,28 @@ pub(crate) fn choose(
             v.push(work);
         });
         super::works::inspire_if_themed(r, w, work.slot);
+        events.push(GameEvent::ArtifactPlaced { work });
     }
     if available(r, w.state().cities().get(a.city)?, a.museum).is_none() {
-        while let Some(unit) = w
+        // CHOOSE_ARTIFACT_PLAYER retires every unit assigned to the
+        // filled home city, in the owner's recycled slot order.
+        let retiring: Vec<_> = w
             .state()
-            .archaeology()
-            .assignments
-            .iter()
-            .find(|v| v.city == a.city)
-            .map(|v| v.unit)
-        {
+            .players()
+            .get(actor)?
+            .units_in_slot_order()
+            .filter(|&id| {
+                w.state()
+                    .archaeology()
+                    .assignment(id)
+                    .is_some_and(|v| v.city == a.city)
+            })
+            .collect();
+        for unit in retiring {
+            events.push(GameEvent::UnitDisbanded {
+                player: actor,
+                unit,
+            });
             // Recompute the surviving formation before delayed destruction.
             crate::movement::change_escort(r, w, unit, None);
             w.delay_unit_death(unit);

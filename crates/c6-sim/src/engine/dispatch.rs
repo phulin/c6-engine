@@ -145,6 +145,7 @@ impl Simulator {
             GameEvent::VillageReward(reward) => reward.player == actor,
             GameEvent::CityPlot(report) => report.player == actor,
             GameEvent::ResearchBoosted { player, .. }
+            | GameEvent::ArtifactChoiceRequired { player }
             | GameEvent::ResourceDiscovered { player, .. }
             | GameEvent::Government { player, .. } => *player == actor,
             GameEvent::Builder(report) => report.player == actor,

@@ -1,4 +1,3 @@
-use crate::diplomacy::intelligence::gossip::{self, Gossip};
 use crate::engine::{CommandError, GameEvent, Simulator};
 use crate::progression;
 use c6_core::{PlayerId, PlotId, UnitId};
@@ -95,30 +94,23 @@ impl Simulator {
                 events.push(progression::concerts::apply(&self.rules, &mut w, plan));
             }
             Plan::ExtractArtifact(unit, site) => {
-                let artifact = crate::progression::archaeology::extract(
+                progression::archaeology::extract(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
                     actor,
                     unit,
                     site,
+                    events,
                 );
-                gossip::notify(
-                    &mut self.state.world_mut(&mut self.deltas),
-                    Gossip::Artifact(artifact.kind),
-                    actor,
-                    None,
-                );
-                events.push(GameEvent::ArtifactExtracted { unit, artifact });
             }
             Plan::ChooseArtifactPlayer(player) => {
-                if let Some(work) = crate::progression::archaeology::choose(
+                progression::archaeology::choose(
                     &self.rules,
                     &mut self.state.world_mut(&mut self.deltas),
                     actor,
                     player,
-                ) {
-                    events.push(GameEvent::ArtifactPlaced { work });
-                }
+                    events,
+                );
             }
             Plan::CreatePark(unit, site) => {
                 let mut world = self.state.world_mut(&mut self.deltas);

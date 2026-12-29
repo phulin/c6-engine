@@ -107,3 +107,54 @@ def research(core, save, pair, names):
                      for (_, complete), (key, value) in zip(known, progress)),
                  "remaining investment")
     pair["eurekas"] = [names[key] for key, value in boosts if value]
+
+
+def excavations(core, save, moments, pair):
+    """Match extraction moments to deposits, gossip, global works and final slots."""
+    eras = {save.type_id("ERA_" + key): i for i, key in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL".split())}
+    eras[0xffffffff] = None
+    r = save.Reader(core, 33509673)
+    save.require(r.read("ii") == (2, 64), "site count")
+    sites = {}
+    for i in range(64):
+        version, source, x, y, actor, era, other, target = r.read("5iIiI")
+        plot = 84 * y + x
+        save.require(version == 2 and plot not in sites and (source == 4) == (i >= 48),
+                     "archaeological record")
+        sites[plot] = (source, actor, eras[era], other, eras[target])
+
+    keys = {save.type_id(f"GREATWORK_ARTIFACT_{i + 1}"): i for i in range(25)}
+    r = save.Reader(core, 33872392)
+    save.require(r.count() == 112, "global Great Works")
+    finds = []
+    for index in range(112):
+        version, key, origin, turn = r.read("iIii")
+        name = r.string()
+        save.require(version == 6, "Great Work version")
+        if key in keys:
+            finds.append((index, key, origin, turn, name))
+    tag = struct.pack("<I", save.type_id("GOSSIP_ARTIFACT_EXTRACTED"))
+    gossip = [struct.unpack_from("<iiiI", core, m.end())
+              for m in re.finditer(re.escape(tag * 2), core)]
+    digs = [m for m in moments if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
+    save.require(len(gossip) == len(finds) == len(digs) == 14, "excavation signals")
+    rows = pair["excavations"] = []
+    for m, news, (index, key, origin, turn, name) in zip(digs, gossip, finds):
+        plot = 84 * m["y"] + m["x"]
+        source, actor, era, other, target = sites[plot]
+        kind = keys[key]
+        save.require(news == (turn, m["seat"], 6, key) and m["turn"] == turn
+                     and m["extra"] == [(604219298, 167 + kind)] and m["score"] == 1
+                     and origin in (actor, other)
+                     and kind // 5 == min(e for e in (era, target) if e is not None),
+                     f"artifact at {plot}")
+        if m["seat"] == 0:
+            save.require(name == "LOC_CITIZEN_GAUL_MODERN_FEMALE_9", "excavator")
+            rows.append([turn, plot, index, kind, origin, *sites[plot]])
+    museum = "BUILDING_MUSEUM_ARTIFACT"
+    r = save.Reader(core, 3545980)
+    save.require([c["plot"] for c in pair["cities"] if c["live_buildings"].get(museum) == 3006]
+                 == [2924] and r.read("Ii") == (save.type_id(museum), 3)
+                 and [r.read("iii") for _ in range(3)] == [(10, 1, row[2]) for row in rows],
+                 "Gaul artifact collection")
