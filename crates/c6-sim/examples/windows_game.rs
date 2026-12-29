@@ -48,7 +48,7 @@ struct Game {
     pantheon: Option<PlayerId>,
     boosts_before_activation: c6_core::BitMask128,
     last: Option<(UnitId, Value)>,
-    promoted_in_motion: BTreeSet<UnitId>,
+    mission_without_order: BTreeSet<UnitId>,
 }
 impl Game {
     // Windows identifiers are local to the owner. An order can precede
@@ -148,7 +148,7 @@ impl Game {
                 .iter()
                 .any(|(_, route)| route.trader_unit == id);
         let activity = if trading
-            || (self.promoted_in_motion.contains(&id) && u.standing_order == Order::None)
+            || (self.mission_without_order.contains(&id) && u.standing_order == Order::None)
         {
             "490cc8e1"
         } else {
@@ -375,12 +375,30 @@ impl Game {
                 Some((id, u.hp))
             })
             .collect();
+        // The upgrade copies mission activity but leaves the old path
+        // behind (Standard seed 46, 81803 and the next order at 85141).
+        let moving_upgrade = matches!(cmd, Command::Unit(UnitOrder::UpgradeUnit { unit })
+            if self.mission_without_order.contains(&unit)
+                || self.sim.state().units().get(unit).is_some_and(|u|
+                    matches!(u.standing_order, c6_state::StandingOrder::MoveTo { .. })));
         let report = self.sim.execute(actor, cmd.clone()).map_err(|e| {
             format!(
                 "{actor:?} {cmd:?}: {e:?}, obligations {:?}",
                 self.sim.obligations(actor)
             )
         })?;
+        if moving_upgrade {
+            for event in &report.events {
+                if let c6_sim::GameEvent::UnitUpgraded {
+                    previous,
+                    replacement,
+                } = event
+                {
+                    self.mission_without_order.remove(previous);
+                    self.mission_without_order.insert(*replacement);
+                }
+            }
+        }
         if report
             .events
             .iter()
@@ -860,7 +878,7 @@ impl Game {
                     )
                 {
                     self.issue(actor, Command::Movement(Move::Cancel { unit }))?;
-                    self.promoted_in_motion.insert(unit);
+                    self.mission_without_order.insert(unit);
                 }
                 self.check_unit(unit, b)
                     .map_err(|e| format!("before {key}: {e}"))?;
@@ -869,7 +887,7 @@ impl Game {
                 }
                 self.last = Some((unit, a.clone()));
                 if name == "unit_operation" {
-                    self.promoted_in_motion.remove(&unit);
+                    self.mission_without_order.remove(&unit);
                 }
                 // Plunder can run while a movement request remains pending
                 // (Online 52528 through 52559). It does not replace it.
@@ -1359,7 +1377,7 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         cities: HashMap::new(),
         orders: 0,
         last: None,
-        promoted_in_motion: BTreeSet::new(),
+        mission_without_order: BTreeSet::new(),
         ai: 0,
         waiting: HashMap::new(),
         previous_camps: Value::Null,
