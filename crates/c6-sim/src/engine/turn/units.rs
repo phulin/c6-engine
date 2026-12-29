@@ -832,6 +832,66 @@ fn barbarian_held_move_waits_for_closing_automation() {
     assert_eq!(u.standing_order, StandingOrder::None);
 }
 
+// Standard 169890. The scout reached its planned stop with movement
+// left. The capture is scheduled for tomorrow, beyond closing automation.
+#[test]
+fn closing_automation_preserves_a_future_capture_but_cannot_initiate_it() {
+    use c6_core::PlotId;
+
+    let mut sim = Simulator::new_stock(Default::default());
+    let enemy = sim.state.active_player();
+    let actor = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    let [start, destination] = [0, 1].map(PlotId::new);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_active_player(actor);
+    for p in [start, destination] {
+        w.set_terrain(p, c6_rules::Terrain::Grassland, false);
+        w.set_feature(p, c6_rules::Feature::None);
+    }
+    let scout =
+        crate::world::spawn_unit(&sim.rules, &mut w, actor, sim.stock_ids.scout, start, None);
+    let target = crate::world::spawn_unit(
+        &sim.rules,
+        &mut w,
+        enemy,
+        sim.stock_ids.builder,
+        destination,
+        None,
+    );
+    let order = StandingOrder::MoveTo {
+        destination,
+        allow_attack: true,
+    };
+    w.edit_unit(scout, |u| {
+        u.standing_order = order;
+        u.movement = c6_core::MovementPoints::from_whole(2);
+        u.has_moved = true;
+    });
+    sim.publish_unit_arrivals();
+    for hill in [false, true] {
+        let mut state = sim.snapshot();
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        w.set_terrain(destination, c6_rules::Terrain::Plains, hill);
+        w.set_feature(destination, c6_rules::Feature::Rainforest);
+        let mut sim = Simulator::from_snapshot(state);
+        sim.finish_unit_orders(actor, &mut vec![]);
+        let u = sim.state.units().get(scout).unwrap();
+        assert_eq!(u.plot, start);
+        assert_eq!(
+            u.standing_order,
+            if hill { order } else { StandingOrder::None }
+        );
+        assert_eq!(sim.state.units().get(target).unwrap().owner, enemy);
+    }
+}
+
 #[test]
 fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
     use crate::{CombatOrder, Command, MovementOrder};

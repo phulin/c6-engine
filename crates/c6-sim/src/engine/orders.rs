@@ -192,7 +192,19 @@ impl Simulator {
             projection
         } else if allow_attack {
             if resumed && visible && self.move_attack_target(&u, destination) {
-                // Processing automatic moves cannot initiate combat.
+                // Closing automation cannot initiate combat. A route
+                // waiting on costly terrain has no attack to cancel yet.
+                // In Standard 169890 another scout invalidates the cached
+                // path, so check the first step with the remaining moves.
+                let mut query =
+                    movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor);
+                if query
+                    .attack_leg(unit, destination)
+                    .and_then(|path| path.first())
+                    .is_some_and(|step| step.turn > 0)
+                {
+                    return;
+                }
                 movement::orders::clear(&mut self.state.world_mut(&mut self.deltas), unit, true);
                 return;
             }
