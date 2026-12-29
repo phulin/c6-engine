@@ -766,6 +766,10 @@ impl PlayerEdit<'_> {
         p.lifetime_favor_received = p.lifetime_favor_received.wrapping_add(amount.max(0));
     }
 
+    pub fn record_diplomatic_victory_points(&mut self) {
+        self.player.reported_diplomatic_victory_points = self.player.diplomatic_victory_points;
+    }
+
     /// Stats samples the balance once per activation. Nobel Peace uses
     /// the signed interval change, while lifetime gains exclude losses.
     pub fn record_favor_at_activation(&mut self) {

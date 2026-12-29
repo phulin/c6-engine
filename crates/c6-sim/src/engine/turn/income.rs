@@ -240,6 +240,7 @@ impl Simulator {
             // subsequent luxury allocation and city turns see the new
             // weariness penalties, including recovery after peace.
             diplomacy::weariness::settle(&mut world, actor);
+            diplomacy::congress::report_points(&mut world, actor, events);
             sight_changed = crate::espionage::return_spies(&self.rules, &mut world, actor, events);
             crate::climate::reset_consumption(&mut world, actor);
             let extracted = economy::stockpile::collect(&self.rules, &mut world, actor);

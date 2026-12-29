@@ -34,7 +34,7 @@ pub(crate) struct ExplorationRegions {
     pub known: Vec<u16>,
 }
 
-pub const SNAPSHOT_VERSION: u32 = 394;
+pub const SNAPSHOT_VERSION: u32 = 398;
 
 /// The first government enacted at a tier, even after changing within it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

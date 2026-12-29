@@ -322,6 +322,8 @@ pub struct Player {
     pub space: SpaceProgress,
     /// Signed XP2 player stat. A negative Congress resolution can leave a deficit.
     pub diplomatic_victory_points: i32,
+    /// Signed total at this player's last Congress activation.
+    pub reported_diplomatic_victory_points: i32,
     /// Pantheon belief claimed by this player (if any).
     pub pantheon: Option<BeliefId>,
     /// Founded religion ID (if any).
@@ -544,6 +546,7 @@ impl Player {
             influence_points: 0,
             space: SpaceProgress::default(),
             diplomatic_victory_points: 0,
+            reported_diplomatic_victory_points: 0,
             pantheon: None,
             religion: None,
             religion_progress: Default::default(),

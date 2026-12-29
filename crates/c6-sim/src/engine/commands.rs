@@ -605,6 +605,11 @@ pub enum GameEvent {
         contender: PlayerId,
         turns: u32,
     },
+    /// Net change since the owner's previous Congress activation.
+    DiplomaticVictoryPointsChanged {
+        player: PlayerId,
+        change: i32,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

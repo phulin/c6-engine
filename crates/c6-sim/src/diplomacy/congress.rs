@@ -34,6 +34,21 @@ pub fn selections(
 
 pub const INTERVAL: u32 = 30;
 
+/// Player::Congress::DoTurn combines resolution, civic and other changes
+/// into one signed notification before espionage. Zero changes are silent.
+pub(crate) fn report_points(w: &mut WorldMut<'_>, player: PlayerId, events: &mut Vec<GameEvent>) {
+    let p = w.state().players().get(player).unwrap();
+    let change = p
+        .diplomatic_victory_points
+        .wrapping_sub(p.reported_diplomatic_victory_points);
+    if change != 0 {
+        w.player_mut(player)
+            .unwrap()
+            .record_diplomatic_victory_points();
+        events.push(GameEvent::DiplomaticVictoryPointsChanged { player, change });
+    }
+}
+
 fn major(state: &GameState, id: PlayerId) -> bool {
     state
         .players()

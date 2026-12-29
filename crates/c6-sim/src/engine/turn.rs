@@ -706,16 +706,6 @@ impl Simulator {
                 .unwrap()
                 .save_score(turn, score);
         }
-        if player_kind == PlayerKind::Major
-            && self
-                .state
-                .players()
-                .get(actor)
-                .is_some_and(|p| p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0)
-        {
-            let mut w = self.state.world_mut(&mut self.deltas);
-            w.player_mut(actor).unwrap().record_favor_at_activation();
-        }
         if player_kind != PlayerKind::Barbarian {
             {
                 let mut world = self.state.world_mut(&mut self.deltas);
@@ -747,6 +737,16 @@ impl Simulator {
                 &mut self.state.world_mut(&mut self.deltas),
                 actor,
             );
+            // Stats samples after trade. Opening civic awards already count
+            // for Nobel Peace, while city projects enter the next interval.
+            if player_kind == PlayerKind::Major
+                && self.state.players().get(actor).is_some_and(|p| {
+                    p.favor_at_activation != p.diplomatic_favor || p.new_favor != 0
+                })
+            {
+                let mut w = self.state.world_mut(&mut self.deltas);
+                w.player_mut(actor).unwrap().record_favor_at_activation();
+            }
             diplomacy::agendas::stats(
                 &self.rules,
                 &mut self.state.world_mut(&mut self.deltas),
