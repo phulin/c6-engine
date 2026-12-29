@@ -62,7 +62,7 @@ impl Projection<'_> {
         &self,
         q: &Query<'_>,
         profile: &UnitMoveProfile,
-        from: PlotId,
+        from: Arrival,
         to: PlotId,
         mut edge: Edge,
         embarked: bool,
@@ -112,12 +112,9 @@ impl Projection<'_> {
             return None;
         }
         // PathValid walks back from a visible enemy city or defender
-        // and validates the preceding node as a stop even on this turn.
-        if !q.planning()
-            && from != self.origin
-            && (district || edge.occupants.defender(profile.formations) || theology)
-            && q.nav.conflict(profile, from)
-        {
+        // and validates the preceding stop. Projected movement treats
+        // a stack reached in a later activation as vacated (Standard 117665).
+        if !from.can_stop && (district || edge.occupants.defender(profile.formations) || theology) {
             return None;
         }
         edge.guarded = None;

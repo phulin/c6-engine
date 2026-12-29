@@ -52,7 +52,7 @@ impl Query<'_> {
             return;
         }
         let Some((mut step, after_first)) = (match self.projection {
-            Some(policy) => policy.step::<SOLO>(self, active, a.plot, to, edge, embarked),
+            Some(policy) => policy.step::<SOLO>(self, active, a, to, edge, embarked),
             None => self
                 .nav
                 .step_edge::<SOLO>(active, edge, to, embarked)

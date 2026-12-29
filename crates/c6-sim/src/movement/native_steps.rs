@@ -898,3 +898,51 @@ fn scout_prices_control_only_on_discovered_terrain() {
         );
     }
 }
+
+// Standard 117665. A hill occupied by a friendly unit is the only
+// approach to the visible defender. The blocker matters this turn only.
+#[test]
+fn projected_approach_checks_the_stack_on_the_arrival_turn() {
+    let (r, ids) = stock_rules();
+    for start in [49, 50] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        for i in 0..108 {
+            if !(48..60).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        let stack = PlotId::new(51);
+        let defender = PlotId::new(52);
+        w.set_terrain(stack, Terrain::Grassland, true);
+        spawn_unit(r, &mut w, actor, ids.warrior, stack, None);
+        spawn_unit(r, &mut w, PlayerId::new(1), ids.warrior, defender, None);
+        let unit = spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(start), None);
+        w.edit_unit(unit, |u| {
+            u.movement = Mp::from_whole(2);
+            u.movement_start = u.movement;
+        });
+        crate::visibility::survey_world(r, &mut w, actor);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        assert!(
+            w.state()
+                .players()
+                .get(actor)
+                .unwrap()
+                .visible
+                .contains(defender.index())
+        );
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        let path = q.projected_route(unit, PlotId::new(53), None, &[]);
+        if start == 50 {
+            assert!(path.is_none());
+        } else {
+            let path = path.unwrap();
+            assert_eq!((path[1].plot, path[1].turn), (stack, 1));
+            assert_eq!(path[2].plot, defender);
+        }
+    }
+}

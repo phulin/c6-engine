@@ -202,7 +202,7 @@ events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
 The tests for each speed use the corresponding private recording. To
-check Standard from the opening through the start of turn 44, run
+check Standard from the opening through the start of turn 45, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -215,7 +215,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 44, event 115440 | 5,526 | At 117665 a barbarian Warrior stopped at (59, 8) in Windows and (60, 10) in the simulator. |
+| Standard | Turn 45, event 119218 | 5,818 | At the turn 46 save (123280), the simulator still held a barbarian Scout’s move order. Windows reported the Scout as awake. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
