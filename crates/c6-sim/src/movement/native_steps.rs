@@ -1185,6 +1185,10 @@ fn issued_barbarian_exploration_checks_an_encampment_completed_in_fog() {
     let city =
         crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, center, String::new());
     let scout = spawn_unit(r, &mut w, actor, ids.scout, start, None);
+    let escort_start = PlotId::new(63);
+    let guard = spawn_unit(r, &mut w, actor, ids.archer, escort_start, None);
+    let captive = spawn_unit(r, &mut w, actor, ids.settler, escort_start, None);
+    w.link_escort(guard, captive);
     let mut rt = SimRuntime::rebuild(w.state());
     crate::visibility::refresh_all(r, &mut w, &mut rt);
     w.update_player_sight(actor, |s, _, _| {
@@ -1208,6 +1212,12 @@ fn issued_barbarian_exploration_checks_an_encampment_completed_in_fog() {
         let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
         let path = q.exploration_leg(scout, goal, false).unwrap();
         assert_eq!(path[0].remaining.is_zero(), !pillaged);
+        // Standard 43, 215626. The known route pays the same control
+        // and a ranged escort cannot enter the intact enemy encampment.
+        let known = q.known_move_to(scout, goal, None).unwrap();
+        assert_eq!(known[0].remaining.is_zero(), !pillaged);
+        assert_eq!(q.known_move_to(captive, post, None).is_some(), pillaged);
+        assert!(q.projected_move_to(captive, post).is_some());
         let preview = q.exploration_route(scout, goal, false, false).unwrap();
         assert_eq!(preview[0].remaining, Mp::from_whole(2));
     }

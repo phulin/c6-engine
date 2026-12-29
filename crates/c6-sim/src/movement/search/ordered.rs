@@ -242,14 +242,16 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                 _ => q.nav.tile(to),
             };
             // A ranged unit cannot project a future attack into a hostile
-            // city in fog, whether escorting on known terrain (Standard 44,
-            // 131934) or moving alone on an ordinary order (45, 204042).
-            if (mode.known_only || mode.issued_move && mode.revealed.contains(to.index()))
+            // city (Standard 44, 131934 and 45, 204042) or an encampment
+            // (43, 215626) in fog, even as part of an escort.
+            // The same search admits an unexplored city as a frontier node.
+            if (mode.known_only || mode.issued_move)
+                && mode.revealed.contains(to.index())
                 && q.profile.moving_members().any(|m| m.ranged_dominant)
-                && mode.live_stacks.is_some_and(|(_, state, _)| {
-                    state
-                        .city_at_plot(to)
-                        .is_some_and(|(_, city)| state.is_at_war(mode.owner, city.owner))
+                && mode.live_stacks.is_some_and(|(rules, state, _)| {
+                    super::super::zoc::Site::live(rules, state, to)
+                        .guarded(mode.owner, |host| state.is_at_war(mode.owner, host))
+                        == Some(true)
                 })
             {
                 continue;
