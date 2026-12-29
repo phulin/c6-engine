@@ -396,7 +396,7 @@ impl Simulator {
         }
 
         crate::espionage::finish_operations(&mut self.state.world_mut(&mut self.deltas), actor);
-        self.finish_fortifications(actor);
+        self.finish_unit_orders(actor, events);
         self.survey_armies(actor, false);
         diplomacy::intelligence::deactivate(
             &self.rules,

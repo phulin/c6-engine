@@ -172,6 +172,11 @@ fn queued_detector_only_interrupts_at_the_first_legal_stop_after_hostile_transit
             .world_mut(&mut sim.deltas)
             .set_active_player(previous);
         execute(&mut sim, previous, Command::EndTurn);
+        let waiting = sim.state.units().get(unit).unwrap();
+        assert_eq!(waiting.plot, start);
+        assert!(waiting.has_pending_operation());
+        assert!(!visible(&sim, rival));
+        execute(&mut sim, ROME, Command::ForceEndTurn);
         let mover = sim.state.units().get(unit).unwrap();
         assert_eq!(mover.plot, if hostile { stop } else { end });
         assert_eq!(mover.standing_order, StandingOrder::None);

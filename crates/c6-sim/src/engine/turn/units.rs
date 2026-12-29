@@ -140,20 +140,35 @@ impl Simulator {
     // seat. Fortify leaves an operation pending after its first segment.
     // Continue updates it again only while movement remains. A held request
     // still waits for restored movement, and completed sentries have no queue.
-    pub(super) fn finish_fortifications(&mut self, actor: PlayerId) {
+    pub(super) fn finish_unit_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
+        let human = self
+            .state
+            .players()
+            .get(actor)
+            .unwrap()
+            .human_difficulty
+            .is_some();
         let mut cursor = 0;
         while let Some((slot, instance)) = self.next_instance(actor, cursor) {
             cursor = slot + 1;
             if let UnitInstance::Unit(id) = instance
                 && let Some(u) = self.state.units().get(id)
                 && u.hp > 0
-                && matches!(
-                    u.standing_order,
-                    StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
-                )
                 && u.has_pending_operation()
                 && !u.movement.is_zero()
             {
+                // Human MoveTo continues in slot order during DoAutomation.
+                // A restored balance leaves the player free to cancel first.
+                if human && matches!(u.standing_order, StandingOrder::MoveTo { .. }) {
+                    self.continue_move_order(actor, id, events);
+                    continue;
+                }
+                if !matches!(
+                    u.standing_order,
+                    StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
+                ) {
+                    continue;
+                }
                 // Heal remains an operation even at full fortification. Its
                 // turn-start check can wake the unit but never adds defense.
                 // Continue runs before CheckComplete in closing automation.
@@ -171,6 +186,12 @@ impl Simulator {
                 }
             }
         }
+    }
+
+    fn continue_move_order(&mut self, actor: PlayerId, id: UnitId, events: &mut Vec<GameEvent>) {
+        self.advance_unit_move_to(actor, id, true, events);
+        // An attack can finish the route without taking a normal step.
+        self.publish_unit_arrivals();
     }
 
     pub(super) fn resume_orders(&mut self, actor: PlayerId, events: &mut Vec<GameEvent>) {
@@ -294,10 +315,16 @@ impl Simulator {
                     }
                 }
                 StandingOrder::MoveTo { .. } => {
-                    self.advance_unit_move_to(actor, id, true, events);
-                    // An attack can finish the route without taking a
-                    // normal step. Publish it before the next operation.
-                    self.publish_unit_arrivals();
+                    if self
+                        .state
+                        .players()
+                        .get(actor)
+                        .unwrap()
+                        .human_difficulty
+                        .is_none()
+                    {
+                        self.continue_move_order(actor, id, events);
+                    }
                 }
                 StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
                 StandingOrder::Alert | StandingOrder::HeldAlert | StandingOrder::AlertSentry => {

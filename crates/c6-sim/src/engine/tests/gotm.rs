@@ -427,5 +427,6 @@ fn continents_228(state: &mut GameState) {
     }
 }
 
+mod moves_218;
 mod promotions_218;
 mod traders_218;
