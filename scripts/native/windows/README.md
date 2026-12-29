@@ -186,7 +186,9 @@ amenities and completes Horseback Riding in time for the turn 49 order.
 Windows reports a separate declaration of war for each city-state joining
 its suzerain. For example, at Standard 195350 Brazil declared a surprise war
 on Preslav. At 195360 the replay checks that Nazca already joined Brazil’s
-war through the simulator’s diplomacy rules.
+war through the simulator’s diplomacy rules. At 359978 Brazil makes peace
+with Preslav. The replay checks Nazca's response at 360001 against the
+simulator's peace event. It issues only Brazil's command.
 
 The older recordings lack `draws.txt`. Each line of that file records the
 event number, previous seed, number of previous draws, upper bound, address
@@ -271,7 +273,7 @@ The Standard opening test reads `full-standard/seed-42/game.jsonl` under
 `artifacts/windows-xp2`. If absent, it looks in `trades/standard-42` and
 then `draws-standard`. Older recordings may lack the Diplomatic Favor
 amount needed on turn 86. To check Standard through the start of
-turn 102, run
+turn 105, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -284,7 +286,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 102, event 358965 | 16,643 | At 359978 the replay could not translate a peace agreement between players 4 and 9. |
+| Standard | Turn 105, event 373429 | 17,437 | At 377990 Windows reported a city-state joining its suzerain’s war against player 7. The simulator lacked the matching declaration by player 14. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops

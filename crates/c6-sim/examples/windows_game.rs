@@ -150,6 +150,7 @@ struct Game {
     last: Option<(UnitId, Value)>,
     fallen_attack: Option<(UnitId, Value)>,
     mission_without_order: BTreeSet<UnitId>,
+    minor_peace: BTreeSet<(PlayerId, PlayerId)>,
 }
 impl Game {
     fn new(sim: Simulator) -> Self {
@@ -161,6 +162,7 @@ impl Game {
             last: None,
             fallen_attack: None,
             mission_without_order: BTreeSet::new(),
+            minor_peace: BTreeSet::new(),
             ai: 0,
             waiting: HashMap::new(),
             previous_camps: Value::Null,
@@ -632,7 +634,14 @@ impl Game {
             println!("{:?}", report.events);
         }
         self.orders += 1;
+        self.minor_peace.clear();
         for event in &report.events {
+            if let c6_sim::GameEvent::PeaceMade { a, b } = *event
+                && self.sim.state().players().get(a).unwrap().kind
+                    == c6_state::PlayerKind::CityState
+            {
+                self.minor_peace.insert((a, b));
+            }
             if let c6_sim::GameEvent::CivicCompleted { player, civic } = *event
                 && let Some(choice) = self.late_votes.remove(&player)
             {
@@ -1017,6 +1026,34 @@ impl Game {
         let r = self.sim.rules();
         let cmd = match key {
             "deal" => return self.deal(actor, a),
+            "make_peace" => {
+                let target = seat(num(&a["choice"]));
+                if a["flag"] != 0 {
+                    return Err(format!("unknown peace flag {}", a["flag"]));
+                }
+                // City-states follow a patron's peace (Standard 42, 360001)
+                // or leave a war when patronage changes (374190). Check each
+                // call against a peace event from the preceding command.
+                let state = self.sim.state();
+                let players = state.players();
+                if players.get(actor).ok_or("missing peace actor")?.kind
+                    == c6_state::PlayerKind::CityState
+                {
+                    if !state.is_at_war(actor, target) && self.minor_peace.remove(&(actor, target))
+                    {
+                        return Ok(());
+                    }
+                    return Err(format!("missing automatic peace {actor:?} with {target:?}"));
+                }
+                // Major powers settle through negotiated deals. MakePeace
+                // would only send an offer in that case.
+                if players.get(target).ok_or("missing peace target")?.kind
+                    != c6_state::PlayerKind::CityState
+                {
+                    return Err(format!("expected negotiated peace with {target:?}"));
+                }
+                Command::Diplomacy(c6_sim::DiplomacyOrder::MakePeace { target })
+            }
             "declare_war" => {
                 use c6_state::diplomacy::WarCause;
                 // Types.Hash in the pinned XP2 gameplay database.
@@ -2272,7 +2309,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 102);
+    check_opening("standard", 105);
 }
 
 #[test]
@@ -2907,6 +2944,40 @@ fn a_suzerain_war_verifies_the_automatic_join_without_a_second_command() {
         Some(WarCause::Surprise)
     );
     game.step(&join).unwrap();
+    assert_eq!(game.orders, 1);
+}
+
+#[test]
+fn peace_with_a_city_state_checks_the_patrons_follower_once() {
+    use serde_json::json;
+    let mut state = Simulator::new_stock(Default::default()).snapshot();
+    let (patron, ally, target) = (seat(0), seat(2), seat(3));
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_met(patron, ally);
+    w.add_envoys(patron, ally, 3);
+    for actor in [patron, ally] {
+        w.set_met(actor, target);
+        w.set_war(actor, target, true);
+    }
+    w.set_turn(20);
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    let peace = |owner, choice| {
+        json!({
+            "kind":"action", "name":"make_peace", "owner":owner, "choice":choice, "flag":0
+        })
+    };
+    assert!(game.step(&peace(2, 3)).is_err());
+    let mut unknown = peace(0, 3);
+    unknown["flag"] = json!(1);
+    assert!(game.step(&unknown).is_err());
+    game.step(&peace(0, 3)).unwrap();
+    for actor in [patron, ally] {
+        assert!(!game.sim.state().is_at_war(actor, target));
+    }
+    assert!(game.step(&peace(2, 1)).is_err());
+    game.step(&peace(2, 3)).unwrap();
+    assert!(game.step(&peace(2, 3)).is_err());
     assert_eq!(game.orders, 1);
 }
 
