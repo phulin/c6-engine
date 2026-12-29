@@ -416,3 +416,108 @@ fn gotm_218_opening_blocks_survive_defeat_and_reverse_declarations() {
 }
 
 mod ambassadors;
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with explicit sight and outgoing links"]
+fn gotm_218_opening_zanzibar_sight_is_still_blocked_after_liberation() {
+    use c6_core::BitMask64;
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add_minors(&mut w, 15);
+    let [a, one, two, six, seven, z, m, preslav] = [0, 1, 2, 6, 7, 11, 12, 15].map(PlayerId::new);
+    w.set_turn(52);
+    w.set_war(two, preslav, true);
+    w.set_turn(65);
+    w.mark_defeated(preslav);
+    w.reset_wars_on_defeat(preslav);
+    w.set_turn(84);
+    w.set_war(one, m, true);
+    w.set_turn(93);
+    w.set_war(a, one, true);
+    w.set_turn(102);
+    // Keep the inherited front active during Zanzibar's restoration.
+    crate::diplomacy::influence::grant(r, &mut w, a, m, 3);
+    // Isolate the last declaration. Earlier withdrawals are undated.
+    w.set_turn(111);
+    w.begin_war(z, a, WarCause::Suzerain(one));
+    w.mark_defeated(z);
+    w.reset_wars_on_defeat(z);
+    let mut s: GameState = serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.set_turn(114);
+    w.revive(z);
+    // Probe a saved donor-only plot. The warrior is a control source.
+    let site = PlotId::new(1808);
+    assert_eq!(
+        pair["zanzibar_exclusive"],
+        serde_json::json!([
+            1725, 1726, 1727, 1728, 1808, 1809, 1810, 1811, 1812, 1896, 1897
+        ])
+    );
+    world::spawn_unit(r, &mut w, z, i.warrior, site, None);
+    crate::diplomacy::influence::grant(r, &mut w, a, z, 3);
+    w.set_turn(131);
+    war::peace(r, &mut w, a, one, &mut Vec::new());
+    w.set_turn(136);
+    crate::diplomacy::influence::grant(r, &mut w, a, z, 1);
+    w.set_turn(140);
+    w.revive(preslav);
+    w.begin_war(preslav, two, WarCause::Suzerain(a));
+    w.set_turn(143);
+    w.set_emergency_access(six, seven, true);
+    w.set_war(seven, six, true);
+    let d = w.state().diplomacy();
+    let counts = [(z, a), (two, preslav), (seven, six), (one, m)]
+        .map(|(x, y)| [d.get(x, y).sight_blockers, d.get(y, x).sight_blockers]);
+    assert_eq!(serde_json::json!(counts), pair["sight_blocks"]);
+    assert_eq!(w.state().suzerain(z), Some(a));
+    for (donor, viewer) in [(z, a), (seven, six), (six, seven)] {
+        let mask = visibility::recipients(r, w.state(), BitMask64::bit(donor.index()));
+        assert!(!mask.contains(viewer.index()));
+    }
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    assert!(
+        w.state()
+            .players()
+            .get(z)
+            .unwrap()
+            .visible
+            .contains(site.index())
+    );
+    assert!(
+        !w.state()
+            .players()
+            .get(a)
+            .unwrap()
+            .discovered
+            .contains(site.index())
+    );
+    // Control only. A Great Person requesting peace in reverse
+    // releases the donor without changing patronage.
+    crate::diplomacy::influence::take_suzerainty(r, &mut w, a, z, &mut Vec::new());
+    assert!(
+        w.state()
+            .players()
+            .get(a)
+            .unwrap()
+            .discovered
+            .contains(site.index())
+    );
+    visibility::refresh_all(r, &mut w, &mut rt);
+    assert!(
+        w.state()
+            .players()
+            .get(a)
+            .unwrap()
+            .visible
+            .contains(site.index())
+    );
+}

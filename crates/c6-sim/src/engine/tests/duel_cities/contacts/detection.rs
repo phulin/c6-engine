@@ -354,3 +354,48 @@ fn detached_detectors_stack_and_follow_direct_patronage_without_granting_sight()
     }
     assert_eq!(sim.state, cold.state);
 }
+
+#[test]
+fn war_suspends_emergency_sight_until_the_last_directional_blocker_is_removed() {
+    let (r, i) = stock_rules();
+    let (mut sim, at) = field();
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_emergency_access(ROME, CHINA, true);
+    let scout = spawn_unit(r, &mut w, CHINA, i.scout, at, None);
+    publish(&mut sim);
+    let sees = |game: &Simulator, plot: PlotId| {
+        game.state
+            .players()
+            .get(ROME)
+            .unwrap()
+            .visible
+            .contains(plot.index())
+    };
+    assert!(sees(&sim, at));
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_war(ROME, CHINA, true);
+    let next = shift(at, 4);
+    w.move_unit(scout, next);
+    publish(&mut sim);
+    assert!(!sees(&sim, at));
+    assert!(!sees(&sim, next));
+    oracle(&sim);
+    let mut cold = replay(&sim);
+    for game in [&mut sim, &mut cold] {
+        let mut w = game.state.world_mut(&mut game.deltas);
+        w.end_war(CHINA, ROME, true);
+        // Opposite caller removed only one of China's two suspensions.
+        w.set_emergency_access(ROME, CHINA, false);
+        w.set_emergency_access(ROME, CHINA, true);
+        publish(game);
+        assert!(!sees(game, next));
+        oracle(game);
+        game.state
+            .world_mut(&mut game.deltas)
+            .end_war(ROME, CHINA, true);
+        publish(game);
+        assert!(sees(game, next));
+        oracle(game);
+    }
+    assert_eq!(sim.state, cold.state);
+}

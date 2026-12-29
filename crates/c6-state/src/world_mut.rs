@@ -263,6 +263,9 @@ impl<'a> WorldMut<'a> {
     }
 
     pub fn change_shared_sight(&mut self, donor: PlayerId, viewer: PlayerId, added: bool) {
+        if self.state.diplomacy.get(donor, viewer).sight_blockers != 0 {
+            return;
+        }
         self.deltas.push(Delta::SharedSightChanged {
             donor,
             viewer,

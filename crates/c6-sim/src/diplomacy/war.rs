@@ -280,7 +280,26 @@ fn finish(
     treaty: bool,
     events: &mut Vec<GameEvent>,
 ) {
+    let links = [(b, a), (a, b)].map(|(donor, viewer)| {
+        (
+            donor,
+            viewer,
+            w.state().diplomacy().get(donor, viewer).sight_blockers,
+        )
+    });
     w.end_war(a, b, treaty);
+    // Removing the last blocker on an existing grant also surveys
+    // discoveries made while sight was suspended.
+    for (donor, viewer, before) in links {
+        let s = w.state();
+        if before != 0
+            && s.diplomacy().get(donor, viewer).sight_blockers == 0
+            && (s.suzerain(donor) == Some(viewer)
+                || crate::visibility::allied_sight(rules, s, donor, viewer))
+        {
+            crate::visibility::grant_map(rules, w, donor, viewer);
+        }
+    }
     crate::movement::borders::war_change(rules, w, a, b);
     for (owner, other) in [(a, b), (b, a)] {
         w.change_weariness(owner, other, -2000);

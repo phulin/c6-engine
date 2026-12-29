@@ -503,6 +503,7 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
         if ally != owner
             && p.alive
             && p.kind == c6_state::PlayerKind::Major
+            && state.diplomacy().get(owner, ally).sight_blockers == 0
             && allied_sight(rules, state, owner, ally)
         {
             recipients.insert(ally.index());
@@ -513,6 +514,7 @@ fn shares_with(rules: &CompiledRules, state: &GameState, owner: PlayerId) -> Bit
         .get(owner)
         .is_some_and(|p| p.kind == c6_state::PlayerKind::CityState)
         && let Some(major) = state.suzerain(owner)
+        && state.diplomacy().get(owner, major).sight_blockers == 0
     {
         recipients.insert(major.index());
     }
@@ -580,7 +582,10 @@ fn rebuild_paths(
     add_sources(rules, state, player, sources, &mut add);
     if player.kind == c6_state::PlayerKind::Major {
         for (id, source) in state.players().iter() {
-            if !source.alive || id == player.id {
+            if !source.alive
+                || id == player.id
+                || state.diplomacy().get(id, player.id).sight_blockers != 0
+            {
                 continue;
             }
             if allied_sight(rules, state, player.id, id)

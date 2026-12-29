@@ -185,6 +185,9 @@ pub struct Relation {
     pub war_declared_turn: u32,
     #[serde(default)]
     pub initiated_war: Option<WarCause>,
+    /// Outgoing visibility suspensions from this seat to the other.
+    /// Repeated declarations stack even when the war is already active.
+    pub sight_blockers: u32,
     /// Envoys sent by `a` to city-state `b` (stored asymmetrically on `(a, b)`).
     pub envoys_sent: u16,
     pub max_envoys_sent: u16,
@@ -607,6 +610,24 @@ impl DiplomacyMatrix {
             let index = self.idx(other, defeated);
             self.cells[index].failed_peace_on_defeat = true;
         }
+    }
+
+    pub(crate) fn change_sight_blockers(
+        &mut self,
+        donor: PlayerId,
+        viewer: PlayerId,
+        count: u32,
+        add: bool,
+    ) -> bool {
+        let index = self.idx(donor, viewer);
+        let value = &mut self.cells[index].sight_blockers;
+        let blocked = *value != 0;
+        *value = if add {
+            *value + count
+        } else {
+            value.saturating_sub(count)
+        };
+        blocked != (*value != 0)
     }
 
     pub(crate) fn set_war(

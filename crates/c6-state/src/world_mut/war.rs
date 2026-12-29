@@ -25,6 +25,7 @@ impl WorldMut<'_> {
                     .players
                     .get(viewer)
                     .is_some_and(|p| p.kind == crate::PlayerKind::Major)
+                    && self.state.diplomacy.get(donor, viewer).sight_blockers == 0
                 {
                     self.deltas.push(Delta::AllianceSightChanged {
                         donor,
@@ -272,6 +273,46 @@ impl WorldMut<'_> {
         }
     }
 
+    // SetAtWar suspends the recipient's outgoing sight twice and the
+    // caller's once. Peace removes counts in the order of the peace
+    // request. A defeat reset has no living pair and leaves both intact.
+    fn war_sight(&mut self, a: PlayerId, b: PlayerId, add: bool) {
+        use crate::delta::AllianceSight;
+        if a == b
+            || ![a, b]
+                .into_iter()
+                .all(|id| self.state.players.get(id).is_some_and(|p| p.alive))
+        {
+            return;
+        }
+        for (donor, viewer, count) in [(b, a, 2), (a, b, 1)] {
+            if !self
+                .state
+                .diplomacy
+                .change_sight_blockers(donor, viewer, count, add)
+                || self.state.players.get(viewer).unwrap().kind != crate::PlayerKind::Major
+            {
+                continue;
+            }
+            let link = if self.state.suzerain(donor) == Some(viewer) {
+                AllianceSight::Shared
+            } else {
+                self.state
+                    .diplomacy
+                    .get(donor, viewer)
+                    .sight(self.state.game_speed())
+            };
+            if link != AllianceSight::None {
+                self.deltas.push(Delta::AllianceSightChanged {
+                    donor,
+                    viewer,
+                    before: if add { link } else { AllianceSight::None },
+                    after: if add { AllianceSight::None } else { link },
+                });
+            }
+        }
+    }
+
     pub fn end_war(&mut self, a: PlayerId, b: PlayerId, treaty: bool) {
         let turns = if treaty {
             self.state.game_speed().half(10) as u32
@@ -281,6 +322,7 @@ impl WorldMut<'_> {
         self.state
             .diplomacy
             .set_war(a, b, None, self.state.turn, turns);
+        self.war_sight(a, b, false);
         // IndividualMakePeaceWith lifts the caller's block at the recipient.
         // The direct war reset on defeat never runs this step.
         if self
@@ -300,6 +342,7 @@ impl WorldMut<'_> {
             return;
         }
 
+        self.war_sight(a, b, true);
         self.cancel_requests(|x, y| (x, y) == (a, b) || (x, y) == (b, a));
         for (sender, host) in [(a, b), (b, a)] {
             if let Some(objective) = self.state.quest(sender, host) {

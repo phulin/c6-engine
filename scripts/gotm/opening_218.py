@@ -539,6 +539,37 @@ def classical(save, assets, pair, ledger, research, actions):
                    if p.get("r") == "RESOURCE_" + key] == sites, key)
 
 
+def sight_links(save, core, pair):
+    # Visibility v6 stores explicit counts, then outgoing grants and
+    # suspensions. Only direct unblocked donors enter combined sight.
+    n = len(pair["end"]["plots"])
+    marker = struct.pack("<5I", 0x11351026, 0, n, 84, n)
+    offsets = [m.start() for m in re.finditer(re.escape(marker), core[:910000])]
+    save.require(len(offsets) == 18 and offsets[0] == 7363, "visibility seats")
+    sight, grants, blocks = [], [], []
+    for seat, offset in enumerate(offsets[:16]):
+        counts = struct.unpack_from(f"<{n}h", core, offset + 20)
+        sight.append({i for i, count in enumerate(counts) if count > 0})
+        r = save.Reader(core, offset + 5 * (20 + 2*n))
+        for table in (grants, blocks):
+            links = {}
+            for _ in range(r.count()):
+                version, player, strength = r.read("3i")
+                save.require(version == 6 and strength > 0 and player not in links, "sight link")
+                links[player] = strength
+            table.append(links)
+        save.require(grants[seat].get(seat) == 1 and seat not in blocks[seat], "own visibility")
+    donors = [i for i in range(16) if 0 in grants[i] and 0 not in blocks[i]]
+    save.require(donors == [0, 8, 10, 12, 14, 15] and grants[11] == {0: 1, 11: 1}
+                 and len(sight[11]) == 36, "Zanzibar sight suspended")
+    pair["zanzibar_exclusive"] = sorted(sight[11].difference(*(sight[i] for i in donors)))
+    suspended = [(i, j) for i in range(16) for j in grants[i] if j in blocks[i]]
+    save.require(sorted(suspended) == [(5, 6), (6, 5), (6, 7), (7, 6), (11, 0)],
+                 "registered but suspended donors")
+    pair["sight_blocks"] = [[blocks[i][j], blocks[j][i]]
+                            for i, j in [(11, 0), (2, 15), (7, 6), (1, 12)]]
+
+
 def diplomacy(save, core, pair):
     check = save.require
     # OnDealEnacted and OnWarDeclared occurrences are stored globally,
@@ -632,6 +663,10 @@ def diplomacy(save, core, pair):
         return [[t, x, y] for t, name, x, y in wars if name == "MAKE_DOW"
                 and {a, b} == {x, y}]
 
+    sight_links(save, core, pair)
+    check(declarations(0, 11) == [[t, 11, 0] for t in (97, 108, 111, 111)]
+          and relation(0, 11) == (-1, 111) and declarations(6, 7) == [[143, 7, 6]],
+          "Zanzibar and emergency declarations")
     marker = struct.pack("<I", save.type_id("GOSSIP_CONQUER_CITY")) * 2
     captures = [struct.unpack_from("<5i", core, hit.end())
                 for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232)]

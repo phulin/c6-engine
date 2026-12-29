@@ -157,7 +157,9 @@ pub(crate) fn grant_map(
     let Some(source) = s.players().get(donor).filter(|p| p.alive) else {
         return;
     };
-    if !s.players().get(observer).is_some_and(|p| p.alive) {
+    if !s.players().get(observer).is_some_and(|p| p.alive)
+        || s.diplomacy().get(donor, observer).sight_blockers != 0
+    {
         return;
     }
     let mut direct = BitSet::new(s.board().plot_count());
