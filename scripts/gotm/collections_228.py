@@ -763,6 +763,11 @@ def opening_occurrences(save, core, pair):
     check(31793472, 76, "CULTUREVATE_CIVIC", "CIVIC_FEUDALISM")
     check(31793524, 76, "POLICY_ENACTED", "POLICY_SERFDOM")
     check(31793548, 76, "POLICY_ENACTED", "POLICY_FEUDAL_CONTRACT")
+    check(31793884, 77, "CULTUREVATE_CIVIC", "CIVIC_DRAMA_POETRY")
+    check(31794433, 79, "CULTUREVATE_CIVIC", "CIVIC_RECORDED_HISTORY")
+    check(31794457, 79, "POLICY_ENACTED", "POLICY_FEUDAL_CONTRACT")
+    check(31795323, 81, "CULTUREVATE_CIVIC", "CIVIC_THEOLOGY")
+    check(31795371, 81, "POLICY_ENACTED", "POLICY_SERFDOM")
     check(31793908, 77, "FOUND_CITY", pair["cities"][4]["id"])
     marker = struct.pack("<I", code("GOSSIP_TRAIN_SETTLER")) * 2
     dates = []
@@ -772,6 +777,7 @@ def opening_occurrences(save, core, pair):
             save.require(version == 6 and unit == code("UNIT_SETTLER"), "bad Settler")
             dates.append(turn)
     save.require(dates == [23, 36, 65, 73, 82], "Settler timeline")
+    pair["opening_settlers"] = dates
 
 
 def attach(save, core, pair):

@@ -25,6 +25,7 @@ fn readings(d: &Value, s: &GameState, ids: &[CityId]) {
                 52..=54 => 1,
                 55..=64 => 2,
                 65..=71 => 4,
+                78 => [3, 5, 4, 5, 3][j],
                 _ => 5,
             }
         );
@@ -180,6 +181,26 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             w.player_mut(actor).unwrap().set_governor_titles(1);
             w.promote_governor(actor, c6_rules::GovernorPromotion::Researcher);
         }
+        // Player::TurnManager applies Culture between the opening sample and
+        // each city's growth. Policy and worker orders come after activation.
+        if turn == 76 {
+            assert_eq!(d["turns"][76]["civics"], 10);
+            let city = w.state().city_at_plot(PlotId::new(2916)).unwrap().0;
+            let growth = |s: &GameState| economy::growth_forecast(r, s, city).unwrap();
+            assert_eq!(growth(w.state()).change_q8, 5 * 140);
+            let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
+            crate::progression::grant_civic(r, &mut w, actor, feudalism);
+            assert_eq!(growth(w.state()).change_q8, 6 * 140);
+        }
+        if turn == 77 {
+            let drama = r
+                .civics
+                .iter()
+                .find(|d| d.key == "drama_and_poetry")
+                .unwrap()
+                .kind;
+            crate::progression::grant_civic(r, &mut w, actor, drama);
+        }
         for id in w.state().players().get(actor).unwrap().cities.clone() {
             let y = economy::opening_yields(&mut modifiers::YieldBatch::new(r, w.state()), id);
             let rt = SimRuntime::rebuild(w.state());
@@ -239,10 +260,6 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             assert_eq!(economy::trade::active_route_count(w.state(), actor), 0);
         }
         if turn == 76 {
-            // Feudalism is dated. The tile reassignment remains hypothetical.
-            assert_eq!(d["turns"][76]["civics"], 10);
-            let feudalism = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
-            w.player_mut(actor).unwrap().insert_civic(feudalism);
             economy::citizens::lock(r, &mut w, third, PlotId::new(2988), 0);
             economy::citizens::lock(r, &mut w, third, PlotId::new(2737), 1);
             let mut p = w.player_mut(actor).unwrap();
@@ -255,6 +272,8 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             }
         }
         if turn == 77 {
+            let c = w.state().city_at_plot(PlotId::new(2916)).unwrap().1;
+            assert_eq!((c.population, c.food_stored, c.food_fraction), (5, 12, 32));
             fifth(d, &mut w);
         }
         if turn == 52 || turn == 76 {
@@ -763,8 +782,7 @@ fn founding_on_a_working_quarry_reconnects_the_same_stone() {
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 1);
 }
 
-// Continue only the new city. The prior capital queue would already
-// finish on T78, earlier than the next recorded Settler at T82.
+// Compare population and yields before any T78 orders or completions.
 fn fifth(d: &Value, w: &mut WorldMut<'_>) {
     let (r, i) = stock_rules();
     let actor = PlayerId::new(0);
@@ -817,13 +835,32 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         .iter()
         .map(|&id| w.state().cities().get(id).unwrap().luxury_amenities)
         .collect();
-    assert_eq!(allocations, [3, 5, 5, 4, 3]);
+    assert_eq!(allocations, [3, 5, 4, 5, 3]);
+    w.set_turn(78);
+    let cities = w.state().players().get(actor).unwrap().cities.clone();
+    readings(d, w.state(), &cities);
+    w.player_mut(actor).unwrap().insert_tech(i.mathematics);
+    // Keep the invalid continuous-queue hypothesis out of subsequent samples.
+    let mut trial = w.state().clone();
+    let mut log = DeltaLog::new();
+    let mut alt = trial.world_mut(&mut log);
+    let capital = cities[0];
+    let rt = SimRuntime::rebuild(alt.state());
+    assert_eq!(
+        economy::settle_city_activation(r, &mut alt, &rt, capital),
+        Some(ProductionItem::Unit(i.settler))
+    );
+    assert_eq!(d["opening_settlers"][4], 82);
+    assert_eq!(d["cities"][0]["plot"], 2912);
+    assert_eq!(report(d, &d["cities"][0])["Population"]["79"], 6);
+    assert!(alt.state().cities().get(capital).unwrap().population < 6);
+
     let mill = PlotId::new(2662);
     assert_eq!(
         d["end"]["plots"][mill.index()]["im"],
         "IMPROVEMENT_LUMBER_MILL"
     );
-    for turn in 78..=79 {
+    for turn in 78..=80 {
         w.set_turn(turn);
         let t = turn.to_string();
         let c = w.state().cities().get(city).unwrap();
@@ -841,9 +878,11 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         ] {
             assert_eq!(v / 256, e[key][&t], "{key} T{turn}");
         }
-        if turn == 78 {
+        if turn < 80 {
             let rt = SimRuntime::rebuild(w.state());
             economy::settle_opening(r, w, &rt, city, y).unwrap();
+        }
+        if turn == 78 {
             w.move_unit(builder, mill);
             w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
             assert_eq!(
@@ -853,4 +892,52 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
             economy::apply_build_improvement(r, i, w, builder, mill, i.lumber_mill);
         }
     }
+}
+
+#[test]
+fn feudalism_completed_in_do_culture_feeds_the_same_city_activation() {
+    let (r, i) = stock_rules();
+    let (mut s, actor, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let center = PlotId::new(0);
+    let settler = crate::world::spawn_unit(r, &mut w, actor, i.settler, center, None);
+    let city =
+        crate::lifecycle::apply_found_city(r, i, &mut w, actor, settler, center, String::new());
+    let plot = PlotId::new(1);
+    w.set_resource(plot, i.silk);
+    w.set_improvement(plot, i.plantation);
+    w.player_mut(actor).unwrap().insert_tech(i.irrigation);
+    economy::allocate_luxuries(r, &mut w, actor);
+    economy::citizens::lock(r, &mut w, city, plot, 1);
+    w.edit_city(city, |c| c.food_stored = 1350);
+    let civic = r.civics.iter().find(|d| d.key == "feudalism").unwrap().kind;
+    let mut p = w.player_mut(actor).unwrap();
+    p.set_current_civic(Some(civic));
+    p.set_culture_overflow(100000);
+    assert_eq!(economy::city_housing(r, w.state(), city), 2);
+    assert_eq!(
+        economy::growth_forecast(r, w.state(), city)
+            .unwrap()
+            .change_q8,
+        256
+    );
+    let mut roster = Vec::new();
+    let mut events = Vec::new();
+    crate::engine::opening_income(
+        r,
+        i,
+        &mut w,
+        actor,
+        &mut roster,
+        &mut events,
+        crate::engine::IncomeScope::Live,
+    );
+    assert!(events.iter().any(|e| matches!(e, GameEvent::CivicCompleted { player, civic: k } if *player == actor && *k == civic)));
+    let output = roster.into_iter().find(|(id, _)| *id == city).unwrap().1;
+    let rt = SimRuntime::rebuild(w.state());
+    let step = economy::settle_opening(r, &mut w, &rt, city, output).unwrap();
+    assert_eq!(step.food_change_q8, 384);
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!((c.population, c.food_stored, c.food_fraction), (2, 0, 0));
 }
