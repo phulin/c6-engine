@@ -279,7 +279,14 @@ impl Military {
             major_wars,
             defensive,
             outmatched,
-            preference: 256 + boost + 25 * (needed - defenders),
+            // Free Cities skip CalculateDefendersNeeded.
+            preference: 256
+                + boost
+                + if p.kind == PlayerKind::FreeCities {
+                    0
+                } else {
+                    25 * (needed - defenders)
+                },
             opponents,
             prior_techs,
         }

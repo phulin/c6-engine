@@ -168,6 +168,32 @@ impl MinorSeat {
         }
     }
 
+    pub(in crate::npc) fn queue_next_build(
+        &mut self,
+        v: &PlayerView<'_>,
+        city: CityId,
+    ) -> Option<CityOrder> {
+        let (research, outputs) = Research::forecasts(v);
+        let forecast = *outputs.iter().find(|f| f.city().id == city)?;
+        let c = forecast.city();
+        let military = Military::reviewed(
+            v,
+            c,
+            &self.observations,
+            self.activation.efficiency_techs,
+            self.reviews.get(c),
+        );
+        let eval = Evaluation::new(
+            v,
+            forecast,
+            &outputs,
+            research,
+            military,
+            self.savings.best_trade(v),
+        );
+        city_order(v, c, &mut Stage::Review, eval, &mut self.development, None)
+    }
+
     pub(in crate::npc) fn economy(
         &mut self,
         v: &PlayerView<'_>,
@@ -179,7 +205,7 @@ impl MinorSeat {
         let prior = self.activation.efficiency_techs;
         let mut inputs = None;
         let mut costs = None;
-        loop {
+        'economy: loop {
             if let Some(order) = self.development.next_clear(v) {
                 return Some(Command::City(order));
             }
@@ -361,35 +387,10 @@ impl MinorSeat {
                         // since activation, including an assault request.
                         if !*ordered && v.own_city(city).is_some_and(|c| c.queue.is_empty()) {
                             *ordered = true;
-                            let (research, outputs) = Research::forecasts(v);
-                            if let Some(&forecast) = outputs.iter().find(|f| f.city().id == city) {
-                                let c = forecast.city();
-                                let military = Military::reviewed(
-                                    v,
-                                    c,
-                                    &self.observations,
-                                    prior,
-                                    self.reviews.get(c),
-                                );
-                                let eval = Evaluation::new(
-                                    v,
-                                    forecast,
-                                    &outputs,
-                                    research,
-                                    military,
-                                    self.savings.best_trade(v),
-                                );
-                                if let Some(order) = city_order(
-                                    v,
-                                    c,
-                                    &mut Stage::Review,
-                                    eval,
-                                    &mut self.development,
-                                    None,
-                                ) {
-                                    return Some(Command::City(order));
-                                }
+                            if let Some(order) = self.queue_next_build(v, city) {
+                                return Some(Command::City(order));
                             }
+                            continue 'economy;
                         }
                         if let Some(c) = v.own_city(city)
                             && let Some(order) = military::emergency(

@@ -553,3 +553,71 @@ fn free_city_research_orders_survive_the_last_transfer_and_restore() {
         assert_eq!(sim.state().pending_capture().map(|c| c.city), home);
     }
 }
+
+#[test]
+fn free_city_prioritizes_inherited_walls_then_queues_ordinary_builds_after_research() {
+    use c6_state::{ProductionItem::Building, entities::FreeCity};
+    let ids = stock_rules().1;
+    let (mut sim, (old, new)) = scenario(&[Major, Major, FreeCities], |w| {
+        found(w, A, 1);
+        found(w, B, 22);
+        let new = found(w, C, 7);
+        let old = found(w, C, 15);
+        w.set_active_player(C);
+        w.player_mut(C).unwrap().insert_tech(ids.castles);
+        w.set_war(A, C, true);
+        w.set_war(B, C, true);
+        for id in [old, new] {
+            let center = w.state().cities().get(id).unwrap().plot;
+            w.set_terrain(center, Terrain::Plains, true);
+            for p in w.state().cities().get(id).unwrap().territory.clone() {
+                w.set_terrain(p, Terrain::Plains, true);
+            }
+            w.add_city_building(id, ids.ancient_walls);
+            w.add_city_building(id, ids.granary);
+            w.edit_city(id, |c| {
+                c.population = 4;
+                c.identity.independent = Some(Box::new(FreeCity {
+                    walls: if id == old {
+                        vec![ids.medieval_walls]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                }));
+                if id == new {
+                    c.identity.inherited_urban_defenses = 400;
+                }
+                c.outer_max_hp = if id == old { 100 } else { 400 };
+                c.outer_hp = c.outer_max_hp;
+            });
+        }
+        (old, new)
+    });
+    let mut ai = NpcDriver::new();
+    let mut builds = Vec::new();
+    let mut research = false;
+    for _ in 0..18 {
+        let decision = ai.decide(&sim);
+        match *decision.command() {
+            Command::City(CityOrder::SetProduction { city, item }) => {
+                builds.push((city, item, research));
+            }
+            Command::Progression(_) => research = true,
+            Command::EndTurn => break,
+            _ => {}
+        }
+        sim.execute_decision(C, decision).unwrap();
+        sim = restore(&sim);
+        ai = NpcDriver::from_state(
+            bincode::deserialize(&bincode::serialize(ai.state()).unwrap()).unwrap(),
+        );
+    }
+    assert_eq!(
+        builds,
+        [
+            (old, Building(ids.medieval_walls), false),
+            (new, Building(ids.medieval_walls), true)
+        ]
+    );
+}

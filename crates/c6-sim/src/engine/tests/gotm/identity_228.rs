@@ -267,3 +267,43 @@ fn gotm_228_empty_assault_is_still_active() {
         &[survivor]
     ));
 }
+
+#[test]
+#[ignore = "requires GOTM 228 independent city build queues"]
+fn gotm_228_castle_with_inherited_urban_defenses() {
+    use c6_state::ProductionItem;
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let row = &d["independent"][1];
+    assert_eq!(row["building"], "CASTLE");
+    assert_eq!(row["progress"], 40152);
+    assert_eq!(row["inherited"], 0);
+    let (r, ids) = stock_rules();
+    let mut state = load_map(&d, "end", Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    site(&mut w, 1, 3522);
+    let city = site(&mut w, 1, num(&row["plot"]));
+    let steel = r.urban_defenses.unwrap().0;
+    w.player_mut(PlayerId::new(1)).unwrap().insert_tech(steel);
+    let free = lifecycle::ownership::rebel(r, &mut w, city, Rebellion::Free).unwrap();
+    w.set_active_player(free);
+    // Restore the prerequisite at the queue check. The original date of
+    // construction is unknown. The former owner's Steel is not transferred.
+    w.add_city_building(city, ids.ancient_walls);
+    w.player_mut(free).unwrap().insert_tech(ids.castles);
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.identity.independent.as_ref().unwrap().walls.is_empty());
+    assert_eq!(i32::from(c.outer_max_hp), num(&row["defenses"]) as i32);
+    let item = ProductionItem::Building(ids.medieval_walls);
+    let order = Command::City(crate::CityOrder::SetProduction { city, item });
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(free, order).unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    assert_eq!(w.state().cities().get(city).unwrap().queue[0].item, item);
+    crate::economy::create_building(r, &mut w, city, ids.medieval_walls);
+    let c = w.state().cities().get(city).unwrap();
+    assert!(c.has_building(ids.medieval_walls));
+    assert_eq!((c.outer_max_hp, c.outer_hp), (400, 400));
+}

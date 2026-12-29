@@ -215,7 +215,13 @@ pub(super) fn check(
     if def.requires_adjacent_river && !state.board().has_any_river(city.plot) {
         return Err("city must be adjacent to a river");
     }
-    if def.defense > 0 && super::super::defenses::urban(rules, state, city) > 0 {
+    // BuildQueue checks the player's Steel grant. A Free City's inherited
+    // capacity is used by Combat, but does not block new wall orders.
+    if def.defense > 0
+        && rules
+            .urban_defenses
+            .is_some_and(|(tech, _)| player.has_tech(tech))
+    {
         return Err("urban defenses replace walls");
     }
     if def.blocks_coastal_flooding

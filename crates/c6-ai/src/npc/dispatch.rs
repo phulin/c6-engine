@@ -119,7 +119,10 @@ impl NpcDriver {
                 seat.activation.scout_danger = self.targets.influence.get(&mut q).to_vec();
                 *scratch = q.into_scratch(None);
             }
-            if v.player().kind == PlayerKind::CityState {
+            if matches!(
+                v.player().kind,
+                PlayerKind::CityState | PlayerKind::FreeCities
+            ) {
                 seat.activation.city_activations = v
                     .cities_in_slot_order()
                     .map(|(id, c)| (id, c.ownership_generation))
@@ -316,7 +319,16 @@ impl MinorSeat {
                         return Command::Progression(order);
                     }
                     match kind {
-                        PlayerKind::FreeCities => Mobilize(0),
+                        PlayerKind::FreeCities => {
+                            // CityBuild::DoTurnActivate only samples threat for
+                            // independent cities. Preserve it through the raid.
+                            self.review_ownership(v);
+                            for (_, c) in v.cities_in_slot_order() {
+                                self.reviews
+                                    .review(v, c, &self.observations, &self.operations);
+                            }
+                            Mobilize(0)
+                        }
                         PlayerKind::CityState => Economy(Default::default()),
                         _ => Garrison(0),
                     }

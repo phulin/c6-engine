@@ -42,6 +42,11 @@ impl BuildingBids {
                 considered.push(b);
             }
         }
+        // Free Cities skip CalculateDistrictValues during activation.
+        // Only the off-turn center values reach their default build pass.
+        if eval.v.player().kind == PlayerKind::FreeCities {
+            return result;
+        }
         considered.sort_unstable_by_key(|b| b.collection_index);
         for b in &considered {
             let value = result.score(b.kind).unwrap();

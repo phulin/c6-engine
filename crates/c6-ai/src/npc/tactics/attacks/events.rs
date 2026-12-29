@@ -29,6 +29,17 @@ impl MinorSeat {
             }
             self.activation.city_events.raids_done = true;
         }
+        // Priority-two CityBuild::DoTurn follows the assault. Even
+        // cities skipped by the manager can start ordinary production.
+        while let Some((id, generation)) = self.activation.city_activations.pop() {
+            if let Some(c) = v.own_city(id)
+                && c.ownership_generation == generation
+                && c.queue.is_empty()
+                && let Some(order) = self.queue_next_build(v, id)
+            {
+                return Some(Command::City(order));
+            }
+        }
         self.city_events(v)
     }
 

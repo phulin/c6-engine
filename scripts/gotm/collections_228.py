@@ -928,9 +928,10 @@ def attach_independence(save, core, pair):
     for index, (city, identity) in enumerate(((28541300, 28563305), (28564109, 28586010))):
         version, seat, serial, x, y, live, timer, defenses, attacker, tree = r.read("5iB4i")
         save.require((version, seat, serial, live) == (5, 62, index, 1), "Free City instance")
-        for size in (144, 138):
-            save.require(r.count() == size, "inherited choices")
-            r.read(f"{size*5}x")
+        save.require(r.count() == 144, "inherited unit choices")
+        r.read("720x")
+        save.require(r.count() == 138, "inherited wall choices")
+        inherited = [k for k, allowed in (r.read("IB") for _ in range(138)) if allowed]
         q = y * pair["end"]["width"] + x
         v, _, cx, cy, owner, founder, _, _, _, pop, capital = save.Reader(core, city).read("10iB")
         save.require((v, cx, cy, owner, capital) == (51, x, y, 62, 0) and
@@ -945,9 +946,35 @@ def attach_independence(save, core, pair):
             ledger.append([source, total])
         trend, turns, _, _, _, _, _, _, _, _, local = identity.read("11i")
         save.require((trend, turns) == (2, 0), "gaining at maximum")
-        free.append(dict(plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
+        # Match each live BuildQueue node with the separate production ledger.
+        front, balances, sites = [(28548887, 28549779, 28559166),
+                                  (28571644, 28572536, 28581923)][index]
+        v, count, order, node, tag, cls, flags, key = save.Reader(core, front).read("7iI")
+        save.require((v, count, node, cls, flags) == (16, 1, 2, 1, 0) and order == tag,
+                     "Free City production queue")
+        building = ["MUSEUM_ART", "CASTLE"][index]
+        ledger_reader = save.Reader(core, balances)
+        site_reader = save.Reader(core, sites)
+        save.require(ledger_reader.count() == site_reader.count() == 138, "building ledgers")
+        progress = dict(ledger_reader.read("Ii") for _ in range(138))
+        placed = dict(site_reader.read("Ih") for _ in range(138))
+        save.require(key == code("BUILDING_" + building) and progress[key] > 0
+                     and placed[key] == -1 and key not in inherited
+                     and placed[code("BUILDING_WALLS")] == q, "ordinary Free City order")
+        free.append(dict(building=building, progress=progress[key], inherited=len(inherited),
+                         plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
                          ledger=ledger, local=local, timer=timer, defenses=defenses,
                          attacker=attacker, tree=tree))
+
+    for pos, tech, known in [(28615736, "CASTLES", 1), (28615836, "STEEL", 0)]:
+        save.require(save.Reader(core, pos).read("IB") == (code("TECH_" + tech), known),
+                     "independent wall technologies")
+    stats = save.Reader(core, 28612052)
+    save.require(stats.read("9i") == (27, 30, 40, 0, 0, 0, 0, 0, 0), "Free Cities strength")
+    trained = save.Reader(core, 28612179)
+    save.require(trained.count() == 144 and
+                 [(k, n) for k, n in (trained.read("Ii") for _ in range(144)) if n]
+                 == [(code("UNIT_CROSSBOWMAN"), 1)], "Free Cities trained units")
 
     # Match manager instance, operation and behavior tree by IDs. The three
     # member lists are created by Operation Move, after recruitment succeeds.
@@ -977,8 +1004,15 @@ def attach_independence(save, core, pair):
     save.require(unit.read("4iI") == (1, 3, 28, 2031619, code("UNIT_FIELD_CANNON")),
                  "sole surviving Free Cities unit")
     x, y, _, owner, original = save.Reader(core, 28617593).read("5i")
-    moves, = save.Reader(core, 28617642).read("i")
-    save.require(owner == original == 62 and not moves, "independent unit")
+    form, rank, _, activity, damage, defense, _, moves, shots = save.Reader(
+        core, 28617614).read("iiiI5i")
+    save.require(owner == original == 62 and not (moves or damage or rank or defense)
+                 and shots == 1 and activity == code("ACTIVITY_AWAKE"), "independent unit")
+    save.require(save.Reader(core, 28540719).read("7i") == (3, 1, form, x, y, owner, moves)
+                 and save.Reader(core, 28540771).read("ii") == (1, 2031619),
+                 "independent formation")
+    save.require(save.Reader(core, 28620311).read("iBB6i") == (7, 0, 0, 0, 1, 0, 0, 256, 145),
+                 "independent experience")
     pair["raid"] = dict(target=target[1] * width + target[0], rally=rally[1] * width + rally[0],
                         members=members, cannon=y * width + x, moves=moves)
 
