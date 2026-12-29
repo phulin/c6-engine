@@ -197,6 +197,22 @@ impl WorldMut<'_> {
 }
 
 impl Player {
+    pub fn random_agendas(&self) -> [Option<c6_rules::RandomAgenda>; 2] {
+        [self.opening_agenda, self.civic_agenda]
+    }
+
+    /// Standalone players have no handicap until configured.
+    pub fn difficulty(&self) -> Option<c6_rules::Difficulty> {
+        self.human_difficulty.or(self.computer_difficulty)
+    }
+    pub fn computer_difficulty(&self) -> Option<c6_rules::Difficulty> {
+        if self.human_difficulty.is_some() {
+            None
+        } else {
+            self.computer_difficulty
+        }
+    }
+
     /// Lifetime advances by this player. Transferring the host city has
     /// no effect on the count or on eligibility for successor projects.
     pub fn project_completions(&self, kind: c6_core::ProjectKind) -> u32 {
@@ -845,6 +861,8 @@ player_fields! {
         set_influence_points: influence_points: i32,
         set_launched_inquisition: launched_inquisition: bool,
         set_agenda_yields_q8: agenda_yields_q8: [i64; 2],
+        set_pending_civic_agenda: pending_civic_agenda: Option<c6_rules::RandomAgenda>,
+        set_civic_agenda: civic_agenda: Option<c6_rules::RandomAgenda>,
         set_opening_agenda: opening_agenda: Option<c6_rules::OpeningAgenda>,
         set_leader: leader: Option<c6_rules::Leader>,
         set_liberation_war_turn: liberation_war_turn: Option<u32>,

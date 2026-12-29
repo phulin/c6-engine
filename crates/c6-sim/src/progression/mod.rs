@@ -662,6 +662,9 @@ fn set_culture(
     ages::record_with_rules(rules, world, actor, ages::Moment::Civic(def.era));
     share_civic(world, actor, civic, cost);
     archaeology::reveal(rules, world, actor, civic);
+    if def.grants_random_agenda {
+        crate::diplomacy::agendas::nationalism(rules, world, actor);
+    }
     boosts::cultured(rules, world, actor, civic);
     if def.enables_embassies {
         crate::diplomacy::missions::expire(world, actor);

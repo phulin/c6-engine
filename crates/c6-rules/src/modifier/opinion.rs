@@ -22,7 +22,7 @@ pub enum Opinion {
     SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
     DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
     HighHappiness, LowHappiness, HighIndustry, LowIndustry, HighFaith, LowFaith,
-    SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark,
+    SycophantGolden, SycophantDark, SympathizerGolden, SympathizerDark, HighStandingArmy, LowStandingArmy,
 }
 }
 
@@ -86,20 +86,17 @@ impl crate::Leader {
 }
 
 impl Opinion {
-    pub const fn hidden_agenda(self) -> bool {
-        matches!(
-            self,
-            HighHappiness
-                | LowHappiness
-                | HighIndustry
-                | LowIndustry
-                | HighFaith
-                | LowFaith
-                | SycophantGolden
-                | SycophantDark
-                | SympathizerGolden
-                | SympathizerDark
-        )
+    pub const fn random_agenda(self) -> Option<crate::RandomAgenda> {
+        use crate::RandomAgenda::*;
+        Some(match self {
+            HighHappiness | LowHappiness => FunLoving,
+            HighIndustry | LowIndustry => Industrialist,
+            HighFaith | LowFaith => Devout,
+            SycophantGolden | SycophantDark => Sycophant,
+            SympathizerGolden | SympathizerDark => Sympathizer,
+            HighStandingArmy | LowStandingArmy => StandingArmy,
+            _ => return None,
+        })
     }
 
     /// XP2 Lord of Mines compares the lower cutoff as a float. Only
@@ -187,6 +184,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(SycophantDark, -6, 0),
     row(SympathizerGolden, -6, 0),
     row(SympathizerDark, 6, 0),
+    row(HighStandingArmy, 6, 0),
+    row(LowStandingArmy, -6, 0),
 ];
 
 const _: () = {

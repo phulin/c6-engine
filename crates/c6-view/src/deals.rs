@@ -4,7 +4,7 @@ use c6_core::PlayerId;
 use c6_sim::{diplomacy, economy};
 
 /// One nonzero standard effect in the other civilization's opinion of us.
-/// Opening agenda reasons need Open access. Other reasons need Limited.
+/// Each agenda supplies its own reason visibility when attached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OpinionModifier {
     pub reason: Option<c6_rules::modifier::opinion::Opinion>,
@@ -15,9 +15,10 @@ impl<'a> PlayerView<'a> {
     /// Includes historical agenda scores. Private trade evaluations stay hidden.
     pub fn opinion_of_me(&self, other: PlayerId) -> Option<Vec<OpinionModifier>> {
         let access = self.diplomatic_visibility(other)?;
+        let owner = self.state.players().get(other)?;
         if self.actor == other
             || self.player.kind != c6_state::PlayerKind::Major
-            || self.state.players().get(other)?.kind != c6_state::PlayerKind::Major
+            || owner.kind != c6_state::PlayerKind::Major
         {
             return None;
         }
@@ -30,10 +31,18 @@ impl<'a> PlayerView<'a> {
                         .diplomacy()
                         .opinion(other, self.actor, def.kind)
                         .value;
+                    use c6_rules::modifier::opinion::Opinion::*;
+                    let required = match def.kind {
+                        LordOfMines | SixSkyNeighbor | SixSkyDistant => 0,
+                        kind => match kind.random_agenda() {
+                            Some(a) if owner.civic_agenda == Some(a) => 3,
+                            Some(_) => 2,
+                            None => 1,
+                        },
+                    };
                     (value != 0).then_some(OpinionModifier {
                         value,
-                        reason: (access >= if def.kind.hidden_agenda() { 2 } else { 1 })
-                            .then_some(def.kind),
+                        reason: (access >= required).then_some(def.kind),
                     })
                 })
                 .collect(),

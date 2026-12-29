@@ -18,6 +18,14 @@ impl<'a> PlayerView<'a> {
         self.state.players().get(other)?.opening_agenda
     }
 
+    /// RandomAgendasForCivic assigns Secret access independently of the Ancient draw.
+    pub fn civic_agenda(&self, other: PlayerId) -> Option<c6_rules::RandomAgenda> {
+        if other != self.actor && self.diplomatic_visibility(other)? < 3 {
+            return None;
+        }
+        self.state.players().get(other)?.civic_agenda
+    }
+
     pub fn diplomatic_sources(&self, other: PlayerId) -> Option<Visibility> {
         (self.has_met(other) && self.player.alive && self.state.players().get(other)?.alive).then(
             || c6_sim::diplomacy::intelligence::sources(self.rules, self.state, self.actor, other),
@@ -318,4 +326,56 @@ fn opening_agenda_requires_contact_and_open_visibility() {
     assert!(score(w.state()).iter().all(|m| m.value.abs() != 6));
     w.set_representation(a, b, Representation::None);
     assert_eq!(observe(w.state(), b), None);
+}
+
+#[test]
+fn civic_agenda_and_its_opinion_need_secret_access() {
+    use c6_rules::{Leader, RandomAgenda::*, modifier::opinion::Opinion::*};
+    use c6_sim::Simulator;
+    use c6_state::diplomacy::{Deal, DiplomaticMission, Representation, Terms};
+    let sim = Simulator::new_stock_with_leaders(
+        Default::default(),
+        &[Leader::Trajan, Leader::QinShiHuang],
+    );
+    let [a, b] = [0, 1].map(PlayerId::new);
+    let mut state = sim.snapshot();
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.player_mut(b).unwrap().set_opening_agenda(Some(Devout));
+    w.player_mut(b).unwrap().set_civic_agenda(Some(Sympathizer));
+    w.set_met(a, b);
+    w.edit_age(a, |p| p.age = c6_rules::Age::Heroic);
+    w.set_representation(a, b, Representation::Present(DiplomaticMission::Delegation));
+    w.player_mut(a)
+        .unwrap()
+        .insert_tech(sim.stock_ids().printing);
+    let observe = |s: &c6_state::GameState| {
+        let sim = Simulator::from_snapshot(s.clone());
+        let v = PlayerView::from_simulator(&sim, a).unwrap();
+        let reason = v
+            .opinion_of_me(b)
+            .unwrap()
+            .iter()
+            .find(|m| m.value == -6)
+            .unwrap()
+            .reason;
+        (v.opening_agenda(b), v.civic_agenda(b), reason)
+    };
+    assert_eq!(observe(w.state()), (Some(Devout), None, None));
+    w.add_deal(Deal {
+        from: a,
+        to: b,
+        terms: Terms {
+            alliance: Some(c6_rules::Alliance::Research),
+            ..Default::default()
+        },
+        active: true,
+        expires: 30,
+    });
+    assert_eq!(
+        observe(w.state()),
+        (Some(Devout), Some(Sympathizer), Some(SympathizerGolden))
+    );
+    w.set_representation(a, b, Representation::None);
+    assert_eq!(observe(w.state()), (Some(Devout), None, None));
 }

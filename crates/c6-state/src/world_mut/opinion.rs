@@ -235,12 +235,17 @@ impl crate::WorldMut<'_> {
 
     // Unlike the relative leads, these requirements listen directly to
     // contact and age changes, with no minimum relationship duration.
-    pub(super) fn age_opinion(&mut self, owner: PlayerId, other: PlayerId) {
+    pub fn age_opinion(&mut self, owner: PlayerId, other: PlayerId) {
         use c6_rules::{OpeningAgenda, modifier::opinion::Opinion::*};
         let Some(p) = self.state.players.get(owner) else {
             return;
         };
-        let kinds = match p.opening_agenda {
+        let kinds = match p
+            .random_agendas()
+            .into_iter()
+            .flatten()
+            .find(|a| matches!(a, OpeningAgenda::Sycophant | OpeningAgenda::Sympathizer))
+        {
             Some(OpeningAgenda::Sycophant) => [SycophantGolden, SycophantDark],
             Some(OpeningAgenda::Sympathizer) => [SympathizerGolden, SympathizerDark],
             _ => return,

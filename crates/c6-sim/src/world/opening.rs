@@ -326,6 +326,7 @@ pub(crate) fn previous_research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: 
     if era == Era::Ancient {
         return;
     }
+    let mut agenda = false;
     let mut p = w.player_mut(owner).unwrap();
     p.set_era(era);
     for d in &r.techs {
@@ -338,10 +339,14 @@ pub(crate) fn previous_research(r: &CompiledRules, w: &mut WorldMut<'_>, owner: 
             && p.insert_civic(d.kind)
             && matches!(p.kind, PlayerKind::Major | PlayerKind::CityState)
         {
+            agenda |= d.grants_random_agenda;
             p.set_trade_capacity(p.trade_capacity.saturating_add(d.trade_routes));
             p.set_governor_titles(p.governor_titles.saturating_add(d.governor_titles));
             p.set_envoys_available(p.envoys_available.saturating_add(u16::from(d.envoy_grant)));
         }
+    }
+    if agenda {
+        crate::diplomacy::agendas::nationalism(r, w, owner);
     }
 }
 

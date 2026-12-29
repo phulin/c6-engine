@@ -4,7 +4,7 @@ use crate::{economy, modifiers::YieldBatch};
 use c6_core::{CityId, EntityId, PlayerId};
 use c6_rules::modifier::opinion::AgendaLead::{self, High, Low};
 use c6_rules::{
-    CompiledRules, OpeningAgenda,
+    CompiledRules, RandomAgenda,
     modifier::opinion::Opinion::{self, *},
 };
 use c6_state::{GameState, PlayerKind, WorldMut, diplomacy::OpinionScore};
@@ -48,18 +48,46 @@ fn apply(
     }
 }
 
+mod civic;
+pub(crate) use civic::nationalism;
+
+// PlayerMilitaryStrengthLead converts signed Q8 arguments to float
+// before multiplication. The product is not truncated to whole strength.
+fn army(a: i32, b: i32) -> Option<AgendaLead> {
+    if a.max(b) <= 0 || a.abs_diff(b) < 5 {
+        return None;
+    }
+    if b as f32 >= a as f32 * (307.0 / 256.0) {
+        Some(High)
+    } else if a as f32 >= b as f32 * (308.0 / 256.0) {
+        Some(Low)
+    } else {
+        None
+    }
+}
+
 pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
+    let agendas = w.state().players().get(owner).unwrap().random_agendas();
+    for agenda in agendas.into_iter().flatten() {
+        sample(w, owner, other, agenda);
+    }
+}
+
+fn sample(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId, agenda: RandomAgenda) {
     let s = w.state();
     let p = s.players().get(owner).unwrap();
-    let Some(agenda) = p.opening_agenda else {
-        return;
-    };
+    let q = s.players().get(other).unwrap();
     let d = s.diplomacy();
     if s.turn().saturating_sub(d.get(owner, other).met_turn) < 30 {
         return;
     }
     let (index, kinds) = match agenda {
-        OpeningAgenda::FunLoving => {
+        RandomAgenda::StandingArmy => {
+            let result = army(p.land_military_strength, q.land_military_strength);
+            apply(w, owner, other, [HighStandingArmy, LowStandingArmy], result);
+            return;
+        }
+        RandomAgenda::FunLoving => {
             let mut req = d.requirements(owner, other);
             if !req.agenda_contact_mature {
                 req.agenda_contact_mature = true;
@@ -74,12 +102,12 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
             }
             return;
         }
-        OpeningAgenda::Industrialist => (0, [HighIndustry, LowIndustry]),
-        OpeningAgenda::Devout => (1, [HighFaith, LowFaith]),
+        RandomAgenda::Industrialist => (0, [HighIndustry, LowIndustry]),
+        RandomAgenda::Devout => (1, [HighFaith, LowFaith]),
         _ => return,
     };
     let a = p.agenda_yields_q8[index];
-    let b = s.players().get(other).unwrap().agenda_yields_q8[index];
+    let b = q.agenda_yields_q8[index];
     apply(w, owner, other, kinds, lead(a, b, 5, 115));
 }
 
@@ -88,14 +116,9 @@ pub(super) fn activate(w: &mut WorldMut<'_>, owner: PlayerId, other: PlayerId) {
 pub(crate) fn stats(r: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) {
     let s = w.state();
     let p = s.players().get(actor).unwrap();
-    if p.kind != PlayerKind::Major
-        || !s.players().iter().any(|(_, q)| {
-            matches!(
-                q.opening_agenda,
-                Some(OpeningAgenda::Industrialist | OpeningAgenda::Devout)
-            )
-        })
-    {
+    // Industrialist can first attach at Nationalism. Its initial comparison
+    // needs both players' previous Stats even if no opening draw used them.
+    if p.kind != PlayerKind::Major {
         return;
     }
     let mut batch = YieldBatch::new(r, s);
@@ -135,7 +158,7 @@ pub(crate) fn structure(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
             .state()
             .players()
             .get(owner)
-            .is_some_and(|p| p.alive && p.opening_agenda == Some(OpeningAgenda::FunLoving))
+            .is_some_and(|p| p.alive && p.random_agendas().contains(&Some(RandomAgenda::FunLoving)))
         {
             continue;
         }
@@ -180,4 +203,14 @@ fn directed_agenda_thresholds() {
     assert_eq!(lead(100 * 256, 100 * 294, 5, 115), Some(High));
     assert_eq!(lead(100 * 294, 100 * 256, 5, 115), None);
     assert_eq!(lead(100 * 295, 100 * 256, 5, 115), Some(Low));
+}
+
+#[test]
+fn standing_army_uses_signed_float_ratios_and_whole_delta() {
+    assert_eq!(army(0, 4), None);
+    assert_eq!(army(0, 5), Some(High));
+    assert_eq!(army(256, 306), None);
+    assert_eq!(army(256, 307), Some(High));
+    assert_eq!(army(307, 256), None);
+    assert_eq!(army(308, 256), Some(Low));
 }

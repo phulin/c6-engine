@@ -649,6 +649,7 @@ pub struct CivicDef {
     #[serde(default)]
     pub enables_embassies: bool,
     pub unlocks_formation: Option<MilitaryFormation>,
+    pub grants_random_agenda: bool,
     pub envoy_grant: u8,
     pub trade_routes: u8,
     pub governor_titles: u8,

@@ -308,6 +308,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                     | "future_civic"
             )),
             repeatable: n.key == "future_civic",
+            grants_random_agenda: n.key == "nationalism",
             unlocks_formation: match n.key {
                 "nationalism" => Some(crate::MilitaryFormation::Corps),
                 "mobilization" => Some(crate::MilitaryFormation::Army),
