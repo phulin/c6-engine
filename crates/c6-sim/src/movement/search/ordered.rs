@@ -323,6 +323,17 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         edge.to = tile
                             .with_live_roughness(state, to)
                             .with_live_route_and_city(state, to);
+                        // An issued exploration route avoids new peaceful
+                        // foreign cities even with open borders (Standard
+                        // 42, 382963). Keep the usual hostile-city exception.
+                        if mode.explore
+                            && edge.to.city()
+                            && edge.owner.is_some_and(|owner| {
+                                owner != mode.owner && !state.is_at_war(mode.owner, owner)
+                            })
+                        {
+                            edge.guarded = Some(false);
+                        }
                     }
                     if mode.revealed.contains(p.index())
                         && q.projection.is_some_and(|v| !v.visible.contains(p.index()))

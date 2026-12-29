@@ -619,6 +619,39 @@ fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
     ));
 }
 
+// Standard 42, 382963. The scout last saw an empty tile where another
+// major has since founded a city. Open borders do not grant city entry.
+#[test]
+fn issued_exploration_cannot_cross_a_new_peaceful_city_in_fog() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let host = PlayerId::new(2);
+    for i in 0..108 {
+        if !(48..60).contains(&i) {
+            w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+        }
+    }
+    w.set_met(actor, host);
+    w.set_open_borders(host, actor, true);
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
+    crate::visibility::survey_world(r, &mut w, actor);
+    let city = PlotId::new(55);
+    let settler = spawn_unit(r, &mut w, host, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, host, settler, city, String::new());
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let player = w.state().players().get(actor).unwrap();
+    assert!(player.discovered.contains(city.index()) && !player.visible.contains(city.index()));
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let goal = PlotId::new(58);
+    assert!(q.exploration_route(scout, goal, false, false).is_some());
+    assert!(q.exploration_leg(scout, goal, false).is_none());
+    assert!(q.exploration_route(scout, goal, false, false).is_some());
+}
+
 // Standard 55583. The only land crossing passes through a city in fog.
 // A scout can plan to cross it, but must check again on seeing the city.
 #[test]

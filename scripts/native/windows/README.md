@@ -292,7 +292,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 106, event 378453 | 17,651 | At 382981 a Scout ended the move from (32, 27) at (34, 27) in Windows and (34, 24) in the simulator. |
+| Standard | Turn 106, event 378453 | 17,656 | At 383045 Windows reported a Warrior on a mission at (59, 32). The simulator left it awake. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
