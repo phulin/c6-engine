@@ -379,6 +379,25 @@ impl Simulator {
         if steps.first().is_some_and(|p| p.plot != destination) {
             steps.clear();
         }
+        // During closing automation a voluntary stop before a friendly
+        // stack can still leave a legal alternative this turn (Standard
+        // seed 44, 117355). Keep waits for unaffordable terrain cached.
+        if order == RouteOrder::KnownProjected(false)
+            && let Some(next) = steps.last()
+            && next.turn > self.state.turn()
+            && let Some(u) = self.state.units().get(unit)
+            && movement::has_friendly_formation_conflict(
+                &self.rules,
+                &self.state,
+                &self.runtime,
+                actor,
+                self.rules.unit(u.kind),
+                next.plot,
+                Some(unit),
+            )
+        {
+            steps.clear();
+        }
         let mut segment = std::mem::take(&mut self.runtime.scratch.segment);
         let mut spotted = std::mem::take(&mut self.runtime.scratch.spotted);
         let mut retry = false;
