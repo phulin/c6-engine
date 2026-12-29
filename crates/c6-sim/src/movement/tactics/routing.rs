@@ -272,6 +272,34 @@ impl<'a> SpatialQueries<'a> {
         avoid_enemy_territory: bool,
         ignore_future_blockers: bool,
     ) -> Option<&[Arrival]> {
+        self.exploration_path(
+            unit,
+            goal,
+            avoid_enemy_territory,
+            ignore_future_blockers,
+            false,
+        )
+    }
+
+    // The issued 0x40 order prices the first step into unexplored
+    // terrain. The public route preview uses only the player's memory.
+    pub(crate) fn exploration_leg(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        ignore_future_blockers: bool,
+    ) -> Option<&[Arrival]> {
+        self.exploration_path(unit, goal, false, ignore_future_blockers, true)
+    }
+
+    fn exploration_path(
+        &mut self,
+        unit: UnitId,
+        goal: PlotId,
+        avoid_enemy_territory: bool,
+        ignore_future_blockers: bool,
+        issued: bool,
+    ) -> Option<&[Arrival]> {
         let automated = self
             .state
             .players()
@@ -286,6 +314,7 @@ impl<'a> SpatialQueries<'a> {
                 avoid_enemy_territory,
                 ignore_future_blockers,
                 danger.as_deref(),
+                issued,
             ),
         )
     }

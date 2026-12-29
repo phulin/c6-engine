@@ -679,3 +679,38 @@ fn projected_builder_checks_capture_risk_without_known_only() {
         );
     }
 }
+
+// Standard seed 45, action 49091. Entering unseen woods from a known
+// tile costs two moves, but from another unseen tile costs just one.
+#[test]
+fn issued_exploration_prices_roughness_only_on_the_first_unknown_step() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let middle = PlotId::new(52);
+    let goal = PlotId::new(53);
+    w.set_feature(middle, Feature::Woods);
+    w.set_terrain(goal, Terrain::Grassland, true);
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(51), None);
+    w.edit_unit(scout, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        for p in [middle, goal] {
+            s.discovered.remove(p.index());
+            s.visible.remove(p.index());
+        }
+    });
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let planned = q.exploration_route(scout, goal, false, false).unwrap();
+    assert_eq!(planned[0].remaining, Mp::from_whole(2));
+    let issued = q.exploration_leg(scout, goal, false).unwrap();
+    assert_eq!(issued.len(), 2);
+    assert_eq!((issued[0].plot, issued[0].remaining), (middle, Mp::ONE));
+    assert_eq!((issued[1].turn, issued[1].remaining), (0, Mp::ZERO));
+}

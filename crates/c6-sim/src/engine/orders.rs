@@ -317,7 +317,7 @@ impl Simulator {
             if order == RouteOrder::Attack {
                 query.attack_leg(cursor.id, goal)
             } else if let RouteOrder::ExploreTo(ignore_future) = order {
-                query.exploration_route(cursor.id, goal, false, ignore_future)
+                query.exploration_leg(cursor.id, goal, ignore_future)
             } else if matches!(
                 order,
                 RouteOrder::KnownProjected(_) | RouteOrder::Projected(true)

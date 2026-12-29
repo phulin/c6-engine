@@ -254,11 +254,11 @@ pub(super) enum Target<'a> {
     AttackReach,
     Plot(PlotId),
     Restricted(PlotId, &'a [u16], bool),
-    // The final flag enables frontier costs only when executing an attack.
+    // The final flag enables frontier costs only when executing an attack or exploration order.
     Attack(PlotId, &'a SimRuntime, bool),
     ProjectedLeg(PlotId),
     Projected(PlotId, Option<(&'a [u16], bool)>, Option<&'a SimRuntime>),
-    Explore(PlotId, bool, bool, Option<&'a [u16]>),
+    Explore(PlotId, bool, bool, Option<&'a [u16]>, bool),
     /// Validate a proposed suffix against a geometric hop lower bound.
     Candidate {
         end: PlotId,
@@ -505,7 +505,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     avoid = exposure;
                     (false, false, true)
                 }
-                Target::Explore(_, avoid_territory, allow_future, exposure) => {
+                Target::Explore(_, avoid_territory, allow_future, exposure, _) => {
                     avoid = exposure.map(|e| (e, false));
                     (true, avoid_territory, allow_future)
                 }
@@ -536,7 +536,9 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                 revealed: &player.discovered,
                 frontier_terrain: matches!(
                     target,
-                    Target::Attack(_, _, true) | Target::ProjectedLeg(_)
+                    Target::Attack(_, _, true)
+                        | Target::ProjectedLeg(_)
+                        | Target::Explore(.., true)
                 )
                 .then_some(state.board()),
                 live_stacks: match target {
