@@ -784,6 +784,28 @@ def opening_occurrences(save, core, pair):
             signals.append(turn)
     save.require(signals == [91, 100, 121, 125, 125, 125, 176], "Taruga influence timeline")
     pair["taruga_signals"] = signals
+    marker = struct.pack("<I", code("GOSSIP_ALLIED")) * 2
+    declarations = []
+    for hit in re.finditer(re.escape(marker), core):
+        turn, seat, version, partner = save.Reader(core, hit.end()).read("4i")
+        if 0 in (seat, partner):
+            save.require(version == 6 and partner == 0, "unexpected alliance parties")
+            declarations.append((turn, seat))
+    save.require(declarations == [(t, p) for t in (94, 125, 156, 187) for p in (6, 5)],
+                 "unexpected American alliances")
+    # Final relationship clock and the separate player point balances.
+    # An earlier declaration does not identify its type.
+    r = save.Reader(core, 3749824)
+    save.require(r.count() == 64, "bad alliance point count")
+    points = r.read("64i")
+    pair["alliances"] = []
+    for seat, offset, obj, kind in [(6, 31693060, 32011646, "RELIGIOUS"),
+                                    (5, 31693108, 32012104, "RESEARCH")]:
+        key, turn = save.Reader(core, offset).read("Ii")
+        save.require(save.Reader(core, obj - 12).read("iiiI") == (1, 0, seat, key)
+                     and key == code("ALLIANCE_" + kind) and (turn, seat) in declarations,
+                     "bad final alliance")
+        pair["alliances"].append(dict(seat=seat, kind=kind, turn=turn, points=points[seat]))
     check(31787492, 65, "CULTUREVATE_CIVIC", "CIVIC_DEFENSIVE_TACTICS")
     check(31793472, 76, "CULTUREVATE_CIVIC", "CIVIC_FEUDALISM")
     check(31793524, 76, "POLICY_ENACTED", "POLICY_SERFDOM")
@@ -880,6 +902,16 @@ def attach(save, core, pair):
                     occupied.add(index)
                     row.append(works[index])
     require(len(occupied) == 73, "unexpected collection size")
+    host, = (c for c in pair["cities"] if "bank" in c.get("collections", {}))
+    require(host["plot"] == 3586 and list(host["collections"]) ==
+            ["bank", "amphitheater", "museum_art", "film_studio"], "unexpected venue order")
+    r = save.Reader(core, 33382227)
+    for building in ("BUILDING_BANK", "BUILDING_MARKET"):
+        require(r.string() == "BuildingsBuiltByType", "unexpected building counter")
+        uid, _, numeric, count, _ = r.read("iiBii")
+        require(uid == host["uid"] and numeric == count == 1 and r.string() == building,
+                "unexpected Bank and Market sequence")
+    host["venue_order"] = list(host["collections"])
     r = save.Reader(core, 3795487)
     locations = {}
     counts = pair["location_visitors"] = {}

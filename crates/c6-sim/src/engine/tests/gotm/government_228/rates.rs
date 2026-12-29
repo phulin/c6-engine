@@ -34,8 +34,7 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
             .unwrap()
             .id,
     ));
-    // The nine edges with player 6 carry +2/+1 Faith. Use a religious
-    // alliance to supply those modifiers for this turn only.
+    // Nine edges carry the Religious Alliance's +2/+1 Faith vectors.
     assert_eq!(
         d["routes"]
             .as_array()
@@ -45,16 +44,27 @@ pub(super) fn check(d: &Value, w: &mut c6_state::WorldMut<'_>) {
             .count(),
         9
     );
-    w.add_deal(c6_state::diplomacy::Deal {
-        from: actor,
-        to: PlayerId::new(6),
-        active: true,
-        expires: 204,
-        terms: c6_state::diplomacy::Terms {
-            alliance: Some(c6_rules::Alliance::Religious),
-            ..Default::default()
-        },
-    });
+    for row in d["alliances"].as_array().unwrap() {
+        let partner = PlayerId::new(num(&row["seat"]));
+        let kind = match row["kind"].as_str().unwrap() {
+            "RELIGIOUS" => c6_rules::Alliance::Religious,
+            "RESEARCH" => c6_rules::Alliance::Research,
+            _ => unreachable!(),
+        };
+        w.add_deal(c6_state::diplomacy::Deal {
+            from: actor,
+            to: partner,
+            active: true,
+            expires: num(&row["turn"]) + 30,
+            terms: c6_state::diplomacy::Terms {
+                alliance: Some(kind),
+                ..Default::default()
+            },
+        });
+        w.set_alliance_points(actor, partner, num(&row["points"]) as i32);
+        assert_eq!(w.state().ally_at_level(actor, kind, 2), Some(partner));
+        assert_eq!(w.state().ally_at_level(actor, kind, 3), None);
+    }
     for (q, row) in d["fertility"].as_object().unwrap() {
         let v = |i: usize| row[i].as_i64().unwrap() as i32;
         w.add_fertility(

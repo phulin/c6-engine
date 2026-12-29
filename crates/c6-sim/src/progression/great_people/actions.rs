@@ -440,8 +440,14 @@ impl ChargedAction {
                 BankSlots => {
                     let bank = replacement(ids.bank);
                     w.edit_city(city(), |c| {
+                        // ChangeExtraGreatWorkSlots stores the bonus even if
+                        // the separate free building grant failed.
                         c.medici_bank = Some(bank);
-                        c.venues.push(c6_state::works::Venue::Building(bank));
+                        if c.has_building(bank) {
+                            let venue = c6_state::works::Venue::Building(bank);
+                            c.venues.retain(|&v| v != venue);
+                            c.venues.push(venue);
+                        }
                     });
                 }
                 GrantLuxury(..) | CopyResource => {

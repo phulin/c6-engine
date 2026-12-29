@@ -471,7 +471,10 @@ pub(crate) fn create_building(
         crate::progression::ages::quests::building(rules, world, owner, d);
         crate::progression::ages::settlement::building(rules, world, city, kind);
     }
-    if new && d.work_slots > 0 {
+    // AddGreatWorkSlots includes extra slots registered before placement.
+    if new
+        && (d.work_slots > 0 || world.state().cities().get(city).unwrap().medici_bank == Some(kind))
+    {
         world.edit_city(city, |c| {
             c.venues.push(c6_state::works::Venue::Building(kind))
         });

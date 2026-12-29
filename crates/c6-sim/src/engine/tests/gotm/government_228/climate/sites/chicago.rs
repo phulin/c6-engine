@@ -1,4 +1,4 @@
-//! Chicago's first naval unit and the two American trade grants.
+//! Chicago's first naval unit and American trade grants.
 use super::*;
 use crate::{SimRuntime, economy::trade, progression::great_people as gp};
 use c6_rules::{DistrictRole, great_people::individuals};
@@ -344,5 +344,143 @@ fn gotm_228_chicago_first_ship_and_five_buildings() {
     assert_eq!(
         end.total() - start.total(),
         (num(&d["turns"][126]["score"]) - num(&d["turns"][125]["score"])) as i32
+    );
+}
+
+#[test]
+fn medici_waits_for_a_blocked_bank_and_registers_at_completion() {
+    use crate::progression::works;
+    use c6_state::works::Venue;
+    let (r, i) = stock_rules();
+    let (mut state, _, host) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let hub = PlotId::new(41);
+    complete_site(&mut w, host, hub, DistrictRole::CommercialHub);
+    let unit = recruit(&mut w, "giovanni_de_medici", 310, false);
+    w.move_unit(unit, hub);
+    w.set_fallout(hub, 5);
+    let rt = SimRuntime::rebuild(w.state());
+    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+    let venue = Venue::Building(i.bank);
+    let c = w.state().cities().get(host).unwrap();
+    assert_eq!(c.medici_bank, Some(i.bank));
+    assert!(!c.has_building(i.bank));
+    assert_eq!(works::slots(r, c, i.bank), 0);
+    assert!(!works::city_slots(r, w.state(), c).any(|s| s.venue == venue));
+    complete_site(&mut w, host, PlotId::new(39), DistrictRole::TheaterSquare);
+    economy::create_building(r, &mut w, host, i.amphitheater);
+    w.set_fallout(hub, 0);
+    for k in [i.market, i.bank] {
+        economy::create_building(r, &mut w, host, k);
+    }
+    let c = w.state().cities().get(host).unwrap();
+    assert!(
+        c.venues
+            .ends_with(&[Venue::Building(i.amphitheater), venue])
+    );
+    assert_eq!(works::slots(r, c, i.bank), 2);
+    w.pillage_building(host, i.bank);
+    assert_eq!(
+        works::slots(r, w.state().cities().get(host).unwrap(), i.bank),
+        2
+    );
+    w.remove_city_building(host, i.bank);
+    assert_eq!(
+        works::slots(r, w.state().cities().get(host).unwrap(), i.bank),
+        0
+    );
+    economy::create_building(r, &mut w, host, i.bank);
+    let c = w.state().cities().get(host).unwrap();
+    assert_eq!(
+        works::city_slots(r, w.state(), c)
+            .filter(|s| s.venue == venue)
+            .count(),
+        2
+    );
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_medici_bank_and_market() {
+    use crate::progression::works;
+    use c6_state::works::Venue;
+    let d: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_228_WORKS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut state = opening(&d, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let row = &d["cities"][7];
+    let counts = &report(&d, row)["BuildingsConstructed"];
+    assert_eq!((num(&counts["147"]), num(&counts["148"])), (1, 3));
+    for city in [&d["cities"][0], row] {
+        w.set_turn(num(&city["founded"]));
+        crate::lifecycle::apply_found_city(
+            r,
+            i,
+            &mut w,
+            A,
+            UnitId::NONE,
+            PlotId::new(num(&city["plot"])),
+            String::new(),
+        );
+    }
+    let host = w.state().city_at_plot(PlotId::new(3586)).unwrap().0;
+    let site = PlotId::new(num(&row["districts"][0]["plot"]));
+    assert_eq!(site, PlotId::new(3668));
+    w.transfer_territory(host, site);
+    complete_site(&mut w, host, site, DistrictRole::CommercialHub);
+    economy::create_building(r, &mut w, host, i.monument);
+    let g = &d["recruitment"][7];
+    assert_eq!(g["turn"], 145);
+    w.set_turn(num(&g["turn"]));
+    let unit = recruit(
+        &mut w,
+        g["person"].as_str().unwrap(),
+        num(&g["cost"]) as i32,
+        false,
+    );
+    // Supply arrival and activation to test the recorded pair of completions.
+    w.set_turn(147);
+    w.set_world_era(c6_rules::Era::Renaissance);
+    w.move_unit(unit, site);
+    let rt = SimRuntime::rebuild(w.state());
+    let cap = trade::trade_capacity(r, w.state(), A);
+    gp::actions::prepare(i, r, w.state(), &rt, A, unit)
+        .unwrap()
+        .apply(r, i, &mut w, &rt, A, &mut vec![]);
+    let c = w.state().cities().get(host).unwrap();
+    assert_eq!(c.building_plot(i.bank), Some(site));
+    assert_eq!(
+        c.building_eras.iter().map(|v| v.0).collect::<Vec<_>>(),
+        [i.bank, i.market]
+    );
+    assert_eq!(trade::trade_capacity(r, w.state(), A), cap + 1);
+    assert_eq!(works::slots(r, c, i.bank), 2);
+    for key in &row["venue_order"].as_array().unwrap()[1..] {
+        let kind = r.buildings.iter().find(|b| key == &b.key).unwrap().kind;
+        economy::create_building(r, &mut w, host, kind);
+    }
+    let c = w.state().cities().get(host).unwrap();
+    let slots = works::city_slots(r, w.state(), c).collect::<Vec<_>>();
+    let mut all = Vec::new();
+    for key in row["venue_order"].as_array().unwrap() {
+        let kind = r.buildings.iter().find(|b| key == &b.key).unwrap().kind;
+        for index in 0..row["collections"][key.as_str().unwrap()]
+            .as_array()
+            .unwrap()
+            .len()
+        {
+            all.push((Venue::Building(kind), index as u8));
+        }
+    }
+    assert_eq!(
+        slots.iter().map(|s| (s.venue, s.index)).collect::<Vec<_>>(),
+        all
     );
 }
