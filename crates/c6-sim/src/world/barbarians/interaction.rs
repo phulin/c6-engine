@@ -170,7 +170,8 @@ pub(super) fn rewards(
             } else if let Some(mut p) = w.player_mut(actor)
                 && !p.has_tech(tech)
             {
-                p.trigger_boost(c6_rules::boosts::Reward::Eureka(tech));
+                // Without a Boost row the flag is silent.
+                p.tech_boosts_mut().insert(tech.index());
             }
         }
     }

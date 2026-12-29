@@ -280,6 +280,8 @@ pub enum Delta {
     ResearchBoosted {
         player: PlayerId,
         reward: c6_rules::boosts::Reward,
+        /// Whole Science or Culture when the boost fired.
+        progress_before: i32,
     },
     Government {
         player: PlayerId,
@@ -523,6 +525,7 @@ impl DeltaLog {
     pub fn push(&mut self, delta: Delta) {
         match delta {
             Delta::Government { .. }
+            | Delta::ResearchBoosted { .. }
             | Delta::ResourceDiscovered { .. }
             | Delta::ResearchCompleted(_)
             | Delta::EraScoreAwarded { .. }
@@ -538,8 +541,7 @@ impl DeltaLog {
             | Delta::CampCleared { .. }
             | Delta::VillageReward(_)
             | Delta::VillageClaimed { .. } => self.dirty.set(DirtyMask::SITE_REWARD),
-            Delta::ResearchBoosted { .. }
-            | Delta::OrderChanged { .. }
+            Delta::OrderChanged { .. }
             | Delta::ArchaeologyChanged
             | Delta::CaptureDecisionChanged { .. }
             | Delta::MapSurveyed { .. }
@@ -657,6 +659,7 @@ impl DeltaLog {
             matches!(
                 d,
                 Delta::Government { .. }
+                    | Delta::ResearchBoosted { .. }
                     | Delta::ResourceDiscovered { .. }
                     | Delta::ResearchCompleted(_)
                     | Delta::EraScoreAwarded { .. }

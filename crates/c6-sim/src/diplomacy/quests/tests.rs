@@ -418,7 +418,7 @@ fn trade_quest_rewards_precede_the_new_routes_currency_eureka() {
     let index = |check: &dyn Fn(&Delta) -> bool| log.entries().iter().position(check).unwrap();
     let envoy = index(&|d| matches!(d, Delta::DiplomacyChanged {a,b} if (*a,*b) == (A,M)));
     let boost = index(
-        &|d| matches!(d, Delta::ResearchBoosted {player,reward:c6_rules::boosts::Reward::Eureka(t)} if *player == A && *t == ids.currency),
+        &|d| matches!(d, Delta::ResearchBoosted {player,reward:c6_rules::boosts::Reward::Eureka(t),..} if *player == A && *t == ids.currency),
     );
     assert!(envoy < boost);
     assert_eq!(s.effective_envoys(A, M), 1);

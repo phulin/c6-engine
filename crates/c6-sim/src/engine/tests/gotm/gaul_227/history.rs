@@ -1,5 +1,5 @@
 //! Continue the T46 branch with supplied population and assignment changes.
-//! Only Recorded History uses a reconstructed research ledger.
+//! Reconstruct the Recorded History ledger and bound the missing Science for Construction.
 use super::*;
 use crate::progression;
 use c6_core::CityId;
@@ -66,6 +66,9 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
     };
     order(&mut w, capital, campus);
     let mut sum = 0;
+    // Compare the continuous Library/Mill carry to the independent
+    // Gardens control without changing the latter's assignments.
+    let mut extra_carry = 0;
     let gardens = ProductionItem::Wonder {
         kind: r
             .wonders
@@ -142,6 +145,16 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     "T{t} city {n}"
                 );
             }
+            if city == capital && t == 69 {
+                // Reusing the assignments from T68 leaves a discrepancy
+                // before either of the two supplied Mine builds.
+                assert_eq!(
+                    (opening.food_q8, opening.production_q8),
+                    (16 * 256, 17 * 256)
+                );
+                assert_eq!(sample["Food"]["69"], 17);
+                assert_eq!(sample["Production"]["69"], 15);
+            }
             if city == second && t <= 76 || city == capital && t <= 68 {
                 for (k, v) in [
                     ("Food", opening.yields.food),
@@ -150,6 +163,15 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 ] {
                     assert_eq!(sample[k][t.to_string()], v / 100, "T{t} city {n} {k}");
                 }
+            }
+            if t == 92 && city == second {
+                // DoTurnActivate would run AssignCitizens after the border
+                // step even on a turn without annexation. Compare that pass
+                // with retaining the T91 jobs through the next report.
+                let mut probe = w.state().clone();
+                economy::reassign_citizens(r, &mut probe.world_mut(&mut DeltaLog::new()), second);
+                assert_eq!(economy::city_output_whole(r, &probe, second)[1], 38);
+                assert_eq!(sample["Production"]["92"], 31);
             }
             if t >= 77 && city == second {
                 assert_eq!(
@@ -240,7 +262,64 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 titles + u8::from(matches!(t, 90 | 94))
             );
         }
-        if (77..=92).contains(&t) {
+        if (66..=75).contains(&t) {
+            // Separate the supplied population changes from the production
+            // ledger until the first surviving Food advice on T76.
+            if t == 66 {
+                w.edit_city(second, |c| {
+                    c.production_overflow = 0;
+                    c.overflow_fraction = 0;
+                });
+                order(&mut w, second, ProductionItem::Building(i.library));
+            }
+            if t == 73 {
+                order(&mut w, second, ProductionItem::Building(i.water_mill));
+            }
+            let rate = economy::opening_yields(
+                &mut crate::modifiers::YieldBatch::new(r, w.state()),
+                second,
+            )
+            .production_q8;
+            assert_eq!(rate % 256, 0);
+            let credit = (rate / 256) as i32 * 100;
+            let rt = SimRuntime::rebuild(w.state());
+            let built = economy::credit_production(r, &mut w, &rt, second, credit);
+            assert_eq!(
+                built,
+                (t == 72).then_some(ProductionItem::Building(i.library))
+            );
+        }
+        if t == 76 {
+            let c = w.state().cities().get(second).unwrap();
+            assert_eq!(c.active_order().unwrap().progress, 6900);
+            assert_eq!(
+                economy::growth_forecast(r, w.state(), second)
+                    .unwrap()
+                    .change_q8,
+                -256
+            );
+            // Keep the same supplied food account as the previous T77 branch.
+            w.edit_city(second, |c| {
+                c.food_stored = 900;
+                c.food_fraction = 0;
+            });
+            assert!(progression::can_research_tech(
+                r,
+                w.state(),
+                A,
+                i.construction
+            ));
+            let mut p = w.player_mut(A).unwrap();
+            p.set_current_tech(Some(i.construction));
+            p.set_science_overflow(0);
+        }
+        if matches!(t, 76 | 77) {
+            assert_eq!(
+                progression::credit_science_q8(r, &mut w, A, total.science),
+                None
+            );
+        }
+        if (76..=92).contains(&t) {
             if t == 89 {
                 let c = w.state().cities().get(second).unwrap();
                 for plot in [PlotId::NONE, PlotId::new(3592)] {
@@ -257,12 +336,60 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 second,
             );
             let rt = SimRuntime::rebuild(w.state());
-            let built = economy::settle_opening(r, &mut w, &rt, second, opening)
-                .unwrap()
-                .completed;
+            if t == 85 {
+                let mut branch = w.state().clone();
+                let mut log = DeltaLog::new();
+                let mut probe = branch.world_mut(&mut log);
+                probe.edit_city(second, |c| c.queue[0].progress += extra_carry);
+                assert_eq!(
+                    economy::settle_opening(r, &mut probe, &rt, second, opening)
+                        .unwrap()
+                        .completed,
+                    Some(gardens)
+                );
+                assert_eq!(report(pair, &records[1])["WondersConstructed"]["86"], 0);
+            }
+            let step = economy::settle_opening(r, &mut w, &rt, second, opening).unwrap();
+            if (77..=84).contains(&t) {
+                if let Some(crate::GameEvent::ProductionCredited { added, .. }) = step.receipt {
+                    assert_eq!(
+                        added,
+                        opening.production_q8 * TICK + if t == 77 { 6 * 256 * TICK } else { 0 }
+                    );
+                } else {
+                    panic!("missing Gardens credit");
+                }
+            }
+            if t == 76 {
+                let c = w.state().cities().get(second).unwrap();
+                assert_eq!(
+                    (step.food_change_q8, c.food_stored, c.production_overflow),
+                    (0, 900, 900)
+                );
+                assert_eq!(c.growth_notices.food_focus, Some(76));
+                assert_eq!(pair["growth"]["3338"]["notices"][1], 76);
+                assert!(pair["growth"]["3338"]["notices"][0].is_null());
+                assert_eq!(c.growth_notices.starvation, None);
+                let mut events = Vec::new();
+                crate::engine::turn::income::report_progress(&mut w, &mut events);
+                assert!(events.contains(&crate::GameEvent::ResearchBoosted {
+                    player: A,
+                    reward: c6_rules::boosts::Reward::Eureka(i.construction),
+                    progress_before: 52
+                }));
+                assert_eq!(
+                    w.state()
+                        .players()
+                        .get(A)
+                        .unwrap()
+                        .tech_progress_precise(i.construction.index()),
+                    (total.science + 79 * 256) * TICK
+                );
+            }
             assert_eq!(
-                built,
+                step.completed,
                 match t {
+                    76 => Some(ProductionItem::Building(i.water_mill)),
                     86 => Some(gardens),
                     89 => Some(industrial(3592)),
                     92 => Some(ProductionItem::Building(i.granary)),
@@ -426,7 +553,6 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 staff(&mut w, second, &[3504, 3170, 3507, 3591, 3506]);
                 staff(&mut w, cities[3], &[3179, 3012, 3011]);
             }
-            72 => w.add_city_building(second, i.library),
             73 => staff(&mut w, second, &[3504, 3086, 3507, 3591, 3506]),
             74 => {
                 first_oppidum(pair, w.state(), &cities);
@@ -458,26 +584,42 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                 // Preserve the original fourth-city Chamber control. Only the
                 // hire is dated. The closing posting is tested separately.
                 w.assign_governor(A, c6_rules::GovernorKind::Liang, cities[3]);
-                w.add_city_building(second, i.water_mill);
                 w.transfer_territory(second, PlotId::new(3255));
                 assert_eq!(
                     pair["end"]["plots"][3255]["wonder_type"],
                     "BUILDING_HANGING_GARDENS"
                 );
+                // Preserve the earlier independent six-Production control.
                 w.edit_city(second, |c| {
-                    // Neither prior account is recorded. Six Production is
-                    // sufficient for both completions at the recorded dates.
-                    c.food_stored = 900;
-                    c.food_fraction = 0;
+                    extra_carry = c.production_overflow - 600;
                     c.production_overflow = 600;
-                    c.overflow_fraction = 0;
                 });
                 order(&mut w, second, gardens);
                 w.set_improvement(PlotId::new(2923), i.mine);
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }
             77 => {
-                w.player_mut(A).unwrap().insert_tech(i.construction);
+                // The two reports and Eureka leave a deficit. The earlier
+                // investment or carry is not identified by the save.
+                assert_eq!(
+                    w.state()
+                        .players()
+                        .get(A)
+                        .unwrap()
+                        .tech_progress_precise(i.construction.index()),
+                    47014 * TICK
+                );
+                assert!(
+                    pair["actions"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&serde_json::json!([
+                            77,
+                            "RESEARCH_TECH",
+                            "TECH_CONSTRUCTION"
+                        ]))
+                );
+                progression::grant_technology(r, &mut w, A, i.construction);
                 w.add_city_building(capital, i.granary);
                 w.add_city_building(cities[3], i.granary);
 
@@ -592,9 +734,7 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
             }
             91 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][2], serde_json::json!([91, 1.0]));
-                // Border growth and automatic reassignment can move the workers.
-                // Supply the same assignments as on reports 91 and 93.
-                assign(&mut w, second, &[3504, 3337, 3506, 3507, 3253, 3420]);
+
                 w.assign_governor(A, c6_rules::GovernorKind::Moksha, second);
                 progression::grant_technology(r, &mut w, A, i.engineering);
                 w.player_mut(A).unwrap().insert_civic(i.c_military_training);

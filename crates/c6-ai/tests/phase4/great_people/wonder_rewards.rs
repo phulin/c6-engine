@@ -127,6 +127,11 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
     for tech in pool {
         expected.push(GameEvent::TechCompleted { player: A, tech });
         if tech == i.construction {
+            expected.push(GameEvent::ResearchBoosted {
+                player: A,
+                reward: c6_rules::boosts::Reward::Inspiration(civic),
+                progress_before: 131,
+            });
             expected.push(GameEvent::CivicCompleted { player: A, civic });
         }
     }
@@ -148,7 +153,8 @@ fn oxford_draws_without_replacement_and_reports_nested_inspiration_in_draw_order
 
 #[test]
 fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank() {
-    let (_, i) = stock_rules();
+    let (r, i) = stock_rules();
+    let boosts = r.boosts.as_ref().unwrap();
     let (mut sim, city, unit) = actions::setup("gustave_eiffel", None, |w, city| {
         leaders(w);
         near_completion(w, city, wonder("bolshoi_theatre"));
@@ -178,6 +184,16 @@ fn bolshoi_grants_only_initially_available_civics_and_preserves_fractional_bank(
             GameEvent::CivicCompleted {
                 player: A,
                 civic: i.c_code_of_laws
+            },
+            GameEvent::ResearchBoosted {
+                player: A,
+                reward: c6_rules::boosts::Reward::Eureka(boosts.industrial_wonder),
+                progress_before: 0
+            },
+            GameEvent::ResearchBoosted {
+                player: A,
+                reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
+                progress_before: 0
             },
             moment(4, 5)
         ]
@@ -361,15 +377,40 @@ fn great_library_finishes_boosts_in_era_and_collection_order_without_random_draw
     expected.extend([acquired(city, 49), acquired(city, 123)]);
     let mut first = true;
     for d in pending {
+        expected.push(GameEvent::ResearchBoosted {
+            player: A,
+            reward: c6_rules::boosts::Reward::Eureka(d.kind),
+            progress_before: (p.tech_progress_precise(d.kind.index()) / POINT) as i32,
+        });
         expected.push(GameEvent::TechCompleted {
             player: A,
             tech: d.kind,
         });
+        if d.kind == stock_rules().1.construction {
+            expected.push(GameEvent::ResearchBoosted {
+                player: A,
+                reward: c6_rules::boosts::Reward::Inspiration(
+                    stock_rules().1.c_games_and_recreation,
+                ),
+                progress_before: 0,
+            });
+        }
         if d.era == Era::Classical && first {
             expected.push(moment(2, 3));
             first = false;
         }
     }
+    let boosts = r.boosts.as_ref().unwrap();
+    expected.push(GameEvent::ResearchBoosted {
+        player: A,
+        reward: c6_rules::boosts::Reward::Inspiration(boosts.wonder),
+        progress_before: 0,
+    });
+    expected.push(GameEvent::ResearchBoosted {
+        player: A,
+        reward: c6_rules::boosts::Reward::Eureka(boosts.classical_wonder),
+        progress_before: 0,
+    });
     expected.push(moment(4, 7));
     let report = sim
         .execute(A, Command::Unit(UnitOrder::ActivateGreatPerson { unit }))

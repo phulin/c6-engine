@@ -453,12 +453,39 @@ fn contact_eureka_publishes_quest_suzerainty_in_the_same_move() {
             .visible
             .contains(plot(19).index())
     );
-    sim.execute(
-        A,
-        Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
-    )
-    .unwrap();
+    let report = sim
+        .execute(
+            A,
+            Command::Movement(MovementOrder::MoveUnit { unit, to: plot(7) }),
+        )
+        .unwrap();
     assert!(sim.state().diplomacy().has_met(A, B));
+    // Contact triggers Writing for both sides. Only the issuer's
+    // private notice belongs in the movement report.
+    let boosts: Vec<_> = report
+        .events
+        .iter()
+        .filter_map(|event| match *event {
+            GameEvent::ResearchBoosted {
+                player,
+                reward,
+                progress_before,
+            } => Some((player, reward, progress_before)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        boosts,
+        [(A, c6_rules::boosts::Reward::Eureka(ids.writing), 0)]
+    );
+    assert!(
+        sim.state()
+            .players()
+            .get(B)
+            .unwrap()
+            .tech_boosts
+            .contains(ids.writing.index())
+    );
     assert_eq!(sim.state().suzerain(C), Some(A));
     let p = sim.state().players().get(A).unwrap();
     assert!(p.visible.contains(plot(19).index()));

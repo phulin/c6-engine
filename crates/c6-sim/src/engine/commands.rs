@@ -280,6 +280,12 @@ pub enum GameEvent {
         plot: PlotId,
         resource: c6_core::ResourceKind,
     },
+    /// Owner's Eureka or Inspiration, before its progress is applied.
+    ResearchBoosted {
+        player: PlayerId,
+        reward: c6_rules::boosts::Reward,
+        progress_before: i32,
+    },
     TechCompleted {
         player: PlayerId,
         tech: TechKind,

@@ -312,6 +312,7 @@ fn plaza_collection_survives_transfer_without_a_new_relic_or_extraction_award() 
                 Delta::ResearchBoosted {
                     player: ROME,
                     reward: c6_rules::boosts::Reward::Inspiration(_),
+                    ..
                 }
             )
         })

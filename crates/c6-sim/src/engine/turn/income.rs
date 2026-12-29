@@ -31,6 +31,15 @@ pub(in crate::engine) fn report_progress(
     use c6_state::delta::ResearchCompletion;
     for delta in world.take_progress() {
         events.push(match delta {
+            Delta::ResearchBoosted {
+                player,
+                reward,
+                progress_before,
+            } => GameEvent::ResearchBoosted {
+                player,
+                reward,
+                progress_before,
+            },
             Delta::ResourceDiscovered {
                 player,
                 plot,

@@ -438,9 +438,16 @@ impl PlayerEdit<'_> {
             Inspiration(c) => self.player.civic_boosts.insert(c.index()),
         };
         if changed {
+            // TriggerBoost reports AsInt before a quest, dedication or
+            // chained completion can change the account.
+            let progress = match reward {
+                Eureka(t) => self.player.tech_progress[t.index()],
+                Inspiration(c) => self.player.civic_progress[c.index()],
+            };
             self.log.push(Delta::ResearchBoosted {
                 player: self.player.id,
                 reward,
+                progress_before: progress.div_euclid(100),
             });
         }
         changed

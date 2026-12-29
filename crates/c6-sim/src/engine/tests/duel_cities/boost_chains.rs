@@ -21,7 +21,7 @@ fn awards(log: &DeltaLog, owner: PlayerId) -> Vec<Reward> {
     log.entries()
         .iter()
         .filter_map(|&d| match d {
-            Delta::ResearchBoosted { player, reward } if player == owner => Some(reward),
+            Delta::ResearchBoosted { player, reward, .. } if player == owner => Some(reward),
             _ => None,
         })
         .collect()
@@ -279,6 +279,41 @@ fn qin_rolls_the_civic_pool_after_a_wonder_eureka_completes_construction() {
         expected.push(Eureka(r.boosts.as_ref().unwrap().classical_wonder));
         assert_eq!(w.state().rng().gameplay, rng);
         assert_eq!(awards(&log, owner), expected);
+        let mut events = Vec::new();
+        let mut w = s.world_mut(&mut log);
+        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        let boosts: Vec<_> = events
+            .iter()
+            .filter_map(|e| match *e {
+                crate::GameEvent::ResearchBoosted {
+                    player,
+                    reward,
+                    progress_before,
+                } => {
+                    assert_eq!(player, owner);
+                    let prior = if reward == Eureka(i.construction) {
+                        (cost / (256 * TICK) - 1) as i32
+                    } else {
+                        0
+                    };
+                    assert_eq!(progress_before, prior);
+                    Some(reward)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(boosts, expected);
+        if owner == CHINA {
+            assert!(
+                matches!(events.first(),Some(crate::GameEvent::ResearchBoosted {reward:Eureka(t),..}) if *t == i.construction)
+            );
+            assert!(events.iter().any(
+                |e| matches!(e,crate::GameEvent::TechCompleted{tech,..} if *tech==i.construction)
+            ));
+        }
+        let count = events.len();
+        crate::engine::turn::income::report_progress(&mut w, &mut events);
+        assert_eq!(events.len(), count);
         let p = s.players().get(owner).unwrap();
         assert_eq!(p.has_tech(i.construction), owner == CHINA);
         assert_eq!(
