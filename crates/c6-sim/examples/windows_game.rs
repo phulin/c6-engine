@@ -977,6 +977,10 @@ impl Game {
                         }
                     }
                 } else if let Some(k) = item.strip_prefix("DISTRICT_") {
+                    let k = match k {
+                        "THEATER" => "theater_square",
+                        _ => k,
+                    };
                     let kind = r
                         .districts
                         .iter()
@@ -1723,7 +1727,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 52);
+    check_opening("standard", 56);
 }
 
 #[test]
