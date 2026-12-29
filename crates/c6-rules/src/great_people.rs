@@ -27,9 +27,25 @@ pub fn individuals() -> impl Iterator<Item = (IndividualId, &'static Individual)
         .map(|(i, d)| (IndividualId(i as u16), d))
 }
 
+/// Keep the full catalog's stable IDs even in games without the Babylon pack.
+pub fn recruitment_pool(
+    content: crate::Content,
+) -> impl Iterator<Item = (IndividualId, &'static Individual)> {
+    individuals().take(if content.babylon {
+        PEOPLE.len()
+    } else {
+        XP2_COUNT
+    })
+}
+
 macro_rules! people {
-    ($(($key:literal,$class:ident,$era:ident,$charges:literal)),+ $(,)?) => {
-        const PEOPLE:&[Individual]=&[$(Individual{key:$key,class:GreatPersonClass::$class,era:Era::$era,action_charges:$charges}),+];
+    ($(($key:literal,$class:ident,$era:ident,$charges:literal),)+
+     babylon: $(($extra:literal,$kind:ident,$age:ident,$uses:literal),)+) => {
+        const XP2_COUNT: usize = [$($key),+].len();
+        const PEOPLE: &[Individual] = &[
+            $(Individual { key: $key, class: GreatPersonClass::$class, era: Era::$era, action_charges: $charges },)+
+            $(Individual { key: $extra, class: GreatPersonClass::$kind, era: Era::$age, action_charges: $uses },)+
+        ];
     };
 }
 people! {
@@ -211,6 +227,7 @@ people! {
     ("togo_heihachiro", Admiral, Modern, 1),
     ("timur", General, Medieval, 1),
     ("sudirman", General, Atomic, 1),
+    babylon:
     ("matthew_perry", Admiral, Modern, 1),
     ("himerios", Admiral, Medieval, 1),
     ("hanno_the_navigator", Admiral, Classical, 1),

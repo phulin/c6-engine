@@ -8,6 +8,9 @@ pub struct Content {
     pub monopolies: bool,
     pub ethiopia: bool,
     pub maya_gran_colombia: bool,
+    /// Enables the additional Great People in the Babylon pack.
+    #[serde(default)]
+    pub babylon: bool,
     /// Enables the Preserve, Grove and Sanctuary from the Vietnam and Kublai Khan pack.
     #[serde(default)]
     pub vietnam_kublai_khan: bool,
@@ -18,6 +21,7 @@ impl Content {
         ethiopia: true,
         monopolies: false,
         maya_gran_colombia: true,
+        babylon: true,
         vietnam_kublai_khan: true,
     };
 }

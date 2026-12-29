@@ -1,5 +1,5 @@
 use super::*;
-use c6_rules::{BeliefKind, Era, great_people::individuals};
+use c6_rules::{BeliefKind, Era, great_people::recruitment_pool};
 use c6_state::{climate::MapSize, great_people::Past};
 
 fn cost(era: Era, world_era: Era, start: Era, speed: c6_rules::GameSpeed) -> i32 {
@@ -62,7 +62,7 @@ fn draw(
     // first nonempty one. Retain collection order, including later DLC rows.
     let mut candidates = Vec::new();
     let mut era = Era::Future;
-    for (id, d) in individuals() {
+    for (id, d) in recruitment_pool(rules.content) {
         if d.class != class
             || d.era < min
             || d.era > era
@@ -170,6 +170,34 @@ pub(super) fn check_guarantee(rules: &CompiledRules, w: &mut WorldMut<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn babylon_changes_the_general_pool_without_changing_the_draw_count() {
+        for (babylon, first, classical) in [(false, "sun_tzu", 3), (true, "trung_trac", 4)] {
+            let (rules, _) = c6_rules::catalog::build_stock_rules_with_content(c6_rules::Content {
+                babylon,
+                ..Default::default()
+            });
+            let board = c6_state::Board::new(8, 8, false, c6_rules::Terrain::Grassland);
+            let mut state = GameState::new(3, 1, 500, board, rules.wonders.len());
+            let mut log = c6_state::DeltaLog::new();
+            let mut w = state.world_mut(&mut log);
+            initialize(&rules, &mut w);
+            let general = |s: &GameState| s.great_people().offer(Class::General).unwrap();
+            assert_eq!(general(w.state()).person.definition().unwrap().key, first);
+            assert_eq!(w.gameplay_rng().call_count(), Class::COUNT as u32);
+            for _ in 0..classical {
+                let offer = general(w.state());
+                assert_eq!(offer.person.definition().unwrap().era, Era::Classical);
+                replace(&rules, &mut w, offer, None);
+            }
+            assert_eq!(
+                general(w.state()).person.definition().unwrap().era,
+                Era::Medieval
+            );
+        }
+    }
+
     #[test]
     fn duel_rolls_in_collection_order_until_only_unavailable_prophets_remain() {
         let rules = c6_rules::stock_rules().0;

@@ -265,7 +265,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 76, event 244016 | 11,403 | At 244171 Windows recorded player 2 recruiting Sun Tzu. The simulator had no matching recruitment. |
+| Standard | Turn 76, event 244016 | 11,409 | At 244382 Windows activated Sun Tzu. The replay does not yet translate that command. |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
