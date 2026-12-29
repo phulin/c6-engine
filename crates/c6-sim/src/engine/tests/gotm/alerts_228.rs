@@ -246,3 +246,160 @@ fn human_and_rival(w: &mut c6_state::WorldMut<'_>, actor: PlayerId) -> PlayerId 
     crate::lifecycle::apply_found_city(r, i, w, rival, UnitId::NONE, PlotId::new(0), String::new());
     rival
 }
+
+#[test]
+#[ignore = "requires GOTM 228 collections with operation queues"]
+fn gotm_228_heal_on_an_allied_aqueduct() {
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, i) = stock_rules();
+    let h = &d["heal"];
+    let host = PlayerId::new(num(&h["host"]));
+    let site = PlotId::new(num(&h["plot"]));
+    assert_eq!(d["end"]["plots"][site.index()]["saved_owner"], h["host"]);
+    let alliance = d["alliances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["seat"] == h["host"])
+        .unwrap();
+    assert_eq!(alliance["kind"], "RESEARCH");
+    let (mut state, _) = before_parks(&d);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        host,
+        UnitId::NONE,
+        PlotId::new(num(&h["center"])),
+        String::new(),
+    );
+    w.transfer_territory(city, site);
+    w.add_deal(c6_state::diplomacy::Deal {
+        from: A,
+        to: host,
+        active: true,
+        expires: num(&alliance["turn"]) + 30,
+        terms: c6_state::diplomacy::Terms {
+            alliance: Some(c6_rules::Alliance::Research),
+            ..Default::default()
+        },
+    });
+    let mut p = w.player_mut(A).unwrap();
+    p.set_human_difficulty(Some(c6_rules::Difficulty::Deity));
+    p.strategic_stock_mut()[i.niter.index()] = num(&h["niter"]) as i32;
+    let kind = r
+        .units
+        .iter()
+        .find(|u| u.key == "line_infantry")
+        .unwrap()
+        .kind;
+    let id = spawn_unit(r, &mut w, A, kind, site, None);
+    w.edit_unit(id, |u| {
+        u.formation = [Single, Corps, Army][num(&h["rank"]) as usize];
+        u.hp = Unit::MAX_HP - num(&h["damage"]) as i16;
+    });
+    // Hold HP fixed while isolating the operation passes. The initial wound
+    // and intervening payments are not recorded.
+    w.set_turn(num(&h["turn"]));
+    orders::fortify(r, &mut w, id, true);
+    let mut sim = Simulator::from_snapshot(state);
+    let mut events = Vec::new();
+    for turn in num(&h["turn"]) + 1..=num(&d["end"]["turn"]) {
+        sim.finish_unit_orders(A, &mut events);
+        sim.state.world_mut(&mut sim.deltas).set_turn(turn);
+        sim.continue_activation(A, &mut events);
+    }
+    let u = sim.state().units().get(id).unwrap();
+    assert_eq!(u.standing_order, StandingOrder::FortifyUntilHealed);
+    assert_eq!(u.fortified_turns, h["defense"]);
+    assert_eq!(u.movement.q8(), h["moves"]);
+    assert_eq!(u.attacks_remaining, h["attacks"]);
+    assert_eq!(
+        crate::engine::healing::rate(r, sim.state(), sim.runtime(), u),
+        15
+    );
+    assert_eq!(
+        crate::engine::healing::recovery(r, sim.state(), sim.runtime(), u),
+        4
+    );
+}
+
+#[test]
+fn human_held_heal_rechecks_the_stack_at_closing_only() {
+    let (r, i) = stock_rules();
+    let (mut state, actor, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    human_and_rival(&mut w, actor);
+    let mut units = vec![];
+    for plot in [41, 43, 45] {
+        let id = spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(plot), None);
+        w.edit_unit(id, |u| {
+            u.hp = 70;
+            if plot != 45 {
+                u.movement = MovementPoints::ZERO;
+            }
+        });
+        orders::fortify(r, &mut w, id, true);
+        units.push(id);
+    }
+    let mut sim = Simulator::from_snapshot(state);
+    sim.continue_activation(actor, &mut vec![]);
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    for id in &units {
+        assert!(orders::can_cancel(w.state(), actor, *id));
+        assert!(!orders::can_wake(w.state(), actor, *id));
+    }
+    w.append_teleport(units[0], PlotId::new(40));
+    for plot in [43, 45] {
+        spawn_unit(r, &mut w, actor, i.warrior, PlotId::new(plot), None);
+    }
+    let mut sim = Simulator::from_snapshot(state);
+    sim.finish_unit_orders(actor, &mut vec![]);
+    let w = sim.state.world_mut(&mut sim.deltas);
+    assert!(w.front_teleport(units[0]).is_some());
+    for (id, defense) in units.into_iter().zip([1, 0, 2]) {
+        let u = w.state().units().get(id).unwrap();
+        assert_eq!(u.fortified_turns, defense);
+        assert_eq!(u.has_pending_operation(), defense != 0);
+    }
+}
+
+#[test]
+fn full_heal_clears_the_shared_path_and_only_the_healers_queue() {
+    let (r, i) = stock_rules();
+    let (mut state, actor, _) = grassland_city();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let site = PlotId::new(41);
+    let unit = spawn_unit(r, &mut w, actor, i.warrior, site, None);
+    let escort = spawn_unit(r, &mut w, actor, i.builder, site, None);
+    w.link_escort(unit, escort);
+    w.edit_unit(unit, |u| u.hp = 95);
+    orders::fortify(r, &mut w, unit, true);
+    let destination = PlotId::new(42);
+    w.append_teleport(unit, destination);
+    let order = StandingOrder::MoveTo {
+        destination,
+        allow_attack: false,
+    };
+    w.edit_unit(escort, |u| u.standing_order = order);
+    w.set_waypoints(
+        escort,
+        vec![c6_state::game::Waypoint {
+            plot: destination,
+            turn: 2,
+            unseen: false,
+            tunnel: false,
+        }],
+    );
+    w.edit_unit(unit, |u| u.hp = Unit::MAX_HP);
+    assert!(w.front_teleport(unit).is_none());
+    assert!(w.take_waypoints(escort).is_empty());
+    assert_eq!(w.state().units().get(escort).unwrap().standing_order, order);
+    assert!(orders::can_cancel(w.state(), actor, escort));
+}

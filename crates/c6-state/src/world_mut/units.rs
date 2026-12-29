@@ -121,12 +121,12 @@ impl WorldMut<'_> {
             let old_level = u.level;
             let old_xp = u.xp;
             f(u);
-            if u.hp >= Unit::MAX_HP
+            let cleared_heal = u.hp >= Unit::MAX_HP
                 && matches!(
                     u.standing_order,
                     crate::StandingOrder::FortifyUntilHealed | crate::StandingOrder::HeldHeal
-                )
-            {
+                );
+            if cleared_heal {
                 u.standing_order = crate::StandingOrder::None;
             }
             if old_kind != u.kind || old_promotions != u.promotions {
@@ -146,6 +146,13 @@ impl WorldMut<'_> {
                 self.forget_promotion_notice(id);
                 self.edit_unit_grants(id, |g| g.promotion_checked = false);
             }
+            // SetDamage clears the entire Heal queue and the shared path.
+            // Linked units keep their destinations, but must replan.
+            if cleared_heal && !self.state.waypoints.is_empty() {
+                for other in self.state.escort_group(id).others(id) {
+                    self.take_waypoints(other);
+                }
+            }
             if old_order != new_order && !self.state.teleports.is_empty() {
                 use crate::StandingOrder::*;
                 if !matches!(
@@ -153,6 +160,7 @@ impl WorldMut<'_> {
                     (_, Teleport | HeldTeleport)
                         | (HeldExplore, AutomateExploration)
                         | (HeldMoveTo { .. }, MoveTo { .. })
+                        | (HeldHeal, FortifyUntilHealed)
                         | (Alert, AlertSentry)
                 ) {
                     self.discard_teleports(id);

@@ -203,6 +203,27 @@ impl Simulator {
                     self.continue_alert(id);
                     continue;
                 }
+                // A human Heal issued on zero movement is still unstarted.
+                // Only this pass checks the live stack before its first Update.
+                if human && u.standing_order == StandingOrder::HeldHeal {
+                    if movement::orders::can_heal(
+                        &self.rules,
+                        &self.state,
+                        &self.runtime,
+                        actor,
+                        id,
+                    ) {
+                        movement::orders::fortify(
+                            &self.rules,
+                            &mut self.state.world_mut(&mut self.deltas),
+                            id,
+                            true,
+                        );
+                    } else {
+                        self.finish_front_operation(id);
+                    }
+                    continue;
+                }
                 if !matches!(
                     u.standing_order,
                     StandingOrder::Fortify | StandingOrder::FortifyUntilHealed
@@ -269,9 +290,9 @@ impl Simulator {
             else {
                 continue;
             };
-            // Human alerts only check for enemies on restoration. The
-            // next Update waits for the closing DoAutomation roster pass.
-            if u.is_on_alert()
+            // For human Alert and Heal, TurnStartCheck can wake a unit.
+            // Starting a held request waits for closing automation.
+            if (u.is_on_alert() || u.standing_order == StandingOrder::HeldHeal)
                 && self
                     .state
                     .players()
