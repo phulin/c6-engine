@@ -7,6 +7,7 @@ import re
 import sqlite3
 import struct
 from collections import Counter
+from itertools import chain, pairwise
 from pathlib import Path
 
 from audit import RULES, VICTORIES, digest
@@ -479,9 +480,10 @@ def prepare(run, limit=None, deals_from=None):
         raise ValueError("missing unit result")
 
 
-# Native AI calls for research, district selection and tactical direction.
+# Native AI calls for civics, research, district selection and tactical direction.
 # Geography and all other game rules must consume their own random draws.
-CHOICES = {"4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
+CIVIC_CHOICE = "418a51"
+CHOICES = {CIVIC_CHOICE, "4fab8f", "3e4b5f", "50e141", "50db00", "50d67d"}
 
 
 def random_calls(path):
@@ -497,8 +499,16 @@ def replay(run, limit=None, deals_from=None):
     draw = next(calls, None)
     seed = count = None
     buffered = []
-    for row in with_camp_orders(prepare(run, limit, deals_from)):
-        while draw and draw[0] <= row["event_index"]:
+    rows = with_camp_orders(prepare(run, limit, deals_from))
+    for row, following in pairwise(chain(rows, [None])):
+        # CultureAi can vote during activation before city border growth.
+        # Only leading votes can be supplied at this boundary. Never move
+        # a vote across a game draw or a subsequent action.
+        opening = row.get("name") == "activate" and following is not None
+        while draw and (
+            draw[0] <= row["event_index"]
+            or (opening and draw[4] == CIVIC_CHOICE and draw[0] < following["event_index"])
+        ):
             event, old, n, bound, site = draw
             if (old, n) != (seed, count):
                 raise ValueError(f"draw {n} out of sequence at {event}")

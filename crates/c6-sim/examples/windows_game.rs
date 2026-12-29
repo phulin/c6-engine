@@ -515,6 +515,53 @@ impl Game {
             .map(|d| d.kind)
             .ok_or_else(|| format!("unknown civic {key}"))
     }
+    fn civic_orders(&mut self, actor: PlayerId, queue: &[Value]) -> Check<()> {
+        let choices = queue
+            .iter()
+            .map(|key| self.civic(key))
+            .collect::<Check<Vec<_>>>()?;
+        let player = self.sim.state().players().get(actor).unwrap();
+        let pending = player.civic_queue().collect::<Vec<_>>();
+        let Some(missing) = choices.strip_prefix(pending.as_slice()) else {
+            return Err(format!(
+                "unexpected civic queue {queue:?}, pending {pending:?}"
+            ));
+        };
+        // CultureAi can vote again with a selection already pending,
+        // including a duplicate. Validate each append against the
+        // discovery that prompted it (Standard 79546, 108153).
+        let mut reports = player
+            .research_reports
+            .iter()
+            .enumerate()
+            .rev()
+            .filter_map(|(index, signal)| {
+                matches!(
+                    signal.completion,
+                    c6_state::delta::ResearchCompletion::Civic { .. }
+                )
+                .then_some(index)
+            })
+            .take(
+                missing
+                    .len()
+                    .saturating_sub(usize::from(pending.is_empty())),
+            )
+            .collect::<Vec<_>>();
+        for (index, &civic) in missing.iter().enumerate() {
+            let order = if pending.is_empty() && index == 0 {
+                ProgressionOrder::ChooseCivic { civic }
+            } else {
+                let report = reports.pop().ok_or("missing discovery for civic vote")?;
+                ProgressionOrder::QueueCivic {
+                    selection: c6_sim::ResearchSelection::Single(civic),
+                    mode: c6_sim::ResearchMode::CivicCompletion { report },
+                }
+            };
+            self.issue(actor, Command::Progression(order))?;
+        }
+        Ok(())
+    }
     fn step(&mut self, a: &Value) -> Check<()> {
         match a["kind"].as_str().unwrap() {
             "frame" => {
@@ -619,25 +666,8 @@ impl Game {
             // infer the choice from a civic that completed next turn.
             if let Some(queue) = a["civic_queue"].as_array()
                 && !queue.is_empty()
-                && self
-                    .sim
-                    .state()
-                    .players()
-                    .get(actor)
-                    .unwrap()
-                    .current_civic
-                    .is_none()
             {
-                // The same choice can be appended twice (Online 55513).
-                // Both entries finish when that civic is completed.
-                if queue.iter().any(|choice| choice != &queue[0]) {
-                    return Err(format!("unsupported civic queue {queue:?}"));
-                }
-                let civic = self.civic(&queue[0])?;
-                self.issue(
-                    actor,
-                    Command::Progression(ProgressionOrder::ChooseCivic { civic }),
-                )?;
+                self.civic_orders(actor, queue)?;
             }
             // The AI disperses crowded formations before deactivation,
             // outside the recorded unit operation calls.
@@ -1665,4 +1695,26 @@ fn empty_pillage_is_rejected_and_the_result_is_still_checked() {
     game.step(&request).unwrap();
     reply["after"]["moves"] = json!(0);
     assert!(game.step(&reply).is_err());
+}
+
+#[test]
+fn civic_votes_preserve_pending_orders_and_require_a_discovery_to_append() {
+    use serde_json::json;
+    let mut game = Game::new(Simulator::new_stock(Default::default()));
+    let actor = game.sim.state().active_player();
+    let laws = json!("CIVIC_CODE_OF_LAWS");
+    let queue = std::slice::from_ref(&laws);
+    game.civic_orders(actor, queue).unwrap();
+    game.civic_orders(actor, queue).unwrap();
+    assert_eq!(game.orders, 0);
+    assert!(
+        game.civic_orders(actor, &[json!("CIVIC_FOREIGN_TRADE")])
+            .unwrap_err()
+            .contains("unexpected civic queue")
+    );
+    assert_eq!(
+        game.civic_orders(actor, &[laws.clone(), laws]).unwrap_err(),
+        "missing discovery for civic vote"
+    );
+    assert_eq!(game.orders, 0);
 }
