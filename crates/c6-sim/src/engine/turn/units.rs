@@ -240,10 +240,14 @@ impl Simulator {
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
                 // AI players can replace unfinished routes before closing automation.
                 // Windows Standard events 9670 (minor) and 11799 (major).
+                // An unreplaced barbarian hold starts here after movement
+                // refresh (117750, then Start at 122757).
                 if self.automation_after_orders(actor)
                     && matches!(
                         u.standing_order,
-                        StandingOrder::MoveTo { .. } | StandingOrder::QueuedMoveTo { .. }
+                        StandingOrder::MoveTo { .. }
+                            | StandingOrder::QueuedMoveTo { .. }
+                            | StandingOrder::HeldMoveTo { .. }
                     )
                 {
                     // Returning scouts reassess the approach to the occupied
@@ -274,28 +278,22 @@ impl Simulator {
                     // Do not discard the settler's restriction when
                     // checking again after military moves (Standard 59405).
                     let avoid_capture = u.avoid_capture;
-                    if returning || retry || avoid_capture {
+                    let projection = if returning || retry || avoid_capture {
                         // Keep the next turn's cached step on a plain MoveTo
                         // (Standard 40618). Tactical routes can be recalculated
                         // after the other units have acted (38560, 51953).
                         if returning || avoid_capture {
                             self.state.world_mut(&mut self.deltas).take_waypoints(id);
                         }
-                        self.advance_unit_move_to(
-                            actor,
-                            id,
-                            true,
-                            Some(if returning {
-                                crate::engine::orders::RouteOrder::Projected(false)
-                            } else {
-                                crate::engine::orders::RouteOrder::KnownProjected(avoid_capture)
-                            }),
-                            events,
-                        );
-                        self.publish_unit_arrivals();
+                        Some(if returning {
+                            crate::engine::orders::RouteOrder::Projected(false)
+                        } else {
+                            crate::engine::orders::RouteOrder::KnownProjected(avoid_capture)
+                        })
                     } else {
-                        self.continue_move_order(actor, id, events);
-                    }
+                        None
+                    };
+                    self.continue_move_order(actor, id, projection, events);
                     continue;
                 }
                 if human && u.is_on_alert() {
@@ -386,8 +384,18 @@ impl Simulator {
             )
     }
 
-    fn continue_move_order(&mut self, actor: PlayerId, id: UnitId, events: &mut Vec<GameEvent>) {
-        if let StandingOrder::QueuedMoveTo {
+    fn continue_move_order(
+        &mut self,
+        actor: PlayerId,
+        id: UnitId,
+        projection: Option<crate::engine::orders::RouteOrder>,
+        events: &mut Vec<GameEvent>,
+    ) {
+        if let StandingOrder::HeldMoveTo {
+            destination,
+            allow_attack,
+        }
+        | StandingOrder::QueuedMoveTo {
             destination,
             allow_attack,
         } = self.state.units().get(id).unwrap().standing_order
@@ -399,7 +407,7 @@ impl Simulator {
                 };
             });
         }
-        self.advance_unit_move_to(actor, id, true, None, events);
+        self.advance_unit_move_to(actor, id, true, projection, events);
         // An attack can finish the route without taking a normal step.
         self.publish_unit_arrivals();
     }
@@ -568,7 +576,7 @@ impl Simulator {
                 }
                 StandingOrder::MoveTo { .. } => {
                     if !self.automation_after_orders(actor) {
-                        self.continue_move_order(actor, id, events);
+                        self.continue_move_order(actor, id, None, events);
                     }
                 }
                 StandingOrder::AutomateExploration => self.advance_exploration(actor, id, events),
@@ -739,4 +747,47 @@ fn a_move_issued_without_movement_survives_the_end_of_the_round() {
             allow_attack: false
         }
     );
+}
+
+#[test]
+fn barbarian_held_move_waits_for_closing_automation() {
+    use crate::{Command, MovementOrder};
+    use c6_core::{MovementPoints, PlotId};
+    use c6_rules::Terrain;
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let actor = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    let [start, destination] = [0, 1].map(PlotId::new);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_active_player(actor);
+    for plot in [start, destination] {
+        w.set_terrain(plot, Terrain::Grassland, false);
+        w.set_feature(plot, c6_rules::Feature::None);
+    }
+    let unit =
+        crate::world::spawn_unit(&sim.rules, &mut w, actor, sim.stock_ids.scout, start, None);
+    w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
+    sim.execute(
+        actor,
+        Command::Movement(MovementOrder::MoveTo { unit, destination }),
+    )
+    .unwrap();
+    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_turn(actor);
+    sim.activate_units(actor, &mut vec![]);
+    sim.resume_orders(actor, &mut vec![]);
+    let u = sim.state.units().get(unit).unwrap();
+    assert!(matches!(u.standing_order, StandingOrder::HeldMoveTo { .. }));
+    assert_eq!(u.plot, start);
+    assert!(!u.movement.is_zero());
+    sim.finish_unit_orders(actor, &mut vec![]);
+    let u = sim.state.units().get(unit).unwrap();
+    assert_eq!(u.plot, destination);
+    assert_eq!(u.standing_order, StandingOrder::None);
 }
