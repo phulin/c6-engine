@@ -352,15 +352,7 @@ impl<'a> SpatialQueries<'a> {
         goal: PlotId,
         risk: &CivilianDanger,
     ) -> Option<&[Arrival]> {
-        let mut danger = risk.levels.clone();
-        // Standard 45, 93369 and 43, 105351 allow a guarded destination
-        // even after the defender leaves. Standard 46, 163584 and 174598
-        // avoid threatened intermediate stops after a move or swap.
-        for &plot in &risk.guarded {
-            if plot != goal {
-                danger[plot.index()] = 1;
-            }
-        }
+        let danger = risk.for_goal(goal);
         self.route_with_view(
             unit,
             Target::ProjectedLeg(goal, self.runtime, Some(&danger)),

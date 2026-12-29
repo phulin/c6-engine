@@ -37,6 +37,21 @@ pub(crate) struct CivilianDanger {
     guarded: Vec<PlotId>,
 }
 
+impl CivilianDanger {
+    // Standard 45, 93369 and 43, 105351 allow a guarded destination
+    // even after the defender leaves. Intermediate stops remain unsafe
+    // on both projected (46, 163584) and known routes (45, 231927).
+    pub(crate) fn for_goal(&self, goal: PlotId) -> std::borrow::Cow<'_, [u16]> {
+        let mut levels = std::borrow::Cow::Borrowed(self.levels.as_slice());
+        for &plot in &self.guarded {
+            if plot != goal {
+                levels.to_mut()[plot.index()] = 1;
+            }
+        }
+        levels
+    }
+}
+
 /// Reusable query storage. Each new batch checks remembered terrain against
 /// the current observer and rebuilds visibility, occupancy and control.
 #[derive(Default)]

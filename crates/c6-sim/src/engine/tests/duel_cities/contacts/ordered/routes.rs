@@ -696,6 +696,44 @@ fn projected_move_checks_occupants_on_the_moving_units_layer() {
     }
 }
 
+// Standard 45, 231927. A settler on a known route avoids a threatened
+// horseman's tile as an intermediate stop, but may request it directly.
+#[test]
+fn known_settler_route_uses_a_guard_only_at_the_destination() {
+    let (r, ids) = stock_rules();
+    for stop_at_guard in [true, false] {
+        let (mut sim, start) = field();
+        let post = shift(start, 1);
+        let beyond = shift(start, 2);
+        let g = sim.state.board().geometry();
+        let threat = g.neighbor(start, Direction::NorthEast).unwrap();
+        let neighbors = g.neighbors_raw(start);
+        let mut w = sim.state.world_mut(&mut sim.deltas);
+        w.set_met(ROME, CHINA);
+        w.set_war(ROME, CHINA, true);
+        for plot in neighbors {
+            if plot != post && plot != threat {
+                w.set_terrain(plot, Terrain::Mountain, false);
+            }
+        }
+        for plot in [start, post, beyond, threat] {
+            w.set_route(plot, RouteTier::Classical);
+        }
+        let unit = spawn_unit(r, &mut w, ROME, ids.settler, start, None);
+        spawn_unit(r, &mut w, ROME, ids.horseman, post, None);
+        spawn_unit(r, &mut w, CHINA, ids.horseman, threat, None);
+        publish(&mut sim);
+        let order = Command::Movement(MovementOrder::ProjectedMove {
+            unit,
+            destination: if stop_at_guard { post } else { beyond },
+            known_only: true,
+            avoid_land_danger: true,
+        });
+        let steps = leg(&mut sim, order);
+        assert_eq!(steps, if stop_at_guard { vec![post] } else { vec![] });
+    }
+}
+
 // Standard 43, 116434. After a flat step the settler waits before
 // woods. Closing automation must not discard this known-terrain plan.
 #[test]

@@ -352,7 +352,7 @@ impl Simulator {
                 if order == RouteOrder::Projected(true) {
                     query.projected_safe_move_to(cursor.id, goal, risk)
                 } else {
-                    query.known_move_to(cursor.id, goal, (&risk.levels, false))
+                    query.known_move_to(cursor.id, goal, (&risk.for_goal(goal), false))
                 }
             } else if order == RouteOrder::Projected(false) {
                 query.projected_leg(cursor.id, goal)
