@@ -166,8 +166,10 @@ pub(super) fn finish(
         });
     }
     if let Some(mission) = pdef.space {
-        gossip::notify(world, Gossip::SpaceProject(kind), owner, None);
+        // GameEffects handles OnProjectAdvancedInCity before gossip.
+        // Survey discoveries and Culture-funded civics have their own news.
         crate::progression::space::complete(rules, world, city_id, mission);
+        gossip::notify(world, Gossip::SpaceProject(kind), owner, None);
     }
     if let Some(plant) = pdef.plant {
         if world

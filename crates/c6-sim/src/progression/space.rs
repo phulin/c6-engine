@@ -1,8 +1,8 @@
 //! Spaceport projects and expedition travel at standard game speed.
 use super::ages::{self, Moment};
-use crate::{GameEvent, economy, modifiers, visibility};
+use crate::{GameEvent, economy, visibility};
 use c6_core::{CityId, PlayerId};
-use c6_rules::{Channel, CompiledRules, SpaceProject, TargetKind};
+use c6_rules::{CompiledRules, SpaceProject};
 use c6_state::{GameState, Player, WorldMut};
 
 pub(crate) fn can_launch(p: &Player, mission: SpaceProject) -> Result<(), &'static str> {
@@ -34,8 +34,6 @@ pub(crate) fn complete(
             c.orbital_speed = c.orbital_speed.saturating_add(1)
         });
     }
-    let state = world.state();
-    let player = state.players().get(owner).unwrap();
     match mission {
         SpaceProject::LagrangeLaser(_) => {
             let mut p = world.player_mut(owner).unwrap();
@@ -53,23 +51,10 @@ pub(crate) fn complete(
         SpaceProject::MoonLanding => {
             // GrantYieldBasedOnCurrentYieldRate converts to whole culture
             // only after multiplying the live fixed-point science rate.
-            let ctx = modifiers::EvalContext::for_player(owner);
-            let mut batch = modifiers::YieldBatch::new(rules, state);
-            let mut science = i64::from(
-                batch
-                    .sum(TargetKind::Player, Channel::YieldFlat, &ctx)
-                    .science,
-            ) * 256
-                / 100;
-            for &id in &player.cities {
-                science += economy::opening_yields(&mut batch, id).income.science;
-            }
-            let pct = batch
-                .sum(TargetKind::Player, Channel::LocalYieldPercent, &ctx)
-                .science;
-            science += science * i64::from(pct) / 100;
-            if player.anarchy.is_none() {
-                super::instant_culture(rules, world, owner, ((science * 10 / 256) * 100) as i32);
+            let science = economy::treasury::science_rate_q8(rules, world.state(), owner);
+            let culture = science * 10 / 256;
+            if culture > 0 {
+                super::instant_culture_q8(rules, world, owner, culture * 256);
             }
         }
         SpaceProject::MarsColony | SpaceProject::Expedition => {}

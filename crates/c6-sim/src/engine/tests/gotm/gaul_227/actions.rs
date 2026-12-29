@@ -8,7 +8,7 @@ use c6_state::{
 
 const B: PlayerId = PlayerId::new(1);
 
-fn contact(w: &mut WorldMut<'_>, level: u8) {
+pub(super) fn contact(w: &mut WorldMut<'_>, level: u8) {
     w.set_met(A, B);
     let since = w.state().turn();
     w.edit_intelligence(|i| {

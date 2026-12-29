@@ -19,20 +19,30 @@ def actions(core, save, data, pair):
     assets = data.parents[2]
     for folder in [assets / "Base/assets/gameplay/data", data.parent.parent / "expansion1/data", data]:
         for path in folder.glob("*.xml"):
-            for name in set(re.findall(r"\b(?:POLICY|GOVERNMENT|TECH|CIVIC|ERA|UNIT|BELIEF)_[A-Z0-9_]+\b",
+            for name in set(re.findall(r"\b(?:POLICY|GOVERNMENT|TECH|CIVIC|ERA|UNIT|BELIEF|PROJECT)_[A-Z0-9_]+\b",
                                        path.read_text(errors="ignore"))):
                 names[save.type_id(name)] = name
+    for plot in pair["start"]["plots"]:
+        if plot.get("f"):
+            names[save.type_id(plot["f"])] = plot["f"]
     research(core, save, pair, names)
     counts = dict(POLICY_ENACTED=33, CHANGE_GOVERNMENT=4, ERA_CHANGED=8,
                   RESEARCH_TECH=71, CULTUREVATE_CIVIC=40, CITY_STATE_INFLUENCE=39,
-                  FOUND_CITY=13, TRAIN_SETTLER=13, CREATE_PANTHEON=1, POWERED_CITY=15)
+                  FOUND_CITY=13, TRAIN_SETTLER=13, CREATE_PANTHEON=1, POWERED_CITY=15,
+                  FIND_NATURAL_WONDER=5, PROJECT_STARTED=4, SPACE_RACE_PROJECT_COMPLETED=21)
     kinds = {save.type_id("GOSSIP_" + key): key for key in counts}
+    gardens = save.type_id("BUILDING_HANGING_GARDENS")
+    placements = []
     rows = pair["actions"] = []
     last = 0
     for pos, stop in zip(headers, headers[1:] + [end]):
         key, _, turn, owner, _, value = struct.unpack_from("<6I", core, pos)
         save.require(last <= turn, "gossip chronology")
         last = turn
+        if not owner and key == save.type_id("GOSSIP_WONDER_STARTED"):
+            save.require(stop-pos == 28, "wonder payload")
+            if struct.unpack_from("<I", core, pos+24)[0] == gardens:
+                placements.append([turn, value])
         if owner or key not in kinds:
             continue
         kind = kinds[key]
@@ -46,6 +56,12 @@ def actions(core, save, data, pair):
     save.require(Counter(row[1] for row in rows) == counts, "Gaul action totals")
 
     cities = {c["id"]: c for c in pair["cities"]}
+    save.require(len(placements) == 1 and placements[0][1] in cities, "Gardens host")
+    pair["gardens_start"] = placements[0]
+    launches = Counter(v.removeprefix("PROJECT_") for _, kind, v in rows
+                       if kind == "SPACE_RACE_PROJECT_COMPLETED")
+    save.require(len(launches) == 6 and all(pair["project_counts"][k] == count
+                                            for k, count in launches.items()), "launch totals")
     foundings = [(t, uid) for t, kind, uid in rows if kind == "FOUND_CITY"]
     save.require(foundings == [(c["founded"], c["id"]) for c in pair["cities"][1:]
                                 if c["founded"] is not None], "post-contact foundings")

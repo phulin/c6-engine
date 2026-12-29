@@ -1,8 +1,11 @@
 //! The project counters and four moment dates survive independently of
-//! launch cities, order costs, power dispatch and the dates of the lasers.
+//! launch cities, order costs and power dispatch. Gossip dates each launch.
 use super::*;
 use crate::progression::space;
-use c6_state::ProductionItem::Project;
+use c6_state::{
+    ProductionItem::Project,
+    intelligence::{Gossip, Occurrence},
+};
 
 #[test]
 #[ignore = "requires GOTM 227 volcanoes_227.py"]
@@ -61,6 +64,17 @@ fn gotm_227_launch_history_and_expedition_distance() {
     assert_eq!(baseline, 1); // Palace
     let rt = SimRuntime::rebuild(w.state());
     let counts = &pair["project_counts"];
+    let mut signals = pair["actions"].as_array().unwrap().iter().filter(|row| {
+        row[1] == "PROJECT_STARTED"
+            || row[1] == "SPACE_RACE_PROJECT_COMPLETED"
+            || (row[0] == 192 && row[1] == "FIND_NATURAL_WONDER")
+            || (row[0] == 200 && row[1] == "CULTUREVATE_CIVIC")
+    });
+    let mut expected = vec![];
+    let civic = |key| r.civics.iter().find(|d| d.key == key).unwrap().kind;
+    w.set_turn(186);
+    actions::contact(&mut w, 0);
+    w.player_mut(A).unwrap().set_era(Era::Information);
     for (turn, key, kind, award) in [
         (
             192,
@@ -80,14 +94,80 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .find(|m| m["kind"] == name)
             .unwrap();
         assert_eq!(moment["turn"], turn);
-        w.set_turn(turn);
+        let project = format!("PROJECT_{key}");
+        let start = signals.next().unwrap();
+        assert_eq!(start[1], "PROJECT_STARTED");
+        assert_eq!(start[2], project);
+        let first = num(&start[0]);
+        assert!(first < turn);
+        expected.push((first, Gossip::Project(kind)));
+        w.set_turn(first);
         w.player_mut(A)
             .unwrap()
             .insert_tech(r.project(kind).prereq_tech.unwrap());
+        order(&mut w, capital, Project(kind));
+        // Supply one point at first investment and the remaining cost on
+        // completion. The save does not split credits between these dates.
+        assert_eq!(
+            economy::credit_production(r, &mut w, &rt, capital, 100),
+            None
+        );
+        let cost = w
+            .state()
+            .cities()
+            .get(capital)
+            .unwrap()
+            .active_order()
+            .unwrap()
+            .cost;
+        w.set_turn(turn);
+        if turn == 192 {
+            for _ in 0..2 {
+                let row = signals.next().unwrap();
+                assert_eq!(row[1], "FIND_NATURAL_WONDER");
+                let plot = pair["start"]["plots"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .position(|p| p["f"] == row[2])
+                    .unwrap();
+                let wonder = w
+                    .state()
+                    .board()
+                    .natural_wonder(PlotId::new(plot as u32))
+                    .unwrap();
+                expected.push((num(&row[0]), Gossip::Discovery(wonder)));
+            }
+        }
+        if turn == 200 {
+            for name in ["cold_war", "space_race"] {
+                let row = signals.next().unwrap();
+                assert_eq!(row[2], format!("CIVIC_{}", name.to_uppercase()));
+                expected.push((num(&row[0]), Gossip::Civic(civic(name))));
+            }
+            crate::progression::grant_civic(r, &mut w, A, civic("cold_war"));
+            // Supply one Culture remaining to isolate completion ordering.
+            let race = civic("space_race");
+            let price = crate::progression::civic_cost(w.state(), r.civic(race));
+            let mut p = w.player_mut(A).unwrap();
+            p.set_current_civic(Some(race));
+            p.set_civic_progress_precise(
+                race.index(),
+                i64::from(price - 100) * c6_state::income::CENT,
+            );
+        }
+        let row = signals.next().unwrap();
+        assert_eq!(
+            row,
+            &serde_json::json!([turn, "SPACE_RACE_PROJECT_COMPLETED", project])
+        );
+        expected.push((turn, Gossip::SpaceProject(kind)));
         let score = |s: &GameState| s.players().get(A).unwrap().ages.era_score;
         let start = score(w.state());
-        economy::can_produce(r, w.state(), capital, Project(kind)).unwrap();
-        economy::complete_item(r, &mut w, &rt, capital, Project(kind));
+        assert_eq!(
+            economy::credit_production(r, &mut w, &rt, capital, cost - 100),
+            Some(Project(kind))
+        );
         assert_eq!(
             num(&moment["score"]) + if turn == 192 { survey_score } else { 0 },
             score(w.state()) - start
@@ -102,8 +182,8 @@ fn gotm_227_launch_history_and_expedition_distance() {
         );
         assert!(economy::can_produce(r, w.state(), capital, Project(kind)).is_err());
     }
-    // The v5 registry supplies the actual host order. Use the travel
-    // increments for the completion batches and supply adequate power.
+    // Join the gossip dates to the v5 host order and supply adequate power.
+    let mut signals = signals.peekable();
     let mut hosts = vec![(3427, capital)];
     for n in [1, 2, 12] {
         let row = &pair["cities"][n];
@@ -143,14 +223,9 @@ fn gotm_227_launch_history_and_expedition_distance() {
             .expedition_distance;
         assert_eq!(pair["turns"][turn - 1]["stats"]["ScienceVP"], distance);
         space::advance(r, &mut w, A, &mut Vec::new());
-        let lasers = match turn {
-            218 => 12,
-            219 => 1,
-            220 => 3,
-            221 => 1,
-            _ => 0,
-        };
-        for _ in 0..lasers {
+        while signals.peek().is_some_and(|row| row[0] == turn) {
+            let row = signals.next().unwrap();
+            assert_eq!(row[1], "SPACE_RACE_PROJECT_COMPLETED");
             let launch = launches.next().unwrap();
             let city = hosts
                 .iter()
@@ -162,12 +237,43 @@ fn gotm_227_launch_history_and_expedition_distance() {
             } else {
                 i.terrestrial_laser
             };
+            assert_eq!(
+                row[2],
+                if launch[2] == true {
+                    "PROJECT_ORBITAL_LASER"
+                } else {
+                    "PROJECT_TERRESTRIAL_LASER"
+                }
+            );
+            expected.push((turn as u32, Gossip::SpaceProject(kind)));
             economy::can_produce(r, w.state(), city, Project(kind)).unwrap();
             economy::complete_item(r, &mut w, &rt, city, Project(kind));
             w.edit_city(city, |c| c.power_supplied = c.required_power(r));
         }
     }
-    assert!(launches.next().is_none());
+    assert!(launches.next().is_none() && signals.next().is_none());
+    let actual = w
+        .state()
+        .intelligence()
+        .occurrences()
+        .iter()
+        .filter_map(|entry| match entry {
+            Occurrence::Incident(item)
+                if item.subject == A
+                    && matches!(
+                        item.kind,
+                        Gossip::SpaceProject(_)
+                            | Gossip::Project(_)
+                            | Gossip::Discovery(_)
+                            | Gossip::Civic(_)
+                    ) =>
+            {
+                Some((item.turn, item.kind))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(actual, expected);
     for ((_, city), expected) in hosts.into_iter().zip([4, 2, 2, 8]) {
         assert_eq!(
             w.state().cities().get(city).unwrap().terrestrial_lasers,

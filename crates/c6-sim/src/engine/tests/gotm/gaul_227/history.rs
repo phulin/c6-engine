@@ -582,7 +582,21 @@ pub(super) fn run(pair: &Value, s: &GameState, cities: [CityId; 3]) {
                     extra_carry = c.production_overflow - 600;
                     c.production_overflow = 600;
                 });
+                // The placement signal identifies the host and turn, independently
+                // of the next district sample and the assumed Mill overflow.
+                assert_eq!(
+                    pair["gardens_start"],
+                    serde_json::json!([w.state().turn(), records[1]["id"]])
+                );
+                actions::contact(&mut w, 0);
                 order(&mut w, second, gardens);
+                let ProductionItem::Wonder { kind, .. } = gardens else {
+                    unreachable!()
+                };
+                assert!(matches!(w.state().intelligence().occurrences().last(),
+                    Some(c6_state::intelligence::Occurrence::Incident(item))
+                    if item.turn == w.state().turn() && item.subject == A &&
+                    item.kind == c6_state::intelligence::Gossip::Wonder(second, kind)));
                 w.set_improvement(PlotId::new(2923), i.mine);
                 staff(&mut w, third, &[3008, 2840, 2839, 2923]);
             }

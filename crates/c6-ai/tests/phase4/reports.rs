@@ -414,3 +414,31 @@ fn one_of_two_concerts_is_reported_and_only_by_host_visibility() {
         assert_eq!(view(&sim, observer).gossip_band_name(0), None);
     }
 }
+
+#[test]
+fn moon_landing_archives_culture_completion_before_public_launch_news() {
+    use c6_state::intelligence::Occurrence;
+    let (r, ids) = stock_rules();
+    scenario(&[MAJOR; 2], |w| {
+        let city = found(w, A, 3);
+        found(w, B, 16);
+        contact(w, B, A, 0);
+        let mut p = w.player_mut(A).unwrap();
+        p.space_mut().space_stage = 1;
+        p.set_current_civic(Some(ids.c_code_of_laws));
+        p.set_civic_progress_precise(
+            ids.c_code_of_laws.index(),
+            19 * 256 * c6_state::income::TICK,
+        );
+        let rt = SimRuntime::rebuild(w.state());
+        economy::complete_item(r, w, &rt, city, ProductionItem::Project(ids.moon_landing));
+        let intel = w.state().intelligence();
+        let launch = Gossip::SpaceProject(ids.moon_landing);
+        assert!(
+            matches!(intel.occurrences(), [.., Occurrence::Incident(civic), Occurrence::Incident(space)]
+            if civic.kind == Gossip::Civic(ids.c_code_of_laws) && space.kind == launch)
+        );
+        assert_eq!(intel.reports(B).len(), 1);
+        assert_eq!(intel.reports(B)[0].kind, launch);
+    });
+}
