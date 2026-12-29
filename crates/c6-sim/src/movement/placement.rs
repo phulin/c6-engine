@@ -161,6 +161,14 @@ pub(crate) fn lost_trade_center(
 }
 
 pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
+    if !cancel_active_trade(w, id) {
+        w.relocate_trader(id, None);
+    }
+}
+
+/// MakeTradeRoute::Deactivate also finishes moves if the alternate
+/// placement already put the Trader at home and recall does not move it.
+pub(super) fn cancel_active_trade(w: &mut WorldMut<'_>, id: UnitId) -> bool {
     let s = w.state();
     let active = s
         .trade_routes()
@@ -168,9 +176,10 @@ pub(super) fn trader(w: &mut WorldMut<'_>, id: UnitId) {
         .find_map(|(key, route)| (route.trader_unit == id).then_some(key));
     if let Some(key) = active {
         w.cancel_trade_route(key);
-        return;
+        super::finish_preserving_activity(w, id);
+        return true;
     }
-    w.relocate_trader(id, None);
+    false
 }
 
 /// District completion searches for the first obstructing unit, including

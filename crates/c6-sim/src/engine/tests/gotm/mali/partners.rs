@@ -55,6 +55,46 @@ fn gotm_226_egypt_declarations_and_route_115() {
     let mut expected = vec![];
     for turn in 44..=243 {
         w.set_turn(turn);
+        if turn == 243 {
+            // The submission places Egyptian Trader 917512 at 3830. Supply
+            // that placement just before expiration and a surveyed exit.
+            let mut occupied = w.state().clone();
+            let mut changes = DeltaLog::new();
+            let mut branch = occupied.world_mut(&mut changes);
+            let capital = PlotId::new(3830);
+            let visitor = branch
+                .state()
+                .trade_routes()
+                .iter()
+                .next()
+                .unwrap()
+                .1
+                .trader_unit;
+            let host = crate::world::spawn_unit(r, &mut branch, egypt, i.trader, capital, None);
+            branch.update_player_sight(mali, |s, _, _| {
+                s.discovered.insert(3829);
+            });
+            assert_eq!(branch.state().units().get(visitor).unwrap().plot, capital);
+            assert_eq!(branch.state().units().get(host).unwrap().plot, capital);
+            deals::start_round(r, i, &mut branch, &mut vec![]);
+            let state = branch.state();
+            assert!(state.trade_routes().is_empty());
+            let recalled = state.units().get(visitor).unwrap();
+            assert_eq!(recalled.plot, PlotId::new(3059));
+            assert!(recalled.movement.is_zero());
+            assert_eq!(state.units().get(host).unwrap().plot, capital);
+            assert_eq!(
+                state.trade_itinerary(origin, destination).unwrap().len(),
+                21
+            );
+            let city = state.cities().get(destination).unwrap();
+            assert_eq!(city.foreign_routes_passing_through, 0);
+            assert!(!city.trading_posts.contains(mali.index()));
+            assert_eq!(
+                economy::trade::city_trade_route_yields(r, state, origin),
+                c6_core::Yields::ZERO
+            );
+        }
         deals::start_round(r, i, &mut w, &mut vec![]);
         if [44, 75, 108, 150, 181, 212].contains(&turn) {
             accept(
@@ -143,26 +183,78 @@ fn gotm_226_egypt_declarations_and_route_115() {
         .collect();
     assert_eq!(actual, expected);
     assert!(!w.state().diplomacy().get(mali, egypt).alliance);
-    let (id, route) = w.state().trade_routes().iter().next().unwrap();
+    let (_, route) = w.state().trade_routes().iter().next().unwrap();
     let trader = route.trader_unit;
     assert_eq!(
         w.state().units().get(trader).unwrap().plot,
         PlotId::new(3830)
     );
     assert_eq!(route.turns_remaining, 20);
-    // The archive retains the outbound cursor and the live Trader at
-    // Niani. Supply a cancellation here solely to check its consequences.
-    w.cancel_trade_route(id);
     assert_eq!(
-        w.state().units().get(trader).unwrap().plot,
-        PlotId::new(3059)
-    );
-    assert!(
-        !w.state()
+        w.state()
             .cities()
             .get(destination)
             .unwrap()
-            .trading_posts
-            .contains(mali.index())
+            .foreign_routes_passing_through,
+        1
     );
+}
+
+#[test]
+fn gotm_226_only_the_displaced_trader_loses_its_route() {
+    let (r, i) = stock_rules();
+    let (mut s, origin) = synthetic_capital();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let mali = PlayerId::new(0);
+    let host = w.add_player(Player::new(
+        PlayerId::NONE,
+        String::new(),
+        PlayerKind::Major,
+        100,
+        r.techs.len(),
+        r.civics.len(),
+        r.units.len(),
+        r.resources.len(),
+        i.chiefdom,
+    ));
+    let destination = shows::found(&mut w, host, 59);
+    let home = PlotId::new(55);
+    let visitor = crate::world::spawn_unit(r, &mut w, mali, i.trader, home, None);
+    let path = (55..=59).map(PlotId::new).collect();
+    let started_turn = w.state().turn();
+    economy::trade::apply_establish_route(
+        r,
+        i,
+        &mut w,
+        c6_state::TradeRoute {
+            owner: mali,
+            origin,
+            destination,
+            trader_unit: visitor,
+            path,
+            started_turn,
+            turns_remaining: 0,
+        },
+    );
+    for turn in 1..=3 {
+        w.set_turn(started_turn + turn);
+        economy::trade::settle_routes(r, &mut w, mali);
+    }
+    let border = PlotId::new(59);
+    w.update_player_sight(mali, |s, _, _| {
+        s.discovered.insert(58);
+    });
+    crate::world::spawn_unit(r, &mut w, host, i.warrior, border, None);
+    crate::movement::borders::closed(r, &mut w, host, mali);
+    assert!(economy::trade::is_active_trader(w.state(), visitor));
+    assert!(!crate::movement::orders::can_cancel(
+        w.state(),
+        mali,
+        visitor
+    ));
+    crate::world::spawn_unit(r, &mut w, host, i.trader, border, None);
+    crate::movement::borders::closed(r, &mut w, host, mali);
+    assert!(!economy::trade::is_active_trader(w.state(), visitor));
+    assert_eq!(w.state().units().get(visitor).unwrap().plot, home);
 }

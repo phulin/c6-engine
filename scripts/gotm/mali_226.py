@@ -440,6 +440,10 @@ def check_partners(core, save):
                  (8, 28, 8388616, save.type_id("UNIT_TRADER"), 35, 36) and
                  struct.unpack_from("<4i", core, 3347928) == (3059, 1, 65536, 8388616),
                  "route 115 trader at Niani")
+    save.require(struct.unpack_from("<iiiI16xii", core, 12031669) ==
+                 (8, 28, 917512, save.type_id("UNIT_TRADER"), 50, 45) and
+                 struct.unpack_from("<4i", core, 3348184) == (3830, 1, 65539, 917512),
+                 "Egyptian Trader at the destination of route 115")
 
 
 def check_cursors(core, save, edges):

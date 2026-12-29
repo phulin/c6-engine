@@ -53,6 +53,7 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
     else {
         return;
     };
+    let trader = r.unit(u.kind).flags.is_trader;
     let aircraft = r.unit(u.kind).domain == Domain::Air;
     if aircraft && (cause.lethal() || cause == Cause::Annex) {
         air::expel(r, w, id, true);
@@ -85,6 +86,12 @@ fn check(r: &CompiledRules, w: &mut WorldMut<'_>, id: UnitId, cause: Cause) {
         placement::place_valid_prefix(r, w, id, to);
     }
     if cause != Cause::Tile {
+        // Clear pops the active operation after placement. Trade routes
+        // live outside the ordinary standing order queue. Idle Traders
+        // keep their alternate plot instead of being sent to a city.
+        if trader {
+            placement::cancel_active_trade(w, id);
+        }
         orders::clear(w, id, true);
     }
 }
