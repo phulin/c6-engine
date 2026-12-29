@@ -349,7 +349,13 @@ fn newly_revealed_iron_is_collected_after_research_on_the_same_activation() {
             .any(|e| matches!(e, GameEvent::ResourceDiscovered { player: QIN, .. }))
     );
     let p = sim.state().players().get(QIN).unwrap();
-    assert_eq!(p.strategic_amount(i.iron), r.resource(i.iron).extraction);
+    // The completed center contributes one discovery copy before collection.
+    let rate = r.resource(i.iron).extraction;
+    assert_eq!(p.strategic_amount(i.iron), 1 + rate);
+    assert_eq!(
+        economy::stockpile::accumulation(r, sim.state(), p)[i.iron.index()],
+        rate
+    );
 }
 
 #[test]

@@ -16,6 +16,13 @@ def imports(core, save, pair, centers):
     accounts = [m.start() for m in re.finditer(re.escape(marker), core)
                 if struct.unpack_from("<I", core, m.start()+1044)[0] == save.type_id("RESOURCE_MAIZE")]
     check(len(influence) == len(accounts) == 22, "player components")
+    # Influence v22. Tokens to give precede the three duplication and
+    # first contact counters. The last two components belong to 62 and 63.
+    tokens = pair["unused_envoys"] = []
+    for offset, seat in zip(influence, [*range(20), 62, 63], strict=True):
+        version, owner = struct.unpack_from("<ii", core, offset - 697)
+        check((version, owner) == (22, seat), "influence seat")
+        tokens.append(struct.unpack_from("<i", core, offset - 672)[0])
     minors = pair["minor_imports"] = []
     strategic = pair["strategic_accounts"] = {}
     kinds = {"RESOURCE_" + k for k in "ALUMINUM COAL HORSES IRON NITER OIL URANIUM".split()}

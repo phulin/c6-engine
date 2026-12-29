@@ -283,6 +283,12 @@ fn record_civic(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::Civ
         p.repeat_civic()
     }
     p.add_researched_civic(def.kind, def.governor_titles);
+    civic_grants(p, def);
+}
+
+/// CivicModifiers also attach on direct SetCivic, without a discovery
+/// report or any change to the recipient's research queue.
+pub(crate) fn civic_grants(p: &mut c6_state::world_mut::PlayerEdit<'_>, def: &c6_rules::CivicDef) {
     p.set_envoys_available(p.envoys_available.saturating_add(def.envoy_grant as u16));
     p.set_trade_capacity(p.trade_capacity.saturating_add(def.trade_routes));
     p.change_diplomatic_victory_points(i32::from(def.victory_points));

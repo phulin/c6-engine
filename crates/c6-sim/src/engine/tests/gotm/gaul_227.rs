@@ -23,6 +23,7 @@ mod laser_power;
 mod launches;
 mod lens;
 mod meteors;
+mod minor_research;
 mod rinks;
 mod survey;
 mod volcanoes;

@@ -270,6 +270,7 @@ def actions(core, save, data, pair, moments):
 def research(core, save, pair, names):
     # The two components retain boost flags after discovery. Each stores
     # ownership, boosts and Q8 investment in the same definition order.
+    accounts = pair["research_accounts"] = [{} for _ in pair["unused_envoys"]]
     for offset, size, first, total, flags, balances in (
             (3907317, 77, "TECH_POTTERY", "techs", "eurekas", "tech_progress_q8"),
             (3890976, 61, "CIVIC_CODE_OF_LAWS", "civics", "inspirations", "civic_progress_q8")):
@@ -290,6 +291,22 @@ def research(core, save, pair, names):
                          key == save.type_id("TECH_FUTURE_TECH"))
                          for (_, complete), (key, value) in zip(known, progress)),
                      f"remaining {total} investment")
+        # Every seat retains all three vectors, including the barbarians
+        # whose direct grants can leave balances on completed technologies.
+        header = core[offset:offset+8]
+        stride = 4 + size * 5
+        starts = [m.start() for m in re.finditer(re.escape(header), core)
+                  if core.startswith(header, m.start()+stride)
+                  and core.startswith(header, m.start()+2*stride)]
+        save.require(starts[0] == offset and len(starts) == len(accounts), "research seats")
+        for pos, account in zip(starts, accounts):
+            reader = save.Reader(core, pos)
+            for fmt, field in (("IB", total), ("IB", flags), ("Ii", balances)):
+                vector = [reader.read(fmt) for _ in range(reader.count())]
+                save.require([k for k, _ in vector] == keys and
+                             all(v >= 0 and (fmt == "Ii" or v <= 1) for _, v in vector),
+                             "research account")
+                account[field] = {names[k]: v for k, v in vector if v}
         pair[flags] = [names[key] for key, value in boosts if value]
         pair[balances] = {names[key]: value for key, value in progress if value}
 

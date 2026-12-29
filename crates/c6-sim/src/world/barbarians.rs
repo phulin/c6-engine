@@ -69,8 +69,17 @@ fn share_research(rules: &CompiledRules, w: &mut WorldMut<'_>, actor: PlayerId) 
         grants.sort_unstable_by_key(|t| t.collection_index);
         for grant in grants {
             p.grant_barbarian_tech(grant.kind);
+            p.change_diplomatic_victory_points(i32::from(grant.victory_points));
         }
-        p.set_civics(civics);
+        // AcquireTechsAndCivics dispatches SetCivic after the last SetTech.
+        // Governor titles are major-only. Influence and trade capacity are
+        // granted even to recipients who cannot send envoys or traders.
+        let mut grants: Vec<_> = added_civics.iter_ones().map(|i| &rules.civics[i]).collect();
+        grants.sort_unstable_by_key(|c| c.collection_index);
+        for grant in grants {
+            p.insert_civic(grant.kind);
+            crate::progression::civic_grants(&mut p, grant);
+        }
     }
     // Direct SetTech / SetCivic grants keep research progress, but still
     // update formations and the resource layer on previously explored land.
@@ -243,6 +252,32 @@ mod tests {
     }
 
     #[test]
+    fn shared_modifiers_apply_once_without_spending_research() {
+        use super::scenarios::{BARB, setup};
+        let (r, _) = stock_rules();
+        let mut state = setup();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let mut major = w.player_mut(PlayerId::new(1)).unwrap();
+        let seasteads = r.techs.iter().find(|d| d.victory_points > 0).unwrap().kind;
+        major.insert_tech(seasteads);
+        for d in r
+            .civics
+            .iter()
+            .filter(|d| d.victory_points > 0 || d.favor > 0)
+        {
+            major.insert_civic(d.kind);
+        }
+        for _ in 0..2 {
+            share_research(r, &mut w, BARB);
+            let p = w.state().players().get(BARB).unwrap();
+            assert_eq!((p.diplomatic_victory_points, p.diplomatic_favor), (2, 50));
+            assert_eq!((p.envoys_available, p.governor_titles), (3, 0));
+            assert!(!p.policy_unlocked_this_turn);
+        }
+    }
+
+    #[test]
     fn dead_majors_and_minors_do_not_supply_knowledge_and_adoption_is_permanent() {
         let (r, ids) = stock_rules();
         let mut state = GameState::new(
@@ -289,6 +324,7 @@ mod tests {
         let p = w.state().players().get(barb).unwrap();
         assert!(p.has_tech(ids.writing));
         assert!(p.has_civic(ids.c_foreign_trade));
+        assert_eq!(p.trade_capacity, 1);
         assert!(!w.state().players().get(b).unwrap().has_tech(ids.writing));
         w.player_mut(c).unwrap().set_alive(true);
         assert_eq!(
