@@ -267,7 +267,8 @@ fn available(r: &CompiledRules, s: &GameState, rt: &crate::SimRuntime, u: &Unit)
     !u.is_waiting() && (u.fortified_turns > 0 || !human(s, u.owner) || !crowded(r, s, rt, u))
 }
 
-fn defensible(r: &CompiledRules, u: &Unit) -> bool {
+/// Whether this formation can fortify, independent of its current orders.
+pub fn defensible(r: &CompiledRules, u: &Unit) -> bool {
     let d = r.unit(u.kind);
     d.domain == Domain::Land && d.is_combat() && !u.embarked
 }

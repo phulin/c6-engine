@@ -1942,10 +1942,11 @@ impl Game {
                         return Ok(());
                     }
                     "UNITOPERATION_FORTIFY" => {
-                        // The AI also asks noncombat units to fortify (Standard
-                        // 336805). A fresh Great General stays awake.
+                        // A fresh Great General (Standard 336805) and galley
+                        // (Standard 46, 256849) stay awake. The latter gets a
+                        // separate FinishMoves call after the failed request.
                         let u = self.sim.state().units().get(unit).unwrap();
-                        if !self.sim.rules().unit(u.kind).is_combat() {
+                        if !c6_sim::movement::orders::defensible(self.sim.rules(), u) {
                             return self.replace_unavailable(actor, unit, a);
                         }
                         Command::Movement(Move::FortifyUnit { unit })
@@ -3022,44 +3023,54 @@ fn city_center_harvest_leaves_a_fresh_builder_idle() {
 }
 
 #[test]
-fn a_fresh_general_cannot_fortify_and_stays_awake() {
+fn unavailable_fortify_keeps_fresh_units_awake() {
     use c6_core::MovementPoints;
     use serde_json::json;
     let sim = Simulator::new_stock(Default::default());
     let ids = sim.stock_ids();
-    let mut state = sim.snapshot();
-    let (id, u) = state
-        .units()
-        .iter()
-        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
-        .unwrap();
-    let c = state.board().geometry().coord(u.plot);
-    state
-        .world_mut(&mut c6_state::DeltaLog::new())
-        .edit_unit(id, |u| {
-            u.kind = ids.great_general;
-            u.movement_start = MovementPoints::from_whole(4);
+    for (kind, key, moves, damage) in [
+        (ids.great_general, "UNIT_GREAT_GENERAL", 4, 0),
+        (ids.galley, "UNIT_GALLEY", 3, 86),
+    ] {
+        let mut state = sim.snapshot();
+        let (id, u) = state
+            .units()
+            .iter()
+            .find(|(_, u)| u.owner == seat(0) && u.kind == ids.warrior)
+            .unwrap();
+        let site = u.plot;
+        let c = state.board().geometry().coord(site);
+        let mut log = c6_state::DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        if kind == ids.galley {
+            w.set_terrain(site, c6_rules::Terrain::Coast, false);
+        }
+        w.edit_unit(id, |u| {
+            u.kind = kind;
+            u.hp -= damage;
+            u.movement_start = MovementPoints::from_whole(moves);
             u.movement = u.movement_start;
         });
-    let mut game = Game::new(Simulator::from_snapshot(state));
-    game.units.insert((seat(0), 1), id);
-    let before = json!({
-        "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 1024,
-        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
-        "queue": 0, "front": -1,
-    });
-    let request = json!({
-        "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
-        "unit_key": "UNIT_GREAT_GENERAL", "type_key": "UNITOPERATION_FORTIFY",
-        "handler": 12, "before": before,
-    });
-    let mut reply = json!({"kind": "result", "action": 1, "after": before});
-    game.step(&request).unwrap();
-    game.step(&reply).unwrap();
-    assert_eq!((game.orders, game.results), (0, 1));
-    game.step(&request).unwrap();
-    reply["after"]["fortify"] = json!(1);
-    assert!(game.step(&reply).is_err());
+        let mut game = Game::new(Simulator::from_snapshot(state));
+        game.units.insert((seat(0), 1), id);
+        let before = json!({
+            "owner": 0, "id": 1, "x": c.x, "y": c.y, "damage": damage, "moves": moves * 256,
+            "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+            "queue": 0, "front": -1,
+        });
+        let request = json!({
+            "kind": "action", "name": "unit_operation", "event_index": 1, "owner": 0,
+            "unit_key": key, "type_key": "UNITOPERATION_FORTIFY",
+            "handler": 12, "before": before,
+        });
+        let mut reply = json!({"kind": "result", "action": 1, "after": before});
+        game.step(&request).unwrap();
+        game.step(&reply).unwrap();
+        assert_eq!((game.orders, game.results), (0, 1));
+        game.step(&request).unwrap();
+        reply["after"]["fortify"] = json!(1);
+        assert!(game.step(&reply).is_err());
+    }
 }
 
 #[test]
