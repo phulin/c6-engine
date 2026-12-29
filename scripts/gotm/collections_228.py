@@ -796,7 +796,7 @@ def opening_occurrences(save, core, pair):
 
 
 def attach(save, core, pair):
-    from sites_228 import opening_sites
+    from sites_228 import excavations, opening_sites
     opening_sites(save, core, pair)
     opening_occurrences(save, core, pair)
     attach_treasury(save, core, pair)
@@ -833,7 +833,7 @@ def attach(save, core, pair):
         require(version == 6 and 0 <= origin < 64 and 0 < turn <= 203, "bad work")
         work = dict(index=index, origin=origin, turn=turn)
         if key in artifacts:
-            work["artifact"] = artifacts[key]
+            work.update(artifact=artifacts[key], citizen=name)
         elif key in relics:
             work["relic"] = relics[key]
         else:
@@ -844,6 +844,7 @@ def attach(save, core, pair):
             work.update(person=person, ordinal=ordinals[person])
             ordinals[person] += 1
         works.append(work)
+    excavations(save, core, pair, works)
     occupied = set()
     for city in pair["cities"]:
         if city["plot"] not in OFFSETS:

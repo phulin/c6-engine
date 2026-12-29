@@ -25,22 +25,7 @@ fn work(row: &Value, slot: Slot) -> Work {
         }
     });
     let relic = row["relic"].as_u64().map(|n| n as u8);
-    let artifact = row["artifact"].as_u64().map(|n| {
-        // The work definition fixes era. The original dig site is unknown.
-        let era = c6_rules::archaeology::artifact_era(n as u8).unwrap();
-        Artifact {
-            kind: n as u8,
-            origin,
-            turn,
-            site: Record {
-                plot: PlotId::NONE,
-                actor: origin,
-                era,
-                opponent: None,
-                source: Source::Battle,
-            },
-        }
-    });
+    let artifact = row["artifact"].as_u64().map(|_| find(row));
     let kind = if let Some(a) = authorship {
         a.id.object().unwrap().kind()
     } else if relic.is_some() {
@@ -462,4 +447,148 @@ fn gotm_228_tourists_and_concert_history() {
         }
     }
     assert_eq!((played, offers), (22, 90));
+}
+
+fn find(row: &Value) -> Artifact {
+    let site = &row["site"];
+    let era = |v: &Value| {
+        [
+            Era::Ancient,
+            Era::Classical,
+            Era::Medieval,
+            Era::Renaissance,
+            Era::Industrial,
+        ][num(v) as usize]
+    };
+    let record = Record {
+        plot: PlotId::new(num(&site["plot"])),
+        actor: PlayerId::new(num(&site["actor"])),
+        era: era(&site["era"]),
+        opponent: site["other"]
+            .as_u64()
+            .map(|id| (PlayerId::new(id as u32), era(&site["target"]))),
+        source: match num(&site["source"]) {
+            1 => Source::Village,
+            3 => Source::Battle,
+            _ => panic!("unexpected source"),
+        },
+    };
+    let kind = num(&row["artifact"]) as u8;
+    assert_eq!(
+        Some(record.oldest()),
+        c6_rules::archaeology::artifact_era(kind)
+    );
+    Artifact {
+        kind,
+        origin: PlayerId::new(num(&row["origin"])),
+        turn: num(&row["turn"]),
+        site: record,
+    }
+}
+
+#[test]
+#[ignore = "requires the prepared 228 pair with collections"]
+fn gotm_228_excavation_targets_and_classical_museum() {
+    use crate::{progression::archaeology, world::spawn_unit};
+    use c6_state::{archaeology::Excavation, intelligence::CitizenId};
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let pair: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, ids) = stock_rules();
+    let d = r.archaeology.unwrap();
+    let actor = PlayerId::new(0);
+    let mut state = opening(&pair, Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let center = PlotId::new(2741);
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        ids,
+        &mut w,
+        actor,
+        UnitId::NONE,
+        center,
+        String::new(),
+    );
+    w.add_city_building(city, d.museum);
+    w.player_mut(actor).unwrap().insert_civic(d.history);
+    let city_row = pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["plot"] == 2741)
+        .unwrap();
+    let rows = city_row["collections"]["museum_artifact"]
+        .as_array()
+        .unwrap();
+    // All three earlier Classical finds belong to the first two US excavators.
+    let digs = pair["excavations"].as_array().unwrap();
+    assert_eq!(digs.iter().filter(|row| row["excavator"] == 0).count(), 12);
+    for row in digs {
+        let artifact = find(row);
+        if artifact.turn >= 182 || artifact.site.oldest() != Era::Classical {
+            continue;
+        }
+        let citizen = match row["citizen"].as_str().unwrap() {
+            "LOC_CITIZEN_AMERICA_MODERN_FEMALE_6" => CitizenId(35),
+            "LOC_CITIZEN_AMERICA_MODERN_FEMALE_4" => CitizenId(33),
+            _ => panic!("unexpected creator"),
+        };
+        w.edit_archaeology(|a| {
+            a.excavations.push(Excavation {
+                artifact,
+                citizen,
+                excavator: actor,
+            })
+        });
+    }
+    assert_eq!(
+        &w.state().archaeology().definition_counts()[5..10],
+        &[1, 1, 0, 1, 0]
+    );
+    let plots = [2089, 1837, 1667].map(PlotId::new);
+    for (row, plot) in rows.iter().zip(plots) {
+        let site = find(row).site;
+        assert_eq!(site.plot, plot);
+        assert_eq!(row["citizen"], "LOC_CITIZEN_AMERICA_MODERN_FEMALE_1");
+        w.set_resource(plot, d.antiquity);
+        w.edit_archaeology(|a| a.sites.push(site));
+        w.update_player_sight(actor, |p, _, _| {
+            p.discovered.insert(plot.index());
+        });
+    }
+    // Supply the arrivals, knowledge of the three sites and the final venue.
+    // The save does not record travel, attribution dates or intermediate swaps.
+    let unit = spawn_unit(r, &mut w, actor, d.archaeologist, plots[0], None);
+    archaeology::assign(r, &mut w, city, d.archaeologist, unit);
+    w.edit_archaeology(|a| a.assignments[0].citizen = CitizenId(30));
+    let targets = |s: &GameState, range| {
+        archaeology::activation_plots(r, s, actor, unit, range).collect::<Vec<_>>()
+    };
+    assert_eq!(targets(w.state(), Some(3)), [plots[0], plots[1]]);
+    for (i, row) in rows.iter().enumerate() {
+        let expected = find(row);
+        assert_eq!(expected.turn, [182, 184, 186][i]);
+        w.set_turn(expected.turn);
+        if i > 0 {
+            w.move_unit(unit, plots[i]);
+        }
+        assert_eq!(
+            targets(w.state(), None),
+            plots[i..].iter().rev().copied().collect::<Vec<_>>()
+        );
+        let site = archaeology::extractable(r, w.state(), actor, unit).unwrap();
+        // Representative rolls among two unused definitions, one, then all five.
+        *w.gameplay_rng() = c6_core::StockRng::from_seed([0, 0, 1][i]);
+        let mut events = Vec::new();
+        archaeology::extract(r, &mut w, actor, unit, site, &mut events);
+        assert_eq!(targets(w.state(), None).len(), 2 - i);
+        assert!(archaeology::choices(w.state(), actor).any(|p| p == expected.origin));
+        let work = archaeology::choose(r, &mut w, actor, expected.origin, &mut events).unwrap();
+        assert_eq!(work.artifact, Some(expected));
+        assert_eq!(work.slot.index as usize, i);
+        assert_eq!(
+            works::themed(r, w.state().cities().get(city).unwrap(), work.slot.venue),
+            i == 2
+        );
+    }
 }

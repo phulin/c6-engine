@@ -5,7 +5,7 @@ use crate::{
     GameEvent,
     diplomacy::intelligence::gossip::{self, Gossip},
 };
-use c6_core::{BuildingKind, PlayerId, ResourceKind, UnitId, UnitKind};
+use c6_core::{BuildingKind, EntityId, PlayerId, PlotId, ResourceKind, UnitId, UnitKind};
 use c6_rules::{
     CompiledRules, WorkKind,
     archaeology::{ARTIFACTS_PER_ERA, artifact_era},
@@ -90,6 +90,47 @@ pub(crate) fn assign(
     }
 }
 
+fn deposit(r: &CompiledRules, s: &GameState, actor: PlayerId, plot: PlotId) -> bool {
+    let Some(d) = r.archaeology else { return false };
+    let resource = s.board().resource(plot);
+    resource == Some(d.antiquity)
+        || (resource == Some(d.shipwreck)
+            && s.players()
+                .get(actor)
+                .is_some_and(|p| p.has_civic(d.heritage)))
+}
+
+/// Archaeology::GetActivationPlots checks placement on discovered plots.
+/// Unlike starting an extraction, previewing destinations does not require
+/// an idle excavator or a free museum slot. Travel is a separate order.
+pub fn activation_plots<'a>(
+    r: &'a CompiledRules,
+    s: &'a GameState,
+    actor: PlayerId,
+    id: UnitId,
+    range: Option<u16>,
+) -> impl Iterator<Item = PlotId> + 'a {
+    let unit = s
+        .units()
+        .get(id)
+        .filter(|u| u.owner == actor && r.archaeology.is_some_and(|d| d.archaeologist == u.kind));
+    unit.into_iter().flat_map(move |u| {
+        let known = &s.players().get(actor).unwrap().discovered;
+        let global = range
+            .is_none()
+            .then_some(known)
+            .into_iter()
+            .flat_map(|plots| plots.iter_ones().map(PlotId::from_index));
+        let nearby = range
+            .into_iter()
+            .flat_map(move |radius| s.board().geometry().neighborhood(u.plot, radius))
+            .filter(move |&p| known.contains(p.index()));
+        global.chain(nearby).filter(move |&p| {
+            deposit(r, s, actor, p) && crate::movement::placement::valid_at(r, s, u, p)
+        })
+    })
+}
+
 /// Excavation is permitted on foreign land. The peacetime incursion is
 /// recorded independently of which civilization is later credited.
 pub fn extractable(
@@ -101,7 +142,6 @@ pub fn extractable(
     let d = r.archaeology?;
     let u = s.units().get(unit)?;
     let a = s.archaeology().assignment(unit)?;
-    let player = s.players().get(actor)?;
     if u.owner != actor
         || u.kind != d.archaeologist
         || a.pending.is_some()
@@ -109,8 +149,7 @@ pub fn extractable(
     {
         return None;
     }
-    let resource = s.board().resource(u.plot)?;
-    if resource != d.antiquity && !(resource == d.shipwreck && player.has_civic(d.heritage)) {
+    if !deposit(r, s, actor, u.plot) {
         return None;
     }
     s.archaeology().site(u.plot)

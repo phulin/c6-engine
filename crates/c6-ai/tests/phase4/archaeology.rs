@@ -563,3 +563,48 @@ fn extraction_keeps_the_site_record_after_the_map_deposit_is_gone() {
             .can_extract_artifact(unit)
     );
 }
+
+#[test]
+fn excavation_targets_filter_unknown_occupied_closed_and_unreachable_water() {
+    let (r, ids) = stock_rules();
+    let d = r.archaeology.unwrap();
+    let (mut sim, city) = setup();
+    sim.execute(A, purchase(city)).unwrap();
+    let unit = sim.state().archaeology().assignments[0].unit;
+    let targets = |sim: &Simulator, actor| {
+        PlayerView::from_simulator(sim, actor)
+            .unwrap()
+            .iter_excavation_targets(unit, None)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(targets(&sim, A), [plot(3)]);
+    assert!(targets(&sim, B).is_empty());
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.update_player_sight(A, |p, _, _| {
+        for x in [10, 11, 13] {
+            p.discovered.insert(plot(x).index());
+        }
+    });
+    w.player_mut(B)
+        .unwrap()
+        .insert_civic(r.border_civic.unwrap());
+    spawn(&mut w, C, ids.warrior, 10);
+    let sim = Simulator::from_snapshot(state);
+    assert_eq!(targets(&sim, A), [plot(3)]);
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    w.set_war(A, B, true);
+    w.player_mut(A).unwrap().insert_tech(ids.shipbuilding);
+    let sim = Simulator::from_snapshot(state);
+    assert_eq!(targets(&sim, A), [plot(3), plot(11)]);
+    let mut state = sim.snapshot();
+    state
+        .world_mut(&mut log)
+        .player_mut(A)
+        .unwrap()
+        .insert_civic(d.heritage);
+    let sim = Simulator::from_snapshot(state);
+    assert_eq!(targets(&sim, A), [plot(3), plot(11), plot(13)]);
+}

@@ -174,6 +174,15 @@ def opening_sites(save, core, pair):
     key = save.type_id("GOSSIP_CULTUREVATE_CIVIC")
     save.require(save.Reader(core, 31810053).read("6I") ==
                  (key, key, 117, 0, 6, save.type_id("CIVIC_MERCANTILISM")), "bad mill unlock")
+    save.require(save.Reader(core, 31812591).read("6I") ==
+                 (key, key, 125, 0, 6, save.type_id("CIVIC_NATURAL_HISTORY")),
+                 "bad site unlock")
+    for offset, serial, turn, plot, seat in ((31403825, 198, 40, 1667, 3),
+                                            (31406275, 231, 46, 1837, 3),
+                                            (31412780, 321, 62, 2089, 2)):
+        battle = moment(offset, serial, "BATTLE_FOUGHT",
+                        dict(PLAYER_ERA=1, TARGET_PLAYER=63, TARGET_PLAYER_ERA=1), player=seat)
+        save.require(battle == [turn, plot, 0], "unexpected battle")
     key = save.type_id("GOSSIP_TRADE_DEAL")
     gold = dict(pair["graphs"]["TOTALGOLD"])
     save.require(gold[114] == 127 + 114 / 256 and gold[115] == 391 + 241 / 256
@@ -318,3 +327,38 @@ def wonders(save, core, pair, moment):
                  and rows[2]["plot"] == 2580 and rows[2]["start"] == 115,
                  "unexpected Philadelphia sequence")
     pair["wonder_history"] = rows
+
+
+def excavations(save, core, pair, works):
+    """Join each find to a unique recorded site, extraction moment and Great Work."""
+    eras = {save.type_id("ERA_" + key): i for i, key in enumerate(
+        "ANCIENT CLASSICAL MEDIEVAL RENAISSANCE INDUSTRIAL".split())}
+    eras[0xffffffff] = None
+    r = save.Reader(core, 31570117)
+    save.require(r.read("ii") == (2, 64), "site count")
+    sites = {}
+    for i in range(64):
+        version, source, x, y, actor, era, other, target = r.read("5iIiI")
+        plot = y * pair["end"]["width"] + x
+        save.require(version == 2 and plot not in sites and source in (1, 3, 4)
+                     and (source == 4) == (i >= 48), "bad site")
+        sites[plot] = dict(plot=plot, source=source, actor=actor, era=eras[era],
+                           other=other, target=eras[target])
+
+    tag = struct.pack("<iI", 8, save.type_id("MOMENT_ARTIFACT_EXTRACTED"))
+    moments = re.finditer(re.escape(tag), core)
+    finds = pair["excavations"] = [w for w in works if "artifact" in w]
+    save.require(len(finds) == 17, "artifact count")
+    for work, match in zip(finds, moments, strict=True):
+        r = save.Reader(core, match.end())
+        turn, x, y, seat, _, _, _ = r.read("iiiiiBI")
+        plot = y * pair["end"]["width"] + x
+        site = sites.pop(plot)
+        save.require(turn == work["turn"] and work["origin"] in (site["actor"], site["other"])
+                     and r.read("iIi") == (1, 604219298, 167 + work["artifact"])
+                     and not r.string() and r.read("3i")[2] == 1, "artifact moment")
+        save.require(pair["end"]["plots"][plot].get("r") is None, "excavated resource")
+        work.update(site=site, excavator=seat)
+    for plot, site in sites.items():
+        resource = "RESOURCE_SHIPWRECK" if site["source"] == 4 else "RESOURCE_ANTIQUITY_SITE"
+        save.require(pair["end"]["plots"][plot].get("r") == resource, "remaining deposit")

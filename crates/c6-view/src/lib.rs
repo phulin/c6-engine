@@ -891,6 +891,16 @@ impl<'a> PlayerView<'a> {
             .is_ok()
     }
 
+    /// Revealed dig destinations in plot order, or center and successive
+    /// rings for a bounded search. This does not check travel time.
+    pub fn iter_excavation_targets(
+        &self,
+        unit: UnitId,
+        range: Option<u16>,
+    ) -> impl Iterator<Item = PlotId> + '_ {
+        progression::archaeology::activation_plots(self.rules, self.state, self.actor, unit, range)
+    }
+
     pub fn can_extract_artifact(&self, unit: UnitId) -> bool {
         c6_sim::progression::archaeology::extractable(self.rules, self.state, self.actor, unit)
             .is_some()
