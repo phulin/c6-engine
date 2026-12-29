@@ -411,6 +411,25 @@ fn raid_counts_an_escort_without_assigning_the_guard_twice() {
     });
     let order = |recruits| Command::Raid(RaidOrder::MusterRaid { tribe, recruits });
     assert!(sim.validate(C, &order(vec![guard])).is_err());
+    // Standard 46, events 93316 and 100225. An outstanding order on
+    // either side of the pair keeps the escort committed to its march.
+    for leader in [guard, civilian] {
+        let mut state = sim.snapshot();
+        state
+            .world_mut(&mut DeltaLog::new())
+            .edit_unit(leader, |u| {
+                u.standing_order = c6_state::StandingOrder::MoveTo {
+                    destination: plot(12),
+                    allow_attack: false,
+                };
+            });
+        let mut marching = resume(state);
+        marching.execute(C, order(vec![horseman, archer])).unwrap();
+        let camp = &marching.state().tribes()[tribe.index()];
+        assert_eq!(camp.needed, [1, 0, 0, 0]);
+        assert!(camp.expedition.is_none());
+        assert_eq!(marching.state().barbarian_captures()[0].captor, guard);
+    }
     for (turn, recruits, needed) in [(2, vec![], [1, 1, 0, 0]), (3, vec![horseman], [0, 1, 0, 0])] {
         sim.execute(C, order(recruits)).unwrap();
         let s = sim.state();

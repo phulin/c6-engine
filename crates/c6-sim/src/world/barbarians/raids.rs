@@ -211,8 +211,22 @@ pub(crate) fn muster(
     // so a second horseman leaves only a horse archer outstanding.
     let mut guards = Vec::new();
     if !assault && needed != [0; 4] && !captures.is_empty() {
+        // Standard 46 turns 38–41. The pair still has a march order.
+        // Either member can lead it while the other's request is held.
+        let marching = |uid| {
+            s.units().get(uid).is_some_and(|u| {
+                matches!(
+                    u.standing_order,
+                    c6_state::StandingOrder::MoveTo { .. }
+                        | c6_state::StandingOrder::HeldMoveTo { .. }
+                        | c6_state::StandingOrder::QueuedMoveTo { .. }
+                )
+            })
+        };
         for uid in player.units_in_slot_order() {
-            if captures.iter().any(|e| e.captor == uid)
+            if captures
+                .iter()
+                .any(|e| e.captor == uid && !marching(uid) && !marching(e.civilian))
                 && let Some(slot) = role(uid)
                 && needed[slot] != 0
             {
