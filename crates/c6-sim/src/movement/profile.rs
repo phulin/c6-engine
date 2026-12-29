@@ -58,7 +58,12 @@ impl TileNav {
         };
         (hills as u8) * HILLS | feature
     }
-    pub fn with_roughness(mut self, f: Feature, hills: bool) -> Self {
+    pub fn with_frontier_cost(mut self, s: &GameState, p: PlotId) -> Self {
+        let f = s.board().feature(p);
+        let hills = s.board().is_hills(p);
+        if s.city_at_plot(p).is_some() {
+            self.bits |= CITY;
+        }
         self.bits = (self.bits & !(HILLS | FEATURE)) | Self::roughness(f, hills);
         self
     }
@@ -167,6 +172,10 @@ impl TileNav {
     }
     pub fn tunnel_exit(self) -> bool {
         self.land() && !self.water()
+    }
+    pub fn with_river(mut self, dir: usize) -> Self {
+        self.rivers |= 1 << dir;
+        self
     }
     pub fn without_rivers(mut self) -> Self {
         self.rivers &= !0x3f;

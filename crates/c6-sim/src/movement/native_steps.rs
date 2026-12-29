@@ -489,6 +489,13 @@ fn known_move_prices_peaceful_stacks_in_fog_only_on_issue() {
         q.projected_route(warrior, goal, Some(exposure), &[])
             .unwrap()
     ));
+    // Seed 45, action 58378. The ordinary MoveTo order also avoids
+    // ending its turn on the unseen stack, unlike its route preview.
+    assert!(stops_on_stack(q.ordered_route(warrior, goal).unwrap()));
+    let unit = w.state().units().get(warrior).unwrap();
+    assert!(!stops_on_stack(
+        search::move_to(r, w.state(), &mut rt, unit, goal).unwrap()
+    ));
 }
 
 // Standard 55583. The only land crossing passes through a city in fog.
@@ -724,4 +731,73 @@ fn issued_exploration_prices_roughness_only_on_the_first_unknown_step() {
     assert_eq!(issued.len(), 2);
     assert_eq!((issued[0].plot, issued[0].remaining), (middle, Mp::ONE));
     assert_eq!((issued[1].turn, issued[1].remaining), (0, Mp::ZERO));
+    // With no exploration flag the same first edge is still priced.
+    assert_eq!(
+        q.ordered_route(scout, middle).unwrap()[0].remaining,
+        Mp::from_whole(2)
+    );
+    let unit = w.state().units().get(scout).unwrap();
+    let issued = search::move_to(r, w.state(), &mut rt, unit, middle).unwrap();
+    assert_eq!(issued[0].remaining, Mp::ONE);
+}
+
+// Standard seed 45, 58378. The scout entered an undiscovered city
+// across a river for one move. Further on, a river on the edge back
+// into explored land still counted against the scout's balance.
+#[test]
+fn ordinary_order_prices_city_entry_and_known_river_on_return() {
+    let (r, ids) = stock_rules();
+    for city in [true, false] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        let actor = PlayerId::new(0);
+        let start = PlotId::new(51);
+        let middle = PlotId::new(52);
+        let goal = PlotId::new(53);
+        for i in 0..108 {
+            if !(48..60).contains(&i) {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        if city {
+            w.set_terrain(middle, Terrain::Grassland, true);
+            w.set_river(start, Direction::East);
+            let owner = PlayerId::new(2);
+            let settler = spawn_unit(r, &mut w, owner, ids.settler, middle, None);
+            crate::lifecycle::apply_found_city(
+                r,
+                ids,
+                &mut w,
+                owner,
+                settler,
+                middle,
+                String::new(),
+            );
+        } else {
+            w.set_river(middle, Direction::East);
+        }
+        let scout = spawn_unit(r, &mut w, actor, ids.scout, start, None);
+        w.edit_unit(scout, |u| {
+            u.movement = Mp::from_whole(3);
+            u.movement_start = u.movement;
+        });
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::survey_world(r, &mut w, actor);
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        w.update_player_sight(actor, |s, _, _| {
+            s.discovered.remove(middle.index());
+            s.visible.remove(middle.index());
+        });
+        let unit = w.state().units().get(scout).unwrap();
+        let target = if city { middle } else { goal };
+        let path = search::move_to(r, w.state(), &mut rt, unit, target).unwrap();
+        assert_eq!(
+            (path[0].plot, path[0].remaining),
+            (middle, Mp::from_whole(2))
+        );
+        if !city {
+            assert_eq!(path[1].turn, 1);
+        }
+    }
 }

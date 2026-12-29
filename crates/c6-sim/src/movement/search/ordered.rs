@@ -8,7 +8,7 @@ use c6_core::BitSet;
 pub(super) struct Mode<'a> {
     pub owner: c6_core::PlayerId,
     pub revealed: &'a BitSet,
-    pub frontier_terrain: Option<&'a c6_state::Board>,
+    pub frontier_terrain: Option<&'a GameState>,
     pub live_stacks: Option<(&'a CompiledRules, &'a GameState, &'a SimRuntime)>,
     pub patrol: Option<(&'a CompiledRules, &'a GameState)>,
     pub explore: bool,
@@ -263,17 +263,27 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             // The first step out of explored territory prices the actual
             // terrain. Deeper steps retain its domain until returning to
             // explored terrain (Standard 17434, 30016 and 32891).
+            // On re-entering explored ground, the destination's known
+            // river edge supplies the crossing (Standard seed 45, 58378).
+            if mode.frontier_terrain.is_some()
+                && !mode.revealed.contains(p.index())
+                && mode.revealed.contains(to.index())
+                && dir < 6
+                && tile.river((dir + 3) % 6)
+            {
+                edge.from = from.with_river(dir);
+            }
             let mut water_stop = false;
-            if let Some(board) = mode.frontier_terrain
+            if let Some(state) = mode.frontier_terrain
                 && !mode.revealed.contains(to.index())
                 && !q.profile.naval_lead()
             {
                 if !mode.revealed.contains(p.index()) {
                     water_stop = node.water_stop;
-                } else if board.terrain(to).is_water() {
+                } else if state.board().terrain(to).is_water() {
                     water_stop = !q.profile.lead.can_embark;
                 } else {
-                    edge.to = tile.with_roughness(board.feature(to), board.is_hills(to));
+                    edge.to = tile.with_frontier_cost(state, to);
                 }
             }
             q.traverse::<false, false, true>(

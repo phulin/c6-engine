@@ -246,7 +246,7 @@ impl PathScratch {
 pub(super) enum Target<'a> {
     Plan,
     CampPatrol,
-    MoveTo(PlotId),
+    MoveTo(PlotId, Option<&'a SimRuntime>),
     Reach(u32),
     Scout,
     ExplorationReach(&'a [u16]),
@@ -443,7 +443,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         target,
         Target::Scout | Target::ExplorationReach(_) | Target::Explore(..)
     ) || u.standing_order == c6_state::StandingOrder::AutomateExploration;
-    let ordinary = matches!(target, Target::MoveTo(_));
+    let ordinary = matches!(target, Target::MoveTo(..));
     let mut mode = None;
     let mut avoid = None;
     let mut projection = None;
@@ -481,14 +481,14 @@ pub(super) fn run_prepared<const SINGLE: bool>(
         Target::Plan
         | Target::CampPatrol
         | Target::Scout
-        | Target::MoveTo(_)
+        | Target::MoveTo(..)
         | Target::Attack(..)
         | Target::ProjectedLeg(_)
         | Target::Projected(..)
         | Target::Explore(..) => {
             let goal = match target {
                 Target::Plan | Target::CampPatrol | Target::Scout => None,
-                Target::MoveTo(p)
+                Target::MoveTo(p, _)
                 | Target::Attack(p, ..)
                 | Target::ProjectedLeg(p)
                 | Target::Projected(p, ..)
@@ -497,7 +497,7 @@ pub(super) fn run_prepared<const SINGLE: bool>(
             };
             let (explore, avoid_hostile, future) = match target {
                 Target::Scout => (true, false, false),
-                Target::Plan | Target::CampPatrol | Target::MoveTo(_) | Target::Attack(..) => {
+                Target::Plan | Target::CampPatrol | Target::MoveTo(..) | Target::Attack(..) => {
                     (false, false, false)
                 }
                 Target::ProjectedLeg(_) => (false, false, true),
@@ -539,10 +539,13 @@ pub(super) fn run_prepared<const SINGLE: bool>(
                     Target::Attack(_, _, true)
                         | Target::ProjectedLeg(_)
                         | Target::Explore(.., true)
+                        | Target::MoveTo(_, Some(_))
                 )
-                .then_some(state.board()),
+                .then_some(state),
                 live_stacks: match target {
-                    Target::Projected(_, _, Some(rt)) => Some((r, state, rt)),
+                    Target::MoveTo(_, Some(rt)) | Target::Projected(_, _, Some(rt)) => {
+                        Some((r, state, rt))
+                    }
                     _ => None,
                 },
                 patrol: matches!(target, Target::CampPatrol).then_some((r, state)),
@@ -868,7 +871,7 @@ fn walk<const SINGLE: bool, const SOLO: bool>(
 }
 
 /// Ordinary MoveTo reuses the simulator's navigation and queue storage.
-/// Use the same target and observer policy as SpatialQueries::ordered_route.
+/// Unlike the route preview, execution prices the first step into unknown terrain.
 pub(crate) fn move_to<'a>(
     r: &CompiledRules,
     state: &GameState,
@@ -876,17 +879,22 @@ pub(crate) fn move_to<'a>(
     u: &Unit,
     goal: PlotId,
 ) -> Option<&'a [Arrival]> {
-    run::<false>(
+    // Keep access to the spatial index while reusing both search buffers.
+    let mut nav = std::mem::take(&mut rt.nav);
+    let mut paths = std::mem::take(&mut rt.scratch.paths);
+    let found = run::<false>(
         r,
         state,
-        &mut rt.nav,
-        &mut rt.scratch.paths,
+        &mut nav,
+        &mut paths,
         u,
         super::exploration_view(r, state, u),
-        Target::MoveTo(goal),
+        Target::MoveTo(goal, Some(rt)),
         usize::MAX,
-    )
-    .then_some(&rt.scratch.paths.results)
+    );
+    rt.nav = nav;
+    rt.scratch.paths = paths;
+    found.then_some(&rt.scratch.paths.results)
 }
 
 mod api;

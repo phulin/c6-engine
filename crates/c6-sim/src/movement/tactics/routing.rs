@@ -219,7 +219,7 @@ impl<'a> SpatialQueries<'a> {
             &mut self.scratch.paths,
             u,
             crate::movement::exploration_view(self.rules, self.state, u),
-            Target::MoveTo(goal),
+            Target::MoveTo(goal, None),
             usize::MAX,
         )
     }
@@ -228,7 +228,7 @@ impl<'a> SpatialQueries<'a> {
     /// balance, without an attack or future-blocker exemption. Unknown
     /// plots use the same formation domain assumptions as the order.
     pub fn ordered_route(&mut self, unit: UnitId, goal: PlotId) -> Option<&[Arrival]> {
-        self.route_with_policy(unit, Target::MoveTo(goal))
+        self.route_with_policy(unit, Target::MoveTo(goal, None))
     }
 
     /// Attack-enabled MoveTo. Only the visible destination can be entered
@@ -380,7 +380,7 @@ impl<'a> SpatialQueries<'a> {
         let (nav, view) = if allow_unknown
             || matches!(
                 target,
-                Target::Explore(..) | Target::Attack(..) | Target::MoveTo(_)
+                Target::Explore(..) | Target::Attack(..) | Target::MoveTo(..)
             ) {
             exploration = Navigation::default();
             (
