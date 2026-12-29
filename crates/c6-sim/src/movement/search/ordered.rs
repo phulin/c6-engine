@@ -276,10 +276,18 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
             }
             let mut water_stop = false;
             if let Some(state) = mode.frontier_terrain
-                && !mode.revealed.contains(to.index())
                 && !q.profile.naval_lead()
             {
-                if !mode.revealed.contains(p.index()) {
+                if mode.revealed.contains(to.index()) {
+                    // Issued movement prices a cleared forest in fog at
+                    // its current cost (Standard seed 46, 94097). Preserve
+                    // remembered infrastructure and the observer's map.
+                    if q.projection
+                        .is_some_and(|v| !v.visible.contains(to.index()))
+                    {
+                        edge.to = tile.with_live_roughness(state, to);
+                    }
+                } else if !mode.revealed.contains(p.index()) {
                     water_stop = node.water_stop;
                 } else if state.board().terrain(to).is_water() {
                     water_stop = !q.profile.lead.can_embark;
