@@ -91,6 +91,7 @@ def check_excavations(core, save, ledger):
         if key in keys:
             exhibits.append((n, key, origin, turn, name))
     check_writing_session(core, save, works)
+    check_displays_2387(core, save, works)
     digs = [m for m in ledger if m["kind"] == "MOMENT_ARTIFACT_EXTRACTED"]
     save.require(len(digs) == len(news) == len(exhibits) == 34, "excavation counts")
     counts = [0] * 25
@@ -223,3 +224,27 @@ def check_writing_session(core, save, works):
                      all(k != save.type_id("GREATWORK_" + next_work) for k, _, _ in works),
                      name + " action charges and unpublished work")
     print("T239 regular Congress, earlier Writing bonus, T240 Joplin and Wells, zero charges")
+
+
+def check_displays_2387(core, save, works):
+    # Join the building locations to their ordered rows, including the
+    # Bank's two wildcard slots. The Temple's relic slot remains empty.
+    r = save.Reader(core, 4024514)
+    for key, plot, slot, indices in [
+        ("AMPHITHEATER", 2470, 6, (7, 47)), ("BANK", 2303, 4, (44, 46)),
+        ("MUSEUM_ART", 2470, 0, (101, 125, 38)), ("TEMPLE", 2302, 5, (-1,)),
+        ("CATHEDRAL", 2302, 2, (80,)), ("BROADCAST_CENTER", 2470, 3, (99,)),
+    ]:
+        h = save.type_id("BUILDING_" + key)
+        save.require(struct.pack("<Ih", h, plot) in core[4021000:4021210] and
+                     r.read("Ii") == (h, len(indices)) and
+                     all(r.read("iii") == (10, slot, n) for n in indices), key)
+    for n, key, owner, turn in [
+        (7, "QU_YUAN_2", 4, 93), (47, "LI_BAI_2", 3, 173),
+        (44, "BABYLON_CANTEMIR_1", 0, 172), (46, "BABYLON_CANTEMIR_2", 0, 173),
+        (49, "BABYLON_CANTEMIR_3", 0, 174), (101, "KAUFFMAN_3", 0, 210),
+        (125, "ANGUISSOLA_2", 5, 220), (38, "BEHZAD_3", 0, 156),
+        (80, "REMBRANDT_3", 0, 193), (99, "MOZART_2", 0, 207),
+    ]:
+        save.require(works[n] == (save.type_id("GREATWORK_" + key), owner, turn), key)
+    print("2387 displays and Cantemir works 44, 46 and 49")

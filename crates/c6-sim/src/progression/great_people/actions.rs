@@ -8,7 +8,14 @@ use c6_rules::{
 };
 use c6_state::ProductionItem;
 
-pub struct Activation {
+pub struct Activation(Plan);
+
+enum Plan {
+    Publish(c6_state::works::Work),
+    SpendCharge(ChargedAction),
+}
+
+struct ChargedAction {
     unit: UnitId,
     action: Action,
     district: Option<DistrictId>,
@@ -26,7 +33,13 @@ pub fn prepare(
     unit: UnitId,
 ) -> Option<Activation> {
     let u = s.units().get(unit)?;
-    if u.owner != actor || u.movement.is_zero() || u.charges == 0 {
+    // ActivateGreatPerson uses the action counter to select its branch.
+    // Creators (including Sun Tzu) have zero charges even before publication.
+    if u.charges == 0 {
+        return progression::works::creation(r, s, actor, unit)
+            .map(|work| Activation(Plan::Publish(work)));
+    }
+    if u.owner != actor || u.movement.is_zero() {
         return None;
     }
     let person = s.great_people().individual(unit)?.definition()?;
@@ -202,14 +215,14 @@ pub fn prepare(
             host = Some(d.city);
         }
     }
-    Some(Activation {
+    Some(Activation(Plan::SpendCharge(ChargedAction {
         unit,
         action,
         district,
         city: host,
         target,
         count,
-    })
+    })))
 }
 
 pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
@@ -234,6 +247,23 @@ pub(crate) fn healing(s: &GameState, unit: &Unit) -> i16 {
 }
 
 impl Activation {
+    pub(crate) fn apply(
+        self,
+        r: &CompiledRules,
+        ids: StockIds,
+        w: &mut WorldMut<'_>,
+        rt: &SimRuntime,
+        actor: PlayerId,
+        events: &mut Vec<GameEvent>,
+    ) {
+        match self.0 {
+            Plan::Publish(work) => progression::works::publish(r, w, work),
+            Plan::SpendCharge(plan) => plan.apply(r, ids, w, rt, actor, events),
+        }
+    }
+}
+
+impl ChargedAction {
     pub(crate) fn apply(
         self,
         r: &CompiledRules,

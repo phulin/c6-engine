@@ -50,7 +50,7 @@ pub(super) fn import(w: &mut WorldMut<'_>, source: PlotId) {
     economy::reconcile_resource_changes(stock_rules().0, w);
 }
 
-fn district(
+pub(super) fn district(
     pair: &Value,
     w: &mut WorldMut<'_>,
     id: CityId,
@@ -78,7 +78,7 @@ fn district(
     economy::complete_item(r, w, &rt, id, ProductionItem::District { kind, plot });
 }
 
-fn hub() -> DistrictKind {
+pub(super) fn hub() -> DistrictKind {
     let (r, i) = stock_rules();
     r.leader(Some(Leader::MansaMusa))
         .unwrap()

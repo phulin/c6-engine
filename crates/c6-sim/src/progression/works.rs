@@ -471,6 +471,9 @@ pub fn creation(
     if unit.owner != actor || unit.charges > 0 || unit.movement.is_zero() {
         return None;
     }
+    if !s.board().is_passable_land(unit.plot) && !s.board().is_navigable_water(unit.plot) {
+        return None;
+    }
     let person = s.great_people().individual(creator)?;
     let works = person.works();
     if works.is_empty()
@@ -616,18 +619,26 @@ pub fn validate(
     Ok(())
 }
 
+/// Commit the selected work once for either activation command.
+pub(super) fn publish(rules: &CompiledRules, world: &mut WorldMut<'_>, work: Work) {
+    let creator = work.creator;
+    let slot = work.slot;
+    let id = work.authorship.unwrap().id;
+    world.edit_great_people(|g| g.created.push(id));
+    world.edit_works(slot.city, |v| v.push(work));
+    inspire_if_themed(rules, world, slot);
+    super::great_people::activated(rules, world, creator);
+    let expended = remaining_works(world.state(), id.person).next().is_none();
+    super::great_people::finish_activation(rules, world, creator, expended);
+}
+
 pub(crate) fn apply(rules: &CompiledRules, world: &mut WorldMut<'_>, order: Order) {
     match order {
         Order::Create { creator, slot } => {
             let actor = world.state().units().get(creator).unwrap().owner;
             let work = creation(rules, world.state(), actor, creator).unwrap();
-            let id = work.authorship.unwrap().id;
-            world.edit_great_people(|g| g.created.push(id));
-            world.edit_works(slot.city, |v| v.push(work));
-            inspire_if_themed(rules, world, slot);
-            super::great_people::activated(rules, world, creator);
-            let expended = remaining_works(world.state(), id.person).next().is_none();
-            super::great_people::finish_activation(rules, world, creator, expended);
+            debug_assert_eq!(work.slot, slot);
+            publish(rules, world, work);
         }
         Order::Move { from, to } => {
             let a = at(world.state(), from).unwrap();

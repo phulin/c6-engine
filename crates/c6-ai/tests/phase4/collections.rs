@@ -288,10 +288,34 @@ fn a_general_with_one_writing_and_no_action_charges_can_publish() {
             .creatable_work(general)
             .is_none()
     );
+    let activate = Command::Unit(UnitOrder::ActivateGreatPerson { unit: general });
+    assert!(
+        !PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .can_activate_great_person(general)
+    );
+    assert!(s.validate(A, &activate).is_err());
     s = advance(&s, 4, |w| {
         w.remove_unit(blocker);
     });
+    // Both command forms publish the identical work and retire the general.
+    assert!(
+        PlayerView::from_simulator(&s, A)
+            .unwrap()
+            .can_activate_great_person(general)
+    );
+    assert!(
+        !PlayerView::from_simulator(&s, B)
+            .unwrap()
+            .can_activate_great_person(general)
+    );
+    let mut automatic = Simulator::from_snapshot(s.snapshot()).with_runtime_verification(true);
+    automatic.execute(A, activate).unwrap();
     let work = create(&mut s, general);
+    assert_eq!(
+        bincode::serialize(s.state()).unwrap(),
+        bincode::serialize(automatic.state()).unwrap()
+    );
     assert_eq!(work.authorship.unwrap().id.object(), Some(Object::Writing));
     assert!(s.state().units().get(general).is_none());
     assert_eq!(works::output(s.state().cities().get(city).unwrap()).1, 2);

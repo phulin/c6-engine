@@ -1,7 +1,7 @@
 //! The T239 regular session and the T240 creators in 785829.
 use super::*;
 use crate::{
-    progression::{culture, works},
+    progression::{culture, great_people::actions, works},
     world::spawn_unit,
 };
 use c6_rules::{great_people::individuals, works::WorkId};
@@ -137,14 +137,19 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
         let work = works::creation(r, w.state(), actor, creator).unwrap();
         assert_eq!(work.slot.city, destination);
         assert_eq!(work.authorship.unwrap().id, WorkId { person, ordinal });
-        works::apply(
-            r,
-            &mut w,
-            works::Order::Create {
-                creator,
-                slot: work.slot,
-            },
+        let rt = SimRuntime::rebuild(w.state());
+        actions::prepare(i, r, w.state(), &rt, actor, creator)
+            .unwrap()
+            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        assert!(
+            w.state()
+                .cities()
+                .get(destination)
+                .unwrap()
+                .works
+                .contains(&work)
         );
+        assert!(actions::prepare(i, r, w.state(), &rt, actor, creator).is_none());
         let unit = w.state().units().get(creator).unwrap();
         assert_eq!(unit.charges, 0);
         assert!(unit.movement.is_zero());
@@ -154,6 +159,214 @@ fn gotm_226_writing_resolution_and_unfinished_creators() {
                 person,
                 ordinal: ordinal + 1
             }]
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires GOTM 226 C6_GOTM_JSON"]
+fn gotm_226_cantemir_and_the_submitted_displays_at_2387() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var_os("C6_GOTM_JSON").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let actor = PlayerId::new(0);
+    let mut s = opening(&pair, Leader::MansaMusa);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let home = shows::found(&mut w, actor, 3059);
+    let city = shows::found(&mut w, actor, 2387);
+    let bank = PlotId::new(2303);
+    w.player_mut(actor)
+        .unwrap()
+        .unique_districts_mut()
+        .insert(republic::hub().index());
+    let person = |key: &str| individuals().find(|(_, p)| p.key == key).unwrap().0;
+    let building = |key: &str| r.buildings.iter().find(|b| b.key == key).unwrap().kind;
+    republic::district(
+        &pair,
+        &mut w,
+        city,
+        2303,
+        republic::hub(),
+        "DISTRICT_SUGUBA",
+    );
+    // The Bank's two wildcard slots survive in 785829. Supply Medici's
+    // arrival before the two works, then branch at the occupied Bank.
+    let mut composer = UnitId::NONE;
+    for (turn, key, recruited, cost) in [
+        (172, "giovanni_de_medici", 140, 310),
+        (172, "dimitrie_cantemir", 172, 420),
+        (173, "dimitrie_cantemir", 172, 420),
+    ] {
+        w.set_turn(turn);
+        let id = person(key);
+        let def = id.definition().unwrap();
+        let unit = if turn == 173 {
+            w.edit_unit(composer, |u| u.movement = u.movement_start);
+            composer
+        } else {
+            let kind = r.great_people_units[def.class as usize].unwrap();
+            let u = spawn_unit(r, &mut w, actor, kind, bank, None);
+            w.edit_unit(u, |u| u.charges = def.action_charges);
+            w.edit_great_people(|g| {
+                g.past.push(Past {
+                    cost,
+                    person: id,
+                    turn: recruited,
+                    recipient: Some((actor, u)),
+                })
+            });
+            u
+        };
+        let rt = SimRuntime::rebuild(w.state());
+        actions::prepare(i, r, w.state(), &rt, actor, unit)
+            .unwrap_or_else(|| panic!("{key} at the Suguba on T{turn}"))
+            .apply(r, i, &mut w, &rt, actor, &mut vec![]);
+        if def.action_charges == 0 {
+            composer = unit;
+            let slot = (turn - 172) as u8;
+            let work = w.state().cities().get(city).unwrap().works[slot as usize];
+            assert_eq!(
+                work.slot,
+                Slot {
+                    city,
+                    venue: Venue::Building(i.bank),
+                    index: slot
+                }
+            );
+            assert_eq!(
+                work.authorship,
+                Some(Authorship {
+                    id: WorkId {
+                        person: id,
+                        ordinal: slot
+                    },
+                    origin: actor,
+                    turn
+                })
+            );
+        }
+    }
+    w.set_turn(174);
+    w.edit_unit(composer, |u| u.movement = u.movement_start);
+    let rt = SimRuntime::rebuild(w.state());
+    assert!(actions::prepare(i, r, w.state(), &rt, actor, composer).is_none());
+    assert_eq!(
+        works::remaining_works(w.state(), person("dimitrie_cantemir")).count(),
+        1
+    );
+    // The third work exists on T174. Its creation site and the later
+    // transfers aren't known. Restore the other venues at submission.
+    w.remove_unit(composer);
+    w.set_turn(243);
+    republic::district(
+        &pair,
+        &mut w,
+        city,
+        2470,
+        i.theater_square,
+        "DISTRICT_THEATER",
+    );
+    republic::district(&pair, &mut w, city, 2302, i.holy_site, "DISTRICT_HOLY_SITE");
+    for b in [
+        i.ancient_walls,
+        i.medieval_walls,
+        i.renaissance_walls,
+        building("amphitheater"),
+        building("museum_art"),
+        building("broadcast_center"),
+        building("cathedral"),
+    ] {
+        economy::create_building(r, &mut w, city, b);
+    }
+    for (venue, index, key, ordinal, origin, turn) in [
+        ("amphitheater", 0, "qu_yuan", 1, 4, 93),
+        ("amphitheater", 1, "li_bai", 1, 3, 173),
+        ("museum_art", 0, "angelica_kauffman", 2, 0, 210),
+        ("museum_art", 1, "sofonisba_anguissola", 1, 5, 220),
+        ("museum_art", 2, "kamal_ud_din_behzad", 2, 0, 156),
+        ("cathedral", 0, "rembrandt_van_rijn", 2, 0, 193),
+        ("broadcast_center", 0, "wolfgang_amadeus_mozart", 1, 0, 207),
+    ] {
+        let id = WorkId {
+            person: person(key),
+            ordinal,
+        };
+        let kind = id.object().unwrap().kind();
+        w.edit_great_people(|g| g.created.push(id));
+        w.edit_works(city, |v| {
+            v.push(Work {
+                slot: Slot {
+                    city,
+                    venue: Venue::Building(building(venue)),
+                    index,
+                },
+                creator: UnitId::NONE,
+                authorship: Some(Authorship {
+                    id,
+                    origin: PlayerId::new(origin),
+                    turn,
+                }),
+                kind,
+                movable_on: turn
+                    + if kind == c6_rules::WorkKind::Art {
+                        10
+                    } else {
+                        0
+                    },
+                relic: None,
+                artifact: None,
+            })
+        });
+    }
+    for card in ["heritage_tourism", "satellite_broadcasts"] {
+        recorded_policy(&mut w, card, None);
+    }
+    let mut p = w.player_mut(actor).unwrap();
+    p.insert_tech(i.printing);
+    p.insert_tech(i.computers);
+    for key in ["environmentalism", "conservation"] {
+        p.insert_civic(r.civics.iter().find(|c| c.key == key).unwrap().kind);
+    }
+    let eiffel = r
+        .wonders
+        .iter()
+        .find(|d| d.collection_index == 72)
+        .unwrap()
+        .kind;
+    w.complete_wonder(eiffel, home, PlotId::new(3060));
+    for q in [2556, 2637].map(PlotId::new) {
+        w.transfer_territory(city, q);
+        w.set_improvement(q, i.ski_resort);
+    }
+    let row = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["plot"] == 2387)
+        .unwrap();
+    let rate = culture::city_tourism_per_turn(r, w.state(), city).unwrap();
+    assert_eq!(row["Tourism"]["243"], rate);
+    culture::settle_tourism(r, &mut w, actor);
+    let ledger = &w.state().players().get(actor).unwrap().tourism.locations;
+    for (plot, value) in [
+        (2303, 36),
+        (2470, 66),
+        (2302, 6),
+        (2387, 9),
+        (2556, 9),
+        (2637, 9),
+    ] {
+        assert_eq!(
+            ledger
+                .iter()
+                .find(|l| l.plot == PlotId::new(plot))
+                .unwrap()
+                .lifetime,
+            value,
+            "{plot}"
         );
     }
 }

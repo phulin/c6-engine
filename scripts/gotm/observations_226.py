@@ -297,7 +297,8 @@ def check_tourism(core, save):
     # tourism, dominance, timer and visitor arrays, each with 64 entries.
     for offset, expected in [(4261677, {2875: 216, 2707: 196, 3060: 102, 2971: 117,
                                         2797: 27, 2630: 18, 2633: 27, 2635: 18,
-                                        2556: 27, 2637: 9}),
+                                        2556: 27, 2637: 9, 2387: 349,
+                                        2303: 1196, 2302: 126, 2470: 2096}),
                              (7440442, {1772: 182, 1941: 60, 1860: 40, 1194: 226, 1440: 226, 680: 90,
                                         1856: 0, 1940: 0, 2111: 0})]:
         for delta in (0, 260, 328, 628):
@@ -863,6 +864,10 @@ def main():
 
     from great_people import timeline
     people = timeline(core, save)
+    save.require([p for p in people if p[2] in
+                  ("giovanni_de_medici", "dimitrie_cantemir", "hg_wells", "scott_joplin")] ==
+                 [(140, 0, "giovanni_de_medici", 310), (172, 0, "dimitrie_cantemir", 420),
+                  (231, 0, "hg_wells", 1245), (234, 0, "scott_joplin", 660)], "Mali creators")
     save.require(people[:5] == [
         (25, 4, "zoroaster", 60), (33, 1, "confucius", 60), (41, 6, "laozi", 60),
         (46, 2, "simon_peter", 60), (47, 7, "john_the_baptist", 60),
