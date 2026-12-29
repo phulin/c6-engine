@@ -545,13 +545,22 @@ fn escorted_transit_reveals_a_concealed_blocker_at_the_first_stop_with_or_withou
 }
 
 #[test]
-fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
+fn issued_orders_price_unexplored_terrain_and_roads_privately() {
+    use MovementPoints as Mp;
+    use Terrain::{Coast, Grassland, Plains};
     let (r, ids) = stock_rules();
-    for (terrain, feature, remaining) in [
-        (Terrain::Grassland, Feature::None, MovementPoints::ONE),
-        (Terrain::Plains, Feature::Rainforest, MovementPoints::ZERO),
-        (Terrain::Grassland, Feature::Marsh, MovementPoints::ZERO),
-        (Terrain::Coast, Feature::None, MovementPoints::ZERO),
+    for (terrain, feature, road, remaining) in [
+        (Grassland, Feature::None, RouteTier::None, Mp::ONE),
+        (Plains, Feature::Rainforest, RouteTier::None, Mp::ZERO),
+        (Plains, Feature::Rainforest, RouteTier::Classical, Mp::ONE),
+        (
+            Plains,
+            Feature::Rainforest,
+            RouteTier::Modern,
+            Mp::ONE + Mp::HALF,
+        ),
+        (Grassland, Feature::Marsh, RouteTier::None, Mp::ZERO),
+        (Coast, Feature::None, RouteTier::None, Mp::ZERO),
     ] {
         let (mut sim, start) = field();
         let neighbors = sim.state.board().geometry().neighbors_raw(start);
@@ -567,6 +576,8 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
         }
         w.set_terrain(middle, terrain, false);
         w.set_feature(middle, feature);
+        w.set_route(start, RouteTier::Modern);
+        w.set_route(middle, road);
         let unit = spawn_unit(r, &mut w, ROME, ids.warrior, start, None);
         publish(&mut sim);
         sim.state
@@ -586,6 +597,10 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
             q.projected_move_to(unit, goal).unwrap()[0].remaining,
             MovementPoints::ONE
         );
+        assert_eq!(
+            q.ordered_route(unit, goal).unwrap()[0].remaining,
+            MovementPoints::ONE
+        );
         // An unembarkable warrior can plan up to the unseen coast.
         // The revealed land beyond requires a legal landing (109868).
         let target = if terrain == Terrain::Coast {
@@ -602,9 +617,19 @@ fn issued_attack_and_projected_orders_price_unexplored_terrain_privately() {
         assert_eq!(first.plot, middle);
         assert_eq!(first.remaining, remaining);
 
+        let first = crate::movement::search::move_to(
+            r,
+            &sim.state,
+            &mut sim.runtime,
+            sim.state.units().get(unit).unwrap(),
+            target,
+        )
+        .unwrap()[0];
+        assert_eq!((first.plot, first.remaining), (middle, remaining));
+
         // Beyond that first unexplored step, a hidden coast does not
         // change a land approach into a water approach (Standard 32891).
-        if terrain == Terrain::Plains {
+        if terrain == Terrain::Plains && road == RouteTier::None {
             let mut w = sim.state.world_mut(&mut sim.deltas);
             w.set_terrain(goal, Terrain::Coast, false);
             w.update_player_sight(ROME, |s, _, _| {

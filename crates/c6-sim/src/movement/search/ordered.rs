@@ -341,9 +341,12 @@ pub(super) fn walk(q: &Query<'_>, s: &mut PathScratch, origin: Arrival, mode: Mo
                         water_stop = true;
                     }
                 } else {
+                    // Standard 44, 287455. The issued move follows a road
+                    // into unexplored rainforest. The preview and deeper
+                    // unexplored edges still use the assumed terrain.
                     edge.to = tile
                         .with_live_roughness(state, to)
-                        .with_live_city(state, to);
+                        .with_live_route_and_city(state, to);
                 }
             }
             let mut blocked_goal = false;
