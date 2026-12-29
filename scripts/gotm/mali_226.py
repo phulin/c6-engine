@@ -458,6 +458,10 @@ def check_cursors(core, save, edges):
                          "active route cursor " + str(route))
         elif index or outward:
             interrupted.append((route, turn, trader, index, outward))
+        if route == 38:
+            save.require(struct.unpack_from("<HHI", core, i - 8) == (3, 2, 327684) and path ==
+                         (3059, 3143, 3144, 3229, 3230, 3314, 3399, 3482, 3566, 3649),
+                         "Niani route to Egyptian Akhetaten")
         if route == 115:
             save.require(struct.unpack_from("<HHI", core, i - 8) == (3, 2, 65536) and path ==
                          (3059, 3060, 3144, 3229, 3230, 3231, 3232, 3316, 3401, 3485, 3570,

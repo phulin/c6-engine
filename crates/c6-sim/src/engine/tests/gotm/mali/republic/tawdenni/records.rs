@@ -91,14 +91,34 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
     w.set_turn(93);
     merchants::activate(&pair, &mut w, "ibn_fadlan", 155);
     w.set_turn(99);
-    // Akhetaten is acquired much later. Its owner and Campus date at
-    // dispatch are unknown. Compare the two district states explicitly.
+    // Route 38 names Egypt's component, not the later Malian one.
+    // Compare both Campus states as the completion date remains unknown.
+    let old = pair["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["uid"] == 48)
+        .unwrap();
+    assert_eq!(old["owner"], 3);
+    assert_eq!(old["id"], 327684);
+    assert_eq!(old["plot"], 3649);
+    assert_eq!(old["Population"]["101"], 5);
+    assert!(old["Population"]["102"].is_null());
     let city = &pair["cities"][10];
     assert_eq!(city["plot"], 3649);
     assert_eq!(city["appeared"], 125);
     assert!(city["founded"].is_null());
     let owner = PlayerId::new(3);
     w.set_met(ACTOR, owner);
+    crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        owner,
+        UnitId::NONE,
+        PlotId::new(3830),
+        String::new(),
+    );
     let plot = PlotId::new(3649);
     let settler = spawn_unit(r, &mut w, owner, i.settler, plot, None);
     let akhetaten =
@@ -114,6 +134,42 @@ fn gotm_226_niani_and_tadmekka_recorded_launches() {
         &[3059, 3143, 3144, 3229, 3230, 3314, 3399, 3482, 3566, 3649],
     );
     assert_eq!(niani.science, 100);
+    let trader = w
+        .state()
+        .trade_routes()
+        .iter()
+        .find(|(_, route)| route.destination == akhetaten)
+        .unwrap()
+        .1
+        .trader_unit;
+    for turn in [100, 101] {
+        w.set_turn(turn);
+        trade::settle_routes(r, &mut w, ACTOR);
+    }
+    assert_eq!(
+        w.state().units().get(trader).unwrap().plot,
+        PlotId::new(3229)
+    );
+    let before = trade::city_trade_route_yields(r, w.state(), home);
+    let free = crate::lifecycle::ownership::rebel(
+        r,
+        &mut w,
+        akhetaten,
+        crate::diplomacy::loyalty::Rebellion::Free,
+    )
+    .unwrap();
+    assert_eq!(
+        before - trade::city_trade_route_yields(r, w.state(), home),
+        niani
+    );
+    let recalled = w.state().units().get(trader).unwrap();
+    assert_eq!(recalled.plot, PlotId::new(3059));
+    assert!(recalled.movement.is_zero());
+    assert!(!trade::is_active_trader(w.state(), trader));
+    let capital = series(&pair, 0);
+    assert_eq!(capital["Science"]["101"], 8);
+    assert_eq!(capital["Science"]["102"], 7);
+    akhetaten_capture(&pair, w.state().clone(), akhetaten, free);
 
     w.set_turn(103);
     let tadmekka = dispatch(
@@ -266,3 +322,66 @@ fn gotm_226_tadmekka_prayers() {
     }
 }
 mod history;
+
+// Isolate the two combat outcomes. Neither the missing attack orders nor
+// the health and garrison before each hit are reconstructed here.
+fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: PlayerId) {
+    use crate::{combat, diplomacy::loyalty::Rebellion, lifecycle::ownership};
+    let (r, i) = stock_rules();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let norway = PlayerId::new(4);
+    let other = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        norway,
+        UnitId::NONE,
+        PlotId::new(1575),
+        String::new(),
+    );
+    w.set_turn(123);
+    assert_eq!(
+        ownership::rebel(r, &mut w, other, Rebellion::Free),
+        Some(free)
+    );
+    w.set_turn(125);
+    let plot = PlotId::new(3649);
+    let attacker = spawn_unit(r, &mut w, ACTOR, i.warrior, PlotId::new(3566), None);
+    w.edit_city(city, |c| {
+        c.hp = 1;
+        c.outer_hp = 0;
+        c.population = 6;
+    });
+    let plan = combat::AttackPlan {
+        priority: false,
+        defense: Default::default(),
+        attacker,
+        mode: c6_rules::AttackMode::Melee,
+        target: combat::CombatTarget::City(city),
+        target_plot: plot,
+    };
+    let rt = crate::SimRuntime::rebuild(w.state());
+    let result = combat::apply_unit_attack(r, &mut w, &rt, plan);
+    assert_eq!(result.city_captured, Some(city));
+    assert_eq!(
+        series(pair, 10)["Population"]["126"],
+        w.state().cities().get(city).unwrap().population
+    );
+    // Suppress earlier incidents to expose any spurious raid from the
+    // losing city. A surviving Free City still accepts the first incident.
+    w.record_aggressor(PlotId::new(1575), ACTOR);
+    let raid = w
+        .state()
+        .cities()
+        .get(other)
+        .unwrap()
+        .identity
+        .independent
+        .as_ref()
+        .unwrap()
+        .retaliation
+        .as_ref()
+        .unwrap();
+    assert_eq!(raid.sequence, 1);
+}

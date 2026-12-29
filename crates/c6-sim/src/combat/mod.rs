@@ -822,9 +822,6 @@ pub fn apply_unit_attack(
         }
         CombatTarget::City(_) | CombatTarget::District(_) | CombatTarget::Location(_) => {
             let owner = world.state().board().owner(plan.target_plot);
-            if !matches!(plan.target, CombatTarget::Location(_)) {
-                world.record_aggressor(plan.target_plot, attacker_owner);
-            }
             match plan.target {
                 CombatTarget::City(_) | CombatTarget::District(_) => {
                     district::apply(world, plan.target, &nums)
@@ -915,6 +912,12 @@ pub fn apply_unit_attack(
                         .unit(world.state().units().get(plan.attacker).unwrap().kind)
                         .domain
                         != Domain::Sea;
+            }
+            // Free Cities receives OnCombatOccurred after melee resolution.
+            // A captured city has already disbanded its force. A surviving
+            // city can retaliate even if the attacking unit died.
+            if !matches!(plan.target, CombatTarget::Location(_)) {
+                world.record_aggressor(plan.target_plot, attacker_owner);
             }
             // The old city's destruction signal runs before OnCombatOccurred.
             // A transfer or razing has already invalidated its observations.
