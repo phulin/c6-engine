@@ -11,6 +11,7 @@ use c6_rules::{Channel, TargetKind};
 use c6_state::{MomentKey, WorldMut};
 
 mod labs;
+mod neighbors;
 
 fn maya(w: &mut WorldMut<'_>, owner: PlayerId) -> DistrictKind {
     let (r, i) = stock_rules();

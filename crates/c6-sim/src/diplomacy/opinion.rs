@@ -81,12 +81,9 @@ fn connections(s: &GameState, owner: PlayerId, other: PlayerId) -> [(Opinion, i3
 }
 
 pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
-    let income_opinion = w
-        .state()
-        .players()
-        .get(owner)
-        .and_then(|p| p.leader)
-        .and_then(c6_rules::Leader::income_opinion);
+    let leader = w.state().players().get(owner).and_then(|p| p.leader);
+    let income_opinion = leader.and_then(c6_rules::Leader::income_opinion);
+    let neighbors = leader.and_then(c6_rules::Leader::neighbor_opinions);
     // XP2 deletes all three ordinary promise effects. Refusal and breach
     // contribute through grievances. Troop pledges are a separate system.
     for i in 0..w.state().players().slot_count() {
@@ -101,6 +98,9 @@ pub(crate) fn start(w: &mut WorldMut<'_>, owner: PlayerId) {
                 .is_some_and(|p| p.alive && p.kind == PlayerKind::Major)
         {
             continue;
+        }
+        if let Some(kinds) = neighbors {
+            super::neighbors::activate(w, owner, other, kinds);
         }
         w.sample_treaty_opinions(other, owner);
         let s = w.state();

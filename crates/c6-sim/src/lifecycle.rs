@@ -316,6 +316,7 @@ pub(crate) fn create_city(
     if settler_id.is_some() {
         crate::movement::borders::center(rules, world, plot);
     }
+    crate::diplomacy::neighbors::city_changed(world, actor);
     crate::world::barbarians::deals::city_built(rules, world, actor);
     // Cities::Create dispatches OnCityBuilt synchronously. City grants
     // can share the founder's civilian slot until FoundCity::Start

@@ -16,6 +16,7 @@ pub mod levy;
 pub mod loyalty;
 pub mod meetings;
 pub mod missions;
+pub(crate) mod neighbors;
 pub(crate) mod opinion;
 pub(crate) mod quests;
 pub(crate) mod sessions;

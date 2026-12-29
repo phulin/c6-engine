@@ -118,18 +118,7 @@ pub(super) fn justified(
         Territorial => {
             let unlocked = civic(ids.c_mobilization)
                 || (civic(ids.c_military_training) && flag(a, RuleFlag::EarlyTerritorialWar));
-            unlocked
-                && s.cities()
-                    .iter()
-                    .filter(|(_, city)| {
-                        city.owner == a
-                            && s.cities().iter().any(|(_, other)| {
-                                other.owner == b
-                                    && s.board().geometry().distance(city.plot, other.plot) <= 10
-                            })
-                    })
-                    .nth(1)
-                    .is_some()
+            unlocked && super::neighbors::adjacent(s, a, b)
         }
         GoldenAge => {
             actor.ages.age.is_golden()

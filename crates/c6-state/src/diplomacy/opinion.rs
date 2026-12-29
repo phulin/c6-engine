@@ -44,6 +44,8 @@ pub struct PairRequirements {
     pub sampled_pact: bool,
     /// HadFriendlyMeeting at the last PlayersMet signal involving the owner.
     pub sampled_meeting: bool,
+    /// PlayerIsNeighbor updates on city signals, even before contact.
+    pub neighbor: bool,
     pub same_government: Option<bool>,
     pub liberated_on: Option<u32>,
     pub ignore_border: bool,

@@ -200,7 +200,9 @@ fn transfer_with_identity(
     let center = c.plot;
     let faith = crate::progression::religion::benefits::Majority::of(c);
     let (initial, first) = super::placement_population(rules, world.state(), recipient, center);
+    crate::diplomacy::neighbors::city_changed(world, old);
     world.begin_city_replacement(city, recipient);
+    crate::diplomacy::neighbors::city_changed(world, recipient);
     crate::progression::archaeology::district_completed(rules, world, recipient, center);
     // Placement signals the starting population before restoring structures.
     // Its transient pressure must not contaminate the copied religion.
@@ -445,6 +447,7 @@ pub(crate) fn resolve(
             });
             if !world.state().players().get(recipient).unwrap().alive {
                 world.revive(recipient);
+                crate::diplomacy::neighbors::revived(world, recipient);
                 crate::diplomacy::opinion::religious_contact_changed(world, recipient);
                 if let Some(palace) = rules.buildings.iter().find(|b| b.palace) {
                     economy::create_building(rules, world, city, palace.kind);
@@ -468,6 +471,10 @@ pub(crate) fn resolve(
 /// Cities::Destroy clears the center before displacing ships. Transfers
 /// recreate the city in place and never run this step.
 pub(crate) fn remove(rules: &CompiledRules, world: &mut WorldMut<'_>, city: CityId) {
+    // Cities::Destroy dispatches before unlinking the delayed-death city.
+    if let Some(c) = world.state().cities().get(city) {
+        crate::diplomacy::neighbors::city_changed(world, c.owner);
+    }
     let Some(lost) = world.remove_city(city) else {
         return;
     };

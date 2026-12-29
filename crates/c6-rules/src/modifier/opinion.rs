@@ -13,7 +13,7 @@ pub enum Opinion {
     SameGovernment, DifferentGovernment, NearBorder, BrokenPledge, KeptPledge, NoPledge,
     SurpriseWarOnFriend, DenouncedFriend, FriendOfFriend, AlliedWithFriend,
     SurpriseWarOnEnemy, DenouncedEnemy, FriendOfEnemy, AlliedWithEnemy, AcceptedConversion,
-    DefensivePact, LordOfMines,
+    DefensivePact, LordOfMines, SixSkyNeighbor, SixSkyDistant,
 }
 }
 
@@ -59,6 +59,14 @@ impl OpinionDef {
 }
 
 impl crate::Leader {
+    /// Historical agenda effects for neighboring and distant opponents.
+    pub const fn neighbor_opinions(self) -> Option<[Opinion; 2]> {
+        match self {
+            Self::LadySixSky => Some([SixSkyNeighbor, SixSkyDistant]),
+            _ => None,
+        }
+    }
+
     /// Historical agenda effect, independent of the random opening agenda.
     pub const fn income_opinion(self) -> Option<Opinion> {
         match self {
@@ -142,6 +150,8 @@ pub const DEFINITIONS: [OpinionDef; Opinion::COUNT] = [
     row(AcceptedConversion, 5, 0),
     row(DefensivePact, 9, 0),
     row(LordOfMines, 8, 0),
+    row(SixSkyNeighbor, -8, 0),
+    row(SixSkyDistant, 8, 0),
 ];
 
 const _: () = {

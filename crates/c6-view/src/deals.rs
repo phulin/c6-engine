@@ -12,7 +12,7 @@ pub struct OpinionModifier {
 }
 
 impl<'a> PlayerView<'a> {
-    /// Excludes agendas and the leader's private evaluation of trade offers.
+    /// Includes historical agenda scores. Private trade evaluations stay hidden.
     pub fn opinion_of_me(&self, other: PlayerId) -> Option<Vec<OpinionModifier>> {
         let access = self.diplomatic_visibility(other)?;
         if self.actor == other
