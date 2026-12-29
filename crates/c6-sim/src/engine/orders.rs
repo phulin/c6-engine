@@ -498,10 +498,13 @@ impl Simulator {
             // At the old visibility boundary try this turn's stop, then
             // fall back to the original goal if that stop became illegal.
             let visible = &self.state.players().get(actor).unwrap().visible;
+            // A newly visible step reachable this turn still uses the
+            // planned stop first (Standard 42, 300831). Recheck the full
+            // route on known terrain only for a future waypoint.
             if order == RouteOrder::Projected(true)
-                && steps
-                    .last()
-                    .is_some_and(|p| p.unseen && visible.contains(p.plot.index()))
+                && steps.last().is_some_and(|p| {
+                    p.unseen && p.turn > self.state.turn() && visible.contains(p.plot.index())
+                })
             {
                 steps.clear();
                 self.route_to(

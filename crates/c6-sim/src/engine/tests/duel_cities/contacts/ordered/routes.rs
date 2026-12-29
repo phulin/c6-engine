@@ -1138,3 +1138,44 @@ fn tactical_order_rechecks_a_wait_at_the_visibility_boundary_mid_route() {
         assert!(u.has_pending_operation());
     }
 }
+
+// Standard 42, 300831. The missionary reaches sight of today's
+// planned stop. Repricing the entire route would pick another branch.
+#[test]
+fn projected_order_retries_a_newly_visible_current_stop_before_the_goal() {
+    use crate::engine::orders::RouteOrder;
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let (stop, east, destination) = fork(&mut sim, start);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    let unit = spawn_unit(r, &mut w, ROME, ids.missionary, start, None);
+    w.edit_unit(unit, |u| {
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+        u.standing_order = StandingOrder::MoveTo {
+            destination,
+            allow_attack: false,
+        };
+    });
+    publish(&mut sim);
+    let turn = sim.state.turn();
+    let mut direct = replay(&sim);
+    let advance = |s: &mut Simulator, order| {
+        s.advance_unit_move_to(ROME, unit, false, Some(order), &mut vec![]);
+        s.state.units().get(unit).unwrap().plot
+    };
+    assert_eq!(advance(&mut direct, RouteOrder::KnownProjected(true)), east);
+    sim.deltas.clear();
+    sim.state.world_mut(&mut sim.deltas).set_waypoints(
+        unit,
+        [destination, stop]
+            .map(|plot| c6_state::game::Waypoint {
+                plot,
+                turn: if plot == stop { turn } else { turn + 1 },
+                tunnel: false,
+                unseen: plot == stop,
+            })
+            .to_vec(),
+    );
+    assert_eq!(advance(&mut sim, RouteOrder::Projected(true)), stop);
+}
