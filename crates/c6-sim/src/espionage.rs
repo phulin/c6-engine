@@ -256,16 +256,13 @@ fn mission_duration(
         Channel::SpyTimePercent,
         &ctx,
     );
-    // XP2 does not mark Listening Post as Offensive. Keep cultural
-    // dominance over the host but exclude empire-wide offensive reductions.
-    let change = if mission == Mission::ListeningPost {
-        change - bonus(rules, state, actor, Channel::SpyTimePercent)
-    } else {
-        change
-    };
+    // XP2 GetEspionageTimeReduction skips the matching operation and
+    // returns the first other entry. Both stock lists start with Disrupt
+    // Rocketry and Gain Sources at equal rates, including when stacked.
+    // Thus even Listening Post and expansion missions use the full sum.
     let reduction = effects(rules, agent)
         .filter_map(|e| match e {
-            Effect::MissionReduction(n) if mission.linguist_applies() => Some(i32::from(n)),
+            Effect::MissionReduction(n) => Some(i32::from(n)),
             _ => None,
         })
         .sum::<i32>();

@@ -5,6 +5,7 @@ import struct
 
 
 def check_mali(core, save):
+    check_espionage(core, save)
     # Allocation serials and slot indices advance together. Join them in
     # order to the seven single hires in the GOVERNORS graph.
     r = save.Reader(core, 4604164)
@@ -498,3 +499,117 @@ def check_cursors(core, save, edges):
         save.require(core.count(struct.pack("<iI", unit, save.type_id("UNIT_TRADER"))) == amount,
                      "Cahokia route Trader serial " + str(unit))
     print("Interrupted route, start, Trader, cursor, outward", interrupted)
+
+def check_espionage(core, save):
+    def op(key):
+        return save.type_id("UNITOPERATION_SPY_" + key)
+
+    choices = ("DISRUPT_ROCKETRY", "GREAT_WORK_HEIST", "RECRUIT_PARTISANS",
+               "SABOTAGE_PRODUCTION", "SIPHON_FUNDS", "STEAL_TECH_BOOST",
+               "FABRICATE_SCANDAL", "FOMENT_UNREST", "NEUTRALIZE_GOVERNOR", "BREACH_DAM")
+    r = save.Reader(core, 35262053)
+    save.require(r.read("i") == (7,) and r.read("64i")[:8] == (1,) * 8, "Pact votes")
+    key, _, winner = r.read("IIi")
+    save.require(key == save.type_id("WC_RES_ESPIONAGE_PACT") and winner == 1
+                 and r.read("64i")[:8] == (2,) + (1,) * 7 and r.read("ii") == (1, 3),
+                 "Pact option A")
+    r.read("I")
+    allowed = [r.read("I" * r.count()) for _ in range(64)]
+    ballots = [choices[i] for i in (8, 1, 2, 6, 6, 3, 9, 5)]
+    save.require(allowed[:8] == [tuple(map(op, choices))] * 8 and
+                 r.read("64I")[:8] == tuple(map(op, ballots)), "Pact targets")
+    print("T239 Pact choices, B then seven A", ballots)
+
+    r = save.Reader(core, 35264993 - 260)
+    save.require(r.read("i") == (7,) and r.read("64i")[:8] == (1, 3, 6, 10, 3, 11, 11, 9)
+                 and r.read("I")[0] == save.type_id("WC_RES_DIPLOVICTORY"), "Victory votes")
+    r.read("Ii")
+    save.require(r.read("64i")[:8] == (1,) * 7 + (2,) and r.read("iii") == (1, 2, 6),
+                 "Victory result")
+    allowed = [r.read("I" * r.count()) for _ in range(64)]
+    save.require(allowed[:8] == [tuple(range(8))] * 8 and
+                 r.read("64I")[:8] == (*range(7), 0), "Victory targets")
+
+    # v17 mission history stores the initial and escape results separately.
+    history = []
+    for seat, offset, rows in [
+        (1, 7442193, [(15, 4, 0, 2974, 178, 3, -1, 1, 0),
+                      (22, 8, 6, 3115, 208, 5, -1, 2, -1),
+                      (34, 8, 6, 3115, 231, 5, -1, 2, -1)]),
+        (4, 14223660, [(32, 4, 0, 2974, 153, 4, 0, 1, 2120),
+                       (13, 4, 0, 2974, 182, 2, 0, 1, 0),
+                       (9, 1, 0, 3142, 194, 4, 1, 1, 27),
+                       (12, 4, 0, 2974, 221, 4, 0, 1, 6752)]),
+        (6, 18828979, [(24, 8, 1, 1358, 188, 4, 1, 2, -1)]),
+    ]:
+        r = save.Reader(core, offset - 4)
+        save.require(r.count() == len(rows), "history length")
+        for citizen, index, *result in rows:
+            history.append(r.offset)
+            save.require(r.read("iiII7i") == (17, citizen, op(choices[index]), 65536, *result),
+                         "spy history seat " + str(seat))
+            print("Spy, citizen, operation, host, plot, turn, result, escape, level, loot",
+                  seat, citizen, choices[index], *result)
+    # Look for additional v17 histories, including interceptions and
+    # completed guard orders. Live unit bonus lists have a different layout.
+    operations = {op(k) for k in (*choices, "COUNTERSPY", "LISTENING_POST", "GAIN_SOURCES")}
+    records = [m.start() for m in re.finditer(re.escape(struct.pack("<i", 17)), core)
+               if struct.unpack_from("<I", core, m.start() + 8)[0] in operations]
+    save.require(records == history, "additional operation history")
+    for offset, seat, citizen in [(4265365, 4, 9), (7442125, 6, 24)]:
+        save.require(struct.unpack_from("<iiI4i", core, offset) ==
+                     (17, seat, save.type_id("UNIT_SPY"), citizen, 1, -1, 0),
+                     "captor record")
+    for offset, citizen, xp in [(14223592, 9, 0), (18828911, 24, 15)]:
+        save.require(struct.unpack_from("<iI7i", core, offset) ==
+                     (17, save.type_id("UNIT_SPY"), citizen, 1, xp, -1, -9999, -9999, -1),
+                     "off-map prisoner")
+
+    save.require(struct.unpack_from("<II", core, 7439259) ==
+                 (save.type_id("POLICY_MACHIAVELLIANISM"), 2), "Babylon policy slot")
+    timers = (choices[0], "GAIN_SOURCES", *choices[1:])
+    # The unit component starts after a variable-length name and list
+    # of promotions. Anchor its last bonus at the Pact and check the
+    # complete vector length before consuming any operation fields.
+    units = {}
+    tag = struct.pack("<I", save.type_id("UNIT_SPY"))
+    pact = struct.pack("<iI?i", 7, op("FABRICATE_SCANDAL"), True, 2)
+    for match in re.finditer(re.escape(tag), core):
+        unit = match.start() - 4
+        if struct.unpack_from("<i", core, unit - 4) != (28,):
+            continue
+        bonus = core.index(pact, unit + 5100, unit + 5600)
+        save.require(any(struct.unpack_from("<ii", core, bonus - 8 - 13 * (n - 1)) == (7, n)
+                         for n in range(1, 8)), "unit espionage v7")
+        r = save.Reader(core, bonus + len(pact))
+        owner, = struct.unpack_from("<i", core, unit + 36)
+        expected = timers if owner == 1 else ()
+        save.require([r.read("iIi") for _ in range(r.count())] ==
+                     [(7, op(k), 25) for k in expected], "unit timer list")
+        units[unit] = r.offset
+    active = {unit: pos for unit, pos in units.items()
+              if struct.unpack_from("<ii", core, pos) != (-1, 0)}
+    save.require(len(units) == 19 and active == {7548600: 7554163, 7483980: 7489636,
+                                                14259645: 14265081}, "active spy roster")
+    for seat, unit, xp, plot, index, start, end, level, peak in [
+        (1, 7548600, 7551430, 2974, 4, 238, 246, 1, -9656),
+        (1, 7483980, 7486818, 3056, 3, 239, 247, 2, 0),
+        (4, 14259645, 14262475, 2974, 4, 242, 250, 1, 0),
+    ]:
+        offset = active[unit]
+        operation = op(choices[index])
+        x, y, _, owner = struct.unpack_from("<4i", core, unit + 24)
+        save.require(struct.unpack_from("<I", core, unit + 4) == (save.type_id("UNIT_SPY"),)
+                     and x + 84 * y == plot and owner == seat
+                     and struct.unpack_from("<IBBii", core, xp) == (7, 0, 0, 15 * (level - 1), level),
+                     "agent and level")
+        flags = struct.iter_unpack("<IB", core[xp + 30:xp + 30 + 145 * 5])
+        save.require([h for h, active in flags if active] ==
+                     ([save.type_id("PROMOTION_SPY_SEDUCTION")] if level == 2 else []),
+                     "active spy promotions")
+        save.require(struct.unpack_from("<Ii", core, offset) == (operation, end)
+                     and struct.unpack_from("<i", core, offset + 50) == (peak,)
+                     and struct.unpack_from("<iiIiiii", core, offset + 66) ==
+                     (1, 1, operation, 2, -1, 0, start), "active spy operation")
+        print("Agent seat, level, plot, order, start, deadline, peak", seat, level,
+              plot, choices[index], start, end, -peak)

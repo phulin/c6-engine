@@ -293,7 +293,7 @@ pub(super) fn roll_seed(range: std::ops::Range<u32>) -> c6_core::StockRng {
 }
 
 #[test]
-fn travel_uses_fastest_completed_district_disguise_and_mission_specific_linguist() {
+fn travel_uses_fastest_completed_district_and_linguist_reaches_expansion_missions() {
     let (sim, city) = training();
     let (rules, ids) = stock_rules();
     for (disguise, expected) in [(false, 6), (true, 3)] {
@@ -326,7 +326,7 @@ fn travel_uses_fastest_completed_district_disguise_and_mission_specific_linguist
         sim.execute(A, operate(Mission::GainSources)).unwrap();
         assert_eq!(completion(&sim), expected + 6);
         other.execute(A, operate(Mission::FomentUnrest)).unwrap();
-        assert_eq!(completion(&other), expected + 8);
+        assert_eq!(completion(&other), expected + 6);
     }
 }
 

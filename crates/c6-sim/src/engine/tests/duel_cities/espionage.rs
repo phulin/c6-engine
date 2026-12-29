@@ -269,7 +269,7 @@ fn release_restores_earned_promotions_but_does_not_restore_unspent_experience() 
 }
 
 #[test]
-fn one_city_accepts_distinct_operations_and_listening_is_not_offensive() {
+fn one_city_accepts_distinct_operations_and_listening_uses_the_first_timer_reduction() {
     let (r, _) = stock_rules();
     let mut state = duel();
     let mut log = DeltaLog::new();
@@ -299,12 +299,12 @@ fn one_city_accepts_distinct_operations_and_listening_is_not_offensive() {
     let start = sim.state().turn();
     assert_eq!(
         (end(sim.state(), 0), end(sim.state(), 1)),
-        (start + 6, start + 8)
+        (start + 6, start + 6)
     );
     let mut state = sim.snapshot();
     let plot = state.cities().get(city).unwrap().plot;
     state.world_mut(&mut log).set_fallout(plot, 10);
-    let (sim, _) = resolve(&state, start + 6, 0);
+    let (sim, events) = resolve(&state, start + 6, 0);
     assert_eq!(
         sim.state()
             .players()
@@ -314,13 +314,14 @@ fn one_city_accepts_distinct_operations_and_listening_is_not_offensive() {
             .sources_until(CHINA, city),
         start + 30
     );
-    let (_, events) = resolve(sim.state(), start + 8, 0);
+    assert_eq!(events.len(), 2);
     assert!(matches!(
-        events.as_slice(),
-        [GameEvent::SpyMissionResolved {
+        events.last(),
+        Some(GameEvent::SpyMissionResolved {
+            mission: Mission::ListeningPost,
             outcome: Outcome::Success,
             ..
-        }]
+        })
     ));
 }
 
@@ -539,6 +540,44 @@ fn bologna_scandal_requires_actual_envoys_and_unseats_a_visiting_ambassador() {
     let mut state = sim.snapshot();
     state.world_mut(&mut log).add_envoys(CHINA, minor, 4);
     assert_eq!(state.suzerain(minor), Some(CHINA));
+    // The Pact changes the difficulty independently of Linguist and
+    // Machiavellianism. Both timers reach the expansion operation.
+    {
+        let mut branch = state.clone();
+        let (rules, _) = stock_rules();
+        let mut w = branch.world_mut(&mut log);
+        let preview = |s: &GameState| {
+            spies::mission_briefing(rules, s, ROME, 0, Mission::FabricateScandal).unwrap()
+        };
+        let base = preview(w.state());
+        w.edit_congress(|c| {
+            c.resolutions.push(c6_state::congress::Resolution {
+                target: c6_state::congress::Target::Operation(Mission::FabricateScandal),
+                support: true,
+            })
+        });
+        let pact = preview(w.state());
+        assert_eq!(pact.turns, 16);
+        assert!(pact.chances.unwrap().success > base.chances.unwrap().success);
+        let linguist = rules
+            .promotions
+            .iter()
+            .find(|p| p.key == "spy_linguist")
+            .unwrap()
+            .kind;
+        w.edit_spies(ROME, |a| {
+            a[0].as_mut().unwrap().promotions.insert(linguist.index());
+        });
+        assert_eq!(preview(w.state()).turns, 12);
+        let card = rules
+            .policies
+            .iter()
+            .find(|p| p.key == "machiavellianism")
+            .unwrap()
+            .kind;
+        w.player_mut(ROME).unwrap().active_policies_mut().push(card);
+        assert_eq!(preview(w.state()).turns, 8);
+    }
     let mut sim = loaded(&state);
     sim.execute(ROME, operate(0, Mission::FabricateScandal))
         .unwrap();

@@ -46,9 +46,6 @@ impl Mission {
                 | Self::DisruptRocketry
         )
     }
-    pub const fn linguist_applies(self) -> bool {
-        self.seduction_applies() || matches!(self, Self::GainSources)
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
