@@ -97,7 +97,7 @@ static void six_play(void *context) {
             snapshot(context, winner != -1);
             if (routes && (current > through || winner != -1)) {
                 // Intentionally no victory footer on a diagnostic prefix.
-                ExitProcess(depth || fclose(routes) || fclose(draws) || fclose(trace) ? 94 : 0);
+                ExitProcess(depth || fclose(routes) || fclose(deals) || fclose(draws) || fclose(trace) ? 94 : 0);
             }
             if (winner != -1) {
                 if (winner < 0 || winner >= 6 || victory < 0 || victory >= 7 || depth)
@@ -106,7 +106,7 @@ static void six_play(void *context) {
                 fprintf(trace, ",\"winner\":%d,\"victory\":%d,\"frames\":%u}\n", winner, victory,
                         frames);
                 int failed = ferror(trace);
-                ExitProcess(fclose(draws) || fclose(trace) || failed ? 94 : 0);
+                ExitProcess(fclose(deals) || fclose(draws) || fclose(trace) || failed ? 94 : 0);
             }
             last = current;
             last_step = steps;

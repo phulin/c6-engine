@@ -11,6 +11,7 @@ from pathlib import Path
 
 from audit import RULES, VICTORIES, digest
 from capture import RE
+from deals import confirmed_deal, read_deals
 from parameters import annotate
 from roster import read_tiles
 from territory import city_centers
@@ -315,7 +316,7 @@ def with_camp_orders(rows):
     yield from pending
 
 
-def prepare(run, limit=None):
+def prepare(run, limit=None, deals_from=None):
     db = RE / "artifacts/rules/run-1/gameplay.sqlite"
     if digest(db) != RULES:
         raise ValueError("wrong XP2 catalog")
@@ -332,6 +333,7 @@ def prepare(run, limit=None):
                 for (k,) in conn.execute(f"SELECT {column} FROM {table} ORDER BY rowid")
             ]
 
+        deals = read_deals(run, deals_from, keys("Resources", "ResourceType"))
         purchases = {
             0: keys("Units", "UnitType"),
             1: keys("Buildings", "BuildingType"),
@@ -361,7 +363,18 @@ def prepare(run, limit=None):
         stack = []
         pending_clear = None
         active = None
-        for line in f:
+        pending_deal = None
+        for event, line in enumerate(f, 1):
+            if event in deals:
+                if pending_deal:
+                    raise ValueError("missing native deal confirmation")
+                pending_deal = deals.pop(event)
+            if b'"kind":"event"' in line and b'"hash":"01c9372d"' in line:
+                yield confirmed_deal(json.loads(line), pending_deal)
+                pending_deal = None
+                continue
+            if pending_deal and b'"kind":"event"' not in line:
+                raise ValueError("unexpected order within deal")
             if pending_clear:
                 if b'"hash":"383669f1"' in line:
                     ref = struct.pack(
@@ -459,6 +472,8 @@ def prepare(run, limit=None):
                 footer = json.loads(line)
                 footer["condition"] = VICTORIES[footer["victory"]]
                 yield footer
+    if pending_deal or deals:
+        raise ValueError("unmatched working deals")
     if stack:
         raise ValueError("missing unit result")
 
@@ -476,12 +491,12 @@ def random_calls(path):
             yield int(event), int(seed), int(count), int(bound), site
 
 
-def replay(run, limit=None):
+def replay(run, limit=None, deals_from=None):
     calls = iter(random_calls(run / "draws.txt"))
     draw = next(calls, None)
     seed = count = None
     buffered = []
-    for row in with_camp_orders(prepare(run, limit)):
+    for row in with_camp_orders(prepare(run, limit, deals_from)):
         while draw and draw[0] <= row["event_index"]:
             event, old, n, bound, site = draw
             if (old, n) != (seed, count):
@@ -514,11 +529,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--through", type=int)
+    parser.add_argument("--deals-from", type=Path)
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     name = "game.jsonl" if args.through is None else f"through-{args.through}.jsonl"
-    output = args.run / name
+    output = args.output or args.run / name
     tmp = output.with_suffix(".tmp")
     with tmp.open("w") as f:
-        for row in replay(args.run, args.through):
+        for row in replay(args.run, args.through, args.deals_from):
             print(json.dumps(row, separators=(",", ":")), file=f)
     tmp.replace(output)

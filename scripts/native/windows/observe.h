@@ -24,6 +24,7 @@ typedef enum {
     GOVERNOR,
     SESSION,
     STATEMENT,
+    DEAL,
     PATH_ADD,
     PATH_COPY,
     DRAW
@@ -33,10 +34,11 @@ typedef struct {
     const char *name;
     Family kind;
 } Site;
-static FILE *draws, *routes;
+static FILE *draws, *routes, *deals;
 static unsigned inspect_action;
 static const Site sites[] = {
     {0x57960, "path_add", PATH_ADD},
+    {0x58a328, "deal", DEAL},
     {0x57c50, "path", PATH_COPY},
     {0x5fa040, "draw", DRAW},
     {0x187ee0, "diplomatic_action", SESSION},
@@ -134,6 +136,30 @@ static void observe(const Site *s, CONTEXT *r) {
     void *a = (void *)r->Rcx, *b = (void *)r->Rdx, *c = (void *)r->R8, *d = (void *)r->R9;
     int arg = (int)r->Rdx, extra = (int)r->R8, mode = (int)r->R9;
     Family k = s->kind;
+    if (k == DEAL) {
+        // EnactWorkingDeal has validated the proposal. Observe the two
+        // parties and ordered items before removing it from working deals.
+        void *proposal = (void *)r->R14;
+        fprintf(deals, "{\"event_index\":%u,\"owner\":%d,\"target\":%d,\"items\":[",
+                index_, I(proposal, 4), I(proposal, 8));
+        void **begin = PTR(proposal, 0x10), **end = PTR(proposal, 0x18);
+        for (void **it = begin; it != end; it++) {
+            void *item = *it;
+            unsigned type = ((unsigned (*)(void *))PTR(PTR(item, 0), 0x70))(item);
+            fprintf(deals, "%s{\"type\":\"%08x\",\"subtype\":\"%08x\",\"duration\":%d,"
+                           "\"from\":%d,\"to\":%d", it == begin ? "" : ",", type,
+                    I(item, 0x1c), I(item, 0x24), I(item, 0x28), I(item, 0x2c));
+            if (type == 0xc03f9783 || type == 0x05eb0df7)
+                fprintf(deals, ",\"amount\":%d", I(item, 0x90));
+            if (type == 0xc03f9783) {
+                void *resource = ((void *(*)(void *))PTR(PTR(item, 0), 0x50))(item);
+                fprintf(deals, ",\"resource\":%d", I(resource, 8));
+            }
+            fputc('}', deals);
+        }
+        fputs("]}\n", deals);
+        return;
+    }
     if (k == PATH_ADD) {
         // AddToOpen receives a node before the tie with existing entries
         // is broken. Keep this expensive probe local to the chosen action.
@@ -318,7 +344,8 @@ static void observe_start(void) {
             ExitProcess(114);
     }
     draws = fopen("draws.txt", "wb");
-    if (!draws)
+    deals = fopen("deals.jsonl", "wb");
+    if (!draws || !deals)
         ExitProcess(114);
     if (!AddVectoredExceptionHandler(1, debug_event))
         ExitProcess(113);

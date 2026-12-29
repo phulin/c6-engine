@@ -1,4 +1,6 @@
 //! Consume one recording on a single Simulator. Never resynchronize from a later frame.
+#[path = "windows_game/deals.rs"]
+mod deals;
 #[path = "windows_game/governors.rs"]
 mod governors;
 #[path = "windows_game/opening.rs"]
@@ -673,6 +675,7 @@ impl Game {
         };
         let r = self.sim.rules();
         let cmd = match key {
+            "deal" => return self.deal(actor, a),
             // The pinned XP2 Governments and CommemorationTypes tables
             // use the same order as the stock rules.
             "government" => {
@@ -1636,7 +1639,7 @@ fn check_opening(speed: &str, saves: u32) {
 #[test]
 #[ignore = "requires the private Windows recording prepared with game.py"]
 fn windows_opening_standard() {
-    check_opening("standard", 49);
+    check_opening("standard", 50);
 }
 
 #[test]

@@ -4,8 +4,10 @@ import json
 import struct
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import deals
 import game
 from audit import Commanders
 from context import MovementContext, nearby, policy_slots
@@ -26,6 +28,37 @@ def slot(slot_id, owner):
 
 
 class ContinuousReplay(unittest.TestCase):
+    def test_working_deal_requires_the_same_native_partners(self):
+        payload = struct.pack("<40xi16xi", 3, 1)
+        event = {"payload": payload.hex(), "turn": 4, "step": 9, "event_index": 12}
+        proposal = {"owner": 3, "target": 1, "items": [{"from": 1, "to": 3}]}
+        order = deals.confirmed_deal(event, proposal)
+        self.assertEqual(order["items"], proposal["items"])
+        self.assertIsNone(deals.confirmed_deal(event, None)["items"])
+        with self.assertRaises(ValueError):
+            deals.confirmed_deal(event, dict(proposal, owner=1, target=3))
+
+    def test_deal_prefix_checks_orders_and_random_draws(self):
+        with TemporaryDirectory() as tmp:
+            run, probe = Path(tmp), Path(tmp) / "probe"
+            probe.mkdir()
+            for folder in (run, probe):
+                (folder / "draws.txt").write_text("0 42 0 5 123 test\n")
+                rows = [
+                    dict(kind="action", event_index=0, owner=3),
+                    dict(kind="frame", event_index=1, file="save" if folder == run else ""),
+                ]
+                (folder / "native.jsonl").write_text(
+                    "".join(json.dumps(row) + "\n" for row in rows)
+                )
+            self.assertEqual(deals.verify_prefix(run, probe), 1)
+            (probe / "draws.txt").write_text("")
+            with self.assertRaisesRegex(ValueError, "missing draws"):
+                deals.verify_prefix(run, probe)
+            (probe / "native.jsonl").write_text('{"kind":"action","event_index":0,"owner":2}\n')
+            with self.assertRaisesRegex(ValueError, "event 0"):
+                deals.verify_prefix(run, probe)
+
     def test_cancel_move_decodes_the_full_unit_id(self):
         unit = bytes.fromhex("b78b54f00004000001000021080000000300010001000200")
         row = {

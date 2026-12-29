@@ -144,6 +144,33 @@ python3 -B scripts/native/windows/game.py "$run"
 cargo run -q -p c6-sim --features native-replay --example windows_game -- "$run/game.jsonl"
 ```
 
+New captures also write `deals.jsonl`. The probe records working deals
+after validation and before settlement, in the order the AI specified the
+items. Python matches each proposal to the Windows confirmation event
+(`01c9372d`). Rust issues a proposal and a reply through the simulator.
+It supports luxury resources, recurring gold and open borders. Missing
+terms or other item types stop the replay when reached. For example,
+on Standard turn 44 Scythia offered America open borders and five gold
+per turn in exchange for salt. The simulator assigns the luxury, recalculates
+amenities and completes Horseback Riding in time for the turn 49 order.
+
+For a recording made before the probe, capture the same game through the
+desired turn and use a separate output file. Use a fresh directory, the
+original seed and speed, and a free worker. The following example reuses
+the original saves and collects terms through turn 60.
+
+```sh
+run=artifacts/windows-xp2/draws-standard
+probe=artifacts/windows-xp2/deals-42
+C6_ROUTES_ONLY=1 python3 -B scripts/native/windows/capture.py standard --seed 42 --worker 1 --routes-through 60 --output "$probe"
+python3 -B scripts/native/windows/game.py "$run" --deals-from "$probe" --output "$probe/game.jsonl"
+```
+
+The conversion checks the matching prefix of native actions, unit results,
+frame rosters and sizes, event sequence and random draws. It compares deal
+confirmations in full. Other notifications can contain unstable padding,
+so it compares their timing and hash without the opaque payload.
+
 The older recordings lack `draws.txt`. Each line of that file records the
 event number, previous seed, number of previous draws, upper bound, address
 of the caller relative to the DLL, and its description. Python checks the
@@ -202,7 +229,7 @@ events, such as canceling an unfinished move. Several orders can therefore
 correspond to one command, or a rejected order can leave a unit unchanged.
 
 The tests for each speed use the corresponding private recording. To
-check Standard from the opening through the start of turn 49, run
+check Standard from the opening through the start of turn 50, run
 
 ```sh
 cargo test -p c6-sim --features native-replay --example windows_game -- --ignored windows_opening_standard
@@ -215,7 +242,7 @@ The normal command above always attempts the entire game.
 | Speed | Last save checked | Unit results checked before the difference | First order that differs |
 | --- | ---: | ---: | --- |
 | Online | Turn 22, event 57798 | 2,748 | At 61988 the older of two scouts in a city stayed in place in the simulator. Windows moved it one tile west. |
-| Standard | Turn 49, event 135006 | 6,407 | At 135785 Scythia ordered a Horseman. The simulator rejected it because Scythia lacked the prerequisite technology. |
+| Standard | Turn 50, event 139027 | 6,587 | At 139770 Brazil moved a Warrior. Windows chose (51, 20) and the simulator chose (52, 21). |
 
 The counts include only orders with a recorded result for a unit. They
 exclude checks on cities, ownership and random numbers. Each replay stops
