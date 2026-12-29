@@ -101,7 +101,6 @@ pub(crate) fn destination(
     let m = Member::resolve(r, s, u).ok()?;
     let mut current_area = None;
     let mut outlook = Outlook::default();
-    let weather = &s.climate().disasters;
     for a in q.exploration_reach(u.id, &danger) {
         let p = a.plot;
         if !a.can_stop
@@ -109,10 +108,7 @@ pub(crate) fn destination(
             || forbidden.contains(&p)
             || !player.discovered.contains(p.index())
             || danger[p.index()] != 0
-            || weather
-                .storms
-                .iter()
-                .any(|storm| storm.active && weather.history[storm.history].current == p)
+            || s.active_storms_at(p).next().is_some()
             || rt
                 .units_at(p)
                 .filter_map(|id| s.units().get(id))

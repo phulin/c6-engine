@@ -108,6 +108,39 @@ pub enum EventLocation {
 }
 
 impl crate::GameState {
+    /// ClimateData::GetActiveStormAtPlot checks the live footprint in storm
+    /// registration order. First hits along the track do not mark a plot
+    /// as occupied after the storm has moved on.
+    pub fn active_storms_at(&self, plot: PlotId) -> impl Iterator<Item = &Occurrence> {
+        let ds = &self.climate().disasters;
+        let g = self.board().geometry();
+        ds.storms.iter().filter(|s| s.active).filter_map(move |s| {
+            let event = &ds.history[s.history];
+            let center = event.current;
+            if center.is_none() || plot.index() >= self.board().plot_count() {
+                return None;
+            }
+            if center == plot {
+                return Some(event);
+            }
+            let row = c6_rules::weather::STORMS
+                .iter()
+                .find(|w| w.source == event.source && w.severity == event.severity)?;
+            // Membership only. Damage traversal visits the center twice
+            // in the radius-two list, but the storm occurs only once here.
+            let covered = match row.hexes {
+                3 => {
+                    let ring = g.neighbors_raw(center);
+                    plot == ring[0] || plot == ring[5]
+                }
+                7 => g.is_adjacent(center, plot),
+                19 => g.distance(center, plot) <= 2,
+                _ => false,
+            };
+            covered.then_some(event)
+        })
+    }
+
     /// Climate::GetDroughtName and GetOneOffName include minors and free
     /// cities. Plot ownership gives no preference, even on a tie.
     pub fn disaster_location(&self, plot: PlotId) -> EventLocation {

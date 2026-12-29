@@ -165,3 +165,134 @@ fn gotm_218_crabs_lost_under_fog() {
         100
     );
 }
+
+#[test]
+#[ignore = "requires the prepared Game of the Month 218 opening and disaster records"]
+fn gotm_218_opening_hurricane_exploration() {
+    use c6_state::disasters::Storm;
+    let d: serde_json::Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, ids) = stock_rules();
+    let mut s = GameState::new(
+        1,
+        1,
+        500,
+        Board::new(84, 54, true, Terrain::Grassland),
+        r.wonders.len(),
+    );
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let actor = add_player(&mut w);
+    w.player_mut(actor)
+        .unwrap()
+        .set_human_difficulty(Some(c6_rules::Difficulty::Prince));
+    for (index, tile) in d["end"]["plots"].as_array().unwrap().iter().enumerate() {
+        let terrain = match tile["t"].as_str().unwrap() {
+            "TERRAIN_COAST" => Terrain::Coast,
+            "TERRAIN_OCEAN" => Terrain::Ocean,
+            _ => continue,
+        };
+        w.set_terrain(PlotId::from_index(index), terrain, false);
+    }
+    w.set_turn(147);
+    let plots = |data: &serde_json::Value| {
+        data.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| PlotId::new(x.as_u64().unwrap() as u32))
+            .collect::<Vec<_>>()
+    };
+    for row in d["hurricanes"].as_array().unwrap() {
+        let path = plots(&row["path"]);
+        let turn = row["turn"].as_u64().unwrap() as u32;
+        let severity = if turn == 101 {
+            Severity::Extreme
+        } else {
+            Severity::Major
+        };
+        let mut event = Occurrence::new(turn, Source::Hurricane, severity, path[0]);
+        event.end_turn += 3;
+        event.current = *path.last().unwrap();
+        event.direction =
+            Some(c6_core::Direction::ALL[row["direction"].as_u64().unwrap() as usize]);
+        w.edit_climate(|c| {
+            let ds = &mut c.disasters;
+            ds.storms.push(Storm {
+                active: path.len() < 3,
+                history: ds.history.len(),
+                turn_end_plots: path,
+                affected: plots(&row["hits"]),
+                name: None,
+            });
+            ds.history.push(event);
+        });
+    }
+    let live = &w.state().climate().disasters.storms[1];
+    let covered = (0..4536)
+        .map(PlotId::new)
+        .filter(|&p| w.state().active_storms_at(p).next().is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        covered,
+        [2588, 2589, 2671, 2672, 2673, 2756, 2757].map(PlotId::new)
+    );
+    assert!(covered.iter().all(|p| live.affected.contains(p)));
+    assert!(live.affected.contains(&PlotId::new(2508)));
+    // Controlled Caravel and exploration frontier. The save gives the
+    // storm track, not an exploration order or prior sight for this ship.
+    let start = PlotId::new(2670);
+    let edge = PlotId::new(2671);
+    assert_eq!(w.state().board().terrain(start), Terrain::Ocean);
+    assert_eq!(w.state().board().terrain(edge), Terrain::Coast);
+    let ship = crate::world::spawn_unit(r, &mut w, actor, ids.caravel, start, None);
+    for p in [start, edge] {
+        remember(&mut w, actor, p);
+    }
+    let next = |s: &GameState| {
+        let rt = crate::SimRuntime::rebuild(s);
+        crate::movement::exploration::destination(r, s, &rt, s.units().get(ship).unwrap(), &[start])
+    };
+    assert_eq!(next(w.state()), None);
+    w.edit_climate(|c| c.disasters.storms[1].active = false);
+    assert_eq!(next(w.state()), Some(edge));
+}
+
+#[test]
+fn active_storm_membership_agrees_with_damage_footprints() {
+    use c6_state::disasters::Storm;
+    for wrap in [true, false] {
+        let mut s = GameState::new(
+            1,
+            1,
+            500,
+            Board::new(8, 6, wrap, Terrain::Ocean),
+            stock_rules().0.wonders.len(),
+        );
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        for row in c6_rules::weather::STORMS {
+            for center in [0, 15, 26, 47].map(PlotId::new) {
+                let event = Occurrence::new(1, row.source, row.severity, center);
+                w.edit_climate(|c| {
+                    c.disasters.history = vec![event];
+                    c.disasters.storms = vec![Storm {
+                        active: true,
+                        history: 0,
+                        name: None,
+                        turn_end_plots: vec![center],
+                        affected: vec![],
+                    }];
+                });
+                let footprint = crate::disasters::footprint(w.state().board(), center, row.hexes);
+                for p in (0..48).map(PlotId::new) {
+                    assert_eq!(
+                        w.state().active_storms_at(p).count(),
+                        usize::from(footprint.contains(&p))
+                    );
+                }
+            }
+        }
+    }
+}

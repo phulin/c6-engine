@@ -143,7 +143,9 @@ impl PlayerView<'_> {
             .then(|| self.state.board().lowland(plot))
             .flatten()
     }
-    /// Storms currently centered on this visible plot.
+    /// Active storms covering this plot. XP2 reveals a storm as soon as
+    /// any plot in its current footprint has been discovered. Restrict the
+    /// query to discovered plots, including those now under fog.
     pub fn storms_at(
         &self,
         plot: PlotId,
@@ -154,15 +156,10 @@ impl PlayerView<'_> {
             Option<c6_core::Direction>,
         ),
     > + '_ {
-        let weather = &self.state.climate().disasters;
-        weather.storms.iter().filter_map(move |storm| {
-            let event = &weather.history[storm.history];
-            (storm.active && event.current == plot && self.is_visible(plot)).then_some((
-                event.source,
-                event.severity,
-                event.direction,
-            ))
-        })
+        self.state
+            .active_storms_at(plot)
+            .filter(move |_| self.is_discovered(plot))
+            .map(|event| (event.source, event.severity, event.direction))
     }
     pub fn reactor(&self, city: CityId) -> Option<&c6_state::disasters::Reactor> {
         if self.state.cities().get(city)?.owner != self.actor {

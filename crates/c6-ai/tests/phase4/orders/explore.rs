@@ -208,3 +208,41 @@ fn known_exploration_regions_refresh_on_activation_and_remain_fixed_midturn() {
     next(&mut saved);
     assert_eq!(saved.state().known_exploration_regions(A), &[1, 2]);
 }
+
+#[test]
+fn explorer_sees_overlapping_storm_edges_on_discovered_ground_only() {
+    use c6_rules::disasters::{Severity, Source};
+    use c6_state::disasters::{Occurrence, Storm};
+    let (sim, ()) = scenario(&[PlayerKind::Major; 2], |w| {
+        human(w);
+        spawn(w, A, stock_rules().1.scout, 4);
+        w.update_player_sight(A, |p, _, _| {
+            p.discovered.insert(3 * 24 + 12);
+        });
+        w.edit_climate(|c| {
+            let d = &mut c.disasters;
+            for (source, x) in [(Source::Hurricane, 11), (Source::Blizzard, 13)] {
+                let mut e = Occurrence::new(1, source, Severity::Major, plot(x));
+                e.end_turn = 4;
+                d.storms.push(Storm {
+                    history: d.history.len(),
+                    active: true,
+                    turn_end_plots: vec![e.plot],
+                    affected: vec![],
+                    name: None,
+                });
+                d.history.push(e);
+            }
+        });
+    });
+    for s in [&sim, &restore(&sim)] {
+        let v = view(s);
+        assert!(!v.is_visible(plot(12)));
+        assert_eq!(
+            v.storms_at(plot(12)).map(|e| e.0).collect::<Vec<_>>(),
+            [Source::Hurricane, Source::Blizzard]
+        );
+        assert!(!v.is_discovered(plot(11)));
+        assert_eq!(v.storms_at(plot(11)).count(), 0);
+    }
+}

@@ -8,6 +8,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 import actions_218
+import disasters_218
 import faith_218
 import great_people
 import moments
@@ -860,6 +861,7 @@ def events(save, core, assets, pair):
     governor_titles(save, core, pair, research, modifiers)
     actions = actions_218.actions(save, core, assets, pair)
     diplomacy(save, core, pair)
+    disasters_218.audit(save, core, pair)
     check(any(row["kind"] == "CITY_LIBERATED" and row["turn"] == 140
               and row["other"] == 15 and row["city"] == 131072 for row in actions),
           "seat 15 liberation")
