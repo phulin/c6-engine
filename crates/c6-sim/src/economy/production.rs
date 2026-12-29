@@ -147,7 +147,27 @@ fn production_scale(
             Channel::ProjectProductionPercent
         }
     };
-    scale = (scale + factor(channel) - ONE).max(0);
+    // AdjustWonderEraProduction changes each matching building's own
+    // multiplier. General and riverside wonder bonuses have independent
+    // accumulators in BuildQueue, even when all three affect this item.
+    let mut building = ONE;
+    let mut riverside = ONE;
+    if channel == Channel::WonderProductionPercent {
+        use c6_rules::{ModifierOp, Predicate, TargetKind};
+        for m in modifiers::matching_modifiers(rules, state, TargetKind::City, channel, &ctx) {
+            let ModifierOp::AddPercent(pct) = m.def.op else {
+                continue;
+            };
+            let slot = match m.def.predicate {
+                Predicate::WonderEraAtMost(_) | Predicate::WonderEraBetween(..) => &mut building,
+                Predicate::ProducingNearRiver => &mut riverside,
+                _ => &mut scale,
+            };
+            *slot += (i64::from(pct) * ONE).div_euclid(100);
+        }
+    } else {
+        scale = (scale + factor(channel) - ONE).max(0);
+    }
     // XP2 applies the government's flat production bonus as a separate
     // factor on investment only. GetTurnsLeft uses the city's modifiers.
     let government =
@@ -208,7 +228,7 @@ fn production_scale(
     }
     match calculation {
         Calculation::Invest if matches!(item, ProductionItem::Wonder { .. }) => {
-            scale * adjacent / ONE * government / ONE
+            scale * riverside / ONE * adjacent / ONE * (government * building / ONE) / ONE
         }
         Calculation::Invest => scale * government / ONE * adjacent / ONE * river / ONE,
         Calculation::TurnsLeft { rate, extra } => match item {
@@ -216,7 +236,7 @@ fn production_scale(
                 rate * (scale + extra) / ONE
             }
             ProductionItem::Wonder { .. } => {
-                rate * (ONE + extra) / ONE * scale / ONE * adjacent / ONE
+                rate * (building + extra) / ONE * scale / ONE * riverside / ONE * adjacent / ONE
             }
             ProductionItem::Project(_) => rate * scale / ONE * (ONE + extra) / ONE,
             // GetTurnsLeft(district) treats a nonzero extra modifier

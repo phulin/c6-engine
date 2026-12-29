@@ -224,6 +224,19 @@ fn brussels_and_hong_kong_use_item_specific_q8_and_apply_to_chops() {
         );
         let q = s.cities().get(city).unwrap().queue[0];
         assert_eq!(q.progress * 64 + i32::from(q.fraction), 25 * (256 + bonus));
+        if matches!(item, Wonder { .. }) {
+            let card = r.policies.iter().find(|d| d.key == "corvee").unwrap().kind;
+            let mut log = DeltaLog::new();
+            let mut w = s.world_mut(&mut log);
+            w.player_mut(A).unwrap().active_policies_mut().push(card);
+            economy::credit_production(r, &mut w, sim.runtime(), city, 100);
+            let q = w.state().cities().get(city).unwrap().queue[0];
+            // Brussels and Corvée each add 38 ticks to distinct factors.
+            assert_eq!(
+                q.progress * 64 + i32::from(q.fraction),
+                25 * (294 + 294 * 294 / 256)
+            );
+        }
     }
 }
 

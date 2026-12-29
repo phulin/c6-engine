@@ -4,6 +4,7 @@ use super::*;
 use crate::{SimRuntime, economy, progression, world};
 use c6_core::StockRng;
 use c6_rules::Difficulty;
+mod artemis;
 
 #[test]
 #[ignore = "requires C6_GOTM_218_OPENING with the opening evidence from opening_218.py"]
@@ -74,7 +75,7 @@ fn gotm_218_opening_through_foreign_trade() {
     let mut bologna = None;
     let mut second_city = None;
     let mut settler = None;
-    for t in 2..=34usize {
+    for t in 2..=38usize {
         w.set_turn(t as u32);
         for (id, history) in std::iter::once((city, history))
             .chain(second_city.map(|id| (id, report(&pair, &pair["cities"][1]))))
@@ -166,6 +167,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 17 => Some(ProductionItem::Unit(i.builder)),
                 23 => Some(ProductionItem::Unit(i.settler)),
                 28 => Some(ProductionItem::Building(i.monument)),
+                33 | 37 => Some(ProductionItem::Unit(i.builder)),
                 _ => None,
             },
             "T{t}"
@@ -175,6 +177,40 @@ fn gotm_218_opening_through_foreign_trade() {
             economy::settle_city_activation(r, &mut w, &rt, id);
         }
         match t {
+            33 => {
+                order(&mut w, city, ProductionItem::Unit(i.builder));
+                builder = w.state().players().get(a).unwrap().units.last().copied();
+            }
+            28 => order(&mut w, city, ProductionItem::Unit(i.builder)),
+            34 => {
+                progression::grant_technology(r, &mut w, a, i.sailing);
+                let unit = builder.unwrap();
+                w.move_unit(unit, p(3565));
+                let moves = crate::movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, unit, p(3565), i.pasture);
+            }
+            35 => progression::grant_technology(r, &mut w, a, i.mining),
+            38 => {
+                let second = second_city.unwrap();
+                let cost = economy::plot_purchase_cost(r, w.state(), a, second, p(3567)).unwrap();
+                economy::purchase_plot(r, &mut w, second, p(3567), cost);
+                economy::citizens::lock(r, &mut w, second, p(3567), 1);
+                let boats = *w.state().players().get(a).unwrap().units.last().unwrap();
+                w.move_unit(boats, p(3816));
+                let moves = crate::movement::max_movement(r, w.state(), boats);
+                w.edit_unit(boats, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, boats, i.fishing_boats).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, boats, p(3816), i.fishing_boats);
+                economy::citizens::lock(r, &mut w, city, p(3816), 1);
+                let unit = builder.unwrap();
+                w.move_unit(unit, p(3568));
+                let moves = crate::movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, unit, i.camp).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, unit, p(3568), i.camp);
+            }
             31 => w
                 .player_mut(a)
                 .unwrap()
@@ -326,6 +362,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 let id =
                     crate::lifecycle::apply_found_city(r, i, &mut w, a, unit, site, String::new());
                 second_city = Some(id);
+                order(&mut w, id, ProductionItem::Building(i.monument));
                 let deer = p(3568);
                 let cost = economy::plot_purchase_cost(r, w.state(), a, id, deer).unwrap();
                 assert_eq!(cost, 5500);
@@ -358,8 +395,7 @@ fn gotm_218_opening_through_foreign_trade() {
         pair["opening_policies"],
         serde_json::json!([[39, "POLICY_COLONIZATION"], [39, "POLICY_DISCIPLINE"]])
     );
-    // After T34 the reports cannot identify production orders or
-    // improvements. Isolate the empire rates with recorded populations.
+    // After T41 isolate the empire rates with recorded populations.
     let mut events = Vec::new();
     let second = second_city.unwrap();
     let mut towns = vec![city, second];
@@ -389,10 +425,27 @@ fn gotm_218_opening_through_foreign_trade() {
         passed: Default::default(),
     };
     w.edit_great_people(|g| g.current[Admiral as usize] = Some(offer("artemisia")));
-    for t in 35..=78usize {
+    for t in 39..=78usize {
         w.set_turn(t as u32);
         for (n, &id) in towns.iter().enumerate() {
             let history = report(&pair, &pair["cities"][n]);
+            if t <= 41 {
+                let c = w.state().cities().get(id).unwrap();
+                assert_eq!(history["Population"][t.to_string()], c.population);
+                let output = economy::city_output_whole(r, w.state(), id);
+                for (key, value) in ["Food", "Production", "Gold", "Science", "Culture", "Faith"]
+                    .into_iter()
+                    .zip(output)
+                {
+                    assert_eq!(
+                        history[key][t.to_string()],
+                        value,
+                        "{id:?} T{t} {key} {output:?} {:?}",
+                        c.worked_plots
+                    );
+                }
+                continue;
+            }
             w.edit_city(id, |c| {
                 c.population = num(&history["Population"][t.to_string()]) as u16
             });
@@ -403,8 +456,20 @@ fn gotm_218_opening_through_foreign_trade() {
                 age.dedications.insert(Dedication::FreeInquiry as usize);
             });
         }
-        if t <= 68 {
+        if t <= 74 {
             economy::allocate_luxuries(r, &mut w, a);
+            if (68..=74).contains(&t) {
+                for (n, &id) in towns.iter().enumerate() {
+                    let report = report(&pair, &pair["cities"][n]);
+                    let [_, _, _, science, culture, faith] =
+                        economy::city_output_whole(r, w.state(), id);
+                    for (key, value) in
+                        [("Science", science), ("Culture", culture), ("Faith", faith)]
+                    {
+                        assert_eq!(report[key][t.to_string()], value, "T{t} city {n} {key}");
+                    }
+                }
+            }
             let b = economy::treasury::budget(r, i, w.state(), a, |_, _| {});
             for (key, ticks) in [
                 ("CULTURE", b.total.culture),
@@ -445,6 +510,31 @@ fn gotm_218_opening_through_foreign_trade() {
         }
         crate::diplomacy::influence_income(r, &mut w, a);
         w.advance_governors(a);
+        if t <= 41 {
+            let rt = SimRuntime::rebuild(w.state());
+            assert_eq!(economy::settle_city_activation(r, &mut w, &rt, city), None);
+            let completed = economy::settle_city_activation(r, &mut w, &rt, second);
+
+            assert_eq!(
+                completed,
+                (t == 41).then_some(ProductionItem::Building(i.monument)),
+                "T{t}"
+            );
+        }
+
+        match t {
+            40 => progression::grant_technology(r, &mut w, a, i.astrology),
+            61 => progression::grant_technology(r, &mut w, a, i.archery),
+            62 => progression::grant_civic(r, &mut w, a, i.c_military_tradition),
+            64 => {
+                progression::grant_technology(r, &mut w, a, i.masonry);
+                progression::grant_civic(r, &mut w, a, i.c_games_and_recreation);
+            }
+            65 => progression::grant_technology(r, &mut w, a, i.shipbuilding),
+            67 => progression::grant_technology(r, &mut w, a, i.wheel),
+            68 => progression::grant_technology(r, &mut w, a, i.horseback_riding),
+            _ => {}
+        }
         match t {
             39 => {
                 let cards = [i.colonization, i.discipline];
@@ -457,10 +547,14 @@ fn gotm_218_opening_through_foreign_trade() {
                 w.appoint_governor(a, Pingala);
                 w.assign_governor(a, Pingala, city);
             }
-            40 => crate::diplomacy::give_free_envoy(r, &mut w, a, bologna),
-            41 => {
-                let rt = SimRuntime::rebuild(w.state());
-                economy::grant_building(r, &mut w, &rt, second, i.monument);
+            40 => {
+                crate::diplomacy::give_free_envoy(r, &mut w, a, bologna);
+                let unit = builder.unwrap();
+                w.move_unit(unit, p(3654));
+                let moves = crate::movement::max_movement(r, w.state(), unit);
+                w.edit_unit(unit, |u| u.movement = moves);
+                economy::can_build_improvement(r, w.state(), a, unit, i.pasture).unwrap();
+                economy::apply_build_improvement(r, i, &mut w, unit, p(3654), i.pasture);
             }
             43 => w
                 .player_mut(a)
@@ -468,6 +562,7 @@ fn gotm_218_opening_through_foreign_trade() {
                 .set_current_civic(Some(i.c_state_workforce)),
             48 => {
                 progression::grant_technology(r, &mut w, a, i.celestial_navigation);
+                progression::activate_era(r, &mut w, a);
             }
             50 => {
                 w.player_mut(a)
@@ -638,6 +733,9 @@ fn gotm_218_opening_through_foreign_trade() {
             _ => {}
         }
 
+        if (64..=68).contains(&t) {
+            artemis::step(&mut w, &pair, city, second, t);
+        }
         events.clear();
         crate::engine::turn::income::report_progress(&mut w, &mut events);
         assert_eq!(

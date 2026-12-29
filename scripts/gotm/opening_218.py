@@ -118,6 +118,36 @@ def harbors(save, core, pair, research, ledger, modifiers, actions):
                 check(version == 6, "construction gossip")
                 events.append((turn, sites[city], item))
     pair["harbors"] = sorted(events)
+    # The five surviving improvement references include the plot and owning
+    # city. Their serials order creation, not activation of the amenity.
+    sites = []
+    for offset, owner, serial, plot, name, city in [
+            (18719417, 955, 1316, 3735, "PLANTATION", 65536),
+            (18720453, 1042, 1383, 3564, "CAMP", 65536),
+            (18722585, 1195, 1512, 3565, "PASTURE", 65536),
+            (18723381, 1271, 1596, 3568, "CAMP", 131073),
+            (18723583, 1325, 1635, 3654, "PASTURE", 131073)]:
+        key = "IMPROVEMENT_" + name
+        check(save.Reader(core, offset).read("iBB16xiiIii") ==
+              (owner, 1, 1, 3, plot, save.type_id(key), 131072, city), "Artemis reference")
+        check(pair["end"]["plots"][plot]["im"] == key and
+              modifiers[serial] == (owner, "TEMPLE_ARTEMIS_" + name + "_AMENITY", (owner,)),
+              "Artemis subject")
+        sites.append(plot)
+    marker = struct.pack("<I", save.type_id("GOSSIP_WONDER_STARTED")) * 2
+    starts = [struct.unpack_from("<4iI", core, hit.end())
+              for hit in re.compile(re.escape(marker)).finditer(core, 18591736, 18635232)]
+    check([row for row in starts if not row[1] and row[0] <= 68] ==
+          [(65, 0, 6, 65536, save.type_id("BUILDING_TEMPLE_ARTEMIS"))], "Artemis start")
+    check([(e["turn"], e["x"] + 84 * e["y"], e["extra"][0][1], e["score"]) for e in ledger
+           if not e["seat"] and e["turn"] <= 68 and
+           e["kind"] == "MOMENT_BUILDING_CONSTRUCTED_PAST_ERA_WONDER"] ==
+          [(68, 3733, 91, 3)], "Artemis completion")
+    check([dates[k] for k in ("TECH_MINING", "TECH_ASTROLOGY", "TECH_ARCHERY",
+                              "TECH_MASONRY", "TECH_SHIPBUILDING", "TECH_THE_WHEEL",
+                              "TECH_HORSEBACK_RIDING")] == [35, 40, 61, 64, 65, 67, 68],
+          "Artemis research")
+    pair["artemis_sites"] = sites
     people = great_people.timeline(core, save)
     check([row for row in people if row[2] in ("artemisia", "themistocles", "gaius_duilius")] ==
           [(62, 1, "artemisia", 60), (72, 2, "themistocles", 60), (78, 0, "gaius_duilius", 60)],
