@@ -229,7 +229,7 @@ impl MinorSeat {
                         p.techs,
                         p.civics,
                     );
-                    let recruits = self.recruits(v, id, force);
+                    let recruits = self.recruits(v, id, force, assault);
                     // RecruitUnits assigns the winners in evaluator order,
                     // before GetMyUnits gathers the team in local slot order.
                     // A partial bid has no controller and breaks no links.
@@ -389,7 +389,13 @@ impl MinorSeat {
         }
     }
 
-    fn recruits(&self, v: &PlayerView<'_>, id: TribeId, force: AttackForce) -> Vec<UnitId> {
+    fn recruits(
+        &self,
+        v: &PlayerView<'_>,
+        id: TribeId,
+        force: AttackForce,
+        assault: bool,
+    ) -> Vec<UnitId> {
         let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
         // A reporting scout is reserved even when it also matches a naval slot.
         let messenger = v
@@ -403,7 +409,7 @@ impl MinorSeat {
                 || !self.activation.available(uid)
                 || u.acted_this_turn
                 || v.own_barbarian_captures()
-                    .any(|event| event.captor == uid || event.civilian == uid)
+                    .any(|event| event.blocks_recruitment(uid, assault))
             {
                 continue;
             }

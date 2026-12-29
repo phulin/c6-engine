@@ -40,11 +40,12 @@ impl Game {
                 continue;
             };
             let p = s.players().get(actor).unwrap();
-            let force = t
-                .name
-                .kind
-                .force(target.difficulty, !t.assembling_assault(s.turn()))
-                .available(self.sim.rules(), p.techs, p.civics);
+            let assault = t.assembling_assault(s.turn());
+            let force = t.name.kind.force(target.difficulty, !assault).available(
+                self.sim.rules(),
+                p.techs,
+                p.civics,
+            );
             // Same selection as npc::raids. Prefer healthy units, preserving
             // the first candidate on ties. A scout reporting today is busy.
             let mut slots: [Vec<(UnitId, i16)>; 4] = Default::default();
@@ -54,7 +55,9 @@ impl Game {
                     || u.hp <= 0
                     || u.acted_this_turn
                     || (uid == t.scout && (t.report.is_some() || t.last_delivery == Some(s.turn())))
-                    || s.barbarian_captures().iter().any(|e| e.civilian == uid)
+                    || s.barbarian_captures()
+                        .iter()
+                        .any(|e| e.blocks_recruitment(uid, assault))
                 {
                     continue;
                 }

@@ -170,6 +170,15 @@ pub struct BarbarianCapture {
     pub origin: PlotId,
 }
 
+impl BarbarianCapture {
+    /// Escort Worker To Camp and Raid City share priority three. Only
+    /// the higher-priority city assault can recruit an escort guard.
+    /// The prisoner is unavailable to either operation.
+    pub fn blocks_recruitment(self, unit: UnitId, assault: bool) -> bool {
+        self.civilian == unit || (!assault && self.captor == unit)
+    }
+}
+
 /// Arrival order is gameplay state. A civilian arriving after a support unit
 /// must remain second even if its ID precedes the support unit's ID.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

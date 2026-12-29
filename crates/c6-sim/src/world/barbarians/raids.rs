@@ -176,11 +176,12 @@ pub(crate) fn deficits(
     }
     let t = s.tribes().get(id.index())?;
     let target = t.raid_target(s.turn())?;
-    let force = t
-        .name
-        .kind
-        .force(target.difficulty, !t.assembling_assault(s.turn()))
-        .available(r, player.techs, player.civics);
+    let assault = t.assembling_assault(s.turn());
+    let force =
+        t.name
+            .kind
+            .force(target.difficulty, !assault)
+            .available(r, player.techs, player.civics);
     let mut needed = force.slots.map(|(_, n)| n);
     for (i, &uid) in recruits.iter().enumerate() {
         let u = s.units().get(uid)?;
@@ -188,11 +189,9 @@ pub(crate) fn deficits(
             || u.tribe != Some(id)
             || u.hp <= 0
             || u.acted_this_turn
-            // A guard can fill a slot while holding a captured civilian
-            // (Standard, turn 27). The prisoner cannot join the raid.
             || s.barbarian_captures()
                 .iter()
-                .any(|e| e.civilian == uid)
+                .any(|e| e.blocks_recruitment(uid, assault))
             || recruits[..i].contains(&uid)
             || t.scout == uid && (t.report.is_some() || t.last_delivery == Some(s.turn()))
         {
@@ -208,6 +207,33 @@ pub(crate) fn recruit(w: &mut WorldMut<'_>, id: TribeId, needed: [u8; 4], member
     let turn = w.state().turn();
     let speed = w.state().game_speed();
     activate_queue(w, id);
+    // Standard turns 27–31. A partial assault counts the guard but
+    // leaves him escorting the worker. Transfer control only when the
+    // full force is assigned, so the guard never serves two teams.
+    if needed == [0; 4]
+        && w.state().tribes()[id.index()]
+            .muster
+            .is_some_and(|m| m.assault)
+    {
+        for &guard in &members {
+            if let Some(pair) = w
+                .state()
+                .barbarian_captures()
+                .iter()
+                .find(|e| e.captor == guard)
+                .copied()
+            {
+                if w.state()
+                    .escort_group(guard)
+                    .members()
+                    .any(|id| id == pair.civilian)
+                {
+                    w.break_escort(pair.civilian);
+                }
+                w.release_barbarian_capture(pair.civilian);
+            }
+        }
+    }
     w.edit_tribe(id, |t| {
         let Some(mut m) = t.muster.take() else { return };
         // TurnLimitDecorator stores the first update, which can follow
