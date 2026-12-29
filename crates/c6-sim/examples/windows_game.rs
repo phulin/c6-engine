@@ -593,16 +593,27 @@ impl Game {
                 self.sim.obligations(actor)
             )
         })?;
-        if moving_upgrade {
-            for event in &report.events {
-                if let c6_sim::GameEvent::UnitUpgraded {
+        for event in &report.events {
+            match event {
+                c6_sim::GameEvent::UnitUpgraded {
                     previous,
                     replacement,
-                } = event
-                {
+                } if moving_upgrade => {
                     self.mission_without_order.remove(previous);
                     self.mission_without_order.insert(*replacement);
                 }
+                // Loyalty transfers preserve CityId but replace the Windows
+                // owner-local key. Standard 43, 219237 orders walls for a
+                // Free City before its first save under the new owner.
+                c6_sim::GameEvent::CityRebelled {
+                    city,
+                    previous_owner,
+                    ..
+                } => {
+                    self.cities
+                        .retain(|(owner, _), id| owner != previous_owner || id != city);
+                }
+                _ => {}
             }
         }
         if report.events.iter().any(|e| {
@@ -805,6 +816,10 @@ impl Game {
     }
 
     fn step(&mut self, a: &Value) -> Check<()> {
+        self.step_with_next(a, None)
+    }
+
+    fn step_with_next(&mut self, a: &Value, next: Option<&Value>) -> Check<()> {
         // A retry must immediately follow the lethal attack's result.
         let fallen = self.fallen_attack.take();
         match a["kind"].as_str().unwrap() {
@@ -1349,6 +1364,23 @@ impl Game {
                     return Err(format!("unsupported {item}"));
                 };
                 if key == "CITYOPERATION_BUILD" {
+                    // Windows can request Ancient Walls even before Free Cities
+                    // know Masonry (Standard 43, 219237 and 597755). Require a
+                    // simulator rejection and immediate replacement for this city.
+                    if item == ProductionItem::Building(self.sim.stock_ids().ancient_walls)
+                        && self.sim.state().players().get(actor).unwrap().kind
+                            == c6_state::PlayerKind::FreeCities
+                        && next.is_some_and(|n| {
+                            n["type_key"] == key
+                                && n["step"] == a["step"]
+                                && n["owner"] == a["owner"]
+                                && n["city"] == a["city"]
+                                && n["parameters"]["item"] != p["item"]
+                        })
+                        && matches!(self.sim.validate(actor, &Command::City(CityOrder::SetProduction { city, item })), Err(c6_sim::CommandError::Rule(reason)) if reason == "missing prerequisite technology")
+                    {
+                        return Ok(());
+                    }
                     match item {
                         // A wonder build proposes a site even when resuming
                         // invested work. Validate the proposal and keep the
@@ -2185,7 +2217,12 @@ fn replay(path: &std::path::Path, stop_after_save: Option<u32>) -> Check<()> {
         {
             continue;
         }
-        if let Err(e) = game.step(&row) {
+        let next = if row["type_key"] == "CITYOPERATION_BUILD" {
+            rows.peek()
+        } else {
+            None
+        };
+        if let Err(e) = game.step_with_next(&row, next) {
             return Err(format!(
                 "turn {} event {} after {} commands, {} AI choices and {} unit results: {e}",
                 row["turn"], row["event_index"], game.orders, game.ai, game.results
@@ -3218,4 +3255,88 @@ fn city_strike_selects_the_defender_at_the_requested_plot() {
             .strikes_remaining,
         0
     );
+}
+
+#[test]
+fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
+    let mut sim = Simulator::new_stock(Default::default());
+    let actor = sim.state().active_player();
+    let (settler, site) = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == sim.stock_ids().settler)
+        .map(|(id, u)| (id, u.plot))
+        .unwrap();
+    sim.execute(
+        actor,
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let city = state.cities().iter().next().unwrap().0;
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.edit_city(city, |c| {
+        c.set_loyalty_q8(1);
+        c.military_loyalty = -40;
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    assert_eq!(game.city(actor, 1, Some(site)).unwrap(), city);
+    for _ in 0..game.sim.state().players().slot_count() {
+        let active = game.sim.state().active_player();
+        game.issue(active, Command::ForceEndTurn).unwrap();
+        if game.sim.state().cities().get(city).unwrap().owner != actor {
+            break;
+        }
+    }
+    let free = game.sim.state().cities().get(city).unwrap().owner;
+    assert_eq!(
+        game.sim.state().players().get(free).unwrap().kind,
+        c6_state::PlayerKind::FreeCities
+    );
+    assert!(!game.cities.contains_key(&(actor, 1)));
+    assert_eq!(game.city(free, 1, None).unwrap(), city);
+    assert_eq!(game.city(free, 1, Some(site)).unwrap(), city);
+    assert!(game.city(free, 2, Some(site)).is_err());
+    assert!(game.city(actor, 1, Some(site)).is_err());
+
+    for _ in 0..game.sim.state().players().slot_count() {
+        let active = game.sim.state().active_player();
+        if active == free {
+            break;
+        }
+        game.issue(active, Command::ForceEndTurn).unwrap();
+    }
+    let build = |city: u32, item: &str| {
+        serde_json::json!({
+            "kind":"action", "name":"city_operation", "step":3, "owner":free.index(),
+            "city":city, "type_key":"CITYOPERATION_BUILD", "parameters":{"item":item}
+        })
+    };
+    let walls = build(1, "BUILDING_WALLS");
+    let replacement = build(1, "UNIT_SLINGER");
+    assert!(
+        game.step(&walls)
+            .unwrap_err()
+            .contains("missing prerequisite technology")
+    );
+    assert!(
+        game.step_with_next(&walls, Some(&build(2, "UNIT_SLINGER")))
+            .is_err()
+    );
+    game.step_with_next(&walls, Some(&replacement)).unwrap();
+    assert!(
+        game.sim
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .queue
+            .is_empty()
+    );
+    game.step(&replacement).unwrap();
 }
