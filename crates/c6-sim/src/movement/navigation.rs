@@ -416,20 +416,7 @@ impl Navigation {
             && let Some(p) = observer
             && p.kind == c6_state::PlayerKind::Barbarian
         {
-            for (_, city) in s.cities().iter() {
-                if !self.war.contains(city.owner.index())
-                    || !p.discovered.contains(city.plot.index())
-                {
-                    continue;
-                }
-                for n in g.neighbors_raw(city.plot) {
-                    if n.is_some() && p.discovered.contains(n.index()) {
-                        self.land_zoc.insert(n.index());
-                        self.sea_zoc.insert(n.index());
-                        self.site_zoc.insert(n.index());
-                    }
-                }
-            }
+            self.add_city_control(s, Some(&p.discovered));
         }
         let mut tunnels = false;
         for &p in &self.sources {
@@ -463,6 +450,23 @@ impl Navigation {
             self.portals.rows.clear();
         }
         Some(())
+    }
+
+    pub(super) fn add_city_control(&mut self, s: &GameState, discovered: Option<&BitSet>) {
+        for (_, city) in s.cities().iter() {
+            if !self.war.contains(city.owner.index())
+                || discovered.is_some_and(|seen| !seen.contains(city.plot.index()))
+            {
+                continue;
+            }
+            for n in s.board().geometry().neighbors_raw(city.plot) {
+                if n.is_some() && discovered.is_none_or(|seen| seen.contains(n.index())) {
+                    self.land_zoc.insert(n.index());
+                    self.sea_zoc.insert(n.index());
+                    self.site_zoc.insert(n.index());
+                }
+            }
+        }
     }
 
     fn connect_tunnels(

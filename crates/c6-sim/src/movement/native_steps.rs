@@ -888,6 +888,41 @@ fn ordinary_order_prices_city_entry_and_known_river_on_return() {
     }
 }
 
+// Standard seed 45, 89000. A scout approaching the hidden city
+// at (65,33) pays control to enter the known hill at (66,32).
+#[test]
+fn issued_barbarian_exploration_prices_hidden_city_control_only_on_execution() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(1);
+    let owner = PlayerId::new(0);
+    let city = PlotId::new(64);
+    let goal = PlotId::new(52);
+    let settler = spawn_unit(r, &mut w, owner, ids.settler, city, None);
+    crate::lifecycle::apply_found_city(r, ids, &mut w, owner, settler, city, String::new());
+    let scout = spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(51), None);
+    w.edit_unit(scout, |u| {
+        u.movement = Mp::from_whole(3);
+        u.movement_start = u.movement;
+    });
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    w.update_player_sight(actor, |s, _, _| {
+        s.discovered.remove(city.index());
+        s.visible.remove(city.index());
+    });
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    let preview = |q: &mut SpatialQueries<'_>| {
+        q.exploration_route(scout, goal, false, false).unwrap()[0].remaining
+    };
+    assert_eq!(preview(&mut q), Mp::from_whole(2));
+    let path = q.exploration_leg(scout, goal, false).unwrap();
+    assert_eq!((path[0].plot, path[0].remaining), (goal, Mp::ZERO));
+    assert_eq!(preview(&mut q), Mp::from_whole(2));
+}
+
 // Standard 46 event 55727 charges control entering the first unknown
 // plot. Standard 43 event 29589 skips it between two unknown plots.
 #[test]

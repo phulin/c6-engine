@@ -384,10 +384,17 @@ impl<'a> SpatialQueries<'a> {
                 Target::Explore(..) | Target::Attack(..) | Target::MoveTo(..)
             ) {
             exploration = Navigation::default();
-            (
-                &mut exploration,
-                crate::movement::exploration_view(self.rules, self.state, u),
-            )
+            let view = crate::movement::exploration_view(self.rules, self.state, u);
+            // An issued barbarian exploration order pays city control on
+            // either side of the frontier (Standard seed 45, 89000).
+            // Keep the live projection local to this order.
+            if matches!(target, Target::Explore(.., true))
+                && self.state.players().get(self.actor)?.kind == c6_state::PlayerKind::Barbarian
+            {
+                exploration.prepare(self.rules, self.state, self.actor, view)?;
+                exploration.add_city_control(self.state, None);
+            }
+            (&mut exploration, view)
         } else {
             (&mut self.scratch.nav, NavView::Observed(self.actor))
         };
