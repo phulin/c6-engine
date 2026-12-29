@@ -402,7 +402,13 @@ impl Simulator {
             world.invalidate_waypoints();
             world.take_waypoints(unit)
         };
-        if steps.first().is_some_and(|p| p.plot != destination) {
+        // Repricing a newly visible stop can replace a civilian's path
+        // with just the leg to that stop. Retain tomorrow's leg during
+        // closing automation (Standard 42, 349948). Replacing the order
+        // or refreshing movement already invalidates its waypoints.
+        let deferred_stop = order == RouteOrder::KnownProjected(true)
+            && steps.last().is_some_and(|p| p.turn > self.state.turn());
+        if !deferred_stop && steps.first().is_some_and(|p| p.plot != destination) {
             steps.clear();
         }
         // A tactical AI move can continue past newly sighted enemies.

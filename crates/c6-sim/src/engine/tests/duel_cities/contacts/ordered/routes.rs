@@ -1048,6 +1048,9 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
     for (cached, blocker, kind) in [
         (false, None, ids.slinger),
         (true, None, ids.slinger),
+        // Standard 42, 349948. Repricing the newly visible tile left a
+        // cached leg to that stop instead of the full route.
+        (true, None, ids.missionary),
         (true, Some(MOHENJO), ids.slinger),
         // Standard 43, 181900. A peaceful foreign archer occupies the
         // next stop. The scout takes an open alternate step at turn end.
@@ -1093,18 +1096,23 @@ fn closing_automation_respects_voluntary_stops_on_civilian_routes() {
         sim.deltas.clear();
         if cached {
             let turn = sim.state.turn() + 1;
+            let path = if civilian && blocker.is_none() {
+                vec![next]
+            } else {
+                vec![destination, next]
+            };
             sim.state.world_mut(&mut sim.deltas).set_waypoints(
                 id,
-                [destination, next]
+                path.into_iter()
                     .map(|plot| c6_state::game::Waypoint {
                         plot,
                         turn,
                         tunnel: false,
                         // Standard 44, 117191. The prior move already
                         // brought the hill into view before automation.
-                        unseen: blocker.is_none() && plot == next,
+                        unseen: !civilian && blocker.is_none() && plot == next,
                     })
-                    .to_vec(),
+                    .collect(),
             );
         }
         sim.finish_unit_orders(MOHENJO, &mut vec![]);
