@@ -15,9 +15,7 @@ pub fn trainable_unit_type(
         return false;
     };
     def.trainable()
-        && rules
-            .leader(player.leader)
-            .is_none_or(|l| l.unit(kind) == kind)
+        && player.unit_replacement(rules,kind)==kind
         // CivilizationLevels.CanFoundCities controls training only. Starting
         // settlers can found normally and scripted grants bypass this gate.
         && (!(def.flags.major_civ_only || def.flags.can_found_city)

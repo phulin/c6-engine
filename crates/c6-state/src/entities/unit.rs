@@ -78,6 +78,18 @@ impl Unit {
 }
 
 impl super::Player {
+    /// Imported civilization unlocks can exist without a playable leader definition.
+    pub fn unit_replacement(&self, r: &c6_rules::CompiledRules, base: UnitKind) -> UnitKind {
+        if let Some(leader) = r.leader(self.leader) {
+            return leader.unit(base);
+        }
+        self.unique_units
+            .iter_ones()
+            .filter_map(|i| r.units.get(i))
+            .find(|d| d.civilization_replacement.is_some_and(|(_, k)| k == base))
+            .map_or(base, |d| d.kind)
+    }
+
     #[inline]
     pub fn unit_built_count(&self, kind: c6_core::UnitKind) -> u16 {
         self.unit_counts.get(kind.index()).copied().unwrap_or(0)

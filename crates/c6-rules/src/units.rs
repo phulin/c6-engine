@@ -111,7 +111,7 @@ pub(crate) fn install(r: &mut Ruleset) {
                 }
             };
             r.units.push(UnitDef {
-                combat_capture: None,
+                civilization_replacement: None, combat_capture: None,
                 reinforcement: crate::great_people::actions::Reinforcement::stock($key),
                 great_person: $key.starts_with("great_"),
                 collection_index: $index,
@@ -308,6 +308,17 @@ pub(crate) fn install(r: &mut Ruleset) {
     unit!(140, "vietnamese_voi_chien", "Voi Chiến", Land, LandCombat, Ranged, Tech("machinery"), 200, 3, 3, 3, 35, 40, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "advanced_ballistics", "field_cannon", [can_attack_after_moving, unique], Ranged);
     unit!(100, "nubian_pitati", "Pítati Archer", Land, LandCombat, Ranged, Tech("archery"), 70, 3, 2, 1, 17, 30, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
     unit!(133, "mayan_hulche", "Hul’che", Land, LandCombat, Ranged, Tech("archery"), 60, 2, 2, 1, 15, 28, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "ballistics", "crossbowman", [can_attack_after_moving, unique], Ranged);
+    unit!(136, "colombian_llanero", "Llanero", Land, LandCombat, LightCavalry, Tech("military_science"), 330, 5, 2, 2, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 20, 0, "", "helicopter", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
+    unit!(137, "byzantine_dromon", "Dromon", Sea, Naval, NavalRanged, Tech("shipbuilding"), 120, 3, 2, 2, 20, 25, 0, 2, 0, 0, 0, 0, 0, 0, "", 0, 0, "steel", "frigate", [exerts_zoc, can_attack_after_moving, unique]);
+    unit!(141, "ethiopian_oromo_cavalry", "Oromo Cavalry", Land, LandCombat, LightCavalry, Tech("castles"), 200, 5, 3, 3, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, "horses", 10, 0, "synthetic_materials", "cavalry", [exerts_zoc, can_capture_cities, can_attack_after_moving, ignores_zoc, unique]);
+    for (key, civ, base) in [
+        ("colombian_llanero", crate::Civilization::GranColombia, "cavalry"),
+        ("byzantine_dromon", crate::Civilization::Byzantium, "quadrireme"),
+        ("ethiopian_oromo_cavalry", crate::Civilization::Ethiopia, "courser"),
+    ] {
+        let base=r.units.iter().find(|u|u.key==base).unwrap().kind;
+        r.units.iter_mut().find(|u|u.key==key).unwrap().civilization_replacement=Some((civ,base));
+    }
     let general=r.units.iter().find(|u|u.key=="great_general").unwrap().kind;
     let builder = r.units.iter().find(|u|u.key=="builder").unwrap().kind;
     for unit in &mut r.units {
@@ -325,6 +336,23 @@ pub(crate) fn install(r: &mut Ruleset) {
                 target:crate::TargetKind::Unit,channel:crate::Channel::HealingAura,
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(20),
             });
+        }
+        if unit.key=="byzantine_dromon" {
+            use crate::Predicate::{Any, CombatVsDomain};
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate: Any([Domain::Land, Domain::Sea, Domain::Air].map(CombatVsDomain).into()),
+                op:crate::ModifierOp::Add(10),
+            });
+        }
+        if unit.key=="colombian_llanero" {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::AdjacentSameUnitStrength,
+                predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(2),
+            });
+        }
+        if unit.key=="ethiopian_oromo_cavalry" {
+            unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::IgnoreHills,crate::Predicate::Always));
         }
         if unit.key=="vietnamese_voi_chien" {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::MoveAfterAttack, crate::Predicate::Always));
@@ -467,7 +495,7 @@ mod tests {
     #[test]
     fn roster_is_dense_and_upgrade_chains_terminate() {
         let (r, ids) = stock_rules();
-        assert_eq!(r.units.len(), 139);
+        assert_eq!(r.units.len(), 142);
         assert!(r.unit(ids.siege_tower).flags.siege_tower);
         assert!(r.unit(ids.battering_ram).flags.ram);
         for (i, unit) in r.units.iter().enumerate() {

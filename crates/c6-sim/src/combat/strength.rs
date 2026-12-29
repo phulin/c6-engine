@@ -553,6 +553,19 @@ pub(super) fn observed_strength_q8(
         };
         total += per_neighbor * count as i32;
     }
+    // GrantStrengthPerAdjacentUnitType counts own matching units across all layers.
+    let same = modifiers::unit_bonus(rules, state, unit, Channel::AdjacentSameUnitStrength);
+    if same != 0 {
+        let neighbors = state.board().geometry().neighbors_raw(unit_plot);
+        total += same
+            * neighbors
+                .into_iter()
+                .filter_map(PlotId::into_option)
+                .flat_map(|p| runtime.units_at(p))
+                .filter_map(|id| state.units().get(id))
+                .filter(|u| u.id != unit.id && u.owner == unit.owner && u.kind == unit.kind)
+                .count() as i32;
+    }
     total += observation::targeting_bonus(rules, state, runtime, unit, unit_plot, observer);
     // Combat proposals carry the target plot for both participants.
     // A standalone rating without a target uses the unit's own plot.

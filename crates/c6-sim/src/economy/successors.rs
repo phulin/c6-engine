@@ -7,7 +7,7 @@ use c6_state::{City, GameState, Player, PlayerKind, ProductionItem, ProductionOr
 
 fn next(r: &CompiledRules, p: &Player, kind: UnitKind) -> Option<UnitKind> {
     let base = r.unit(kind).upgrade_to?;
-    let unit = r.leader(p.leader).map_or(base, |l| l.unit(base));
+    let unit = p.unit_replacement(r, base);
     let def = r.unit(unit);
     (p.has_unit_prerequisites(def) && (!def.flags.unique || p.unique_units.contains(unit.index())))
         .then_some(unit)

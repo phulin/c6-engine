@@ -54,6 +54,9 @@ pub enum Civilization {
     Nubia,
     Maya,
     Ethiopia,
+    Byzantium,
+    GranColombia,
+    Barbarian,
 }
 
 #[repr(u8)]

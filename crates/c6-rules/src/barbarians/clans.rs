@@ -144,6 +144,9 @@ impl ClanKind {
 fn claim_tags(key: &str) -> RecruitTags {
     use RecruitTag::*;
     let tags: &[RecruitTag] = match key {
+        // These two have the separate barbarian Civilopedia trait.
+        "barbarian_horseman" => &[LightCavalry],
+        "barbarian_horse_archer" => &[MobileRanged],
         "sumerian_war_cart" => &[HeavyChariot],
         "greek_hoplite" | "zulu_impi" | "sweden_carolean" => &[AntiCavalry],
         "scythian_horse_archer" => &[MobileRanged],
@@ -173,10 +176,14 @@ fn claim_tags(key: &str) -> RecruitTags {
         | "german_uboat"
         | "de_zeven_provincien"
         | "ottoman_barbary_corsair"
+        | "byzantine_dromon"
         | "indonesian_jong" => &[NavalRanged],
-        "russian_cossack" | "mapuche_malon_raider" | "canada_mountie" | "hungary_huszar" => {
-            &[LightCavalry]
-        }
+        "colombian_llanero"
+        | "ethiopian_oromo_cavalry"
+        | "russian_cossack"
+        | "mapuche_malon_raider"
+        | "canada_mountie"
+        | "hungary_huszar" => &[LightCavalry],
         "scottish_highlander" | "cree_okihtcitaw" => &[Recon],
         "inca_warakaq" => &[Recon, Ranged],
         "phoenicia_bireme" | "portuguese_nau" => &[NavalMelee],
@@ -203,6 +210,12 @@ impl ClanRules {
                 if tags.0 == 0 {
                     return None;
                 }
+                if matches!(
+                    u.key.as_str(),
+                    "barbarian_horseman" | "barbarian_horse_archer"
+                ) {
+                    return Some((u.kind, Civilization::Barbarian, tags));
+                }
                 let civ = r
                     .leaders
                     .iter()
@@ -210,8 +223,9 @@ impl ClanRules {
                         l.unlocks
                             .iter()
                             .any(|a| matches!(a,Unlock::Unit(k,_) if *k==u.kind))
-                    })?
-                    .civilization;
+                    })
+                    .map(|l| l.civilization)
+                    .or_else(|| u.civilization_replacement.map(|v| v.0))?;
                 Some((u.kind, civ, tags))
             })
             .collect();

@@ -70,7 +70,29 @@ def ledger(save, file, names):
             for payment in row["bribes"]:
                 seat, turn = payment["seat"], payment["last"]
                 payment["gold_ticks"] = [gold[seat, turn], gold[seat, turn + 1]]
-    return rows, founded if rows else {}
+    # Match the two 144-entry collection keys before using their offsets.
+    marker = struct.pack("<II", 144, save.type_id("UNIT_SETTLER"))
+    pos = next(m.end() - 4 for m in re.finditer(re.escape(marker), core)
+               if core.startswith(struct.pack("<I", save.type_id("UNIT_BUILDER")), m.end()+4))
+    keys = [k for k, _ in struct.iter_unpack("<Ii", core[pos:pos+144*8])]
+    save.require(len(set(keys)) == 144, "unit collection order")
+    for index, name in [(23, "BARBARIAN_HORSEMAN"), (24, "BARBARIAN_HORSE_ARCHER"),
+                        (135, "COMANDANTE_GENERAL"), (136, "COLOMBIAN_LLANERO"),
+                        (137, "BYZANTINE_DROMON"), (138, "BYZANTINE_TAGMA"),
+                        (141, "ETHIOPIAN_OROMO_CAVALRY")]:
+        save.require(keys[index] == save.type_id("UNIT_" + name), "unit collection")
+    # ClansManager persists claims even when the claimant is no longer alive.
+    marker = struct.pack("<iiI", 47, 3, keys[23])
+    hit, = re.finditer(re.escape(marker), core)
+    r = save.Reader(core, hit.start()+4)
+    claims = []
+    for _ in range(47):
+        version, key, tribe, turn = r.read("iIii")
+        save.require(version == 3 and key in keys and
+                     ((tribe == turn == -1) or (0 <= tribe < len(rows) and 0 < turn <= 211)),
+                     "unique claim")
+        claims.append([keys.index(key), tribe, turn])
+    return rows, founded if rows else {}, claims
 
 
 def main():
@@ -86,9 +108,10 @@ def main():
     names = {save.type_id(name) & 0xffffffff: name
              for name in re.findall(r'TribeNameType="([^"]+)"', xml)}
     save.require(bool(names), "missing clan definitions")
-    opening, _ = ledger(save, args.start, names)
-    finish, founded = ledger(save, args.finish, names)
-    json.dump([opening, finish, founded], sys.stdout)
+    opening, _, initial = ledger(save, args.start, names)
+    finish, founded, claims = ledger(save, args.finish, names)
+    save.require(initial == [[k, -1, -1] for k, _, _ in claims], "opening claim table")
+    json.dump([opening, finish, founded, claims], sys.stdout)
     print()
 
 

@@ -250,6 +250,7 @@ pub enum Channel {
     PopulationOnTraining,
     // Local to each matching building, before regional competition.
     BuildingYieldChange,
+    AdjacentSameUnitStrength,
 }
 }
 

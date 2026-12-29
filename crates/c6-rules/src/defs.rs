@@ -388,6 +388,8 @@ pub enum CombatCapture {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnitDef {
+    /// Civilization trait and replaced unit when no playable leader supplies the unlock.
+    pub civilization_replacement: Option<(crate::Civilization, UnitKind)>,
     #[serde(default)]
     pub combat_capture: Option<CombatCapture>,
     #[serde(default)]

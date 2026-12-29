@@ -137,6 +137,8 @@ def check_marsh_routes(core, save, pair):
     marker = struct.pack("<iI", 6, save.type_id("YIELD_FOOD"))
     routes = set()
     incoming = []
+    foreign = []
+    domestic = []
     for hit in re.finditer(re.escape(marker), core):
         r = save.Reader(core, hit.start() - 52)
         edge, _, version, uid, turn = r.read("5i")
@@ -156,6 +158,10 @@ def check_marsh_routes(core, save, pair):
             if owner == 0:
                 save.require(ids[plot] == city, "trade endpoint")
         save.require(path[0] not in (1510, 1762, 1833, 1543), "outgoing trade")
+        if src == dst:
+            domestic.append(uid)
+        else:
+            foreign.append((turn, src, path[0], dst, path[-1]))
         if path[-1] == 1510:
             save.require(src == dst == 0 and trader & 65535 == src, "domestic route")
             header = struct.pack("<iiII", unit & 65535, 28, unit, save.type_id("UNIT_TRADER"))
@@ -164,6 +170,27 @@ def check_marsh_routes(core, save, pair):
             incoming.append(dict(turn=turn, path=path, plot=x + 74*y))
         routes.add(uid)
     save.require(len(routes) == 15 and len(incoming) == 1, "active routes")
+    save.require(len(domestic) == 8 and sorted(foreign) == [
+        (172, 14, 2475, 0, 2322), (197, 0, 1578, 14, 2475),
+        (197, 0, 1578, 18, 2765), (202, 14, 2475, 0, 2180),
+        (205, 8, 1942, 0, 1643), (209, 1, 2632, 0, 2026),
+        (211, 0, 1454, 11, 1444)], "international routes")
+    # The three international destinations are single-city players. Check
+    # every placed district through the City ID and IsComplete in v15.
+    board = pair["end"]
+    for seat, sites in [(11, [(1444, "CITY_CENTER", 1), (1520, "THEATER", 1),
+                              (1442, "NEIGHBORHOOD", 0)]),
+                        (14, [(2475, "CITY_CENTER", 1), (2550, "HARBOR", 1)]),
+                        (18, [(2765, "CITY_CENTER", 1)])]:
+        placed = {n for n, p in enumerate(board["plots"])
+                  if p.get("saved_owner") == seat and p.get("placed")}
+        save.require(placed == {n for n, _, _ in sites}, "foreign district plots")
+        for n, kind, complete in sites:
+            y, x = divmod(n, board["width"])
+            marker = struct.pack("<iiiI", x, y, 65536, save.type_id("DISTRICT_" + kind))
+            hit, = re.finditer(re.escape(marker), core)
+            save.require(struct.unpack_from("<i", core, hit.start()-8) == (15,) and
+                         core[hit.end()+20] == complete, "foreign district completion")
     return incoming[0]
 
 

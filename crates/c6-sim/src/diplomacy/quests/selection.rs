@@ -13,8 +13,7 @@ fn prereq(r: &CompiledRules, tech: Option<TechKind>, civic: Option<CivicKind>) -
 
 fn unit_for(r: &CompiledRules, p: &Player, d: &UnitDef) -> bool {
     (!d.flags.unique || p.unique_units.contains(d.kind.index()))
-        && r.leader(p.leader)
-            .is_none_or(|leader| leader.unit(d.kind) == d.kind)
+        && p.unit_replacement(r, d.kind) == d.kind
 }
 
 pub(super) fn upgrade_available(r: &CompiledRules, p: &Player, kind: UnitKind) -> bool {

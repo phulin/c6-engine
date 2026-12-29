@@ -221,7 +221,8 @@ pub(in crate::world::barbarians) fn claims(
                 .any(|role| tags.contains(role))
             || s.players().iter().any(|(_, p)| {
                 p.kind == PlayerKind::Major
-                    && r.leader(p.leader).is_some_and(|l| l.civilization == civ)
+                    && (p.unique_units.contains(k.index())
+                        || r.leader(p.leader).is_some_and(|l| l.civilization == civ))
             })
             || s.tribes()
                 .iter()
@@ -240,6 +241,9 @@ pub(in crate::world::barbarians) fn claims(
     });
     w.set_clan_claim_counter(0);
 }
+
+#[cfg(test)]
+mod foreign_units;
 
 #[cfg(test)]
 mod tests {
