@@ -194,3 +194,82 @@ fn gotm_227_satellite_then_foreign_tunnel_and_solar_farm() {
     rt.verify_matches_rebuild(w.state()).unwrap();
     rt.verify_navigation(r, w.state()).unwrap();
 }
+
+#[test]
+#[ignore = "requires volcanoes_227.py with road reports"]
+fn gotm_227_survey_does_not_quote_hidden_roads() {
+    use crate::movement::{self, NavView};
+    use c6_core::{MovementPoints as Mp, RouteTier};
+    let data = pair();
+    let (r, ids) = stock_rules();
+    let mut state = opening(&data, Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let centers = data["survey_centers"].as_array().unwrap();
+    assert_eq!(centers.len(), 49);
+    // Supply only the guaranteed minimum at completion, without
+    // reconstructing any foreign era changes or city territories.
+    for q in centers {
+        w.set_route(PlotId::new(num(q)), RouteTier::Ancient);
+    }
+    w.set_turn(192);
+    visibility::survey_world(r, &mut w, A);
+    let p = w.state().players().get(A).unwrap();
+    for q in centers {
+        let i = num(q) as usize;
+        assert!(p.discovered.contains(i) && !p.visible.contains(i));
+        assert_eq!(p.remembered[i].route_tier(), RouteTier::None);
+    }
+
+    // Separate control using the submitted corridor. Supply the roads
+    // before a fresh survey and a scout with sight through 2027 only.
+    let mut state = load_map(&data, "end", Leader::Ambiorix);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let [start, next, edge, goal] = [2025, 2026, 2027, 2028].map(PlotId::new);
+    w.set_route(start, RouteTier::Railroad);
+    for q in [next, edge, goal] {
+        w.set_route(q, RouteTier::Modern);
+    }
+    visibility::survey_world(r, &mut w, A);
+    let unit = crate::world::spawn_unit(r, &mut w, A, ids.scout, start, None);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    let p = w.state().players().get(A).unwrap();
+    assert!(p.visible.contains(2027) && !p.visible.contains(2028));
+    let remaining = |s: &GameState, rt: &mut SimRuntime, view| {
+        let path = movement::route(r, s, rt, unit, goal, view, usize::MAX).unwrap();
+        let at = path.last().unwrap();
+        assert_eq!(at.turn, 0);
+        at.remaining
+    };
+    let restored: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    assert_eq!(&restored, w.state());
+    for s in [w.state(), &restored] {
+        let mut runtime = SimRuntime::rebuild(s);
+        let moves = s.units().get(unit).unwrap().movement;
+        assert_eq!(
+            remaining(s, &mut runtime, NavView::Actual),
+            moves - Mp::ONE - Mp::HALF
+        );
+        assert_eq!(
+            remaining(s, &mut runtime, NavView::Observed(A)),
+            moves - Mp::from_whole(2)
+        );
+        runtime.verify_navigation(r, s).unwrap();
+    }
+    w.move_unit(unit, next);
+    let mut rt = SimRuntime::rebuild(w.state());
+    visibility::refresh_all(r, &mut w, &mut rt);
+    assert_eq!(
+        w.state().players().get(A).unwrap().remembered[2028].route,
+        RouteTier::Modern
+    );
+    assert_eq!(
+        remaining(w.state(), &mut rt, NavView::Observed(A)),
+        remaining(w.state(), &mut rt, NavView::Actual)
+    );
+    rt.verify_matches_rebuild(w.state()).unwrap();
+    rt.verify_navigation(r, w.state()).unwrap();
+}

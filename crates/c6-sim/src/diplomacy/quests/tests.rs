@@ -488,3 +488,32 @@ fn capital_survey_keeps_resources_hidden_until_map_exchange_sight_or_research() 
     rt.verify_matches_rebuild(w.state()).unwrap();
     rt.verify_navigation(r, w.state()).unwrap();
 }
+
+#[test]
+fn fog_grant_hides_working_and_pillaged_roads_until_direct_sight() {
+    use c6_core::RouteTier;
+    let (r, ids) = stock_rules();
+    let mut state = setup(1);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let damaged = PlotId::new(111);
+    w.set_route(damaged, RouteTier::Railroad);
+    w.set_route_pillaged(damaged, true);
+    w.set_met(A, M);
+    w.set_met(B, M);
+    crate::visibility::reveal_capital(r, &mut w, A, CAPITAL);
+    crate::visibility::grant_map(r, &mut w, A, B);
+    for actor in [A, B] {
+        let p = w.state().players().get(actor).unwrap();
+        for plot in [CAPITAL, damaged] {
+            assert!(p.discovered.contains(plot.index()));
+            assert_eq!(p.remembered[plot.index()].route_tier(), RouteTier::None);
+        }
+    }
+    spawn_unit(r, &mut w, A, ids.warrior, PlotId::new(110), None);
+    crate::visibility::grant_map(r, &mut w, A, B);
+    let memory = &w.state().players().get(B).unwrap().remembered;
+    assert_eq!(memory[CAPITAL.index()].route, RouteTier::Ancient);
+    assert_eq!(memory[damaged.index()].route, RouteTier::None);
+    assert_eq!(memory[damaged.index()].pillaged_route, RouteTier::Railroad);
+}

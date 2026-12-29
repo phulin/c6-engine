@@ -92,6 +92,16 @@ def attach_coast(core, save, pair, phase):
                  and sum(t >= 0 for t in reported) == 266
                  and sum(bool(v) and t != r for t, r, v in zip(routes, reported, visible)) == 26,
                  "closing routes and seat zero reports")
+    # City completion installs a road. Population dates bound its
+    # existence, but not the era or timing of later upgrades.
+    missing = {i for i, (t, r, v) in enumerate(zip(routes, reported, visible))
+               if t >= 0 and r == -1 and not v}
+    pair["survey_centers"] = [c["plot"] for c in pair["city_entities"]
+                              if "221" in c["Population"] and c["plot"] in missing
+                              and min(map(int, c["Population"])) <= 192]
+    corridor = range(2025, 2029)
+    save.require(missing.issuperset(corridor) and routes[2025:2029] == [4, 3, 3, 3],
+                 "unreported rail and road corridor")
     centers = {}
     key = struct.pack("<I", save.type_id("DISTRICT_CITY_CENTER"))
     for m in re.finditer(re.escape(key), core):

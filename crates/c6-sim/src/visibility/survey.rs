@@ -71,6 +71,13 @@ fn collect(
             if direct.is_none() || p.discovered.contains(i) {
                 report.resource = p.remembered[i].resource;
             }
+            // Mapping fog does not restore a road. Keep both movement
+            // and trade forecasts on the observer's last sight of it.
+            // A donor granting live sight supplies the ordinary snapshot.
+            if !visible {
+                report.route = p.remembered[i].route;
+                report.pillaged_route = p.remembered[i].pillaged_route;
+            }
             p.discovered.insert(i);
             p.remembered[i] = report;
             if let Some(owner) = b.owner(plot) {
