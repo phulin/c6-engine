@@ -10,15 +10,16 @@ pub fn prepare_swap(
     second: UnitId,
 ) -> Result<[StepPlan; 2], MoveError> {
     let plan = prepare_swap_order(rules, state, runtime, actor, first, second)?;
-    if plan.blocked_return {
-        return Err(MoveError::BlockedByFriendlyStack);
+    match plan.steps {
+        [Some(outward), Some(back)] => Ok([outward, back]),
+        [None, _] => Err(MoveError::InsufficientMovement),
+        [Some(_), None] => Err(MoveError::BlockedByFriendlyStack),
     }
-    Ok(plan.steps)
 }
 
 pub(crate) struct SwapPlan {
-    pub steps: [StepPlan; 2],
-    pub blocked_return: bool,
+    pub units: [UnitId; 2],
+    pub steps: [Option<StepPlan>; 2],
 }
 
 pub(crate) fn prepare_swap_order(
@@ -95,11 +96,20 @@ pub(crate) fn prepare_swap_order(
             }
         }
     }
+    // GetSwapUnit can find a legal path that starts next turn. Start
+    // clears both queues but cannot move the partner into the issuer's
+    // still-occupied plot (Standard seed 46, event 56785).
+    let outward = match prepare_directed_step(rules, state, runtime, actor, first, b.plot, true) {
+        Ok(step) => Some(step),
+        Err(MoveError::InsufficientMovement) => None,
+        Err(e) => return Err(e),
+    };
+    let back = prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?;
     Ok(SwapPlan {
+        units: [first, second],
         steps: [
-            prepare_directed_step(rules, state, runtime, actor, first, b.plot, true)?,
-            prepare_directed_step(rules, state, runtime, actor, second, a.plot, true)?,
+            outward,
+            (outward.is_some() && !blocked_return).then_some(back),
         ],
-        blocked_return,
     })
 }

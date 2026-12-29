@@ -541,3 +541,36 @@ fn closing_automation_respects_a_planned_stop_before_rough_terrain() {
         assert!(u.has_pending_operation());
     }
 }
+
+#[test]
+fn swap_with_an_unaffordable_first_step_wakes_both_units_in_place() {
+    let (r, ids) = stock_rules();
+    let (mut sim, start) = field();
+    let marsh = shift(start, 1);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_feature(marsh, Feature::Marsh);
+    let first = spawn_unit(r, &mut w, ROME, ids.slinger, start, None);
+    let second = spawn_unit(r, &mut w, ROME, ids.warrior, marsh, None);
+    w.edit_unit(first, |u| {
+        u.movement = MovementPoints::ONE;
+        u.has_moved = true;
+        u.standing_order = StandingOrder::Skip;
+    });
+    w.edit_unit(second, |u| u.standing_order = StandingOrder::Skip);
+    publish(&mut sim);
+    let full = sim.state.units().get(second).unwrap().movement;
+    assert!(
+        leg(
+            &mut sim,
+            Command::Movement(MovementOrder::SwapUnits { first, second })
+        )
+        .is_empty()
+    );
+    for (id, plot, moves) in [(first, start, MovementPoints::ONE), (second, marsh, full)] {
+        let u = sim.state.units().get(id).unwrap();
+        assert_eq!(
+            (u.plot, u.movement, u.standing_order),
+            (plot, moves, StandingOrder::None)
+        );
+    }
+}
