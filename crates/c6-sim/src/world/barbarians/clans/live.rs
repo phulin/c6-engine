@@ -155,6 +155,21 @@ pub(super) fn steal(r: &CompiledRules, w: &mut WorldMut<'_>, barb: PlayerId, id:
     }
 }
 
+fn claim_limits(r: &CompiledRules, known: BitMask128, civics: BitMask128) -> (i16, i16) {
+    let (mut melee, mut ranged) = (0, 0);
+    for &k in &r.clans.strength_units {
+        let u = r.unit(k);
+        if u.prereq_tech.is_some_and(|k| !known.contains(k.index()))
+            || u.prereq_civic.is_some_and(|k| !civics.contains(k.index()))
+        {
+            continue;
+        }
+        melee = melee.max(u.melee);
+        ranged = ranged.max(u.ranged);
+    }
+    (melee * 110 / 100, ranged * 110 / 100)
+}
+
 pub(in crate::world::barbarians) fn claims(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
@@ -190,23 +205,10 @@ pub(in crate::world::barbarians) fn claims(
     };
     let p = s.players().get(barb).unwrap();
     let known = BitMask128(p.techs.0 | t.clan.unwrap().stolen.0);
-    let (mut melee, mut ranged) = (0, 0);
-    // Compare to ordinary trainable units across all roles, including ships.
-    for u in &r.units {
-        if u.recruit_tags == Default::default()
-            || u.prereq_tech.is_some_and(|k| !known.contains(k.index()))
-            || u.prereq_civic
-                .is_some_and(|k| !p.civics.contains(k.index()))
-        {
-            continue;
-        }
-        melee = melee.max(u.melee);
-        ranged = ranged.max(u.ranged);
-    }
+    let (melee, ranged) = claim_limits(r, known, p.civics);
     if melee == 0 || ranged == 0 {
         return;
     }
-    let (melee, ranged) = (melee * 110 / 100, ranged * 110 / 100);
     let mut choices = Vec::new();
     let mut sum = 0;
     for &(k, civ, tags) in &r.clans.claims {

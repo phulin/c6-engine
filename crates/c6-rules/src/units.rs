@@ -351,7 +351,25 @@ pub(crate) fn install(r: &mut Ruleset) {
                 predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(2),
             });
         }
-        if unit.key=="ethiopian_oromo_cavalry" {
+        if unit.key=="inca_warakaq" {
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Unit,channel:crate::Channel::ExtraAttacks,
+                predicate:crate::Predicate::Always,op:crate::ModifierOp::Add(1),
+            });
+        }
+        if matches!(unit.key.as_str(),"scottish_highlander" | "georgian_khevsureti") {
+            use crate::Predicate::{Any, CombatOnHills, CombatInWoods};
+            let (predicate,amount) = if unit.key=="scottish_highlander" {
+                (Any(vec![CombatOnHills,CombatInWoods]),5)
+            } else {
+                (CombatOnHills,7)
+            };
+            unit.modifiers.push(crate::ModifierDef {
+                target:crate::TargetKind::Combat,channel:crate::Channel::CombatStrength,
+                predicate,op:crate::ModifierOp::Add(amount),
+            });
+        }
+        if matches!(unit.key.as_str(),"ethiopian_oromo_cavalry" | "georgian_khevsureti") {
             unit.modifiers.push(crate::ModifierDef::flag(crate::RuleFlag::IgnoreHills,crate::Predicate::Always));
         }
         if unit.key=="vietnamese_voi_chien" {

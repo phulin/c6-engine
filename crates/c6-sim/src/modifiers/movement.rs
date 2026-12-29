@@ -118,7 +118,7 @@ pub(crate) fn movement_bonuses(
     total
 }
 
-pub(super) fn rough(state: &GameState, c: CombatEvalFacts) -> bool {
+pub(super) fn combat_ground(state: &GameState, c: CombatEvalFacts, pred: &Predicate) -> bool {
     let b = state.board();
     let (hills, feature) = c
         .observer
@@ -130,7 +130,12 @@ pub(super) fn rough(state: &GameState, c: CombatEvalFacts) -> bool {
                 (m.hills, m.feature)
             },
         );
-    hills || feature.vegetation()
+    match pred {
+        Predicate::CombatOnHills => hills,
+        Predicate::CombatInWoods => feature == c6_rules::Feature::Woods,
+        Predicate::CombatOnRoughTerrain => hills || feature.vegetation(),
+        _ => unreachable!(),
+    }
 }
 
 /// COLLECTION_UNIT_COMBAT supplies the proposed battle plot for both

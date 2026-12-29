@@ -141,6 +141,8 @@ pub enum Predicate {
     CombatVsDomain(Domain),
     CombatVsFortified,
     CombatOnRoughTerrain,
+    CombatOnHills,
+    CombatInWoods,
     CombatOnDistrictOrCity,
     DefenderOnDistrict,
     DefenderOnDefensibleDistrict,

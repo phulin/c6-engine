@@ -29,7 +29,17 @@ fn gotm_222_clan_claim_roles() {
     )
     .unwrap();
     let r = stock_rules().0;
-    let mut claimed = 0;
+    let mut dates = Vec::new();
+    let mask = |keys: &serde_json::Value| {
+        let mut result = BitMask128::EMPTY;
+        for key in keys.as_array().unwrap() {
+            let tech = r.techs.iter().find(|t| key == t.collection_index).unwrap();
+            result.insert(tech.kind.index());
+        }
+        result
+    };
+    let shared = mask(&data[4]);
+    assert_eq!(shared.count(), 43);
     for row in data[3].as_array().unwrap() {
         let n = row[0].as_u64().unwrap() as u8;
         let Some(t) = row[1].as_u64() else { continue };
@@ -55,9 +65,30 @@ fn gotm_222_clan_claim_roles() {
                 .any(|role| tags.contains(role)),
             "{row}"
         );
-        claimed += 1;
+        let date = row[2].as_u64().unwrap();
+        let era = [48, 88, 128, 168, 208]
+            .into_iter()
+            .filter(|&start| date >= start)
+            .count();
+        let u = r.unit(unit(n));
+        assert!(u.era as usize <= era, "{row}");
+        // The final shared and private lists bound what was possible at
+        // the claim date. They cannot date a particular discovery.
+        let private = mask(&data[1][t as usize]["stolen"]);
+        let (m, d) = claim_limits(r, BitMask128(shared.0 | private.0), BitMask128::EMPTY);
+        assert!(u.melee <= m && u.ranged <= d, "{row}");
+        dates.push(date);
     }
-    assert_eq!(claimed, 30);
+    dates.sort_unstable();
+    assert_eq!(dates.len(), 30);
+    assert_eq!(dates[0], 5);
+    assert!(dates.windows(2).all(|p| p[1] - p[0] >= 5));
+    for boundary in [48, 88, 128, 168, 208] {
+        assert!(dates.contains(&boundary));
+    }
+    assert_eq!(data[1][26]["stolen"], serde_json::json!([53]));
+    assert_eq!(data[1][17]["stolen"], serde_json::json!([8, 12]));
+    assert_eq!(data[1][0]["stolen"], serde_json::json!([4, 8, 12, 20]));
     assert_eq!(data[3][42], serde_json::json!([137, 10, 53]));
     assert_eq!(data[3][41], serde_json::json!([136, -1, -1]));
     assert_eq!(data[1][10]["name"], "BARBARIAN_CLAN_NAVAL_4");
@@ -173,4 +204,79 @@ fn dromon_targets_units_and_llaneros_count_only_owned_neighbors() {
     assert_eq!(attack(w.state()), base + 2);
     spawn_unit(r, &mut w, a, unit(136), p(161), None);
     assert_eq!(attack(w.state()), base + 4);
+}
+
+#[test]
+fn claimed_recon_and_melee_abilities_follow_the_battle_plot() {
+    let (r, i) = stock_rules();
+    let mut s = setup();
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let p = PlotId::new;
+    let warakaq = spawn_unit(r, &mut w, BARB, unit(125), p(81), None);
+    assert_eq!(
+        crate::combat::attacks_per_turn(r, w.state(), w.state().units().get(warakaq).unwrap()),
+        2
+    );
+    let enemy = spawn_unit(r, &mut w, PlayerId::new(1), i.warrior, p(142), None);
+    for (index, from, mode) in [
+        (110, 141, AttackMode::Melee),
+        (107, 143, AttackMode::Ranged),
+    ] {
+        w.set_terrain(p(from), Terrain::Grassland, true);
+        let id = spawn_unit(r, &mut w, BARB, unit(index), p(from), None);
+        assert_eq!(
+            crate::modifiers::has_ability(
+                r,
+                w.state(),
+                w.state().units().get(id).unwrap(),
+                RuleFlag::IgnoreHills
+            ),
+            index == 110
+        );
+        let mut base = None;
+        for (hill, feature, bonus) in [
+            (false, Feature::None, 0),
+            (false, Feature::Rainforest, 0),
+            (false, Feature::Woods, if index == 110 { 0 } else { 5 }),
+            (true, Feature::None, if index == 110 { 7 } else { 5 }),
+            (true, Feature::Woods, if index == 110 { 7 } else { 5 }),
+        ] {
+            w.set_terrain(p(142), Terrain::Grassland, hill);
+            w.set_feature(p(142), feature);
+            let s = w.state();
+            let value = evaluate_unit_strength(
+                r,
+                s,
+                &SimRuntime::rebuild(s),
+                id,
+                true,
+                mode,
+                Some(CombatTarget::Unit(enemy)),
+                p(from),
+                p(142),
+            );
+            assert_eq!(
+                value,
+                *base.get_or_insert(value) + bonus,
+                "{index} {hill} {feature:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn claim_strength_includes_unassigned_carriers_and_aircraft() {
+    let r = stock_rules().0;
+    let mut techs = r.barbarian_research.free_techs;
+    assert!(r.clans.strength_units.contains(&unit(81)));
+    // Combined Arms also unlocks the 85-strength Destroyer.
+    techs.insert(r.unit(unit(81)).prereq_tech.unwrap().index());
+    assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (93, 27));
+    let mut techs = r.barbarian_research.free_techs;
+    techs.insert(r.unit(unit(67)).prereq_tech.unwrap().index());
+    assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (88, 82));
+    techs.insert(r.unit(unit(76)).prereq_tech.unwrap().index());
+    // America’s P-51 cannot increase either limit.
+    assert_eq!(claim_limits(r, techs, BitMask128::EMPTY), (110, 110));
 }

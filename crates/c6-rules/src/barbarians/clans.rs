@@ -197,6 +197,9 @@ fn claim_tags(key: &str) -> RecruitTags {
 #[derive(Clone, Debug)]
 pub struct ClanRules {
     pub ivory: Option<ResourceKind>,
+    /// CanTribeTrainUnitNow considers all trainable combat ratings even
+    /// for units with no recruitment tag. XP2 reserves the GDR for majors.
+    pub strength_units: Vec<UnitKind>,
     pub claims: Vec<(UnitKind, Civilization, RecruitTags)>,
 }
 
@@ -236,6 +239,18 @@ impl ClanRules {
                 .iter()
                 .find(|d| d.key == "ivory")
                 .map(|d| d.kind),
+            strength_units: r
+                .units
+                .iter()
+                .filter(|u| u.melee > 0 || u.ranged > 0)
+                .filter(|u| {
+                    u.recruit_tags.0 != 0
+                        || (!u.flags.unique
+                            && (u.domain == crate::Domain::Air
+                                || u.class == crate::UnitClass::NavalCarrier))
+                })
+                .map(|u| u.kind)
+                .collect(),
             claims,
         }
     }

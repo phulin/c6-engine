@@ -938,7 +938,10 @@ pub fn predicate_matches(
         Predicate::CombatVsDomain(d) => ctx.combat.is_some_and(|c| c.opponent_domain == Some(*d)),
         Predicate::CombatVsFortified => ctx.combat.is_some_and(|c| c.opponent_fortified),
         Predicate::CombatVsWounded => ctx.combat.is_some_and(|c| c.opponent_is_wounded),
-        Predicate::CombatOnRoughTerrain => ctx.combat.is_some_and(|c| movement::rough(state, c)),
+        Predicate::CombatOnRoughTerrain | Predicate::CombatOnHills | Predicate::CombatInWoods => {
+            ctx.combat
+                .is_some_and(|c| movement::combat_ground(state, c, pred))
+        }
         Predicate::CombatOnDistrictOrCity
         | Predicate::DefenderOnDistrict
         | Predicate::DefenderOnDefensibleDistrict => {

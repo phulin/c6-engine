@@ -12,6 +12,14 @@ def ledger(save, file, names):
     core, _ = save.game_core(file)
     # Tribe records carry both the barbarian seat and their chronological
     # index. Anchor each variable length record at the pair of 64-seat arrays.
+    from ratings_222 import research
+    # Tech vectors map each stable hash to its collection index.
+    header = struct.pack("<II", 77, save.type_id("TECH_POTTERY"))
+    pos = next(m.start() for m in re.finditer(re.escape(header), core)
+               if core.startswith(header, m.start() + 389))
+    technologies = {key: n for n, (key, _) in enumerate(
+        struct.iter_unpack("<IB", core[pos+4:pos+389]))}
+    save.require(len(technologies) == 77, "technology collection")
     rows = []
     end = None
     for match in re.finditer(re.escape(struct.pack("<ii", 15, 63)), core):
@@ -25,6 +33,15 @@ def ledger(save, file, names):
             save.require(end == pos, "unexpected gap between tribes")
         save.require(index == len(rows) and alive <= 1, "unexpected tribe header")
         start = core.index(struct.pack("<ii", 64, 15), pos)
+        # Work backwards from the timers past conversion and theft cooldown.
+        end_techs = start - 260 - 8
+        stolen = []
+        cursor = end_techs - 4
+        while (tech := struct.unpack_from("<I", core, cursor)[0]) in technologies:
+            stolen.append(technologies[tech])
+            cursor -= 4
+        save.require(cursor >= pos and tech == len(stolen) == len(set(stolen)), "stolen techs")
+        stolen.reverse()
         timers = struct.unpack_from("<65i", core, start - 260)
         save.require(timers[0] == 64, "missing bribe timers")
         cursor = start + 4
@@ -43,7 +60,7 @@ def ledger(save, file, names):
         targets = [struct.unpack_from("<ii", core, cursor + 4 + i*8) for i in range(size)]
         end = cursor + 4 + size * 8
         rows.append(dict(index=index, name=names[key], x=x, y=y, alive=alive,
-                         bribes=bribes, targets=targets))
+                         bribes=bribes, targets=targets, stolen=stolen))
     if rows:
         save.require(len(rows) == count, "incomplete tribe list")
         # Preserve graph ticks. Per-turn statistics only give whole Gold.
@@ -92,7 +109,8 @@ def ledger(save, file, names):
                      ((tribe == turn == -1) or (0 <= tribe < len(rows) and 0 < turn <= 211)),
                      "unique claim")
         claims.append([keys.index(key), tribe, turn])
-    return rows, founded if rows else {}, claims
+    shared = research(core, save, not rows, science=True)[13]["known"]
+    return rows, founded if rows else {}, claims, shared
 
 
 def main():
@@ -108,10 +126,10 @@ def main():
     names = {save.type_id(name) & 0xffffffff: name
              for name in re.findall(r'TribeNameType="([^"]+)"', xml)}
     save.require(bool(names), "missing clan definitions")
-    opening, _, initial = ledger(save, args.start, names)
-    finish, founded, claims = ledger(save, args.finish, names)
+    opening, _, initial, _ = ledger(save, args.start, names)
+    finish, founded, claims, shared = ledger(save, args.finish, names)
     save.require(initial == [[k, -1, -1] for k, _, _ in claims], "opening claim table")
-    json.dump([opening, finish, founded, claims], sys.stdout)
+    json.dump([opening, finish, founded, claims, shared], sys.stdout)
     print()
 
 
