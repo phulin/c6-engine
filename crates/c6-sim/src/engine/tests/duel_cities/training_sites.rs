@@ -583,6 +583,35 @@ fn hangar_repairs_grant_permanent_slots_until_transfer_rebuilds_the_district() {
 }
 
 #[test]
+fn dispersal_preserves_sentry_without_restarting_completed_fortification() {
+    use c6_state::StandingOrder;
+
+    let (r, i) = stock_rules();
+    for turns in [1, 2] {
+        let mut s = duel();
+        let center = s.cities().get(capital(&s, ROME)).unwrap().plot;
+        let mut log = DeltaLog::new();
+        let mut w = s.world_mut(&mut log);
+        w.set_active_player(ROME);
+        w.player_mut(ROME).unwrap().set_human_difficulty(None);
+        let first = spawn_unit(r, &mut w, ROME, i.warrior, center, None);
+        w.edit_unit(first, |u| {
+            u.standing_order = StandingOrder::Fortify;
+            u.fortified_turns = turns;
+        });
+        spawn_unit(r, &mut w, ROME, i.warrior, center, None);
+        let mut sim = checkpoint(s);
+        sim.execute(ROME, Command::Movement(MovementOrder::DisperseStacks))
+            .unwrap();
+        let unit = sim.state().units().get(first).unwrap();
+        assert_ne!(unit.plot, center);
+        assert_eq!(unit.fortified_turns, 0);
+        assert_eq!(unit.has_pending_operation(), turns == 1);
+        assert_eq!(unit.is_waiting(), turns == 2);
+    }
+}
+
+#[test]
 fn major_ai_can_disperse_a_stack_but_human_players_cannot() {
     let (r, i) = stock_rules();
     let mut s = duel();

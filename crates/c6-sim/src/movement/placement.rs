@@ -90,10 +90,15 @@ pub(crate) fn relocate_prefix(
         let embarked = water && r.unit(u.kind).domain == Domain::Land;
         change_domain(r, w, member, embarked);
         w.edit_unit(member, |u| {
-            u.fortified_turns = turns;
             if prefix.is_none() {
                 u.standing_order = StandingOrder::None;
+            } else if u.standing_order == StandingOrder::Fortify && u.is_waiting() {
+                // Dispersal preserves the completed sentry activity. Check
+                // before the new plot resets the defense counter (Standard
+                // seed 46, save 62121 and the next order at 63096).
+                u.standing_order = StandingOrder::Sentry;
             }
+            u.fortified_turns = turns;
         });
     }
 }
