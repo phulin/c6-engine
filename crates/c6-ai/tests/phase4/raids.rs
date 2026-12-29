@@ -677,7 +677,7 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         w.set_active_player(C);
         w.player_mut(C).unwrap().insert_tech(ids.sailing);
         let city = found(w, A, 3);
-        found(w, B, 21);
+        let other = found(w, B, 16);
         w.place_camp(plot(13), 1);
         w.set_terrain(plot(10), Terrain::Coast, false);
         let tribe = w
@@ -689,6 +689,9 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
                 },
             )
             .unwrap();
+        // A visible land outpost would immediately cancel the report.
+        // Annex the site so the messenger stays reserved in fog.
+        w.claim_plot_for_city(other, plot(13));
         let scout = spawn(w, C, ids.galley, 10);
         w.edit_unit(scout, |u| u.tribe = Some(tribe));
         w.edit_tribe(tribe, |t| {
@@ -705,6 +708,11 @@ fn naval_scout_carrying_a_report_stays_reserved_after_local_operation_is_lost() 
         });
         (tribe, scout)
     });
+    assert!(
+        !PlayerView::from_simulator(&sim, C)
+            .unwrap()
+            .is_visible(plot(13))
+    );
     let mut ai = NpcDriver::new();
     let muster = Command::Raid(RaidOrder::MusterRaid {
         tribe,

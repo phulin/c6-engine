@@ -231,6 +231,11 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
                 },
             )
             .unwrap();
+        // Annexation transfers outpost sight. The galley remembers both
+        // sites without a visible land tile blocking the return order.
+        w.claim_plot_for_city(city, plot(4));
+        let other = w.state().board().city_owner(plot(22)).unwrap();
+        w.claim_plot_for_city(other, plot(16));
         let scout = spawn(w, C, stock_rules().1.galley, 12);
         w.edit_unit(scout, |u| u.tribe = Some(from));
         w.edit_tribe(from, |t| {
@@ -242,6 +247,11 @@ fn naval_steps_follow_the_live_controller_after_restore_without_saved_tribe_orde
         }
         (from, to, scout, city)
     });
+    let view = PlayerView::from_simulator(&sim, C).unwrap();
+    for x in [4, 16] {
+        assert!(view.is_discovered(plot(x)));
+        assert!(!view.is_visible(plot(x)));
+    }
     let mut ai = NpcDriver::new();
     let cmd = choose(&sim, &mut ai);
     assert_eq!(
@@ -326,7 +336,7 @@ fn newly_assigned_galley_must_really_reach_the_second_ring() {
 fn naval_staging_uses_remembered_city_and_water_domains_without_uncovering_land() {
     let (sim, _) = scenario(PLAYERS, |w| {
         let (tribe, _) = naval(w);
-        w.set_terrain(plot(17), Terrain::Coast, false);
+        w.set_terrain(plot(18), Terrain::Coast, false);
         remember(w, plot(3));
         remember(w, plot(4));
         remember(w, plot(2));
@@ -337,8 +347,9 @@ fn naval_staging_uses_remembered_city_and_water_domains_without_uncovering_land(
     assert!(q.observed_naval_terrain(plot(3)));
     assert!(q.observed_naval_terrain(plot(4)));
     assert!(!q.observed_naval_terrain(plot(2)));
-    assert!(!v.is_discovered(plot(17)));
-    assert!(!q.observed_naval_terrain(plot(17)));
+    assert!(v.is_visible(plot(17)));
+    assert!(!v.is_discovered(plot(18)));
+    assert!(!q.observed_naval_terrain(plot(18)));
 }
 
 #[test]

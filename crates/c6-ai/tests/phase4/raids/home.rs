@@ -348,7 +348,8 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             let city = found(w, A, 3);
             found(w, B, 21);
             w.set_active_player(C);
-            let (tribe, scout) = camp(w, 8, 12);
+            // Keep the target at 9 beyond the outpost's first ring.
+            let (tribe, scout) = camp(w, 7, 12);
             w.edit_tribe(tribe, |t| t.report = Some(target(city)));
             let horse = spawn(w, C, ids.horseman, 13);
             w.edit_unit(horse, |u| {
@@ -357,7 +358,7 @@ fn travel_review_preserves_the_civilian_list_and_rechecks_vacated_stops() {
             });
             // The courier knows its route home. The field unit cannot see
             // the new target until the courier takes its first step.
-            for x in 8..=10 {
+            for x in 7..=10 {
                 let p = plot(x);
                 let prior =
                     c6_sim::visibility::snapshot_plot_for_player(stock_rules().0, w.state(), C, p);
