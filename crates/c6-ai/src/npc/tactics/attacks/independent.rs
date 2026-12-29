@@ -70,12 +70,28 @@ impl MinorSeat {
             for op in TacticalOrder::groups(v, &self.operations).rev() {
                 let FreeCityAssault {
                     home_city,
+                    units,
                     at_target,
                     ..
                 } = op
                 else {
                     continue;
                 };
+                // A partial team owns its recruits but has not passed
+                // Recruit Units. Neither attack nor movement runs yet.
+                if let Some(raid) = v
+                    .own_city(home_city)
+                    .and_then(|c| c.identity.independent.as_ref()?.retaliation.as_ref())
+                    && raid.members.is_none()
+                {
+                    self.activation.done.extend(raid.waiting);
+                    continue;
+                }
+                // An empty deployed team remains in Operation Move with
+                // its rally and controller intact. It issues no orders.
+                if units.is_empty() {
+                    continue;
+                }
                 let key = op.key()?;
                 let sequence: &[_] = if at_target {
                     &[Districts, Units, Siege, City, Improvements, Move]

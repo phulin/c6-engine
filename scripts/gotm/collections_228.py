@@ -926,7 +926,7 @@ def attach_independence(save, core, pair):
     r = save.Reader(core, 30533899)
     save.require(r.read("4i") == (3, 62, 4, 2), "Free Cities manager")
     for index, (city, identity) in enumerate(((28541300, 28563305), (28564109, 28586010))):
-        version, seat, serial, x, y, live, timer, defenses, _, _ = r.read("5iB4i")
+        version, seat, serial, x, y, live, timer, defenses, attacker, tree = r.read("5iB4i")
         save.require((version, seat, serial, live) == (5, 62, index, 1), "Free City instance")
         for size in (144, 138):
             save.require(r.count() == size, "inherited choices")
@@ -946,7 +946,41 @@ def attach_independence(save, core, pair):
         trend, turns, _, _, _, _, _, _, _, _, local = identity.read("11i")
         save.require((trend, turns) == (2, 0), "gaining at maximum")
         free.append(dict(plot=q, founder=founder, population=pop, loyalty=loyalty, rate=rate,
-                         ledger=ledger, local=local, timer=timer, defenses=defenses))
+                         ledger=ledger, local=local, timer=timer, defenses=defenses,
+                         attacker=attacker, tree=tree))
+
+    # Match manager instance, operation and behavior tree by IDs. The three
+    # member lists are created by Operation Move, after recruitment succeeds.
+    save.require(free[1]["tree"] == free[1]["attacker"] == -1, "second independent city")
+    operation = save.Reader(core, 29207206)
+    save.require(operation.read("3i") == (6, 62, 7) and operation.string() == "Free Cities Raid",
+                 "operation definition")
+    tree = save.Reader(core, 29266144)
+    save.require(tree.string() == "Free Cities Assault" and tree.string() == "Free City 0"
+                 and tree.read("3i") == (3, -1, free[0]["tree"]), "assault tree")
+    team = save.Reader(core, 29207394)
+    save.require(team.read("i3BI") == (3, 0, 0, 0, code("UNIT_TREBUCHET")), "team v3")
+    members, new = team.read("ii")
+    save.require((members, new) == (0, 0) and team.read("5i") == (3, 0, 0, 0, 3),
+                 "empty team and movement lists")
+    points = [team.read("ii") for _ in range(3)]
+    save.require(team.read("iBi") == (0, 0, 6), "operation positions")
+    rally, target, _, center, _, _ = [team.read("ii") for _ in range(6)]
+    save.require(points[1] == target and rally == center and team.read("ii") == (0, 0),
+                 "verification target and local strengths")
+    width = pair["end"]["width"]
+    save.require(team.read("5i") == (1, -1, 1, *target), "combat district")
+    home_x, home_y, _, _, manager_id = save.Reader(core, 29207558).read("5i")
+    save.require(home_y * width + home_x == free[0]["plot"] and manager_id == free[0]["tree"],
+                 "source and tree")
+    unit = save.Reader(core, 28617557)
+    save.require(unit.read("4iI") == (1, 3, 28, 2031619, code("UNIT_FIELD_CANNON")),
+                 "sole surviving Free Cities unit")
+    x, y, _, owner, original = save.Reader(core, 28617593).read("5i")
+    moves, = save.Reader(core, 28617642).read("i")
+    save.require(owner == original == 62 and not moves, "independent unit")
+    pair["raid"] = dict(target=target[1] * width + target[0], rally=rally[1] * width + rally[0],
+                        members=members, cannon=y * width + x, moves=moves)
 
     # All three surviving cities of the original owner of 1501 lack a Palace.
     survivors = pair["survivors_3"] = []

@@ -579,12 +579,23 @@ pub(super) fn mobilize(
         };
         let city = v.own_city(*home_city)?;
         let raid = city.identity.independent.as_ref()?.retaliation.as_ref()?;
-        raid.members
-            .is_none()
-            .then(|| c6_sim::RaidOrder::MobilizeFreeCity {
+        if raid.members.is_some() {
+            return None;
+        }
+        match units.as_slice() {
+            [] => None,
+            [unit] => raid
+                .waiting
+                .is_none()
+                .then_some(c6_sim::RaidOrder::ReserveFreeCityUnit {
+                    city: *home_city,
+                    unit: *unit,
+                }),
+            _ => Some(c6_sim::RaidOrder::MobilizeFreeCity {
                 city: *home_city,
                 units: units.clone(),
-            })
+            }),
+        }
     })
 }
 

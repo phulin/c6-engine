@@ -18,6 +18,10 @@ pub enum RaidOrder {
         tribe: c6_core::TribeId,
         recruits: Vec<UnitId>,
     },
+    ReserveFreeCityUnit {
+        city: CityId,
+        unit: UnitId,
+    },
     MobilizeFreeCity {
         city: CityId,
         units: Vec<UnitId>,
@@ -75,17 +79,27 @@ impl Simulator {
                     .then_some(Plan::ReleaseRaider(*tribe, *unit))
                     .ok_or_else(|| CommandError::Rule("unit cannot leave this expedition".into()))
             }
-            RaidOrder::MobilizeFreeCity { city, units } => {
+            RaidOrder::ReserveFreeCityUnit { city, unit } => {
                 crate::lifecycle::free_cities::can_mobilize(
                     &self.rules,
                     &self.state,
                     actor,
                     *city,
-                    units,
+                    &[*unit],
                 )
-                .then(|| Plan::Mobilize(*city, units.clone()))
-                .ok_or_else(|| CommandError::Rule("invalid Free City retaliation".into()))
+                .then(|| Plan::Mobilize(*city, vec![*unit]))
+                .ok_or_else(|| CommandError::Rule("invalid Free City recruit".into()))
             }
+            RaidOrder::MobilizeFreeCity { city, units } => (units.len() >= 2
+                && crate::lifecycle::free_cities::can_mobilize(
+                    &self.rules,
+                    &self.state,
+                    actor,
+                    *city,
+                    units,
+                ))
+            .then(|| Plan::Mobilize(*city, units.clone()))
+            .ok_or_else(|| CommandError::Rule("invalid Free City retaliation".into())),
             RaidOrder::AbandonScoutReport { scout } => {
                 movement::SpatialQueries::new(&self.rules, &self.state, &self.runtime, actor)
                     .blocked_scout_report(*scout)
@@ -185,14 +199,20 @@ impl Simulator {
             }
             Plan::Mobilize(city, units) => {
                 self.state.world_mut(&mut self.deltas).edit_city(city, |c| {
-                    c.identity
+                    let raid = c
+                        .identity
                         .independent
                         .as_mut()
                         .unwrap()
                         .retaliation
                         .as_mut()
-                        .unwrap()
-                        .members = Some(units);
+                        .unwrap();
+                    if let [unit] = units[..] {
+                        raid.waiting = Some(unit);
+                    } else {
+                        raid.waiting = None;
+                        raid.members = Some(units);
+                    }
                 })
             }
             Plan::AbandonScoutReport(id) => self

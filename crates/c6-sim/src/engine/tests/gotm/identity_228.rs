@@ -153,3 +153,117 @@ fn gotm_228_free_city_identity_ledgers() {
         assert_eq!(c.loyalty_q8(), num(&row["loyalty"]) as i32);
     }
 }
+
+#[test]
+#[ignore = "requires GOTM 228 collections with Free Cities operation"]
+fn gotm_228_empty_assault_is_still_active() {
+    use crate::RaidOrder;
+    let path = std::env::var("C6_GOTM_228_WORKS").unwrap();
+    let d: Value = serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+    let (r, _) = stock_rules();
+    let mut state = load_map(&d, "end", Leader::BullMoose);
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let saved = &d["independent"];
+    let raid = &d["raid"];
+    let attacker = num(&saved[0]["attacker"]);
+    let start = num(&saved[0]["plot"]);
+    // Supply the incident. The first surviving city by player slot
+    // is available independently of the operation's target record.
+    let first = d["city_entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["owner"] == attacker && c["Population"]["203"].is_number())
+        .min_by_key(|c| num(&c["id"]) & 0xffff)
+        .unwrap();
+    let objective = site(&mut w, attacker, num(&first["plot"]));
+    site(&mut w, 1, 3522);
+    let home = site(&mut w, attacker, start);
+    let free = lifecycle::ownership::rebel(r, &mut w, home, Rebellion::Free).unwrap();
+    let other = site(&mut w, 1, num(&saved[1]["plot"]));
+    assert_eq!(
+        lifecycle::ownership::rebel(r, &mut w, other, Rebellion::Free),
+        Some(free)
+    );
+    w.record_aggressor(PlotId::new(start), PlayerId::new(attacker));
+    w.set_active_player(free);
+    // Exercise both recruitment stages with the control's guards. Their
+    // identities, loss dates and the first aggressor's orders are unknown.
+    let units = w
+        .state()
+        .cities()
+        .get(home)
+        .unwrap()
+        .identity
+        .independent
+        .as_ref()
+        .unwrap()
+        .roster
+        .clone();
+    assert_eq!(units.len(), 2);
+    let mut sim = Simulator::from_snapshot(state).with_runtime_verification(true);
+    sim.execute(
+        free,
+        Command::Raid(RaidOrder::ReserveFreeCityUnit {
+            city: home,
+            unit: units[0],
+        }),
+    )
+    .unwrap();
+    sim.execute(
+        free,
+        Command::Raid(RaidOrder::MobilizeFreeCity { city: home, units }),
+    )
+    .unwrap();
+    let mut state = sim.snapshot();
+    let mut w = state.world_mut(&mut log);
+    for id in w.state().players().get(free).unwrap().units.clone() {
+        w.remove_unit(id);
+    }
+    let cannon = r
+        .units
+        .iter()
+        .find(|u| u.key == "field_cannon")
+        .unwrap()
+        .kind;
+    let survivor = crate::world::spawn_unit(
+        r,
+        &mut w,
+        free,
+        cannon,
+        PlotId::new(num(&raid["cannon"])),
+        None,
+    );
+    w.edit_unit(survivor, |u| {
+        u.movement = MovementPoints::from_q8(num(&raid["moves"]))
+    });
+    let rt = SimRuntime::rebuild(w.state());
+    lifecycle::free_cities::activate(r, &mut w, &rt, free);
+    let reloaded: GameState =
+        serde_json::from_slice(&serde_json::to_vec(w.state()).unwrap()).unwrap();
+    let city = reloaded.cities().get(home).unwrap();
+    let incident = city
+        .identity
+        .independent
+        .as_ref()
+        .unwrap()
+        .retaliation
+        .as_ref()
+        .unwrap();
+    assert_eq!(incident.city, objective);
+    assert_eq!(incident.plot, PlotId::new(num(&raid["target"])));
+    assert!(!incident.cancelled);
+    assert_eq!(
+        incident.members.as_ref().unwrap().len(),
+        num(&raid["members"]) as usize
+    );
+    assert_eq!(reloaded.players().get(free).unwrap().units, vec![survivor]);
+    assert!(!lifecycle::free_cities::can_mobilize(
+        r,
+        &reloaded,
+        free,
+        home,
+        &[survivor]
+    ));
+}

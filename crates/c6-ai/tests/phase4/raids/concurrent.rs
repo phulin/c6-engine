@@ -426,3 +426,147 @@ fn retaliation_keeps_activation_damage_bids_until_the_team_is_assigned() {
     }
     panic!("missing assault shot")
 }
+
+#[test]
+fn partial_retaliation_holds_the_first_fighter_and_recruits_from_its_advanced_rally() {
+    let ids = stock_rules().1;
+    let (mut sim, (home, other, first)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        found(w, A, 1);
+        found(w, B, 22);
+        let home = independent(w, 14);
+        let other = independent(w, 19);
+        let first = spawn(w, C, ids.warrior, 9);
+        w.record_aggressor(plot(14), A);
+        (home, other, first)
+    });
+    let mut ai = NpcDriver::new();
+    let hold = Command::Raid(RaidOrder::ReserveFreeCityUnit {
+        city: home,
+        unit: first,
+    });
+    for _ in 0..12 {
+        let cmd = choose(&sim, &mut ai);
+        if cmd == hold {
+            sim.execute(C, cmd).unwrap();
+            break;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    assert!(sim.execute(C, hold).is_err());
+    ai = reload(&ai);
+    sim = resume(sim.snapshot());
+    for _ in 0..12 {
+        let cmd = choose(&sim, &mut ai);
+        if cmd == Command::EndTurn {
+            break;
+        }
+        assert!(
+            !matches!(cmd, Command::Raid(_) | Command::Combat(_)),
+            "{cmd:?}"
+        );
+        sim.execute(C, cmd).unwrap();
+    }
+    assert_eq!(sim.state().units().get(first).unwrap().plot, plot(9));
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_turn(w.state().turn() + 1);
+    w.record_aggressor(plot(19), B);
+    let near_home = spawn(&mut w, C, ids.warrior, 14);
+    let near_rally = spawn(&mut w, C, ids.warrior, 10);
+    sim = resume(state);
+    ai = reload(&ai);
+    for (city, units) in [
+        (home, vec![near_home, near_rally]),
+        (other, vec![first, near_home]),
+    ] {
+        assert!(
+            sim.execute(
+                C,
+                Command::Raid(RaidOrder::MobilizeFreeCity { city, units })
+            )
+            .is_err()
+        );
+    }
+    for _ in 0..12 {
+        let cmd = choose(&sim, &mut ai);
+        if matches!(cmd, Command::Raid(_)) {
+            assert_eq!(
+                cmd,
+                Command::Raid(RaidOrder::MobilizeFreeCity {
+                    city: home,
+                    units: vec![first, near_rally]
+                })
+            );
+            sim.execute(C, cmd).unwrap();
+            let f = sim
+                .state()
+                .cities()
+                .get(home)
+                .unwrap()
+                .identity
+                .independent
+                .as_ref()
+                .unwrap();
+            let raid = f.retaliation.as_ref().unwrap();
+            assert_eq!(raid.waiting, None);
+            assert_eq!(raid.members, Some(vec![first, near_rally]));
+            return;
+        }
+        assert_ne!(cmd, Command::EndTurn);
+        sim.execute(C, cmd).unwrap();
+    }
+    panic!("no second recruit");
+}
+
+#[test]
+fn an_empty_marching_team_keeps_its_operation_slot_until_the_target_changes_owner() {
+    let (sim, (home, target)) = scenario(&[Major, Major, FreeCities], |w| {
+        w.set_active_player(C);
+        let target = found(w, A, 1);
+        found(w, B, 22);
+        let home = independent(w, 14);
+        w.record_aggressor(plot(14), A);
+        w.edit_city(home, |c| {
+            c.identity
+                .independent
+                .as_mut()
+                .unwrap()
+                .retaliation
+                .as_mut()
+                .unwrap()
+                .members = Some(vec![])
+        });
+        (home, target)
+    });
+    let mut ai = NpcDriver::new();
+    let _ = choose(&sim, &mut ai);
+    assert!(ai.state().seats[C.index()].operations.iter().any(|op| matches!(op,
+        c6_ai::npc::NpcOperation::FreeCityAssault{home_city,units,..} if *home_city==home && units.is_empty())));
+    let mut state = sim.snapshot();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    for x in [2, 4, 6, 8, 10, 12, 16, 18, 20] {
+        independent(&mut w, x);
+        w.record_aggressor(plot(x), B);
+    }
+    let last = independent(&mut w, 23);
+    w.record_aggressor(plot(23), B);
+    let incident = |s: &GameState| {
+        s.cities()
+            .get(last)
+            .unwrap()
+            .identity
+            .independent
+            .as_ref()
+            .unwrap()
+            .retaliation
+            .is_some()
+    };
+    assert!(!incident(w.state()));
+    w.transfer_city(target, B);
+    w.record_aggressor(plot(23), B);
+    assert!(incident(w.state()));
+}

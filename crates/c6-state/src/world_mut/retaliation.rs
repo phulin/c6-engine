@@ -75,14 +75,17 @@ impl WorldMut<'_> {
             .collect::<Vec<_>>();
         for home in homes {
             self.edit_city(home, |c| {
-                c.identity
+                let raid = c
+                    .identity
                     .independent
                     .as_mut()
                     .unwrap()
                     .retaliation
                     .as_mut()
-                    .unwrap()
-                    .members = Some(Vec::new());
+                    .unwrap();
+                raid.cancelled = true;
+                raid.waiting = None;
+                raid.members = Some(Vec::new());
             });
         }
     }
@@ -121,7 +124,7 @@ impl WorldMut<'_> {
                         .retaliation
                         .as_ref()
                 })
-                .filter(|r| r.members.as_ref().is_none_or(|m| !m.is_empty()))
+                .filter(|r| !r.cancelled)
                 .count()
                 >= Retaliation::LIMIT
         }) {
@@ -146,6 +149,8 @@ impl WorldMut<'_> {
                 attacker,
                 city,
                 plot,
+                cancelled: false,
+                waiting: None,
                 members: None,
             });
         });

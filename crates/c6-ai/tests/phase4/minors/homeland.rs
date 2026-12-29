@@ -195,7 +195,7 @@ fn relief_uses_last_seen_for_two_turns_only_and_does_not_read_hidden_moves() {
 #[test]
 fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
     let ids = stock_rules().1;
-    for (n, attacked, expected) in [(1, true, 0), (2, false, 0), (2, true, 2), (7, true, 2)] {
+    for (n, attacked, expected) in [(1, true, 1), (2, false, 0), (2, true, 2), (7, true, 2)] {
         let (mut sim, target) = scenario(&[Major, Major, FreeCities], |w| {
             let target = found(w, A, 2);
             found(w, B, 22);
@@ -243,7 +243,7 @@ fn free_city_requires_an_incident_and_two_fighters_before_retaliation() {
                 .unwrap_or(0),
             expected
         );
-        if expected > 0 {
+        if expected >= 2 {
             let order = npc_order(&sim, &mut ai);
             let Command::Raid(c6_sim::RaidOrder::MobilizeFreeCity { city, units }) = &order else {
                 panic!("{order:?}")

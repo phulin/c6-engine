@@ -95,7 +95,7 @@ pub(super) fn recruit(
         .cities_in_slot_order()
         .filter_map(|(_, home)| {
             let raid = home.identity.independent.as_ref()?.retaliation.as_ref()?;
-            if raid.members.as_ref().is_some_and(Vec::is_empty) || !v.is_at_war(raid.attacker) {
+            if raid.cancelled || !v.is_at_war(raid.attacker) {
                 return None;
             }
             Some((raid.sequence, home, raid))
@@ -114,50 +114,12 @@ pub(super) fn recruit(
                 .independent
                 .as_ref()
                 .and_then(|f| f.retaliation.as_ref())
-                .and_then(|r| r.members.as_ref())
-                .is_some_and(|m| m.contains(&u.id))
+                .is_some_and(|r| {
+                    r.waiting == Some(u.id) || r.members.as_ref().is_some_and(|m| m.contains(&u.id))
+                })
         })
     });
     for (_, home, raid) in incidents {
-        let mut units = Vec::new();
-        if let Some(live) = &raid.members {
-            // An operation can continue below its recruitment minimum.
-            units.extend(live.iter().copied().filter(|&id| v.own_unit(id).is_some()));
-            if units.is_empty() {
-                continue;
-            }
-        } else {
-            let mut candidates: Vec<_> = troops
-                .iter()
-                .copied()
-                .filter(|u| v.player().can_recruit_assault(v.rules().unit(u.kind)))
-                .collect();
-            if candidates.len() < 2 {
-                continue;
-            }
-            // RecruitToMinimums takes the whole list in player slot
-            // order when exactly two match. With surplus candidates
-            // both passes choose nearest first, retaining ties.
-            if candidates.len() > 2 {
-                candidates.sort_by_key(|u| v.distance(home.plot, u.plot));
-            }
-            let required = resistance(v, raid.plot, memory, cities);
-            let mut recruited = 0;
-            // MaxNumber compares against existing team members once,
-            // before the strength pass selects from the candidate list.
-            for u in candidates {
-                if units.len() >= 2 && recruited >= required {
-                    break;
-                }
-                units.push(u.id);
-                recruited += [AttackMode::Melee, AttackMode::Ranged]
-                    .into_iter()
-                    .filter_map(|mode| v.observed_weapon(u.id, mode))
-                    .max()
-                    .unwrap_or(0);
-            }
-        }
-        troops.retain(|u| !units.contains(&u.id));
         let (origin, arrived) = previous
             .iter()
             .find_map(|op| match op {
@@ -177,16 +139,60 @@ pub(super) fn recruit(
                 _ => None,
             })
             .unwrap_or((home.plot, false));
+        let mut units = Vec::new();
+        if let Some(live) = &raid.members {
+            // An operation can continue below its recruitment minimum.
+            units.extend(live.iter().copied().filter(|&id| v.own_unit(id).is_some()));
+        } else {
+            let mut candidates: Vec<_> = troops
+                .iter()
+                .copied()
+                .filter(|u| v.player().can_recruit_assault(v.rules().unit(u.kind)))
+                .collect();
+            // RecruitToMinimums transfers even a short list to the team.
+            // The first member stays assigned until another becomes available.
+            units.extend(raid.waiting.filter(|&id| v.own_unit(id).is_some()));
+            if units.is_empty() && candidates.is_empty() && origin == home.plot {
+                continue;
+            }
+            // RecruitToMinimums takes the whole list in player slot
+            // order when exactly enough match. With surplus candidates
+            // both passes choose nearest first, retaining ties.
+            if candidates.len() + units.len() > 2 {
+                candidates.sort_by_key(|u| v.distance(origin, u.plot));
+            }
+            let required = resistance(v, raid.plot, memory, cities);
+            let weapon = |id| {
+                [AttackMode::Melee, AttackMode::Ranged]
+                    .into_iter()
+                    .filter_map(|mode| v.observed_weapon(id, mode))
+                    .max()
+                    .unwrap_or(0)
+            };
+            let mut recruited: i32 = units.iter().copied().map(weapon).sum();
+            // MaxNumber compares against existing team members once,
+            // before the strength pass selects from the candidate list.
+            for u in candidates {
+                if units.len() >= 2 && recruited >= required {
+                    break;
+                }
+                units.push(u.id);
+                recruited += weapon(u.id);
+            }
+        }
+        troops.retain(|u| !units.contains(&u.id));
         let nearest = units
             .iter()
             .filter_map(|&id| v.own_unit(id))
             .filter(|u| raid.members.is_none() || !v.rules().unit(u.kind).flags.paradrop)
             .min_by_key(|u| v.distance(u.plot, raid.plot));
         let at_target = arrived
-            || nearest.is_some_and(|u| {
-                v.distance(u.plot, raid.plot) <= 2
-                    || raid.members.is_some() && activation.approach(v, u, raid.plot, 2).is_some()
-            });
+            || (raid.members.is_some() || units.len() >= 2)
+                && nearest.is_some_and(|u| {
+                    v.distance(u.plot, raid.plot) <= 2
+                        || raid.members.is_some()
+                            && activation.approach(v, u, raid.plot, 2).is_some()
+                });
         let rally = crate::npc::staging::advance(v, origin, raid.plot, &units, None);
         ops.push(FreeCityAssault {
             rally,
@@ -226,11 +232,7 @@ impl crate::npc::MinorSeat {
                 *incident == raid.sequence
                     && *target_city == raid.city
                     && v.is_at_war(raid.attacker)
-                    && if raid.members.is_some() {
-                        !units.is_empty()
-                    } else {
-                        units.len() >= 2
-                    }
+                    && !raid.cancelled
             }
             _ => false,
         });
