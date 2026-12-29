@@ -411,6 +411,8 @@ if __name__ == "__main__":
                      [s[1] for s in final] == [1]*13 + [5]*35, "minor status")
         result["minor_slots"] = dict(seed=seed, leaders=[s[2] for s in initial])
     result["policies"] = policies(raw, save, 2313457, "FASCISM")
+    from actions_222 import actions
+    result["actions"] = actions(raw, save, pair, result["policies"])
     result["civics"] = research(raw, save, False)
     result["techs"] = research(raw, save, False, science=True)
     result["hunza"] = hunza(raw, pair, save)

@@ -53,6 +53,7 @@ pub enum Civilization {
     Vietnam,
     Nubia,
     Maya,
+    Ethiopia,
 }
 
 #[repr(u8)]

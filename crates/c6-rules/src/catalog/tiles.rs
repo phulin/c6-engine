@@ -104,12 +104,7 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
             amenity_limit_civic: None,
             housing_civic: None,
             nazca_unlocks: None,
-            renewable_power: match key {
-                "solar_farm" | "wind_farm" | "offshore_wind_farm" => 2,
-                "geothermal_plant" => 4,
-                _ => 0,
-            },
-
+            renewable_power: 0,
             civilization: None,
             adjacent_sea_resource: false,
             adjacency: Vec::new(),
@@ -607,6 +602,21 @@ pub(super) fn install(r: &mut Ruleset) -> TileIds {
         false,
         terrain_mask(&[Terrain::Tundra, Terrain::Snow]),
     );
+    if r.content.ethiopia {
+        let faith = Yields::whole(0, 0, 0, 0, 0, 1);
+        add_imp(
+            "rock_hewn_church",
+            "Rock-Hewn Church",
+            None,
+            faith,
+            0,
+            0,
+            PlunderKind::Faith,
+            true,
+            false,
+            land,
+        );
+    }
     if r.content.monopolies {
         let kind = add_imp(
             "industry",

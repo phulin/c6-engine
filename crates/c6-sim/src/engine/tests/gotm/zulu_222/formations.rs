@@ -562,6 +562,45 @@ fn gotm_222_submission_battery_sight_and_escort_allowances() {
         assert_eq!(u.movement, MovementPoints::from_whole(points));
     }
 
+    // Separate controls on the submitted terrain. Supply a pre-existing
+    // link before Logistics increases the maximum, and vary the issuer.
+    for (rank, result) in [(Single, Corps), (Corps, Army)] {
+        let mut branch = sim.snapshot();
+        let mut w = branch.world_mut(&mut log);
+        let unlock = r
+            .leader(Some(Leader::Shaka))
+            .unwrap()
+            .formation_unlocks
+            .unwrap()
+            .1;
+        for civic in unlock {
+            w.player_mut(actor).unwrap().insert_civic(civic);
+        }
+        let kind = w.state().units().get(gun).unwrap().kind;
+        let primary = crate::world::spawn_unit(r, &mut w, actor, kind, PlotId::new(2677), None);
+        w.edit_unit(primary, |u| u.formation = rank);
+        w.edit_unit(gun, |u| u.formation = Single);
+        w.link_escort(gun, convoy);
+        assert!(!w.state().units().get(convoy).unwrap().has_moved);
+        let mut trial = Simulator::from_snapshot(branch).with_runtime_verification(true);
+        trial
+            .execute(
+                actor,
+                Command::Unit(UnitOrder::MergeUnits {
+                    primary,
+                    reinforcement: gun,
+                }),
+            )
+            .unwrap();
+        let units = trial.state().units();
+        let survivor = units.get(convoy).unwrap();
+        assert!(survivor.escort.is_none() && survivor.has_moved);
+        assert_eq!(survivor.movement, MovementPoints::from_whole(5));
+        assert_eq!(units.get(primary).unwrap().formation, result);
+        assert!(units.get(primary).unwrap().movement.is_zero());
+        assert!(units.get(gun).is_none());
+    }
+
     // Neither link nor split is asserted to be a historical order.
     sim.execute(
         actor,

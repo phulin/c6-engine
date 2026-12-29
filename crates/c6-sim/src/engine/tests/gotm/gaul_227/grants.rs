@@ -377,7 +377,7 @@ fn gotm_227_ironclad_before_yi_and_training_peaks() {
         formations::begin_merge(r, &mut w, merge),
         Default::default()
     );
-    formations::finish_merge(&mut w, merge);
+    formations::finish_merge(r, &mut w, merge);
     let owner = w.state().players().get(A).unwrap();
     assert_eq!(fleet["score"], owner.ages.era_score - before);
     let mut pass = owner.unit_turn_end();

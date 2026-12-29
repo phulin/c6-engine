@@ -69,11 +69,16 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                     imp.clear_site_hills = Some(0);
                 }
             }
+            "wind_farm" | "offshore_wind_farm" => imp.renewable_power = 2,
             "geothermal_plant" => {
+                imp.renewable_power = 4;
                 imp.valid_features.push(feature(GeothermalFissure));
                 imp.allowed_terrains = 0;
             }
-            "solar_farm" => imp.clear_site_hills = Some(0),
+            "solar_farm" => {
+                imp.renewable_power = 2;
+                imp.clear_site_hills = Some(0);
+            }
             "kampung" => {
                 imp.civilization = Some(crate::Civilization::Indonesia);
                 imp.adjacent_sea_resource = true;
@@ -113,6 +118,21 @@ pub(in crate::catalog) fn install(r: &mut Ruleset, ids: StockIds) {
                     None,
                     None,
                 ));
+            }
+            "rock_hewn_church" => {
+                imp.civilization = Some(crate::Civilization::Ethiopia);
+                imp.prereq_civic = Some(ids.c_drama_and_poetry);
+                imp.excludes_adjacent_copy = true;
+                imp.valid_features.push(volcanic);
+                imp.appeal = 1;
+                imp.disaster_resistant = true;
+                imp.faith_tourism_tech = Some(ids.flight);
+                for neighbor in [
+                    ImprovementNeighbor::Hills,
+                    ImprovementNeighbor::TerrainMask(terrain_mask(&[Terrain::Mountain])),
+                ] {
+                    imp.adjacency.push(row(neighbor, 1, imp.yields, None, None));
+                }
             }
             "sphinx" => {
                 imp.civilization = Some(crate::Civilization::Egypt);

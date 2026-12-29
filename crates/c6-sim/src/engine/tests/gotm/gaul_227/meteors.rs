@@ -14,7 +14,7 @@ fn merge(w: &mut WorldMut<'_>, primary: UnitId, other: UnitId) {
     let r = stock_rules().0;
     let plan = formations::prepare(r, w.state(), A, primary, other).unwrap();
     assert_eq!(formations::begin_merge(r, w, plan), Default::default());
-    formations::finish_merge(w, plan);
+    formations::finish_merge(r, w, plan);
 }
 
 #[test]

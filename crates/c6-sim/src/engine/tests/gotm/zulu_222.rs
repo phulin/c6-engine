@@ -3,6 +3,7 @@ use super::*;
 mod artemis;
 mod barbarian_eras;
 mod builders;
+mod church;
 mod controls;
 mod formations;
 mod inspirations;
@@ -18,6 +19,10 @@ use c6_state::EraQuest;
 #[test]
 #[ignore = "requires C6_GOTM_222 from scripts/gotm/extract.py with city yields"]
 fn gotm_222_opening() {
+    check_opening(None);
+}
+
+fn check_opening(cards: Option<&Value>) {
     let pair: Value = serde_json::from_reader(
         std::fs::File::open(std::env::var("C6_GOTM_222").unwrap()).unwrap(),
     )
@@ -165,7 +170,15 @@ fn gotm_222_opening() {
                 .into_iter()
                 .zip(output)
             {
-                if record[key][&t] != n {
+                if cards.is_some() && (47..=50).contains(&turn) && key == "Production" {
+                    eprintln!(
+                        "T{turn} {id:?} observed {}, with recorded cards {n}",
+                        record[key][&t]
+                    );
+                    assert_eq!(record[key][&t], n + 1);
+                    differences.push((turn, key));
+                    matched = false;
+                } else if record[key][&t] != n {
                     assert!(
                         (id == cities[0]
                             && turn == 75
@@ -223,6 +236,11 @@ fn gotm_222_opening() {
                 "T{turn}"
             );
             gold += income.gold as f64 / 256.;
+        }
+        if cards.is_some() && turn == 53 {
+            assert_eq!(differences.len(), 8);
+            assert_eq!(rate_matches, 159);
+            return;
         }
         if turn == 87 {
             artemis::compare(&pair, w.state(), cities[1]);
@@ -479,7 +497,7 @@ fn gotm_222_opening() {
                     c.population += 1
                 });
             }
-            13 => w
+            13 if cards.is_none() => w
                 .player_mut(actor)
                 .unwrap()
                 .active_policies_mut()
@@ -520,7 +538,9 @@ fn gotm_222_opening() {
             37 => {
                 assert_eq!(pair["graphs"]["GOVERNORS"][0][0], turn);
                 let mut p = w.player_mut(actor).unwrap();
-                p.active_policies_mut().clear();
+                if cards.is_none() {
+                    p.active_policies_mut().clear();
+                }
                 p.free_luxuries_mut().push((i.silk, 1));
                 p.set_governor_titles(1);
                 w.appoint_governor(actor, Pingala);
@@ -529,7 +549,9 @@ fn gotm_222_opening() {
             }
             38 => {
                 let mut p = w.player_mut(actor).unwrap();
-                p.active_policies_mut().push(i.urban_planning);
+                if cards.is_none() {
+                    p.active_policies_mut().push(i.urban_planning);
+                }
                 p.insert_tech(i.irrigation);
                 p.insert_tech(i.mining);
                 p.insert_tech(i.writing);
@@ -944,6 +966,9 @@ fn gotm_222_opening() {
                 p.active_policies_mut().extend([k, i.colonization]);
             }
             _ => {}
+        }
+        if let Some(records) = cards {
+            policies::apply_enactments(&mut w, actor, turn, records);
         }
     }
     assert_eq!((city_matches, rate_matches), (162, 231));

@@ -862,6 +862,7 @@ pub fn improvement_adjacency_with_site(
             source => neighbors()
                 .filter(|&p| match source {
                     Improvement(k) => b.improvement(p) == Some(k) && !b.is_improvement_pillaged(p),
+                    Hills => b.is_hills(p),
                     TerrainMask(mask) => mask & (1u8 << b.terrain(p) as u8) != 0,
                     Feature(f) => b.feature(p) == f,
                     SeaResource => {

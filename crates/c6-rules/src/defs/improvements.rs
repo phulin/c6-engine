@@ -20,6 +20,7 @@ pub enum ImprovementNeighbor {
     AdjacentWonder,
     TerrainMask(u8),
     AdjacentBuilding(c6_core::BuildingKind),
+    Hills,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

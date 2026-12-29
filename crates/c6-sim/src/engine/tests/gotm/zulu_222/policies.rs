@@ -389,3 +389,45 @@ fn last_granted_military_slot_stays_open_on_a_full_rebuild() {
     assert_eq!(p.additional_policy_slots(), [Military]);
     assert_eq!(p.active_policies, [i.discipline, i.god_king]);
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and ratings with enactments"]
+fn gotm_222_recorded_chiefdom() {
+    let ratings: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_222_RATINGS").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let records = &ratings["actions"];
+    assert_eq!(records["hires"][0]["name"], "EDUCATOR");
+    assert_eq!(records["hires"][0]["turn"], 37);
+    assert_eq!(
+        records["changes"][0],
+        serde_json::json!([50, "classical_republic"])
+    );
+    check_opening(Some(&records["cards"]));
+}
+
+pub(super) fn apply_enactments(
+    w: &mut c6_state::WorldMut<'_>,
+    actor: PlayerId,
+    turn: u32,
+    cards: &Value,
+) {
+    let (r, _) = stock_rules();
+    let policy = |name| r.policies.iter().find(|p| p.key == name).unwrap().kind;
+    if let Some(rows) = cards[turn.to_string()].as_array() {
+        let mut player = w.player_mut(actor).unwrap();
+        let active = player.active_policies_mut();
+        if turn < 50 {
+            // Chiefdom has just two slots. Both enactments are present.
+            assert_eq!(rows.len(), 2);
+            active.clear();
+        } else {
+            // Only the diplomatic card is recorded. Keep the existing
+            // economic and wildcard assumptions for the comparison.
+            assert_eq!(rows.len(), 1);
+            active.retain(|&k| r.policy(k).slot != c6_rules::PolicySlotKind::Diplomatic);
+        }
+        active.extend(rows.iter().map(|v| policy(v.as_str().unwrap())));
+    }
+}

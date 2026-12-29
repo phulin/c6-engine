@@ -166,7 +166,7 @@ pub(crate) fn begin_merge(
 
 /// Inherited abilities only take effect after the last promotion, while
 /// the second unit still supplies sight. FinishMoves preserves activity.
-pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
+pub(crate) fn finish_merge(r: &CompiledRules, world: &mut WorldMut<'_>, plan: Merge) {
     if world.state().unit_name(plan.primary).is_none()
         && let Some(name) = world.state().unit_name(plan.reinforcement)
     {
@@ -174,6 +174,9 @@ pub(crate) fn finish_merge(world: &mut WorldMut<'_>, plan: Merge) {
     }
     let other = world.state().unit_grants(plan.reinforcement);
     world.edit_unit_grants(plan.primary, |g| g.training.merge(other.training));
+    // DelayedDestroy refreshes any survivors before removing the
+    // reinforcement from the map. Its own movement is never spent.
+    crate::movement::change_escort(r, world, plan.reinforcement, None);
     world
         .delay_unit_death(plan.reinforcement)
         .expect("validated reinforcement");
