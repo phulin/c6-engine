@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from saves import write_save
+
 ROOT = Path(__file__).resolve().parents[3]
 RE = ROOT.parent / "c6-re"
 BUILD = ROOT / "target/win-xp2"
@@ -85,7 +87,7 @@ def capture():
     data = opening_data(args.speed, args.seed)
     dest = args.output.resolve()
     dest.mkdir(parents=True, exist_ok=False)
-    (dest / "six.bin").write_bytes(data)
+    write_save(dest / "six.bin.gz", data)
     (dest / "seed.txt").write_text(f"{args.seed}\n")
     launch(dest, args.speed, routes_through=args.routes_through, worker=args.worker)
     if args.routes_through is not None:
@@ -194,7 +196,7 @@ def run_host(dest, speed, reload, routes_through, build):
         win(deps / "CivilizationVI.exe"),
         "--xp2-content-load",
         win(content),
-        win(dest / "six.bin"),
+        win(dest / "six.bin.gz"),
     ]
     with (dest / "out").open("w") as out, (dest / "err").open("w") as err:
         subprocess.run(

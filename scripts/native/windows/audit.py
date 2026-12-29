@@ -14,6 +14,7 @@ from capture import ASSETS, RE, XP2, opening_data
 from context import MovementContext, nearby
 from parameters import annotate, integers, plot_event
 from roster import read_roster, read_tiles
+from saves import read_save
 from turns import write_turns
 
 RULES = "b92d4ce5baf71a03349ec278f0804cc67faaf3559ed9579e62533757b846a7e6"
@@ -213,16 +214,15 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     opening_data(row["speed"], seed)
                 ).hexdigest()
                 check(
-                    digest(run / "six.bin") == opening_sha256,
+                    hashlib.sha256(read_save(run / "six.bin")).hexdigest() == opening_sha256,
                     "wrong opening",
                 )
             elif kind == "frame":
                 name = f"state-{len(frames):06}.bin"
+                check(row["file"] in (name, name + ".gz"), f"bad filename at {i}")
+                data = read_save(run / row["file"])
                 check(
-                    not stack
-                    and row["file"] == name
-                    and row["size"] > 0
-                    and (run / name).stat().st_size == row["size"],
+                    not stack and row["size"] > 0 and len(data) == row["size"],
                     f"bad frame at {i}",
                 )
                 check(
@@ -233,7 +233,6 @@ def index(run, decisions, transitions, trace, *, prefix=False):
                     turn == len(frames) + 1 or row["terminal"] and turn == len(frames),
                     f"missing turn before {turn}",
                 )
-                data = (run / name).read_bytes()
                 tiles = read_tiles(data, plot_types)
 
                 units = read_roster(

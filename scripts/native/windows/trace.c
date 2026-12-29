@@ -2,6 +2,7 @@
  * dependencies and content. The launcher checks the opening stream. */
 #include "services/service_fixture.h"
 #include "save/save_probe.h"
+#include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
 

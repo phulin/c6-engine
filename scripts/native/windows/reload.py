@@ -1,12 +1,14 @@
 """Reopen a verified full-state frame using the same Windows DLL and compare its roster."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from audit import XP2, check, digest
+from audit import XP2, check
 from capture import BUILD, launch
+from saves import read_save, write_save
 
 
 def reload_frame(run, index):
@@ -14,14 +16,15 @@ def reload_frame(run, index):
     check(summary["dll"] == XP2, "unexpected DLL")
     entry = summary["states"][index]
     path = run / entry["file"]
-    check(digest(path) == entry["sha256"], "state digest mismatch")
+    data = read_save(path)
+    check(hashlib.sha256(data).hexdigest() == entry["sha256"], "state digest mismatch")
     with (run / "trace.jsonl").open() as f:
         line = next(line for i, line in enumerate(f) if i == entry["event_index"])
     expected = json.loads(line)["units"]
     BUILD.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=BUILD) as tmp:
         dest = Path(tmp)
-        (dest / "six.bin").write_bytes(path.read_bytes())
+        write_save(dest / "six.bin.gz", data)
         try:
             launch(dest, summary["header"]["speed"], reload=True)
         except Exception:

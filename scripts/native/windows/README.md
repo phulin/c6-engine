@@ -20,7 +20,7 @@ order imported. The two speeds share an opening scenario.
 
 ## Reproduce
 
-Run from the repository root. Use Python 3.11+, Make, x86_64-w64-mingw32-gcc,
+Run from the repository root. Use Python 3.11+, Make, x86_64-w64-mingw32-gcc with zlib1.dll,
 Wine64, the Windows installation under `../c6-assets`, and the sibling
 `../c6-re` bootstrap (tested at `cd6565e7e76cabbff0ec59181887d14b00794e95`).
 The launcher shares its existing `target/linux/mod-activation/probe.lock`
@@ -70,6 +70,23 @@ A run that reaches the last of these saves stops with an error about the
 missing victory. Omit `--routes-through` to record a complete game and run
 the full audit automatically.
 
+## Save compression
+
+The Windows host writes each save directly to gzip. Sizes and SHA-256 hashes
+refer to the original bytes. The Python tools accept raw saves, gzip saves,
+and old indexes that still name a `.bin` after conversion. Use
+`saves.read_save(path)` when inspecting a save from Python.
+
+To convert completed recordings, run the following from the repository root.
+Each original is deleted only after its gzip copy decompresses to exactly the
+same bytes. The command skips previously converted saves and leaves indexes
+unchanged. Keep active recordings outside the selected directories.
+
+```sh
+python3 -B scripts/native/windows/saves.py artifacts/windows-xp2/standard-42
+python3 -B scripts/native/windows/test_saves.py
+```
+
 ## Inspect a recording
 
 ```sh
@@ -88,10 +105,10 @@ It checks the digest, asks the Windows DLL to load that frame in isolation,
 then compares the turn, winner, victory and shared unit fields.
 
 * `summary.json` lists file hashes, seat and call counts, winner and the
-  ordered frame index. `six.bin` is the actual opening. In these initial runs
+  ordered frame index. `six.bin.gz` holds the opening. In these initial runs
   `inputs.json` also inventories a benchmark stream from bootstrap setup.
-  The host reads only `six.bin`.
-* `state-NNNNNN.bin` holds the full native GameCore stream at each turn
+  The host reads only `six.bin.gz`.
+* `state-NNNNNN.bin.gz` holds the full native GameCore stream at each turn
   boundary and at victory. Online reached victory during turn 238, so two
   frames share that turn. Use frame indices to step through a game.
 * `trace.jsonl` is chronological. The zero-based `event_index` is the line

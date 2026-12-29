@@ -7,6 +7,8 @@ import struct
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from saves import read_save
+
 
 def read_formation(data, unit):
     # Formation v1 has a variable length path before its list of unit IDs.
@@ -83,7 +85,7 @@ def verify(run):
                     continue
                 checks[saves[row["next_frame"]]].append((i, u))
     for file, pairs in checks.items():
-        data = (run / file).read_bytes()
+        data = read_save(run / file)
         for event, unit in pairs:
             count, moved = read_formation(data, unit)
             if not moved:

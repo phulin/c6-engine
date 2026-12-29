@@ -27,7 +27,7 @@ static void write_roster(void) {
 static unsigned frames;
 static void snapshot(void *context, int final) {
     char file[64];
-    snprintf(file, sizeof file, "state-%06u.bin", frames++);
+    snprintf(file, sizeof file, "state-%06u.bin.gz", frames++);
     Stream out;
     open_stream(out, 16 * 1024 * 1024);
     int res = CALL(0x5916e0, int, void *, void *, int)(context, out, 0);
@@ -38,8 +38,9 @@ static void snapshot(void *context, int final) {
     if (routes && getenv("C6_ROUTES_ONLY")) {
         file[0] = 0;
     } else {
-        FILE *f = fopen(file, "wb");
-        if (!f || fwrite((void *)out[1], 1, out[2], f) != out[2] || fclose(f))
+        gzFile f = gzopen(file, "wb1");
+        if (!f || out[2] > INT_MAX ||
+            gzwrite(f, (void *)out[1], (unsigned)out[2]) != (int)out[2] || gzclose(f))
             ExitProcess(122);
     }
     row("frame");

@@ -14,6 +14,7 @@ from capture import RE
 from deals import confirmed_deal, read_deals
 from parameters import annotate
 from roster import read_tiles
+from saves import read_save
 from territory import city_centers
 
 RANDOM = re.compile(
@@ -394,7 +395,7 @@ def prepare(run, limit=None, deals_from=None):
                 frame = json.loads(line)
                 if limit and frame["turn"] > limit:
                     return
-                data = (run / frame["file"]).read_bytes()
+                data = read_save(run / frame["file"])
                 if hashlib.sha256(data).hexdigest() != frame["sha256"]:
                     raise ValueError(frame["file"])
                 frame["random"] = random_state(data, header.get("seed", 42))

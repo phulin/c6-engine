@@ -1,16 +1,37 @@
 #include "players.h"
+// Stable zlib gzip API exported by MinGW's zlib1.dll.
+typedef struct gzFile_s *gzFile;
+__declspec(dllimport) gzFile gzopen(const char *, const char *);
+__declspec(dllimport) int gzread(gzFile, void *, unsigned);
+__declspec(dllimport) int gzwrite(gzFile, const void *, unsigned);
+__declspec(dllimport) int gzclose(gzFile);
+
 static int six_load(void *context) {
     setup();
-    FILE *f = fopen("six.bin", "rb");
+    gzFile f = gzopen("six.bin.gz", "rb");
     if (!f)
         return 100;
-    fseek(f, 0, SEEK_END);
-    size_t n = ftell(f);
-    rewind(f);
-    void *bytes = malloc(n);
-    if (!bytes || fread(bytes, 1, n, f) != n)
+    size_t n = 0, capacity = 16 * 1024 * 1024;
+    void *bytes = malloc(capacity);
+    if (!bytes)
         return 101;
-    fclose(f);
+    for (;;) {
+        if (n == capacity) {
+            capacity *= 2;
+            void *next = realloc(bytes, capacity);
+            if (!next)
+                return 101;
+            bytes = next;
+        }
+        int count = gzread(f, (char *)bytes + n, (unsigned)(capacity - n));
+        if (count < 0)
+            return 101;
+        if (!count)
+            break;
+        n += count;
+    }
+    if (gzclose(f) || !n)
+        return 101;
     uintptr_t stream[5];
     CALL(0x9a9ec0, void *, void *, void *, size_t)(stream, bytes, n);
     int result = CALL(0x5906e0, int, void *, void *)(context, stream);
