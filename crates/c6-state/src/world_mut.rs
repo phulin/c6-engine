@@ -489,6 +489,8 @@ impl<'a> WorldMut<'a> {
                 // owner may receive a post via acquisition effects.
                 city.ownership_generation += 1;
                 city.building_legacies = Default::default();
+                city.erased_building_cards = Default::default();
+                city.erased_building_percent.clear();
                 city.trading_posts = Default::default();
                 // Transfer replays SetPillaged with fromCityTransfer, restoring repair credit.
                 city.full_cost_repairs = Default::default();

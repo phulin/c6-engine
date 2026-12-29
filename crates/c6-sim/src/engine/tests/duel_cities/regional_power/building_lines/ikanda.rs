@@ -99,3 +99,57 @@ fn gotm_222_ikanda_building_lines() {
     );
     assert_eq!(total, (2000, 1000));
 }
+
+#[test]
+fn erased_building_grants_survive_policy_edits_and_reset_on_recapture() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let city = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    w.player_mut(CHINA).unwrap().set_leader(Some(Leader::Shaka));
+    w.player_mut(CHINA).unwrap().set_human_difficulty(None);
+    let kind = r
+        .leader(Some(Leader::Shaka))
+        .unwrap()
+        .district(i.encampment);
+    district(&mut w, city, kind);
+    let academy = building("military_academy");
+    economy::create_building(r, &mut w, city, academy);
+    let preview = |s: &GameState| {
+        let y = economy::building_output(r, s, city, academy).unwrap();
+        (y.gold, y.science, y.culture)
+    };
+    policy(&mut w, "military_research");
+    policy(&mut w, "third_alternative");
+    neutral(&mut w, city);
+    assert_eq!(preview(w.state()), (600, 300, 200));
+    let give = |w: &mut WorldMut<'_>, to| {
+        crate::lifecycle::ownership::transfer(r, w, city, to, 100);
+        neutral(w, city);
+    };
+    give(&mut w, ROME);
+    give(&mut w, CHINA);
+    assert_eq!(preview(w.state()), (0, 0, 0));
+    w.player_mut(CHINA).unwrap().set_policy_slots(&[]);
+    assert_eq!(preview(w.state()), (-400, -200, -200));
+    let income = |s: &GameState| {
+        economy::opening_yields(&mut crate::modifiers::YieldBatch::new(r, s), city).income
+    };
+    let before = income(w.state());
+    w.pillage_building(city, academy);
+    let after = income(w.state());
+    assert_eq!(after.gold - before.gold, 4 * 256);
+    assert_eq!(after.science - before.science, 2 * 256);
+    assert_eq!(after.culture - before.culture, 2 * 256);
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(r, &mut w, &rt, city, RepairBuilding(academy));
+    assert_eq!(income(w.state()), before);
+    policy(&mut w, "third_alternative");
+    assert_eq!(preview(w.state()), (0, -200, 0));
+    give(&mut w, ROME);
+    give(&mut w, CHINA);
+    assert_eq!(preview(w.state()), (0, 0, 0));
+    policy(&mut w, "military_research");
+    assert_eq!(preview(w.state()), (0, 200, 0));
+}

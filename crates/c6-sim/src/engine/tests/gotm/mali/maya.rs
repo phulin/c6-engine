@@ -843,5 +843,29 @@ fn rationalism_transfer_tests_the_replacement_before_final_damage() {
                 .policy_adjacency(city, card),
             Some(if wonder_last { 0 } else { 4 })
         );
+        // CopyBuildings erases the pre-damage grant. Restoring population
+        // afterward can still add the independent population tier.
+        let preview = |s: &GameState| {
+            economy::building_output(r, s, city, i.library)
+                .unwrap()
+                .science
+        };
+        let neutral = |w: &mut WorldMut<'_>| {
+            let net = economy::city_net_amenities(r, w.state(), city);
+            w.edit_city(city, |c| c.luxury_amenities -= net as i16);
+        };
+        neutral(&mut w);
+        assert_eq!(preview(w.state()), 200);
+        w.edit_city(city, |c| c.population = 15);
+        neutral(&mut w);
+        assert_eq!(preview(w.state()), 300);
+        w.player_mut(buyer).unwrap().set_policy_slots(&[]);
+        assert_eq!(preview(w.state()), if wonder_last { 200 } else { 100 });
+        w.player_mut(buyer)
+            .unwrap()
+            .active_policies_mut()
+            .push(card);
+        economy::building_policies::attach(r, &mut w, buyer, card);
+        assert_eq!(preview(w.state()), if wonder_last { 300 } else { 200 });
     }
 }

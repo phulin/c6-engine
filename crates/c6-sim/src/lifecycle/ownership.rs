@@ -236,11 +236,10 @@ fn transfer_with_identity(
         });
         movement::borders::center(rules, w, center);
     });
-    if let Some(layouts) = layouts {
-        for layout in layouts {
-            layout.rebuild(rules, world);
-        }
-    }
+    let acquired_slots = layouts.map(|[lost, gained]| {
+        lost.rebuild(rules, world);
+        gained
+    });
     for wonder in &rules.wonders {
         if wonder.grants_promotion.is_some() && world.state().wonder_city(wonder.kind) == Some(city)
         {
@@ -296,6 +295,11 @@ fn transfer_with_identity(
         c.production_salvage = 0;
     });
     super::structures::transfer(rules, world, city, old, lost_capital);
+    // Construction replays the wonder's slot grant after CopyBuildings.
+    // Clearing the recipient's cards now can leave signed building changes.
+    if let Some(layout) = acquired_slots {
+        layout.rebuild(rules, world);
+    }
     // City::Manager rebuilds population from the recipient's starting
     // settlement size, even for peaceful transfers retaining every citizen.
     if population != initial {

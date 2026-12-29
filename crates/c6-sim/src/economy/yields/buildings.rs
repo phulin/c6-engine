@@ -20,7 +20,12 @@ pub(super) fn policy_percent(
     raw: Yields,
 ) -> i32 {
     ctx.adjacency = adjacency_value(role, raw);
-    modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx)
+    let erased = ctx
+        .city
+        .and_then(|id| s.cities().get(id))
+        .and_then(|c| c.erased_building_percent.iter().find(|(k, _)| *k == role))
+        .map_or(0, |&(_, n)| n);
+    modifiers::sum_i32(r, s, City, BuildingYieldPercent, &ctx) - erased
 }
 
 pub(in crate::economy) fn adjacency_value(role: DistrictRole, raw: Yields) -> i32 {
@@ -62,6 +67,51 @@ pub(in crate::economy) fn feature_yields(
         .unwrap_or(Yields::ZERO)
 }
 
+// Apply the signed difference even for previews of unbuilt buildings.
+pub(in crate::economy) fn local_changes(
+    r: &CompiledRules,
+    s: &GameState,
+    city: &c6_state::City,
+    b: &BuildingDef,
+) -> Yields {
+    let mut y = Yields::ZERO;
+    let Some(p) = s.players().get(city.owner) else {
+        return y;
+    };
+    // The recipient's trait is already attached before CopyBuildings.
+    // Its grant only survives in never-transferred cities.
+    let traits = r.modifiers.traits(p.leader, City, BuildingYieldChange);
+    for m in r
+        .modifiers
+        .slice(City, BuildingYieldChange)
+        .iter()
+        .chain(traits)
+    {
+        if let (Predicate::HasBuilding(kind), ModifierOp::AddYields(extra)) =
+            (&m.def.predicate, &m.def.op)
+            && (*kind == b.kind || b.replaces == Some(*kind))
+        {
+            match m.source {
+                c6_rules::ModifierSource::Policy(card) => {
+                    if p.has_policy_effects(card) {
+                        y += *extra;
+                    }
+                    if city.erased_building_cards.contains(card.index()) {
+                        y -= *extra;
+                    }
+                }
+                c6_rules::ModifierSource::Civilization(_) | c6_rules::ModifierSource::Leader(_)
+                    if city.ownership_generation == 0 =>
+                {
+                    y += *extra
+                }
+                _ => {}
+            }
+        }
+    }
+    y
+}
+
 // CalculateYieldFromOwnedBuilding adds elapsed world eras before policy
 // percentages. New construction and repairs start in the current era.
 pub(super) fn intrinsic(
@@ -70,7 +120,7 @@ pub(super) fn intrinsic(
     city: &c6_state::City,
     b: &BuildingDef,
 ) -> Yields {
-    let mut y = b.yields + feature_yields(r, s, city, b);
+    let mut y = b.yields + feature_yields(r, s, city, b) + local_changes(r, s, city, b);
     if b.faith_per_era > 0 && city.has_operating_building(b.kind) {
         let built = city
             .building_eras
@@ -165,7 +215,7 @@ pub fn building_output(
     } else {
         base(r, s, &ctx, b, Some(powered))
     };
-    // Traits and policies like Third Alternative change the building's own yields.
+    // Some city grants depend on operating this building.
     // The city pass already credits YieldFlat once. Include the prospective
     // building here even before it exists or its repair finishes.
     let grants = |p: &Predicate| matches!(p, Predicate::HasBuilding(k) if *k == kind || b.replaces == Some(*k));

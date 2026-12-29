@@ -186,6 +186,21 @@ def strategic_production(core, pair, save):
         original, previous, liberator = struct.unpack_from("<3i", core, start + 20)
         science[c["plot"]] = dict(original=original, occupied=core[start + 58],
                                  percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
+        # Signed, ordinary building adjustments. These are independent
+        # of the separate envoy table and of whether a building exists.
+        changes = {}
+        for name in ("BARRACKS STABLE ARMORY MILITARY_ACADEMY SEAPORT STAR_FORT "
+                     "RESEARCH_LAB COAL_POWER_PLANT FOSSIL_FUEL_POWER_PLANT POWER_PLANT").split():
+            b = save.type_id("BUILDING_" + name)
+            save.require(b in locations, "policy target")
+            key = {"STAR_FORT": "renaissance_walls", "FOSSIL_FUEL_POWER_PLANT": "oil_power_plant",
+                   "POWER_PLANT": "nuclear_power_plant"}.get(name, name.lower())
+            changes[key] = [sum(n for k, t, n in flat if k == b and t == save.type_id("YIELD_" + label))
+                            for label in ("GOLD", "SCIENCE", "CULTURE")]
+        science[c["plot"]]["changes"] = changes
+        if c["plot"] == 2238:
+            save.require([locations[b] for b in campus] == [2237, 2237, -1]
+                         and not any(damage[b] for b in campus), "2238 Campus")
         if c["plot"] == 2180:
             from faith_218 import job_plots
             save.require((original, previous, liberator) == (1, 1, -1), "2180 ownership")

@@ -51,6 +51,54 @@ pub(crate) fn transfer(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
         .filter(|d| d.pillaged)
         .map(|d| d.plot);
     update(r, w, city, last);
+
+    // PlayerCities has applied flat changes and district construction
+    // has evaluated adjacency. CopyBuildings overwrites both arrays, but
+    // removal still subtracts the full effect. Keep the erased amounts
+    // independent of subsequent card changes and adjacency samples.
+    let s = w.state();
+    let c = s.cities().get(city).unwrap();
+    let p = s.players().get(c.owner).unwrap();
+    let mut cards = c6_core::BitMask192::default();
+    let mut percentages = Vec::new();
+    for &card in &p.active_policies {
+        if !p.has_policy_effects(card) {
+            continue;
+        }
+        if r.policy(card)
+            .modifiers
+            .iter()
+            .any(|m| m.channel == Channel::BuildingYieldChange)
+        {
+            cards.insert(card.index());
+        }
+        if let Some(role) = role(r, card)
+            && let Some(d) = c
+                .districts
+                .iter()
+                .filter_map(|&id| s.districts().get(id))
+                .find(|d| r.district(d.kind).role == role)
+        {
+            let mut ctx = crate::modifiers::EvalContext::for_city(c.owner, city);
+            ctx.plot = Some(d.plot);
+            let n = crate::modifiers::sum_i32(
+                r,
+                s,
+                c6_rules::TargetKind::City,
+                Channel::BuildingYieldPercent,
+                &ctx,
+            );
+            if n != 0 {
+                percentages.push((role, n));
+            }
+        }
+    }
+    if cards.count() != 0 || !percentages.is_empty() {
+        w.edit_city(city, |c| {
+            c.erased_building_cards = cards;
+            c.erased_building_percent = percentages;
+        });
+    }
 }
 
 fn update(r: &CompiledRules, w: &mut WorldMut<'_>, city: CityId, restoring: Option<PlotId>) {

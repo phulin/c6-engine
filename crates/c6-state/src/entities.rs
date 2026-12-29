@@ -799,6 +799,9 @@ pub struct City {
     pub zoning: Vec<DistrictId>,
     /// Great Person effects attached to this incarnation's Buildings component.
     pub building_legacies: BitMask64,
+    /// Grants erased by CopyBuildings while the policy effects remain attached.
+    pub erased_building_cards: BitMask192,
+    pub erased_building_percent: Vec<(c6_rules::DistrictRole, i32)>,
     pub buildings: BitMask128,
     pub pillaged_buildings: BitMask128,
     /// Pillaged buildings whose stored 75% progress was erased by RemoveBuilding.

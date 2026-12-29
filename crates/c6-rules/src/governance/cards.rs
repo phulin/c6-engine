@@ -68,7 +68,7 @@ pub(super) fn attach(r: &mut Ruleset) {
             }),
         )
     };
-    let flat = |p, y| m(City, YieldFlat, p, AddYields(y));
+    let building_change = |key, y| m(City, BuildingYieldChange, building(key), AddYields(y));
     let amenity = |p, n| m(City, Amenities, p, Add(n));
     let mut add = |key: &str, effects: Vec<ModifierDef>| {
         r.policies
@@ -138,17 +138,19 @@ pub(super) fn attach(r: &mut Ruleset) {
     add(
         "military_research",
         ["military_academy", "seaport", "renaissance_walls"]
-            .map(|key| flat(building(key), Y::whole(0, 0, 0, 2, 0, 0)))
+            .map(|key| building_change(key, Y::whole(0, 0, 0, 2, 0, 0)))
             .into(),
     );
     add(
         "third_alternative",
         [
-            building("military_academy"),
-            building("research_lab"),
-            plant(),
+            "military_academy",
+            "research_lab",
+            "coal_power_plant",
+            "oil_power_plant",
+            "nuclear_power_plant",
         ]
-        .map(|p| flat(p, Y::whole(0, 0, 4, 0, 2, 0)))
+        .map(|key| building_change(key, Y::whole(0, 0, 4, 0, 2, 0)))
         .into(),
     );
     add(

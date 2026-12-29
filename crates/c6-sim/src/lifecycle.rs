@@ -188,6 +188,8 @@ pub(crate) fn create_city(
         // PlayerCities receives OnCityBuilt. Only building yield effects
         // consult this snapshot. On transfer CopyBuildings then overwrites
         // the new component from a temporary copy with empty yield arrays.
+        erased_building_cards: Default::default(),
+        erased_building_percent: Vec::new(),
         building_legacies: world.state().players().get(actor).unwrap().gp_bonuses,
         buildings: c6_core::BitMask128::EMPTY,
         pillaged_buildings: c6_core::BitMask128::EMPTY,

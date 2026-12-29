@@ -130,6 +130,7 @@ pub(super) fn output(
             );
     }
     if local {
+        y += super::yields::buildings::local_changes(r, s, dest, b);
         y += super::yields::buildings::feature_yields(r, s, dest, b);
         // Only the host gets GetYieldChange. Its result competes
         // against incoming power plants before applying stacking.

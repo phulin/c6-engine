@@ -406,7 +406,7 @@ pub(crate) fn populate(
             for key in ["barracks", "stable", "armory", "military_academy"] {
                 abilities.push(effect(
                     City,
-                    YieldFlat,
+                    BuildingYieldChange,
                     HasBuilding(building(key)),
                     AddYields(gold + gold + science),
                 ));
