@@ -1055,3 +1055,33 @@ fn city_center_protects_civilians_without_erasing_attack_danger() {
     assert_eq!(risk[city.index()], 0);
     assert!(risk[field.index()] > 0);
 }
+
+// Standard seed 45, 93369. A builder can move to a tile held by a
+// warrior when the AI assessed danger, despite a nearby hostile scout.
+#[test]
+fn military_defender_protects_a_destination_from_capture_but_not_attack() {
+    let (r, ids) = stock_rules();
+    let mut state = tactical_board();
+    let mut log = DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    let actor = PlayerId::new(0);
+    let guarded = PlotId::new(52);
+    let exposed = PlotId::new(53);
+    spawn_unit(r, &mut w, actor, ids.warrior, guarded, None);
+    spawn_unit(r, &mut w, actor, ids.builder, exposed, None);
+    spawn_unit(
+        r,
+        &mut w,
+        PlayerId::new(1),
+        ids.scout,
+        PlotId::new(64),
+        None,
+    );
+    let mut rt = SimRuntime::rebuild(w.state());
+    crate::visibility::refresh_all(r, &mut w, &mut rt);
+    let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+    assert!(q.next_turn_danger()[guarded.index()] > 0);
+    let risk = q.capture_risk();
+    assert_eq!(risk[guarded.index()], 0);
+    assert!(risk[exposed.index()] > 0);
+}

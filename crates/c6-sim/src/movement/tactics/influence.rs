@@ -145,6 +145,18 @@ impl SpatialQueries<'_> {
             }
         }
         if capture {
+            // A friendly defender also blocks capture, even if it moves
+            // after the turn's danger assessment (Standard seed 45, 93369).
+            for &id in &player.units {
+                if let Some(unit) = s.units().get(id)
+                    && unit.hp > 0
+                    && r.unit(unit.kind).domain != Domain::Air
+                    && r.unit(unit.kind).is_combat()
+                    && r.unit(unit.kind).on_primary_layer()
+                {
+                    out[unit.plot.index()] = 0;
+                }
+            }
             // A melee attack on a city targets its defenses. A civilian
             // inside cannot be captured by entering the tile as on open
             // ground (Standard seed 43, action 42961).
