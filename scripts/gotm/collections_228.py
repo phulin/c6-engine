@@ -430,13 +430,22 @@ def attach_progress(save, core, pair):
         names = {code(kind + "_" + aliases.get(k, k).upper()): k for k in keys}
         r = save.Reader(core, offset)
         save.require(r.count() == count, "bad progress count")
+        keys_in_order = []
         known = pair[kind.lower() + "s"] = []
         for _ in range(count):
             h, enabled = r.read("IB")
+            keys_in_order.append(h)
             save.require(enabled <= 1, "bad research flag")
             if enabled:
                 known.append(names.pop(h))
         save.require(len(known) == pair["turns"][-1]["stats"][field], "bad progress")
+        # Parallel boost flags persist after completion, without a date or source.
+        save.require(r.count() == count, "bad boost count")
+        boosts = [r.read("IB") for _ in range(count)]
+        save.require([h for h, _ in boosts] == keys_in_order and
+                     all(v <= 1 for _, v in boosts), "bad boost vector")
+        target = "TECH_MATHEMATICS" if kind == "TECH" else "CIVIC_RECORDED_HISTORY"
+        save.require((code(target), 1) in boosts, f"missing boost for {target}")
 
 
 def attach_religions(save, core, pair):
@@ -781,6 +790,8 @@ def opening_occurrences(save, core, pair):
 
 
 def attach(save, core, pair):
+    from sites_228 import opening_sites
+    opening_sites(save, core, pair)
     opening_occurrences(save, core, pair)
     attach_treasury(save, core, pair)
     attach_religions(save, core, pair)

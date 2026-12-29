@@ -1,6 +1,8 @@
 //! Conditional continuation. The save dates neither the worker orders nor
 //! the luxury sources. Use the opening terrain and surviving improvements.
 use super::*;
+#[path = "reservations.rs"]
+mod reservations;
 use crate::{BuilderAction, Command, GameEvent, UnitOrder};
 use c6_rules::{GovernorKind::Pingala, GovernorPromotion::Connoisseur};
 use c6_state::delta::BuilderChange;
@@ -369,6 +371,9 @@ pub(super) fn advance(d: &Value, s: &GameState, capital: CityId, second: CityId,
             assert_eq!(economy::city_housing(r, w.state(), second), 6);
             economy::trade::apply_establish_route(r, i, &mut w, route);
         }
+        if turn == 66 {
+            reservations::reserve(d, &mut w, second, 7, i.campus);
+        }
         if turn == 68 {
             merchant = Some(crassus(d, &mut w));
         }
@@ -647,6 +652,7 @@ fn fourth(d: &Value, w: &mut WorldMut<'_>) {
     assert_eq!(w.state().cities().get(city).unwrap().luxury_amenities, 4);
     let rt = SimRuntime::rebuild(w.state());
     economy::complete_item(r, w, &rt, city, ProductionItem::Building(i.monument));
+    reservations::reserve(d, w, city, 9, i.commercial_hub);
     let fissure = PlotId::new(2917);
     assert_eq!(
         economy::citizens::next_lock(r, w.state(), actor, city, fissure),
@@ -824,6 +830,7 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         },
     );
     assert_eq!(crate::progression::parks::appeal(r, w.state(), plot), 4);
+    reservations::quote(d, w.state(), city, 11);
     // A possible resource refresh after founding. No source is dated.
     economy::allocate_luxuries(r, w, actor);
     let allocations: Vec<_> = w
@@ -839,7 +846,8 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
     w.set_turn(78);
     let cities = w.state().players().get(actor).unwrap().cities.clone();
     readings(d, w.state(), &cities);
-    w.player_mut(actor).unwrap().insert_tech(i.mathematics);
+    reservations::completion(d, w.state(), &cities);
+    crate::progression::grant_technology(r, w, actor, i.mathematics);
     // Keep the invalid continuous-queue hypothesis out of subsequent samples.
     let mut trial = w.state().clone();
     let mut log = DeltaLog::new();
@@ -878,10 +886,8 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
         ] {
             assert_eq!(v / 256, e[key][&t], "{key} T{turn}");
         }
-        if turn < 80 {
-            let rt = SimRuntime::rebuild(w.state());
-            economy::settle_opening(r, w, &rt, city, y).unwrap();
-        }
+        let rt = SimRuntime::rebuild(w.state());
+        economy::settle_opening(r, w, &rt, city, y).unwrap();
         if turn == 78 {
             w.move_unit(builder, mill);
             w.edit_unit(builder, |u| u.movement = c6_core::MovementPoints::ONE);
@@ -892,6 +898,11 @@ fn fifth(d: &Value, w: &mut WorldMut<'_>) {
             economy::apply_build_improvement(r, i, w, builder, mill, i.lumber_mill);
         }
     }
+    // Ordinary growth cannot account for the extra citizen. Neither
+    // missing Rainforest nor Marsh dates a harvest.
+    let c = w.state().cities().get(city).unwrap();
+    assert_eq!(c.population, 1);
+    assert_eq!(e["Population"]["81"], 2);
 }
 
 #[test]

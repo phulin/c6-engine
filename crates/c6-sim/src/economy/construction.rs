@@ -671,9 +671,6 @@ pub(super) fn finish_district(
         d.suspended_progress = 0;
         d.suspended_fraction = 0;
     });
-    if rules.district(kind).role == c6_rules::DistrictRole::Canal {
-        world.mark_adjacent_cities_navigable(plot);
-    }
     super::building_policies::refresh(rules, world, city_id);
     if original {
         crate::progression::archaeology::district_completed(rules, world, owner, plot);
@@ -707,10 +704,8 @@ pub(super) fn finish_district(
     {
         p.set_envoys_available(p.envoys_available.saturating_add(1));
     }
-    super::routes::automatic(rules, world, owner, plot);
-    crate::world::starting_buildings(rules, world, city_id, kind);
-    super::district_cost::refresh_type(rules, world, owner, kind);
-    super::culture_bomb::district(rules, world, city_id, plot);
+    // Instance::SetComplete dispatches OnDistrictConstructed synchronously.
+    // Its boosts and rewards resolve before City::Manager installs the road.
     crate::progression::ages::settlement::district(rules, world, owner, kind, plot);
     crate::progression::boosts::district(rules, world, owner, kind, plot);
     crate::traits::first_district(rules, world, runtime, owner, city_id, kind);
@@ -722,6 +717,14 @@ pub(super) fn finish_district(
             crate::progression::ages::Moment::SpecialtyDistrict,
         );
     }
+    super::routes::automatic(rules, world, owner, plot);
+    // BuildQueue::PostCreateDistrict resumes after City::Manager returns.
+    if rules.district(kind).role == c6_rules::DistrictRole::Canal {
+        world.mark_adjacent_cities_navigable(plot);
+    }
+    super::culture_bomb::district(rules, world, city_id, plot);
+    super::district_cost::refresh_type(rules, world, owner, kind);
+    crate::world::starting_buildings(rules, world, city_id, kind);
 }
 
 /// PlayerTrainedUnits also sees free units initialized with a city.
