@@ -3,6 +3,25 @@ use c6_core::{CityId, DistrictId, DistrictKind, PlotId};
 use c6_rules::CompiledRules;
 use c6_state::{ConstructionRequest, District, ProductionItem, ProductionOrder, WorldMut};
 
+/// BuildQueue::PreCreateDistrict runs on promotion to the front and
+/// on an immediate purchase, even for a previously reserved site. Refresh
+/// the player quote and workers while the district is still unfinished.
+pub(super) fn start_district(
+    rules: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    city: CityId,
+    kind: DistrictKind,
+    plot: PlotId,
+) {
+    if w.state().board().district(plot).is_some() {
+        let owner = w.state().cities().get(city).unwrap().owner;
+        super::district_cost::refresh_type(rules, w, owner, kind);
+        super::reassign_citizens(rules, w, city);
+    } else {
+        reserve_district(rules, w, city, kind, plot);
+    }
+}
+
 pub(super) fn reserve_district(
     rules: &CompiledRules,
     world: &mut WorldMut<'_>,
@@ -444,15 +463,7 @@ pub(crate) fn activate_front(rules: &CompiledRules, w: &mut WorldMut<'_>, city: 
                     super::construction::buildings::place_at(rules, w, city, k, plot);
                 }
                 ProductionItem::District { kind, plot } => {
-                    if w.state().board().district(plot).is_some() {
-                        // PreCreateDistrict keeps the site price but updates the
-                        // player quote for this type on every activation.
-                        let owner = w.state().cities().get(city).unwrap().owner;
-                        super::district_cost::refresh_type(rules, w, owner, kind);
-                        super::reassign_citizens(rules, w, city);
-                    } else {
-                        reserve_district(rules, w, city, kind, plot);
-                    }
+                    start_district(rules, w, city, kind, plot);
                 }
                 _ => {}
             }

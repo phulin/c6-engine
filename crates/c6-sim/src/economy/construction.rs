@@ -299,6 +299,9 @@ pub(super) fn complete_immediate(
         super::settlement::unit_creation_population(rules, world, city_id, kind);
     }
     pay(world);
+    if let ProductionItem::District { kind, plot } = item {
+        queue::start_district(rules, world, city_id, kind, plot);
+    }
     if let Some(kind) = item.unit() {
         pay_population(rules, world, city_id, kind);
     }

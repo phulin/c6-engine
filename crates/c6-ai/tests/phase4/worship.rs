@@ -376,6 +376,21 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
         // A player-only query has no city reservation. At 20% progress
         // the Campus costs 54 + floor(54 * 9 * 20 / 100) = 151.
         assert_eq!(quote(PlotId::NONE), 15100);
+        // An improvement after placement changes the best job. Buying
+        // the existing site runs PreCreateDistrict again in both currencies.
+        let old = w.state().cities().get(city).unwrap().worked_plots[0];
+        let better = w
+            .state()
+            .cities()
+            .get(city)
+            .unwrap()
+            .territory
+            .iter()
+            .copied()
+            .find(|&p| p != old && !w.state().board().has_structure(p))
+            .unwrap();
+        w.set_improvement(better, i.farm);
+        assert_eq!(w.state().cities().get(city).unwrap().worked_plots, [old]);
         let price = if gold { 51000 } else { 25500 };
         let mut sim = Simulator::from_snapshot(s).with_runtime_verification(true);
         let view = PlayerView::from_simulator(&sim, A).unwrap();
@@ -397,6 +412,10 @@ fn district_purchase_requires_establishment_and_quotes_current_cost_on_reserved_
             }
         );
         assert!(sim.state().districts().get(did).unwrap().completed);
+        assert_eq!(
+            sim.state().cities().get(city).unwrap().worked_plots,
+            [better]
+        );
         assert!(sim.state().cities().get(city).unwrap().queue.is_empty());
         assert!(sim.validate(A, &cmd).is_err());
     }

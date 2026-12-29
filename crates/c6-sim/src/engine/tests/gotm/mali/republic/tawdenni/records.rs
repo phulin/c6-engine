@@ -385,3 +385,5 @@ fn akhetaten_capture(pair: &Value, mut state: GameState, city: CityId, free: Pla
         .unwrap();
     assert_eq!(raid.sequence, 1);
 }
+
+mod niani;
