@@ -1426,6 +1426,42 @@ fn civilian_capture_after_control_checks_the_final_edge_cost() {
     }
 }
 
+// Standard 43, 184665. The enemy archer can fire from the controlled
+// tile with its last movement point, but not after paying for woods.
+#[test]
+fn ranged_influence_in_control_uses_the_archers_personal_movement() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let goal = PlotId::new(53);
+    for (feature, influence) in [(Feature::None, 25), (Feature::Woods, 0)] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for i in 0..108 {
+            if !(49..=53).contains(&i) && i != 63 {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        w.set_feature(PlotId::new(51), feature);
+        spawn_unit(r, &mut w, actor, ids.scout, PlotId::new(49), None);
+        spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(63), None);
+        spawn_unit(
+            r,
+            &mut w,
+            PlayerId::new(1),
+            ids.archer,
+            PlotId::new(50),
+            None,
+        );
+        crate::visibility::survey_world(r, &mut w, actor);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert_eq!(q.observed_influence()[goal.index()], influence);
+        assert_eq!(q.civilian_danger().levels[goal.index()] > 0, influence > 0);
+    }
+}
+
 // Standard seed 43, 68240. A warrior shares its origin with a newly
 // trained slinger. It must find a legal attack position before striking.
 #[test]

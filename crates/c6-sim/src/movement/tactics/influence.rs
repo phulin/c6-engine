@@ -246,10 +246,12 @@ impl SpatialQueries<'_> {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
                         && let Some(mp) = a.unit_remaining
-                        // Standard 44, 131174. An escorting horse archer
-                        // still has personal MP after entering rainforest,
-                        // but cannot project fire beyond the exhausted pair.
-                        && (range == 0 || !a.remaining.is_zero())
+                        // Control ends a lone archer's movement but leaves
+                        // its shot available (Standard 43, 184665). An escort
+                        // still needs formation MP (Standard 44, 131174).
+                        && (range == 0
+                            || !a.remaining.is_zero()
+                            || (u.escort.is_none() && !mp.is_zero()))
                     {
                         project(
                             a.plot,
