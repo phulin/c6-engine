@@ -238,6 +238,13 @@ impl Simulator {
                 }
             }
             if u.hp > 0 && u.has_pending_operation() && !u.movement.is_zero() {
+                if let StandingOrder::HeldRangeAttack { plot } = u.standing_order
+                    && self.state.players().get(actor).unwrap().kind
+                        == c6_state::PlayerKind::Barbarian
+                {
+                    self.continue_attack_order(actor, id, plot, u.standing_order, events);
+                    continue;
+                }
                 // AI players can replace unfinished routes before closing automation.
                 // Windows Standard events 9670 (minor) and 11799 (major).
                 // An unreplaced barbarian hold starts here after movement
@@ -382,6 +389,46 @@ impl Simulator {
                 p.kind,
                 c6_state::PlayerKind::Barbarian | c6_state::PlayerKind::CityState
             )
+    }
+
+    fn continue_attack_order(
+        &mut self,
+        actor: PlayerId,
+        id: UnitId,
+        plot: c6_core::PlotId,
+        order: StandingOrder,
+        events: &mut Vec<GameEvent>,
+    ) {
+        let command = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
+            crate::CombatOrder::AirAttack { attacker: id, plot }
+        } else {
+            crate::CombatOrder::RangeAttack { attacker: id, plot }
+        };
+        if let Ok(plan) = self.prepare_combat(actor, &command) {
+            let updated = matches!(plan, crate::engine::domains::combat::Plan::Attack(_));
+            self.apply_combat(actor, plan, events);
+            // Only Update restores INTERCEPT. A canceled or invalid
+            // order never reaches it. MoveChildren may have placed
+            // the fighter on its carrier while the order was held.
+            if updated
+                && matches!(
+                    order,
+                    StandingOrder::HeldAirAttack {
+                        resume_patrol: true,
+                        ..
+                    }
+                )
+                && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
+            {
+                let plot = u.plot;
+                self.state
+                    .world_mut(&mut self.deltas)
+                    .patrol(id, Some(plot));
+            }
+            self.publish_unit_arrivals();
+        } else {
+            self.finish_front_operation(id);
+        }
     }
 
     fn continue_move_order(
@@ -540,39 +587,14 @@ impl Simulator {
                         self.finish_front_operation(id);
                     }
                 }
+                // The barbarian controller can replace a held shot after
+                // movement refresh (Windows Standard 43, 61277 and 64254).
+                StandingOrder::HeldRangeAttack { .. }
+                    if self.state.players().get(actor).unwrap().kind
+                        == c6_state::PlayerKind::Barbarian => {}
                 StandingOrder::HeldRangeAttack { plot }
                 | StandingOrder::HeldAirAttack { plot, .. } => {
-                    let command = if matches!(order, StandingOrder::HeldAirAttack { .. }) {
-                        crate::CombatOrder::AirAttack { attacker: id, plot }
-                    } else {
-                        crate::CombatOrder::RangeAttack { attacker: id, plot }
-                    };
-                    if let Ok(plan) = self.prepare_combat(actor, &command) {
-                        let updated =
-                            matches!(plan, crate::engine::domains::combat::Plan::Attack(_));
-                        self.apply_combat(actor, plan, events);
-                        // Only Update restores INTERCEPT. A canceled or invalid
-                        // order never reaches it. MoveChildren may have placed
-                        // the fighter on its carrier while the order was held.
-                        if updated
-                            && matches!(
-                                order,
-                                StandingOrder::HeldAirAttack {
-                                    resume_patrol: true,
-                                    ..
-                                }
-                            )
-                            && let Some(u) = self.state.units().get(id).filter(|u| u.hp > 0)
-                        {
-                            let plot = u.plot;
-                            self.state
-                                .world_mut(&mut self.deltas)
-                                .patrol(id, Some(plot));
-                        }
-                        self.publish_unit_arrivals();
-                    } else {
-                        self.finish_front_operation(id);
-                    }
+                    self.continue_attack_order(actor, id, plot, order, events);
                 }
                 StandingOrder::MoveTo { .. } => {
                     if !self.automation_after_orders(actor) {
@@ -790,4 +812,70 @@ fn barbarian_held_move_waits_for_closing_automation() {
     let u = sim.state.units().get(unit).unwrap();
     assert_eq!(u.plot, destination);
     assert_eq!(u.standing_order, StandingOrder::None);
+}
+
+#[test]
+fn barbarian_held_shot_can_be_replaced_before_closing_automation() {
+    use crate::{CombatOrder, Command, MovementOrder};
+    use c6_core::{MovementPoints, PlotId};
+    let mut sim = Simulator::new_stock(crate::world::MatchConfig::default());
+    let enemy = sim.state.active_player();
+    let actor = sim
+        .state
+        .players()
+        .iter()
+        .find(|(_, p)| p.kind == c6_state::PlayerKind::Barbarian)
+        .unwrap()
+        .0;
+    let [start, plot] = [0, 1].map(PlotId::new);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    w.set_active_player(actor);
+    for p in [start, plot] {
+        w.set_terrain(p, c6_rules::Terrain::Grassland, false);
+        w.set_feature(p, c6_rules::Feature::None);
+    }
+    let unit = crate::world::spawn_unit(
+        &sim.rules,
+        &mut w,
+        actor,
+        sim.stock_ids.slinger,
+        start,
+        None,
+    );
+    let target =
+        crate::world::spawn_unit(&sim.rules, &mut w, enemy, sim.stock_ids.warrior, plot, None);
+    w.edit_unit(unit, |u| u.movement = MovementPoints::ZERO);
+    sim.publish_unit_arrivals();
+    let mut sim = Simulator::from_snapshot(sim.snapshot());
+    let fire = Command::Combat(CombatOrder::RangeAttack {
+        attacker: unit,
+        plot,
+    });
+    sim.execute(actor, fire.clone()).unwrap();
+    sim.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_turn(actor);
+    let rng = sim.state.rng().gameplay;
+    sim.activate_units(actor, &mut vec![]);
+    sim.resume_orders(actor, &mut vec![]);
+    assert_eq!(sim.state.rng().gameplay, rng);
+    let shooter = sim.state.units().get(unit).unwrap();
+    assert_eq!(
+        shooter.standing_order,
+        StandingOrder::HeldRangeAttack { plot }
+    );
+    assert!(!shooter.movement.is_zero());
+    let mut cancelled = Simulator::from_snapshot(sim.snapshot());
+    cancelled
+        .execute(actor, Command::Movement(MovementOrder::Cancel { unit }))
+        .unwrap();
+    cancelled.finish_unit_orders(actor, &mut vec![]);
+    assert_eq!(cancelled.state.units().get(target).unwrap().hp, 100);
+    let mut reissued = Simulator::from_snapshot(sim.snapshot());
+    reissued.execute(actor, fire).unwrap();
+    reissued.finish_unit_orders(actor, &mut vec![]);
+    sim.finish_unit_orders(actor, &mut vec![]);
+    let hp = sim.state.units().get(target).unwrap().hp;
+    assert!(hp < 100);
+    assert_eq!(reissued.state.units().get(target).unwrap().hp, hp);
+    assert_eq!(reissued.state.rng().gameplay, sim.state.rng().gameplay);
 }
