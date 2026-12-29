@@ -29,19 +29,7 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
     let mut log = DeltaLog::new();
     let mut w = s.world_mut(&mut log);
     let [a, b, c, m, n, bol] = [0, 1, 3, 11, 12, 14].map(PlayerId::new);
-    for _ in 8..=14 {
-        w.add_player(Player::new(
-            PlayerId::NONE,
-            String::new(),
-            PlayerKind::CityState,
-            w.state().board().plot_count(),
-            r.techs.len(),
-            r.civics.len(),
-            r.units.len(),
-            r.resources.len(),
-            i.chiefdom,
-        ));
-    }
+    add_minors(&mut w, 14);
     w.player_mut(bol)
         .unwrap()
         .set_city_state(Some(c6_rules::CityState::Bologna));
@@ -148,4 +136,75 @@ fn gotm_218_opening_bologna_and_the_first_two_wars() {
         })
         .collect();
     assert_eq!(Value::Array(actual), pair["war_reports"]);
+}
+
+fn add_minors(w: &mut c6_state::WorldMut<'_>, last: u32) {
+    let (r, i) = stock_rules();
+    for _ in 8..=last {
+        w.add_player(Player::new(
+            PlayerId::NONE,
+            String::new(),
+            PlayerKind::CityState,
+            w.state().board().plot_count(),
+            r.techs.len(),
+            r.civics.len(),
+            r.units.len(),
+            r.resources.len(),
+            i.chiefdom,
+        ));
+    }
+}
+
+#[test]
+#[ignore = "requires C6_GOTM_218_OPENING with Preslav relations"]
+fn gotm_218_opening_preslav_peace_without_contact() {
+    let pair: Value = serde_json::from_reader(
+        std::fs::File::open(std::env::var("C6_GOTM_218_OPENING").unwrap()).unwrap(),
+    )
+    .unwrap();
+    let (r, i) = stock_rules();
+    let mut s = opening(&pair, Leader::Gitarja);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    add_minors(&mut w, 15);
+    let [a, preslav] = [0, 15].map(PlayerId::new);
+    w.player_mut(preslav)
+        .unwrap()
+        .set_city_state(Some(c6_rules::CityState::Preslav));
+    let city = crate::lifecycle::apply_found_city(
+        r,
+        i,
+        &mut w,
+        preslav,
+        UnitId::NONE,
+        PlotId::new(3304),
+        String::new(),
+    );
+    // Isolate OnCityLiberated. Use minimum leads and a qualifying era.
+    w.set_world_era(c6_rules::Era::Medieval);
+    w.set_turn(136);
+    for minor in [8, 10, 11, 12, 14].map(PlayerId::new) {
+        w.set_met(a, minor);
+        w.add_envoys(a, minor, 3);
+    }
+    w.set_turn(140);
+    w.set_met(a, preslav);
+    crate::diplomacy::conquest::liberate(r, &mut w, city, a);
+    assert_eq!(w.state().suzerain(preslav), Some(a));
+    let d = w.state().diplomacy();
+    let mut actual = vec![];
+    for seat in 0..15 {
+        let other = PlayerId::new(seat);
+        let rel = d.get(other, preslav);
+        if rel.peace_until != 0 {
+            assert!(!rel.at_war);
+            let met = if d.has_met(other, preslav) {
+                rel.met_turn as i32
+            } else {
+                -1
+            };
+            actual.push(serde_json::json!([seat, met, rel.peace_until - 10]));
+        }
+    }
+    assert_eq!(Value::Array(actual), pair["liberation_peace"]);
 }

@@ -521,6 +521,26 @@ def diplomacy(save, core, pair):
           "Bologna survey")
     dates[7] = (*dates[7][:3], None)
     pair["war_reports"] = dates
+    # The five earlier followers also answer seat 9 alongside the
+    # liberated player. None declared against 15 in either direction.
+    followers = sorted({a for t, name, a, b in wars if t == 136 and name == "MAKE_DOW"
+                        and b == 2 and a >= 8})
+    check(followers == [8, 10, 11, 12, 14] and
+          [a for t, name, a, b in wars if t == 143 and name == "MAKE_DOW"
+           and b == 9] == followers + [15], "followers before and after liberation")
+    start = core.index(struct.pack("<III", 16, 64, 2016))
+    clocks = []
+    for a in [0] + followers:
+        index = 2016 - 15 * 16 // 2 + a
+        contact = struct.unpack_from("<Bi", core, start + 12 + 5*index)
+        war, change = struct.unpack_from("<ii", core, start + 56480 + 8*index)
+        check(contact == ((1, 140) if a == 0 else (0, -1)) and (war, change) == (-1, 140)
+              and not any({x, y} == {a, 15} for _, _, x, y in wars), "neutral peace with 15")
+        clocks.append([a, contact[1], change])
+    check(save.Reader(core, 16042989).read("5i") == (51, 131072, 28, 39, 15)
+          and save.Reader(core, 16042989 + 1123).string() == "LOC_CITY_NAME_PRESLAV",
+          "liberated Preslav")
+    pair["liberation_peace"] = clocks
     check([t for t, name, a, b in wars if name == "MAKE_DOW" and a == 0 and b == 2]
           == [136], "war with route 52 recipient")
 
@@ -633,6 +653,9 @@ def events(save, core, assets, pair):
     governor_titles(save, core, pair, research, modifiers)
     actions = actions_218.actions(save, core, assets, pair)
     diplomacy(save, core, pair)
+    check(any(row["kind"] == "CITY_LIBERATED" and row["turn"] == 140
+              and row["other"] == 15 and row["city"] == 131072 for row in actions),
+          "seat 15 liberation")
     classical(save, assets, pair, ledger, all_research, actions)
     trading_posts(save, core, pair)
     construction_tables(save, core, pair)

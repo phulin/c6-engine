@@ -545,8 +545,17 @@ fn individual_peace(
     events: &mut Vec<GameEvent>,
 ) {
     finish(rules, w, a, b, true, events);
-    // A peace declaration also reaches a directly attacked city-state
-    // whose suzerain just made peace with the aggressor.
+    // Influence::OnPeaceDeclared also fires on neutral pairs, even
+    // before contact. Each listener issues its own MakePeaceWith.
+    // Only majors can have followers, so recursion ends at two minors.
+    if ![a, b].into_iter().any(|id| {
+        w.state()
+            .players()
+            .get(id)
+            .is_some_and(|p| p.kind == PlayerKind::Major)
+    }) {
+        return;
+    }
     for i in 0..w.state().players().slot_count() {
         let id = PlayerId::from_index(i);
         if id == a || id == b || !living_minor(w.state(), id) {
@@ -560,8 +569,11 @@ fn individual_peace(
             } else {
                 continue;
             };
-            if w.state().diplomacy().at_war(id, other) {
-                finish(rules, w, id, other, true, events);
+            // The acting city-state has a patron, waiving the minimum
+            // duration. An opposing patron still blocks separate peace
+            // until that side's own listener has settled with us.
+            if !enemy_patron(w.state(), id, other) {
+                individual_peace(rules, w, id, other, events);
             }
         }
     }
