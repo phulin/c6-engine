@@ -325,6 +325,12 @@ impl Melee {
         Some(Self { lead, partners })
     }
 
+    pub fn can_enter_with(&self, edge: Edge, embarked: bool, mp: Mp) -> bool {
+        self.lead
+            .step(edge, embarked, false)
+            .is_ok_and(|step| step.cost <= mp)
+    }
+
     pub fn can_attack(&self, mut edge: Edge, embarked: bool, parked: bool) -> bool {
         // VALIDATE_ALLOW_ATTACK admits a hostile defender and its
         // district, but never opens a neutral defensible district.

@@ -122,7 +122,7 @@ impl SpatialQueries<'_> {
                 }
                 occupied
             };
-            let mut project = |from, embarked, can_attack: bool, parked: bool| {
+            let mut project = |from, embarked, can_attack: bool, parked, locked: Option<_>| {
                 let range = reach.at(r, s, rt, &u, from, Some(actor));
                 for (p, _) in g.in_radius(from, range) {
                     add(p)
@@ -133,11 +133,21 @@ impl SpatialQueries<'_> {
                 if let Some(m) = &melee {
                     let nav = &self.scratch.nav;
                     for (dir, p) in g.neighbors_raw(from).into_iter().enumerate() {
-                        if p.is_some()
-                            && player.discovered.contains(p.index())
-                            && (!capture || exposed(p))
-                            && m.can_attack(nav.edge(from, p, dir), embarked, parked)
+                        if p.is_none() || !player.discovered.contains(p.index()) {
+                            continue;
+                        }
+                        let edge = nav.edge(from, p, dir);
+                        // A control zone ends the path, but a melee unit with
+                        // personal MP can still attack from there. Price the
+                        // last edge for an empty destination where a civilian
+                        // might move (Standard 42, 139770 and 20834).
+                        if capture
+                            && !exposed(p)
+                            && !locked.is_some_and(|mp| m.can_enter_with(edge, embarked, mp))
                         {
+                            continue;
+                        }
+                        if m.can_attack(edge, embarked, parked) {
                             add(p)
                         }
                     }
@@ -153,7 +163,7 @@ impl SpatialQueries<'_> {
                     }
                 }
             };
-            project(plot, u.embarked, true, false);
+            project(plot, u.embarked, true, false, None);
             if mobile {
                 for a in &self.scratch.paths.results {
                     if a.can_stop
@@ -165,6 +175,7 @@ impl SpatialQueries<'_> {
                             a.embarked,
                             !mp.is_zero(),
                             a.land_remaining.is_none(),
+                            a.remaining.is_zero().then_some(mp),
                         )
                     }
                 }

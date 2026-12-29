@@ -1243,3 +1243,38 @@ fn ranged_attack_move_approaches_without_spending_the_shot() {
         assert_eq!(sim.state().units().get(enemy).unwrap().hp, 100);
     }
 }
+
+// Standard 42, 139770. The hostile scout can attack from a controlled
+// position with one personal movement point left, but cannot enter woods.
+#[test]
+fn civilian_capture_after_control_checks_the_final_edge_cost() {
+    let (r, ids) = stock_rules();
+    let actor = PlayerId::new(0);
+    let goal = PlotId::new(53);
+    for feature in [Feature::None, Feature::Woods] {
+        let mut state = tactical_board();
+        let mut log = DeltaLog::new();
+        let mut w = state.world_mut(&mut log);
+        for i in 0..108 {
+            if !(49..=53).contains(&i) && i != 64 {
+                w.set_terrain(PlotId::new(i), Terrain::Mountain, false);
+            }
+        }
+        w.set_feature(goal, feature);
+        spawn_unit(r, &mut w, actor, ids.builder, PlotId::new(49), None);
+        spawn_unit(r, &mut w, actor, ids.warrior, PlotId::new(64), None);
+        spawn_unit(
+            r,
+            &mut w,
+            PlayerId::new(1),
+            ids.scout,
+            PlotId::new(50),
+            None,
+        );
+        crate::visibility::survey_world(r, &mut w, actor);
+        let mut rt = SimRuntime::rebuild(w.state());
+        crate::visibility::refresh_all(r, &mut w, &mut rt);
+        let mut q = SpatialQueries::new(r, w.state(), &rt, actor);
+        assert_eq!(q.capture_risk()[goal.index()] > 0, feature == Feature::None);
+    }
+}
