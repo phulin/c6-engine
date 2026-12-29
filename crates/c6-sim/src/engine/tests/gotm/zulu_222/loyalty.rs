@@ -154,3 +154,79 @@ fn gotm_222_forecasts_survive_the_capital_transfer() {
         LoyaltyTrend::Gaining { turns: 3 }
     );
 }
+
+#[test]
+#[ignore = "requires GOTM 222 pair and submitted garrisons"]
+fn gotm_222_center_arrival_precedes_the_ikanda_garrison() {
+    use crate::diplomacy::loyalty::loyalty_per_turn_q8;
+    let pair = read("C6_GOTM_222");
+    let ratings = read("C6_GOTM_222_RATINGS");
+    let (r, i) = stock_rules();
+    let a = PlayerId::new(0);
+    let mut s = opening(&pair, Leader::Shaka);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let city = found(&mut w, 0, 2602);
+    let center = PlotId::new(2602);
+    let fort = PlotId::new(2530);
+    let record = pair["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["plot"] == 2602)
+        .unwrap();
+    assert!(
+        record["districts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["plot"] == 2530 && d["type"] == "DISTRICT_IKANDA" && d["complete"] == true)
+    );
+    let tank = ratings["combat"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["plot"] == 2602)
+        .unwrap();
+    assert_eq!(tank["kind"], "tank");
+    assert_eq!(tank["rank"], 2);
+    let kind = r.units.iter().find(|u| tank["kind"] == u.key).unwrap().kind;
+    let ikanda = r.districts.iter().find(|d| d.key == "ikanda").unwrap().kind;
+    let rt = SimRuntime::rebuild(w.state());
+    economy::complete_item(
+        r,
+        &mut w,
+        &rt,
+        city,
+        ProductionItem::District {
+            kind: ikanda,
+            plot: fort,
+        },
+    );
+    let guard = crate::world::spawn_unit(r, &mut w, a, kind, center, None);
+    w.edit_unit(guard, |u| u.formation = Army);
+    // Vary the guard locations while holding the other pressure terms fixed.
+    let scout = crate::world::spawn_unit(r, &mut w, a, i.scout, PlotId::new(2601), None);
+    let civilian = crate::world::spawn_unit(r, &mut w, a, i.builder, PlotId::new(2604), None);
+    let mut sim = crate::Simulator::from_snapshot(s);
+    let rate = |sim: &crate::Simulator| loyalty_per_turn_q8(r, sim.state(), sim.runtime(), city);
+    let initial = rate(&sim);
+    for (unit, q, extra) in [
+        (guard, 2530, 0),
+        (scout, 2602, -2),
+        (civilian, 2602, -2),
+        (guard, 2529, -2),
+        (guard, 2530, 0),
+    ] {
+        sim.state
+            .world_mut(&mut sim.deltas)
+            .move_unit(unit, PlotId::new(q));
+        sim.resolve_arrivals();
+        sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+        sim.runtime.verify_matches_rebuild(sim.state()).unwrap();
+        assert_eq!(rate(&sim), initial + extra * 256, "{unit:?} at {q}");
+        let saved = serde_json::to_vec(sim.state()).unwrap();
+        sim = crate::Simulator::from_snapshot(serde_json::from_slice(&saved).unwrap());
+        assert_eq!(rate(&sim), initial + extra * 256);
+    }
+}

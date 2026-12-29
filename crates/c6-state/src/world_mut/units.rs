@@ -298,6 +298,9 @@ impl WorldMut<'_> {
             self.destroy_base(Base::Carrier(id));
         }
         if let Some(p) = self.state.players.get_mut(unit.owner) {
+            if p.center_arrival == id {
+                p.center_arrival = UnitId::NONE;
+            }
             p.detach_unit(id, pending);
             p.tourism.bands.retain(|b| b.unit != id);
         }

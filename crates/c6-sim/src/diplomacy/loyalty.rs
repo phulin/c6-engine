@@ -347,20 +347,24 @@ fn local(
                 &ctx,
             );
     }
-    // Isibongo tests whether any defensible district has a corps or
-    // army. Both loyalty bonuses apply once per city.
-    if let Some(garrison) =
+    // Martial law queries the actual district defenders. The separate
+    // garrison requirement can instead select the arriving unit alone.
+    let arrival = economy::center_arrival(state, city);
+    let defender = if arrival.is_none() || city.occupied {
         economy::garrisons(rules, state, city, runtime).max_by_key(|u| u.formation as u8)
-    {
-        if city.occupied {
-            points += 8 + sum_i32(
-                rules,
-                state,
-                TargetKind::City,
-                Channel::MartialLawLoyalty,
-                &ctx,
-            );
-        }
+    } else {
+        None
+    };
+    if city.occupied && defender.is_some() {
+        points += 8 + sum_i32(
+            rules,
+            state,
+            TargetKind::City,
+            Channel::MartialLawLoyalty,
+            &ctx,
+        );
+    }
+    if let Some(garrison) = arrival.or(defender) {
         let mut ctx = ctx;
         ctx.unit = Some(garrison.id);
         points += sum_i32(

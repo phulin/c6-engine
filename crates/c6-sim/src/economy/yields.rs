@@ -385,6 +385,16 @@ pub fn city_housing(rules: &CompiledRules, state: &GameState, city_id: CityId) -
     hundredths.max(0) / 100
 }
 
+pub(crate) fn center_arrival<'a>(
+    s: &'a GameState,
+    c: &c6_state::City,
+) -> Option<&'a c6_state::Unit> {
+    let id = s.players().get(c.owner)?.center_arrival;
+    s.units()
+        .get(id)
+        .filter(|u| u.owner == c.owner && u.plot == c.plot)
+}
+
 /// Retainers and martial law both test HasGarrisonedUnit on defensible
 /// districts. A pillaged Encampment no longer qualifies. The city center
 /// can also count a based aircraft, and the defender test has no owner filter.
@@ -404,9 +414,14 @@ pub(crate) fn garrisons<'a>(
         })
         .filter_map(move |d| match runtime {
             Some(rt) => crate::combat::garrison(rules, state, rt, d.plot, true),
-            None => state.units().iter().find_map(|(_, u)| {
-                (u.plot == d.plot && crate::combat::can_garrison(rules, u, true)).then_some(u)
-            }),
+            None => state
+                .units()
+                .iter()
+                .map(|(_, u)| u)
+                .filter(|u| u.plot == d.plot && crate::combat::can_garrison(rules, u, true))
+                .min_by_key(|u| {
+                    std::cmp::Reverse(crate::combat::air::combat_base(rules, state, u))
+                }),
         })
 }
 

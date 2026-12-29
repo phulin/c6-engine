@@ -122,6 +122,31 @@ impl Simulator {
                 } => (None, from, to),
                 _ => unreachable!(),
             };
+            // CityHasGarrisonUnit listens to OnUnitMoved before either
+            // district refresh. A qualifying move anywhere clears the
+            // previous center's priority, even away from districts.
+            if let Some((id, owner)) = unit
+                && let Some(u) = self.state.units().get(id).filter(|u| u.owner == owner)
+                && (self.rules.unit(u.kind).is_combat()
+                    || self.rules.unit(u.kind).flags.theological_attack)
+            {
+                let next = if self
+                    .state
+                    .city_at_plot(plot)
+                    .is_some_and(|(_, c)| c.owner == owner)
+                {
+                    id
+                } else {
+                    UnitId::NONE
+                };
+                if self.state.players().get(owner).unwrap().center_arrival != next {
+                    self.state
+                        .world_mut(&mut self.deltas)
+                        .player_mut(owner)
+                        .unwrap()
+                        .set_center_arrival(next);
+                }
+            }
             // Placement refreshes the receiving district's city first and
             // then the previous one, before any post-move rewards.
             for q in [Some(plot), from].into_iter().flatten() {

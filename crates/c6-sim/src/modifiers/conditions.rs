@@ -595,9 +595,10 @@ pub fn predicate_matches(
             .city
             .and_then(|id| state.cities().get(id))
             .is_some_and(|c| {
-                crate::economy::garrisons(rules, state, c, None)
-                    .next()
-                    .is_some()
+                crate::economy::center_arrival(state, c).is_some()
+                    || crate::economy::garrisons(rules, state, c, None)
+                        .next()
+                        .is_some()
             }),
         Predicate::ProducingBuildingIn(_)
         | Predicate::ProducingWeaponProject

@@ -806,6 +806,7 @@ player_fields! {
         set_surprise_war_turn: surprise_war_turn: Option<u32>,
         set_war_received_turn: war_received_turn: Option<u32>,
         set_barbarians_killed: barbarians_killed: u16,
+        set_center_arrival: center_arrival: c6_core::UnitId,
         set_city_liberated_turn: city_liberated_turn: Option<u32>,
         set_city_captured_turn: city_captured_turn: Option<u32>,
         set_emergencies_joined: emergencies_joined: u32,

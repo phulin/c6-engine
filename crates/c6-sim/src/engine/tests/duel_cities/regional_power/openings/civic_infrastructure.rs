@@ -415,3 +415,38 @@ fn civic_cards_automated_workforce_charges_the_entire_empire_for_project_product
         307 * 25
     );
 }
+
+#[test]
+fn retainers_priority_does_not_create_a_martial_law_defender() {
+    let (r, i) = stock_rules();
+    let mut s = duel();
+    let home = capital(&s, CHINA);
+    let mut log = DeltaLog::new();
+    let mut w = s.world_mut(&mut log);
+    let site = w.state().cities().get(home).unwrap().plot;
+    let town = found(&mut w, site, 5);
+    let center = w.state().cities().get(town).unwrap().plot;
+    policy(&mut w, "retainers");
+    let net = |s: &GameState| economy::city_net_amenities(r, s, town);
+    let base = net(w.state());
+    let apostle = spawn_unit(r, &mut w, CHINA, i.apostle, site, None);
+    let mut sim = Simulator::from_snapshot(s);
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .move_unit(apostle, center);
+    sim.resolve_arrivals();
+    sim.runtime.sync_spatial(&sim.state, &mut sim.deltas);
+    assert_eq!(net(sim.state()), base + 1);
+    let rate = |s: &GameState| {
+        diplomacy::loyalty::loyalty_per_turn_q8(r, s, &SimRuntime::rebuild(s), town)
+    };
+    let before = rate(sim.state());
+    sim.state
+        .world_mut(&mut sim.deltas)
+        .edit_city(town, |c| c.occupied = true);
+    assert_eq!(rate(sim.state()), before);
+    let mut w = sim.state.world_mut(&mut sim.deltas);
+    spawn_unit(r, &mut w, CHINA, i.warrior, site, None);
+    sim.resolve_arrivals();
+    assert_eq!(net(sim.state()), base);
+}
