@@ -1927,10 +1927,20 @@ impl Game {
                             .find(|d| d.key.eq_ignore_ascii_case(key))
                             .ok_or(format!("unknown improvement {key}"))?
                             .kind;
-                        Command::Unit(UnitOrder::ImproveTile {
+                        let cmd = Command::Unit(UnitOrder::ImproveTile {
                             builder: unit,
                             improvement,
-                        })
+                        });
+                        // A Legion can request a Roman Fort inside foreign borders
+                        // (Standard 43, 245910). A fresh unit drops the rejected
+                        // request immediately and can still attack.
+                        if let Err(c6_sim::CommandError::Rule(reason)) =
+                            self.sim.validate(actor, &cmd)
+                            && reason == "improvement cannot be built in this territory"
+                        {
+                            return self.replace_unavailable(actor, unit, a);
+                        }
+                        cmd
                     }
                     "UNITOPERATION_REMOVE_IMPROVEMENT" => Command::Unit(UnitOrder::BuilderAction {
                         builder: unit,
@@ -3488,4 +3498,79 @@ fn rebellion_releases_the_old_city_key_before_the_first_free_city_order() {
             .is_empty()
     );
     game.step(&replacement).unwrap();
+}
+
+#[test]
+fn foreign_fort_request_preserves_the_legions_charge_and_movement() {
+    use serde_json::json;
+    let mut sim = Simulator::new_stock(Default::default());
+    let ids = sim.stock_ids();
+    let settler = sim
+        .state()
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == seat(0) && u.kind == ids.settler)
+        .unwrap()
+        .0;
+    sim.execute(
+        seat(0),
+        Command::Unit(UnitOrder::FoundCity {
+            settler,
+            name: String::new(),
+        }),
+    )
+    .unwrap();
+    let legion = sim
+        .rules()
+        .units
+        .iter()
+        .find(|d| d.key == "roman_legion")
+        .unwrap()
+        .kind;
+    let mut state = sim.snapshot();
+    let actor = seat(1);
+    let id = state
+        .units()
+        .iter()
+        .find(|(_, u)| u.owner == actor && u.kind == ids.warrior)
+        .unwrap()
+        .0;
+    let city = state.cities().iter().next().unwrap().1;
+    let site = city
+        .territory
+        .iter()
+        .copied()
+        .find(|&p| p != city.plot && !state.units().iter().any(|(_, u)| u.plot == p))
+        .unwrap();
+    let c = state.board().geometry().coord(site);
+    let mut log = c6_state::DeltaLog::new();
+    let mut w = state.world_mut(&mut log);
+    w.set_active_player(actor);
+    w.set_war(actor, seat(0), true);
+    w.set_terrain(site, c6_rules::Terrain::Plains, true);
+    w.move_unit(id, site);
+    w.edit_unit(id, |u| {
+        u.kind = legion;
+        u.charges = 1;
+    });
+    let mut game = Game::new(Simulator::from_snapshot(state));
+    game.units.insert((actor, 1), id);
+    let before = json!({
+        "owner": 1, "id": 1, "x": c.x, "y": c.y, "damage": 0, "moves": 512,
+        "attacks": 1, "fortify": 0, "embarked": 0, "activity": "6b25012e",
+        "queue": 0, "front": -1,
+    });
+    let request = json!({
+        "kind":"action","name":"unit_operation","event_index":1,"owner":1,
+        "unit_key":"UNIT_ROMAN_LEGION","type_key":"UNITOPERATION_BUILD_IMPROVEMENT",
+        "parameters":{"item":"IMPROVEMENT_ROMAN_FORT"},"handler":2,"before":before
+    });
+    let mut reply = json!({"kind":"result","action":1,"after":before});
+    game.step(&request).unwrap();
+    game.step(&reply).unwrap();
+    assert_eq!(game.sim.state().units().get(id).unwrap().charges, 1);
+    assert_eq!((game.orders, game.results), (0, 1));
+    game.step(&request).unwrap();
+    reply["after"]["moves"] = json!(0);
+    assert!(game.step(&reply).is_err());
 }
