@@ -21,6 +21,7 @@ pub struct CityAmenities {
     pub governors: i32,
     pub great_people: i32,
     pub starting_era: i32,
+    pub city_states: i32,
     pub other_modifiers: i32,
     pub weariness: i32,
     pub bankruptcy: i32,
@@ -41,6 +42,7 @@ impl CityAmenities {
             + self.governors
             + self.great_people
             + self.starting_era
+            + self.city_states
             + self.other_modifiers
             - self.weariness
             - self.bankruptcy
@@ -53,6 +55,15 @@ pub fn city_net_amenities(rules: &CompiledRules, state: &GameState, city_id: Cit
 }
 
 pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId) -> CityAmenities {
+    amenities_before_token(rules, state, city_id, None)
+}
+
+pub(in crate::economy) fn amenities_before_token(
+    rules: &CompiledRules,
+    state: &GameState,
+    city_id: CityId,
+    prior: Option<(c6_rules::CityState, bool)>,
+) -> CityAmenities {
     let Some(city) = state.cities().get(city_id) else {
         return CityAmenities::default();
     };
@@ -171,7 +182,8 @@ pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId)
         }
     }
     result.regional = crate::economy::regional::amenities(rules, state, city);
-    let ctx = EvalContext::for_city(city.owner, city_id);
+    let mut ctx = EvalContext::for_city(city.owner, city_id);
+    ctx.prior_city_state_bonus = prior;
     modifiers::scalar_contributions(
         rules,
         state,
@@ -198,6 +210,7 @@ pub fn city_amenities(rules: &CompiledRules, state: &GameState, city_id: CityId)
             (_, ModifierSource::Building(_) | ModifierSource::EmpireBuilding(_)) => {
                 result.buildings += amount
             }
+            _ if modifiers::district_bonus(m).is_some() => result.city_states += amount,
             _ => result.other_modifiers += amount,
         },
     );

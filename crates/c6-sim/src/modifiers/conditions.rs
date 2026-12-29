@@ -74,7 +74,10 @@ pub fn predicate_matches(
                 .count()
                 == count
         }),
-        Predicate::ReceivesCityStateBonus(kind) => state.has_city_state_bonus(ctx.player, *kind),
+        Predicate::ReceivesCityStateBonus(kind) => match ctx.prior_city_state_bonus {
+            Some((minor, enabled)) if minor == *kind => enabled,
+            _ => state.has_city_state_bonus(ctx.player, *kind),
+        },
         Predicate::PlayerEraAtLeast(era) => state
             .players()
             .get(ctx.player)

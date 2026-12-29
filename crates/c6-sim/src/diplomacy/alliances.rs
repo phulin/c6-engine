@@ -184,6 +184,11 @@ pub(super) fn advance(
             let (from, to) = (deal.from, deal.to);
             let power = crate::economy::power::Cardiff::alliance(s, kind);
             w.remove_deal(index);
+            if kind == Some(Alliance::Economic) {
+                for id in [a, b] {
+                    crate::economy::detach_lost_bonuses(w, id);
+                }
+            }
             if let Some(power) = power {
                 power.resolve(rules, w);
             }

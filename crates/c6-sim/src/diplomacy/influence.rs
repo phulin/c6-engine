@@ -8,6 +8,7 @@ use c6_state::{GameState, MomentKey, PlayerKind, WorldMut};
 pub(crate) struct Influence {
     minor: PlayerId,
     previous: Option<PlayerId>,
+    district_amenities: Option<(c6_rules::CityState, c6_core::BitMask64)>,
     tokens: i32,
     sent: u16,
     affluence: bool,
@@ -23,7 +24,32 @@ fn affluence(s: &GameState, actor: PlayerId, minor: PlayerId) -> bool {
 
 impl Influence {
     pub(crate) fn before(s: &GameState, minor: PlayerId, actor: PlayerId) -> Self {
+        // The requirement remains attached through UpdateSuzerain's
+        // imports. The subsequent token signal updates both recipients.
+        let district_amenities = s
+            .players()
+            .get(minor)
+            .and_then(|p| p.city_state)
+            .filter(|&kind| kind == c6_rules::CityState::Muscat)
+            .map(|kind| {
+                let mut recipients = c6_core::BitMask64::EMPTY;
+                if let Some(owner) = s.suzerain(minor) {
+                    for player in [
+                        Some(owner),
+                        s.ally_at_level(owner, c6_rules::Alliance::Economic, 3),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        if s.receives_suzerain_bonus(player, minor) {
+                            recipients.insert(player.index());
+                        }
+                    }
+                }
+                (kind, recipients)
+            });
         Self {
+            district_amenities,
             minor,
             previous: s.suzerain(minor),
             power: crate::economy::power::Cardiff::before(s, minor),
@@ -79,6 +105,7 @@ impl Influence {
         let Self {
             minor,
             previous,
+            district_amenities,
             tokens,
             sent,
             affluence: copied,
@@ -132,8 +159,15 @@ impl Influence {
                 // visibility. Discoveries may themselves resolve quests.
                 crate::movement::borders::minor(r, w, minor, w.state().suzerain(minor));
             }
-            for id in previous.into_iter().chain(patron) {
-                crate::economy::allocate_luxuries(r, w, id);
+            // Only an actual non-accumulating resource transfer calls
+            // ChangeResourceAmount. An empty inventory leaves grants alone.
+            let host = w.state().players().get(minor).unwrap();
+            if crate::economy::luxuries::has_imports_for_patron(r, w.state(), host) {
+                for id in previous.into_iter().chain(patron) {
+                    let prior =
+                        district_amenities.map(|(kind, mask)| (kind, mask.contains(id.index())));
+                    crate::economy::allocate_with_bonus(r, w, id, true, prior);
+                }
             }
         }
         if let Some(old) = previous
@@ -146,6 +180,16 @@ impl Influence {
         }
         if effective > tokens {
             crate::economy::borders::influence(r, w, minor);
+        }
+        if let Some(old) = previous
+            && patron != previous
+        {
+            let ally = w
+                .state()
+                .ally_at_level(old, c6_rules::Alliance::Economic, 3);
+            for id in [Some(old), ally].into_iter().flatten() {
+                crate::economy::detach_lost_bonuses(w, id);
+            }
         }
         if let Some(power) = power {
             power.resolve(r, w);

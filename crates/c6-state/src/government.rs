@@ -63,7 +63,12 @@ impl crate::Player {
             .contains(&(city, source, threshold))
     }
 
+    pub fn retained_district_bonuses(&self) -> &[(c6_core::CityId, c6_rules::CityState)] {
+        &self.transferred_bonuses
+    }
+
     pub(crate) fn refresh_specialties(&mut self, city: c6_core::CityId) {
+        self.transferred_bonuses.retain(|&(id, _)| id != city);
         self.transferred_specialties
             .retain(|&(id, _, _)| id != city);
     }

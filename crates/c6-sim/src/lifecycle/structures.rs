@@ -104,7 +104,7 @@ fn districts(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
 // Each restored district fires construction before receiving its old damage.
 // SetPillaged suppresses the pillage signal during transfer. Only the final
 // construction can therefore leave a stale requirement. City religion is restored
-// later, so only the recipient's existing government and cards participate.
+// later. Only already attached player effects see that construction.
 fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: CityId) {
     use c6_rules::{ModifierSource, Predicate};
     let s = w.state();
@@ -128,7 +128,28 @@ fn transferred_requirements(rules: &CompiledRules, w: &mut WorldMut<'_>, city: C
         .filter(|d| d.completed && !d.pillaged && rules.district(d.kind).specialty)
         .count() as u8;
     let owner = c.owner;
+    let restored = rules.district(last.kind);
+    let mut bonuses = Vec::new();
+    for channel in [
+        c6_rules::Channel::Amenities,
+        c6_rules::Channel::GrowthPercent,
+    ] {
+        for m in rules
+            .modifiers
+            .candidates(c6_rules::TargetKind::City, channel, None)
+        {
+            if let Some((district, minor)) = crate::modifiers::district_bonus(m)
+                && (last.kind == district || restored.replaces == Some(district))
+                && s.has_city_state_bonus(owner, minor)
+            {
+                bonuses.push(minor);
+            }
+        }
+    }
     let mut p = w.player_mut(owner).unwrap();
+    for minor in bonuses {
+        p.retain_district_bonus(city, minor);
+    }
     let requires = |m: &c6_rules::ModifierDef| matches!(m.predicate, Predicate::SpecialtyDistricts(n) if n == threshold);
     let government = p.government;
     if government.is_some() && rules.government(government).modifiers.iter().any(requires) {

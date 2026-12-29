@@ -1,3 +1,4 @@
+mod amenities;
 use super::{
     super::wetlands::{found, read},
     *,

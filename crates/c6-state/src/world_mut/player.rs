@@ -570,6 +570,28 @@ impl PlayerEdit<'_> {
         self.player.repeated_civics += 1;
         self.research_changed();
     }
+    pub fn retain_district_bonus(&mut self, city: CityId, minor: c6_rules::CityState) {
+        if !self.player.transferred_bonuses.contains(&(city, minor)) {
+            self.player.transferred_bonuses.push((city, minor));
+            self.log.push(Delta::CityBuildingsChanged {
+                id: city,
+                owner: self.player.id,
+            });
+        }
+    }
+
+    pub fn detach_district_bonus(&mut self, minor: c6_rules::CityState) {
+        self.player.transferred_bonuses.retain(|&(id, kind)| {
+            if kind == minor {
+                self.log.push(Delta::CityBuildingsChanged {
+                    id,
+                    owner: self.player.id,
+                });
+            }
+            kind != minor
+        });
+    }
+
     pub fn retain_specialty_requirement(
         &mut self,
         city: CityId,

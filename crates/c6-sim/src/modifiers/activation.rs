@@ -1,5 +1,25 @@
 use super::*;
 
+/// The stock Muscat and Mitla grants each attach one CityHasDistrict
+/// requirement to the cities of every recipient.
+pub(crate) fn district_bonus(
+    m: &CompiledModifier,
+) -> Option<(c6_core::DistrictKind, c6_rules::CityState)> {
+    if m.source != ModifierSource::Global {
+        return None;
+    }
+    let Predicate::All(parts) = &m.def.predicate else {
+        return None;
+    };
+    match parts.as_slice() {
+        [
+            Predicate::HasDistrict(k),
+            Predicate::ReceivesCityStateBonus(minor),
+        ] => Some((*k, *minor)),
+        _ => None,
+    }
+}
+
 #[inline]
 pub(crate) fn active(
     rules: &CompiledRules,
@@ -54,6 +74,16 @@ pub(crate) fn active(
             })
     {
         return false;
+    }
+    if matches!(m.def.channel, Channel::Amenities | Channel::GrowthPercent)
+        && let Some(city) = ctx.city
+        && let Some((_, minor)) = district_bonus(m)
+        && state
+            .players()
+            .get(ctx.player)
+            .is_some_and(|p| p.retained_district_bonuses().contains(&(city, minor)))
+    {
+        return predicate_matches(rules, state, ctx, &Predicate::ReceivesCityStateBonus(minor));
     }
     if let Predicate::SpecialtyDistricts(n) = m.def.predicate
         && let Some(city) = ctx.city

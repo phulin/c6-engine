@@ -321,6 +321,7 @@ def strategic_production(core, pair, save):
         science[c["plot"]] = dict(original=original, occupied=core[start + 58],
                                  percent=bonuses(percent), flat=bonuses(flat), envoys=bonuses(envoys))
         monument = save.type_id("BUILDING_MONUMENT")
+        science[c["plot"]]["amenities"] = local_amenities(core, save, start, locations, damage)
         science[c["plot"]]["monument"] = locations[monument] >= 0 and not damage[monument]
         science[c["plot"]]["queue"] = queue_222(core, save, start, base-8, locations, damage)
         consulate = save.type_id("BUILDING_CONSULATE")
@@ -443,7 +444,10 @@ def strategic_production(core, pair, save):
                 mirror = struct.unpack_from("<iiII", core, pos + 325)
                 save.require(mirror == (1, 15, y, save.type_id("YIELD_PRODUCTION")),
                              "one Campus Science to Production mirror")
-            if d["plot"] not in (2678, 2676, 1344, 2237, 2249, 2323, 1657, 2601, 1757, 1836, 1761, 1760, 1835) and not any(b[1] == d["plot"] for b in sites):
+            if (d["type"] not in ("DISTRICT_COMMERCIAL_HUB", "DISTRICT_ENTERTAINMENT_COMPLEX",
+                                  "DISTRICT_DAM")
+                    and d["plot"] not in (2676, 1344, 2237, 2249, 2323, 2601, 1757, 1836, 1761, 1835)
+                    and not any(b[1] == d["plot"] for b in sites)):
                 continue
             loc = struct.pack("<3iI", d["x"], d["y"], c["id"], save.type_id(d["type"]))
             pos = core.index(loc, 2240000, 2313457) - 8
@@ -824,11 +828,45 @@ def identity_row(core, save, start):
     return rows[0]
 
 
+def local_amenities(core, save, start, locations, damage):
+    rows = []
+    for hit in re.finditer(struct.pack("<i", 23), core[start+7700:start+7840]):
+        v = struct.unpack_from("<11iB22i", core, start+7700+hit.start())
+        if all(x == -(1 << 31) or 0 < x <= 211 for x in v[20:24]):
+            rows.append(v)
+    v, = rows
+    save.require(not any(v[8:10] + v[15:19] + v[26:29] + v[30:]), "other Growth amenities")
+    buildings = {}
+    for name in "PALACE ARENA ZOO STADIUM SHOPPING_MALL ALHAMBRA COLOSSEUM".split():
+        k = save.type_id("BUILDING_" + name)
+        if locations[k] >= 0 and not damage[k]:
+            buildings[name.lower()] = locations[k]
+    return dict(buildings=buildings, improvements=v[19], minor=v[24], governor=v[25])
+
+
 def acquisition_amenities(core, save, pair):
     plots = {c["id"]: c["plot"] for c in pair["cities"]}
     # Player Resources v16 records a separate city and type per amenity.
     reader = save.Reader(core, 2323523)
-    names = "coffee cotton dyes furs incense marble silver spices wine toys amber olives".split()
+    # Ownership and the ban are independent of the grant list.
+    supply = {}
+    bans = dict(struct.iter_unpack("<Ii", core[2324351:2324783]))
+    save.require(len(bans) == 54 and [k for k, v in bans.items() if v] ==
+                 [save.type_id("RESOURCE_DIAMONDS")], "Diamonds ban")
+    uncapped = dict(struct.iter_unpack("<Ii", core[2324787:2325219]))
+    save.require(list(uncapped) == list(bans) and not any(uncapped.values()), "luxury caps")
+    types = ("citrus cocoa coffee cotton diamonds dyes furs gypsum incense ivory jade marble "
+             "mercury pearls salt silk silver spices sugar tea tobacco truffles whales wine "
+             "jeans perfume cosmetics toys cinnamon cloves amber olives turtles honey").split()
+    keys = {save.type_id("RESOURCE_" + name.upper()): name for name in types}
+    save.require(set(keys) <= set(bans), "luxury vector")
+    ownership = struct.iter_unpack("<I4i", core[2322007:2323087])
+    for idx, (k, size, owned, imported, exported) in enumerate(ownership):
+        save.require(size == 3 and k == list(bans)[idx], "ownership vector")
+        if k in keys and (owned or imported):
+            supply[keys[k]] = [owned, imported, exported, bans[k]]
+    save.require(len(supply) == 13, "supplied luxury types")
+    names = [name for name, row in supply.items() if not row[3]]
     save.require(reader.count() == 4 * len(names), "luxury grants")
     grants = {}
     for name in names:
@@ -858,7 +896,7 @@ def acquisition_amenities(core, save, pair):
     save.require(reader.read("iII") == (5, faith, 2), "capital majority")
     rows = [reader.read("iIiiB") for _ in range(2)]
     save.require([r[:3] for r in rows] == [(5, 0xffffffff, 0), (5, faith, 8)], "followers")
-    return dict(grants=grants, losses=losses, pressure=[r[3] for r in rows])
+    return dict(supply=supply, grants=grants, losses=losses, pressure=[r[3] for r in rows])
 
 
 def pressure_sources(core, save, pair):

@@ -19,7 +19,7 @@ pub(super) fn found(w: &mut WorldMut<'_>, owner: u32, q: u32) -> c6_core::CityId
     )
 }
 
-fn restore_wonder(w: &mut WorldMut<'_>, pair: &Value, city: c6_core::CityId, q: u32) {
+pub(super) fn restore_wonder(w: &mut WorldMut<'_>, pair: &Value, city: c6_core::CityId, q: u32) {
     let key = &pair["end"]["plots"][q as usize]["wonder_type"];
     let k = stock_rules()
         .0

@@ -578,6 +578,7 @@ pub(super) fn observed_strength_q8(
             memory.map_or_else(|| state.board().is_hills(defender_plot), |m| m.hills)
         });
     let eval_ctx = EvalContext {
+        prior_city_state_bonus: None,
         friendly_territory: None,
         unit_ground: None,
         aura_observer: observer,

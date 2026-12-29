@@ -1,9 +1,7 @@
 //! City activation, growth, borders, production progress and empire resource collection.
 
 use super::production::{CityTurn, Credit};
-use super::{
-    amenity_modifiers, city_amenities, city_housing, housing_growth_percent, reassign_citizens,
-};
+use super::{amenity_modifiers, city_housing, housing_growth_percent, reassign_citizens};
 use crate::diplomacy::loyalty::{self, Rebellion};
 use crate::modifiers::{self, EvalContext};
 use crate::runtime::SimRuntime;
@@ -286,6 +284,7 @@ fn distribute(rules: &CompiledRules, world: &mut WorldMut<'_>, force: bool) {
         .collect();
 
     for pid in player_ids {
+        detach_lost_bonuses(world, pid);
         allocate(rules, world, pid, force);
     }
 }
@@ -326,6 +325,28 @@ pub(crate) fn allocate_luxuries(rules: &CompiledRules, world: &mut WorldMut<'_>,
 /// not stack. The initial ranking excludes the entire
 /// luxury component, including local sources that never enter the grant list.
 fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, force: bool) {
+    allocate_with_bonus(rules, world, pid, force, None);
+}
+
+/// A withdrawn city-state effect loses its attached district checks.
+/// Regaining the lead creates new checks against the actual damage.
+pub(crate) fn detach_lost_bonuses(world: &mut WorldMut<'_>, pid: PlayerId) {
+    while let Some(kind) = world.state().players().get(pid).and_then(|p| {
+        p.retained_district_bonuses()
+            .iter()
+            .find_map(|&(_, kind)| (!world.state().has_city_state_bonus(pid, kind)).then_some(kind))
+    }) {
+        world.player_mut(pid).unwrap().detach_district_bonus(kind);
+    }
+}
+
+pub(crate) fn allocate_with_bonus(
+    rules: &CompiledRules,
+    world: &mut WorldMut<'_>,
+    pid: PlayerId,
+    force: bool,
+    prior: Option<(c6_rules::CityState, bool)>,
+) {
     let Some(player) = world.state().players().get(pid) else {
         return;
     };
@@ -395,7 +416,12 @@ fn allocate(rules: &CompiledRules, world: &mut WorldMut<'_>, pid: PlayerId, forc
         .filter_map(|cid| {
             let c = world.state().cities().get(cid)?;
             let net = if !resources.is_empty() && cities.len() > 1 {
-                let amenities = city_amenities(rules, world.state(), cid);
+                let amenities = super::yields::amenities::amenities_before_token(
+                    rules,
+                    world.state(),
+                    cid,
+                    prior,
+                );
                 amenities.net() - amenities.luxuries
             } else {
                 0

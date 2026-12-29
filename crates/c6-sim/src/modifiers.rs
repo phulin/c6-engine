@@ -2,7 +2,7 @@
 //! Evaluates `CompiledRules::modifiers` in O(bucket_size) with zero allocations.
 
 mod activation;
-pub(crate) use activation::active;
+pub(crate) use activation::{active, district_bonus};
 mod conversions;
 mod plots;
 mod resources;
@@ -25,6 +25,8 @@ pub struct EvalContext {
     pub plot: Option<PlotId>,
     /// Hypothetical turn start for movement planning, including remembered borders.
     pub friendly_territory: Option<bool>,
+    /// Influence imports change before OnPlayerGaveInfluenceToken.
+    pub prior_city_state_bonus: Option<(c6_rules::CityState, bool)>,
     /// Override (vegetation present, owned by unit) for planned activations.
     pub unit_ground: Option<(bool, bool)>,
     /// Restrict local unit auras when evaluating a proposed tactical position.
@@ -73,6 +75,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            prior_city_state_bonus: None,
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
@@ -94,6 +97,7 @@ impl EvalContext {
             unit: None,
             plot: None,
             friendly_territory: None,
+            prior_city_state_bonus: None,
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,
@@ -115,6 +119,7 @@ impl EvalContext {
             unit: Some(unit),
             plot: Some(plot),
             friendly_territory: None,
+            prior_city_state_bonus: None,
             unit_ground: None,
             aura_observer: None,
             enemy_territory: None,

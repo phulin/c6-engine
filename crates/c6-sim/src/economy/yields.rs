@@ -431,7 +431,7 @@ pub fn amenities_needed(population: u16) -> i32 {
     i32::from(population.div_ceil(2))
 }
 
-mod amenities;
+pub(super) mod amenities;
 pub use amenities::{CityAmenities, city_amenities, city_net_amenities};
 
 /// Happiness grants change non-food rates only. The growth modifier
