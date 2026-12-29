@@ -20,6 +20,7 @@ pub mod district_charge;
 pub(crate) mod district_loss;
 pub(crate) mod purchases;
 pub use purchases::faith_district_cost;
+#[cfg(test)]
 pub(crate) use purchases::purchase;
 pub(crate) mod district_cost;
 pub(crate) mod envoys;

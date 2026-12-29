@@ -131,7 +131,7 @@ fn rainforest_completes_settler_then_credits_food_under_the_new_threshold() {
 }
 
 #[test]
-fn settler_purchase_uses_idle_population_first_and_provision_keeps_minimum_size() {
+fn settler_purchase_retries_idle_workers_before_payment_and_provision_keeps_minimum_size() {
     let (_, i) = stock_rules();
     for (pop, turns) in [(1, 5), (2, 4), (2, 5)] {
         let (mut s, city, plots) = setup(A, pop);
@@ -158,11 +158,22 @@ fn settler_purchase_uses_idle_population_first_and_provision_keeps_minimum_size(
             assert_eq!(sim.state(), &s);
         } else {
             let price = v.gold_purchase_cost(city, item).unwrap();
-            replay(&mut sim, A, cmd);
+            let events = replay(&mut sim, A, cmd);
+            let sizes: Vec<_> = events
+                .iter()
+                .filter_map(|event| match event {
+                    GameEvent::CityPopulation(row) if row.city == city => Some(row.population),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(sizes, if turns == 5 { vec![2] } else { vec![2, 1] });
             let v = PlayerView::from_simulator(&sim, A).unwrap();
             let c = v.own_city(city).unwrap();
             assert_eq!(c.population, if turns == 5 { 2 } else { 1 });
-            assert_eq!(c.worked_plots, [poor]);
+            // The zero modifier fills the idle job even with Provision.
+            // Payment then forces a full reassignment of the remaining citizen.
+            assert_eq!(c.worked_plots.len(), usize::from(c.population));
+            assert_eq!(c.worked_plots.contains(&poor), turns == 5);
             assert_eq!(v.player().gold, 100000 - price);
         }
     }

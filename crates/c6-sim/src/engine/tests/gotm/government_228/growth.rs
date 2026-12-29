@@ -350,7 +350,9 @@ fn training_population_obeys_original_owner_minimum_and_purchase_path() {
         (3, false, false, 2),
         (2, false, false, 2),
         (3, true, false, 3),
-        (3, false, true, 3),
+        (3, false, true, 2),
+        (2, false, true, 2),
+        (3, true, true, 3),
     ] {
         let (mut state, actor, city) = grassland_city();
         let mut log = DeltaLog::new();

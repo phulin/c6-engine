@@ -417,8 +417,16 @@ impl Simulator {
             }
             Plan::PurchaseFaith { city, item, cost } => {
                 let mut world = self.state.world_mut(&mut self.deltas);
-                world.player_mut(actor).unwrap().change_faith(-cost);
-                economy::purchase(&self.rules, &mut world, &self.runtime, city, item);
+                economy::purchases::purchase_with_payment(
+                    &self.rules,
+                    &mut world,
+                    &self.runtime,
+                    city,
+                    item,
+                    |w| {
+                        w.player_mut(actor).unwrap().change_faith(-cost);
+                    },
+                );
                 events.push(GameEvent::ProductionCompleted { city, item });
             }
             Plan::SetProduction {
@@ -470,10 +478,16 @@ impl Simulator {
             Plan::PurchaseGold { city, item, cost } => {
                 {
                     let mut world = self.state.world_mut(&mut self.deltas);
-                    if let Some(mut p) = world.player_mut(actor) {
-                        p.change_gold(-cost);
-                    }
-                    economy::purchase(&self.rules, &mut world, &self.runtime, city, item);
+                    economy::purchases::purchase_with_payment(
+                        &self.rules,
+                        &mut world,
+                        &self.runtime,
+                        city,
+                        item,
+                        |w| {
+                            w.player_mut(actor).unwrap().change_gold(-cost);
+                        },
+                    );
                 }
                 events.push(GameEvent::ProductionCompleted { city, item });
             }

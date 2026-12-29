@@ -246,7 +246,7 @@ pub fn complete_item(
     city_id: CityId,
     item: ProductionItem,
 ) {
-    complete_immediate(rules, world, runtime, city_id, item);
+    complete_immediate(rules, world, runtime, city_id, item, |_| {});
 }
 
 /// Only a unit order returns an ID. Units granted by buildings, projects
@@ -257,6 +257,7 @@ pub(super) fn complete_immediate(
     runtime: &SimRuntime,
     city_id: CityId,
     item: ProductionItem,
+    pay: impl FnOnce(&mut WorldMut<'_>),
 ) -> Option<UnitId> {
     let Some(city) = world.state().cities().get(city_id) else {
         return None;
@@ -291,7 +292,13 @@ pub(super) fn complete_immediate(
         item,
         stockpile::Funding::Immediate,
     );
-    // Purchase::Start pays before CreateUnit for both currencies.
+    // XP2 Purchase::Start takes resources and applies the unit creation
+    // modifier. XP1 then debits Gold or Faith and applies the ordinary
+    // population cost before CreateUnit. Provision only waives that cost.
+    if let Some(kind) = item.unit() {
+        super::settlement::unit_creation_population(rules, world, city_id, kind);
+    }
+    pay(world);
     if let Some(kind) = item.unit() {
         pay_population(rules, world, city_id, kind);
     }

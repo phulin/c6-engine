@@ -583,16 +583,16 @@ pub(super) fn apply_production(
         // CheckIfUnitFinished charges once after all creation signals.
         if let Some(kind) = item.unit() {
             super::construction::pay_population(rules, world, city_id, kind);
-            training_population(rules, world, city_id, kind);
+            unit_creation_population(rules, world, city_id, kind);
         }
         super::queue::activate_front(rules, world, city_id);
     }
     finished
 }
 
-// XP2 checks the remaining population after the ordinary cost.
-// Provision only suppresses that cost. Purchases skip this second pass.
-fn training_population(
+// Even a zero adjustment dispatches ChangePopulation and retries idle
+// workers. Production checks after the ordinary cost, purchases before it.
+pub(super) fn unit_creation_population(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     city: CityId,

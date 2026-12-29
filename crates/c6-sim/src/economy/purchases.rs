@@ -88,12 +88,24 @@ pub(super) fn gold_district_cost(
     district(r, s, city, kind, plot, true)
 }
 
+#[cfg(test)]
 pub(crate) fn purchase(
     r: &CompiledRules,
     w: &mut WorldMut<'_>,
     rt: &SimRuntime,
     city: CityId,
     item: ProductionItem,
+) {
+    purchase_with_payment(r, w, rt, city, item, |_| {});
+}
+
+pub(crate) fn purchase_with_payment(
+    r: &CompiledRules,
+    w: &mut WorldMut<'_>,
+    rt: &SimRuntime,
+    city: CityId,
+    item: ProductionItem,
+    pay: impl FnOnce(&mut WorldMut<'_>),
 ) {
     super::stockpile::spend_minor_purchase(r, w, city, item);
     if let ProductionItem::Building(k) = item {
@@ -107,7 +119,7 @@ pub(crate) fn purchase(
     // XP2 delegates both currencies to the XP1 unit directive. FinishMoves
     // only clears remaining movement. CAN_MOVE_AFTER_PURCHASE is exclusive
     // to Heroes & Legends, outside the stock Gathering Storm roster.
-    if let Some(unit) = complete_immediate(r, w, rt, city, item) {
+    if let Some(unit) = complete_immediate(r, w, rt, city, item, pay) {
         w.edit_unit(unit, |u| u.movement = c6_core::MovementPoints::ZERO);
     }
     if matches!(item, ProductionItem::Building(_)) {
